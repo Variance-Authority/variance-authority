@@ -112,6 +112,6 @@ describe('the items packed around a line', () => {
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
 
     expect(ask?.around).toEqual([{ file: 'src/a.ts', line: 1, end: 3, role: 'caller a, calling it in 5 cases', unread: "the recording names no commit, so its lines may not be the checkout's" }]);
-    expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no body of its own for it to pack, as a shared or data-driven suite does not']);
+    expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no `it` of that title, so its body sits in a shared suite or is built from data, and is not packed']);
   });
 });

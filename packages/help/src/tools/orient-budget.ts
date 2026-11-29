@@ -8,7 +8,8 @@
  * own size when that is larger, and one larger than that is cut to it; one
  * that does not fit what is left is named with what it would cost, not
  * dropped. A token is estimated as four characters, the newline counted, and
- * the answer says so. Several asked lines share the one budget, in order.
+ * the answer says so. Several asked lines share the one budget, in order, and
+ * a range already packed whole for one of them is named, not packed again.
  *
  * Nothing here reads a file: the shell hands over each item's lines, or why it
  * has none.
@@ -73,12 +74,20 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     left -= used;
     return used;
   };
+  const packedAbove = (item: PackItem): boolean =>
+    packed.some((was) => was.kept === was.item.text!.length && was.item.file === item.file && was.item.line <= item.line && item.end <= was.item.end);
+  const above = (ask: PackAsk, item: PackItem): void => {
+    notes.push(`${ask.said}: ${item.file}:${span(item.line, item.end)} is packed above`);
+  };
   const leftWords = (): string => (left === 0 ? 'with none left' : `more than the ${left} left`);
   for (const ask of asks) {
     let size = 0;
     const { target } = ask;
     if (target.text === undefined) {
       unpacked.push({ item: target, why: target.unread ?? 'its lines were not read' });
+    } else if (packedAbove(target)) {
+      above(ask, target);
+      size = tokensOf(target.text);
     } else {
       const kept = cut(target.text, left);
       if (kept === 0) unpacked.push({ item: target, why: `${tokensOf(target.text)} tokens, ${leftWords()}` });
@@ -89,6 +98,10 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     for (const item of ask.around) {
       if (item.text === undefined) {
         unpacked.push({ item, why: item.unread ?? 'its lines were not read' });
+        continue;
+      }
+      if (packedAbove(item)) {
+        above(ask, item);
         continue;
       }
       const whole = tokensOf(item.text);

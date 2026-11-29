@@ -111,6 +111,8 @@ site. `Not packed` names each item that did not fit, with its lines and the
 tokens it would cost, and each one given no text, with the reason. A file
 changed since `variance index` parsed it gets no text, and neither does a
 neighbour's file changed since the recording, as their lines may have moved.
+Several lines share one budget, and a range already packed is named as
+`packed above` rather than packed again.
 
 ## `journey-map`
 

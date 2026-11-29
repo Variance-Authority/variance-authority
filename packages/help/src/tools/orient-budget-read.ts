@@ -135,6 +135,6 @@ function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read:
   if (best === undefined) return { note: 'no recorded case entered the block holding the line' };
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;
-  if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no body of its own for it to pack, as a shared or data-driven suite does not` };
+  if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no \`it\` of that title, so its body sits in a shared suite or is built from data, and is not packed` };
   return { item: read(best.file, body.line, body.end, role) };
 }

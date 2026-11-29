@@ -168,10 +168,11 @@ describe('variance ask orient at a line, within a budget', () => {
     expect(answered.out).toContain('Not packed:\n  src/cart.ts:3  line 3: changed since the index parsed it, so its lines may have moved; `variance index` updates it');
   });
 
-  it('refuses a budget that is not a whole number of tokens, and a file without a line', async () => {
+  it('refuses a budget that is not a whole number of tokens, a file without a line, and a budget without files', async () => {
     repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': CART });
 
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '0'])).err).toContain('--budget is how many tokens to pack and must be a positive whole number, not `0`');
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts', '--budget', '100'])).err).toContain('each file is given as `<path>:<line>`, and `src/cart.ts` names none');
+    expect((await run(['ask', 'orient', '--budget', '100'])).err).toContain('`--budget` packs the text around lines given with `--files`');
   });
 });

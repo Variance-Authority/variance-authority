@@ -68,6 +68,21 @@ describe('a line packed within a budget', () => {
     expect(answer).toContain('Not packed:\n  src/cart.ts:12  line 12: changed since the index parsed it, so its lines may have moved; `variance index` updates it');
   });
 
+  it('packs a range once when several asked lines reach it, and says it was packed above', () => {
+    const answer = packWithin(
+      [
+        { said: 'src/cart.ts:12', target, around: [caller, test] },
+        { said: 'src/cart.ts:13', target: { ...target, role: 'function total, holding line 13' }, around: [caller, test] },
+      ],
+      1000,
+    );
+
+    expect(answer.split('\n')[0]).toBe('Packed within 1000 tokens, estimated as characters over four: 120 used.');
+    expect(answer.split('\n').filter((line) => line.startsWith('==> '))).toHaveLength(3);
+    expect(answer).toContain('src/cart.ts:13: src/cart.ts:10-14 is packed above');
+    expect(answer).toContain('src/cart.ts:13: src/checkout.ts:3-6 is packed above');
+  });
+
   it('says why no neighbour was read when the journeys could not answer', () => {
     const answer = packWithin([{ said: 'src/cart.ts:12', target, around: [], notes: ['no recorded neighbour or case is packed: no suite has prepared journeys; `variance index` prepares them'] }], 1000);
 

@@ -92,6 +92,7 @@ export const orient: Tool<unknown> = {
     }
     const declarations = input['declarations'] === true;
     if (said.length === 0) {
+      if (input['budget'] !== undefined) throw new Error('`--budget` packs the text around lines given with `--files`, as `<path>:<line>`; a code-map page has no line to pack.');
       if (declarations) throw new Error('`--declarations` needs `--files`; a code-map page has no external dependency declarations.');
       return mapPage(root, area === '' ? undefined : area);
     }
