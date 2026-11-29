@@ -10,6 +10,7 @@ import type { Covering, StatedChange } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
 import { stoodOn } from './covering-since.js';
+import { indexOutput } from './index-command.js';
 
 /**
  * `total.test.ts` enters `applyDiscount` alone; `flow.test.tsx` enters it, `round` and `rate`.
@@ -57,7 +58,7 @@ describe('asking which changes since a commit a test file stood on', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
 
-  /** A checkout on `main`, the index outside it, and a branch to commit the change on. */
+  /** A checkout on `main` with its source index published, the case index outside it, and a branch to commit the change on. */
   async function checkout(): Promise<{ root: string; execution: string }> {
     const root = await mkdtemp(join(tmpdir(), 'variance-covering-since-cases-'));
     await mkdir(join(root, 'src'), { recursive: true });
@@ -72,6 +73,8 @@ describe('asking which changes since a commit a test file stood on', () => {
     git(root, ['add', '-A']);
     git(root, ['commit', '--quiet', '-m', 'first']);
     git(root, ['switch', '--quiet', '-c', 'work']);
+    // The pipeline publishes the source index before `covering` reads the graph; CI refuses to build one in the question.
+    await indexOutput({ cwd: root });
     const dir = await mkdtemp(join(tmpdir(), 'variance-covering-since-cases-index-'));
     const execution = join(dir, 'cases.json');
     await writeFile(execution, JSON.stringify(INDEX));
