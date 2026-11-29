@@ -74,10 +74,11 @@ takes a second and gives the right one, because the wrong answer costs an
 investigation.
 
 So when the evidence cannot answer, the answer says so instead of guessing.
-When what earlier runs recorded cannot answer for a change,
+When what earlier runs recorded cannot answer for the whole change,
 [test selection](selection-safety.md) names why on the first line of its output,
-and in CI, where the answer gates a merge, it runs every test file. Only once
-the answer is right does the work that is left become a question of speed.
+and in CI, where the answer gates a merge, it runs every test file. The same page
+lists the narrower cases a selection can still miss. Only once the answer is
+right does the work that is left become a question of speed.
 
 ## There is always a smarter way
 
@@ -138,10 +139,10 @@ apply the five were found.
   it rests on and what it does not cover. A test whose runner does not record
   the state it set has no answer about that state: it is
   [unmeasured, and unmeasured is never read as none](case-preconditions.md).
-  When the record cannot answer for a change, the first line of output names
-  why; in CI every test file then runs, and a run asked for with `--local`, made for speed,
-  runs the tests that import a changed file. When the record cannot be read at all,
-  the command stops rather than guess. A changed file nothing connects to a
+  When the record cannot answer for the whole change, the first line of
+  output names why; in CI every test file then runs, and a run asked for with
+  `--local`, made for speed, runs the tests that import a changed file. When
+  the record cannot be read at all, the command stops rather than guess. A changed file nothing connects to a
   test is [named as running none](selection-safety.md).
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
