@@ -50,6 +50,15 @@ import jvm from "../../../docs/jvm.md?raw";
 import python from "../../../docs/python.md?raw";
 import rust from "../../../docs/rust.md?raw";
 import nodeTest from "../../../docs/node-test.md?raw";
+import jvmReference from "../../../docs/jvm-reference.md?raw";
+import pythonReference from "../../../docs/python-reference.md?raw";
+import rustReference from "../../../docs/rust-reference.md?raw";
+import nodeTestReference from "../../../docs/node-test-reference.md?raw";
+import vitest from "../../../docs/vitest.md?raw";
+import jest from "../../../docs/jest.md?raw";
+import rstest from "../../../docs/rstest.md?raw";
+import playwright from "../../../docs/playwright.md?raw";
+import storybook from "../../../docs/storybook.md?raw";
 import lateContent from "../../../docs/late-content.md?raw";
 import testStories from "../../../docs/test-stories.md?raw";
 import lexicon from "../../../docs/lexicon.md?raw";
@@ -218,6 +227,15 @@ const documents = [
   ["python", python, "docs/python.md"],
   ["rust", rust, "docs/rust.md"],
   ["node-test", nodeTest, "docs/node-test.md"],
+  ["jvm-reference", jvmReference, "docs/jvm-reference.md"],
+  ["python-reference", pythonReference, "docs/python-reference.md"],
+  ["rust-reference", rustReference, "docs/rust-reference.md"],
+  ["node-test-reference", nodeTestReference, "docs/node-test-reference.md"],
+  ["vitest", vitest, "docs/vitest.md"],
+  ["jest", jest, "docs/jest.md"],
+  ["rstest", rstest, "docs/rstest.md"],
+  ["playwright", playwright, "docs/playwright.md"],
+  ["storybook", storybook, "docs/storybook.md"],
   ["across-dimensions", acrossDimensions, "docs/across-dimensions.md"],
   ["test-stories", testStories, "docs/test-stories.md"],
   ["locate", locate, "docs/locate.md"],

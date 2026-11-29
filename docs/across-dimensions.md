@@ -250,7 +250,7 @@ A JVM service wraps each request in `Journey.enter(cookie, baggage)` and runs
 with the agent and `-Dva.parts=<dir>` (or `VARIANCE_AUTHORITY_PARTS`). At exit
 it writes a frames file and the regions those frames name into the same
 directory. [Record a service a Jest
-case calls](jvm.md#record-a-service-a-jest-case-calls) has the build
+case calls](jvm-reference.md#record-a-service-a-jest-case-calls) has the build
 and flags.
 
 ### A browser spec calling a JVM service
@@ -260,7 +260,7 @@ Without a JavaScript record for the spec to join, you keep a table of
 `Coverage` converter reads the table beside the service's record. Each journey
 row goes to its spec, and each row for work outside a journey goes to every
 spec. [Record a service browser specs
-drive](jvm.md#record-a-service-browser-specs-drive) has the command.
+drive](jvm-reference.md#record-a-service-browser-specs-drive) has the command.
 
 ### A Cloudflare Worker behind a service binding
 

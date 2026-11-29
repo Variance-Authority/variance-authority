@@ -4,22 +4,23 @@
 4.1+, Jest 30, Rstest, Playwright, Storybook, `node:test`, a JVM on the JUnit
 Platform, Cargo, pytest, and any other runner you wrap by hand. This page lists
 what each of them does with that record, when a test file it leaves out could
-still have failed, and where each capability is turned on.
+still have failed, and where each capability is turned on. Each runner named in
+the first table has a page of its own that takes every capability in turn.
 
 ## What each runner does
 
 | Your tests run under | [Records which tests ran](#record-which-tests-ran-each-line) | [Leaves out unreached tests](#leave-out-the-tests-a-change-did-not-reach) | [Skips unreached cases](#skip-the-cases-a-change-did-not-reach) | [Shards by recorded time](#split-a-run-across-ci-jobs) | [Test stories](#record-a-test-story) | [Visual review starts from](#add-visual-review) |
 |---|---|---|---|---|---|---|
-| Vitest 4.1+ | each case; each file in browser mode | itself | yes | yes | yes | [jsdom](start-unit.md) or [browser mode](start-vitest-browser.md) |
-| Jest 30 | each case | itself | yes | yes | yes | [jsdom](start-unit.md) |
-| Rstest | each case; each file in browser mode | itself | no | no | yes | [jsdom or `@rstest/playwright`](start-rstest.md) |
-| Playwright | each test | itself | no | yes | yes | [the spec](start-playwright.md) |
-| Storybook | each story | `variance run --since` skips them | n/a: a story is a case | `variance run --shard` | yes | [the story](start-storybook.md) |
+| [Vitest 4.1+](vitest.md) | each case; each file in browser mode | itself | yes | yes | yes | [jsdom](start-unit.md) or [browser mode](start-vitest-browser.md) |
+| [Jest 30](jest.md) | each case | itself | yes | yes | yes | [jsdom](start-unit.md) |
+| [Rstest](rstest.md) | each case; each file in browser mode | itself | no | no | yes | [jsdom or `@rstest/playwright`](start-rstest.md) |
+| [Playwright](playwright.md) | each test | itself | no | yes | yes | [the spec](start-playwright.md) |
+| [Storybook](storybook.md) | each story | `variance run --since` skips them | n/a: a story is a case | `variance run --shard` | yes | [the story](start-storybook.md) |
 | [A JVM on the JUnit Platform](jvm.md) | each test class | `variance select` prints them | no | no | no | no |
 | [Cargo](rust.md) | each test | `variance select` prints them | no | no | no | no |
 | [pytest](python.md) | each test | `variance select` prints them | no | no | no | no |
 | [`node:test`](node-test.md) | each case | itself | no | no | yes | no |
-| `bun test` | not recorded: [no hook to attach](node-test.md#bun-is-not-recorded) | no | no | no | no | no |
+| `bun test` | not recorded: [no hook to attach](node-test-reference.md#bun-is-not-recorded) | no | no | no | no | no |
 | XCTest and Swift Testing | not recorded: [`variance reach`](polyglot.md#one-reader-per-language-one-graph) answers for Swift by target | no | no | no | no | no |
 | Any other runner | each case you hand to `observer.case` | `variance select` prints them | no | no | yes, in Node | [a custom collector](start-custom.md) |
 
@@ -60,14 +61,15 @@ returned](selecting.md#a-result-a-cache-returned) says what closes it.
 
 | Your tests run under | Each test file runs in | Where a needed test file can be left out, and what closes it |
 |---|---|---|
-| Vitest, Rstest | its own module graph, unless `isolate` is `false` | [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file) |
+| Vitest | its own module graph, unless `isolate` is `false` | [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file); under case grain, a later case of the same file: [a result a cache returned](selecting.md#a-result-a-cache-returned) |
+| Rstest | its own module graph, unless `isolate` is `false` | [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file) |
 | Jest 30 | its own module registry | a later case of the same file: [a result a cache returned](selecting.md#a-result-a-cache-returned) |
 | Playwright | a new page per test, unless you keep one | a page you keep across tests: [a result a cache returned](selecting.md#a-result-a-cache-returned) |
 | Storybook | one preview for every story | a later story: [a result a cache returned](selecting.md#a-result-a-cache-returned) |
 | `node:test` | its own process | none known: [a kept file runs whole](node-test.md) |
-| [A JVM on the JUnit Platform](jvm.md) | one JVM for every test class it runs | [what a row holds](jvm.md#what-a-row-holds) |
-| [Cargo](rust.md) | its own process, one per test | [record a Cargo suite](rust.md#record-a-cargo-suite) |
-| [pytest](python.md) | one process for the whole suite | [when a test that should run is left out](python.md#when-a-test-that-should-run-is-left-out) |
+| [A JVM on the JUnit Platform](jvm.md) | one JVM for every test class it runs | [what a row holds](jvm-reference.md#what-a-row-holds) |
+| [Cargo](rust.md) | its own process, one per test | [files every target depends on](rust-reference.md#when-a-left-out-test-could-still-have-failed) |
+| [pytest](python.md) | one process for the whole suite | [when a left-out test could still have failed](python-reference.md#when-a-left-out-test-could-still-have-failed) |
 | Any other runner | whatever your harness gives it | work of one case outside the body you hand to `observer.case`: [Sense](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) |
 
 `bun test` and Swift's runners record nothing, so they leave nothing out: every
@@ -87,10 +89,10 @@ up. It is one wrap in the configuration your runner already reads:
 | Rstest | `@variance-authority/sense` | [`withTestSelection`](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff) from `@variance-authority/sense/rstest`, inside `defineConfig` |
 | Playwright | `@variance-authority/playwright-test` | [`withTestSelection`](../packages/playwright-test/README.md#record-what-each-spec-executed) from `@variance-authority/playwright-test`, inside `defineConfig` |
 | Storybook | `@variance-authority/storybook-collector` | [`tests: true`](../packages/storybook-collector/README.md#skipping-stories-nothing-touched) in `storybookCollector` |
-| A JVM on the JUnit Platform | the agent and listener jars | [the agent on the test JVM](jvm.md#record-a-jvm-suite) |
-| Cargo | `@variance-authority/cli` | none: [`variance cargo`](rust.md#record-a-cargo-suite) runs `cargo test` |
-| pytest | `@variance-authority/cli` | none: [`variance python`](python.md#record-a-pytest-suite) runs `pytest` |
-| `node:test` | `@variance-authority/sense` | [`runNodeTest`](node-test.md#record-the-suite) from `@variance-authority/sense/node-test`, in place of `node --test` |
+| A JVM on the JUnit Platform | the agent and listener jars | [the agent on the test JVM](jvm-reference.md#record-a-jvm-suite) |
+| Cargo | `@variance-authority/cli` | none: [`variance cargo`](rust-reference.md#record-which-tests-ran-each-line) runs `cargo test` |
+| pytest | `@variance-authority/cli` | none: [`variance python`](python-reference.md#record-which-tests-ran-each-line) runs `pytest` |
+| `node:test` | `@variance-authority/sense` | [`runNodeTest`](node-test-reference.md#record-which-tests-ran-each-line) from `@variance-authority/sense/node-test`, in place of `node --test` |
 | Any other runner | `@variance-authority/sense` | [`observer.case`](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) around the body of each case |
 
 [What each host records](execution-record.md#what-each-host-records) says what

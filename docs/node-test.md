@@ -1,21 +1,19 @@
-# Record and select tests under `node:test`
+# `node:test`
 
-`runNodeTest` runs your `node:test` files, records which test ran each line of
-your code, and leaves out the files a change did not reach. It is one script
-that replaces the `node --test` command, so nothing in your test files changes.
+With [Variance Authority](README.md), your `node:test` suite gets a record of
+the lines of your code each case ran. One script replaces the `node --test`
+command, and nothing in your test files changes. Then CI starts only the test
+files your change reached, you can read what one test did, and you can ask
+which tests cover a line.
 
-Bun's `bun test` is not recorded; [the last section](#bun-is-not-recorded)
-says why and what runs instead.
+## Try it
 
-## Record the suite
-
-Install the package, which needs Node 22.15 or newer:
+You need Node 22.15 or newer. The script runs each file in its own process, as
+`node --test` does.
 
 ```bash
-npm install --save-dev @variance-authority/sense
+npm install --save-dev @variance-authority/sense @variance-authority/cli
 ```
-
-Write the script that runs the suite:
 
 ```js
 // scripts/test.mjs
@@ -27,59 +25,53 @@ const { passed } = await runNodeTest({
 process.exitCode = passed ? 0 : 1;
 ```
 
-```bash
-node scripts/test.mjs
-```
-
-It runs each file in its own process, as `node --test` does with its default
-isolation, and writes the suite's [execution record](execution-record.md).
-`node:test` has no config file for a wrap to go in, so this script is where the
-record is turned on. Test files can be ES modules or CommonJS.
-
-A case is recorded under the `describe` blocks around it and its own name, such
-as `label > takes the alpha path`. A hook, and a subtest started inside a case,
-runs as it does without the record and has no row of its own. A file that
-fails, or whose process dies, is recorded as incomplete, and an incomplete file
-is run by every later selection.
-
-`runNodeTest` takes the same options as the [other runners'
-recording](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for),
-such as `suite` and `root`.
-
-## Leave out what a change did not reach
-
-Set `VARIANCE_AUTHORITY_SINCE` on the same command:
+Run `node scripts/test.mjs` once to write the record, change a source file, and
+run again:
 
 ```bash
-VARIANCE_AUTHORITY_SINCE=origin/main node scripts/test.mjs
-```
-
-```text
+$ VARIANCE_AUTHORITY_SINCE=origin/main node scripts/test.mjs
 variance-authority: selected 1 of 2
 ```
 
-The files the record proves the diff did not reach are not started. A file the
-record has no row for, or whose row is incomplete, runs. `node:test` runs a
-kept file whole, so `VARIANCE_AUTHORITY_GRAIN=case` is refused here rather than
-read as honoured.
+## What you get
 
-The record answers for the commit it was made at. Run the suite without
-`VARIANCE_AUTHORITY_SINCE` on your mainline after a merge, so the next diff is
-read against a record of the code it starts from. [Run the tests an edit
-needs](test-an-edit.md) walks through the loop, and `variance covering` names
-the tests that ran a function:
+### Leave out the test files a change did not reach
+
+The files the record shows the diff did not reach are not started. A file that
+failed, or whose process died, is recorded incomplete and runs next time. Run
+the suite without the variable on your mainline after a merge, so the next diff
+is read against a fresh record. [Run the tests an edit needs](test-an-edit.md)
+walks through the loop.
+
+### Read one test's story
+
+Set `VARIANCE_AUTHORITY_STORY=1` on the script for one file, then run
+`variance story`. It lists the calls of your code the case made, in order.
+[Record one](test-stories.md#record-one) shows the steps.
+
+### Ask which tests cover a line
 
 ```bash
-npx variance covering --file src/label.cjs --function label
+variance covering --file src/label.cjs --function label
 ```
 
-## Bun is not recorded
+It names the cases that ran `label`, each under its `describe` blocks, such as
+`label > takes the alpha path`.
+[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+lists every way to ask.
 
-`bun test` runs `node:test`-style files, but the record cannot attach to it. The
-recording loads each test file through `module.registerHooks`, which Bun does
-not have, so `runNodeTest` stops under Bun with
-`Export named 'registerHooks' not found in module 'node:module'`.
+## Not yet
 
-Until a Bun seam exists, record the suite under Node with the script above and
-keep `bun test` as the runner you ship with. A file that imports only
-`node:test` and `node:assert` runs under both.
+- Skipping cases inside a kept file: a kept file runs whole.
+- Shard placement by recorded time.
+- A documented setup for visual review.
+- Recording under Bun's `bun test`: [Bun is not
+  recorded](node-test-reference.md#bun-is-not-recorded) says why and what runs
+  instead.
+
+## Go further
+
+- [The `node:test` reference](node-test-reference.md): what the script records and how it names each case.
+- [Record a runner this package has no seam for](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for), for `suite`, `root` and every option.
+- [What a skipped test promises](selection-safety.md): the rule behind each `node:test` skip.
+- [Supported frameworks](supported-frameworks.md) puts `node:test` beside every other runner.

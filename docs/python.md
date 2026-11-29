@@ -1,50 +1,61 @@
-# Select Python tests from the functions each one ran
+# pytest
 
-`variance python` runs a pytest suite with a recorder loaded and records which
-functions each test ran. A change to a Python function then runs only the test
-files whose tests ran it, and `variance covering` names the tests that ran any
-function you ask about.
+Your pytest suite gets one thing from [Variance Authority](README.md) that
+everything else builds on: a record of which functions of your code each test
+ran. `variance python` runs pytest with a recorder loaded, under CPython 3.12
+or newer, and writes it. Then `variance select` names the test files a change
+did not reach, and `variance covering` names the tests that ran a function.
 
-CPython reports the lines itself, through `sys.monitoring` (PEP 669), so the
-source is never rewritten and no `coverage` package is installed. A line costs one
-event per test: the recorder disarms it once seen and arms it again at the next
-test. It needs CPython 3.12 or newer and pytest.
+## Try it
 
-## Record a pytest suite
-
-The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
+The CLI is a Node package, so you need Node 22.15 or newer. Install it at the
 repository root:
 
 ```bash
 npm install --save-dev @variance-authority/cli
 ```
 
-Then, from the directory pytest runs in:
+Declare the suite in `variance.config.json` at the repository root. The files
+in `before` are ones no test reads, so a change to any of them runs every test:
 
-```bash
-npx variance python --suite unit
+```json
+{ "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
 ```
 
-`unit` is a suite you name under `suites` in `variance.config.json` at the
-repository root, as `{ "suites": { "unit": { "kind": "unit" } } }`. What follows
-`--` goes to `pytest`: the paths, markers and options to run.
+Record the whole suite once, from the directory pytest runs in. What follows
+`--` goes to pytest:
 
 ```bash
-npx variance python --suite unit -- tests/ -q
+variance python --suite unit -- tests/ -q
 ```
 
-The command:
+It exits `0` when every test passed and `1` when one failed. Record without `-k`
+or `-m`: a test the narrowed run left out has no row, so it is never left out
+later.
 
-- runs pytest once, with the recorder loaded as a plugin, so tests share one
-  process as pytest runs them;
-- writes the suite's [execution record](execution-record.md), as every other
-  runner does: one row per test file, one case per pytest node id.
-
-It exits `0` when every test passed and `1` when one failed. Ask what ran a
-function:
+Now change a function and hand pytest the files to leave out, through its own
+`--ignore`, from the repository root:
 
 ```bash
-npx variance covering --file pkg/calc.py --function add
+pytest tests/ -q $(variance select --suite unit --since origin/main | sed 's/^/--ignore=/')
+```
+
+## What you get
+
+### Leave out the test files a change did not reach
+
+pytest does not leave files out itself; `variance select` names them.
+
+`variance select` prints a skip list, never a run list: on stdout, one test
+file per line, relative to the repository, the files the change did not reach.
+On stderr it prints one summary, such as `skipping 212 of 240 test files
+recorded whole: none covered a changed line; every other test file runs.` An
+empty list means every test file runs.
+
+### Ask which tests ran a function
+
+```bash
+variance covering --file pkg/calc.py --function add
 ```
 
 ```text
@@ -53,53 +64,20 @@ npx variance covering --file pkg/calc.py --function add
     tests/test_calc.py::test_add
 ```
 
-After you change a function, name the tests to run:
+A method or nested function is a region of its own, named by its scope, such as
+`Calc/twice/inner`. [What a function is](python-reference.md#what-a-function-is)
+says what else counts.
 
-```bash
-npx variance select --suite unit --since origin/main
-```
+## Not yet
 
-It names the test files whose tests ran a function you changed, and skips the
-rest.
+- A pytest plugin that leaves files out itself: `--ignore`, as above, does it.
+- Skipping cases inside a kept file.
+- Shard placement by recorded time.
+- [Test stories](test-stories.md) and visual review.
 
-## When a test that should run is left out
+## Go further
 
-All tests share one pytest process, so work pytest does once for many tests is
-recorded under one of them. Each case below can leave out a test file that
-would have failed. The whole run on main still runs it, and a suite's
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared) closes each one until the recorder does: a change to a file it names
-runs every test.
-
-- **A shared fixture or a cached function.** A fixture with `session` or
-  `package` scope, and a function cached across test files, such as one under
-  `functools.cache`, run under the first test that needs them, and only that
-  test is charged. Name the file that holds one in `before`.
-- **A value read at import.** A test that ran none of a module's functions and
-  only read a value its top level set, such as a constant, is not charged for
-  that module. Name the module in `before`.
-- **A dependency, a pytest setting or a hook.** No test reads `pyproject.toml`,
-  `requirements.txt`, a lockfile, `pytest.ini`, `setup.cfg` or `tox.ini`, and a
-  `conftest.py`'s top level and hooks run outside every test, so a change to one
-  keeps no test in the run. Name them in `before`:
-
-  ```json
-  { "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
-  ```
-
-- **A narrowed recording.** A run narrowed with `-k` or `-m` records only the
-  tests it ran, yet takes their files as finished, so the tests it left out
-  stop being selected. Record the whole suite.
-
-## What a function is
-
-A function, method or nested function is a region of its own, named by its
-scope, such as `Calc/twice/inner`. A class adds a scope and is not a region; a
-lambda and a decorator belong to the function they are written in. The code a
-module runs as it is imported belongs to the module's root, and a test that ran
-any function of a file is charged the root too: a module imported at a test file's
-top level runs once, while pytest collects the test files, so an edit to it selects every test
-that ran the file. A test that only read a value the
-file's top level set [is not charged](#when-a-test-that-should-run-is-left-out).
-
-A file pytest imports from outside the repository root, or from `site-packages`,
-is not recorded.
+- [The pytest reference](python-reference.md): how CPython reports the lines, and what the command writes.
+- [When a left-out pytest test could still have failed](python-reference.md#when-a-left-out-test-could-still-have-failed), and what `before` closes.
+- [The `select` command](../packages/cli/README.md#select-what-your-own-runner-may-skip): every format and what stderr says.
+- [Supported frameworks](supported-frameworks.md) puts pytest beside every other runner.
