@@ -94,6 +94,16 @@ describe('a line packed within a budget', () => {
     expect(answer).toMatch(/^(==> src\/cart\.ts:11-12 {2}callee far, called in 3 cases <==| {2}src\/cart\.ts:11-12 {2}callee far, called in 3 cases: .+)$/mu);
   });
 
+  it('names a neighbour given no text with its reason, and counts a note too long for what is left rather than printing it', () => {
+    const moved: PackItem = { file: 'src/tax.ts', line: 1, end: 3, role: 'callee tax, which 7 cases took', unread: 'changed since the recording' };
+    const answer = packWithin([{ said: 'src/cart.ts:12', target, around: [moved], notes: ['x'.repeat(2000)] }], 200);
+
+    expect(answer).toMatch(/^ {2}src\/tax\.ts:1-3 {2}callee tax, which 7 cases took: changed since the recording$/mu);
+    expect(answer).not.toContain('xxxx');
+    expect(answer).toMatch(/^ {2}1 more not named here, as the budget ran out$/mu);
+    expect(tokens(answer)).toBeLessThanOrEqual(200);
+  });
+
   it('names a range packed cut for an earlier line as packed above, not packed again', () => {
     const long = item('src/long.ts', 1, 20, 'callee long, which 2 cases took');
     const answer = packWithin(

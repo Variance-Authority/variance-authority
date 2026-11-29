@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JourneysAround, JourneysCall, JourneysFile, LineHeld } from '@variance-authority/sense';
+import type { PackAsk } from './orient-budget.js';
 
 /**
  * What `orient --budget` gathers around a line, from readings held without a
@@ -132,6 +133,59 @@ describe('the items packed around a line', () => {
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
 
     expect(ask?.notes).toEqual(['3 more callers and 1 more callee the journeys did not list']);
+  });
+
+  it('give a neighbour whose file is not in the checkout, or whose recorded lines git could not place, no text, and say why', () => {
+    sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: false, lines: [], ...(file === 'src/c.ts' ? { unplaced: 'the file was renamed' } : {}) }));
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([call('gone', 'src/gone.ts', 1, 2, 4)], [call('c', 'src/c.ts', 1, 3, 7)])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.around.slice(0, 2)).toEqual([
+      { file: 'src/c.ts', line: 1, end: 3, role: 'callee c, called in 7 cases', unread: 'its recorded lines are not placed in the checkout: the file was renamed' },
+      { file: 'src/gone.ts', line: 1, end: 2, role: 'caller gone, calling it in 4 cases', unread: 'it is not in the checkout' },
+    ]);
+  });
+
+  it('give a line in a file the index does not hold, or holds no parse of, no text, and say why', () => {
+    const held: readonly LineHeld[] = [{ file: 'src/a.ts', line: 2, read: false, changed: false, holders: [] }];
+    const asks = [
+      { said: 'src/z.ts:1', file: 'src/z.ts', line: 1 },
+      { said: 'src/a.ts:2', file: 'src/a.ts', line: 2 },
+    ];
+
+    const targets = budgetAsks(root, asks, held, 'no suite has prepared journeys').map((ask) => ask.target.unread);
+
+    expect(targets).toEqual(['the index does not hold the file', 'the index holds no parse of its declarations, so which one holds the line is not known']);
+  });
+
+  it('say why no neighbour or case is packed when the journeys hold no function for the line', () => {
+    const { focus: _, ...unfocused } = asked([], []);
+    const ask = (journeys: readonly JourneysAround[]): readonly string[] | undefined => budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys)[0]?.notes;
+
+    expect(ask([])).toEqual(['no recorded neighbour or case is packed: nothing is recorded']);
+    expect(ask([{ suite: 'unit', answer: { cases: 0, files: [], notPrepared: 'the journeys were not prepared' } }])).toEqual(['no recorded neighbour or case is packed: unit: not prepared: the journeys were not prepared']);
+    expect(ask([{ answer: { cases: 9, files: [{ ...unfocused, writtenSince: true }] } }])).toEqual(['no recorded neighbour or case is packed: the line was written after the recording, so no recorded case ran it']);
+    expect(ask([{ answer: { cases: 9, files: [unfocused] } }])).toEqual(['no recorded neighbour or case is packed: no recorded case entered a function holding the line']);
+  });
+
+  it('take the case among those that entered the block holding the line, and say so when none did', () => {
+    const holding = { name: 'b/inner', kind: 'function', line: 4, end: 4, cases: 3 };
+    const entered = [{ name: 'b/inner', kind: 'function', line: 4, end: 4, cases: 6 }];
+    sense.pathsThrough.mockReturnValue({
+      cases: 9,
+      paths: [
+        { cases: 3, files: 1, entered: [], median: 3, passage: false, smallest: { case: 1, id: 'small', file: 'test/b.test.ts', name: 'runs a', blocks: 3 } },
+        { cases: 6, files: 1, entered, median: 9, passage: true, smallest: { case: 0, id: 'large', file: 'test/b.test.ts', name: 'runs everything', blocks: 9 } },
+      ],
+    });
+    const ask = (paths: boolean): readonly PackAsk[] => {
+      if (!paths) sense.pathsThrough.mockReturnValue({ cases: 0, paths: [] });
+      return budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, [{ answer: { cases: 9, commit: 'abcdef0123456', files: [{ ...asked([], []), holding }] } }]);
+    };
+
+    expect(ask(true)[0]?.around.at(-1)?.role).toBe('case `runs everything`, which ran the line');
+    expect(ask(false)[0]?.notes).toEqual(['no recorded case entered the block holding the line']);
   });
 
   it('name a case with no body of its own instead of packing it', () => {
