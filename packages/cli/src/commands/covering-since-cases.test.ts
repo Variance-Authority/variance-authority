@@ -197,6 +197,19 @@ describe('asking which changes since a commit a test file stood on', () => {
     expect(formatCovering(answer, 'refs', Date.now())).toContain('  and 2 more changes here the record cannot say whether the cases reached');
   });
 
+  it('closes a listed change whose other files the record cannot say of with that alone, and no measured count', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/total.ts', 12);
+    await edit(root, 'README.md', 1);
+    commit(root, 'feat: discount and notes');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.unreached).toEqual({ files: 0, unknown: 1 });
+    const line = 'The record cannot say whether the cases reached the 1 other file changed since main.';
+    for (const format of ['text', 'refs'] as const) expect(formatCovering(answer, format, Date.now()).split('\n')).toContain(line);
+  });
+
   it('names a reached file no commit since the ref changed as changed in the working tree', async () => {
     const { root, execution } = await checkout();
     await edit(root, 'src/total.ts', 12);
