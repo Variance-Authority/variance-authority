@@ -1,0 +1,143 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readFlags } from '../args.js';
+import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
+import { flagsFor, synopsisFor } from '../usage.js';
+import type { Covering } from './covering.js';
+import { formatCovering } from './covering-text.js';
+import { coveringAnswer } from './covering-suites.js';
+
+/** `total.test.ts` enters `applyDiscount` alone; `flow.test.tsx` enters it, `round` and `rate`. */
+const INDEX = {
+  tests: [
+    { id: 'near', file: 'total.test.ts', name: 'discounts' },
+    { id: 'far', file: 'flow.test.tsx', name: 'checks out' },
+  ],
+  modules: [
+    {
+      file: 'src/total.ts',
+      blocks: [
+        { kind: 'function', name: 'applyDiscount', path: 'entry', startLine: 10, endLine: 20, source: true, crossings: [{ test: 0, distance: 1 }, { test: 1, distance: 6 }] },
+        { kind: 'function', name: 'round', path: 'entry', startLine: 30, endLine: 34, source: true, crossings: [{ test: 1, distance: 3 }] },
+      ],
+    },
+    {
+      file: 'src/tax.ts',
+      blocks: [{ kind: 'function', name: 'rate', path: 'entry', startLine: 1, endLine: 10, source: true, crossings: [{ test: 1, distance: 2 }] }],
+    },
+  ],
+};
+
+const git = (at: string, args: readonly string[]): string => execFileSync('git', args, { cwd: at, encoding: 'utf8', stdio: 'pipe' }).trim();
+
+const parse = (argv: readonly string[]): ParsedCovering =>
+  parseCoveringArgs(readFlags(argv, 'covering', flagsFor('covering'), synopsisFor('covering')));
+
+const ask = (argv: readonly string[]) => coveringAnswer(parse(argv)) as Promise<Covering>;
+
+/**
+ * Asked from a failing test's side: which changes since the last green
+ * commit its cases stood on. The diff names every changed file; the answer
+ * names the ones the cases reached, each with the commits that changed it.
+ */
+describe('asking which changes since a commit a test file stood on', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  /** A checkout on `main`, the index outside it, and a branch to commit the change on. */
+  async function checkout(): Promise<{ root: string; execution: string }> {
+    const root = await mkdtemp(join(tmpdir(), 'variance-covering-since-cases-'));
+    await mkdir(join(root, 'src'), { recursive: true });
+    git(root, ['init', '--quiet', '--initial-branch', 'main']);
+    git(root, ['config', 'user.email', 'fixture@example.test']);
+    git(root, ['config', 'user.name', 'Fixture']);
+    const body = Array.from({ length: 40 }, (_, at) => `const line${at + 1} = ${at + 1};`).join('\n');
+    await writeFile(join(root, 'src/total.ts'), `${body}\n`);
+    await writeFile(join(root, 'src/tax.ts'), `${body}\n`);
+    await writeFile(join(root, 'README.md'), 'notes\n');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '--quiet', '-m', 'first']);
+    git(root, ['switch', '--quiet', '-c', 'work']);
+    const dir = await mkdtemp(join(tmpdir(), 'variance-covering-since-cases-index-'));
+    const execution = join(dir, 'cases.json');
+    await writeFile(execution, JSON.stringify(INDEX));
+    process.chdir(root);
+    return { root, execution };
+  }
+
+  const edit = async (root: string, file: string, ...lines: readonly number[]): Promise<void> => {
+    const text = (await readFile(join(root, file), 'utf8')).split('\n');
+    for (const line of lines) text[line - 1] = `${text[line - 1] ?? ''} // edited`;
+    await writeFile(join(root, file), text.join('\n'));
+  };
+
+  const commit = (root: string, subject: string): string => {
+    git(root, ['commit', '--quiet', '-am', subject]);
+    return git(root, ['rev-parse', 'HEAD']);
+  };
+
+  it('lists the changed regions its cases stood on alone, with the commit that changed them, and counts the files they did not reach', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/total.ts', 12, 31);
+    const discount = commit(root, 'feat: discount by tier');
+    await edit(root, 'src/tax.ts', 3);
+    await edit(root, 'README.md', 1);
+    commit(root, 'feat: tax by region');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.changed?.map((file) => [file.file, file.regions.map((region) => region.name), file.commits?.map((change) => change.commit)]))
+      .toEqual([['src/total.ts', ['applyDiscount'], [discount]]]);
+    expect(answer.unreached).toEqual({ files: 2, unrecorded: 1 });
+    const text = formatCovering(answer, 'text', Date.now());
+    expect(text).toContain('The cases stood on 1 of 3 files changed since main: 1 changed region.');
+    expect(text).toContain(`  changed by ${discount.slice(0, 12)} feat: discount by tier`);
+    expect(text).toContain('10-20 function applyDiscount');
+    expect(text).toContain('2 other files changed since main were not reached by the cases; 1 of them has no row in the record.');
+    expect(text).not.toMatch(/src\/tax\.ts|README\.md|function round|nothing covered/u);
+    expect(JSON.parse(formatCovering(answer, 'json', Date.now())).unreached).toEqual({ files: 2, unrecorded: 1 });
+    const refs = formatCovering(answer, 'refs', Date.now());
+    expect(refs).toContain('1 of 3 files changed since main the cases stood on');
+    expect(refs).toContain(`  changed by ${discount.slice(0, 12)} feat: discount by tier`);
+    expect(refs).not.toMatch(/src\/tax\.ts|README\.md/u);
+  });
+
+  it('counts in its summary every region it lists, never 0 beside one', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/total.ts', 12, 31);
+    await edit(root, 'src/tax.ts', 3);
+    commit(root, 'feat: both');
+
+    const text = formatCovering(await ask(['--since', 'main', '--cases', 'flow.test.tsx', '--execution', execution]), 'text', Date.now());
+
+    expect(text).toContain('The cases stood on 2 of 2 files changed since main: 3 changed regions.');
+    expect(text).not.toMatch(/ 0 /u);
+  });
+
+  it('says in one line that the cases stood on none of the change', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/tax.ts', 3);
+    await edit(root, 'README.md', 1);
+    commit(root, 'feat: tax by region');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.changed).toEqual([]);
+    const said = formatCovering(answer, 'text', Date.now()).split('\n');
+    expect(said.filter((line) => line.includes('changed since main'))).toEqual([
+      'The cases stood on none of the 2 files changed since main, so no change the record saw explains them; 1 of them has no row in the record.',
+    ]);
+  });
+
+  it('names a reached file no commit since the ref changed as changed in the working tree', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/total.ts', 12);
+
+    const text = formatCovering(await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]), 'text', Date.now());
+
+    expect(text).toContain('  changed in the working tree, in no commit since main');
+  });
+});

@@ -27,7 +27,7 @@ import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { staleAnswer } from './covering-stale.js';
 import { placeRanges, type placementFor, type CoveringRange } from './covering-frame.js';
-import { changeSince, stated } from './covering-since.js';
+import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
 import type { Graph } from './gap-selection.js';
@@ -59,22 +59,28 @@ export async function ask(
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
     const relations = await graph();
-    const answer = coveringChange(index, changed, { relations });
+    // Cut to the chosen cases, a graph naming none of them as a loader says they did not load the module.
+    const options = { relations, ...(request.cases === undefined ? {} : { chosen: true as const }) };
+    const answer = coveringChange(index, changed, options);
     // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
-    const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
+    const reached = before === undefined ? answer : coveringChange(before, changed, options);
     if (before !== undefined) reach?.(listedIn({ changed: reached }));
     // A path is the file: one the record's commit did not hold is not held, and that is no statement about the run.
     const unrecorded = answer.filter((file) => !file.recorded && file.cases.length === 0).map((file) => file.file);
     const held = at === undefined ? undefined : existingAt(request.root, at, unrecorded);
     if (held !== undefined && 'unread' in held) throw unreadCommit(unrecorded[0]!, from, at!, held.unread);
     const absent = held === undefined ? new Set<string>() : new Set(unrecorded.filter((path) => !held.has(path)));
+    const every = answer.map((file, place) => ({
+      ...file,
+      ...(absent.has(file.file) ? { absentAt: at! } : {}),
+      regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
+    }));
+    // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
+    const stood = request.cases === undefined ? { changed: every } : stoodOn(every);
     return {
       since: request.since,
-      changed: answer.map((file, place) => ({
-        ...file,
-        ...(absent.has(file.file) ? { absentAt: at! } : {}),
-        regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
-      })),
+      ...stood,
+      ...(request.cases === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
       ...(at === undefined ? {} : { at }),
       from,
     };

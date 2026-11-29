@@ -395,6 +395,7 @@ function sinceText(answer: Covering, changed: readonly StatedChange[]): string {
     ...(answer.since === undefined ? {} : { since: answer.since }),
     from: answer.from,
     ...(answer.at === undefined ? {} : { at: answer.at }),
+    ...(answer.unreached === undefined ? {} : { unreached: answer.unreached }),
   });
 }
 

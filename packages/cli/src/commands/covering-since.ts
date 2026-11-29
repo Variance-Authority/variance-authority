@@ -9,7 +9,8 @@ import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
 import { diffPoint, diffSince, topLevel } from './since.js';
-import type { StatedRegion } from './covering.js';
+import type { ChangingCommit } from '@variance-authority/sense/test-selection';
+import type { Covering, StatedChange, StatedRegion } from './covering.js';
 
 /** A changed region as `--where` lists it, stated, with the cases that stopped, over every case that reached it. */
 export function stated(listed: CoveringRegion, reached: CoveringRegion): StatedRegion {
@@ -78,4 +79,49 @@ async function readFrom(at: string, since: string, root: string): Promise<string
 /** The refusal of a change with no region in it: each suite's reason, when a question reads them all. */
 export function nothingChanged(since: string): OperatorError {
   return new OperatorError(`nothing has changed since \`${since}\`, so there is no region to ask about.`);
+}
+
+/**
+ * A change read from chosen cases' side: the changed files they stood on, and
+ * in each only the regions they stood on, then a count of the rest. A region
+ * they stood on is one a case called into, was carried into while its module
+ * evaluated, or ran in another text, whose case is not known and so is not
+ * cleared; a changed test file that declares them is one they stood on.
+ */
+export function stoodOn(changed: readonly StatedChange[]): Pick<Covering, 'changed' | 'unreached'> {
+  const kept = changed
+    .map((file) => ({ ...file, regions: file.regions.filter(reached) }))
+    .filter((file) => file.regions.length > 0 || file.cases.length > 0);
+  const listed = new Set(kept.map((file) => file.file));
+  const left = changed.filter((file) => !listed.has(file.file));
+  return { changed: kept, unreached: { files: left.length, unrecorded: left.filter((file) => !file.recorded).length } };
+}
+
+/** Absent passengers are loaders nobody could name, which may be the chosen cases: not known, so not cleared. */
+function reached(region: StatedRegion): boolean {
+  return region.tests.length > 0
+    || region.passengers === undefined
+    || region.passengers.length > 0
+    || region.overwritten !== undefined
+    || region.state === 'walked'
+    || region.state === 'alone';
+}
+
+/** The first-parent line since the change's base, read once per invocation however many suites ask. */
+const lines = new WeakMap<ListedChange, Promise<readonly { readonly commit: string; readonly subject: string; readonly files: readonly string[] }[]>>();
+
+/**
+ * Each listed file with the commits on `HEAD`'s first-parent line since the
+ * change's base that changed it, newest first: git owns the history, so it is
+ * read from git, once, and only when a file is listed.
+ */
+export async function withCommits(listed: ListedChange, root: string, changed: readonly StatedChange[]): Promise<readonly StatedChange[]> {
+  if (changed.length === 0) return changed;
+  const line = lines.get(listed) ?? import('@variance-authority/sense').then(({ firstParentChangesBetween }) => firstParentChangesBetween(root, listed.base, 'HEAD'));
+  lines.set(listed, line);
+  const commits = await line;
+  return changed.map((file) => ({
+    ...file,
+    commits: commits.filter((commit) => commit.files.includes(file.file)).map(({ commit, subject }): ChangingCommit => ({ commit, subject })),
+  }));
 }

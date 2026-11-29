@@ -11,8 +11,21 @@ import type { CoveringChange, CoveringTest, ExecutionTest } from './reverse.js';
  */
 export type StatedCoveringRegion = CoveringChange['regions'][number] & { readonly state?: RangeState };
 
-/** A changed file whose regions may carry the state their caller read. */
-export type StatedCoveringChange = Omit<CoveringChange, 'regions'> & { readonly regions: readonly StatedCoveringRegion[] };
+/** A commit since the ref that changed a file, as git names it. */
+export interface ChangingCommit {
+  readonly commit: string;
+  readonly subject: string;
+}
+
+/**
+ * A changed file whose regions may carry the state their caller read, and,
+ * when the question was asked from the cases' side, the commits since the ref
+ * that changed it: none when the change is in the working tree alone.
+ */
+export type StatedCoveringChange = Omit<CoveringChange, 'regions'> & {
+  readonly regions: readonly StatedCoveringRegion[];
+  readonly commits?: readonly ChangingCommit[];
+};
 
 /**
  * The review reading, in words, which the CLI prints under
@@ -42,6 +55,12 @@ export interface CoveringChangeHeading {
   readonly from?: string;
   /** The commit the record stands at. The diff is measured from it. Absent beside `from` when the record names none. */
   readonly at?: string;
+  /**
+   * Present when the answer was read from chosen cases and keeps only the
+   * changed files they stood on: how many changed files it left out, and how
+   * many of those the record holds no row of.
+   */
+  readonly unreached?: { readonly files: number; readonly unrecorded: number };
 }
 
 /**
@@ -73,7 +92,9 @@ export function formatCoveringChange(
     region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined : region.state === 'alone');
   const silent = changed.filter((file) => !file.recorded && file.cases.length === 0);
 
-  const lines = [
+  const since = heading.since === undefined ? '' : ` since ${heading.since}`;
+  if (heading.unreached !== undefined && changed.length === 0) return [noneStood(heading.unreached, since), ...source(heading)].join('\n');
+  const lines = heading.unreached !== undefined ? [stood(changed, regions.length, heading.unreached, since), ...source(heading)] : [
     `${count(changed.length, 'changed file')}${
       heading.since === undefined ? '' : ` since ${heading.since}`
     }, ${count(regions.length, 'changed region')}: ${blind.length} nothing covered${
@@ -84,6 +105,7 @@ export function formatCoveringChange(
 
   for (const file of changed) {
     lines.push('', file.file);
+    if (file.commits !== undefined) lines.push(...commitLines(file.commits, since));
     if (file.cases.length > 0) {
       lines.push(
         `  a test file — ${count(file.cases.length, 'named case')} declared here, which is ` +
@@ -112,7 +134,9 @@ export function formatCoveringChange(
     }
   }
 
-  if (silent.length > 0) {
+  if (heading.unreached !== undefined) {
+    if (heading.unreached.files > 0) lines.push('', unreachedText(heading.unreached, since));
+  } else if (silent.length > 0) {
     lines.push(
       '',
       `${silent.length} changed path${silent.length === 1 ? ' has' : 's have'} no row here at all. ` +
@@ -120,6 +144,45 @@ export function formatCoveringChange(
     );
   }
   return lines.join('\n');
+}
+
+/**
+ * The summary of an answer read from chosen cases: what it lists and nothing
+ * else, so it never counts a region it does not show nor shows one it reads
+ * as none. A changed test file that declares the cases is listed with no
+ * region, and said as that.
+ */
+function stood(changed: readonly StatedCoveringChange[], regions: number, unreached: { readonly files: number }, since: string): string {
+  const declaring = changed.filter((file) => file.cases.length > 0).length;
+  const parts = [
+    ...(regions === 0 ? [] : [count(regions, 'changed region')]),
+    ...(declaring === 0 ? [] : [declaring === 1 ? 'the test file that declares them' : `the ${declaring} test files that declare them`]),
+  ];
+  return `The cases stood on ${changed.length} of ${changed.length + unreached.files} files changed${since}: ${parts.join(', and ')}.`;
+}
+
+/** The one line of an answer whose cases stood on no change: the red is not explained by a change the record saw. */
+export function noneStood(unreached: { readonly files: number; readonly unrecorded: number }, since: string): string {
+  return `The cases stood on none of the ${count(unreached.files, 'file')} changed${since}, so no change the record saw explains them${unrecordedText(unreached)}.`;
+}
+
+/** The line counting the changed files chosen cases did not reach, `since` spelled ` since <ref>` or empty. */
+export function unreachedText(unreached: { readonly files: number; readonly unrecorded: number }, since: string): string {
+  return `${unreached.files} other file${unreached.files === 1 ? '' : 's'} changed${since} ${
+    unreached.files === 1 ? 'was' : 'were'
+  } not reached by the cases${unrecordedText(unreached)}.`;
+}
+
+/** How many of the files left out the record has no row of: it never saw them, so they are not seen, not cleared. */
+function unrecordedText(unreached: { readonly unrecorded: number }): string {
+  if (unreached.unrecorded === 0) return '';
+  return `; ${unreached.unrecorded} of them ${unreached.unrecorded === 1 ? 'has' : 'have'} no row in the record`;
+}
+
+/** The commits since the ref that changed a file, newest first, or that none did and the change is in the working tree. */
+export function commitLines(commits: readonly ChangingCommit[], since: string): readonly string[] {
+  if (commits.length === 0) return [`  changed in the working tree, in no commit${since}`];
+  return commits.map((change) => `  changed by ${change.commit.slice(0, 12)} ${change.subject}`);
 }
 
 /**

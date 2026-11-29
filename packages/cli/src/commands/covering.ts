@@ -32,6 +32,7 @@
 
 import {
   recordedCommit,
+  type ChangingCommit,
   type CoveringChange,
   type CoveringRegion,
   type CoveringTest,
@@ -76,6 +77,8 @@ export interface StatedRegion extends CoveringRegion {
 /** A changed file, its regions stated. */
 export interface StatedChange extends Omit<CoveringChange, 'regions'> {
   readonly regions: readonly StatedRegion[];
+  /** Under `--cases`: the commits since the ref that changed the file, newest first; none when only the working tree did. */
+  readonly commits?: readonly ChangingCommit[];
 }
 
 /** A line, a run of lines, or a recorded function or the scope that holds some. */
@@ -90,8 +93,10 @@ export interface Covering {
   readonly file?: string;
   /** The ref a diff was taken against, present only under `--since`. */
   readonly since?: string;
-  /** Present when the question named a diff: one entry per changed file. */
+  /** Present when the question named a diff: one entry per changed file, or under `--cases` per changed file the cases stood on. */
   readonly changed?: readonly StatedChange[];
+  /** Under `--since` with `--cases`: the changed files the cases did not reach, and how many of them the record holds no row of. */
+  readonly unreached?: { readonly files: number; readonly unrecorded: number };
   /** The line, run of lines or function the question named, in the text as it is now; absent when it named none. */
   readonly target?: CoveringTarget;
   /**

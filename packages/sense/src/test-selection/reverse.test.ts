@@ -393,6 +393,13 @@ describe('a region that ran while its module evaluated', () => {
     expect(coveringChange(loadedIndex, change, { relations })[0]?.regions[0]?.passengers).toBeUndefined();
   });
 
+  it('says no chosen case loaded the module when the index was cut to cases the graph names none of', () => {
+    // Cut to the chosen cases, whoever loaded it stands outside the cut.
+    const relations = importers(['src/app.ts']);
+
+    expect(coveringChange(loadedIndex, change, { relations, chosen: true })[0]?.regions[0]?.passengers).toEqual([]);
+  });
+
   it('keeps a caller as a caller when its file also loaded the module', () => {
     const relations = importers(['test/cart.test.ts']);
     const whole = coveringTestsInFile(loadedIndex, 'src/cart/total.ts', { relations });

@@ -397,6 +397,18 @@ its reason at exit 0, and `--suite`, or a repository with no suites declared, is
 refused at exit 2. A ref that does not read as a diff is one `undiffed` refusal at
 exit 2.
 
+Asked from a failing test, `--since <ref> --cases <test file>` lists only the
+changed regions those cases reached, each file with the commits since the ref
+that changed it (first-parent, from git), and counts the changed files they did
+not reach in one closing line, or `unreached` under `--format json`. The summary
+counts what it lists. When they reached none of the change, one line says so: no
+change the record saw explains the failure. A reached file no commit changed is
+named as changed in the working tree.
+
+```bash
+variance covering --since main --cases src/checkout/total.test.ts
+```
+
 A review agent reads the same answer with `--format refs`, and adds the base
 branch's case index to see what the change did in files the diff does not name:
 

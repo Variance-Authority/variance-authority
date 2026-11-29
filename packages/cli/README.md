@@ -1002,6 +1002,39 @@ another text, apart from the regions nothing covered. When the record names no
 commit, the `Read from` line ends `; the record names no commit.` in place of
 `recorded at`.
 
+#### Asking from a failing test
+
+When a test that passed at the last green commit fails now, the question turns
+around: which of the changes since then did this test stand on? `--since` with
+`--cases` answers it. The diff names every file changed since the merge base
+with the ref; the answer lists only the regions the chosen cases reached, each
+file with the commits since the ref that changed it, read from git's
+first-parent history:
+
+```bash
+variance covering --since main --cases src/checkout/total.test.ts
+```
+
+```text
+Read from the 3 cases of src/checkout/total.test.ts, not the whole suite.
+The cases stood on 1 of 3 files changed since main: 1 changed region.
+Read from the record, recorded at 8a72c74.
+
+src/checkout/total.ts
+  changed by 4f1c2a9e0b7d feat: discount by tier
+  41-60 function applyDiscount — 3 cases
+    ...
+2 other files changed since main were not reached by the cases; 1 of them has no row in the record.
+```
+
+The summary counts the regions it lists. When the cases stood on none of the
+change, one line says so: no change the record saw explains the failure, and
+what is left is what the record cannot see, such as a changed file it holds no
+row of. A reached file no commit since the ref changed
+is named as changed in the working tree. The commits are the file's, not the
+region's: the record's line numbers are in its own commit's text, which a
+line-range history from the tip would not read.
+
 #### What a change moved
 
 A change to a test does its work on lines the diff does not show. The test that

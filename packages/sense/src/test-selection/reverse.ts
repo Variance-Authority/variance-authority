@@ -171,7 +171,7 @@ export function coveringTests(
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
   const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations), target);
-  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations));
+  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations, false));
 }
 
 /**
@@ -215,7 +215,7 @@ export function coveringTestsInFile(
 ): readonly SourceTestRange[] {
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) return [];
-  const loaders = loadersOf(index, file, options.relations);
+  const loaders = loadersOf(index, file, options.relations, false);
   const stopped = stoppedIn(index, module, options.relations);
   const blocksOwned = ownedBlocks(index, module, options.relations);
 
@@ -306,18 +306,21 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
  * none of the recorded cases: the flag is only ever set inside a case's run, so
  * somebody loaded the module, and a graph that finds nobody did not see how —
  * a page-side module a browser spec reached through the page, not an import.
+ * Under an index cut to chosen cases that somebody may be outside the cut, and
+ * the graph's answer is the measured one: none of the chosen cases imported it.
  */
 function loadersOf(
   index: ExecutionIndex,
   file: string,
   relations: Relations | undefined,
+  chosen: boolean,
 ): readonly CoveringTest[] | undefined {
   if (relations === undefined) return undefined;
   const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
   if (affected.missing.length > 0) return undefined;
   const files = new Set(affected.files);
   const loaders = index.tests.filter((test) => files.has(test.file));
-  if (loaders.length === 0) return undefined;
+  if (loaders.length === 0) return chosen ? [] : undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
 }
 
@@ -427,6 +430,14 @@ export interface CoveringChangeOptions {
    * crossing stands, which is the record as written.
    */
   readonly relations?: Relations;
+  /**
+   * The index was cut to the cases a question chose (`covering --cases`).
+   *
+   * A graph that holds a loaded module and names none of the chosen cases'
+   * files then says they did not import it: somebody outside the cut loaded it,
+   * and the region lists no passenger rather than reading as unknown.
+   */
+  readonly chosen?: true;
 }
 
 /**
@@ -476,7 +487,7 @@ export function coveringChange(
         const carried = record.tests.filter((test) => test.loaded === true);
         const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests };
         if (block.loaded !== true) return { ...region, passengers: carried };
-        loaders ??= loadersOf(index, file, options.relations);
+        loaders ??= loadersOf(index, file, options.relations, options.chosen === true);
         if (loaders === undefined) return region;
         const known = new Set([...tests, ...carried].map((test) => test.id));
         return { ...region, passengers: [...carried, ...loaders.filter((test) => !known.has(test.id))] };
