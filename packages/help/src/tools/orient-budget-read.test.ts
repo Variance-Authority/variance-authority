@@ -1,0 +1,117 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JourneysAround, JourneysCall, JourneysFile, LineHeld } from '@variance-authority/sense';
+
+/**
+ * What `orient --budget` gathers around a line, from readings held without a
+ * recording: the journeys answer is the one the addon would hand over, and the
+ * three addon reads it asks after it — where the case's journeys go, which
+ * files moved since the recording, the case's body — answer as stubs, so what
+ * is pinned is which neighbours are kept, in what order, and which get text.
+ */
+
+const sense = vi.hoisted(() => ({
+  pathsThrough: vi.fn(),
+  linesThen: vi.fn(),
+  caseBody: vi.fn(),
+}));
+
+vi.mock('@variance-authority/sense', async (actual) => ({ ...(await actual<object>()), ...sense }));
+
+const { budgetAsks } = await import('./orient-budget-read.js');
+
+let root: string;
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+
+const call = (name: string | null, file: string | null, line: number | null, end: number | null, cases: number, known = 'observed'): JourneysCall => ({ name, file, line, end, cases, known });
+
+const FLOWS = { through: 0, placed: 0, distinct: 0, top: [] } as const;
+
+function asked(callers: readonly JourneysCall[], goes: readonly JourneysCall[]): JourneysFile {
+  return {
+    file: 'src/b.ts',
+    line: 4,
+    recorded: true,
+    cases: 9,
+    writtenSince: false,
+    blocks: [],
+    moreBlocks: 0,
+    callers: [],
+    moreCallers: 0,
+    goes: [],
+    moreGoes: 0,
+    focus: { name: 'b', kind: 'function', line: 3, end: 6, cases: 9, loaded: false, placedIn: 9, callers, moreCallers: 0, goes, moreGoes: 0, inner: [], moreInner: 0 },
+    flows: FLOWS,
+  };
+}
+
+const HELD: readonly LineHeld[] = [{ file: 'src/b.ts', line: 4, read: true, changed: false, holders: [{ name: 'b', kind: 'function', line: 3, end: 6, depth: 0 }] }];
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'va-orient-budget-'));
+  write('src/a.ts', 'export function a() {\n  return b();\n}\n');
+  write('src/b.ts', "import { c } from './c.js';\n\nexport function b() {\n  const inner = () => c();\n  return inner();\n}\n");
+  write('src/c.ts', 'export function c() {\n  return 1;\n}\n');
+  write('test/b.test.ts', "import { a } from '../src/a.js';\n\nit('runs a', () => {\n  a();\n});\n");
+  sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: file === 'src/c.ts', lines: [] }));
+  sense.caseBody.mockReturnValue({ line: 3, end: 5 });
+  sense.pathsThrough.mockReturnValue({
+    cases: 9,
+    paths: [
+      { cases: 6, files: 1, entered: [], median: 9, passage: true, smallest: { case: 0, id: 'large', file: 'test/b.test.ts', name: 'runs everything', blocks: 9 } },
+      { cases: 3, files: 1, entered: [], median: 3, passage: false, smallest: { case: 1, id: 'small', file: 'test/b.test.ts', name: 'runs a', blocks: 3 } },
+    ],
+  });
+});
+
+describe('the items packed around a line', () => {
+  it('are the declaration, the observed callers and callees most cases first, those inside it left out, then the smallest journey\'s case', () => {
+    const journeys: readonly JourneysAround[] = [
+      {
+        answer: {
+          cases: 9,
+          commit: 'abcdef0123456',
+          files: [
+            asked(
+              [call('a', 'src/a.ts', 1, 3, 5), call(null, null, null, null, 9, 'test'), call('z', 'src/z.ts', 1, 2, 9, 'static')],
+              [call('c', 'src/c.ts', 1, 3, 7), call('b/inner', 'src/b.ts', 4, 4, 9)],
+            ),
+          ],
+        },
+      },
+    ];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.target).toEqual({
+      file: 'src/b.ts',
+      line: 3,
+      end: 6,
+      role: 'function b, holding line 4',
+      text: ['export function b() {', '  const inner = () => c();', '  return inner();', '}'],
+    });
+    expect(ask?.around).toEqual([
+      { file: 'src/c.ts', line: 1, end: 3, role: 'callee c, called in 7 cases', unread: 'changed since the recording at abcdef012, so its recorded lines may have moved' },
+      { file: 'src/a.ts', line: 1, end: 3, role: 'caller a, calling it in 5 cases', text: ['export function a() {', '  return b();', '}'] },
+      { file: 'test/b.test.ts', line: 3, end: 5, role: 'case `runs a`, which ran the line', text: ["it('runs a', () => {", '  a();', '});'] },
+    ]);
+    expect(sense.pathsThrough).toHaveBeenCalledWith(root, { file: 'src/b.ts', line: 4 }, undefined);
+    expect(sense.caseBody).toHaveBeenCalledWith(root, 'test/b.test.ts', 'runs a');
+  });
+
+  it('name a case with no body of its own instead of packing it, and a recording with no commit gives no neighbour text', () => {
+    sense.caseBody.mockReturnValue(null);
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, files: [asked([call('a', 'src/a.ts', 1, 3, 5)], [])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.around).toEqual([{ file: 'src/a.ts', line: 1, end: 3, role: 'caller a, calling it in 5 cases', unread: "the recording names no commit, so its lines may not be the checkout's" }]);
+    expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no body of its own for it to pack, as a shared or data-driven suite does not']);
+  });
+});
