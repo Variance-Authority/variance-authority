@@ -28,7 +28,9 @@ Surefire, with `va.bin` set to that directory:
 </plugin>
 ```
 
-Declare `unit` in the root `variance.config.json`, as
+Install the CLI, which needs Node 22.15 or newer, at the repository root with
+`npm install --save-dev @variance-authority/cli`. Declare `unit` in the root
+`variance.config.json`, as
 `{ "suites": { "unit": { "kind": "unit" } } }`. Run your tests once to write the
 record, change a source file, and ask:
 

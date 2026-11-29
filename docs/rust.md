@@ -8,7 +8,7 @@ rustc's coverage counters, with no `llvm-cov` installed, and writes it. Then
 
 ## Try it
 
-The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
+The CLI is a Node package, so you need Node 22.15 or newer. Install it at the
 repository root, beside your `Cargo.toml`, and declare the suite in
 `variance.config.json` there:
 

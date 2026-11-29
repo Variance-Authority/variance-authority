@@ -8,7 +8,7 @@ did not reach, and `variance covering` names the tests that ran a function.
 
 ## Try it
 
-The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
+The CLI is a Node package, so you need Node 22.15 or newer. Install it at the
 repository root:
 
 ```bash

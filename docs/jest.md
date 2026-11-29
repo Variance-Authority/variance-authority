@@ -17,11 +17,8 @@ npm install --save-dev @variance-authority/sense @variance-authority/cli
 import { withTestSelection } from '@variance-authority/sense/jest';
 
 export default withTestSelection({
-  testEnvironment: 'jsdom',
-  transform: {
-    '\\.[jt]sx?$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript', tsx: true } } }],
-  },
-  setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
+  // the configuration you have today, unchanged
+  testEnvironment: 'node',
 });
 ```
 

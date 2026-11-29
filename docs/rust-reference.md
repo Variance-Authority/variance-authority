@@ -15,7 +15,7 @@ exists; the first run also builds it, in about a minute.
 
 ## Record which tests ran each line
 
-The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
+The CLI is a Node package, so you need Node 22.15 or newer. Install it at the
 repository root, beside your `Cargo.toml`:
 
 ```bash

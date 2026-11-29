@@ -12,7 +12,7 @@ test. It needs CPython 3.12 or newer and pytest.
 
 ## Record which tests ran each line
 
-The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
+The CLI is a Node package, so you need Node 22.15 or newer. Install it at the
 repository root:
 
 ```bash
