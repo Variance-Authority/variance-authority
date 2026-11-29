@@ -19,8 +19,8 @@ says why the project keeps growing.
 
 Take one test, `customer completes checkout`, and one green run of it. Your
 runner reports one fact: it passed. Several more facts are there before and
-after it. The test's name records what somebody meant to check. Its imports list
-which code it can load at all. The lines and components the run executed show
+after it. The test's name records what somebody meant to check. Its imports name
+the modules it loads. The lines and components the run executed show
 what it did. Its assertions compare what somebody chose to check. Most tools keep the verdict
 and drop the rest. The principles below say why this project keeps them, and
 what it does with them.
@@ -29,7 +29,7 @@ what it does with them.
 
 A customer does not use a React component, a database transaction or a payment
 function on its own. They use a checkout. Functions, files, packages, the import
-graph, the test suite, coverage and screenshots are the ways engineers describe
+graph, the test suite, classic coverage and screenshots are the ways engineers describe
 that checkout so they can change it. Alfred Korzybski's phrase for this is that
 the map is not the territory: a description is useful for the questions it was
 made to answer, and it is still not the thing.
@@ -60,8 +60,8 @@ A run is one source among several. The layer of every package is
 the regions of your source that case ran. [What one rendered page left](great-data.md)
 records which UI state rendered and which component drew which region.
 [Presentation evidence](presentation.md) measures how a page reads: grouping,
-spacing, emphasis. [A history of runs](history.md) shows slow drift that no
-single comparison flags.
+spacing, emphasis. [A history service you run](history.md) keeps the reports,
+and shows slow drift that no single comparison flags.
 
 Most of these signals already exist in your build, and most are thrown away once
 a verdict is known. When one file changes, most of what you knew is still true.
@@ -96,9 +96,9 @@ more:
   the test file with `customer completes checkout` runs, because its record
   shows it executed that function.
 - **Reuse what a previous run established, where the change left it true.**
-  A pull request selects its tests from
-  [the execution record](execution-record.md) of your mainline,
-  [not from a fresh run of its own](record-lifecycle.md).
+  A pull request can select its tests from
+  [the execution record](execution-record.md) your mainline publishes,
+  [instead of a run of its own](record-lifecycle.md).
 - **Combine operations that collect the same information.** The record of
   which code each test executed also has how long each file took, so
   [test selection and the split across CI jobs](sharding.md) read one record.
@@ -138,13 +138,13 @@ named it.
 These are consequences, not principles. Each would change if a better way to
 apply the five were found.
 
-- **An answer says where it stops.** Every reading is a map, so it names what
+- **An answer names where it stops.** Every reading is a map, so it names what
   it rests on and what it does not cover. A test whose runner does not record
   the state it set has no answer about that state: it is
   [unmeasured, and unmeasured is never read as none](case-preconditions.md).
   When the record cannot answer for a change, the first line of output names
-  why; in CI every test file then runs, and a local run, made for speed, runs
-  the tests that import a changed file. When the record cannot be read at all,
+  why; in CI every test file then runs, and a run asked for with `--local`, made for speed,
+  runs the tests that import a changed file. When the record cannot be read at all,
   the command stops rather than guess. A changed file nothing connects to a
   test is [named as running none](selection-safety.md).
 - **A structure is derived before it is declared.** The layer of a package is
