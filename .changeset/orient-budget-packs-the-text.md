@@ -1,6 +1,7 @@
 ---
 '@variance-authority/cli': minor
 '@variance-authority/help': minor
+'@variance-authority/mcp': minor
 '@variance-authority/sense': minor
 ---
 
@@ -14,4 +15,5 @@ tokens estimated as characters over four. What does not fit is named with its
 lines and the tokens it would cost; a declaration larger than the budget is cut
 at a line, and a file changed since it was indexed or recorded gets no text.
 Sense's journeys give each call's last line, and `caseBody` reads the lines of
-the `it` declaring a case.
+the `it` declaring a case. The mcp tools' `countOf` reads a whole-number input
+under any name, as `limitOf` reads `limit`.
