@@ -2453,10 +2453,10 @@ neither when the record cannot tell.
 to the regions they fall in, as `variance covering --since` reads them: every
 changed file, each region with the cases that called into it and, apart, the
 `passengers` that were in it only while its module evaluated. Without a file
-graph that names who loaded a module, `passengers` is absent, not empty. Pass
-`chosen` (`true`) when the index was cut to the cases a question chose: a graph
-that holds the module and names none of them then says they did not load it,
-and `passengers` is empty.
+graph that names who loaded a module, `passengers` is absent, not empty. When
+the index was cut to the cases a question chose, pass the index before the cut
+as `uncut`: a graph that names its cases as loaders, none of them chosen, then
+gives empty `passengers`, and one that names none of them leaves it absent.
 
 Every seam here writes an `ExecutionIndex` into its snapshot. In the snapshot
 a crossing joins the whole test file, which is the granularity selection

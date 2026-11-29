@@ -72,13 +72,12 @@ export interface CoveringChangeOptions {
    */
   readonly relations?: Relations;
   /**
-   * The index was cut to the cases a question chose (`covering --cases`).
-   *
-   * A graph that holds a loaded module and names none of the chosen cases'
-   * files then says they did not import it: somebody outside the cut loaded it,
-   * and the region lists no passenger rather than reading as unknown.
+   * The index before it was cut to the cases a question chose (`covering
+   * --cases`). A loaded module whose graph names recorded cases of it, none of
+   * them chosen, then lists no passenger; one the graph names no recorded case
+   * of stays unknown, since the chosen case may have loaded it unseen.
    */
-  readonly chosen?: true;
+  readonly uncut?: ExecutionIndex;
 }
 
 /**
@@ -128,7 +127,7 @@ export function coveringChange(
         const carried = record.tests.filter((test) => test.loaded === true);
         const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests };
         if (block.loaded !== true) return { ...region, passengers: carried };
-        loaders ??= loadersOf(index, file, options.relations, options.chosen === true);
+        loaders ??= loadersOf(index, file, options.relations, options.uncut);
         if (loaders === undefined) return region;
         const known = new Set([...tests, ...carried].map((test) => test.id));
         return { ...region, passengers: [...carried, ...loaders.filter((test) => !known.has(test.id))] };

@@ -95,7 +95,7 @@ export function formatCoveringChange(
 
   const since = heading.since === undefined ? '' : ` since ${heading.since}`;
   if (heading.unreached !== undefined && changed.length === 0) return [noneStood(heading.unreached, since), ...source(heading)].join('\n');
-  const lines = heading.unreached !== undefined ? [stood(changed, regions.length, heading.unreached, since), ...source(heading)] : [
+  const lines = heading.unreached !== undefined ? [stoodText(changed, regions.length, heading.unreached, since), ...source(heading)] : [
     `${count(changed.length, 'changed file')}${
       heading.since === undefined ? '' : ` since ${heading.since}`
     }, ${count(regions.length, 'changed region')}: ${blind.length} nothing covered${
@@ -153,7 +153,7 @@ export function formatCoveringChange(
  * as none. A changed test file that declares the cases is listed with no
  * region, and said as that.
  */
-function stood(changed: readonly StatedCoveringChange[], regions: number, unreached: { readonly files: number }, since: string): string {
+export function stoodText(changed: readonly StatedCoveringChange[], regions: number, unreached: { readonly files: number }, since: string): string {
   const declaring = changed.filter((file) => file.cases.length > 0).length;
   const parts = [
     ...(regions === 0 ? [] : [count(regions, 'changed region')]),

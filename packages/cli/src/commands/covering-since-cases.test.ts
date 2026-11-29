@@ -100,7 +100,7 @@ describe('asking which changes since a commit a test file stood on', () => {
     expect(text).not.toMatch(/src\/tax\.ts|README\.md|function round|nothing covered/u);
     expect(JSON.parse(formatCovering(answer, 'json', Date.now())).unreached).toEqual({ files: 2, unrecorded: 1 });
     const refs = formatCovering(answer, 'refs', Date.now());
-    expect(refs).toContain('1 of 3 files changed since main the cases stood on');
+    expect(refs).toContain('The cases stood on 1 of 3 files changed since main: 1 changed region.');
     expect(refs).toContain(`  changed by ${discount.slice(0, 12)} feat: discount by tier`);
     expect(refs).not.toMatch(/src\/tax\.ts|README\.md/u);
   });

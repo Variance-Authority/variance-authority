@@ -269,11 +269,12 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       ({ index, scope } = await scopeCases((full = read.index), from, request.cases, request.root));
     }
     asked = index;
-    if (request.where === undefined && request.read === undefined) return { index, files: read.files };
+    const uncut = full === undefined ? {} : { uncut: full };
+    if (request.where === undefined && request.read === undefined) return { index, files: read.files, ...uncut };
     const kept = whereCases(index, request.where ?? [], request.read ?? []);
     where = kept.where;
     asked = kept.index;
-    return { index: kept.index, files: read.files, before: index };
+    return { index: kept.index, files: read.files, before: index, ...uncut };
   };
   let answer: Covering;
   let record: Awaited<ReturnType<typeof recordOf>>;

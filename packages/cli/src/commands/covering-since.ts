@@ -97,14 +97,17 @@ export function stoodOn(changed: readonly StatedChange[]): Pick<Covering, 'chang
   return { changed: kept, unreached: { files: left.length, unrecorded: left.filter((file) => !file.recorded).length } };
 }
 
-/** Absent passengers are loaders nobody could name, which may be the chosen cases: not known, so not cleared. */
+/**
+ * A case called in, was carried in, or ran it in a text an edit wrote over. Not
+ * `reachOf`'s `loaded`: under the cut a region's load flag is any case's, and
+ * empty passengers say none of the chosen ones loaded it. Absent passengers are
+ * loaders nobody could name, which may be the chosen cases: not known, so not cleared.
+ */
 function reached(region: StatedRegion): boolean {
   return region.tests.length > 0
     || region.passengers === undefined
     || region.passengers.length > 0
-    || region.overwritten !== undefined
-    || region.state === 'walked'
-    || region.state === 'alone';
+    || (region.overwritten?.length ?? 0) > 0;
 }
 
 /** The first-parent line since the change's base, read once per invocation however many suites ask. */

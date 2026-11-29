@@ -306,19 +306,20 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
  * none of the recorded cases: the flag is only ever set inside a case's run, so
  * somebody loaded the module, and a graph that finds nobody did not see how —
  * a page-side module a browser spec reached through the page, not an import.
+ * Under a cut, a graph naming cases of the `uncut` index says the loader was outside.
  */
 export function loadersOf(
   index: ExecutionIndex,
   file: string,
   relations: Relations | undefined,
-  chosen = false,
+  uncut?: ExecutionIndex,
 ): readonly CoveringTest[] | undefined {
   if (relations === undefined) return undefined;
   const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
   if (affected.missing.length > 0) return undefined;
   const files = new Set(affected.files);
   const loaders = index.tests.filter((test) => files.has(test.file));
-  if (loaders.length === 0) return chosen ? [] : undefined;
+  if (loaders.length === 0) return uncut?.tests.some((test) => files.has(test.file)) === true ? [] : undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
 }
 

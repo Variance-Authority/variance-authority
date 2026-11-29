@@ -3737,6 +3737,7 @@
         "standsAt": "function",
         "stateOf": "function",
         "stitchJourneyArtifacts": "function",
+        "stoodText": "function",
         "stoppedBefore": "function",
         "structuralParent": "function",
         "testCoverageFile": "function",
