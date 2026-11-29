@@ -51,7 +51,7 @@ export function budgetAsks(root: string, asks: readonly AskedLine[], held: reado
     );
     const focused = answered.filter(({ file }) => file.focus != null);
     if (focused.length === 0) return { said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${unrecorded(journeys, answered.map(({ file }) => file))}`] };
-    const neighbours = neighboursOf(root, focused, target, read);
+    const neighbours = neighboursOf(root, focused, read);
     const { item, note } = caseOf(root, ask, focused, read);
     return { said: ask.said, target, around: item === undefined ? neighbours : [...neighbours, item], ...(note === undefined ? {} : { notes: [note] }) };
   });
@@ -86,8 +86,8 @@ function unrecorded(journeys: readonly JourneysAround[], answered: readonly Jour
   return 'no recorded case entered a function holding the line';
 }
 
-/** The observed callers and callees across suites, each once, most cases first, those inside the declaration already packed with it. */
-function neighboursOf(root: string, focused: readonly Focused[], target: PackItem, read: Read): readonly PackItem[] {
+/** The observed callers and callees across suites, each once, most cases first; one nested in the declaration is left to the packing, which knows the slice it packs. */
+function neighboursOf(root: string, focused: readonly Focused[], read: Read): readonly PackItem[] {
   const found = new Map<string, { readonly call: JourneysCall; readonly side: 'caller' | 'callee'; readonly commit: string | undefined }>();
   for (const { commit, file } of focused) {
     const sides = [...file.focus!.callers.map((call) => ({ call, side: 'caller' as const })), ...file.focus!.goes.map((call) => ({ call, side: 'callee' as const }))];
@@ -111,7 +111,6 @@ function neighboursOf(root: string, focused: readonly Focused[], target: PackIte
       const line = call.line!;
       const end = call.end!;
       const moved = changedSince(commit, file);
-      if (moved === undefined && file === target.file && target.text !== undefined && line >= target.line && end <= target.end) return [];
       const role = `${side} ${call.name ?? ''}, ${side === 'caller' ? 'calling it' : 'called'} in ${call.cases} ${call.cases === 1 ? 'case' : 'cases'}`;
       return [moved === undefined ? read(file, line, end, role) : { file, line, end, role, unread: moved }];
     });

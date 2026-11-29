@@ -78,7 +78,7 @@ describe('the items packed around a line', () => {
     expect(ask?.target).toEqual({ file: 'src/b.ts', line: 40, end: 40, role: 'line 40, at the top level of the module', unread: 'the file has 6 lines' });
   });
 
-  it('are the declaration, the observed callers and callees most cases first, those inside it left out, then the smallest journey\'s case', () => {
+  it('are the declaration, the observed callers and callees most cases first, one nested in it included for the packing to judge, then the smallest journey\'s case', () => {
     const journeys: readonly JourneysAround[] = [
       {
         answer: {
@@ -105,6 +105,7 @@ describe('the items packed around a line', () => {
       text: ['export function b() {', '  const inner = () => c();', '  return inner();', '}'],
     });
     expect(ask?.around).toEqual([
+      { file: 'src/b.ts', line: 4, end: 4, role: 'callee b/inner, called in 9 cases', text: ['  const inner = () => c();'] },
       { file: 'src/c.ts', line: 1, end: 3, role: 'callee c, called in 7 cases', unread: 'changed since the recording at abcdef012, so its recorded lines may have moved' },
       { file: 'src/a.ts', line: 1, end: 3, role: 'caller a, calling it in 5 cases', text: ['export function a() {', '  return b();', '}'] },
       { file: 'test/b.test.ts', line: 3, end: 5, role: 'case `runs a`, which ran the line', text: ["it('runs a', () => {", '  a();', '});'] },

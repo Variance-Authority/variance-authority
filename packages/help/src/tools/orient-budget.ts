@@ -147,6 +147,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
   };
   for (const ask of asks) {
     let size = 0;
+    let mine: Packed | undefined;
     const { target } = ask;
     for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
     const was = target.text === undefined ? undefined : packedAbove(target);
@@ -158,7 +159,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     } else {
       const kept = keep(target, left - headingCost(target));
       if (kept.count === 0) unpacked.push({ item: target, why: whyNot(target) });
-      else size = take(target, kept);
+      else [size, mine] = [take(target, kept), { item: target, kept }];
     }
     const cap = Math.max(Math.floor(budget / 10), size);
     for (const item of ask.around) {
@@ -166,6 +167,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
         unpacked.push({ item, why: item.unread ?? 'its lines were not read' });
         continue;
       }
+      if (mine !== undefined && holds(mine, item)) continue;
       const before = packedAbove(item);
       if (before !== undefined) {
         above(ask, item, before);
@@ -196,6 +198,12 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     [settled, used] = [whole === used, whole];
   }
   return [opening(budget, used), ...body].join('\n');
+}
+
+/** Whether the lines packed of an item hold the whole of another's range: a neighbour nested in the declaration it was packed with. */
+function holds({ item: was, kept }: Packed, item: PackItem): boolean {
+  const from = was.line + kept.from;
+  return was.file === item.file && from <= item.line && item.end < from + kept.count;
 }
 
 function leftOut(item: PackItem, kept: Kept): string {

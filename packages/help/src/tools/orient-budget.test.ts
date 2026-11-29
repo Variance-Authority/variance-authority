@@ -82,6 +82,18 @@ describe('a line packed within a budget', () => {
     expect(answer).toMatch(/Not packed:\n {2}src\/cart\.ts:10-19 {2}function total, holding line 17: line 17 alone costs 501 tokens, more than a budget of 200 holds; read it apart$/mu);
   });
 
+  it('drops a neighbour the packed slice of the declaration holds, and packs or names one the cut left out', () => {
+    const long = { ...item('src/cart.ts', 10, 20, 'function total, holding line 27'), holds: 27 };
+    const inside = item('src/cart.ts', 26, 2, 'callee near, called in 4 cases');
+    const outside = item('src/cart.ts', 11, 2, 'callee far, called in 3 cases');
+    const answer = packWithin([{ said: 'src/cart.ts:27', target: long, around: [inside, outside] }], 200);
+
+    expect(answer).toMatch(/^==> src\/cart\.ts:\d+-\d+ {2}function total, holding line 27; lines 10-\d+ (and \d+(-\d+)? )?left out/mu);
+    expect(answer).not.toContain('callee near');
+    expect(answer).not.toContain('packed above');
+    expect(answer).toMatch(/^(==> src\/cart\.ts:11-12 {2}callee far, called in 3 cases <==| {2}src\/cart\.ts:11-12 {2}callee far, called in 3 cases: .+)$/mu);
+  });
+
   it('names a range packed cut for an earlier line as packed above, not packed again', () => {
     const long = item('src/long.ts', 1, 20, 'callee long, which 2 cases took');
     const answer = packWithin(
