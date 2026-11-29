@@ -43,14 +43,15 @@ So the readings this project keeps are relations: a test and the code it
 executed, a component and the region of the page it drew, a change and the
 tests that ran the code it touched, single observations and what they show
 together. A test is [one path through the product that you chose to keep](tests.md),
-and [one rendering shared by several UI states](composition.md) is shown as one
-change, not as several unrelated diffs.
+and each UI state changed through [a rendering it shares](composition.md) names
+the others the same rendering changed in, so one edit reads as one edit, not as
+several unrelated diffs.
 
 ## There are signs and signals everywhere
 
 Some of what you know about a system somebody wrote down on purpose: a name, a
-type, a contract, a test, a declared boundary. That is intent. Some of it the
-code states by its shape: what imports what, and which package sits on which.
+type, a contract, a test, a declared boundary. That is intent. Some of it is in the
+code's shape: what imports what, and which package sits on which.
 The rest the system produces when it runs: the code it executed, the components
 it rendered, the order and the timing of its work, and how each of those changed
 from one run to the next. The first kind are signs, left on purpose; the rest
@@ -81,11 +82,8 @@ work around it takes five minutes. The operation worth changing is the one the
 engineer waits on, and the answer worth having is one the decision can rest on.
 
 A wrong answer costs the longest wait, an investigation. So when the evidence
-cannot answer, the answer says so instead of guessing. When what earlier runs
-recorded cannot answer for the whole change, [test selection](selection-safety.md)
-names why on the first line of its output, and in CI, where the answer gates a
-merge, it runs every test file. The same page lists the narrower cases a
-selection can still miss.
+cannot answer, the answer says so instead of guessing, and a merge gate that
+cannot trust a narrower answer [runs the wider one, or stops](selection-safety.md).
 
 ## There is always a smarter way
 
@@ -113,11 +111,10 @@ work:
 
 Sometimes it gives a better answer than the old operation could give at all. A
 screenshot comparison finds changed pixels. [Explaining the change](explain-variance.md)
-keeps text, accessibility, layout, styles and pixels apart and traces a changed
-region to its component and source, so a review says what changed, not only
-where. When several UI states change through the one rendering they share, the
-review shows that rendering as one change, their common cause, instead of
-several diffs. That is not the old operation made cheaper: it is an answer the
+gives each changed region its component, its place in the page and its source
+line, so a review says what changed, not only where. When several UI states
+change through the one rendering they share, each names the others, so the
+review sees their common cause instead of several unrelated diffs. That is not the old operation made cheaper: it is an answer the
 old operation never gave.
 
 Each of these is one answer to the question, not the question. The next answer
@@ -159,9 +156,9 @@ apply the five were found, and the page each one links states the exact rule.
   instead of guessing.
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
-  and a rule you write is checked against that count, not used in place of it.
-- **A suspicion is not a verdict.** A difference nobody has shown to be a flake
-  is [a `suspect`](flakiness.md): a shortlist entry, not a verdict.
+  and a limit you write on a package's depth is checked against that count, not used in place of it.
+- **A suspicion is not a verdict.** An unexplained difference in a UI state
+  nobody has read twice is [a `suspect`](flakiness.md): a shortlist entry, not a verdict.
 - **Evidence is kept and accumulates.** [The execution record](execution-record.md)
   keeps which code each test executed, and [a test story](test-stories.md), when
   you ask for one, keeps the steps of one test's run in order, so a run you
