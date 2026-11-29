@@ -43,7 +43,8 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
-With `--files` it reads no file's text and finds nothing itself; use `search`,
+With `--files` it finds nothing itself, and reads no file's text unless
+`--budget` asks for it; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
 Each file is answered in the order you gave. A `:<line>` after a path is
 answered from the source index for every file it parsed, whether or not a case
@@ -96,6 +97,20 @@ from it:
   ran. `not prepared` means `variance index` must prepare them again from the
   latest recording.
 - **`Narrower questions`** are commands. Run them as printed.
+
+With `--budget <tokens>`, and every file given as `<path>:<line>`, the answer is
+the text to read before an edit at each line, in place of the map. In order, it
+packs the declaration holding the line, its `observed` callers and callees, most
+cases first, and the case whose recorded journey through the line's function is
+the smallest. Each comes as `==> <path>:<start>-<end>` and its lines from the
+checkout. A token is estimated as four characters. A declaration larger than the
+budget is cut at a line. A neighbour takes at most a tenth of the budget, or the
+declaration's size when that is larger, and one larger is cut to it. A cut
+heading names the lines left out, so a caller cut short may leave out its call
+site. `Not packed` names each item that did not fit, with its lines and the
+tokens it would cost, and each one given no text, with the reason. A file
+changed since `variance index` parsed it gets no text, and neither does a
+neighbour's file changed since the recording, as their lines may have moved.
 
 ## `journey-map`
 

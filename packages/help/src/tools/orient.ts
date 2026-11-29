@@ -14,6 +14,8 @@ import { spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
 import { codeMapPage, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
+import { packWithin } from './orient-budget.js';
+import { budgetAsks } from './orient-budget-read.js';
 import { formatOrientation, type OrientReading } from './orient-format.js';
 
 /** Other packages shown per side, and names shown per package. */
@@ -73,6 +75,13 @@ export const orient: Tool<unknown> = {
         type: 'boolean',
         description: 'With files: every declaration entry of each external dependency, not the first three.',
       },
+      budget: {
+        type: 'integer',
+        minimum: 1,
+        description:
+          'With files given as `<path>:<line>`: instead of the map, the text of the declaration holding each line, then of its observed callers and callees, ' +
+          'most cases first, then of one case that ran it, within this many tokens, estimated as characters over four; what does not fit is named.',
+      },
     },
     additionalProperties: false,
   },
@@ -97,7 +106,17 @@ export const orient: Tool<unknown> = {
           'ask with `files` alone, or with `area` alone.',
       );
     }
+    const budget = budgetOf(input);
     const lines = asks.flatMap((ask) => (ask.line == null ? [] : [{ file: ask.file, line: ask.line }]));
+    if (budget !== undefined) {
+      const unlined = said.filter((_, at) => asks[at]!.line == null);
+      if (unlined.length > 0) throw new Error(`\`--budget\` packs the text around a line, so each file is given as \`<path>:<line>\`, and ${unlined.map((file) => `\`${file}\``).join(', ')} names none`);
+      if (declarations) throw new Error('`--budget` answers with text instead of the map, and `--declarations` widens the map; ask with one of them.');
+      const { lines: held } = orientAround(root, files, LIMITS, { rows: 0, names: 0 }, 0, lines);
+      const journeys = journeysOf(root, asks);
+      const asked = asks.map((ask, at) => ({ said: said[at]!, file: ask.file, line: ask.line! }));
+      return packWithin(budgetAsks(root, asked, held ?? [], journeys.journeys ?? journeys.journeysUnread ?? []), budget);
+    }
     const { packages: around, external, declarations: declared, lines: held } = orientAround(root, files, LIMITS, { rows: 8, names: 3 }, DECLARED_LINES, lines);
     return formatOrientation({
       asks,
@@ -111,6 +130,15 @@ export const orient: Tool<unknown> = {
     });
   },
 };
+
+/** The budget asked for: a whole number of tokens above nothing, as a number or, from a command line, its digits. */
+function budgetOf(input: Readonly<Record<string, unknown>>): number | undefined {
+  const said = input['budget'];
+  if (said === undefined) return undefined;
+  const budget = typeof said === 'string' && /^\d+$/u.test(said.trim()) ? Number(said.trim()) : said;
+  if (typeof budget !== 'number' || !Number.isSafeInteger(budget) || budget < 1) throw new Error('`--budget` is a whole number of tokens above 0');
+  return budget;
+}
 
 /** The journeys part, or why it could not be read; the rest of the answer stands either way. */
 function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientReading, 'journeys' | 'journeysUnread'> {
