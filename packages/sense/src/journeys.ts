@@ -28,7 +28,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -370,6 +370,15 @@ export function testsRan(root: string, file: string, name?: string): readonly Su
  */
 export function linesThen(root: string, commit: string, file: string, lines: readonly number[]): NativeLinesThen {
   return entry('linesThen')(root, commit, file, [...lines]);
+}
+
+/**
+ * The lines of the `it` that declares the case `name` in the test file `file`
+ * under `root`, as the checkout has it; `null` when the file does not read or
+ * declares no body for it, as a shared or data-driven suite does not.
+ */
+export function caseBody(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null {
+  return entry('caseBody')(root, file, name) ?? null;
 }
 
 /**

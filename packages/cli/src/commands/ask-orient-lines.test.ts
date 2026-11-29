@@ -139,3 +139,42 @@ describe('variance ask orient at a line', () => {
     ]);
   });
 });
+
+describe('variance ask orient at a line, within a budget', () => {
+  const CART = ['export function total(lines: number[]): number {', '  let sum = 0;', '  for (const line of lines) sum += line;', '  return sum;', '}', ''].join('\n');
+
+  it('answers with the text of the declaration holding the line instead of the map, and says why no neighbour is packed', async () => {
+    repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': CART });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '200']);
+
+    expect(answered.code).toBe(EXIT_CLEAN);
+    const lines = answered.out.split('\n');
+    // The whole answer counts: its characters and the last newline, over four.
+    expect(lines[0]).toBe(`Packed within 200 tokens, estimated as characters over four: ${Math.ceil((answered.out.trimEnd().length + 1) / 4)} used.`);
+    expect(answered.out).toContain(`==> src/cart.ts:1-5  function total, holding line 3 <==\n${CART.split('\n').slice(0, 5).join('\n')}\n`);
+    expect(answered.out).toMatch(/src\/cart\.ts:3: no recorded neighbour or case is packed: /u);
+    expect(answered.out).not.toContain('files asked about');
+  });
+
+  it('gives a file changed since indexing no text, and says why', async () => {
+    const root = repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': CART });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    writeFileSync(join(root, 'src/cart.ts'), `// moved\n${CART}`);
+
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100']);
+
+    expect(answered.out).not.toContain('==> ');
+    expect(answered.out).toContain('Not packed:\n  src/cart.ts:3  line 3: changed since the index parsed it, so its lines may have moved; `variance index` updates it');
+  });
+
+  it('refuses a budget that is not a whole number of tokens, a file without a line, a budget without files, and a budget with `--declarations`', async () => {
+    repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': CART });
+
+    expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '0'])).err).toContain('--budget is how many tokens to pack and must be a positive whole number, not `0`');
+    expect((await run(['ask', 'orient', '--files', 'src/cart.ts', '--budget', '100'])).err).toContain('each file is given as `<path>:<line>`, and `src/cart.ts` names none');
+    expect((await run(['ask', 'orient', '--budget', '100'])).err).toContain('`--budget` packs the text around lines given with `--files`');
+    expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100', '--declarations'])).err).toContain('`--budget` answers with text instead of the map, and `--declarations` widens the map');
+  });
+});

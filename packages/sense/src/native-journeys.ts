@@ -62,6 +62,8 @@ export interface NativeJourneysCall {
   readonly name?: string | null;
   readonly file?: string | null;
   readonly line?: number | null;
+  /** The far end's last line. */
+  readonly end?: number | null;
   /** The asked file's own function the call lands on or leaves from, when the question was the whole file. */
   readonly at?: string | null;
   readonly cases: number;
@@ -450,4 +452,6 @@ export interface NativeJourneys {
   testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
+  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
 }
