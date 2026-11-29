@@ -4,13 +4,14 @@
  * `VARIANCE_JANUS_MANIFEST` names, and the note of each served file this
  * process read.
  *
- * The manifest is `{ "<absolute path>": "<content>" }`: the base text of a file
- * the checkout holds, which this run reads in place of the disk's.
+ * The manifest is `{ "<absolute path>": "<content>" | null }`: the base text
+ * this run reads in place of the disk's, served whether the checkout holds the
+ * file or deleted it, or `null` for a file the checkout added, hidden as absent.
  *
- * A read is noted under `VARIANCE_JANUS_READS`, one file per process and
- * thread, appended at the first read of each path rather than at exit: a test
- * process is often ended by its runner, and a note written at exit would not be.
- * The command reads the notes back to prove the run read what it was served.
+ * A read is noted under `VARIANCE_JANUS_READS`, as is a lookup that found a
+ * hidden file absent: one file per process and thread, appended at the first
+ * read of each path rather than at exit, since a runner often ends its test
+ * processes. The command reads the notes back to prove what the run was served.
  *
  * CommonJS, so `serve-fs.cts`, preloaded with `--require`, and
  * `serve-modules.mts`, preloaded with `--import`, share this one instance.
@@ -23,16 +24,19 @@ import workers = require('node:worker_threads');
 const manifest = process.env.VARIANCE_JANUS_MANIFEST;
 const notes = process.env.VARIANCE_JANUS_READS;
 
-/** The base text of each served file, keyed by its absolute path. */
-const files: Readonly<Record<string, string>> = manifest === undefined ? {} : (JSON.parse(fs.readFileSync(manifest, 'utf8')) as Record<string, string>);
+/** The base text of each served file, or `null` for a hidden one, keyed by its absolute path. */
+const files: Readonly<Record<string, string | null>> = manifest === undefined ? {} : (JSON.parse(fs.readFileSync(manifest, 'utf8')) as Record<string, string | null>);
+
+/** Each served file the disk lacks: one the checkout deleted, read before either preload patches `fs`. */
+const deleted: ReadonlySet<string> = new Set(Object.keys(files).filter((file) => files[file] !== null && !fs.existsSync(file)));
 
 const noted = new Set<string>();
 
-/** Note that this process read the served content of `file`. */
+/** Note that this process read the served content of `file`, or looked up hidden `file` and found it absent. */
 function read(file: string): void {
   if (notes === undefined || noted.has(file)) return;
   noted.add(file);
   fs.appendFileSync(path.join(notes, `${process.pid}-${workers.threadId}`), `${file}\n`);
 }
 
-export = { files, read };
+export = { files, deleted, read };

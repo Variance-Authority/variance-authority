@@ -207,9 +207,95 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(1);
   });
 
-  it('refuses a file the checkout does not hold, and one the base did not, as the operator\'s error', async () => {
-    await expect(janusOn(['src/gone.test.js'], process.execPath, '-e', '')).rejects.toThrow('`src/gone.test.js` is not a file in the checkout');
-    await expect(janusOn(['src/new.test.js'], process.execPath, '-e', '')).rejects.toThrow('`src/new.test.js` did not exist at `base`');
+  /** Commit `files` over the checkout, a `null` deleting its path, and tag the commit `tag` when given. */
+  const commit = (files: Record<string, string | null>, tag?: string) => {
+    for (const [file, text] of Object.entries(files)) {
+      if (text === null) rmSync(join(root, file));
+      else writeFileSync(join(root, file), text);
+    }
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', tag ?? 'head');
+    if (tag !== undefined) git(root, 'tag', '-f', tag);
+  };
+  const sumTest = (sum: string) => `const { test } = require('node:test');\nconst assert = require('node:assert');\ntest('sum is two', () => assert.equal(require('./${sum}'), 2));\n`;
+
+  it('serves a file the head deleted at its base text, so the base importer that reads it runs', async () => {
+    commit({ 'src/one.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = require('./one') + 1;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/one.js': null, 'src/sum.js': 'module.exports = 3;\n' });
+    const before = snapshot(root);
+    const exit = await janusOn(['src/sum.js', 'src/one.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/one.js: deleted since `base`, served at its text there\n');
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('serves a deleted file to an `import`, as to a `require`', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport sum from './sum.mjs';\ntest('sum is two', () => assert.equal(sum, 2));\n";
+    commit({ 'src/one.mjs': 'export default 1;\n', 'src/sum.mjs': "import one from './one.mjs';\nexport default one + 1;\n", 'src/sum.test.mjs': test }, 'base');
+    commit({ 'src/one.mjs': null, 'src/sum.mjs': 'export default 3;\n' });
+    const exit = await janusOn(['src/sum.mjs', 'src/one.mjs'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('hides a file the head added, so a base importer that looks it up finds nothing, and names the lookup', async () => {
+    commit({ 'src/sum.js': "let extra = 0;\ntry { extra = require('./extra'); } catch {}\nmodule.exports = 2 + extra;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/extra.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = 2 + require('./extra');\n" });
+    const exit = await janusOn(['src/sum.js', 'src/extra.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/extra.js: added since `base`, hidden, and looked up as absent\n');
+  });
+
+  it('hides an added file from `fs` as well: it does not exist, and a stat or a read of it fails as of a missing file', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "const missing = (call) => { try { call(); return false; } catch (error) { return error.code === 'ENOENT'; } };",
+      'const hidden = !fs.existsSync(file) && missing(() => fs.statSync(file)) && missing(() => fs.readFileSync(file)) && missing(() => fs.accessSync(file)) && fs.statSync(file, { throwIfNoEntry: false }) === undefined && !fs.readdirSync(\'src\').includes(\'new.test.js\');',
+      'process.exitCode = hidden ? 0 : 5;',
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('serves a deleted file to `fs` as a file: it exists, stats, resolves and is listed in its folder', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = require('node:path').resolve('src/gone.test.js');",
+      "const text = fs.readFileSync(file, 'utf8');",
+      "const listed = (entries) => entries.some((entry) => (entry.name ?? entry) === 'gone.test.js');",
+      'const served = fs.existsSync(file) && fs.statSync(file).isFile() && fs.lstatSync(file).size === text.length && fs.accessSync(file) === undefined',
+      "  && fs.realpathSync(file) === file && fs.realpathSync.native(file) === file && listed(fs.readdirSync('src')) && listed(fs.readdirSync('src', { withFileTypes: true }));",
+      "fs.promises.stat(file).then((stats) => fs.stat(file, (error, again) => { process.exitCode = served && stats.isFile() && !error && again.isFile() ? 0 : 5; }));",
+    ].join('\n');
+    expect(await janusOn(['src/gone.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('hides an added file from the callback and promise forms of `fs` too', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "fs.promises.readFile(file).catch((error) => error.code).then((code) => fs.stat(file, (error) => fs.readFile(file, (again) => {",
+      "  process.exitCode = code === 'ENOENT' && error.code === 'ENOENT' && again.code === 'ENOENT' ? 0 : 5;",
+      '})));',
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('names a hidden file no process looked up, without failing the run: nothing shows it was hidden', async () => {
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', '')).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/new.test.js: added since `base`, hidden, and never looked up, so nothing shows the run missed it\n');
+  });
+
+  it('fails a run that never read a deleted file it was served, as any unread file', async () => {
+    expect(await janusOn(['src/gone.test.js'], process.execPath, '-e', '')).toBe(1);
+    expect(notes.join('')).toContain('no process read this file as of `base`');
+    expect(notes.join('')).toContain('  src/gone.test.js\n');
+  });
+
+  it('refuses a file neither the checkout nor the base holds, as the operator\'s error', async () => {
+    await expect(janusOn(['src/never.js'], process.execPath, '-e', '')).rejects.toThrow('`src/never.js` is in neither the checkout nor `base`');
   });
 
   it('refuses a command that cannot be started, as the operator\'s error', async () => {

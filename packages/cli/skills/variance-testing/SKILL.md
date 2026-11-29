@@ -185,9 +185,10 @@ variance janus   --since <ref> --file <path>... -- <command>...
 
 With `<ref>` the branch point, a `--file` for each test file the change edited,
 and `<command>` the test command, it rolls those files back to their text at
-`<ref>`, with nothing checked out, and exits as the command does. It rolls back
-changes in files that exist on both sides; a test the change added or deleted
-is not a `--file`. Read each failure: the change broke
+`<ref>`, with nothing checked out, and exits as the command does. A `--file` the
+change deleted is served at its base text, and one it added is hidden, so a
+commit that added or deleted a module rolls back whole; the run names each, and
+whether a hidden one was looked up. Read each failure: the change broke
 the behaviour it pinned, or the rewrite was the change's point and belongs in the
 pull request's body. A run that names files it was served and never read did not
 run the base; run those tests by name. Under Rstest every run is one: it reads
