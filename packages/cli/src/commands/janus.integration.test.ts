@@ -294,8 +294,14 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(notes.join('')).toContain('  src/gone.test.js\n');
   });
 
-  it('refuses a file neither the checkout nor the base holds, as the operator\'s error', async () => {
+  it('refuses a file neither side holds, a folder, and a file deleted with its folder, as the operator\'s error', async () => {
     await expect(janusOn(['src/never.js'], process.execPath, '-e', '')).rejects.toThrow('`src/never.js` is in neither the checkout nor `base`');
+    await expect(janusOn(['src'], process.execPath, '-e', '')).rejects.toThrow('`src` is not a file in the checkout');
+    mkdirSync(join(root, 'lib'));
+    commit({ 'lib/one.js': 'module.exports = 1;\n' }, 'base');
+    commit({ 'lib/one.js': null });
+    rmSync(join(root, 'lib'), { recursive: true });
+    await expect(janusOn(['lib/one.js'], process.execPath, '-e', '')).rejects.toThrow('`lib/one.js` was deleted with its folder');
   });
 
   it('refuses a command that cannot be started, as the operator\'s error', async () => {
