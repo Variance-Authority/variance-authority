@@ -53,7 +53,8 @@ export function budgetAsks(root: string, asks: readonly AskedLine[], held: reado
     if (focused.length === 0) return { said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${unrecorded(journeys, answered.map(({ file }) => file))}`] };
     const neighbours = neighboursOf(root, focused, read);
     const { item, note } = caseOf(root, ask, focused, read);
-    return { said: ask.said, target, around: item === undefined ? neighbours : [...neighbours, item], ...(note === undefined ? {} : { notes: [note] }) };
+    const notes = [unlisted(focused), note].filter((said) => said !== undefined);
+    return { said: ask.said, target, around: item === undefined ? neighbours : [...neighbours, item], ...(notes.length === 0 ? {} : { notes }) };
   });
 }
 
@@ -76,6 +77,14 @@ interface Focused {
   readonly suite: string | undefined;
   readonly commit: string | undefined;
   readonly file: JourneysFile;
+}
+
+/** The calls the journeys ranked past their lists and only counted, the most any suite left out: no reading holds them, so they are named, not packed. */
+function unlisted(focused: readonly Focused[]): string | undefined {
+  const callers = Math.max(...focused.map(({ file }) => file.focus!.moreCallers));
+  const callees = Math.max(...focused.map(({ file }) => file.focus!.moreGoes));
+  const said = [...(callers > 0 ? [`${callers} more ${callers === 1 ? 'caller' : 'callers'}`] : []), ...(callees > 0 ? [`${callees} more ${callees === 1 ? 'callee' : 'callees'}`] : [])];
+  return said.length === 0 ? undefined : `${said.join(' and ')} the journeys did not list`;
 }
 
 /** Why the journeys name no function holding the line. */

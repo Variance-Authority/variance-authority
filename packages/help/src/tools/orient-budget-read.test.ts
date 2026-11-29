@@ -125,6 +125,15 @@ describe('the items packed around a line', () => {
     expect(sense.caseBody).not.toHaveBeenCalled();
   });
 
+  it('count the callers and callees the journeys did not list, rather than leaving them out silently', () => {
+    const file = asked([call('a', 'src/a.ts', 1, 3, 5)], []);
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [{ ...file, focus: { ...file.focus!, moreCallers: 3, moreGoes: 1 } }] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.notes).toEqual(['3 more callers and 1 more callee the journeys did not list']);
+  });
+
   it('name a case with no body of its own instead of packing it', () => {
     sense.caseBody.mockReturnValue(null);
     const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];

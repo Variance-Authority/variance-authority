@@ -114,7 +114,8 @@ tokens it would cost, and each one given no text, with the reason. A file
 changed since `variance index` parsed it gets no text, and neither does a
 neighbour's or the case's file changed since the recording, as their lines may
 have moved.
-Names that find no room are counted on a last line. Several lines share one
+Callers and callees past the journeys' own lists are counted in a note, as
+the map counts them. Names that find no room are counted on a last line. Several lines share one
 budget, and a range already packed is named as `packed above` rather than packed
 again, when the packed lines hold the later line.
 
