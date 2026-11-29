@@ -2,9 +2,10 @@
 
 You build a product, and your engineering tools see pieces of it: files,
 functions, components, tests, screenshots. Each piece tells you something about
-the product, and none tells you everything. This page states the five principles
-[Variance Authority](README.md) is built on, starting from what becomes possible
-once what those pieces tell you is connected, and what comes of them. Each would
+the product, and none tells you everything. Most of what matters, and most of
+what breaks, is in how the pieces relate, and the evidence for it is already in
+your build. This page states the five principles
+[Variance Authority](README.md) is built on, and what comes of them. Each would
 stay true if every command were rewritten; the pages each section links are
 examples, not definitions. A **reading** is one kind of evidence the project
 takes, such as the import graph or the code a test executed.
@@ -21,7 +22,7 @@ Take one test, `customer completes checkout`, and one green run of it. Your
 runner reports one fact: it passed. Several more facts are there before and
 after it. The test's name records what somebody meant to check. Its imports name
 the modules it loads. The lines and components the run executed show what it
-did. Its assertions compare what somebody chose to check. Most tools keep the
+did. Its assertions compare a result with values somebody chose. Most tools keep the
 verdict and drop the rest; this page says why this project keeps them, and what
 it does with them.
 
@@ -52,7 +53,8 @@ type, a contract, a test, a declared boundary. That is intent. Some of it the
 code states by its shape: what imports what, and which package sits on which.
 The rest the system produces when it runs: the code it executed, the components
 it rendered, the order and the timing of its work, and how each of those changed
-from one run to the next. Each is evidence, and none is the whole truth.
+from one run to the next. The first kind are signs, left on purpose; the rest
+are signals, given off. Each is evidence, and none is the whole truth.
 
 A run is one source among several. The layer of every package is
 [counted from the imports](boundaries.md) without running anything.
@@ -72,26 +74,25 @@ works on.
 ## Do the right thing before doing it faster
 
 The goal is engineering performance, not tool performance: the time from a
-question to a decision you can trust. The first question about an operation is
-what decision it is for, and how long the engineer waits for it. A command that
-answers in ten milliseconds instead of one second changes nothing when the work
-around it takes five minutes. The operation worth changing is the one the
-engineer waits on.
+question to a decision you can trust. So the first question about an operation
+is what decision it is for, and how long the engineer waits for it. A command
+that answers in ten milliseconds instead of one second changes nothing when the
+work around it takes five minutes. The operation worth changing is the one the
+engineer waits on, and the answer worth having is one the decision can rest on.
 
-A wrong answer is the slowest of all, because it costs an investigation. So when
-the evidence cannot answer, the answer says so instead of guessing. When what
-earlier runs recorded cannot answer for the whole change,
-[test selection](selection-safety.md) names why on the first line of its output,
-and in CI, where the answer gates a merge, it runs every test file. The same
-page lists the narrower cases a selection can still miss.
+A wrong answer costs the longest wait, an investigation. So when the evidence
+cannot answer, the answer says so instead of guessing. When what earlier runs
+recorded cannot answer for the whole change, [test selection](selection-safety.md)
+names why on the first line of its output, and in CI, where the answer gates a
+merge, it runs every test file. The same page lists the narrower cases a
+selection can still miss.
 
 ## There is always a smarter way
 
-A slow operation can be made faster: more machines, more parallel jobs. Those
-make the same work finish sooner; they do not make it less, and the bill grows
-with the suite. What is known before the answer is the question and the decision
-it serves. Questioning the operation itself, against that decision, usually
-gives more than speeding it up. Sometimes it gives the same answer for less
+Once you know which operation the engineer waits on, the obvious fix is to make
+it faster: more machines, more parallel jobs. Those make the same work finish
+sooner; they do not make it less, and the bill grows with the suite. Changing
+the work itself usually saves more. Sometimes it gives the same answer for less
 work:
 
 - **Run less of it.** [Leave out the test files](test-an-edit.md) whose last
