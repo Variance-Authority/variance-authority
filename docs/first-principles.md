@@ -83,7 +83,8 @@ are five ways to make it cost less, and the last two usually save the most:
   which code each test executed also has how long each file took, so
   [test selection and the split across CI jobs](sharding.md) read one record.
 - **Answer the question another way.** A state whose DOM and styles did not
-  change [needs no screenshot to be called unchanged](visual-review-cost.md).
+  change [needs no screenshot to be called unchanged](visual-review-cost.md),
+  unless a canvas, WebGL or video draws it outside the document.
 
 The question comes first: what decision is this operation for? A command that
 takes ten milliseconds and gives a misleading answer costs more than a command
@@ -101,8 +102,9 @@ it rests on and what it does not cover, because you make a decision from it.
   not record the state it set has no answer about that state, and it is
   [never reported as having none](case-preconditions.md).
 - **A test left out of a run is left out for a stated reason.** When the record
-  cannot answer, [the first line of output names why](selection-safety.md), and
-  the run falls back to a wider selection.
+  cannot answer for a change, [the first line of output names why](selection-safety.md)
+  and the run widens; a record that cannot be read stops the command, and a
+  changed file nothing connects to a test is named as running none.
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
   and a rule you write is checked against that count, not used in place of it.
