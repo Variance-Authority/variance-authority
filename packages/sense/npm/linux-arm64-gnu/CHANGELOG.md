@@ -1,5 +1,9 @@
 # @variance-authority/sense-linux-arm64-gnu
 
+## 0.37.0
+
+No changes in this release.
+
 ## 0.36.0
 
 No changes in this release.
