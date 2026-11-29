@@ -83,3 +83,15 @@ not have, so `runNodeTest` stops under Bun with
 Until a Bun seam exists, record the suite under Node with the script above and
 keep `bun test` as the runner you ship with. A file that imports only
 `node:test` and `node:assert` runs under both.
+
+## What `node:test` does not get
+
+- Skipping cases inside a kept file: a kept file runs whole.
+- Shard placement by recorded time.
+- Visual review: no capture or observation seam runs under `node:test`.
+
+It does get [test stories](test-stories.md#record-one): set
+`VARIANCE_AUTHORITY_STORY=1` on the script for one file.
+
+[Supported frameworks](supported-frameworks.md) puts `node:test` beside every other
+runner.

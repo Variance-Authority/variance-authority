@@ -140,3 +140,14 @@ A row is the file the tests are declared in: `src/lib.rs` for a crate's unit
 tests, `tests/negates.rs` for an integration test target. A case in the row is a
 test by its libtest path, such as `tests::adds`. Only files under the repository
 root are recorded, so a dependency in the Cargo registry is never a region.
+
+## What Cargo does not get
+
+- The runner leaving targets out itself: `variance select` prints them, for the
+  script that runs `cargo test` to leave out.
+- Skipping tests inside a selected target: every test in it runs.
+- Shard placement by recorded time.
+- [Test stories](test-stories.md) and visual review.
+
+[Supported frameworks](supported-frameworks.md) puts Cargo beside every other
+runner.

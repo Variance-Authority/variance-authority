@@ -4,17 +4,18 @@
 4.1+, Jest 30, Rstest, Playwright, Storybook, `node:test`, a JVM on the JUnit
 Platform, Cargo, pytest, and any other runner you wrap by hand. This page lists
 what each of them does with that record, when a test file it leaves out could
-still have failed, and where each capability is turned on.
+still have failed, and where each capability is turned on. Each runner named in
+the first table has a page of its own that takes every capability in turn.
 
 ## What each runner does
 
 | Your tests run under | [Records which tests ran](#record-which-tests-ran-each-line) | [Leaves out unreached tests](#leave-out-the-tests-a-change-did-not-reach) | [Skips unreached cases](#skip-the-cases-a-change-did-not-reach) | [Shards by recorded time](#split-a-run-across-ci-jobs) | [Test stories](#record-a-test-story) | [Visual review starts from](#add-visual-review) |
 |---|---|---|---|---|---|---|
-| Vitest 4.1+ | each case; each file in browser mode | itself | yes | yes | yes | [jsdom](start-unit.md) or [browser mode](start-vitest-browser.md) |
-| Jest 30 | each case | itself | yes | yes | yes | [jsdom](start-unit.md) |
-| Rstest | each case; each file in browser mode | itself | no | no | yes | [jsdom or `@rstest/playwright`](start-rstest.md) |
-| Playwright | each test | itself | no | yes | yes | [the spec](start-playwright.md) |
-| Storybook | each story | `variance run --since` skips them | n/a: a story is a case | `variance run --shard` | yes | [the story](start-storybook.md) |
+| [Vitest 4.1+](vitest.md) | each case; each file in browser mode | itself | yes | yes | yes | [jsdom](start-unit.md) or [browser mode](start-vitest-browser.md) |
+| [Jest 30](jest.md) | each case | itself | yes | yes | yes | [jsdom](start-unit.md) |
+| [Rstest](rstest.md) | each case; each file in browser mode | itself | no | no | yes | [jsdom or `@rstest/playwright`](start-rstest.md) |
+| [Playwright](playwright.md) | each test | itself | no | yes | yes | [the spec](start-playwright.md) |
+| [Storybook](storybook.md) | each story | `variance run --since` skips them | n/a: a story is a case | `variance run --shard` | yes | [the story](start-storybook.md) |
 | [A JVM on the JUnit Platform](jvm.md) | each test class | `variance select` prints them | no | no | no | no |
 | [Cargo](rust.md) | each test | `variance select` prints them | no | no | no | no |
 | [pytest](python.md) | each test | `variance select` prints them | no | no | no | no |

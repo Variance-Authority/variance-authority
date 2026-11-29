@@ -103,3 +103,14 @@ file's top level set [is not charged](#when-a-test-that-should-run-is-left-out).
 
 A file pytest imports from outside the repository root, or from `site-packages`,
 is not recorded.
+
+## What pytest does not get
+
+- The runner leaving files out itself: `variance select` prints them, for the
+  script that runs `pytest` to leave out.
+- Skipping cases inside a kept file.
+- Shard placement by recorded time.
+- [Test stories](test-stories.md) and visual review.
+
+[Supported frameworks](supported-frameworks.md) puts pytest beside every other
+runner.

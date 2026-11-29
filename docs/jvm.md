@@ -279,3 +279,14 @@ Each journey row goes to its spec, and each between row goes to every spec.
 its journeys: a service that was never watched looks the same as one that ran
 nothing. [Testing across dimensions](across-dimensions.md) scores this against
 `variance reach` on a Java shop driven through a browser.
+
+## What a JVM does not get
+
+- The runner leaving files out itself: `variance select` prints the test
+  classes to skip, for the script that starts your build to leave out.
+- Skipping cases inside a kept test class.
+- Shard placement by recorded time.
+- [Test stories](test-stories.md) and visual review.
+
+[Supported frameworks](supported-frameworks.md) puts a JVM beside every other
+runner.
