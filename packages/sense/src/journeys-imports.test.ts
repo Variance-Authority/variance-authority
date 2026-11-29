@@ -357,6 +357,6 @@ describe('a call placed by what the source says', () => {
     expect(await walk('test/api.test.ts', [
       ...ranGet,
       { file: 'src/run.ts', functions: [{ name: 'run', start: 2, end: 4 }], entered: ['run'] },
-    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, name: 'run' }] });
+    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, end: 4, name: 'run' }] });
   });
 });

@@ -17,13 +17,22 @@ import type { Spelling } from './spelling.js';
  * `limit` as the surface asked takes it.
  */
 export function limitOf(input: Readonly<Record<string, unknown>>, shown: number, spell: Spelling): number {
-  const said = input['limit'];
-  if (said === undefined) return shown;
-  const limit = typeof said === 'string' && said.trim() !== '' ? Number(said) : said;
-  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error(`\`${spell.input('limit')}\` takes a whole number of rows, at least 1; it was given \`${String(said)}\`.`);
+  return countOf(input, 'limit', 'rows', spell) ?? shown;
+}
+
+/**
+ * The count said in `input` under `key`, read as `limitOf` reads `limit`, or
+ * nothing when none is said. The refusal names `key` as the surface asked
+ * takes it, and what is counted as `noun`.
+ */
+export function countOf(input: Readonly<Record<string, unknown>>, key: string, noun: string, spell: Spelling): number | undefined {
+  const said = input[key];
+  if (said === undefined) return undefined;
+  const count = typeof said === 'string' && said.trim() !== '' ? Number(said) : said;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+    throw new Error(`\`${spell.input(key)}\` takes a whole number of ${noun}, at least 1; it was given \`${String(said)}\`.`);
   }
-  return limit;
+  return count;
 }
 
 /** What a listing's rows are called, for one row and for more. */

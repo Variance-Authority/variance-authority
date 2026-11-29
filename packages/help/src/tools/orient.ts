@@ -10,10 +10,12 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { spellingOf } from '@variance-authority/mcp/tools';
+import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
 import { codeMapPage, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
+import { packWithin } from './orient-budget.js';
+import { budgetAsks } from './orient-budget-read.js';
 import { formatOrientation, type OrientReading } from './orient-format.js';
 
 /** Other packages shown per side, and names shown per package. */
@@ -51,11 +53,9 @@ export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
 export const orient: Tool<unknown> = {
   name: 'docs_orient',
   description:
-    'With no files, the code map: packages grouped into areas and dependency layers; `area` opens one. With files you already hold, for each: its package, its top-level ' +
-    'declarations and members, what crosses its package\'s edges, the external packages it requests, ' +
-    'the recorded tests that ran it, its callers and callees as those tests walked them, and the ' +
-    'narrower questions to ask next. It finds nothing itself and is the widest answer here. Reads ' +
-    'what `variance index` and the latest recorded run published.',
+    'With no files, the code map: packages in areas and dependency layers; `area` opens one. With files you hold, for each: its package, ' +
+    'top-level declarations and members, what crosses its package\'s edges, external packages it requests, recorded tests that ran it, ' +
+    'its callers and callees as they ran, and narrower questions. It finds nothing itself. Reads what `variance index` and the latest run published.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -63,7 +63,7 @@ export const orient: Tool<unknown> = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Paths from the root, as git lists them, each with an optional `:<line>`: the declarations it is in, and the calls of the function it is in.',
+          'Paths as git lists them, each with an optional `:<line>`: the declarations and the calls of the function it is in.',
       },
       area: {
         type: 'string',
@@ -71,7 +71,11 @@ export const orient: Tool<unknown> = {
       },
       declarations: {
         type: 'boolean',
-        description: 'With files: every declaration entry of each external dependency, not the first three.',
+        description: 'With files: every external dependency declaration, not the first three.',
+      },
+      budget: {
+        type: 'integer',
+        description: 'With `<path>:<line>` files: the text around each line, not the map, within this many tokens.',
       },
     },
     additionalProperties: false,
@@ -88,6 +92,7 @@ export const orient: Tool<unknown> = {
     }
     const declarations = input['declarations'] === true;
     if (said.length === 0) {
+      if (input['budget'] !== undefined) throw new Error('`--budget` packs the text around lines given with `--files`, as `<path>:<line>`; a code-map page has no line to pack.');
       if (declarations) throw new Error('`--declarations` needs `--files`; a code-map page has no external dependency declarations.');
       return mapPage(root, area === '' ? undefined : area);
     }
@@ -97,7 +102,17 @@ export const orient: Tool<unknown> = {
           'ask with `files` alone, or with `area` alone.',
       );
     }
+    const budget = countOf(input, 'budget', 'tokens', spellingOf(invocation));
     const lines = asks.flatMap((ask) => (ask.line == null ? [] : [{ file: ask.file, line: ask.line }]));
+    if (budget !== undefined) {
+      const unlined = said.filter((_, at) => asks[at]!.line == null);
+      if (unlined.length > 0) throw new Error(`\`--budget\` packs the text around a line, so each file is given as \`<path>:<line>\`, and ${unlined.map((file) => `\`${file}\``).join(', ')} names none`);
+      if (declarations) throw new Error('`--budget` answers with text instead of the map, and `--declarations` widens the map; ask with one of them.');
+      const { lines: held } = orientAround(root, files, LIMITS, { rows: 0, names: 0 }, 0, lines);
+      const journeys = journeysOf(root, asks);
+      const asked = asks.map((ask, at) => ({ said: said[at]!, file: ask.file, line: ask.line! }));
+      return packWithin(budgetAsks(root, asked, held ?? [], journeys.journeys ?? journeys.journeysUnread ?? []), budget);
+    }
     const { packages: around, external, declarations: declared, lines: held } = orientAround(root, files, LIMITS, { rows: 8, names: 3 }, DECLARED_LINES, lines);
     return formatOrientation({
       asks,

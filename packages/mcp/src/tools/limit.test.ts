@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitOf, nextPage, notShown, notShownPast, pageAt, pageOf, paged } from './limit.js';
+import { countOf, limitOf, nextPage, notShown, notShownPast, pageAt, pageOf, paged } from './limit.js';
 import { spellingOf } from './spelling.js';
 
 /**
@@ -26,6 +26,13 @@ describe('limit', () => {
   it('names `limit` in its refusal as the surface asked takes it', () => {
     expect(() => limitOf({ limit: 0 }, 12, WIRE)).toThrow('`limit` takes a whole number of rows, at least 1; it was given `0`.');
     expect(() => limitOf({ limit: '0' }, 12, SHELL)).toThrow('`--limit` takes a whole number of rows, at least 1; it was given `0`.');
+  });
+
+  it('is one reader of a count under any name, absent when not said, naming the input as the surface asked takes it', () => {
+    expect(countOf({}, 'budget', 'tokens', WIRE)).toBeUndefined();
+    expect(countOf({ budget: '4000' }, 'budget', 'tokens', SHELL)).toBe(4000);
+    expect(() => countOf({ budget: 0 }, 'budget', 'tokens', WIRE)).toThrow('`budget` takes a whole number of tokens, at least 1; it was given `0`.');
+    expect(() => countOf({ budget: 'x' }, 'budget', 'tokens', SHELL)).toThrow('`--budget` takes a whole number of tokens, at least 1; it was given `x`.');
   });
 
   it('says the rows it left out, naming `limit` as the surface asked takes it', () => {
