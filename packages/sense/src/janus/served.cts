@@ -15,6 +15,10 @@
  * read of each path rather than at exit, since a runner often ends its test
  * processes. The command reads the notes back to prove what the run was served.
  *
+ * A served file that a caller opens is opened at a copy of its base text in
+ * the run's scratch folder, so a descriptor read or a stream reads the base;
+ * the open is not noted, since it does not show the runner ran what it read.
+ *
  * CommonJS, so `serve-fs.cts`, preloaded with `--require`, and
  * `serve-modules.mts`, preloaded with `--import`, share this one instance.
  */
@@ -43,4 +47,22 @@ function read(file: string): void {
   fs.appendFileSync(path.join(notes, `${process.pid}-${workers.threadId}`), `${file}\n`);
 }
 
-export = { files, deleted, read };
+const copies = new Map<string, string>();
+
+/**
+ * A file holding the base text of served `file`, for a caller that opens it: written once per process, beside the notes
+ * in the run's scratch folder, which the command removes, so the checkout is never written. An open is not noted as a
+ * read: Rstest opens a test file it compiles from the disk through Rspack, so an open proves nothing about what ran.
+ */
+function copyOf(file: string): string {
+  let copy = copies.get(file);
+  if (copy === undefined) {
+    const folder = fs.mkdtempSync(path.join(notes === undefined ? require('node:os').tmpdir() : path.dirname(notes), 'opened-'));
+    copy = path.join(folder, path.basename(file));
+    fs.writeFileSync(copy, files[file]!);
+    copies.set(file, copy);
+  }
+  return copy;
+}
+
+export = { files, deleted, read, copyOf };

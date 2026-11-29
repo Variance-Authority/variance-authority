@@ -266,6 +266,30 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(0);
   });
 
+  it('resolves to a deleted file the base would have found before one the checkout still holds', async () => {
+    commit({ 'src/config.js': 'module.exports = { v: 2 };\n', 'src/config.json': '{ "v": 3 }\n', 'src/sum.js': "module.exports = require('./config').v;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/config.js': null });
+    const exit = await janusOn(['src/config.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('serves the base text through a descriptor and a stream, of a deleted file and of an edited one', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const viaDescriptor = (file) => { const fd = fs.openSync(file); try { return fs.readFileSync(fd, 'utf8'); } finally { fs.closeSync(fd); } };",
+      "const viaStream = (file) => new Promise((done, fail) => { let text = ''; fs.createReadStream(file, 'utf8').on('data', (chunk) => (text += chunk)).on('end', () => done(text)).on('error', fail); });",
+      "const viaPromise = (file) => fs.promises.open(file).then(async (handle) => { try { return await handle.readFile('utf8'); } finally { await handle.close(); } });",
+      "const gone = 'src/gone.test.js', value = 'src/value.js';",
+      "const base = { [gone]: \"require('node:test')('only the base has me', () => {});\\n\", [value]: 'module.exports = { value: 1, kept: 7 };\\n' };",
+      '// An open is not noted as a read, so each file is also read whole, which is.',
+      'for (const file of [gone, value]) fs.readFileSync(file);',
+      "Promise.all([gone, value].flatMap((file) => [viaDescriptor(file), viaStream(file), viaPromise(file)].map((text) => Promise.resolve(text).then((read) => read === base[file]))))",
+      "  .then((all) => { process.exitCode = all.every(Boolean) ? 0 : 5; }, () => { process.exitCode = 6; });",
+    ].join('\n');
+    expect(await janusOn(['src/gone.test.js', 'src/value.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
   it('gives a deleted file the format Node gives its base text: ES module syntax in a package with no `type`', async () => {
     const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport two from './two.js';\ntest('sum is two', () => assert.equal(two, 2));\n";
     commit({ 'package.json': '{ "name": "typeless" }\n', 'src/two.js': 'export default 2;\n', 'src/sum.test.mjs': test }, 'base');

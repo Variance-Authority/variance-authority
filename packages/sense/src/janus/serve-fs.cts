@@ -5,8 +5,8 @@
  *
  * The manifest lies over the disk as an overlay: a served file reads its base
  * text, a served file the checkout deleted also exists, stats, resolves and is
- * listed in its folder, and a hidden file is absent from all of these and
- * cannot be opened. A recursive listing is the disk's. Every other call is the
+ * listed in its folder, and opens at a copy of its base text; a hidden file
+ * is absent from all of these and cannot be opened. A recursive listing is the disk's. Every other call is the
  * disk's, and nothing is written.
  *
  * The patch is on the `fs` module object, so it covers every caller that looks
@@ -131,12 +131,6 @@ const answers: Record<string, Answer> = {
     return key !== undefined && served.deleted.has(key) ? { value: key } : undefined;
   },
   readdir: listing,
-  // `open` is how a descriptor read or a stream reaches a file: a hidden one fails it, and every other file is the disk's.
-  open: (target) => {
-    const key = servedAt(target);
-    if (key !== undefined && hidden(key)) throw absent(key, 'open');
-    return undefined;
-  },
 };
 for (const [name, answer] of Object.entries(answers)) {
   const [diskSync, disk, diskPromise] = [writable[`${name}Sync`]!, writable[name]!, writablePromises[name]!];
@@ -146,6 +140,33 @@ for (const [name, answer] of Object.entries(answers)) {
   if (diskSync.native) writable[`${name}Sync`]!.native = sync(diskSync.native, answer);
   if (disk.native) writable[name]!.native = callback(disk.native, diskSync.native ?? diskSync, answer);
 }
+
+// `open` is how a descriptor read or a stream reaches a file: a hidden one fails it, and a served one opens at a copy of
+// its base text, so it reads as `readFile` does. Every other file is the disk's.
+const opened = (target: unknown): unknown => {
+  const key = servedAt(target);
+  if (key === undefined) return target;
+  if (hidden(key)) throw absent(key, 'open');
+  return served.copyOf(key);
+};
+const disk = { openSync: writable.openSync!, open: writable.open!, promises: writablePromises.open! };
+writable.openSync = function openSync(target, ...rest) {
+  return disk.openSync.call(this, opened(target), ...rest);
+};
+writable.open = function open(target, ...rest) {
+  let path: unknown;
+  try {
+    path = opened(target);
+  } catch (error) {
+    const done = rest.at(-1) as Callback;
+    process.nextTick(() => done(error as NodeJS.ErrnoException));
+    return;
+  }
+  return disk.open.call(this, path, ...rest);
+};
+writablePromises.open = async function open(target, ...rest) {
+  return disk.promises.call(this, opened(target), ...rest);
+};
 
 const diskExists = writable.existsSync!;
 writable.existsSync = function existsSync(target) {

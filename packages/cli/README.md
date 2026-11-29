@@ -2774,7 +2774,9 @@ fast as the command does. Two preloads in `NODE_OPTIONS` serve the files through
 `fs` and Node's module loader, in every Node process the command starts: their
 text, their existence, their stats, their place in a folder's listing and how a
 `require` or an `import` of a path resolves to them, past a hidden file to what
-the base would have found. Every other file stays the disk's.
+the base would have found. A served file opened for a descriptor read or a
+stream opens at a copy of its base text in the run's temporary folder, removed
+when the run ends. Every other file stays the disk's.
 
 The exit is the command's. A run in which no process read a file it was served,
 deleted or not, cannot have run that file's base, so it fails and names the
@@ -2782,7 +2784,8 @@ files: a runner reading them below `fs` and the module loader, or a command that
 runs fewer tests than were named. A hidden file has no such proof: only a lookup
 that found it absent shows the run missed it. The run names each file one side
 lacks, and for a hidden one whether any process looked it up; one nobody looked
-up fails nothing, since the base not looking for it is often the point.
+up fails nothing, since the base not looking for it is often the point. An open
+is not a read here: Rstest opens a test file it then compiles from the disk.
 
 Jest, Vitest, Playwright Test and `node:test` read test files through Node, and
 run the rolled-back text. Rstest does not yet: it compiles test files through

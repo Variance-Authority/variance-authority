@@ -7,7 +7,8 @@
  * and `require` both.
  *
  * Resolution is Node's, with the overlay over it. Where a path specifier lands
- * on a hidden file, or Node cannot find it, the specifier resolves to the first
+ * on a hidden file, Node cannot find it, or a deleted file comes before what
+ * Node found, the specifier resolves to the first
  * candidate the overlaid `fs` holds — exactly for `import`, and with CommonJS's
  * extensions and `index` for `require` — so a deleted file is found and a
  * hidden one passed over as at the base. A specifier resolved otherwise — a
@@ -30,15 +31,20 @@ const fileOf = (url: string): string | undefined => (url.startsWith('file:') ? f
 const notFound = (specifier: string, required: boolean): Error =>
   Object.assign(new Error(`Cannot find module '${specifier}'`), { code: required ? 'MODULE_NOT_FOUND' : 'ERR_MODULE_NOT_FOUND' });
 
+/** The path a path specifier names, or undefined for a bare specifier, or a relative one with no parent. */
+function pathOf(specifier: string, parentURL: string | undefined): string | undefined {
+  const relative = specifier.startsWith('./') || specifier.startsWith('../');
+  const parent = parentURL === undefined ? undefined : fileOf(parentURL);
+  // An absolute specifier needs no parent: an entry point, or a CommonJS module an ES module imports, resolves without one.
+  return specifier.startsWith('file:') ? fileURLToPath(specifier) : isAbsolute(specifier) ? specifier : relative && parent !== undefined ? resolve(dirname(parent), specifier) : undefined;
+}
+
 /**
  * The file a path specifier names at the base: the first candidate the overlaid `fs` finds a file, exactly for `import`,
  * and with CommonJS's extensions and `index` for `require`. Undefined for a bare specifier, or a relative one with no parent.
  */
 function baseFileAt(specifier: string, parentURL: string | undefined, required: boolean): string | undefined {
-  const relative = specifier.startsWith('./') || specifier.startsWith('../');
-  const parent = parentURL === undefined ? undefined : fileOf(parentURL);
-  // An absolute specifier needs no parent: an entry point, or a CommonJS module an ES module imports, resolves without one.
-  const base = specifier.startsWith('file:') ? fileURLToPath(specifier) : isAbsolute(specifier) ? specifier : relative && parent !== undefined ? resolve(dirname(parent), specifier) : undefined;
+  const base = pathOf(specifier, parentURL);
   if (base === undefined) return undefined;
   const extensions = required ? Object.keys((Module as unknown as { _extensions: Record<string, unknown> })._extensions) : [];
   const candidates = [base, ...extensions.map((extension) => base + extension), ...extensions.map((extension) => join(base, `index${extension}`))];
@@ -65,7 +71,14 @@ registerHooks({
       return { url: pathToFileURL(file).href, shortCircuit: true };
     }
     const file = fileOf(resolved.url);
-    if (file === undefined || files[file] !== null) return resolved;
+    if (file === undefined) return resolved;
+    if (files[file] !== null) {
+      // A deleted file that comes earlier in Node's order than the one the disk gave is what the base resolved to.
+      const base = pathOf(specifier, context.parentURL);
+      if (base === undefined || ![...deleted].some((gone) => gone.startsWith(base))) return resolved;
+      const earlier = baseFileAt(specifier, context.parentURL, required);
+      return earlier !== undefined && earlier !== file && deleted.has(earlier) ? { url: pathToFileURL(earlier).href, shortCircuit: true } : resolved;
+    }
     read(file);
     // A hidden file resolves to the next file the base would have found, such as a rename's base name, or as not found.
     const instead = baseFileAt(specifier, context.parentURL, required);
