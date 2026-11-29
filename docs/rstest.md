@@ -53,7 +53,7 @@ VARIANCE_AUTHORITY_SINCE= npx rstest run
 ```
 
 ```text
-selected 12 of 340
+variance-authority: selected 12 of 340
 ```
 
 The wrap adds the files it leaves out to the project's `exclude` before Rstest
@@ -84,9 +84,8 @@ changed, and when the record cannot answer, nothing is left out. The rule holds
 because Rstest gives each test file a module graph of its own by default
 (`isolate: true`). With `isolate: false`, a file that only reads a value another
 file's evaluation left is not seen to use it, and a change there can leave it
-out. Keep `isolate: true`. A suite that needs `isolate: false` can select
-from imports instead of from what ran, which finds every test that imports the
-change: [a record needs a module graph per test
+out. Keep `isolate: true`, or declare the `symbol` grain, which selects from
+imports instead of from what ran and finds every test that imports the change: [a record needs a module graph per test
 file](selecting.md#a-record-needs-a-module-graph-per-test-file) shows both. [What a
 skipped test promises](selection-safety.md) states the rule for every runner.
 
@@ -99,7 +98,8 @@ VARIANCE_AUTHORITY_STORY=1 npx rstest run src/cart.test.ts -t "removes the last 
 variance story
 ```
 
-The story lists the calls of your code the test made, in order, with the
+`variance` is the CLI, `@variance-authority/cli`. The story lists the calls of
+your code the test made, in order, with the
 branches each one took. In browser mode, each statement of the test opens what
 the page did next. [Test stories](test-stories.md) shows how to read one and
 compare two.

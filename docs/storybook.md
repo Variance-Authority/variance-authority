@@ -182,8 +182,6 @@ every story is compared, none left out.
 - Recording inside `@storybook/addon-vitest`: that run is a Vitest run, and
   [the Vitest seam](../packages/sense/README.md#cut-a-vitest-run-down-to-a-diff)
   records it where you configured one.
-- The line of each element from `@variance-authority/jsx-source` under Webpack
-  or Rspack: it is a Vite plugin.
 
 [Supported frameworks](supported-frameworks.md) puts Storybook beside every
 other runner.

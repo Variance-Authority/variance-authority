@@ -13,8 +13,7 @@ beyond the wrap, and what Playwright does not get.
 
 ## Record which tests ran each line
 
-Install the package, and the CLI that reads the selection, and wrap the
-configuration you already have:
+Install the packages and wrap the configuration you already have:
 
 ```bash
 npm install --save-dev @variance-authority/playwright-test @variance-authority/sense @variance-authority/cli

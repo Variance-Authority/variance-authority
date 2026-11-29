@@ -38,8 +38,8 @@ gain one at the end; your classic coverage setup is untouched. Each case is
 recorded, whichever registrar declared it. An async configuration is yours to
 await: wrap the object it returns.
 
-Jest does not say which config file it loaded, so name it in `preconditions`
-so that editing it runs every test. A configuration with `projects` is
+Jest does not say which config file it loaded, so name it in `before` in
+`variance.config.json`, and a change to it runs the whole suite. A configuration with `projects` is
 instrumented project by project, and a project named by path rather than
 written inline is refused. Under Node 24 or newer, run a recorded suite with
 `NODE_OPTIONS=--no-async-context-frame`, so Jest 30 releases the memory of each
@@ -66,7 +66,7 @@ VARIANCE_AUTHORITY_SINCE= npx jest
 ```
 
 ```text
-selected 12 of 340
+variance-authority: selected 12 of 340
 ```
 
 The wrap removes the files it leaves out in Jest's `filter`, after a `filter`

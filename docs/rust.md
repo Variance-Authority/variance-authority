@@ -1,10 +1,12 @@
-# Select Rust tests from the functions each one ran
+# Cargo
 
-`variance cargo` runs a Cargo test suite with rustc's coverage counters and
-records which functions each test ran. A change to a Rust function then runs
-only the test targets whose tests ran it: selection picks whole targets, such as
-a crate's unit tests or one file under `tests/`, and every test in a selected
-target runs.
+[Variance Authority](README.md) records, for each Cargo test, which functions of
+your code it ran. `variance cargo` runs your suite with rustc's coverage
+counters and writes that record. From it, a change to a Rust function runs only
+the test targets whose tests ran it: selection picks whole targets, such as a
+crate's unit tests or one file under `tests/`, and every test in a selected
+target runs. This page takes each capability in turn under Cargo: what it
+gives, what it needs beyond the command, and what Cargo does not get.
 
 rustc places the counters itself, so the source is never rewritten, and the
 profiles are read inside the `variance` process with no `llvm-cov` installed.
@@ -13,7 +15,7 @@ test. Recording this repository's own Rust workspace, 833 tests, takes 15 s
 where `cargo test --workspace --lib` takes 7 s, once the instrumented build
 exists; the first run also builds it, in about a minute.
 
-## Record a Cargo suite
+## Record which tests ran each line
 
 The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
 repository root, beside your `Cargo.toml`:
@@ -25,7 +27,7 @@ npm install --save-dev @variance-authority/cli
 Then, from the crate or the workspace root:
 
 ```bash
-npx variance cargo --suite unit
+variance cargo --suite unit
 ```
 
 `unit` is a suite you name under `suites` in `variance.config.json` at the
@@ -35,7 +37,7 @@ build. Every test the build lists runs, so a test filter, or a libtest flag
 after a second `--`, is refused.
 
 ```bash
-npx variance cargo --suite unit -- --workspace --lib --locked
+variance cargo --suite unit -- --workspace --lib --locked
 ```
 
 The command:
@@ -59,6 +61,65 @@ because what their tests ran is not known: a target with its own `main`
 left no counters to read. The counters are written as they count, so a process
 that aborts or calls `_exit` still leaves what it ran. An incomplete row is
 selected by every change.
+
+It differs from `cargo test` in four ways:
+
+- doctests are not run, so run `cargo test --doc` beside it;
+- each test is its own process, so tests that take turns through a `static`
+  lock, or through `serial_test`, now run at the same time;
+- a test process gets `CARGO_MANIFEST_DIR`, but not the rest of the
+  environment Cargo gives it, such as `CARGO` or the library search path;
+- a test binary runs on the machine itself, never through a `runner` set in
+  Cargo's configuration, so a suite built for another target cannot be recorded.
+
+### What a row holds
+
+Each `.rs` file a test ran is a module, and each `fn` in it is one region, from
+its signature to its closing brace. A function is named by the `mod` and `impl`
+around it: `Calc/twice` for a method, `<Calc as Default>/default` for a trait
+method, and `tests/adds/helper` for a `fn` declared inside a test. Code outside
+every function, such as a `static` or a `use`, belongs to the file's root region.
+A change there selects every target that compiled the file, since what it
+declares is read as the crate compiles.
+
+A row is the file the tests are declared in: `src/lib.rs` for a crate's unit
+tests, `tests/negates.rs` for an integration test target. A case in the row is a
+test by its libtest path, such as `tests::adds`. Only files under the repository
+root are recorded, so a dependency in the Cargo registry is never a region.
+
+## Run only the tests a change reached
+
+Cargo does not leave targets out itself: `variance select` prints them, for the
+script that runs `cargo test` to leave out. The record is read the way a Node
+suite's is:
+
+```bash
+variance select --suite unit --since origin/main
+```
+
+It prints the test files the change since `origin/main` does not reach, one per
+line: those are the targets you may skip. A test file that is not in the record
+is never printed, so it runs. Each file is one Cargo target: `src/lib.rs` is the
+crate's `--lib`, and `tests/negates.rs` is `--test negates`. Run `cargo test`
+with the targets that were not printed.
+
+The record lives in your [cache](cache.md) and answers for the commit it was
+made at. Record again on your mainline after a merge, so the next diff is read
+against a record of the code it starts from.
+
+### Skip the cases a change did not reach
+
+Not under Cargo: every test in a selected target runs. Case skipping exists
+under Vitest and Jest, as [skip the cases your edit did not
+reach](test-an-edit.md#skip-the-cases-your-edit-did-not-reach) shows.
+
+### Split the run across CI jobs
+
+Not under Cargo: Variance Authority places no target on a shard by recorded
+time. Under Vitest, Jest and Playwright it does, as [split a test suite across
+CI jobs](sharding.md) shows.
+
+### When a left-out test could still have failed
 
 No test reads `Cargo.toml`, `Cargo.lock`, a build script, Cargo's configuration
 in `.cargo/config.toml` or the toolchain file, yet each changes what every test
@@ -85,37 +146,19 @@ What runs as the crate compiles, such as a `const fn` evaluated in a `const` or
 a `macro_rules!` macro, is charged to every test of each target that compiled
 its file, so an edit to it selects them all.
 
-It differs from `cargo test` in four ways:
+[What a skipped test promises](selection-safety.md) states the rule for every
+runner.
 
-- doctests are not run, so run `cargo test --doc` beside it;
-- each test is its own process, so tests that take turns through a `static`
-  lock, or through `serial_test`, now run at the same time;
-- a test process gets `CARGO_MANIFEST_DIR`, but not the rest of the
-  environment Cargo gives it, such as `CARGO` or the library search path;
-- a test binary runs on the machine itself, never through a `runner` set in
-  Cargo's configuration, so a suite built for another target cannot be recorded.
+## Read what one test did
 
-## Select from the record
+Cargo does not record [test stories](test-stories.md): [record
+one](test-stories.md#record-one) lists the runners that do and each one's
+setup.
 
-The record is read the way a Node suite's is:
+The record does name the tests that ran a function:
 
 ```bash
-npx variance select --suite unit --since origin/main
-```
-
-It prints the test files the change since `origin/main` does not reach, one per
-line: those are the targets you may skip. A test file that is not in the record
-is never printed, so it runs. Each file is one Cargo target: `src/lib.rs` is the
-crate's `--lib`, and `tests/negates.rs` is `--test negates`. Run `cargo test`
-with the targets that were not printed.
-
-The record lives in your [cache](cache.md) and answers for the commit it was
-made at. Record again on your mainline after a merge, so the next diff is read
-against a record of the code it starts from. `variance covering` names the tests
-that ran a function:
-
-```bash
-npx variance covering --file src/lib.rs --function add
+variance covering --file src/lib.rs --function add
 ```
 
 ```text
@@ -126,20 +169,10 @@ unit (unit):
       tests::muls
 ```
 
-## What a row holds
+## Add visual review
 
-Each `.rs` file a test ran is a module, and each `fn` in it is one region, from
-its signature to its closing brace. A function is named by the `mod` and `impl`
-around it: `Calc/twice` for a method, `<Calc as Default>/default` for a trait
-method, and `tests/adds/helper` for a `fn` declared inside a test. Code outside
-every function, such as a `static` or a `use`, belongs to the file's root region.
-A change there selects every target that compiled the file, since what it
-declares is read as the crate compiles.
-
-A row is the file the tests are declared in: `src/lib.rs` for a crate's unit
-tests, `tests/negates.rs` for an integration test target. A case in the row is a
-test by its libtest path, such as `tests::adds`. Only files under the repository
-root are recorded, so a dependency in the Cargo registry is never a region.
+Not under Cargo: no page sets visual review up for a Cargo test. [Your first
+run](start.md) picks the harness visual review starts from.
 
 ## What Cargo does not get
 

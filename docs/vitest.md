@@ -56,7 +56,7 @@ VARIANCE_AUTHORITY_SINCE= npx vitest run
 ```
 
 ```text
-selected 12 of 340
+variance-authority: selected 12 of 340
 ```
 
 The wrap removes the files it leaves out in a `sequence.sequencer` that wraps

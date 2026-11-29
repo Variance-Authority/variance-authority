@@ -1,10 +1,13 @@
-# Select Java tests from the methods each one ran
+# A JVM on the JUnit Platform
 
-A Java agent records which methods each test entered, so a change to a Java
-method runs only the tests that reached it. A test is a JUnit test class, or a
-Jest case or browser spec that reached the method in a service over HTTP. The
-record is one row per test, and `variance select` answers a diff from it without
-an import graph, which a request to another process never shows.
+[Variance Authority](README.md) records, for each test class that runs on the
+JUnit Platform, which methods of your code it ran: one row per test class,
+written by a Java agent and a JUnit listener on the test JVM. A Jest case or a
+browser spec that reached a method in a service over HTTP gets a row too. From
+that record `variance select` answers a diff with the test classes the change
+did not reach, without an import graph, which a request to another process
+never shows. This page takes each capability in turn on a JVM: what it gives,
+what it needs beyond the agent, and what a JVM does not get.
 
 The agent sets one flag per method, on entry, and writes no branch or line
 probes. A recorded method carries every line it holds, so a selection at line
@@ -13,7 +16,9 @@ full record with one row per test class adds 1.5% to that phase. JaCoCo, dumped
 per class, adds 5.6% before its analysis runs. Both are medians of three
 interleaved runs.
 
-## Get the jars
+## Record which tests ran each line
+
+### Get the jars
 
 Build the jars from a checkout of this repository:
 
@@ -33,7 +38,7 @@ Docker is the only thing you need installed. It writes three jars to
   top-level test class. Load it as a second `-javaagent` so that it lands on the
   system class path, where the launcher finds it.
 
-## Record a JVM suite
+### Record a JVM suite
 
 Your suite runs on the JUnit Platform: Jupiter, or JUnit 4 through the Vintage
 engine. With Maven Surefire:
@@ -140,29 +145,7 @@ At each class boundary the listener logs to `events.tsv` whether a thread the
 class started is still alive (`survivor`) or the common pool is still busy
 (`pool-busy`). Either one can land that class's work in the next class's row.
 
-### Select from the record
-
-A suite's record is read the way a Node suite's is, as the
-[execution record](execution-record.md) describes. A record in your own `va.out`
-is named with `--execution`:
-
-```bash
-yarn exec variance select --execution target/va/coverage.va
-```
-
-It prints the test files the change since the record's commit (`va.commit`)
-cannot reach, one per line: those are the ones you may skip. Tests are named by
-their source file, such as `src/test/java/org/example/AddTest.java`. A test file
-that is not in the record is never printed, so it runs. A record made without
-`va.commit` names no commit to diff from, so pass `--since <ref>`, or hand the
-change in with `--diff <patch>` (`-` reads stdin).
-
-From a script, `narrowByExecution('target/va/coverage.va', diff)` from
-`@variance-authority/sense/test-selection` returns `whole`, every test file in
-the record, and `entered`, the ones the diff reaches. Paths are relative to the
-checkout, whichever module ran, so they match a diff taken at its root.
-
-## Record a service a Jest case calls
+### Record a service a Jest case calls
 
 A Jest case that calls a service over HTTP runs code in another process, and
 nothing in the case's own record shows it. To join the two, every request
@@ -171,7 +154,7 @@ case. The service writes what it ran under each journey to files in a parts
 directory. After the run, `variance journeys finalize` joins those parts to the
 cases in Jest's journey file.
 
-### In the service
+#### In the service
 
 Put `variance-agent-rt.jar` on the service's compile and run class path. Without
 the agent, `Journey.enter` returns a scope that does nothing. Wrap each request
@@ -214,7 +197,7 @@ the service's environment sets it, and `jvm` otherwise; `variance journeys
 finalize` compares the heads that wrote parts with the run before, so give each
 service its own.
 
-### In the Jest suite
+#### In the Jest suite
 
 Put the journey on each request. `journeyCookie()` returns
 `variance-authority-journey=<id>` inside a case and `''` outside one. Join it to
@@ -241,8 +224,8 @@ export default withJourneyCoverage(config, {
 Run Jest, stop the service, and then fold and select:
 
 ```bash
-yarn exec variance journeys finalize .variance-authority/journeys.bin
-git diff origin/main | yarn exec variance select --execution .variance-authority/journeys.bin --diff -
+variance journeys finalize .variance-authority/journeys.bin
+git diff origin/main | variance select --execution .variance-authority/journeys.bin --diff -
 ```
 
 The fold charges each journey's frame to the case that minted it. It charges the
@@ -254,7 +237,7 @@ regions. No record holds that name, so `journeys finalize` lists it among the
 modules cases ran that no record holds: a change to it selects nothing, and the
 finalize prints which classes those are.
 
-### Concurrent requests
+#### Concurrent requests
 
 Each journey's enter and close ends a window. The methods drained in a window
 go to each journey that was open during it. So two journeys in flight at once
@@ -262,7 +245,7 @@ share their windows, and each one's row gains what the other ran. That widens
 selection and never drops a method a journey ran. Work that outlives its request
 lands in whichever window drains it.
 
-## Record a service browser specs drive
+### Record a service browser specs drive
 
 When the tests are browser specs that no JavaScript record can join, your
 driver sets the journey cookie itself and keeps a table, `journeys.tsv`, of
@@ -279,6 +262,65 @@ Each journey row goes to its spec, and each between row goes to every spec.
 its journeys: a service that was never watched looks the same as one that ran
 nothing. [Testing across dimensions](across-dimensions.md) scores this against
 `variance reach` on a Java shop driven through a browser.
+
+## Run only the tests a change reached
+
+The JUnit Platform does not leave test classes out itself: `variance select`
+prints the ones to skip, for the script that starts your build to leave out.
+A suite's record is read the way a Node suite's is, as the
+[execution record](execution-record.md) describes. A record in your own `va.out`
+is named with `--execution`:
+
+```bash
+variance select --execution target/va/coverage.va
+```
+
+It prints the test files the change since the record's commit (`va.commit`)
+cannot reach, one per line: those are the ones you may skip. Tests are named by
+their source file, such as `src/test/java/org/example/AddTest.java`. A test file
+that is not in the record is never printed, so it runs. A record made without
+`va.commit` names no commit to diff from, so pass `--since <ref>`, or hand the
+change in with `--diff <patch>` (`-` reads stdin).
+
+From a script, `narrowByExecution('target/va/coverage.va', diff)` from
+`@variance-authority/sense/test-selection` returns `whole`, every test file in
+the record, and `entered`, the ones the diff reaches. Paths are relative to the
+checkout, whichever module ran, so they match a diff taken at its root.
+
+### Skip the cases a change did not reach
+
+Not on a JVM: a kept test class runs whole. Case skipping is a Vitest and Jest
+capability, and [skip the cases your edit did not
+reach](test-an-edit.md#skip-the-cases-your-edit-did-not-reach) sets it up.
+
+### Split the run across CI jobs
+
+Not on a JVM: no test class is placed on a shard by recorded time. Vitest, Jest
+and Playwright place test files that way; [split a test suite across CI
+jobs](sharding.md) sets it up for them.
+
+### When a left-out test could still have failed
+
+A test class is left out only when its row lists none of the code you changed,
+and a row that lists an `unknown` class, or a class that failed to instrument,
+cannot exclude its test. The test classes a JVM runs share it, so each class's
+work is charged to its row by time. Parallel classes inside one JVM, a thread a
+class leaves running, and a busy common pool can land one class's work in the
+next class's row: [what a row holds](#what-a-row-holds) says how to record so
+that each class's work stays in its own row. [What a skipped test
+promises](selection-safety.md) states the rule for every runner.
+
+## Read what one test did
+
+A JVM does not record [test stories](test-stories.md).
+`VARIANCE_AUTHORITY_STORY=1` records one under Vitest, Jest, Rstest,
+Playwright, Storybook and `node:test`; [record one](test-stories.md#record-one)
+lists each runner's setup.
+
+## Add visual review
+
+Not on a JVM: no page sets visual review up for a JUnit test. [Your first
+run](start.md) picks the harness visual review starts from.
 
 ## What a JVM does not get
 
