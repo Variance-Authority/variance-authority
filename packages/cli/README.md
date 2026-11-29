@@ -1002,6 +1002,45 @@ another text, apart from the regions nothing covered. When the record names no
 commit, the `Read from` line ends `; the record names no commit.` in place of
 `recorded at`.
 
+#### Asking from a failing test
+
+When a test that passed at the last green commit fails now, the question turns
+around: which of the changes since then did this test stand on? `--since` with
+`--cases` answers it. The diff names every file changed since the merge base
+with the ref; the answer lists only the regions the chosen cases reached, each
+file with the commits since the ref that changed it, read from git's
+first-parent history:
+
+```bash
+variance covering --since main --cases src/checkout/total.test.ts
+```
+
+```text
+Read from the 3 cases of src/checkout/total.test.ts, not the whole suite.
+The cases stood on 1 of 3 files changed since main: 1 changed region.
+Read from the record, recorded at 8a72c74.
+
+src/checkout/total.ts
+  changed by 4f1c2a9e0b7d feat: discount by tier
+  41-60 function applyDiscount — 3 cases
+    ...
+1 other file changed since main was not reached by the cases, and the record cannot say whether they reached 1 more.
+```
+
+The summary counts the regions it lists. The closing line counts the rest
+apart: files the record measured the cases did not reach, and files it cannot
+say of — one it holds no row of, such as a new file, one changed outside every
+recorded region, such as a new function, or one whose changed region ran while
+its module loaded with no graph naming who loaded it. A listed file says how
+many of its own changes are of that kind. A region the cases ran only in the
+text an edit replaced is listed as a suspect, marked overwritten and counted
+apart from the regions they entered (`stood` under `--format json`). When the cases stood on
+none of the change, one line says so, and it says no change the record saw
+explains the failure only when the record measured every changed file. A reached file no commit since the ref changed
+is named as changed in the working tree. The commits are the file's, not the
+region's: the record's line numbers are in its own commit's text, which a
+line-range history from the tip would not read.
+
 #### What a change moved
 
 A change to a test does its work on lines the diff does not show. The test that
