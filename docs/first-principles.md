@@ -1,15 +1,11 @@
 # First principles
 
 This page states the five principles [Variance Authority](README.md) is built
-on, and what comes of them. A principle here is a position that would stay true
-if every command were rewritten tomorrow. The capabilities each section links
-are where the product applies it today: examples, not definitions. A
-**reading** below is one kind of evidence the project takes, such as the import
-graph or the code a test executed. The first two principles say what counts: the
-product your users meet is the subject, and everything observable about it is
-evidence. The next two say how the work is chosen: the right answer first, then
-a question about the operation that gives it, not only about its speed. The last
-says why the project keeps growing.
+on, and what comes of them. A principle here would stay true if every command
+were rewritten; the capabilities each section links are examples, not
+definitions. A **reading** is one kind of evidence the project takes, such as
+the import graph or the code a test executed. The first two principles say what
+counts, the next two how the work is chosen, and the last why the project grows.
 
 1. The map is not the territory.
 2. There are signs and signals everywhere.
@@ -17,15 +13,15 @@ says why the project keeps growing.
 4. There is always a smarter way.
 5. Knowledge creates possibilities.
 
+## The map is not the territory
+
 Take one test, `customer completes checkout`, and one green run of it. Your
 runner reports one fact: it passed. Several more facts are there before and
 after it. The test's name records what somebody meant to check. Its imports name
-the modules it loads. The lines and components the run executed show
-what it did. Its assertions compare what somebody chose to check. Most tools keep the verdict
-and drop the rest. The principles below say why this project keeps them, and
-what it does with them.
-
-## The map is not the territory
+the modules it loads. The lines and components the run executed show what it
+did. Its assertions compare what somebody chose to check. Most tools keep the
+verdict and drop the rest; this page says why this project keeps them, and what
+it does with them.
 
 A customer does not use a React component, a database transaction or a payment
 function on its own. They use a checkout. Functions, files, packages, the import
