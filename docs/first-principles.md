@@ -19,9 +19,9 @@ says why the project keeps growing.
 
 Take one test, `customer completes checkout`, and one green run of it. Your
 runner reports one fact: it passed. Several more facts are there before and
-after it. The test's name records what somebody meant to check. Its imports say
-which code it can load at all. The lines and components the run executed say
-what it did. Its assertions say what it compared. Most tools keep the verdict
+after it. The test's name records what somebody meant to check. Its imports list
+which code it can load at all. The lines and components the run executed show
+what it did. Its assertions compare what somebody chose to check. Most tools keep the verdict
 and drop the rest. The principles below say why this project keeps them, and
 what it does with them.
 
@@ -39,7 +39,7 @@ wrong. Every line can be covered while no test completes a purchase. Every
 component can pass on its own while two of them fail together. A screenshot can
 match while the behaviour under it is broken.
 
-So a reading is judged by what it says about the product. A test is
+So a reading is judged by what it shows about the product. A test is
 [one path through the product that you chose to keep](tests.md), and
 [one rendering shared by several UI states](composition.md) is shown as one
 change, not as several unrelated diffs. Many defects are in the relation between
@@ -58,7 +58,7 @@ A run is one source among several. The layer of every package is
 [counted from the imports](boundaries.md) without running anything.
 [Test-level coverage](test-level-coverage.md) keeps, for each named test case,
 the regions of your source that case ran. [What one rendered page left](great-data.md)
-says which UI state rendered and which component drew which region.
+records which UI state rendered and which component drew which region.
 [Presentation evidence](presentation.md) measures how a page reads: grouping,
 spacing, emphasis. [A history of runs](history.md) shows slow drift that no
 single comparison flags.
@@ -77,18 +77,17 @@ takes ten milliseconds and gives a misleading answer costs more than one that
 takes a second and gives the right one, because the wrong answer costs an
 investigation.
 
-So when the evidence cannot answer, the answer says so, and more work runs
-rather than a guess. When what earlier runs recorded cannot answer for a change,
-[test selection](selection-safety.md) names why on the first line of its output
-and runs more tests, not fewer. Once the answer is right, the work that is left
-is made as fast as it can go, and the measured time is published with the
-machine it was measured on.
+So when the evidence cannot answer, the answer says so instead of guessing.
+When what earlier runs recorded cannot answer for a change,
+[test selection](selection-safety.md) names why on the first line of its output,
+and in CI, where the answer gates a merge, it runs every test file. Only once
+the answer is right does the work that is left become a question of speed.
 
 ## There is always a smarter way
 
-A slow operation can be made faster: more machines, more parallel jobs, a
-cache. Those make the same work finish sooner; they do not make it less, and
-the bill grows with the suite. Once the right answer is known, the question is
+A slow operation can be made faster: more machines, more parallel jobs. Those
+make the same work finish sooner; they do not make it less, and the bill grows
+with the suite. Once the right answer is known, the question is
 how to get it with less work, and questioning the operation itself usually saves
 more:
 
@@ -96,15 +95,17 @@ more:
   run executed none of the code you changed. Edit the payment function, and
   the test file with `customer completes checkout` runs, because its record
   shows it executed that function.
-- **Reuse what a previous run established.** A pull request selects its tests
-  from [the execution record](execution-record.md) of your mainline,
+- **Reuse what a previous run established, where the change left it true.**
+  A pull request selects its tests from
+  [the execution record](execution-record.md) of your mainline,
   [not from a fresh run of its own](record-lifecycle.md).
 - **Combine operations that collect the same information.** The record of
   which code each test executed also has how long each file took, so
   [test selection and the split across CI jobs](sharding.md) read one record.
-- **Answer the question another way.** A state whose DOM and styles did not
-  change [needs no screenshot to be called unchanged](visual-review-cost.md),
-  unless a canvas, WebGL or video draws it outside the document.
+- **Answer the question another way.** A state whose DOM, styles, images and
+  fonts did not change
+  [needs no screenshot to be called unchanged](visual-review-cost.md), unless a
+  canvas, WebGL or video draws it outside the document.
 
 Each of these is one answer to the question, not the question. The next answer
 may replace any of them.
@@ -117,7 +118,7 @@ This project started with visual regression. To explain a screenshot
 difference, a run keeps which component drew each region; to run less, it keeps
 which test executed which code. That second record then names
 [the tests that run a line](test-level-coverage.md), and the source relations
-built for selection tell someone new to a codebase
+built for selection show someone new to a codebase
 [where to begin](orientation.md).
 
 [Why Variance Authority does so many things](adjacent-possible.md) tells that
@@ -140,28 +141,32 @@ apply the five were found.
 - **An answer says where it stops.** Every reading is a map, so it names what
   it rests on and what it does not cover. A test whose runner does not record
   the state it set has no answer about that state: it is
-  [reported as not recorded, never as having set nothing](case-preconditions.md). When the record
-  cannot answer for a change, more tests run. When the record cannot be read
-  at all, the command stops rather than guess. A changed file nothing connects
-  to a test is [named as running none](selection-safety.md).
+  [unmeasured, and unmeasured is never read as none](case-preconditions.md).
+  When the record cannot answer for a change, the first line of output names
+  why; in CI every test file then runs, and a local run, made for speed, runs
+  the tests that import a changed file. When the record cannot be read at all,
+  the command stops rather than guess. A changed file nothing connects to a
+  test is [named as running none](selection-safety.md).
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
   and a rule you write is checked against that count, not used in place of it.
-- **A suspicion is not a verdict.** A difference is called a flake only when the
-  same UI state, read twice in that run, did not read the same both times. One nobody
-  has read twice is [a `suspect`](flakiness.md): a shortlist entry, not a
-  verdict.
+- **A suspicion is not a verdict.** An unexplained difference is called a
+  flake only when the same UI state, read twice in that run, did not read the
+  same both times. An unexplained difference in a state nobody has read twice
+  is [a `suspect`](flakiness.md): a shortlist entry, not a verdict.
 - **Evidence is kept and accumulates.** [The execution record](execution-record.md)
-  keeps which code each test executed and how long each statement of it took,
-  and [a test story](test-stories.md), when you ask for one, keeps the steps of
-  one test's run in the order they happened, so a run you already paid for answers the next
-  question.
+  keeps which code each test executed and, on runners that time it, how long
+  each line of the test's own body took. [A test story](test-stories.md), when
+  you ask for one, keeps the steps of one test's run in the order they
+  happened, so a run you already paid for answers the next question.
 - **Familiar practices stay where the evidence supports them.** The whole suite
   still runs on your main branch, where
   [a test a skip hid fails](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid),
-  and a screenshot is still taken when the DOM or the styles of a state changed.
+  and a screenshot is still taken when the DOM, the styles or the loaded
+  images and fonts of a state changed.
 - **The tools you already use keep their jobs.** Your test runner, browser
   driver, screenshot service and editor each do a job, and Variance Authority
   [adds the reading a question needs](extend-what-you-use.md) beside the tool
-  that owns it. Where a better way to do one of those jobs is found, the
-  principles do not forbid it.
+  that owns it. A question another tool owns is asked of that tool. Replacing
+  one would be a decision of its own, made on evidence, and nothing in the five
+  principles rules it out.
