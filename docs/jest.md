@@ -1,18 +1,12 @@
 # Jest
 
-[Variance Authority](README.md) records, for each Jest test, which lines of
-your code it ran: [test-level coverage](test-level-coverage.md), kept per test
-rather than merged into one report. One wrap around your `jest.config.mjs`
-writes it. From that record a run leaves out the test files your change did not
-reach, a [test story](test-stories.md) shows the calls one test made in order,
-and visual review compares what your tests render with approved images, on your
-machine and in CI with no hosted service. This page takes each in turn under
-Jest 30: what it gives, what it needs beyond the wrap, and what Jest does not
-get.
+[Variance Authority](README.md) keeps a record of the lines each Jest test ran,
+and your Jest 30 suite uses it from the next run on. You wrap
+`jest.config.mjs` once. Then CI runs only the test files your change reached,
+you can read what one test did and ask which tests cover a line, and visual
+review runs on your machine and in CI with no hosted service.
 
-## Record which tests ran each line
-
-Install the package and wrap the configuration you already have:
+## Try it
 
 ```bash
 npm install --save-dev @variance-authority/sense @variance-authority/cli
@@ -31,127 +25,71 @@ export default withTestSelection({
 });
 ```
 
-Run `npx jest` as before. The wrap keeps each `transform` entry, a preset's
-included, and places the probes in what your transformer wrote. `setupFiles`
-and `setupFilesAfterEnv` keep their order and gain one file each, and reporters
-gain one at the end; your classic coverage setup is untouched. Each case is
-recorded, whichever registrar declared it. An async configuration is yours to
-await: wrap the object it returns.
+Jest does not say which config file it loaded, so name it as a precondition:
 
-Jest does not say which config file it loaded, so name it in `before` in
-`variance.config.json`, and a change to it runs the whole suite. A configuration with `projects` is
-instrumented project by project, and a project named by path rather than
-written inline is refused. Under Node 24 or newer, run a recorded suite with
-`NODE_OPTIONS=--no-async-context-frame`, so Jest 30 releases the memory of each
-finished test file. [Sense](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff)
-lists every option of the wrap.
-
-`withJourneyCoverage`, from the same import, is a second wrap that records each
-case into a journey file you name and writes no record for the run to select
-from. A CI step after Jest finalizes the file, shards are stitched into one,
-and `variance select --execution` prints the skip list from it. It is also the
-one wrap that records what a service ran for a case that called it over HTTP.
-[Record Jest journeys without selecting
-tests](../packages/sense/README.md#record-jest-journeys-without-selecting-tests)
-sets it up.
-
-## Run only the tests a change reached
-
-Set `VARIANCE_AUTHORITY_SINCE` on the same command, and the run leaves out every
-test file the record shows never ran the code you changed since the last
-recorded run:
-
-```bash
-VARIANCE_AUTHORITY_SINCE= npx jest
+```json
+{ "suites": { "unit": { "kind": "unit", "before": ["jest.config.mjs"] } } }
 ```
 
-```text
+Save that as `variance.config.json`, run `npx jest` once to write the record,
+change a source file, and run again:
+
+```bash
+$ VARIANCE_AUTHORITY_SINCE= npx jest
 variance-authority: selected 12 of 340
 ```
 
-The wrap removes the files it leaves out in Jest's `filter`, after a `filter`
-your configuration names and before `--shard`, so every shard sees the same
-list. `--filter` or `--skipFilter` on the command line turns the selection off,
-and stderr says so. A selection that
-keeps no file runs none and passes. `VARIANCE_AUTHORITY_AT_DISTANCE=0-1` keeps
-only the tests within one import of the change, the loop for each edit that
-[run the tests an edit needs](test-an-edit.md) sets up. Watch mode does not
-select.
+Under Node 24 or newer, run a recorded suite with
+`NODE_OPTIONS=--no-async-context-frame`, so Jest frees each finished test file.
+
+## What you get
+
+### Leave out the test files a change did not reach
+
+The wrap leaves files out in Jest's `filter`, before `--shard`, so every shard
+sees the same list, and your transforms, setup files, reporters and classic
+coverage setup stay as they are. `VARIANCE_AUTHORITY_AT_DISTANCE=0-1` keeps only
+the tests within one import of the change.
+[Cut a Jest run down to a diff](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff)
+lists every option of the wrap.
 
 ### Skip the cases a change did not reach
 
-Set `VARIANCE_AUTHORITY_GRAIN=case` beside it, and a kept file also skips the
-cases that ran none of the code you changed:
+Add `VARIANCE_AUTHORITY_GRAIN=case`, and a `jest-circus` handler marks the
+cases that ran none of the changed code as skipped before they run, as
+`it.skip` would. [Skip the cases your edit did not
+reach](test-an-edit.md#skip-the-cases-your-edit-did-not-reach) says when a file
+still runs whole.
 
-```bash
-VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_GRAIN=case npx jest
-```
+### Place shards by recorded time
 
-A `jest-circus` handler marks them skipped before they run, as `it.skip` would,
-and nothing is added to the command line. A file runs whole when the record
-cannot say which of its cases the change reached. [Skip the cases your edit did not
-reach](test-an-edit.md#skip-the-cases-your-edit-did-not-reach) lists every case
-where a file still runs whole.
+`npx jest --shard 3/4` places whole test files by the time each took on the
+last recorded run, longest first. [Split a test suite across CI
+jobs](sharding.md) gets those times to CI, and keeps Jest's transforms between
+runs.
 
-### Split the run across CI jobs
+### Read one test's story
 
-`--shard` on a wrapped configuration places whole test files by the time each
-took on the last recorded run, longest first, so the shards finish close
-together. With no recorded times it places them by count:
+Name one test to `npx jest -t` with `VARIANCE_AUTHORITY_STORY=1` set, then run
+`variance story`.
+The story lists the calls of your code the test made, in order, with the branch
+each one took. [Test stories](test-stories.md) shows how to read one and compare
+two.
 
-```bash
-npx jest --shard 3/4
-```
+### Ask which tests cover a line
 
-[Split a test suite across CI jobs](sharding.md) shows how a fresh CI checkout
-gets the times from your mainline, and how to [keep Jest's transforms between
-runs](sharding.md#keep-jests-transforms-between-runs) so each shard does not
-compile every file again.
+`variance covering --file src/cart.ts --line 40` names the Jest tests that ran
+line 40. [Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+lists every way to ask.
 
-### When a left-out test could still have failed
+### Visual review
 
-A file is left out only when its last whole run covered none of the code you
-changed, and when the record cannot answer, nothing is left out. The rule holds
-because Jest gives each test file a module registry of its own, and nothing in
-its configuration shares one between files. Each test file's record is checked
-against that registry before it is written, and a module whose probes ran in
-the file but which the record does not name fails the test file, naming it.
+A test in `jsdom` writes a capture of what it mounted, and a later `variance`
+run paints it in Chromium. The test stays without a browser and keeps its own
+assertions. [Add visual review to the unit tests you already
+have](start-unit.md) sets it up, with no wrap needed.
 
-One gap is inside a file. A later case that got a result an earlier case of the
-same file cached ran none of the function, so under case grain a change to that
-function skips the later case. At file grain the file still runs, because the
-earlier case selects it. [A result a cache
-returned](selecting.md#a-result-a-cache-returned) says what closes it. [What a
-skipped test promises](selection-safety.md) states the rule for every runner.
-
-## Read what one test did
-
-Name one test and set `VARIANCE_AUTHORITY_STORY=1`:
-
-```bash
-VARIANCE_AUTHORITY_STORY=1 npx jest src/cart.test.ts -t "removes the last item"
-variance story
-```
-
-`variance` is the CLI, `@variance-authority/cli`. The story lists the calls of
-your code the test made, in order, with the branches each one took. [Test
-stories](test-stories.md) shows how to read one and compare two.
-
-The same record answers questions in [test-level
-coverage](test-level-coverage.md) — which tests walk this line, which tests do
-the same work twice — and [review coverage](review-coverage.md) turns it into a
-comment on each pull request naming the changed functions no test ran.
-
-## Add visual review
-
-Jest runs a test in `jsdom` or `node`, and that is its one way into visual
-review: a test writes a capture of what it mounted, and a later `variance` run
-paints every capture in one Chromium. The test stays without a browser, and
-keeps its own assertions. Under Jest, install `jest-environment-jsdom` for the
-environment. [Add visual review to the unit tests you already
-have](start-unit.md) sets it up. It does not need the wrap above.
-
-## What Jest does not get
+## Not yet
 
 - A browser inside the test: Jest has no browser mode, so visual review starts
   from a capture painted after the run, and a test story is of the code that ran
@@ -160,5 +98,9 @@ have](start-unit.md) sets it up. It does not need the wrap above.
   line.
 - A project named by path in `projects`: write it inline to have it recorded.
 
-[Supported frameworks](supported-frameworks.md) puts Jest beside every other
-runner.
+## Go further
+
+- [Record Jest journeys without selecting tests](../packages/sense/README.md#record-jest-journeys-without-selecting-tests), with `withJourneyCoverage`.
+- [A result a cache returned](selecting.md#a-result-a-cache-returned): the one gap inside a Jest file.
+- [What a skipped test promises](selection-safety.md): the rule behind each Jest skip.
+- [Supported frameworks](supported-frameworks.md) puts Jest beside every other runner.

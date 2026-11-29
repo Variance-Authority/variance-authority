@@ -1,19 +1,12 @@
 # pytest
 
-[Variance Authority](README.md) records, for each pytest test, which functions
-of your code it ran. `variance python` runs your suite with a recorder loaded
-and writes that record. From it, a change to a Python function runs only the
-test files whose tests ran it, and `variance covering` names the tests that ran
-any function you ask about. This page takes each capability in turn under
-pytest: what it gives, what it needs beyond the command, and what pytest does
-not get.
+Your pytest suite gets one thing from [Variance Authority](README.md) that
+everything else builds on: a record of which functions of your code each test
+ran. `variance python` runs pytest with a recorder loaded, under CPython 3.12
+or newer, and writes it. Then `variance select` names the test files a change
+did not reach, and `variance covering` names the tests that ran a function.
 
-CPython reports the lines itself, through `sys.monitoring` (PEP 669), so the
-source is never rewritten and no `coverage` package is installed. A line costs one
-event per test: the recorder disarms it once seen and arms it again at the next
-test. It needs CPython 3.12 or newer and pytest.
-
-## Record which tests ran each line
+## Try it
 
 The CLI is a Node package, so you need Node 22.12 or newer. Install it at the
 repository root:
@@ -22,104 +15,44 @@ repository root:
 npm install --save-dev @variance-authority/cli
 ```
 
-Then, from the directory pytest runs in:
+Declare the suite in `variance.config.json` at the repository root. The files
+in `before` are ones no test reads, so a change to any of them runs every test:
 
-```bash
-variance python --suite unit
+```json
+{ "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
 ```
 
-`unit` is a suite you name under `suites` in `variance.config.json` at the
-repository root, as `{ "suites": { "unit": { "kind": "unit" } } }`. What follows
-`--` goes to `pytest`: the paths, markers and options to run.
+Record the whole suite once, from the directory pytest runs in. What follows
+`--` goes to pytest:
 
 ```bash
 variance python --suite unit -- tests/ -q
 ```
 
-The command:
+It exits `0` when every test passed and `1` when one failed. Record without `-k`
+or `-m`: a test the narrowed run left out has no row, so it is never left out
+later.
 
-- runs pytest once, with the recorder loaded as a plugin, so tests share one
-  process as pytest runs them;
-- writes the suite's [execution record](execution-record.md), as every other
-  runner does: one row per test file, one case per pytest node id.
-
-It exits `0` when every test passed and `1` when one failed.
-
-### What a function is
-
-A function, method or nested function is a region of its own, named by its
-scope, such as `Calc/twice/inner`. A class adds a scope and is not a region; a
-lambda and a decorator belong to the function they are written in. The code a
-module runs as it is imported belongs to the module's root, and a test that ran
-any function of a file is charged the root too: a module imported at a test file's
-top level runs once, while pytest collects the test files, so an edit to it selects every test
-that ran the file. A test that only read a value the
-file's top level set [is not charged](#when-a-left-out-test-could-still-have-failed).
-
-A file pytest imports from outside the repository root, or from `site-packages`,
-is not recorded.
-
-## Run only the tests a change reached
-
-pytest does not leave files out itself: `variance select` prints them, for the
-script that runs `pytest` to leave out. After you change a function, name the
-tests to run:
+Now change a function and hand pytest the files to leave out, through its own
+`--ignore`, from the repository root:
 
 ```bash
-variance select --suite unit --since origin/main
+pytest tests/ -q $(variance select --suite unit --since origin/main | sed 's/^/--ignore=/')
 ```
 
-It names the test files whose tests ran a function you changed, and skips the
-rest.
+## What you get
 
-### Skip the cases a change did not reach
+### Leave out the test files a change did not reach
 
-Not under pytest: a kept file runs whole. Vitest and Jest skip cases; see [skip
-the cases your edit did not
-reach](test-an-edit.md#skip-the-cases-your-edit-did-not-reach).
+pytest does not leave files out itself; `variance select` names them.
 
-### Split the run across CI jobs
+`variance select` prints a skip list, never a run list: on stdout, one test
+file per line, relative to the repository, the files the change did not reach.
+On stderr it prints one summary, such as `skipping 212 of 240 test files
+recorded whole: none covered a changed line; every other test file runs.` An
+empty list means every test file runs.
 
-Not under pytest: no test file is placed on a shard by recorded time. Vitest,
-Jest and Playwright place test files that way; [split a test suite across CI
-jobs](sharding.md) sets it up for them.
-
-### When a left-out test could still have failed
-
-All tests share one pytest process, so work pytest does once for many tests is
-recorded under one of them. Each case below can leave out a test file that
-would have failed. The whole run on main still runs it, and a suite's
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared) closes each one until the recorder does: a change to a file it names
-runs every test.
-
-- **A shared fixture or a cached function.** A fixture with `session` or
-  `package` scope, and a function cached across test files, such as one under
-  `functools.cache`, run under the first test that needs them, and only that
-  test is charged. Name the file that holds one in `before`.
-- **A value read at import.** A test that ran none of a module's functions and
-  only read a value its top level set, such as a constant, is not charged for
-  that module. Name the module in `before`.
-- **A dependency, a pytest setting or a hook.** No test reads `pyproject.toml`,
-  `requirements.txt`, a lockfile, `pytest.ini`, `setup.cfg` or `tox.ini`, and a
-  `conftest.py`'s top level and hooks run outside every test, so a change to one
-  keeps no test in the run. Name them in `before`:
-
-  ```json
-  { "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
-  ```
-
-- **A narrowed recording.** A run narrowed with `-k` or `-m` records only the
-  tests it ran, yet takes their files as finished, so the tests it left out
-  stop being selected. Record the whole suite.
-
-## Read what one test did
-
-pytest does not record [test stories](test-stories.md).
-`VARIANCE_AUTHORITY_STORY=1` records one under Vitest, Jest, Rstest,
-Playwright, Storybook and `node:test`; [record one](test-stories.md#record-one)
-lists each runner's setup.
-
-The record does name the tests that ran a function:
+### Ask which tests ran a function
 
 ```bash
 variance covering --file pkg/calc.py --function add
@@ -131,18 +64,20 @@ variance covering --file pkg/calc.py --function add
     tests/test_calc.py::test_add
 ```
 
-## Add visual review
+A method or nested function is a region of its own, named by its scope, such as
+`Calc/twice/inner`. [What a function is](python-reference.md#what-a-function-is)
+says what else counts.
 
-Not under pytest: no page sets visual review up for a pytest test. [Your first
-run](start.md) picks the harness visual review starts from.
+## Not yet
 
-## What pytest does not get
-
-- The runner leaving files out itself: `variance select` prints them, for the
-  script that runs `pytest` to leave out.
+- A pytest plugin that leaves files out itself: `--ignore`, as above, does it.
 - Skipping cases inside a kept file.
 - Shard placement by recorded time.
 - [Test stories](test-stories.md) and visual review.
 
-[Supported frameworks](supported-frameworks.md) puts pytest beside every other
-runner.
+## Go further
+
+- [The pytest reference](python-reference.md): how CPython reports the lines, and what the command writes.
+- [When a left-out pytest test could still have failed](python-reference.md#when-a-left-out-test-could-still-have-failed), and what `before` closes.
+- [The `select` command](../packages/cli/README.md#select-what-your-own-runner-may-skip): every format and what stderr says.
+- [Supported frameworks](supported-frameworks.md) puts pytest beside every other runner.

@@ -2769,7 +2769,7 @@ variance covering --file src/lib.rs --function add
 ```
 
 What follows `--` goes to `cargo test`. It exits `0` when every test passed and
-`101` when a test or the build failed. [Rust tests](https://variance-authority.dev/docs/rust) covers
+`101` when a test or the build failed. [Rust tests](https://variance-authority.dev/docs/rust-reference) covers
 the build directory, the regions and the cost.
 
 ### `python`: record a pytest suite
@@ -2786,7 +2786,7 @@ variance covering --file pkg/calc.py --function add
 ```
 
 What follows `--` goes to `pytest`. It exits `0` when every test passed and `1`
-when one failed. [Python tests](https://variance-authority.dev/docs/python) covers
+when one failed. [Python tests](https://variance-authority.dev/docs/python-reference) covers
 what a function is and what is not recorded.
 
 ### `janus`: the old tests on the new code
