@@ -1564,6 +1564,7 @@
         "cappedRows": "function",
         "concernsQuery": "function",
         "conjoined": "function",
+        "countOf": "function",
         "cutFor": "function",
         "decisionsQuery": "function",
         "diffState": "function",

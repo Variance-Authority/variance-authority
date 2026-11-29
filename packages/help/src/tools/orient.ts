@@ -10,7 +10,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { spellingOf } from '@variance-authority/mcp/tools';
+import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
 import { codeMapPage, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
@@ -102,7 +102,7 @@ export const orient: Tool<unknown> = {
           'ask with `files` alone, or with `area` alone.',
       );
     }
-    const budget = budgetOf(input);
+    const budget = countOf(input, 'budget', 'tokens', spellingOf(invocation));
     const lines = asks.flatMap((ask) => (ask.line == null ? [] : [{ file: ask.file, line: ask.line }]));
     if (budget !== undefined) {
       const unlined = said.filter((_, at) => asks[at]!.line == null);
@@ -126,15 +126,6 @@ export const orient: Tool<unknown> = {
     });
   },
 };
-
-/** The budget asked for: a whole number of tokens above nothing, as a number or, from a command line, its digits. */
-function budgetOf(input: Readonly<Record<string, unknown>>): number | undefined {
-  const said = input['budget'];
-  if (said === undefined) return undefined;
-  const budget = typeof said === 'string' && /^\d+$/u.test(said.trim()) ? Number(said.trim()) : said;
-  if (typeof budget !== 'number' || !Number.isSafeInteger(budget) || budget < 1) throw new Error('`--budget` is a whole number of tokens above 0');
-  return budget;
-}
 
 /** The journeys part, or why it could not be read; the rest of the answer stands either way. */
 function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientReading, 'journeys' | 'journeysUnread'> {
