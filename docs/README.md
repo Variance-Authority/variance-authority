@@ -185,8 +185,8 @@ absent instead of turning it into a result.
 
 ## Understand the model when you need it
 
-[First principles](first-principles.md) states the five principles this
-project is built on, and what comes of them.
+[First principles](first-principles.md) starts with “no magic, and not alone”
+and follows that rule through the choice of which checkout tests to run.
 [Tests preserve the paths we care about](tests.md) explains what a passing test
 can and cannot establish. [See what changed](changed.md) explains why Variance
 keeps the beginning, middle, and end of a change available. [The reasoning
