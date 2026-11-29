@@ -1,11 +1,13 @@
 # First principles
 
-This page states the five principles [Variance Authority](README.md) is built
-on, and what comes of them. A principle here would stay true if every command
-were rewritten; the capabilities each section links are examples, not
-definitions. A **reading** is one kind of evidence the project takes, such as
-the import graph or the code a test executed. The first two principles say what
-counts, the next two how the work is chosen, and the last why the project grows.
+You build a product, and your engineering tools see pieces of it: files,
+functions, components, tests, screenshots. Each piece tells you something about
+the product, and none tells you everything. This page states the five principles
+[Variance Authority](README.md) is built on, starting from what becomes possible
+once what those pieces tell you is connected, and what comes of them. Each would
+stay true if every command were rewritten; the pages each section links are
+examples, not definitions. A **reading** is one kind of evidence the project
+takes, such as the import graph or the code a test executed.
 
 1. The map is not the territory.
 2. There are signs and signals everywhere.
@@ -25,21 +27,23 @@ it does with them.
 
 A customer does not use a React component, a database transaction or a payment
 function on its own. They use a checkout. Functions, files, packages, the import
-graph, the test suite, classic coverage and screenshots are the ways engineers describe
-that checkout so they can change it. Alfred Korzybski's phrase for this is that
-the map is not the territory: a description is useful for the questions it was
-made to answer, and it is still not the thing.
+graph, the test suite, classic coverage and screenshots are the ways engineers
+describe that checkout so they can change it. Alfred Korzybski's phrase for this
+is that the map is not the territory: a description is useful for the questions
+it was made to answer, and it is still not the thing.
 
-Each description can be correct while your understanding of the product is
-wrong. Every line can be covered while no test completes a purchase. Every
-component can pass on its own while two of them fail together. A screenshot can
-match while the behaviour under it is broken.
+The checkout is not the sum of its parts. It comes from how they act together,
+and so do most of its defects. Every component can pass on its own while two of
+them fail together. Every line can be covered while no test completes a
+purchase. A screenshot can match while the behaviour under it is broken. Each
+description is correct, and the defect is in a relation none of them states.
 
-So a reading is judged by what it shows about the product. A test is
-[one path through the product that you chose to keep](tests.md), and
-[one rendering shared by several UI states](composition.md) is shown as one
-change, not as several unrelated diffs. Many defects are in the relation between
-two correct parts, and a reading of one part alone cannot show them.
+So the readings this project keeps are relations: a test and the code it
+executed, a component and the region of the page it drew, a change and the
+tests that ran the code it touched, single observations and what they show
+together. A test is [one path through the product that you chose to keep](tests.md),
+and [one rendering shared by several UI states](composition.md) is shown as one
+change, not as several unrelated diffs.
 
 ## There are signs and signals everywhere
 
@@ -62,31 +66,33 @@ and shows slow drift that no single comparison flags.
 Most of these signals already exist in your build, and most are thrown away once
 a verdict is known. When one file changes, most of what you knew is still true.
 Some of it needs reading again from what was kept, and a little of it needs a
-new run. Telling those
-three apart is the engineering problem this project works on.
+new run. Telling those three apart is the engineering problem this project
+works on.
 
 ## Do the right thing before doing it faster
 
-This principle is about which answer, not how fast it comes. The first
-question about an operation is what decision it is for. A command that
-takes ten milliseconds and gives a misleading answer costs more than one that
-takes a second and gives the right one, because the wrong answer costs an
-investigation.
+The goal is engineering performance, not tool performance: the time from a
+question to a decision you can trust. The first question about an operation is
+what decision it is for, and how long the engineer waits for it. A command that
+answers in ten milliseconds instead of one second changes nothing when the work
+around it takes five minutes. The operation worth changing is the one the
+engineer waits on.
 
-So when the evidence cannot answer, the answer says so instead of guessing.
-When what earlier runs recorded cannot answer for the whole change,
+A wrong answer is the slowest of all, because it costs an investigation. So when
+the evidence cannot answer, the answer says so instead of guessing. When what
+earlier runs recorded cannot answer for the whole change,
 [test selection](selection-safety.md) names why on the first line of its output,
-and in CI, where the answer gates a merge, it runs every test file. The same page
-lists the narrower cases a selection can still miss. Only once the answer is
-right does the work that is left become a question of speed.
+and in CI, where the answer gates a merge, it runs every test file. The same
+page lists the narrower cases a selection can still miss.
 
 ## There is always a smarter way
 
 A slow operation can be made faster: more machines, more parallel jobs. Those
 make the same work finish sooner; they do not make it less, and the bill grows
-with the suite. Once the right answer is known, the question is
-how to get it with less work, and questioning the operation itself usually saves
-more:
+with the suite. What is known before the answer is the question and the decision
+it serves. Questioning the operation itself, against that decision, usually
+gives more than speeding it up. Sometimes it gives the same answer for less
+work:
 
 - **Run less of it.** [Leave out the test files](test-an-edit.md) whose last
   run executed none of the code you changed. Edit the payment function, and
@@ -103,6 +109,15 @@ more:
   fonts did not change
   [needs no screenshot to be called unchanged](visual-review-cost.md), unless a
   canvas, WebGL or video draws it outside the document.
+
+Sometimes it gives a better answer than the old operation could give at all. A
+screenshot comparison finds changed pixels. [Explaining the change](explain-variance.md)
+keeps text, accessibility, layout, styles and pixels apart and traces a changed
+region to its component and source, so a review says what changed, not only
+where. When several UI states change through the one rendering they share, the
+review shows that rendering as one change, their common cause, instead of
+several diffs. That is not the old operation made cheaper: it is an answer the
+old operation never gave.
 
 Each of these is one answer to the question, not the question. The next answer
 may replace any of them.
@@ -133,37 +148,29 @@ named it.
 ## What comes of them
 
 These are consequences, not principles. Each would change if a better way to
-apply the five were found.
+apply the five were found, and the page each one links states the exact rule.
 
 - **An answer names where it stops.** Every reading is a map, so it names what
   it rests on and what it does not cover. A test whose runner does not record
-  the state it set has no answer about that state: it is
+  the state it set is
   [unmeasured, and unmeasured is never read as none](case-preconditions.md).
-  When the record cannot answer for the whole change, the first line of
-  output names why; in CI every test file then runs, and a run asked for with
-  `--local`, made for speed, runs the tests that import a changed file. When
-  the record cannot be read at all, the command stops rather than guess. A changed file nothing connects to a
-  test is [named as running none](selection-safety.md).
+  A selection that cannot answer for the whole change [says why](selection-safety.md)
+  instead of guessing.
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
   and a rule you write is checked against that count, not used in place of it.
-- **A suspicion is not a verdict.** An unexplained difference is called a
-  flake only when the same UI state, read twice in that run, did not read the
-  same both times. An unexplained difference in a state nobody has read twice
+- **A suspicion is not a verdict.** A difference nobody has shown to be a flake
   is [a `suspect`](flakiness.md): a shortlist entry, not a verdict.
 - **Evidence is kept and accumulates.** [The execution record](execution-record.md)
-  keeps which code each test executed and, on runners that time it, how long
-  each line of the test's own body took. [A test story](test-stories.md), when
-  you ask for one, keeps the steps of one test's run in the order they
-  happened, so a run you already paid for answers the next question.
+  keeps which code each test executed, and [a test story](test-stories.md), when
+  you ask for one, keeps the steps of one test's run in order, so a run you
+  already paid for answers the next question.
 - **Familiar practices stay where the evidence supports them.** The whole suite
-  still runs on your main branch, where
-  [a test a skip hid fails](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid),
-  and a screenshot is still taken when the DOM, the styles or the loaded
-  images and fonts of a state changed.
+  still [runs on your main branch](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid),
+  and a screenshot is still taken where the evidence cannot show a state
+  [unchanged without one](visual-review-cost.md).
 - **The tools you already use keep their jobs.** Your test runner, browser
   driver, screenshot service and editor each do a job, and Variance Authority
   [adds the reading a question needs](extend-what-you-use.md) beside the tool
-  that owns it. A question another tool owns is asked of that tool. Replacing
-  one would be a decision of its own, made on evidence, and nothing in the five
-  principles rules it out.
+  that owns it. Replacing one would be a decision of its own, made on evidence,
+  and nothing in the five principles rules it out.
