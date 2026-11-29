@@ -401,8 +401,11 @@ Asked from a failing test, `--since <ref> --cases <test file>` lists only the
 changed regions those cases reached, each file with the commits since the ref
 that changed it (first-parent, from git), and counts the rest in one closing
 line, or `unreached` under `--format json`: `files` the record measured they did
-not reach, and `unknown` it cannot say of (no row, or a region that ran while
-its module loaded with no graph naming who loaded it). The summary counts what
+not reach, and `unknown` it cannot say of (no row, a changed line outside every
+recorded region, or a region that ran while its module loaded with no graph
+naming who loaded it). A listed file carries its own `unknown` count. A region
+the cases ran only in the text an edit replaced is a suspect, listed with
+`stood: 'overwritten'` apart from `stood: 'entered'`, and counted apart. The summary counts what
 it lists. When they reached none of the change, one line says so, and it says no
 change the record saw explains the failure only while `unknown` is 0. A reached
 file no commit changed is named as changed in the working tree.

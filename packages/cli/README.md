@@ -1029,8 +1029,12 @@ src/checkout/total.ts
 
 The summary counts the regions it lists. The closing line counts the rest
 apart: files the record measured the cases did not reach, and files it cannot
-say of — one it holds no row of, such as a new file, or a region that ran while
-its module loaded with no graph naming who loaded it. When the cases stood on
+say of — one it holds no row of, such as a new file, one changed outside every
+recorded region, such as a new function, or one whose changed region ran while
+its module loaded with no graph naming who loaded it. A listed file says how
+many of its own changes are of that kind. A region the cases ran only in the
+text an edit replaced is listed as a suspect, marked overwritten and counted
+apart from the regions they entered (`stood` under `--format json`). When the cases stood on
 none of the change, one line says so, and it says no change the record saw
 explains the failure only when the record measured every changed file. A reached file no commit since the ref changed
 is named as changed in the working tree. The commits are the file's, not the

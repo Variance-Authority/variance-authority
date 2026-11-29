@@ -9,7 +9,11 @@ import type { CoveringChange, CoveringTest, ExecutionTest } from './reverse.js';
  * lists only the cases `--where` kept, and states the region over all of them —
  * so where a state is given, it is what the words say, not the list's length.
  */
-export type StatedCoveringRegion = CoveringChange['regions'][number] & { readonly state?: RangeState };
+export type StatedCoveringRegion = CoveringChange['regions'][number] & {
+  readonly state?: RangeState;
+  /** Read from chosen cases' side: `entered` when they ran it, `overwritten` when they ran only the text an edit replaced. */
+  readonly stood?: 'entered' | 'overwritten';
+};
 
 /** A commit since the ref that changed a file, as git names it. */
 export interface ChangingCommit {
@@ -25,6 +29,8 @@ export interface ChangingCommit {
 export type StatedCoveringChange = Omit<CoveringChange, 'regions'> & {
   readonly regions: readonly StatedCoveringRegion[];
   readonly commits?: readonly ChangingCommit[];
+  /** Read from chosen cases' side: how many of the file's changes the record cannot say they reached. */
+  readonly unknown?: number;
 };
 
 /**
@@ -94,7 +100,7 @@ export function formatCoveringChange(
 
   const since = heading.since === undefined ? '' : ` since ${heading.since}`;
   if (heading.unreached !== undefined && changed.length === 0) return [noneStood(heading.unreached, since), ...source(heading)].join('\n');
-  const lines = heading.unreached !== undefined ? [stoodText(changed, regions.length, heading.unreached, since), ...source(heading)] : [
+  const lines = heading.unreached !== undefined ? [stoodText(changed, heading.unreached, since), ...source(heading)] : [
     `${count(changed.length, 'changed file')}${
       heading.since === undefined ? '' : ` since ${heading.since}`
     }, ${count(regions.length, 'changed region')}: ${blind.length} nothing covered${
@@ -128,10 +134,11 @@ export function formatCoveringChange(
       continue;
     }
     for (const region of file.regions) {
-      lines.push(`  ${extent(region)} — ${claim(region)}${carried(region.passengers)}`);
+      lines.push(`  ${extent(region)} — ${region.stood === 'overwritten' ? 'overwritten, not entered: ' : ''}${claim(region)}${carried(region.passengers)}`);
       lines.push(...region.tests.flatMap(witness));
       lines.push(...(region.stopped ?? []).map((test) => `    stopped first: ${describe(test)}`));
     }
+    if (file.unknown !== undefined) lines.push(unknownHere(file.unknown));
   }
 
   if (heading.unreached !== undefined) {
@@ -149,13 +156,18 @@ export function formatCoveringChange(
 /**
  * The summary of an answer read from chosen cases: what it lists and nothing
  * else, so it never counts a region it does not show nor shows one it reads
- * as none. A changed test file that declares the cases is listed with no
+ * as none, and a region the cases ran only in the text an edit replaced is
+ * counted apart from the ones they entered. A changed test file that declares the cases is listed with no
  * region, and said as that.
  */
-export function stoodText(changed: readonly StatedCoveringChange[], regions: number, unreached: Unreached, since: string): string {
+export function stoodText(changed: readonly StatedCoveringChange[], unreached: Unreached, since: string): string {
+  const regions = changed.flatMap((file) => file.regions);
+  const overwritten = regions.filter((region) => region.stood === 'overwritten').length;
+  const entered = regions.length - overwritten;
   const declaring = changed.filter((file) => file.cases.length > 0).length;
   const parts = [
-    ...(regions === 0 ? [] : [count(regions, 'changed region')]),
+    ...(entered === 0 ? [] : [count(entered, 'changed region')]),
+    ...(overwritten === 0 ? [] : [`${entered === 0 ? count(overwritten, 'changed region') : overwritten} they ran only in the text an edit replaced`]),
     ...(declaring === 0 ? [] : [declaring === 1 ? 'the test file that declares them' : `the ${declaring} test files that declare them`]),
   ];
   const total = changed.length + unreached.files + unreached.unknown;
@@ -185,6 +197,11 @@ export function unreachedText(unreached: Unreached, since: string): string {
   if (files === 0) return `The record cannot say whether the cases reached the ${count(unknown, 'other file')} changed${since}.`;
   const measured = `${count(files, 'other file')} changed${since} ${files === 1 ? 'was' : 'were'} not reached by the cases`;
   return unknown === 0 ? `${measured}.` : `${measured}, and the record cannot say whether they reached ${unknown} more.`;
+}
+
+/** The line under a listed file counting the changes in it the record cannot say the cases reached. */
+export function unknownHere(changes: number): string {
+  return `  and ${count(changes, 'more change')} here the record cannot say whether the cases reached`;
 }
 
 /** The commits since the ref that changed a file, newest first, or that none did and the change is in the working tree. */

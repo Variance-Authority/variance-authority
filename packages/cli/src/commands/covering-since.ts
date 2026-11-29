@@ -84,28 +84,41 @@ export function nothingChanged(since: string): OperatorError {
 /**
  * A change read from chosen cases' side: the changed files they stood on, each
  * with only the regions they stood on, then a count of the rest in two kinds.
- * A file is unreached when the record measured that they did not stand on it,
- * and unknown when the record cannot say: it holds no row of the file, or a
+ * A file is unreached when the record measured that they did not stand on any
+ * of its change, and unknown when the record cannot say of some of it: it holds
+ * no row of the file, a changed line lies outside every recorded region, or a
  * changed region ran while its module loaded and no graph names who loaded it.
- * A changed test file that declares the cases is one they stood on.
+ * A listed file counts its own such changes. A region the cases ran only in
+ * the text an edit replaced is a suspect, listed as `overwritten`. A changed
+ * test file that declares the cases is one they stood on.
  */
-export function stoodOn(changed: readonly StatedChange[]): Pick<Covering, 'changed' | 'unreached'> {
-  const kept = changed
-    .map((file) => ({ ...file, regions: file.regions.filter(entered) }))
-    .filter((file) => file.regions.length > 0 || file.cases.length > 0);
-  const listed = new Set(kept.map((file) => file.file));
-  const left = changed.filter((file) => !listed.has(file.file));
-  const unknown = left.filter((file) => !file.recorded || file.regions.some((region) => region.passengers === undefined)).length;
-  return { changed: kept, unreached: { files: left.length - unknown, unknown } };
+export function stoodOn(changed: readonly StatedChange[], lines: ReadonlyMap<string, readonly LineRange[]>): Pick<Covering, 'changed' | 'unreached'> {
+  const kept: StatedChange[] = [];
+  let files = 0;
+  let unknown = 0;
+  for (const file of changed) {
+    const regions = file.regions.flatMap((region): StatedRegion[] => {
+      if (entered(region)) return [{ ...region, stood: 'entered' }];
+      return (region.overwritten?.length ?? 0) > 0 ? [{ ...region, stood: 'overwritten' }] : [];
+    });
+    const unsaid = file.recorded ? unplaced(file, lines.get(file.file) ?? []) : 0;
+    if (regions.length > 0 || file.cases.length > 0) kept.push({ ...file, regions, ...(unsaid === 0 ? {} : { unknown: unsaid }) });
+    else if (!file.recorded || unsaid > 0) unknown += 1;
+    else files += 1;
+  }
+  return { changed: kept, unreached: { files, unknown } };
 }
 
-/**
- * A case called in, was carried in while its module loaded, or ran it in a
- * text an edit wrote over. Not `reachOf`'s `loaded`: cut to the chosen cases, a
- * region's load flag is any case's, so only named passengers count.
- */
+/** A case called in, or was carried in while its module loaded. Not `reachOf`'s `loaded`: cut to the chosen cases, a region's load flag is any case's, so only named passengers count. */
 function entered(region: StatedRegion): boolean {
-  return region.tests.length > 0 || (region.passengers?.length ?? 0) > 0 || (region.overwritten?.length ?? 0) > 0;
+  return region.tests.length > 0 || (region.passengers?.length ?? 0) > 0;
+}
+
+/** The changes in a recorded file the record cannot say the cases reached: regions with unnamed loaders no case entered, and changed lines outside every recorded region. */
+function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
+  const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
+  const outside = ranges.filter((range) => !file.regions.some((region) => region.startLine <= range.end && range.start <= region.endLine)).length;
+  return loaders + outside;
 }
 
 /** The first-parent line since the change's base, read once per invocation however many suites ask. */

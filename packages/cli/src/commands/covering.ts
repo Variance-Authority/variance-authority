@@ -72,6 +72,8 @@ export type CoveringFormat = 'text' | 'refs' | 'json';
 /** A changed region, and the one state it is painted as. */
 export interface StatedRegion extends CoveringRegion {
   readonly state?: RangeState;
+  /** Under `--since` with `--cases`: `entered` when a chosen case ran it, `overwritten` when they ran only the text an edit replaced. */
+  readonly stood?: 'entered' | 'overwritten';
 }
 
 /** A changed file, its regions stated. */
@@ -79,6 +81,8 @@ export interface StatedChange extends Omit<CoveringChange, 'regions'> {
   readonly regions: readonly StatedRegion[];
   /** Under `--cases`: the commits since the ref that changed the file, newest first; none when only the working tree did. */
   readonly commits?: readonly ChangingCommit[];
+  /** Under `--cases`: how many of its changes the record cannot say the cases reached. Absent when none. */
+  readonly unknown?: number;
 }
 
 /** A line, a run of lines, or a recorded function or the scope that holds some. */

@@ -3757,6 +3757,7 @@
         "timeBeforeCases": "function",
         "undone": "function",
         "unenteredSaid": "function",
+        "unknownHere": "function",
         "unmeasuredOf": "function",
         "unreachedText": "function",
         "valued": "function",

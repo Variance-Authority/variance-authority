@@ -74,7 +74,7 @@ export async function ask(
       regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
     }));
     // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
-    const stood = request.cases === undefined ? { changed: every } : stoodOn(every);
+    const stood = request.cases === undefined ? { changed: every } : stoodOn(every, changed);
     return {
       since: request.since,
       ...stood,

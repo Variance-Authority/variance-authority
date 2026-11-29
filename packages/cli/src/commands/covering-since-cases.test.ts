@@ -6,13 +6,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import type { Covering } from './covering.js';
+import type { Covering, StatedChange } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
+import { stoodOn } from './covering-since.js';
 
 /**
  * `total.test.ts` enters `applyDiscount` alone; `flow.test.tsx` enters it, `round` and `rate`.
- * `src/setup.ts` ran while its module loaded, and no graph names who loaded it.
+ * `src/setup.ts` and `tiers` in `src/total.ts` ran while their module loaded, and no graph names who
+ * loaded them.
  */
 const INDEX = {
   tests: [
@@ -25,6 +27,7 @@ const INDEX = {
       blocks: [
         { kind: 'function', name: 'applyDiscount', path: 'entry', startLine: 10, endLine: 20, source: true, crossings: [{ test: 0, distance: 1 }, { test: 1, distance: 6 }] },
         { kind: 'function', name: 'round', path: 'entry', startLine: 30, endLine: 34, source: true, crossings: [{ test: 1, distance: 3 }] },
+        { kind: 'statement', name: 'tiers', path: 'entry', startLine: 36, endLine: 38, source: true, loaded: true, crossings: [{ test: 1, distance: 2 }] },
       ],
     },
     {
@@ -167,6 +170,30 @@ describe('asking which changes since a commit a test file stood on', () => {
     expect(changeLines(answer)).toEqual([[line], [line]]);
   });
 
+  it('counts a recorded file changed outside every recorded region as one the record cannot say of', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/tax.ts', 20);
+    commit(root, 'feat: a new tax helper');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.unreached).toEqual({ files: 0, unknown: 1 });
+    const line = 'The record cannot say whether the cases reached any of the 1 file changed since main.';
+    expect(changeLines(answer)).toEqual([[line], [line]]);
+  });
+
+  it('says of a listed file how many of its changes the record cannot say the cases reached', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/total.ts', 12, 37, 40);
+    commit(root, 'feat: tiers');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.changed?.map((file) => [file.file, file.regions.map((region) => region.name), file.unknown])).toEqual([['src/total.ts', ['applyDiscount'], 2]]);
+    expect(formatCovering(answer, 'text', Date.now())).toContain('  and 2 more changes here the record cannot say whether the cases reached');
+    expect(formatCovering(answer, 'refs', Date.now())).toContain('  and 2 more changes here the record cannot say whether the cases reached');
+  });
+
   it('names a reached file no commit since the ref changed as changed in the working tree', async () => {
     const { root, execution } = await checkout();
     await edit(root, 'src/total.ts', 12);
@@ -174,5 +201,34 @@ describe('asking which changes since a commit a test file stood on', () => {
     const text = formatCovering(await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]), 'text', Date.now());
 
     expect(text).toContain('  changed in the working tree, in no commit since main');
+  });
+});
+
+/**
+ * A case that ran a region in the text an edit replaced is a suspect, not a
+ * witness: only a record layered over two texts carries the flag, so the
+ * reading is pinned on the stated change itself.
+ */
+describe('a changed region the cases ran only in the text an edit replaced', () => {
+  const near = { id: 'near', file: 'total.test.ts', name: 'discounts' };
+  const changed: readonly StatedChange[] = [
+    { file: 'src/fee.ts', recorded: true, cases: [], regions: [{ kind: 'function', name: 'fee', startLine: 1, endLine: 10, tests: [], passengers: [], overwritten: [near] }] },
+    { file: 'src/total.ts', recorded: true, cases: [], regions: [{ kind: 'function', name: 'applyDiscount', startLine: 10, endLine: 20, tests: [{ ...near, distance: 1 }], passengers: [] }] },
+  ];
+  const lines = new Map([['src/fee.ts', [{ start: 3, end: 3 }]], ['src/total.ts', [{ start: 12, end: 12 }]]]);
+
+  it('is listed as overwritten, apart from the regions they entered, and counted apart in the summary', () => {
+    const stood = stoodOn(changed, lines);
+    expect(stood.changed?.map((file) => file.regions.map((region) => [region.name, region.stood]))).toEqual([[['fee', 'overwritten']], [['applyDiscount', 'entered']]]);
+
+    const answer: Covering = { since: 'main', from: 'cases.json', ...stood, cases: { asked: ['total.test.ts'], tests: [near] } } as unknown as Covering;
+    expect(JSON.parse(formatCovering(answer, 'json', Date.now())).changed[0].regions[0].stood).toBe('overwritten');
+    const summary = 'The cases stood on 2 of 2 files changed since main: 1 changed region, and 1 they ran only in the text an edit replaced.';
+    const text = formatCovering(answer, 'text', Date.now());
+    expect(text).toContain(summary);
+    expect(text).toContain('  1-10 function fee — overwritten, not entered:');
+    const refs = formatCovering(answer, 'refs', Date.now());
+    expect(refs).toContain(summary);
+    expect(refs).toMatch(/^ {2}1-10 function fee overwritten:/mu);
   });
 });
