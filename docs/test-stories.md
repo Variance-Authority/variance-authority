@@ -511,7 +511,7 @@ that recording set up first:
 - **Vitest, in Node or in browser mode.** `withTestSelection` around your
   [Vitest configuration](../packages/sense/README.md#cut-a-vitest-run-down-to-a-diff).
   Browser mode needs nothing more.
-- **Jest.** The [Jest seam](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff).
+- **Jest.** The [Jest seam](../packages/sense/README.md#record-jest-journeys-without-selecting-tests).
 - **Rstest, in Node or in browser mode.** The
   [Rstest seam](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff).
   Browser mode needs nothing more.
