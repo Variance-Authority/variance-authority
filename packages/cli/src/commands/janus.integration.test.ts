@@ -207,9 +207,183 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(1);
   });
 
-  it('refuses a file the checkout does not hold, and one the base did not, as the operator\'s error', async () => {
-    await expect(janusOn(['src/gone.test.js'], process.execPath, '-e', '')).rejects.toThrow('`src/gone.test.js` is not a file in the checkout');
-    await expect(janusOn(['src/new.test.js'], process.execPath, '-e', '')).rejects.toThrow('`src/new.test.js` did not exist at `base`');
+  /** Commit `files` over the checkout, a `null` deleting its path, and tag the commit `tag` when given. */
+  const commit = (files: Record<string, string | null>, tag?: string) => {
+    for (const [file, text] of Object.entries(files)) {
+      if (text === null) rmSync(join(root, file));
+      else writeFileSync(join(root, file), text);
+    }
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', tag ?? 'head');
+    if (tag !== undefined) git(root, 'tag', '-f', tag);
+  };
+  const sumTest = (sum: string) => `const { test } = require('node:test');\nconst assert = require('node:assert');\ntest('sum is two', () => assert.equal(require('./${sum}'), 2));\n`;
+
+  it('serves a file the head deleted at its base text, so the base importer that reads it runs', async () => {
+    commit({ 'src/one.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = require('./one') + 1;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/one.js': null, 'src/sum.js': 'module.exports = 3;\n' });
+    const before = snapshot(root);
+    const exit = await janusOn(['src/sum.js', 'src/one.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/one.js: deleted since `base`, served at its text there\n');
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('serves a deleted file to an `import`, a CommonJS one included, as to a `require`', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport sum from './sum.mjs';\ntest('sum is two', () => assert.equal(sum, 2));\n";
+    const sum = "import one from './one.mjs';\nimport two from './two.cjs';\nexport default one + two - 1;\n";
+    commit({ 'src/one.mjs': 'export default 1;\n', 'src/two.cjs': 'module.exports = 2;\n', 'src/sum.mjs': sum, 'src/sum.test.mjs': test }, 'base');
+    commit({ 'src/one.mjs': null, 'src/two.cjs': null, 'src/sum.mjs': 'export default 3;\n' });
+    const exit = await janusOn(['src/sum.mjs', 'src/one.mjs', 'src/two.cjs'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('hides a file the head added, so a base importer that looks it up finds nothing, and names the lookup', async () => {
+    const optional = "let extra = 0;\ntry { extra = require('./extra'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }\nmodule.exports = 2 + extra;\n";
+    commit({ 'src/sum.js': optional, 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/extra.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = 2 + require('./extra');\n" });
+    const exit = await janusOn(['src/sum.js', 'src/extra.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/extra.js: added since `base`, hidden, and looked up as absent\n');
+  });
+
+  it('rolls back a rename: the base name is served where the head name is hidden, so a `require` finds the base file', async () => {
+    commit({ 'src/one.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = require('./one') + 1;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/one.js': null, 'src/one.json': '3\n' });
+    const exit = await janusOn(['src/one.js', 'src/one.json'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('resolves past a hidden file to the next file `require` would have tried at the base', async () => {
+    commit({ 'src/config.json': '{ "v": 2 }\n', 'src/sum.js': "module.exports = require('./config').v;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/config.js': 'module.exports = { v: 3 };\n' });
+    const exit = await janusOn(['src/config.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('resolves to a deleted file the base would have found before one the checkout still holds', async () => {
+    commit({ 'src/config.js': 'module.exports = { v: 2 };\n', 'src/config.json': '{ "v": 3 }\n', 'src/sum.js': "module.exports = require('./config').v;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/config.js': null });
+    const exit = await janusOn(['src/config.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('serves the base text through a descriptor and a stream, of a deleted file and of an edited one', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const viaDescriptor = (file) => { const fd = fs.openSync(file); try { return fs.readFileSync(fd, 'utf8'); } finally { fs.closeSync(fd); } };",
+      "const viaStream = (file) => new Promise((done, fail) => { let text = ''; fs.createReadStream(file, 'utf8').on('data', (chunk) => (text += chunk)).on('end', () => done(text)).on('error', fail); });",
+      "const viaPromise = (file) => fs.promises.open(file).then(async (handle) => { try { return await handle.readFile('utf8'); } finally { await handle.close(); } });",
+      "const gone = 'src/gone.test.js', value = 'src/value.js';",
+      "const base = { [gone]: \"require('node:test')('only the base has me', () => {});\\n\", [value]: 'module.exports = { value: 1, kept: 7 };\\n' };",
+      '// An open is not noted as a read, so each file is also read whole, which is.',
+      'for (const file of [gone, value]) fs.readFileSync(file);',
+      "Promise.all([gone, value].flatMap((file) => [viaDescriptor(file), viaStream(file), viaPromise(file)].map((text) => Promise.resolve(text).then((read) => read === base[file]))))",
+      "  .then((all) => { process.exitCode = all.every(Boolean) ? 0 : 5; }, () => { process.exitCode = 6; });",
+    ].join('\n');
+    expect(await janusOn(['src/gone.test.js', 'src/value.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('gives a deleted file the format Node gives its base text: ES module syntax in a package with no `type`', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport two from './two.js';\ntest('sum is two', () => assert.equal(two, 2));\n";
+    commit({ 'package.json': '{ "name": "typeless" }\n', 'src/two.js': 'export default 2;\n', 'src/sum.test.mjs': test }, 'base');
+    commit({ 'src/two.js': null });
+    const exit = await janusOn(['src/two.js'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('fails a Vitest run whose deleted module Vite resolves below `fs`, and names it unread', async () => {
+    const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
+    mkdirSync(join(root, 'node_modules'));
+    symlinkSync(vitest, join(root, 'node_modules', 'vitest'));
+    const spec = "import { expect, test } from 'vitest';\nimport sum from './sum.js';\ntest('sum is two', () => expect(sum).toBe(2));\n";
+    for (const file of ['value.js', 'value.test.js', 'gone.test.js', 'new.test.js']) rmSync(join(root, 'src', file), { force: true });
+    commit({ 'run.mjs': null, 'package.json': '{ "type": "module" }\n', 'src/one.js': 'export default 1;\n', 'src/sum.js': "import one from './one.js';\nexport default one + 1;\n", 'src/sum.test.js': spec }, 'base');
+    commit({ 'src/one.js': null, 'src/sum.js': 'export default 3;\n' });
+    const exit = await janusOn(['src/sum.js', 'src/one.js'], process.execPath, join(vitest, 'vitest.mjs'), 'run', '--root', root, '--reporter=json', `--outputFile=${out}`);
+    // Vite 8 resolves in Rust, so the deleted file is never found, never read, and the run names it.
+    expect(notes.join('')).toContain('no process read this file as of `base`');
+    expect(notes.join('')).toContain('  src/one.js\n');
+    expect(exit).toBe(1);
+  });
+
+  it('fails an `import` of a hidden file as Node fails one of a missing file', async () => {
+    const probe = "import('./src/new.test.js').catch((error) => { process.exitCode = error.code === 'ERR_MODULE_NOT_FOUND' ? 0 : 5; });";
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('hides an added file from `fs` as well: it does not exist, and a stat or a read of it fails as of a missing file', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "const missing = (call) => { try { call(); return false; } catch (error) { return error.code === 'ENOENT'; } };",
+      'const hidden = !fs.existsSync(file) && missing(() => fs.statSync(file)) && missing(() => fs.readFileSync(file)) && missing(() => fs.accessSync(file)) && missing(() => fs.openSync(file)) && fs.statSync(file, { throwIfNoEntry: false }) === undefined && !fs.readdirSync(\'src\').includes(\'new.test.js\');',
+      'process.exitCode = hidden ? 0 : 5;',
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('serves a deleted file to `fs` as a file: it exists, stats, resolves and is listed in its folder', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = require('node:path').resolve('src/gone.test.js');",
+      "const text = fs.readFileSync(file, 'utf8');",
+      "const listed = (entries) => entries.some((entry) => (entry.name ?? entry) === 'gone.test.js');",
+      'const served = fs.existsSync(file) && fs.statSync(file).isFile() && fs.lstatSync(file).size === text.length && fs.accessSync(file) === undefined',
+      "  && fs.realpathSync(file) === file && fs.realpathSync.native(file) === file && listed(fs.readdirSync('src')) && listed(fs.readdirSync('src', { withFileTypes: true }));",
+      "fs.promises.stat(file).then((stats) => fs.stat(file, (error, again) => { process.exitCode = served && stats.isFile() && !error && again.isFile() ? 0 : 5; }));",
+    ].join('\n');
+    expect(await janusOn(['src/gone.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('hides an added file from the callback and promise forms of `fs` too', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "fs.promises.readFile(file).catch((error) => error.code).then((code) => fs.stat(file, (error) => fs.readFile(file, (again) => {",
+      "  process.exitCode = code === 'ENOENT' && error.code === 'ENOENT' && again.code === 'ENOENT' ? 0 : 5;",
+      '})));',
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('hides an added file from a stream and a promised `open`', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "fs.promises.open(file).catch((error) => error.code).then((code) => fs.createReadStream(file).on('error', (error) => {",
+      "  process.exitCode = code === 'ENOENT' && error.code === 'ENOENT' ? 0 : 5;",
+      "}).on('data', () => (process.exitCode = 6)));",
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('names a hidden file no process looked up, without failing the run: nothing shows it was hidden', async () => {
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', '')).toBe(0);
+    expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/new.test.js: added since `base`, hidden, and never looked up, so nothing shows the run missed it\n');
+  });
+
+  it('fails a run that never read a deleted file it was served, as any unread file', async () => {
+    expect(await janusOn(['src/gone.test.js'], process.execPath, '-e', '')).toBe(1);
+    expect(notes.join('')).toContain('no process read this file as of `base`');
+    expect(notes.join('')).toContain('  src/gone.test.js\n');
+  });
+
+  it('refuses a file neither side holds, a folder, and a file deleted with its folder, as the operator\'s error', async () => {
+    await expect(janusOn(['src/never.js'], process.execPath, '-e', '')).rejects.toThrow('`src/never.js` is in neither the checkout nor `base`');
+    await expect(janusOn(['src'], process.execPath, '-e', '')).rejects.toThrow('`src` is not a file in the checkout');
+    mkdirSync(join(root, 'lib'));
+    commit({ 'lib/one.js': 'module.exports = 1;\n' }, 'base');
+    commit({ 'lib/one.js': null });
+    rmSync(join(root, 'lib'), { recursive: true });
+    await expect(janusOn(['lib/one.js'], process.execPath, '-e', '')).rejects.toThrow('`lib/one.js` was deleted with its folder');
   });
 
   it('refuses a command that cannot be started, as the operator\'s error', async () => {
