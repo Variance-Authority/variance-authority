@@ -3502,6 +3502,7 @@
         "Unentered": "interface",
         "UnenteredSaid": "interface",
         "Unmeasured": "type",
+        "Unreached": "interface",
         "UnremovedEntry": "interface",
         "V8Function": "interface",
         "V8Range": "interface",

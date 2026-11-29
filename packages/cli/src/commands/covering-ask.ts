@@ -55,15 +55,13 @@ export async function ask(
     // and of nothing else: a journey file handed in by path names no commit, and
     // diffing it from the snapshot's would land its hunks on another text.
     const changed = await changeSince(request.listed, request.since, request.root, at);
-    const { index, before, uncut } = await readIndex(from, changed);
+    const { index, before } = await readIndex(from, changed);
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
     const relations = await graph();
-    // Cut to the chosen cases, a graph naming only cases outside the cut as loaders says the chosen ones did not load it.
-    const options = { relations, ...(uncut === undefined ? {} : { uncut }) };
-    const answer = coveringChange(index, changed, options);
+    const answer = coveringChange(index, changed, { relations });
     // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
-    const reached = before === undefined ? answer : coveringChange(before, changed, options);
+    const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
     if (before !== undefined) reach?.(listedIn({ changed: reached }));
     // A path is the file: one the record's commit did not hold is not held, and that is no statement about the run.
     const unrecorded = answer.filter((file) => !file.recorded && file.cases.length === 0).map((file) => file.file);
@@ -161,17 +159,11 @@ export interface AskedText {
   readonly entered: (tests: readonly ExecutionTest[]) => void;
 }
 
-/** {@link readIndex}, under `--where` the index before it narrowed the cases, and under `--cases` the one before the cut. */
+/** {@link readIndex}, and under `--where` the index before it narrowed the cases. */
 export type IndexReader = (
   from: string,
   changed: ReadonlyMap<string, readonly LineRange[]>,
-) => Promise<{
-  readonly index: ExecutionIndex;
-  readonly files: readonly string[];
-  readonly before?: ExecutionIndex;
-  /** Under `--cases`, the index before it was cut to the chosen cases. */
-  readonly uncut?: ExecutionIndex;
-}>;
+) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly before?: ExecutionIndex }>;
 
 /**
  * The index, read for the files a question is about.

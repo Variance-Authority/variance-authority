@@ -1,7 +1,6 @@
 import { heldText } from './case-said.js';
 import type { RangeState } from './range-state.js';
-import type { CoveringChange } from './covering-change.js';
-import type { CoveringTest, ExecutionTest } from './reverse.js';
+import type { CoveringChange, CoveringTest, ExecutionTest } from './reverse.js';
 
 /**
  * A changed region with the state its caller read, when the caller read one.
@@ -58,10 +57,10 @@ export interface CoveringChangeHeading {
   readonly at?: string;
   /**
    * Present when the answer was read from chosen cases and keeps only the
-   * changed files they stood on: how many changed files it left out, and how
-   * many of those the record holds no row of.
+   * changed files they stood on: of the files it left out, `files` the record
+   * says they did not reach and `unknown` it cannot say of.
    */
-  readonly unreached?: { readonly files: number; readonly unrecorded: number };
+  readonly unreached?: Unreached;
 }
 
 /**
@@ -136,7 +135,7 @@ export function formatCoveringChange(
   }
 
   if (heading.unreached !== undefined) {
-    if (heading.unreached.files > 0) lines.push('', unreachedText(heading.unreached, since));
+    if (heading.unreached.files + heading.unreached.unknown > 0) lines.push('', unreachedText(heading.unreached, since));
   } else if (silent.length > 0) {
     lines.push(
       '',
@@ -153,31 +152,39 @@ export function formatCoveringChange(
  * as none. A changed test file that declares the cases is listed with no
  * region, and said as that.
  */
-export function stoodText(changed: readonly StatedCoveringChange[], regions: number, unreached: { readonly files: number }, since: string): string {
+export function stoodText(changed: readonly StatedCoveringChange[], regions: number, unreached: Unreached, since: string): string {
   const declaring = changed.filter((file) => file.cases.length > 0).length;
   const parts = [
     ...(regions === 0 ? [] : [count(regions, 'changed region')]),
     ...(declaring === 0 ? [] : [declaring === 1 ? 'the test file that declares them' : `the ${declaring} test files that declare them`]),
   ];
-  return `The cases stood on ${changed.length} of ${changed.length + unreached.files} files changed${since}: ${parts.join(', and ')}.`;
+  const total = changed.length + unreached.files + unreached.unknown;
+  return `The cases stood on ${changed.length} of ${total} files changed${since}: ${parts.join(', and ')}.`;
 }
 
-/** The one line of an answer whose cases stood on no change: the red is not explained by a change the record saw. */
-export function noneStood(unreached: { readonly files: number; readonly unrecorded: number }, since: string): string {
-  return `The cases stood on none of the ${count(unreached.files, 'file')} changed${since}, so no change the record saw explains them${unrecordedText(unreached)}.`;
+/** The changed files an answer read from chosen cases left out: measured as not reached, and those the record cannot say of. */
+export interface Unreached {
+  readonly files: number;
+  readonly unknown: number;
 }
 
-/** The line counting the changed files chosen cases did not reach, `since` spelled ` since <ref>` or empty. */
-export function unreachedText(unreached: { readonly files: number; readonly unrecorded: number }, since: string): string {
-  return `${unreached.files} other file${unreached.files === 1 ? '' : 's'} changed${since} ${
-    unreached.files === 1 ? 'was' : 'were'
-  } not reached by the cases${unrecordedText(unreached)}.`;
+/**
+ * The one line of an answer that lists no change. It says no change the record
+ * saw explains the red only when the record measured every changed file; a
+ * file it cannot say of may be the one the cases stood on.
+ */
+export function noneStood(unreached: Unreached, since: string): string {
+  if (unreached.unknown === 0) return `The cases stood on none of the ${count(unreached.files, 'file')} changed${since}, so no change the record saw explains them.`;
+  if (unreached.files === 0) return `The record cannot say whether the cases reached any of the ${count(unreached.unknown, 'file')} changed${since}.`;
+  return `The cases stood on none of the ${count(unreached.files, 'recorded file')} changed${since}, and the record cannot say whether they reached ${unreached.unknown} more.`;
 }
 
-/** How many of the files left out the record has no row of: it never saw them, so they are not seen, not cleared. */
-function unrecordedText(unreached: { readonly unrecorded: number }): string {
-  if (unreached.unrecorded === 0) return '';
-  return `; ${unreached.unrecorded} of them ${unreached.unrecorded === 1 ? 'has' : 'have'} no row in the record`;
+/** The line counting the changed files left out beside a listed one, `since` spelled ` since <ref>` or empty. */
+export function unreachedText(unreached: Unreached, since: string): string {
+  const { files, unknown } = unreached;
+  if (files === 0) return `The record cannot say whether the cases reached the ${count(unknown, 'other file')} changed${since}.`;
+  const measured = `${count(files, 'other file')} changed${since} ${files === 1 ? 'was' : 'were'} not reached by the cases`;
+  return unknown === 0 ? `${measured}.` : `${measured}, and the record cannot say whether they reached ${unknown} more.`;
 }
 
 /** The commits since the ref that changed a file, newest first, or that none did and the change is in the working tree. */

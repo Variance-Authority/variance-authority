@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import { coveringChange } from './covering-change.js';
 import {
+  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
@@ -391,22 +391,6 @@ describe('a region that ran while its module evaluated', () => {
 
     expect(coveringTests(loadedIndex, at, { relations })).toEqual([]);
     expect(coveringChange(loadedIndex, change, { relations })[0]?.regions[0]?.passengers).toBeUndefined();
-  });
-
-  // Cut to `other.test.ts`'s case: the module's constant, which no case is credited with.
-  const cut: ExecutionIndex = { tests: [index.tests[1]!], modules: [{ ...loadedIndex.modules[0]!, blocks: [loadedIndex.modules[0]!.blocks[0]!] }] };
-
-  it('says no chosen case loaded the module when the graph names recorded loaders outside the cut', () => {
-    const relations = importers(['test/cart.test.ts']);
-
-    expect(coveringChange(cut, change, { relations, uncut: loadedIndex })[0]?.regions[0]?.passengers).toEqual([]);
-  });
-
-  it('has no answer under a cut when the graph names none of the recorded cases at all', () => {
-    // A browser spec that reached the module through the page may be the chosen one.
-    const relations = importers(['src/app.ts']);
-
-    expect(coveringChange(cut, change, { relations, uncut: loadedIndex })[0]?.regions[0]?.passengers).toBeUndefined();
   });
 
   it('keeps a caller as a caller when its file also loaded the module', () => {

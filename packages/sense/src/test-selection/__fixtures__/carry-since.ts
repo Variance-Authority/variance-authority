@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { caseSectionsAt } from '../case-record.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { readTestCoverage } from '../index.js';
-import { coveringChange } from '../covering-change.js';
+import { coveringChange } from '../reverse.js';
 import type { LineRange } from '../diff-lines.js';
 import { BIN, cliEnv, ELSEWHERE_TEST, indexedByCli, SUBJECT, type Walk } from './carry-contract.js';
 

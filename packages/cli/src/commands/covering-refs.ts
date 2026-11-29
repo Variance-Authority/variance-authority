@@ -68,7 +68,7 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
       if (file.regions.length === 0) lines.push('  no recorded region changed');
       for (const region of file.regions) lines.push(`  ${regionLine(region, table)}`);
     }
-    if (unreached !== undefined && unreached.files > 0) lines.push(unreachedText(unreached, since));
+    if (unreached !== undefined && unreached.files + unreached.unknown > 0) lines.push(unreachedText(unreached, since));
     return lines;
   }
   if (answer.preconditionOf !== undefined) {

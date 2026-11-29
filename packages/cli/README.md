@@ -1024,13 +1024,15 @@ src/checkout/total.ts
   changed by 4f1c2a9e0b7d feat: discount by tier
   41-60 function applyDiscount — 3 cases
     ...
-2 other files changed since main were not reached by the cases; 1 of them has no row in the record.
+1 other file changed since main was not reached by the cases, and the record cannot say whether they reached 1 more.
 ```
 
-The summary counts the regions it lists. When the cases stood on none of the
-change, one line says so: no change the record saw explains the failure, and
-what is left is what the record cannot see, such as a changed file it holds no
-row of. A reached file no commit since the ref changed
+The summary counts the regions it lists. The closing line counts the rest
+apart: files the record measured the cases did not reach, and files it cannot
+say of — one it holds no row of, such as a new file, or a region that ran while
+its module loaded with no graph naming who loaded it. When the cases stood on
+none of the change, one line says so, and it says no change the record saw
+explains the failure only when the record measured every changed file. A reached file no commit since the ref changed
 is named as changed in the working tree. The commits are the file's, not the
 region's: the record's line numbers are in its own commit's text, which a
 line-range history from the tip would not read.

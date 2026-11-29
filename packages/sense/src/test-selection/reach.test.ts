@@ -1,8 +1,7 @@
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { reachOf, regionRecord, stateOf } from './range-state.js';
-import { coveringChange, type CoveringRegion } from './covering-change.js';
-import { coveringTests, coveringTestsInFile, ranWhileLoading, stoppedBefore, type ExecutionIndex } from './reverse.js';
+import { coveringChange, coveringTests, coveringTestsInFile, ranWhileLoading, stoppedBefore, type CoveringRegion, type ExecutionIndex } from './reverse.js';
 
 /**
  * A region's reach is one reading of its record, so the whole-file answer, a

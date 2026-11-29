@@ -10,7 +10,10 @@ import type { Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
 
-/** `total.test.ts` enters `applyDiscount` alone; `flow.test.tsx` enters it, `round` and `rate`. */
+/**
+ * `total.test.ts` enters `applyDiscount` alone; `flow.test.tsx` enters it, `round` and `rate`.
+ * `src/setup.ts` ran while its module loaded, and no graph names who loaded it.
+ */
 const INDEX = {
   tests: [
     { id: 'near', file: 'total.test.ts', name: 'discounts' },
@@ -27,6 +30,10 @@ const INDEX = {
     {
       file: 'src/tax.ts',
       blocks: [{ kind: 'function', name: 'rate', path: 'entry', startLine: 1, endLine: 10, source: true, crossings: [{ test: 1, distance: 2 }] }],
+    },
+    {
+      file: 'src/setup.ts',
+      blocks: [{ kind: 'statement', name: 'config', path: 'entry', startLine: 1, endLine: 5, source: true, loaded: true, crossings: [{ test: 1, distance: 2 }] }],
     },
   ],
 };
@@ -57,6 +64,7 @@ describe('asking which changes since a commit a test file stood on', () => {
     const body = Array.from({ length: 40 }, (_, at) => `const line${at + 1} = ${at + 1};`).join('\n');
     await writeFile(join(root, 'src/total.ts'), `${body}\n`);
     await writeFile(join(root, 'src/tax.ts'), `${body}\n`);
+    await writeFile(join(root, 'src/setup.ts'), `${body}\n`);
     await writeFile(join(root, 'README.md'), 'notes\n');
     git(root, ['add', '-A']);
     git(root, ['commit', '--quiet', '-m', 'first']);
@@ -91,14 +99,14 @@ describe('asking which changes since a commit a test file stood on', () => {
 
     expect(answer.changed?.map((file) => [file.file, file.regions.map((region) => region.name), file.commits?.map((change) => change.commit)]))
       .toEqual([['src/total.ts', ['applyDiscount'], [discount]]]);
-    expect(answer.unreached).toEqual({ files: 2, unrecorded: 1 });
+    expect(answer.unreached).toEqual({ files: 1, unknown: 1 });
     const text = formatCovering(answer, 'text', Date.now());
     expect(text).toContain('The cases stood on 1 of 3 files changed since main: 1 changed region.');
     expect(text).toContain(`  changed by ${discount.slice(0, 12)} feat: discount by tier`);
     expect(text).toContain('10-20 function applyDiscount');
-    expect(text).toContain('2 other files changed since main were not reached by the cases; 1 of them has no row in the record.');
+    expect(text).toContain('1 other file changed since main was not reached by the cases, and the record cannot say whether they reached 1 more.');
     expect(text).not.toMatch(/src\/tax\.ts|README\.md|function round|nothing covered/u);
-    expect(JSON.parse(formatCovering(answer, 'json', Date.now())).unreached).toEqual({ files: 2, unrecorded: 1 });
+    expect(JSON.parse(formatCovering(answer, 'json', Date.now())).unreached).toEqual({ files: 1, unknown: 1 });
     const refs = formatCovering(answer, 'refs', Date.now());
     expect(refs).toContain('The cases stood on 1 of 3 files changed since main: 1 changed region.');
     expect(refs).toContain(`  changed by ${discount.slice(0, 12)} feat: discount by tier`);
@@ -117,22 +125,46 @@ describe('asking which changes since a commit a test file stood on', () => {
     expect(text).not.toMatch(/ 0 /u);
   });
 
+  /** The lines of the text and the refs answers that name the change. */
+  const changeLines = (answer: Covering): readonly (readonly string[])[] =>
+    (['text', 'refs'] as const).map((format) => formatCovering(answer, format, Date.now()).split('\n').filter((line) => line.includes('changed since main')));
+
   it('says in one line that the cases stood on none of the change', async () => {
     const { root, execution } = await checkout();
     await edit(root, 'src/tax.ts', 3);
-    await edit(root, 'README.md', 1);
     commit(root, 'feat: tax by region');
 
     const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
 
     expect(answer.changed).toEqual([]);
-    const said = formatCovering(answer, 'text', Date.now()).split('\n');
-    expect(said.filter((line) => line.includes('changed since main'))).toEqual([
-      'The cases stood on none of the 2 files changed since main, so no change the record saw explains them; 1 of them has no row in the record.',
-    ]);
-    expect(formatCovering(answer, 'refs', Date.now()).split('\n').filter((line) => line.includes('changed since main'))).toEqual([
-      'The cases stood on none of the 2 files changed since main, so no change the record saw explains them; 1 of them has no row in the record.',
-    ]);
+    const line = 'The cases stood on none of the 1 file changed since main, so no change the record saw explains them.';
+    expect(changeLines(answer)).toEqual([[line], [line]]);
+  });
+
+  it('never says no change explains the red while a changed file has no row in the record', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/tax.ts', 3);
+    await writeFile(join(root, 'src/tier.ts'), 'export const tier = 1;\n');
+    commit(root, 'feat: tax by region');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.unreached).toEqual({ files: 1, unknown: 1 });
+    const line = 'The cases stood on none of the 1 recorded file changed since main, and the record cannot say whether they reached 1 more.';
+    expect(changeLines(answer)).toEqual([[line], [line]]);
+  });
+
+  it('neither lists nor clears a changed region that ran while its module loaded, when no graph names who loaded it', async () => {
+    const { root, execution } = await checkout();
+    await edit(root, 'src/setup.ts', 2);
+    commit(root, 'feat: config');
+
+    const answer = await ask(['--since', 'main', '--cases', 'total.test.ts', '--execution', execution]);
+
+    expect(answer.changed).toEqual([]);
+    expect(answer.unreached).toEqual({ files: 0, unknown: 1 });
+    const line = 'The record cannot say whether the cases reached any of the 1 file changed since main.';
+    expect(changeLines(answer)).toEqual([[line], [line]]);
   });
 
   it('names a reached file no commit since the ref changed as changed in the working tree', async () => {

@@ -306,20 +306,18 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
  * none of the recorded cases: the flag is only ever set inside a case's run, so
  * somebody loaded the module, and a graph that finds nobody did not see how —
  * a page-side module a browser spec reached through the page, not an import.
- * Under a cut, a graph naming cases of the `uncut` index says the loader was outside.
  */
-export function loadersOf(
+function loadersOf(
   index: ExecutionIndex,
   file: string,
   relations: Relations | undefined,
-  uncut?: ExecutionIndex,
 ): readonly CoveringTest[] | undefined {
   if (relations === undefined) return undefined;
   const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
   if (affected.missing.length > 0) return undefined;
   const files = new Set(affected.files);
   const loaders = index.tests.filter((test) => files.has(test.file));
-  if (loaders.length === 0) return uncut?.tests.some((test) => files.has(test.file)) === true ? [] : undefined;
+  if (loaders.length === 0) return undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
 }
 
@@ -351,8 +349,146 @@ function invalidTest(test: number): Error {
   return new Error(`invalid execution index: test ${test} does not exist`);
 }
 
+/**
+ * One changed region, and what the recorded run has on it.
+ *
+ * `tests` and `passengers` are the same list split by the one distinction a
+ * review turns on: a case that *called into* the region was exercising it, and a
+ * case that was in it only because the module was evaluating was merely present
+ * while it ran. Merging them would make every module-scope constant look as
+ * watched as the function beneath it.
+ *
+ * An empty `tests` is the finding. The region changed and no case entered it by
+ * a route it chose, which is the sentence a reviewer can act on — provided the
+ * index is current, which this type cannot know and its reader has to say.
+ */
+export interface CoveringRegion {
+  readonly kind: string;
+  readonly name: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  /** Cases that called into the region, nearest first. */
+  readonly tests: readonly CoveringTest[];
+  /** The region ran while its module evaluated; see {@link ExecutionBlock.loaded}. */
+  readonly loaded?: true;
+  /**
+   * Cases that were inside it only while its module was evaluating.
+   *
+   * Absent when the region ran during load and no file graph was given to name
+   * who loaded it, or the graph named none of the recorded cases
+   * ({@link ExecutionBlock.loaded}): some cases were carried in, and which ones
+   * is a question this reading could not answer.
+   */
+  readonly passengers?: readonly CoveringTest[];
+  /**
+   * Cases that could have reached the region and stopped before entering it.
+   * With no `tests`, a non-empty list makes the region a hole and an empty one
+   * makes it unwalked. Absent when that cannot be told; see {@link stoppedBefore}.
+   */
+  readonly stopped?: readonly ExecutionTest[];
+  /** Cases whose run of the region is not known, none of them named; see `overwritten.ts`. */
+  readonly overwritten?: readonly ExecutionTest[];
+}
+
+/**
+ * What one changed file's rows say, including the two ways there are none.
+ *
+ * A file the run never loaded and a file every region of which nobody entered
+ * read identically from a list of names, and they are opposite facts: the first
+ * is the index being silent, the second is the index speaking. So `recorded`
+ * carries which one it is rather than leaving a reader to infer it from an empty
+ * array.
+ *
+ * The case index closes the third shape, which is the one a review hits constantly: a
+ * changed **test file** has no module row at all, because the run instruments
+ * what the tests import rather than the tests themselves. The index still knows
+ * every case declared in it, and those cases are the honest answer to *what did
+ * you just change* — so they are named here instead of the file being reported
+ * as unmeasured.
+ */
+export interface CoveringChange {
+  readonly file: string;
+  /** The commit the record was made at, when that commit held no file by this name: the missing row is then no statement about the run. */
+  readonly absentAt?: string;
+  /** Whether the index holds a module row for this file at all. */
+  readonly recorded: boolean;
+  readonly regions: readonly CoveringRegion[];
+  /** Named cases this file declares, when it is a test file the index knows. */
+  readonly cases: readonly ExecutionTest[];
+}
+
+export interface CoveringChangeOptions {
+  /**
+   * The file graph, carrying the taints' shadows (`relationsOfFiles(records, { shadows })`).
+   *
+   * A case whose file mocked the changed module, or reaches it only through a
+   * mock, is neither a test nor a passenger there: it ran against the mock, and
+   * nothing in the real module's text reaches it. Without the graph every
+   * crossing stands, which is the record as written.
+   */
+  readonly relations?: Relations;
+}
+
+/**
+ * Join a diff to the cases that went where it changed.
+ *
+ * The caller supplies the changed lines rather than a diff, because
+ * {@link changedLines} is already the one parse of it that the file-grain
+ * selector uses — two parses of one diff disagree at the edges a review is
+ * least able to check, and a renamed or binary path is exactly such an edge.
+ *
+ * Files come back in the order the diff named them and every changed file comes
+ * back, silent ones included. A reader that filtered the silent ones out would
+ * print a confident report about the half of the change it happened to have
+ * measured.
+ */
+export function coveringChange(
+  index: ExecutionIndex,
+  changed: ReadonlyMap<string, readonly { readonly start: number; readonly end: number }[]>,
+  options: CoveringChangeOptions = {},
+): readonly CoveringChange[] {
+  const modules = new Map(index.modules.map((module) => [module.file, module]));
+  const declared = new Map<string, ExecutionTest[]>();
+  for (const test of index.tests) {
+    const already = declared.get(test.file);
+    if (already === undefined) declared.set(test.file, [test]);
+    else already.push(test);
+  }
+
+  const answers: CoveringChange[] = [];
+  for (const [file, ranges] of changed) {
+    const module = modules.get(file);
+    const cases = declared.get(file) ?? [];
+    if (module === undefined) {
+      answers.push({ file, recorded: false, regions: [], cases });
+      continue;
+    }
+
+    const stopped = stoppedIn(index, module, options.relations);
+    let loaders: readonly CoveringTest[] | undefined;
+    const regions = ownedBlocks(index, module, options.relations)
+      .filter((block) =>
+        block.source && ranges.some((range) => block.startLine <= range.end && range.start <= block.endLine),
+      )
+      .map((block): CoveringRegion => {
+        const record = blockRecord(index, stopped, block);
+        const tests = record.tests.filter((test) => test.loaded !== true);
+        const carried = record.tests.filter((test) => test.loaded === true);
+        const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests };
+        if (block.loaded !== true) return { ...region, passengers: carried };
+        loaders ??= loadersOf(index, file, options.relations);
+        if (loaders === undefined) return region;
+        const known = new Set([...tests, ...carried].map((test) => test.id));
+        return { ...region, passengers: [...carried, ...loaders.filter((test) => !known.has(test.id))] };
+      });
+
+    answers.push({ file, recorded: true, regions, cases });
+  }
+  return answers;
+}
+
 /** What the record holds on one block, the record its reach is read from by `reachOf`. */
-export function blockRecord(index: ExecutionIndex, stopped: ReadonlySet<number> | undefined, block: ExecutionBlock): ReachRecord {
+function blockRecord(index: ExecutionIndex, stopped: ReadonlySet<number> | undefined, block: ExecutionBlock): ReachRecord {
   const short = outside(index, stopped, [block]);
   const unknown = overwrittenIn(index, [block]);
   return {

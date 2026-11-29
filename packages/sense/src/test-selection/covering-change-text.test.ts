@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoveringChange } from './covering-change.js';
-import type { CoveringTest } from './reverse.js';
+import type { CoveringChange, CoveringTest } from './reverse.js';
 import { formatCoveringChange } from './covering-change-text.js';
 
 const witness = (name: string): CoveringTest => ({

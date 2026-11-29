@@ -82,32 +82,30 @@ export function nothingChanged(since: string): OperatorError {
 }
 
 /**
- * A change read from chosen cases' side: the changed files they stood on, and
- * in each only the regions they stood on, then a count of the rest. A region
- * they stood on is one a case called into, was carried into while its module
- * evaluated, or ran in another text, whose case is not known and so is not
- * cleared; a changed test file that declares them is one they stood on.
+ * A change read from chosen cases' side: the changed files they stood on, each
+ * with only the regions they stood on, then a count of the rest in two kinds.
+ * A file is unreached when the record measured that they did not stand on it,
+ * and unknown when the record cannot say: it holds no row of the file, or a
+ * changed region ran while its module loaded and no graph names who loaded it.
+ * A changed test file that declares the cases is one they stood on.
  */
 export function stoodOn(changed: readonly StatedChange[]): Pick<Covering, 'changed' | 'unreached'> {
   const kept = changed
-    .map((file) => ({ ...file, regions: file.regions.filter(reached) }))
+    .map((file) => ({ ...file, regions: file.regions.filter(entered) }))
     .filter((file) => file.regions.length > 0 || file.cases.length > 0);
   const listed = new Set(kept.map((file) => file.file));
   const left = changed.filter((file) => !listed.has(file.file));
-  return { changed: kept, unreached: { files: left.length, unrecorded: left.filter((file) => !file.recorded).length } };
+  const unknown = left.filter((file) => !file.recorded || file.regions.some((region) => region.passengers === undefined)).length;
+  return { changed: kept, unreached: { files: left.length - unknown, unknown } };
 }
 
 /**
- * A case called in, was carried in, or ran it in a text an edit wrote over. Not
- * `reachOf`'s `loaded`: under the cut a region's load flag is any case's, and
- * empty passengers say none of the chosen ones loaded it. Absent passengers are
- * loaders nobody could name, which may be the chosen cases: not known, so not cleared.
+ * A case called in, was carried in while its module loaded, or ran it in a
+ * text an edit wrote over. Not `reachOf`'s `loaded`: cut to the chosen cases, a
+ * region's load flag is any case's, so only named passengers count.
  */
-function reached(region: StatedRegion): boolean {
-  return region.tests.length > 0
-    || region.passengers === undefined
-    || region.passengers.length > 0
-    || (region.overwritten?.length ?? 0) > 0;
+function entered(region: StatedRegion): boolean {
+  return region.tests.length > 0 || (region.passengers?.length ?? 0) > 0 || (region.overwritten?.length ?? 0) > 0;
 }
 
 /** The first-parent line since the change's base, read once per invocation however many suites ask. */

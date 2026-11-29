@@ -95,8 +95,11 @@ export interface Covering {
   readonly since?: string;
   /** Present when the question named a diff: one entry per changed file, or under `--cases` per changed file the cases stood on. */
   readonly changed?: readonly StatedChange[];
-  /** Under `--since` with `--cases`: the changed files the cases did not reach, and how many of them the record holds no row of. */
-  readonly unreached?: { readonly files: number; readonly unrecorded: number };
+  /**
+   * Under `--since` with `--cases`, the changed files left out: `files` the record
+   * says the cases did not reach, and `unknown` the record cannot say of.
+   */
+  readonly unreached?: { readonly files: number; readonly unknown: number };
   /** The line, run of lines or function the question named, in the text as it is now; absent when it named none. */
   readonly target?: CoveringTarget;
   /**
@@ -269,12 +272,11 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       ({ index, scope } = await scopeCases((full = read.index), from, request.cases, request.root));
     }
     asked = index;
-    const uncut = full === undefined ? {} : { uncut: full };
-    if (request.where === undefined && request.read === undefined) return { index, files: read.files, ...uncut };
+    if (request.where === undefined && request.read === undefined) return { index, files: read.files };
     const kept = whereCases(index, request.where ?? [], request.read ?? []);
     where = kept.where;
     asked = kept.index;
-    return { index: kept.index, files: read.files, before: index, ...uncut };
+    return { index: kept.index, files: read.files, before: index };
   };
   let answer: Covering;
   let record: Awaited<ReturnType<typeof recordOf>>;

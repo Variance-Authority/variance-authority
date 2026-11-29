@@ -13,13 +13,16 @@ import type { ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, Sel
 
 export { deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles } from './file-readers.js';
 
-export { coveringChange, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export {
+  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
   stoppedBefore,
+  type CoveringChange,
+  type CoveringChangeOptions,
   type CoveringOptions,
+  type CoveringRegion,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionCrossing,
@@ -64,7 +67,7 @@ export {
   type NativeDistillScope,
 } from '../native-distill.js';
 export { projectJourneyFile, selectJourneyFile, type JourneyProjection } from './journey-native.js';
-export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unreachedText, type ChangingCommit, type CoveringChangeHeading } from './covering-change-text.js';
+export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
 export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
