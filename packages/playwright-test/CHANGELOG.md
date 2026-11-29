@@ -1,5 +1,9 @@
 # @variance-authority/playwright-test
 
+## 0.37.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
 ## 0.36.0
 
 ### Minor Changes

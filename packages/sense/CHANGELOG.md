@@ -1,5 +1,24 @@
 # @variance-authority/sense
 
+## 0.37.0
+
+### Minor Changes
+
+- 9182f1a: `covering --since <ref> --cases <test file>` lists only the changed regions the chosen cases reached, each file with the commits since the ref that changed it, and counts the rest in one closing line (`unreached` under `--format json`): the changed files the record says they did not reach, and those it cannot say of — a file with no row, a changed line outside every recorded region, or a region that ran while its module loaded with no graph naming who loaded it. A listed file says how many of its own changes the record cannot place. A region the cases ran only in the text an edit replaced is listed as a suspect, `stood: 'overwritten'`, apart from the regions they entered (`stood: 'entered'`). The summary counts the regions it lists, the overwritten ones apart. When the cases reached none of the change one line says so, and it says no change the record saw explains the failure only when the record measured every changed file. `CommitChange` carries the commit's subject.
+- 21850bf: `janus` rolls back a file the change added or deleted
+
+  `variance janus --file` used to refuse a file only one side held, so a commit
+  that added or deleted a module could not be rolled back. Now a file the
+  checkout deleted is served at its base text, so `fs`, `require` and `import`
+  find it, read it, stat it and list it in its folder. A file the checkout added
+  is hidden, so a lookup, a listing or an open of it finds nothing and a
+  `require` passes over it to what the base would have found. Jest 30 and Vite 8
+  resolve imports below both, so under them a deleted module is named unread. A served
+  deletion that no process read fails the run, like any other unread served file.
+  The run names each file one side lacks, and says for a hidden one whether any
+  process looked it up. A file neither side holds is still refused, and so is a
+  deleted file whose folder was deleted with it.
+
 ## 0.36.0
 
 ### Minor Changes
