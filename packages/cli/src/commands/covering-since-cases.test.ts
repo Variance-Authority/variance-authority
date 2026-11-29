@@ -130,6 +130,9 @@ describe('asking which changes since a commit a test file stood on', () => {
     expect(said.filter((line) => line.includes('changed since main'))).toEqual([
       'The cases stood on none of the 2 files changed since main, so no change the record saw explains them; 1 of them has no row in the record.',
     ]);
+    expect(formatCovering(answer, 'refs', Date.now()).split('\n').filter((line) => line.includes('changed since main'))).toEqual([
+      'The cases stood on none of the 2 files changed since main, so no change the record saw explains them; 1 of them has no row in the record.',
+    ]);
   });
 
   it('names a reached file no commit since the ref changed as changed in the working tree', async () => {
