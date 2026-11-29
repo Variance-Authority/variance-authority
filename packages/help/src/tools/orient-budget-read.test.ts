@@ -113,13 +113,32 @@ describe('the items packed around a line', () => {
     expect(sense.caseBody).toHaveBeenCalledWith(root, 'test/b.test.ts', 'runs a');
   });
 
-  it('name a case with no body of its own instead of packing it, and a recording with no commit gives no neighbour text', () => {
+  it('name a case whose test file changed since the recording instead of packing its body, which may not be the one that ran', () => {
+    sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: file === 'test/b.test.ts', lines: [] }));
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.around).toEqual([]);
+    expect(ask?.notes).toEqual(['case `runs a` in test/b.test.ts ran the line, and its body is not packed, as the one in the checkout may not be the one that ran: changed since the recording at abcdef012, so its recorded lines may have moved']);
+    expect(sense.caseBody).not.toHaveBeenCalled();
+  });
+
+  it('name a case with no body of its own instead of packing it', () => {
     sense.caseBody.mockReturnValue(null);
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no `it` of that title, so its body sits in a shared suite or is built from data, and is not packed']);
+  });
+
+  it('give no neighbour or case text from a recording that names no commit', () => {
     const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, files: [asked([call('a', 'src/a.ts', 1, 3, 5)], [])] } }];
 
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
 
     expect(ask?.around).toEqual([{ file: 'src/a.ts', line: 1, end: 3, role: 'caller a, calling it in 5 cases', unread: "the recording names no commit, so its lines may not be the checkout's" }]);
-    expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no `it` of that title, so its body sits in a shared suite or is built from data, and is not packed']);
+    expect(ask?.notes).toEqual(["case `runs a` in test/b.test.ts ran the line, and its body is not packed, as the one in the checkout may not be the one that ran: the recording names no commit, so its lines may not be the checkout's"]);
   });
 });

@@ -105,13 +105,15 @@ cases first, and the case whose recorded journey through the line's function is
 the smallest. Each comes as `==> <path>:<start>-<end>` and its lines from the
 checkout. A token is estimated as four characters, and the whole answer counts:
 headings, notes and names included. A declaration larger than the budget is cut
-around the asked line. A neighbour takes at most a tenth of the budget, or the
+around the asked line; one whose asked line alone is larger than the budget is
+named with what that line costs, to read apart. A neighbour takes at most a tenth of the budget, or the
 declaration's size when that is larger, and one larger is cut to it. A cut
 heading names the lines left out, so a caller cut short may leave out its call
 site. `Not packed` names each item that did not fit, with its lines and the
 tokens it would cost, and each one given no text, with the reason. A file
 changed since `variance index` parsed it gets no text, and neither does a
-neighbour's file changed since the recording, as their lines may have moved.
+neighbour's or the case's file changed since the recording, as their lines may
+have moved.
 Names that find no room are counted on a last line. Several lines share one
 budget, and a range already packed is named as `packed above` rather than packed
 again, when the packed lines hold the later line.

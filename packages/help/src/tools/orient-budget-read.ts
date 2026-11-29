@@ -5,8 +5,8 @@
  * each call, from the prepared journeys; and the smallest recorded journey
  * through it, as the case to show. Only the text is read here, from the
  * checkout, and only for a file whose lines are the ones the reading counted:
- * a declaration in a file changed since the index parsed it, or a neighbour in
- * a file changed since the recording, gets none, and says so.
+ * a declaration in a file changed since the index parsed it, or a neighbour or
+ * the case in a file changed since the recording, gets none, and says so.
  */
 
 // compass: variance-authority.report.agent-surface
@@ -127,16 +127,18 @@ function whyMoved(root: string, commit: string | undefined, file: string): strin
 
 /** The case with the smallest recorded journey through the line's function, among those that entered the block holding it. */
 function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read: Read): { readonly item?: PackItem; readonly note?: string } {
-  let best: { readonly file: string; readonly name: string; readonly blocks: number } | undefined;
-  for (const { suite, file } of focused) {
+  let best: { readonly file: string; readonly name: string; readonly blocks: number; readonly commit: string | undefined } | undefined;
+  for (const { suite, commit, file } of focused) {
     const through = pathsThrough(root, { file: ask.file, line: file.atCommit ?? ask.line }, suite);
     const holding = file.holding;
     for (const path of through?.paths ?? []) {
       if (holding != null && !path.entered.some((block) => block.line === holding.line && block.end === holding.end)) continue;
-      if (best === undefined || path.smallest.blocks < best.blocks) best = path.smallest;
+      if (best === undefined || path.smallest.blocks < best.blocks) best = { ...path.smallest, commit };
     }
   }
   if (best === undefined) return { note: 'no recorded case entered the block holding the line' };
+  const moved = whyMoved(root, best.commit, best.file);
+  if (moved !== undefined) return { note: `case \`${best.name}\` in ${best.file} ran the line, and its body is not packed, as the one in the checkout may not be the one that ran: ${moved}` };
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;
   if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no \`it\` of that title, so its body sits in a shared suite or is built from data, and is not packed` };

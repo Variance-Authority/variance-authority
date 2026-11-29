@@ -73,6 +73,15 @@ describe('a line packed within a budget', () => {
     expect(answer).toContain('==> src/cart.ts:16-18  function total, holding line 17; lines 10-15 and 19 left out, 70 tokens <==');
   });
 
+  it('names a declaration whose asked line alone does not fit, with what that line needs, rather than packing lines that leave it out', () => {
+    const text = lines(10).map((line, at) => (at === 7 ? 'x'.repeat(2000) : line));
+    const long = { ...item('src/cart.ts', 10, 10, 'function total, holding line 17'), holds: 17, text };
+    const answer = packWithin([{ said: 'src/cart.ts:17', target: long, around: [] }], 200);
+
+    expect(answer).not.toContain('==> src/cart.ts');
+    expect(answer).toMatch(/Not packed:\n {2}src\/cart\.ts:10-19 {2}function total, holding line 17: line 17 alone costs 501 tokens, more than a budget of 200 holds; read it apart$/mu);
+  });
+
   it('names a range packed cut for an earlier line as packed above, not packed again', () => {
     const long = item('src/long.ts', 1, 20, 'callee long, which 2 cases took');
     const answer = packWithin(

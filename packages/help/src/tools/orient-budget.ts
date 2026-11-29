@@ -51,12 +51,13 @@ interface Kept {
   readonly count: number;
 }
 
-/** The most lines that cost at most `limit` tokens, from the first, or around the line the item holds when the first would leave it out. */
+/** The most lines that cost at most `limit` tokens, from the first, or around the line the item holds when the first would leave it out; none when that line alone costs more. */
 function keep(item: PackItem, limit: number): Kept {
   const text = item.text!;
   const count = cut(text, limit);
   const at = item.holds === undefined ? -1 : item.holds - item.line;
-  if (at < count || at >= text.length || tokensOf([text[at]!]) > limit) return { from: 0, count };
+  if (at < count || at >= text.length) return { from: 0, count };
+  if (tokensOf([text[at]!]) > limit) return { from: 0, count: 0 };
   let from = at;
   let end = at + 1;
   for (let grew = true; grew; ) {
@@ -93,9 +94,9 @@ const notPacked = ({ item, why }: Unpacked): string => `  ${item.file}:${span(it
 
 /** An item's name under `Not packed` at its longest: its own reason, or what it costs against a budget all left. */
 const longestName = (item: PackItem, budget: number): string => {
-  const why = item.unread ?? 'its lines were not read';
-  const cost = `${headingCost(item) + tokensOf(item.text ?? [])} tokens, more than the ${budget} left`;
-  return notPacked({ item, why: why.length > cost.length ? why : cost });
+  const whys = [item.unread ?? 'its lines were not read', `${headingCost(item) + tokensOf(item.text ?? [])} tokens, more than the ${budget} left`];
+  if (item.holds !== undefined) whys.push(`line ${item.holds} alone costs ${tokensOf(item.text ?? [])} tokens, more than a budget of ${budget} holds; read it apart`);
+  return notPacked({ item, why: whys.reduce((long, why) => (why.length > long.length ? why : long)) });
 };
 
 const ranOut = (count: number): string => `  ${count} more not named here, as the budget ran out`;
@@ -138,6 +139,12 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     note(`${ask.said}: ${item.file}:${span(item.line, item.end)} is packed above${whole ? '' : `, as lines ${span(from, from + was.kept.count - 1)}`}`);
   };
   const leftWords = (): string => (left <= 0 ? 'with none left' : `more than the ${left} left`);
+  /** Why the declaration is not packed: what it costs, or what its asked line alone costs when no cut within the whole budget could hold that line. */
+  const whyNot = (item: PackItem): string => {
+    const asked = item.holds === undefined ? undefined : item.text![item.holds - item.line];
+    if (asked === undefined || headingCost(item) + tokensOf([asked]) <= budget - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
+    return `line ${item.holds} alone costs ${tokensOf([asked])} tokens, more than a budget of ${budget} holds; read it apart`;
+  };
   for (const ask of asks) {
     let size = 0;
     const { target } = ask;
@@ -150,7 +157,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       size = headingCost(target) + tokensOf(target.text);
     } else {
       const kept = keep(target, left - headingCost(target));
-      if (kept.count === 0) unpacked.push({ item: target, why: `${headingCost(target) + tokensOf(target.text)} tokens, ${leftWords()}` });
+      if (kept.count === 0) unpacked.push({ item: target, why: whyNot(target) });
       else size = take(target, kept);
     }
     const cap = Math.max(Math.floor(budget / 10), size);
