@@ -71,6 +71,13 @@ beforeEach(() => {
 });
 
 describe('the items packed around a line', () => {
+  it('give a line past the end of its file no text, and say how many lines the file has', () => {
+    const held: readonly LineHeld[] = [{ file: 'src/b.ts', line: 40, read: true, changed: false, holders: [] }];
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:40', file: 'src/b.ts', line: 40 }], held, 'no suite has prepared journeys');
+
+    expect(ask?.target).toEqual({ file: 'src/b.ts', line: 40, end: 40, role: 'line 40, at the top level of the module', unread: 'the file has 6 lines' });
+  });
+
   it('are the declaration, the observed callers and callees most cases first, those inside it left out, then the smallest journey\'s case', () => {
     const journeys: readonly JourneysAround[] = [
       {
@@ -94,6 +101,7 @@ describe('the items packed around a line', () => {
       line: 3,
       end: 6,
       role: 'function b, holding line 4',
+      holds: 4,
       text: ['export function b() {', '  const inner = () => c();', '  return inner();', '}'],
     });
     expect(ask?.around).toEqual([

@@ -38,7 +38,10 @@ export function budgetAsks(root: string, asks: readonly AskedLine[], held: reado
   };
   const read = (file: string, line: number, end: number, role: string): PackItem => {
     const text = textOf(file);
-    return text === undefined ? { file, line, end, role, unread: 'it is not in the checkout' } : { file, line, end, role, text: text.slice(line - 1, end) };
+    if (text === undefined) return { file, line, end, role, unread: 'it is not in the checkout' };
+    const lines = text.at(-1) === '' ? text.length - 1 : text.length;
+    if (line > lines) return { file, line, end, role, unread: `the file has ${lines} ${lines === 1 ? 'line' : 'lines'}` };
+    return { file, line, end, role, text: text.slice(line - 1, end) };
   };
   return asks.map((ask) => {
     const target = targetOf(ask, held.find((line) => line.file === ask.file && line.line === ask.line), read);
@@ -65,7 +68,8 @@ function targetOf(ask: AskedLine, held: LineHeld | undefined, read: Read): PackI
   const deepest = held.holders.filter((holder) => holder.depth === held.holders.at(-1)?.depth);
   if (deepest.length === 0) return read(ask.file, ask.line, ask.line, `line ${ask.line}, at the top level of the module`);
   const names = deepest.map((holder) => `${holder.kind} ${holder.name}`).join(', ');
-  return read(ask.file, Math.min(...deepest.map((holder) => holder.line)), Math.max(...deepest.map((holder) => holder.end)), `${names}, holding line ${ask.line}`);
+  const item = read(ask.file, Math.min(...deepest.map((holder) => holder.line)), Math.max(...deepest.map((holder) => holder.end)), `${names}, holding line ${ask.line}`);
+  return item.text === undefined ? item : { ...item, holds: ask.line };
 }
 
 interface Focused {

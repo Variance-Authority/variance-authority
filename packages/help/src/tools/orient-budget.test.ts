@@ -60,6 +60,27 @@ describe('a line packed within a budget', () => {
     expect(answer).toContain('Not packed:\n  src/checkout.ts:3-6  caller pay, which 9 cases took: 40 tokens, with none left');
   });
 
+  it('cuts a declaration around the asked line when its first lines would leave the line out, and names the lines left out on each side', () => {
+    const long = { ...item('src/cart.ts', 10, 10, 'function total, holding line 17'), holds: 17 };
+    const answer = packWithin([{ said: 'src/cart.ts:17', target: long, around: [] }], 30);
+
+    expect(answer).toContain('==> src/cart.ts:16-18  function total, holding line 17; lines 10-15 and 19 left out, 70 tokens <==');
+  });
+
+  it('names a range packed cut for an earlier line as packed above, not packed again', () => {
+    const long = item('src/long.ts', 1, 20, 'callee long, which 2 cases took');
+    const answer = packWithin(
+      [
+        { said: 'src/cart.ts:12', target, around: [long] },
+        { said: 'src/cart.ts:40', target: item('src/cart.ts', 40, 2, 'function fee, holding line 40'), around: [long] },
+      ],
+      1000,
+    );
+
+    expect(answer.split('\n').filter((line) => line.startsWith('==> src/long.ts'))).toHaveLength(1);
+    expect(answer).toContain('src/cart.ts:40: src/long.ts:1-20 is packed above, as lines 1-10');
+  });
+
   it('gives a file changed since indexing no text, and says why', () => {
     const changed: PackItem = { file: 'src/cart.ts', line: 12, end: 12, role: 'line 12', unread: 'changed since the index parsed it, so its lines may have moved; `variance index` updates it' };
     const answer = packWithin([{ said: 'src/cart.ts:12', target: changed, around: [] }], 1000);
