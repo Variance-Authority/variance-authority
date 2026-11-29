@@ -46,7 +46,7 @@ export const NAVIGATION = [
   {
     label: "Theory",
     items: [
-      { href: "/docs/first-principles", label: "First principles", cluster: "Principles" },
+      { href: "/docs/first-principles", label: "First principles", cluster: "Testing and dependencies" },
       { href: "/docs/tests", label: "Tests preserve the paths we care about", cluster: "Testing and dependencies" },
       { href: "/docs/on-testing", label: "On testing", cluster: "Testing and dependencies" },
       { href: "/docs/on-dependencies", label: "On dependencies", cluster: "Testing and dependencies" },

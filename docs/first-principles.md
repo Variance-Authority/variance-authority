@@ -1,22 +1,20 @@
 # First principles
 
-[Variance Authority](README.md) is one idea: keep what a run of your code did,
-and answer the next question from that record instead of running again. The
-record is evidence the run produced: the lines each test executed, the
-components each state rendered, the order and timing of the work. Five
-principles decide how that idea is built, and every capability on this site
-applies them. You build a product, and its code and tests describe it. Every run
+This page states the one idea every capability of
+[Variance Authority](README.md) applies: keep what a run of your code did, and
+answer the next question from that record instead of running again. The record
+is evidence the run produced: the lines each test executed, the components each
+state rendered, how long the work took. Five principles decide how that idea is
+built. You build a product, and its code and tests describe it. Every run
 leaves evidence worth keeping. Ask the record before you run again. Every
-answer says where it stops. Work beside the tools you already use. This page
-states each principle and links the page where the product puts it into
-practice.
+answer says where it stops. Work beside the tools you already use. Each
+principle below links the page where the product puts it into practice.
 
 Take one test, `customer completes checkout`, and one green run of it. Your
 runner reports one fact: it passed. Three more facts are there to keep. The
-test's name says what somebody meant to check. The lines and components the run
+test's name records what somebody meant to check. The lines and components the run
 executed say what it did. Its assertions say what it compared. Most tools keep
-the verdict and drop the rest. Every capability on this site starts from
-keeping them.
+the verdict and drop the rest. This project keeps them.
 
 ## You build a product, and its code and tests describe it
 
@@ -58,7 +56,9 @@ Variance Authority keeps it. [Test-level coverage](test-level-coverage.md)
 keeps, for each named test case, the regions of your source that case ran.
 [The record of one run](great-data.md) keeps which state rendered and which
 component drew which region. [The execution record](execution-record.md) keeps
-the order in which a test ran its code. A run you already pay for becomes
+how long each test statement took, and
+[a test story](test-stories.md), when you ask for one, keeps every visit in the
+order it happened. A run you already pay for becomes
 evidence for the next question, instead of a cost you pay again.
 
 When one file changes, most of what you knew is still true. Some of it needs a
@@ -74,13 +74,13 @@ are five ways to make it cost less, and the last two usually save the most:
 - **Run it faster.**
 - **Run less of it.** [Leave out the test files](test-an-edit.md) whose last
   run executed none of the code you changed. Edit the payment function, and
-  `customer completes checkout` runs because its record shows it executed that
-  function.
+  the test file with `customer completes checkout` runs, because its
+  record shows it executed that function.
 - **Reuse what a previous run established.** A pull request selects its tests
   from [the record of your mainline](record-lifecycle.md), not from a fresh
   run of its own.
-- **Combine operations that collect the same information.** The record that
-  says which code each test executed also says how long each file took, so
+- **Combine operations that collect the same information.** The record of
+  which code each test executed also has how long each file took, so
   [test selection and the split across CI jobs](sharding.md) read one record.
 - **Answer the question another way.** A state whose DOM and styles did not
   change [needs no screenshot to be called unchanged](visual-review-cost.md).
@@ -94,28 +94,27 @@ measured on.
 
 ## Every answer says where it stops
 
-A green tick is a claim with no boundary. An answer from this project says what
+A green tick is a claim with no boundary. An answer from this project names what
 it rests on and what it does not cover, because you make a decision from it.
 
-- **An observation and an inference are different claims.** A value the run did
-  not record but your configuration supplies is printed as read from your
-  configuration, never as what ran. A state that was never measured is
-  [never reported as none](case-preconditions.md).
+- **What was not measured is not reported as absent.** A test whose runner does
+  not record the state it set has no answer about that state, and it is
+  [never reported as having none](case-preconditions.md).
 - **A test left out of a run is left out for a stated reason.** When the record
-  cannot answer, [the first line of output says why](selection-safety.md), and
+  cannot answer, [the first line of output names why](selection-safety.md), and
   the run falls back to a wider selection.
 - **A structure is derived before it is declared.** The layer of a package is
   [counted from its imports](on-dependencies.md#a-level-is-derived-not-assigned),
   and a rule you write is checked against that count, not used in place of it.
-- **A suspicion is not a verdict.** A difference nobody can explain is
-  [a `suspect`](flakiness.md) until a second reading of the same state also
-  disagrees. Only then is it called a flake.
+- **A suspicion is not a verdict.** A difference nobody can explain is called
+  a flake only when the same subject also failed to read the same way twice in
+  that run. One nobody has read twice is [a `suspect`](flakiness.md): a
+  shortlist entry, not a verdict.
 
-An approach that is elegant and fails a measurement is changed. One that is
-plain and passes is kept, and then understood. Familiar practices get the same
-test: running the whole suite, comparing every screenshot, reading every file.
-Each was a good answer to the information available when it started, and each
-is kept only where the evidence still supports it.
+Familiar practices are kept where the evidence still supports them. The whole
+suite still runs on your main branch, where
+[a test a skip hid fails](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid).
+A screenshot is still taken, when the DOM or the styles of a state changed.
 
 ## Work beside the tools you already use
 
@@ -123,19 +122,8 @@ Your test runner, your browser driver, your screenshot service, your debugger
 and your editor each do a job. Replacing any of them is a separate decision,
 and this project does not ask you to make it. It
 [adds the reading a question needs](extend-what-you-use.md) next to the tool
-that owns the job. Nothing is hosted: compute, storage, browser capacity,
-credentials and deployment stay yours.
+that owns the job.
 
 The same rule applies inside the project. Evidence kept for one problem answers
 the next, which is [why one project answers so many questions](adjacent-possible.md),
 and no reading is the centre that the others depend on.
-
-## Where each principle is built
-
-| Principle | Read |
-| --- | --- |
-| You build a product, and its code and tests describe it | [Tests preserve the paths we care about](tests.md), [the suite compared to itself](composition.md) |
-| Every run leaves evidence worth keeping | [Test-level coverage](test-level-coverage.md), [what one run leaves you](great-data.md), [see what changed](changed.md) |
-| Ask the record before you run again | [Run the tests an edit needs](test-an-edit.md), [what visual review costs](visual-review-cost.md), [the reasoning loop](reasoning.md) |
-| Every answer says where it stops | [What a skipped test promises](selection-safety.md), [on dependencies](on-dependencies.md), [flakiness](flakiness.md) |
-| Work beside the tools you already use | [Extend what you already use](extend-what-you-use.md), [why it does so many things](adjacent-possible.md) |
