@@ -258,6 +258,38 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(0);
   });
 
+  it('resolves past a hidden file to the next file `require` would have tried at the base', async () => {
+    commit({ 'src/config.json': '{ "v": 2 }\n', 'src/sum.js': "module.exports = require('./config').v;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/config.js': 'module.exports = { v: 3 };\n' });
+    const exit = await janusOn(['src/config.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('gives a deleted file the format Node gives its base text: ES module syntax in a package with no `type`', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport two from './two.js';\ntest('sum is two', () => assert.equal(two, 2));\n";
+    commit({ 'package.json': '{ "name": "typeless" }\n', 'src/two.js': 'export default 2;\n', 'src/sum.test.mjs': test }, 'base');
+    commit({ 'src/two.js': null });
+    const exit = await janusOn(['src/two.js'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('fails a Vitest run whose deleted module Vite resolves below `fs`, and names it unread', async () => {
+    const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
+    mkdirSync(join(root, 'node_modules'));
+    symlinkSync(vitest, join(root, 'node_modules', 'vitest'));
+    const spec = "import { expect, test } from 'vitest';\nimport sum from './sum.js';\ntest('sum is two', () => expect(sum).toBe(2));\n";
+    for (const file of ['value.js', 'value.test.js', 'gone.test.js', 'new.test.js']) rmSync(join(root, 'src', file), { force: true });
+    commit({ 'run.mjs': null, 'package.json': '{ "type": "module" }\n', 'src/one.js': 'export default 1;\n', 'src/sum.js': "import one from './one.js';\nexport default one + 1;\n", 'src/sum.test.js': spec }, 'base');
+    commit({ 'src/one.js': null, 'src/sum.js': 'export default 3;\n' });
+    const exit = await janusOn(['src/sum.js', 'src/one.js'], process.execPath, join(vitest, 'vitest.mjs'), 'run', '--root', root, '--reporter=json', `--outputFile=${out}`);
+    // Vite 8 resolves in Rust, so the deleted file is never found, never read, and the run names it.
+    expect(notes.join('')).toContain('no process read this file as of `base`');
+    expect(notes.join('')).toContain('  src/one.js\n');
+    expect(exit).toBe(1);
+  });
+
   it('fails an `import` of a hidden file as Node fails one of a missing file', async () => {
     const probe = "import('./src/new.test.js').catch((error) => { process.exitCode = error.code === 'ERR_MODULE_NOT_FOUND' ? 0 : 5; });";
     expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
@@ -268,7 +300,7 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
       "const fs = require('node:fs');",
       "const file = 'src/new.test.js';",
       "const missing = (call) => { try { call(); return false; } catch (error) { return error.code === 'ENOENT'; } };",
-      'const hidden = !fs.existsSync(file) && missing(() => fs.statSync(file)) && missing(() => fs.readFileSync(file)) && missing(() => fs.accessSync(file)) && fs.statSync(file, { throwIfNoEntry: false }) === undefined && !fs.readdirSync(\'src\').includes(\'new.test.js\');',
+      'const hidden = !fs.existsSync(file) && missing(() => fs.statSync(file)) && missing(() => fs.readFileSync(file)) && missing(() => fs.accessSync(file)) && missing(() => fs.openSync(file)) && fs.statSync(file, { throwIfNoEntry: false }) === undefined && !fs.readdirSync(\'src\').includes(\'new.test.js\');',
       'process.exitCode = hidden ? 0 : 5;',
     ].join('\n');
     expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
@@ -294,6 +326,17 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
       "fs.promises.readFile(file).catch((error) => error.code).then((code) => fs.stat(file, (error) => fs.readFile(file, (again) => {",
       "  process.exitCode = code === 'ENOENT' && error.code === 'ENOENT' && again.code === 'ENOENT' ? 0 : 5;",
       '})));',
+    ].join('\n');
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
+  });
+
+  it('hides an added file from a stream and a promised `open`', async () => {
+    const probe = [
+      "const fs = require('node:fs');",
+      "const file = 'src/new.test.js';",
+      "fs.promises.open(file).catch((error) => error.code).then((code) => fs.createReadStream(file).on('error', (error) => {",
+      "  process.exitCode = code === 'ENOENT' && error.code === 'ENOENT' ? 0 : 5;",
+      "}).on('data', () => (process.exitCode = 6)));",
     ].join('\n');
     expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
   });

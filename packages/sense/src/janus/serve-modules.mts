@@ -6,17 +6,19 @@
  * `NODE_OPTIONS=--import`, these hooks run in the loading thread for `import`
  * and `require` both.
  *
- * Resolution is Node's, with the overlay over it: a hidden file resolves as not
- * found, and a specifier Node cannot resolve resolves to a served file the
- * checkout deleted when it names one by path — exactly for `import`, and with
- * CommonJS's extensions and `index` for `require`. A deleted file reached
- * otherwise — a package's `main`, `exports` or `imports`, or a `#` specifier —
- * is not found, as it is on the disk.
+ * Resolution is Node's, with the overlay over it. Where a path specifier lands
+ * on a hidden file, or Node cannot find it, the specifier resolves to the first
+ * candidate the overlaid `fs` holds — exactly for `import`, and with CommonJS's
+ * extensions and `index` for `require` — so a deleted file is found and a
+ * hidden one passed over as at the base. A specifier resolved otherwise — a
+ * package's `main`, `exports` or `imports`, or a `#` specifier — is Node's
+ * alone, so a deleted file it reaches is not found. The format is Node's too,
+ * told from the base text it is handed.
  */
 
-import { findPackageJSON, Module, registerHooks, type ModuleFormat } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { Module, registerHooks } from 'node:module';
+import { statSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import served from './served.cjs';
 
@@ -28,8 +30,11 @@ const fileOf = (url: string): string | undefined => (url.startsWith('file:') ? f
 const notFound = (specifier: string, required: boolean): Error =>
   Object.assign(new Error(`Cannot find module '${specifier}'`), { code: required ? 'MODULE_NOT_FOUND' : 'ERR_MODULE_NOT_FOUND' });
 
-/** The deleted file a relative or absolute specifier names: exactly for `import`, and with CommonJS's extensions and `index` for `require`. */
-function deletedAt(specifier: string, parentURL: string | undefined, required: boolean): string | undefined {
+/**
+ * The file a path specifier names at the base: the first candidate the overlaid `fs` finds a file, exactly for `import`,
+ * and with CommonJS's extensions and `index` for `require`. Undefined for a bare specifier, or a relative one with no parent.
+ */
+function baseFileAt(specifier: string, parentURL: string | undefined, required: boolean): string | undefined {
   const relative = specifier.startsWith('./') || specifier.startsWith('../');
   const parent = parentURL === undefined ? undefined : fileOf(parentURL);
   // An absolute specifier needs no parent: an entry point, or a CommonJS module an ES module imports, resolves without one.
@@ -37,19 +42,7 @@ function deletedAt(specifier: string, parentURL: string | undefined, required: b
   if (base === undefined) return undefined;
   const extensions = required ? Object.keys((Module as unknown as { _extensions: Record<string, unknown> })._extensions) : [];
   const candidates = [base, ...extensions.map((extension) => base + extension), ...extensions.map((extension) => join(base, `index${extension}`))];
-  return candidates.find((file) => deleted.has(file));
-}
-
-/** The format Node gives a file by its extension and its package's `type`, for a file it cannot read. */
-function formatOf(file: string): ModuleFormat {
-  const extension = extname(file);
-  if (extension === '.mjs' || extension === '.mts') return extension === '.mjs' ? 'module' : 'module-typescript';
-  if (extension === '.cjs' || extension === '.cts') return extension === '.cjs' ? 'commonjs' : 'commonjs-typescript';
-  if (extension === '.json') return 'json';
-  // Asked of the folder, since `findPackageJSON` resolves what it is given; with no manifest above, Node 24 answers the folder itself.
-  const manifest = findPackageJSON(new URL('./', pathToFileURL(file)));
-  const type = manifest?.endsWith('package.json') === true && (JSON.parse(readFileSync(manifest, 'utf8')) as { type?: string }).type === 'module' ? 'module' : 'commonjs';
-  return extension === '.ts' ? `${type}-typescript` : type;
+  return candidates.find((file) => statSync(file, { throwIfNoEntry: false })?.isFile() === true);
 }
 
 // A CommonJS module an ES module imports is resolved again by the CommonJS loader with the hooks skipped, by the filename the resolve hook gave;
@@ -67,24 +60,25 @@ registerHooks({
     try {
       resolved = nextResolve(specifier, context);
     } catch (error) {
-      const file = (error as { code?: string }).code?.endsWith('MODULE_NOT_FOUND') ? deletedAt(specifier, context.parentURL, required) : undefined;
-      if (file === undefined) throw error;
-      return { url: pathToFileURL(file).href, format: formatOf(file), shortCircuit: true };
+      const file = (error as { code?: string }).code?.endsWith('MODULE_NOT_FOUND') ? baseFileAt(specifier, context.parentURL, required) : undefined;
+      if (file === undefined || !deleted.has(file)) throw error;
+      return { url: pathToFileURL(file).href, shortCircuit: true };
     }
     const file = fileOf(resolved.url);
     if (file === undefined || files[file] !== null) return resolved;
     read(file);
-    // A hidden file resolves as not found, unless a deleted file answers the same specifier, as a rename's base name does.
-    const instead = deletedAt(specifier, context.parentURL, required);
+    // A hidden file resolves to the next file the base would have found, such as a rename's base name, or as not found.
+    const instead = baseFileAt(specifier, context.parentURL, required);
     if (instead === undefined) throw notFound(specifier, required);
-    return { url: pathToFileURL(instead).href, format: formatOf(instead), shortCircuit: true };
+    return { url: pathToFileURL(instead).href, shortCircuit: true };
   },
   load(url, context, nextLoad) {
     const file = fileOf(url);
     const source = file === undefined ? undefined : files[file];
     if (file === undefined || source === undefined || source === null) return nextLoad(url, context);
     read(file);
-    const format = context.format ?? (deleted.has(file) ? formatOf(file) : nextLoad(url, context).format);
-    return { format, source, shortCircuit: true };
+    // Node gives the format, from the base text where it reads the source to tell, as for a typeless `.js`: its default
+    // load takes a `source` in the context in place of the disk's, which the types do not declare.
+    return { format: context.format ?? nextLoad(url, { ...context, source } as typeof context).format, source, shortCircuit: true };
   },
 });

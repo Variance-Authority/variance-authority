@@ -5,8 +5,9 @@
  *
  * The manifest lies over the disk as an overlay: a served file reads its base
  * text, a served file the checkout deleted also exists, stats, resolves and is
- * listed in its folder, and a hidden file is absent from all of these. Every
- * other call is the disk's, and nothing is written.
+ * listed in its folder, and a hidden file is absent from all of these and
+ * cannot be opened. A recursive listing is the disk's. Every other call is the
+ * disk's, and nothing is written.
  *
  * The patch is on the `fs` module object, so it covers every caller that looks
  * a function up on `fs` when it calls it: Node's CommonJS loader reading
@@ -61,9 +62,11 @@ const contentAs = (key: string, options: unknown): string | Buffer => {
   return encoding ? bytes.toString(encoding as BufferEncoding) : bytes;
 };
 
+/** When this process started serving: the one time a deleted file's stats give, so a cache keyed on it sees no change. */
+const now = new Date();
+
 /** A regular file's stats for a served file the disk lacks, its size the base text's. */
 const statsOf = (key: string): fs.Stats => {
-  const now = new Date();
   const ms = now.getTime();
   return Object.assign(Object.create(fs.Stats.prototype) as fs.Stats, {
     dev: 0, ino: 0, mode: fs.constants.S_IFREG | 0o644, nlink: 1, uid: 0, gid: 0, rdev: 0, blksize: 4096, blocks: 0,
@@ -128,6 +131,12 @@ const answers: Record<string, Answer> = {
     return key !== undefined && served.deleted.has(key) ? { value: key } : undefined;
   },
   readdir: listing,
+  // `open` is how a descriptor read or a stream reaches a file: a hidden one fails it, and every other file is the disk's.
+  open: (target) => {
+    const key = servedAt(target);
+    if (key !== undefined && hidden(key)) throw absent(key, 'open');
+    return undefined;
+  },
 };
 for (const [name, answer] of Object.entries(answers)) {
   const [diskSync, disk, diskPromise] = [writable[`${name}Sync`]!, writable[name]!, writablePromises[name]!];
