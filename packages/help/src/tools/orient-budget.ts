@@ -9,8 +9,12 @@
  * own size when that is larger, and one larger than that is cut to it; one
  * that does not fit what is left is named with what it would cost, not
  * dropped. A token is estimated as four characters, the newline counted, and
- * the answer says so. Several asked lines share the one budget, in order, and
- * a range already packed whole for one of them is named, not packed again.
+ * the answer says so. The whole answer counts against the budget: the opening
+ * line and the room to say that names ran out are charged first, then each
+ * note, heading and line as it is packed, and the names of what did not fit
+ * last, as many as fit, the rest counted. Several asked lines share the one
+ * budget, in order, and a range already packed for one of them is named, not
+ * packed again, when the slice packed holds the later line.
  *
  * Nothing here reads a file: the shell hands over each item's lines, or why it
  * has none.
@@ -87,73 +91,124 @@ interface Unpacked {
   readonly why: string;
 }
 
-/** The asked lines' text within `budget` tokens, and the name of everything that did not fit. */
+const opening = (budget: number, used: number): string => `Packed within ${budget} tokens, estimated as characters over four: ${used} used.`;
+
+const heading = (item: PackItem, kept: Kept): string =>
+  `==> ${item.file}:${span(item.line + kept.from, item.line + kept.from + kept.count - 1)}  ${item.role}${leftOut(item, kept)} <==`;
+
+/** What an item's heading costs at most, cut or whole: its blank line and the longest heading it can have. */
+const headingCost = (item: PackItem): number => {
+  const whole = item.end - item.line + 1;
+  const longest = `==> ${item.file}:${span(item.line, item.end)}  ${item.role}; lines ${span(item.line, item.end)} and ${span(item.line, item.end)} left out, ${tokensOf(item.text ?? [])} tokens <==`;
+  return tokensOf(['', longest.length > heading(item, { from: 0, count: whole }).length ? longest : heading(item, { from: 0, count: whole })]);
+};
+
+const notPacked = ({ item, why }: Unpacked): string => `  ${item.file}:${span(item.line, item.end)}  ${item.role}: ${why}`;
+
+/** An item's name under `Not packed` at its longest: its own reason, or what it costs against a budget all left. */
+const longestName = (item: PackItem, budget: number): string => {
+  const why = item.unread ?? 'its lines were not read';
+  const cost = `${headingCost(item) + tokensOf(item.text ?? [])} tokens, more than the ${budget} left`;
+  return notPacked({ item, why: why.length > cost.length ? why : cost });
+};
+
+const ranOut = (count: number): string => `  ${count} more not named here, as the budget ran out`;
+
+/** The asked lines' text within `budget` tokens, the whole answer counted, and the name of everything that did not fit. */
 export function packWithin(asks: readonly PackAsk[], budget: number): string {
-  let left = budget;
+  const named = asks.reduce((sum, ask) => sum + 1 + ask.around.length + (ask.notes?.length ?? 0), 0);
+  // Room to name what does not fit: every item's name at its longest, at most a tenth of the budget, and the line counting the rest.
+  const names = asks.flatMap((ask) => [ask.target, ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, budget)]), tokensOf(['', 'Not packed:']));
+  const reserve = Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
+  const fixed = tokensOf([opening(budget, budget)]) + reserve;
+  if (fixed > budget) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
+  let left = budget - fixed;
+  let unsaid = 0;
   const unpacked: Unpacked[] = [];
   const notes: string[] = [];
   const packed: Packed[] = [];
+  const costOf = (item: PackItem, kept: Kept): number => tokensOf(['', heading(item, kept)]) + tokensOf(item.text!.slice(kept.from, kept.from + kept.count));
   const take = (item: PackItem, kept: Kept): number => {
-    const used = tokensOf(item.text!.slice(kept.from, kept.from + kept.count));
+    const used = costOf(item, kept);
     packed.push({ item, kept });
     left -= used;
     return used;
   };
+  const note = (said: string): void => {
+    if (tokensOf([said]) > left) unsaid += 1;
+    else [left] = [left - tokensOf([said]), notes.push(said)];
+  };
+  /** The item packed already: one packed whole that holds it, or its own range packed cut, when the slice holds the line it is asked for. */
   const packedAbove = (item: PackItem): Packed | undefined =>
-    packed.find((was) => was.item.file === item.file && (was.kept.count === was.item.text!.length ? was.item.line <= item.line && item.end <= was.item.end : was.item.line === item.line && was.item.end === item.end));
+    packed.find(({ item: was, kept }) => {
+      if (was.file !== item.file) return false;
+      if (kept.count === was.text!.length) return was.line <= item.line && item.end <= was.end;
+      const from = was.line + kept.from;
+      return was.line === item.line && was.end === item.end && (item.holds === undefined || (from <= item.holds && item.holds < from + kept.count));
+    });
   const above = (ask: PackAsk, item: PackItem, was: Packed): void => {
     const whole = was.kept.count === was.item.text!.length;
     const from = was.item.line + was.kept.from;
-    notes.push(`${ask.said}: ${item.file}:${span(item.line, item.end)} is packed above${whole ? '' : `, as lines ${span(from, from + was.kept.count - 1)}`}`);
+    note(`${ask.said}: ${item.file}:${span(item.line, item.end)} is packed above${whole ? '' : `, as lines ${span(from, from + was.kept.count - 1)}`}`);
   };
-  const leftWords = (): string => (left === 0 ? 'with none left' : `more than the ${left} left`);
+  const leftWords = (): string => (left <= 0 ? 'with none left' : `more than the ${left} left`);
   for (const ask of asks) {
     let size = 0;
     const { target } = ask;
+    for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
+    const was = target.text === undefined ? undefined : packedAbove(target);
     if (target.text === undefined) {
       unpacked.push({ item: target, why: target.unread ?? 'its lines were not read' });
-    } else if (packedAbove(target) !== undefined) {
-      above(ask, target, packedAbove(target)!);
-      size = tokensOf(target.text);
+    } else if (was !== undefined) {
+      above(ask, target, was);
+      size = headingCost(target) + tokensOf(target.text);
     } else {
-      const kept = keep(target, left);
-      if (kept.count === 0) unpacked.push({ item: target, why: `${tokensOf(target.text)} tokens, ${leftWords()}` });
+      const kept = keep(target, left - headingCost(target));
+      if (kept.count === 0) unpacked.push({ item: target, why: `${headingCost(target) + tokensOf(target.text)} tokens, ${leftWords()}` });
       else size = take(target, kept);
     }
-    notes.push(...(ask.notes ?? []).map((note) => `${ask.said}: ${note}`));
     const cap = Math.max(Math.floor(budget / 10), size);
     for (const item of ask.around) {
       if (item.text === undefined) {
         unpacked.push({ item, why: item.unread ?? 'its lines were not read' });
         continue;
       }
-      const was = packedAbove(item);
-      if (was !== undefined) {
-        above(ask, item, was);
+      const before = packedAbove(item);
+      if (before !== undefined) {
+        above(ask, item, before);
         continue;
       }
-      const whole = tokensOf(item.text);
+      const whole = costOf(item, { from: 0, count: item.text.length });
+      const within = cut(item.text, cap - headingCost(item));
       if (whole <= Math.min(cap, left)) take(item, { from: 0, count: item.text.length });
-      else if (whole > cap && cap <= left && cut(item.text, cap) > 0) take(item, { from: 0, count: cut(item.text, cap) });
+      else if (whole > cap && cap <= left && within > 0) take(item, { from: 0, count: within });
       else unpacked.push({ item, why: `${whole} tokens, ${leftWords()}` });
     }
   }
-  return [
-    `Packed within ${budget} tokens, estimated as characters over four: ${budget - left} used.`,
+  let room = left + reserve - tokensOf(['', 'Not packed:', ranOut(named)]);
+  const rows: string[] = [];
+  for (const row of unpacked.map(notPacked)) {
+    if (tokensOf([row]) > room) unsaid += 1;
+    else [room] = [room - tokensOf([row]), rows.push(row)];
+  }
+  const body = [
     ...notes,
-    ...packed.flatMap(({ item, kept }) => [
-      '',
-      `==> ${item.file}:${span(item.line + kept.from, item.line + kept.from + kept.count - 1)}  ${item.role}${leftOut(item, kept)} <==`,
-      ...item.text!.slice(kept.from, kept.from + kept.count),
-    ]),
-    ...(unpacked.length === 0 ? [] : ['', 'Not packed:', ...unpacked.map(({ item, why }) => `  ${item.file}:${span(item.line, item.end)}  ${item.role}: ${why}`)]),
-  ].join('\n');
+    ...packed.flatMap(({ item, kept }) => ['', heading(item, kept), ...item.text!.slice(kept.from, kept.from + kept.count)]),
+    ...(rows.length === 0 && unsaid === 0 ? [] : ['', 'Not packed:', ...rows, ...(unsaid === 0 ? [] : [ranOut(unsaid)])]),
+  ];
+  // The opening says what the whole answer costs, itself included: its own count can only shorten as it settles.
+  let used = budget;
+  for (let settled = false; !settled; ) {
+    const whole = tokensOf([opening(budget, used), ...body]);
+    [settled, used] = [whole === used, whole];
+  }
+  return [opening(budget, used), ...body].join('\n');
 }
 
 function leftOut(item: PackItem, kept: Kept): string {
-  const text = item.text!;
+  const text = item.text;
   const end = kept.from + kept.count;
-  if (kept.count === text.length) return '';
+  if (text === undefined || kept.count === text.length) return '';
   const spans = [...(kept.from > 0 ? [span(item.line, item.line + kept.from - 1)] : []), ...(end < text.length ? [span(item.line + end, item.end)] : [])];
   return `; lines ${spans.join(' and ')} left out, ${tokensOf([...text.slice(0, kept.from), ...text.slice(end)])} tokens`;
 }

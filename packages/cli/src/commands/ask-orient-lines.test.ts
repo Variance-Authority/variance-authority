@@ -147,11 +147,12 @@ describe('variance ask orient at a line, within a budget', () => {
     repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': CART });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
-    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100']);
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '200']);
 
     expect(answered.code).toBe(EXIT_CLEAN);
     const lines = answered.out.split('\n');
-    expect(lines[0]).toBe('Packed within 100 tokens, estimated as characters over four: 31 used.');
+    // The whole answer counts: its characters and the last newline, over four.
+    expect(lines[0]).toBe(`Packed within 200 tokens, estimated as characters over four: ${Math.ceil((answered.out.trimEnd().length + 1) / 4)} used.`);
     expect(answered.out).toContain(`==> src/cart.ts:1-5  function total, holding line 3 <==\n${CART.split('\n').slice(0, 5).join('\n')}\n`);
     expect(answered.out).toMatch(/src\/cart\.ts:3: no recorded neighbour or case is packed: /u);
     expect(answered.out).not.toContain('files asked about');
