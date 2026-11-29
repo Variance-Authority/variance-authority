@@ -1,6 +1,7 @@
 import { heldText } from './case-said.js';
 import type { RangeState } from './range-state.js';
-import type { CoveringChange, CoveringTest, ExecutionTest } from './reverse.js';
+import type { CoveringChange } from './covering-change.js';
+import type { CoveringTest, ExecutionTest } from './reverse.js';
 
 /**
  * A changed region with the state its caller read, when the caller read one.

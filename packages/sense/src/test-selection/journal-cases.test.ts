@@ -18,7 +18,8 @@ import {
   type ObservedCase,
 } from './journal.js';
 import { readTestCoverage, selectTestFiles } from './index.js';
-import { coveringChange, coveringTests, ranWhileLoading, type ExecutionIndex } from './reverse.js';
+import { coveringChange } from './covering-change.js';
+import { coveringTests, ranWhileLoading, type ExecutionIndex } from './reverse.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { openSetExecutionIndex } from './execution-set-format.js';
 import { NO_OWNER } from './format-layout.js';

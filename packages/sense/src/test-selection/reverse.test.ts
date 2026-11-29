@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { relationsOfFiles } from '@variance-authority/core/relate';
+import { coveringChange } from './covering-change.js';
 import {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,

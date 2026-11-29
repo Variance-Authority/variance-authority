@@ -2908,9 +2908,6 @@
   "packages/sense/src/test-selection/reverse.test.ts block": [
     8
   ],
-  "packages/sense/src/test-selection/reverse.ts docblock": [
-    12
-  ],
   "packages/sense/src/test-selection/route.ts overview": [
     19
   ],

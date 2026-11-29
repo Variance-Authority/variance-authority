@@ -13,16 +13,13 @@ import type { ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, Sel
 
 export { deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles } from './file-readers.js';
 
+export { coveringChange, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
   stoppedBefore,
-  type CoveringChange,
-  type CoveringChangeOptions,
   type CoveringOptions,
-  type CoveringRegion,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionCrossing,

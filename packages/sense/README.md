@@ -2449,6 +2449,15 @@ reason share a sentence by kind, and each hole keeps its own with the cases that
 stopped short of it. `whyUnentered(stopped)` closes each: unwalked, a hole, or
 neither when the record cannot tell.
 
+`coveringChange(index, changed, { relations })` joins a diff's changed lines
+to the regions they fall in, as `variance covering --since` reads them: every
+changed file, each region with the cases that called into it and, apart, the
+`passengers` that were in it only while its module evaluated. Without a file
+graph that names who loaded a module, `passengers` is absent, not empty. Pass
+`chosen` (`true`) when the index was cut to the cases a question chose: a graph
+that holds the module and names none of them then says they did not load it,
+and `passengers` is empty.
+
 Every seam here writes an `ExecutionIndex` into its snapshot. In the snapshot
 a crossing joins the whole test file, which is the granularity selection
 spends; in the index it joins the case.
