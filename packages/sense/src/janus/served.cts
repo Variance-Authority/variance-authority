@@ -4,9 +4,11 @@
  * `VARIANCE_JANUS_MANIFEST` names, and the note of each served file this
  * process read.
  *
- * The manifest is `{ "<absolute path>": "<content>" | null }`: the base text
- * this run reads in place of the disk's, served whether the checkout holds the
- * file or deleted it, or `null` for a file the checkout added, hidden as absent.
+ * The manifest is `{ files: { "<absolute path>": "<content>" | null }, deleted:
+ * ["<absolute path>"] }`: the base text this run reads in place of the disk's,
+ * served whether the checkout holds the file or deleted it, or `null` for a file
+ * the checkout added, hidden as absent; and the served files the checkout
+ * deleted, as the command found them.
  *
  * A read is noted under `VARIANCE_JANUS_READS`, as is a lookup that found a
  * hidden file absent: one file per process and thread, appended at the first
@@ -24,11 +26,13 @@ import workers = require('node:worker_threads');
 const manifest = process.env.VARIANCE_JANUS_MANIFEST;
 const notes = process.env.VARIANCE_JANUS_READS;
 
-/** The base text of each served file, or `null` for a hidden one, keyed by its absolute path. */
-const files: Readonly<Record<string, string | null>> = manifest === undefined ? {} : (JSON.parse(fs.readFileSync(manifest, 'utf8')) as Record<string, string | null>);
+const parsed = manifest === undefined ? { files: {}, deleted: [] } : (JSON.parse(fs.readFileSync(manifest, 'utf8')) as { files: Record<string, string | null>; deleted: string[] });
 
-/** Each served file the disk lacks: one the checkout deleted, read before either preload patches `fs`. */
-const deleted: ReadonlySet<string> = new Set(Object.keys(files).filter((file) => files[file] !== null && !fs.existsSync(file)));
+/** The base text of each served file, or `null` for a hidden one, keyed by its absolute path. */
+const files: Readonly<Record<string, string | null>> = parsed.files;
+
+/** Each served file the checkout deleted. */
+const deleted: ReadonlySet<string> = new Set(parsed.deleted);
 
 const noted = new Set<string>();
 

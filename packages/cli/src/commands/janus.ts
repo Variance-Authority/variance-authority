@@ -27,7 +27,7 @@ import { diffPoint } from './since.js';
 /** Run `parsed`'s command with its files rolled back, answering its exit, or 1 when a served file went unread. */
 export async function runJanus({ since, files, run }: ParsedJanus, streams: Pick<Streams, 'err'>, cwd = process.cwd()): Promise<number> {
   const { texts, deleted } = await baseTexts(since, files, cwd);
-  const ran = await serveBase(texts, run, cwd);
+  const ran = await serveBase(texts, deleted, run, cwd);
   if (ran === undefined) throw new OperatorError(`\`${run[0]}\` could not be started: no such command`);
   const { exit, unread, unsought } = ran;
   const sided = Object.keys(texts).filter((file) => texts[file] === null || deleted.has(file));

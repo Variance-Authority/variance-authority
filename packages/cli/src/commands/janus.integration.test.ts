@@ -230,22 +230,37 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('serves a deleted file to an `import`, as to a `require`', async () => {
+  it('serves a deleted file to an `import`, a CommonJS one included, as to a `require`', async () => {
     const test = "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport sum from './sum.mjs';\ntest('sum is two', () => assert.equal(sum, 2));\n";
-    commit({ 'src/one.mjs': 'export default 1;\n', 'src/sum.mjs': "import one from './one.mjs';\nexport default one + 1;\n", 'src/sum.test.mjs': test }, 'base');
-    commit({ 'src/one.mjs': null, 'src/sum.mjs': 'export default 3;\n' });
-    const exit = await janusOn(['src/sum.mjs', 'src/one.mjs'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
+    const sum = "import one from './one.mjs';\nimport two from './two.cjs';\nexport default one + two - 1;\n";
+    commit({ 'src/one.mjs': 'export default 1;\n', 'src/two.cjs': 'module.exports = 2;\n', 'src/sum.mjs': sum, 'src/sum.test.mjs': test }, 'base');
+    commit({ 'src/one.mjs': null, 'src/two.cjs': null, 'src/sum.mjs': 'export default 3;\n' });
+    const exit = await janusOn(['src/sum.mjs', 'src/one.mjs', 'src/two.cjs'], process.execPath, 'run.mjs', out, 'src/sum.test.mjs');
     expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
     expect(exit).toBe(0);
   });
 
   it('hides a file the head added, so a base importer that looks it up finds nothing, and names the lookup', async () => {
-    commit({ 'src/sum.js': "let extra = 0;\ntry { extra = require('./extra'); } catch {}\nmodule.exports = 2 + extra;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    const optional = "let extra = 0;\ntry { extra = require('./extra'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }\nmodule.exports = 2 + extra;\n";
+    commit({ 'src/sum.js': optional, 'src/sum.test.js': sumTest('sum') }, 'base');
     commit({ 'src/extra.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = 2 + require('./extra');\n" });
     const exit = await janusOn(['src/sum.js', 'src/extra.js'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
     expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
     expect(exit).toBe(0);
     expect(notes.join('')).toBe('Rolled back where one side lacks the file:\n  src/extra.js: added since `base`, hidden, and looked up as absent\n');
+  });
+
+  it('rolls back a rename: the base name is served where the head name is hidden, so a `require` finds the base file', async () => {
+    commit({ 'src/one.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = require('./one') + 1;\n", 'src/sum.test.js': sumTest('sum') }, 'base');
+    commit({ 'src/one.js': null, 'src/one.json': '3\n' });
+    const exit = await janusOn(['src/one.js', 'src/one.json'], process.execPath, 'run.mjs', out, 'src/sum.test.js');
+    expect(readFileSync(out, 'utf8')).toMatch(/✔ sum is two/);
+    expect(exit).toBe(0);
+  });
+
+  it('fails an `import` of a hidden file as Node fails one of a missing file', async () => {
+    const probe = "import('./src/new.test.js').catch((error) => { process.exitCode = error.code === 'ERR_MODULE_NOT_FOUND' ? 0 : 5; });";
+    expect(await janusOn(['src/new.test.js'], process.execPath, '-e', probe)).toBe(0);
   });
 
   it('hides an added file from `fs` as well: it does not exist, and a stat or a read of it fails as of a missing file', async () => {

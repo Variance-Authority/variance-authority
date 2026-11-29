@@ -2784,7 +2784,10 @@ up fails nothing, since the base not looking for it is often the point.
 
 Jest, Vitest, Playwright Test and `node:test` read test files through Node, and
 run the rolled-back text. Rstest does not yet: it compiles test files through
-Rspack, which reads them itself, so every run under it fails as unread.
+Rspack, which reads them itself, so every run under it fails as unread. A
+deleted test file runs only under a runner that finds its test files through
+`fs`: `node --test` looks up the files it is given below `fs`, so it does not
+find one.
 
 A runner that caches transformed files by path and modification time can answer
 from the head's cache entry: run it with its cache off.

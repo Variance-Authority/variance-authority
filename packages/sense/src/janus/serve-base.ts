@@ -29,15 +29,17 @@ export interface ServedRun {
  * Run `command` in `cwd` with `files` — the absolute path of a file the
  * checkout holds or deleted, to the base text it reads for this run, or `null`
  * for a file the checkout added, which reads as absent — served in every Node
- * process it starts. Undefined when there is no such command.
+ * process it starts. `deleted` names the served files the checkout lacks,
+ * which also exist, stat and list for the run. Undefined when there is no such
+ * command.
  */
-export async function serveBase(files: Readonly<Record<string, string | null>>, command: readonly [string, ...string[]], cwd: string): Promise<ServedRun | undefined> {
+export async function serveBase(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string): Promise<ServedRun | undefined> {
   const [program, ...args] = command;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-janus-'));
   try {
     const manifest = join(scratch, 'manifest.json');
     const notes = join(scratch, 'reads');
-    await writeFile(manifest, JSON.stringify(files));
+    await writeFile(manifest, JSON.stringify({ files, deleted: [...deleted] }));
     await mkdir(notes);
     const env = {
       ...process.env,

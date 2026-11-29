@@ -8,7 +8,10 @@
  *
  * Resolution is Node's, with the overlay over it: a hidden file resolves as not
  * found, and a specifier Node cannot resolve resolves to a served file the
- * checkout deleted when it names one, as Node would have named it on the disk.
+ * checkout deleted when it names one by path — exactly for `import`, and with
+ * CommonJS's extensions and `index` for `require`. A deleted file reached
+ * otherwise — a package's `main`, `exports` or `imports`, or a `#` specifier —
+ * is not found, as it is on the disk.
  */
 
 import { findPackageJSON, Module, registerHooks, type ModuleFormat } from 'node:module';
@@ -27,10 +30,11 @@ const notFound = (specifier: string, required: boolean): Error =>
 
 /** The deleted file a relative or absolute specifier names: exactly for `import`, and with CommonJS's extensions and `index` for `require`. */
 function deletedAt(specifier: string, parentURL: string | undefined, required: boolean): string | undefined {
-  const local = specifier.startsWith('./') || specifier.startsWith('../') || isAbsolute(specifier) || specifier.startsWith('file:');
+  const relative = specifier.startsWith('./') || specifier.startsWith('../');
   const parent = parentURL === undefined ? undefined : fileOf(parentURL);
-  if (!local || parent === undefined) return undefined;
-  const base = specifier.startsWith('file:') ? fileURLToPath(specifier) : resolve(dirname(parent), specifier);
+  // An absolute specifier needs no parent: an entry point, or a CommonJS module an ES module imports, resolves without one.
+  const base = specifier.startsWith('file:') ? fileURLToPath(specifier) : isAbsolute(specifier) ? specifier : relative && parent !== undefined ? resolve(dirname(parent), specifier) : undefined;
+  if (base === undefined) return undefined;
   const extensions = required ? Object.keys((Module as unknown as { _extensions: Record<string, unknown> })._extensions) : [];
   const candidates = [base, ...extensions.map((extension) => base + extension), ...extensions.map((extension) => join(base, `index${extension}`))];
   return candidates.find((file) => deleted.has(file));
@@ -48,6 +52,14 @@ function formatOf(file: string): ModuleFormat {
   return extension === '.ts' ? `${type}-typescript` : type;
 }
 
+// A CommonJS module an ES module imports is resolved again by the CommonJS loader with the hooks skipped, by the filename the resolve hook gave;
+// that second resolution stats below `fs`, so it is answered here for a deleted file.
+const internals = Module as unknown as { _resolveFilename: (request: string, ...rest: unknown[]) => string };
+const resolveFilename = internals._resolveFilename;
+internals._resolveFilename = function (request, ...rest) {
+  return isAbsolute(request) && deleted.has(request) ? request : resolveFilename.call(this, request, ...rest);
+};
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const required = context.conditions.includes('require');
@@ -62,7 +74,10 @@ registerHooks({
     const file = fileOf(resolved.url);
     if (file === undefined || files[file] !== null) return resolved;
     read(file);
-    throw notFound(specifier, required);
+    // A hidden file resolves as not found, unless a deleted file answers the same specifier, as a rename's base name does.
+    const instead = deletedAt(specifier, context.parentURL, required);
+    if (instead === undefined) throw notFound(specifier, required);
+    return { url: pathToFileURL(instead).href, format: formatOf(instead), shortCircuit: true };
   },
   load(url, context, nextLoad) {
     const file = fileOf(url);

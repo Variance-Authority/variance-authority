@@ -91,7 +91,6 @@ const listing: Answer = (target, options, disk) => {
   const typed = (options as { withFileTypes?: boolean } | undefined)?.withFileTypes === true;
   const names = new Set(here.map((file) => path.basename(file)));
   const kept = (disk() as (string | fs.Dirent)[]).filter((entry) => !names.has(typeof entry === 'string' ? entry : entry.name));
-  for (const file of here) if (hidden(file)) served.read(file);
   const Dirent = fs.Dirent as unknown as new (name: string, type: number, folder: string) => fs.Dirent;
   const added = here.filter((file) => !hidden(file)).map((file) => (typed ? new Dirent(path.basename(file), (fs.constants as unknown as { UV_DIRENT_FILE: number }).UV_DIRENT_FILE, folder!) : path.basename(file)));
   return { value: [...kept, ...added] };
@@ -123,7 +122,11 @@ const answers: Record<string, Answer> = {
   stat: lookup('stat', statsOf),
   lstat: lookup('lstat', statsOf),
   access: lookup('access', () => undefined),
-  realpath: lookup('realpath', (key) => key),
+  // A hidden path is left to the disk: Node's resolvers call `realpathSync` on what they found below `fs`, and the resolve hook answers it as not found.
+  realpath: (target) => {
+    const key = servedAt(target);
+    return key !== undefined && served.deleted.has(key) ? { value: key } : undefined;
+  },
   readdir: listing,
 };
 for (const [name, answer] of Object.entries(answers)) {
