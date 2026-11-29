@@ -3072,6 +3072,7 @@
         "cappedLayers": "function",
         "cappedTiers": "function",
         "carriedSourceIndex": "function",
+        "caseBody": "function",
         "chainBetween": "function",
         "checkoutListing": "function",
         "checkoutPath": "function",

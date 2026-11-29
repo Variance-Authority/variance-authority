@@ -53,11 +53,9 @@ export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
 export const orient: Tool<unknown> = {
   name: 'docs_orient',
   description:
-    'With no files, the code map: packages grouped into areas and dependency layers; `area` opens one. With files you already hold, for each: its package, its top-level ' +
-    'declarations and members, what crosses its package\'s edges, the external packages it requests, ' +
-    'the recorded tests that ran it, its callers and callees as those tests walked them, and the ' +
-    'narrower questions to ask next. It finds nothing itself and is the widest answer here. Reads ' +
-    'what `variance index` and the latest recorded run published.',
+    'With no files, the code map: packages in areas and dependency layers; `area` opens one. With files you hold, for each: its package, ' +
+    'top-level declarations and members, what crosses its package\'s edges, external packages it requests, recorded tests that ran it, ' +
+    'its callers and callees as they ran, and narrower questions. It finds nothing itself. Reads what `variance index` and the latest run published.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -65,7 +63,7 @@ export const orient: Tool<unknown> = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Paths from the root, as git lists them, each with an optional `:<line>`: the declarations it is in, and the calls of the function it is in.',
+          'Paths as git lists them, each with an optional `:<line>`: the declarations and the calls of the function it is in.',
       },
       area: {
         type: 'string',
@@ -73,14 +71,11 @@ export const orient: Tool<unknown> = {
       },
       declarations: {
         type: 'boolean',
-        description: 'With files: every declaration entry of each external dependency, not the first three.',
+        description: 'With files: every external dependency declaration, not the first three.',
       },
       budget: {
         type: 'integer',
-        minimum: 1,
-        description:
-          'With files given as `<path>:<line>`: instead of the map, the text of the declaration holding each line, then of its observed callers and callees, ' +
-          'most cases first, then of one case that ran it, within this many tokens, estimated as characters over four; what does not fit is named.',
+        description: 'With `<path>:<line>` files: the text around each line, not the map, within this many tokens.',
       },
     },
     additionalProperties: false,
