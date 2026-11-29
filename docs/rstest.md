@@ -36,8 +36,9 @@ classic coverage setup is untouched. Each case is recorded whether it imports
 file that runs in browser mode is recorded per file, not per case.
 
 A configuration with `projects` is wrapped twice: each project, and the root.
-Rstest does not say which config file it loaded, so name it in `preconditions`
-so that editing it runs every test. [Sense](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff)
+Rstest does not say which config file it loaded, so pass its path in the
+wrap's second argument, `withTestSelection(config, { preconditions:
+['rstest.config.ts'] })`: a file named there runs every test when it changes. [Sense](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff)
 lists every option of the wrap and what a `--reporter` on the command line does
 to it.
 
@@ -83,9 +84,10 @@ changed, and when the record cannot answer, nothing is left out. The rule holds
 because Rstest gives each test file a module graph of its own by default
 (`isolate: true`). With `isolate: false`, a file that only reads a value another
 file's evaluation left is not seen to use it, and a change there can leave it
-out. Keep `isolate: true`, or declare the `symbol` grain, as [a record needs a
-module graph per test
-file](selecting.md#a-record-needs-a-module-graph-per-test-file) explains. [What a
+out. Keep `isolate: true`. A suite that needs `isolate: false` can select
+from imports instead of from what ran, which finds every test that imports the
+change: [a record needs a module graph per test
+file](selecting.md#a-record-needs-a-module-graph-per-test-file) shows both. [What a
 skipped test promises](selection-safety.md) states the rule for every runner.
 
 ## Read what one test did
@@ -94,7 +96,7 @@ Name one test and set `VARIANCE_AUTHORITY_STORY=1`:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 npx rstest run src/cart.test.ts -t "removes the last item"
-npx variance story
+variance story
 ```
 
 The story lists the calls of your code the test made, in order, with the

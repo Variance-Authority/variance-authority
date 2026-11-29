@@ -10,7 +10,9 @@ not reach, a [test story](test-stories.md) shows the code one story ran in
 order, and visual review compares what each story renders with approved images,
 on your machine and in CI with no hosted service. This page takes each in turn
 under Storybook: what it gives, what it needs beyond the addon, and what
-Storybook does not get.
+Storybook does not get. Stories that already run as Vitest tests under
+`@storybook/addon-vitest` are Vitest tests: [the Vitest page](vitest.md) covers
+them.
 
 ## Record which tests ran each line
 
@@ -52,7 +54,26 @@ export default storybookCollector({
 });
 ```
 
-Run `npx variance run --config variance.config.json`. The run shows
+The run config names that module and the built index:
+
+```jsonc
+// variance.config.json
+{
+  "project": "checkout-ui",
+  "profile": "chromium",
+  "viewport": { "width": 1280, "height": 800 },
+  "retention": "durable",
+  "subjects": {
+    "kind": "storybook",
+    "index": "storybook-static/index.json",
+    "collector": "variance/storybook.mjs"
+  },
+  "baselines": { "kind": "directory", "root": ".variance/baselines" },
+  "fonts": []
+}
+```
+
+Run `variance run --config variance.config.json`. The run shows
 each story in one preview, and the record keeps one row per story, named by its
 file and its `title/name`, the coordinate you read in the sidebar. A story that
 did not render still records what it ran, and never justifies leaving itself
@@ -60,7 +81,8 @@ out later. A `preview.js` that decides what renders belongs in `preconditions`
 on `tests`, so that editing it runs every story. [Skipping stories nothing
 touched](../packages/storybook-collector/README.md#skipping-stories-nothing-touched)
 lists every option, and [write the run
-config](start-storybook.md#write-the-run-config) the file `--config` reads.
+config](start-storybook.md#write-the-run-config) every key of the run config,
+including the approved images visual review compares against.
 
 ## Run only the tests a change reached
 
@@ -68,7 +90,7 @@ Add `--since` to the same command, and the run leaves out every story your
 change did not reach:
 
 ```bash
-npx variance run --config variance.config.json --since origin/main
+variance run --config variance.config.json --since origin/main
 ```
 
 Two things decide it: the components each story's approved image records, and,
@@ -97,7 +119,7 @@ left out on its own.
 stories took on the mainline's last run:
 
 ```bash
-npx variance run --config variance.config.json --shard 2/3
+variance run --config variance.config.json --shard 2/3
 ```
 
 A last job merges the shards' reports, fails any story no shard observed, and
@@ -128,8 +150,8 @@ rule for every runner.
 Name the stories with `--subjects` and set `VARIANCE_AUTHORITY_STORY=1`:
 
 ```bash
-VARIANCE_AUTHORITY_STORY=1 npx variance run --config variance.config.json --subjects "story:cart--empty"
-npx variance story --file src/cart.stories.tsx --name "Cart/Empty"
+VARIANCE_AUTHORITY_STORY=1 variance run --config variance.config.json --subjects "story:cart--empty"
+variance story --file src/cart.stories.tsx --name "Cart/Empty"
 ```
 
 `variance` is the CLI, `@variance-authority/cli`. The test story lists the calls
@@ -149,8 +171,9 @@ where that component is declared. Storybook keeps mounting, decorators, play
 functions and readiness; nothing here does them again.
 
 [Compare Storybook stories against approved screenshots](start-storybook.md)
-sets it up: build, run, accept, run again. It needs neither the addon nor
-`tests: true`.
+sets it up: build, run, accept, run again. Visual review alone works without
+the recording: leave the collector out of `addons` and `tests: true` off, and
+every story is compared, none left out.
 
 ## What Storybook does not get
 

@@ -140,7 +140,7 @@ Name one spec and one test, and set `VARIANCE_AUTHORITY_STORY=1`:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 npx playwright test tests/cart.spec.ts -g "removes the last item"
-npx variance story
+variance story
 ```
 
 `variance` is the CLI, `@variance-authority/cli`. The story lists the calls of

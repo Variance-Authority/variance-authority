@@ -130,7 +130,7 @@ Name one test and set `VARIANCE_AUTHORITY_STORY=1`:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 npx jest src/cart.test.ts -t "removes the last item"
-npx variance story
+variance story
 ```
 
 `variance` is the CLI, `@variance-authority/cli`. The story lists the calls of
