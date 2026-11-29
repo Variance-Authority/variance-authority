@@ -1,23 +1,9 @@
 /**
- * `docs_orient`'s answer under a budget: the text around each asked line,
- * packed in the order it matters to an edit there, within a number of tokens.
- *
- * The declaration holding the line comes first, cut at a line when it alone is
- * larger than the budget, around the asked line when its first lines would
- * leave that line out. Then each recorded neighbour in the order handed
- * over: a neighbour costs at most a tenth of the budget, or the declaration's
- * own size when that is larger, and one larger than that is cut to it; one
- * that does not fit what is left is named with what it would cost, not
- * dropped. A token is estimated as four characters, the newline counted, and
- * the answer says so. The whole answer counts against the budget: the opening
- * line and the room to say that names ran out are charged first, then each
- * note, heading and line as it is packed, and the names of what did not fit
- * last, as many as fit, the rest counted. Several asked lines share the one
- * budget, in order, and a range already packed for one of them is named, not
- * packed again, when the slice packed holds the later line.
- *
- * Nothing here reads a file: the shell hands over each item's lines, or why it
- * has none.
+ * `docs_orient`'s answer under a budget: the declaration holding each asked
+ * line, then its recorded neighbours, within a number of tokens of four
+ * characters each. The whole answer counts, its own lines included; what does
+ * not fit is named with its cost, and the skill's `orient.md` says the rules.
+ * Nothing here reads a file: the shell hands over each item's lines.
  */
 
 // compass: variance-authority.report.agent-surface
