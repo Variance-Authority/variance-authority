@@ -21,7 +21,7 @@
 use napi_derive::napi;
 
 use crate::compact::Layer;
-use crate::chain_lookup::record;
+use crate::chain_lookup::{parse, record};
 use crate::package_graph::{join_parses, passed_on, Crossing};
 use crate::package_owners::NO_OWNER;
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
@@ -159,13 +159,14 @@ impl<'a> Parsed<'a> {
     /// none of them.
     pub(crate) fn of(layers: &'a [Layer<'a>], file: &str) -> Option<Self> {
         let (file, at) = record(layers, file)?;
-        let mut crossings = [Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }];
-        join_parses(layers, &mut crossings);
-        let (layer, row) = crossings[0].parse?;
         let (stored, records) = (&layers[at.0].stored, &layers[at.0].records);
         if records.targets_present[at.1] != 1 {
             return None;
         }
+        let digest = stored.optional(records.digest.at(at.1))?;
+        // Re-export resolution visits files one at a time. A batch join would
+        // rebuild a layer-wide parse-key map at every visit.
+        let (layer, row) = parse(layers, digest, &crate::index::way(file))?;
         let resolved: Vec<Option<&str>> = records.targets.range(at.1).map(|target| stored.optional(records.target_path.at(target))).collect();
         let layer = &layers[layer];
         if resolved.len() != layer.parses.requests.range(row).len() {
