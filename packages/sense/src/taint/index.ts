@@ -203,6 +203,12 @@ const TRANSFER = { experimentalRawTransfer: rawTransferSupported() } as ParserOp
  * when it is relative, because a taint that names a path inside the repository
  * and misses is the same hole a file naming one is. One that resolves to a file
  * the scan never walked to brings that file with it, `unknown` and edgeless.
+ *
+ * With existing records and no native addon, a package entry that resolves
+ * directly to an implementation can still add or shadow that file. If ordinary
+ * resolution selects a TypeScript declaration, an addition stays `unresolved`
+ * and a removal creates no shadow. The addon can follow the remaining active
+ * package entries to an implementation.
  */
 export async function taintRecords(
   records: readonly FileRecord[],

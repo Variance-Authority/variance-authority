@@ -272,20 +272,24 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const directory = dirname(from);
   for (const resolver of [project, resolvers.exact]) {
     let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
-    if (path !== undefined && DECLARATION.test(path)) {
+    const declaration = path !== undefined && DECLARATION.test(path);
+    if (declaration) {
       const { tsconfig, conditionNames } = resolvers.options;
       const resolveSources = native()?.resolveSources;
       if (resolveSources) {
         const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
-        if (!alternative) continue;
-        path = resolve(root, alternative);
+        path = alternative ? resolve(root, alternative) : undefined;
       } else {
         path = found(resolvers.runtime, from, directory, request, false);
       }
     }
-    if (path === undefined || DECLARATION.test(path)) continue;
-    const { disk, file } = landed(resolvers, root, path);
-    if (file !== undefined && !caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
+    if (path !== undefined && !DECLARATION.test(path)) {
+      const { disk, file } = landed(resolvers, root, path);
+      if (file !== undefined && !caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
+    }
+    // The exact resolver has different export conditions. It cannot supply
+    // a lower-priority branch after the active conditions chose a declaration.
+    if (declaration) return undefined;
   }
   return undefined;
 }

@@ -1910,6 +1910,13 @@ change affects a file only when some trail from the change arrives without
 crossing one of its shadows, and what is reached only through such a file goes
 with it. `affectedBy` names the files it left out this way in `shadowed`.
 
+You can apply a taint to existing records on a machine without the native
+addon. A package entry that resolves directly to an implementation still
+adds or shadows that file. If ordinary resolution selects a TypeScript
+declaration, following the remaining active package entries requires the
+addon. Without it, an addition stays in the record’s `unresolved` list and
+a removal creates no shadow.
+
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty
 edge list: nobody read it, so the graph has none of its edges and the recorded

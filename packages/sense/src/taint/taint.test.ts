@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { idOf, affectedBy, relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
+import * as addon from '../addon.js';
 import { memoryParseCache } from '../cache.js';
 import { keyFor, parseWay } from '../files.js';
 import { readModule } from '../read.js';
@@ -134,6 +135,31 @@ describe('a static taint table', () => {
     const result = await taintRecords(declarations, [taint], { root });
     expect(result.records).toEqual(declarations);
     expect(result.additions.size).toBe(0);
+  });
+
+  it('resolves direct implementations and reports declaration-selected additions as unresolved without the native addon', async () => {
+    const at = await mkdtemp(join(tmpdir(), 'variance-taint-portable-'));
+    const scanner = vi.spyOn(addon, 'native').mockReturnValue(undefined);
+    try {
+      await write(at, 'package.json', JSON.stringify({
+        name: 'fixture', imports: { '#direct': './direct.js' },
+        exports: { './choice': { source: './types.d.ts', browser: './browser.js', default: './server.js' } },
+      }));
+      await write(at, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#direct': ['./types.d.ts'] } } }));
+      for (const file of ['add.ts', 'cut.ts', 'direct.js', 'browser.js', 'server.js', 'types.d.ts']) await write(at, file, 'export {};');
+      const manual = taintTable('manual', {
+        'add.ts': { '+': ['#direct', 'fixture/choice'] }, 'cut.ts': { '-': ['fixture/choice'] },
+      });
+      const result = await taintRecords([{ file: 'add.ts' }, { file: 'cut.ts' }], [manual], {
+        root: at, tsconfig: join(at, 'tsconfig.json'), conditionNames: ['source', 'browser'],
+      });
+      expect.soft(result.records[0]?.unresolved).toEqual(['fixture/choice']);
+      expect.soft(result.additions.get('add.ts')).toEqual(['direct.js']);
+      expect(result.shadows.size).toBe(0);
+    } finally {
+      scanner.mockRestore();
+      await rm(at, { recursive: true, force: true });
+    }
   });
 
   it('adds an asset under the kind its target gives it', async () => {
