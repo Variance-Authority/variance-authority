@@ -34,6 +34,7 @@ pub struct ConditionDefinitions {
 
 /// Bind condition references in `first..=last` to same-file const declarations.
 /// The caller supplies source only after checking its indexed locations.
+/// bound: the supplied source and line range, with at most 64 followed lexical bindings
 #[napi(catch_unwind)]
 pub fn condition_definitions(file: String, source: String, first: u32, last: u32) -> ConditionDefinitions {
     let mut answer = ConditionDefinitions { definitions: Vec::new(), unresolved: Vec::new(), more: 0, unread: None };
