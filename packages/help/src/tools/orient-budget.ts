@@ -80,7 +80,8 @@ interface Unpacked {
   readonly why: string;
 }
 
-const opening = (budget: number, used: number): string => `Packed within ${budget} tokens, estimated as characters over four: ${used} used.`;
+const opening = (budget: number | null, used: number): string =>
+  `Packed ${budget === null ? 'without a token limit' : `within ${budget} tokens`}, estimated as characters over four: ${used} used.`;
 
 const heading = (item: PackItem, kept: Kept): string =>
   `==> ${item.file}:${span(item.line + kept.from, item.line + kept.from + kept.count - 1)}  ${item.role}${leftOut(item, kept)} <==`;
@@ -103,15 +104,16 @@ const longestName = (item: PackItem, budget: number): string => {
 
 const ranOut = (count: number): string => `  ${count} more not named here, as the budget ran out`;
 
-/** The asked lines' text within `budget` tokens, the whole answer counted, and the name of everything that did not fit. */
-export function packWithin(asks: readonly PackAsk[], budget: number): string {
+/** The asked lines' text within `budget` tokens, or uncut with `null`; unavailable source is still qualified. */
+export function packWithin(asks: readonly PackAsk[], budget: number | null): string {
+  const limit = budget ?? Number.POSITIVE_INFINITY;
   const named = asks.reduce((sum, ask) => sum + 1 + (ask.dependencies?.length ?? 0) + ask.around.length + (ask.notes?.length ?? 0), 0);
   // Room to name what does not fit: every item's name at its longest, at most a tenth of the budget, and the line counting the rest.
-  const names = asks.flatMap((ask) => [ask.target, ...(ask.dependencies ?? []), ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, budget)]), tokensOf(['', 'Not packed:']));
-  const reserve = Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
-  const fixed = tokensOf([opening(budget, budget)]) + reserve;
-  if (fixed > budget) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
-  let left = budget - fixed;
+  const names = asks.flatMap((ask) => [ask.target, ...(ask.dependencies ?? []), ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, limit)]), tokensOf(['', 'Not packed:']));
+  const reserve = budget === null ? 0 : Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
+  const fixed = tokensOf([opening(budget, budget ?? 0)]) + reserve;
+  if (fixed > limit) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
+  let left = limit - fixed;
   let unsaid = 0;
   const unpacked: Unpacked[] = [];
   const notes: string[] = [];
@@ -144,7 +146,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
   /** Why the declaration is not packed: what it costs, or what its asked line alone costs when no cut within the whole budget could hold that line. */
   const whyNot = (item: PackItem): string => {
     const asked = item.holds === undefined ? undefined : item.text![item.holds - item.line];
-    if (asked === undefined || headingCost(item) + tokensOf([asked]) <= budget - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
+    if (asked === undefined || headingCost(item) + tokensOf([asked]) <= limit - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
     return `line ${item.holds} alone costs ${tokensOf([asked])} tokens, more than a budget of ${budget} holds; read it apart`;
   };
   const targets = asks.map((ask) => {
@@ -165,7 +167,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     return { ask, size, mine };
   });
   for (const { ask, size, mine } of targets) {
-    const neighbourCap = Math.max(Math.floor(budget / 10), size);
+    const neighbourCap = budget === null ? limit : Math.max(Math.floor(budget / 10), size);
     for (const item of [...(ask.dependencies ?? []), ...ask.around]) {
       const cap = ask.dependencies?.includes(item) === true ? left : neighbourCap;
       if (item.text === undefined) {
@@ -198,7 +200,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     ...(rows.length === 0 && unsaid === 0 ? [] : ['', 'Not packed:', ...rows, ...(unsaid === 0 ? [] : [ranOut(unsaid)])]),
   ];
   // The opening says what the whole answer costs, itself included: its own count can only shorten as it settles.
-  let used = budget;
+  let used = budget ?? 0;
   for (let settled = false; !settled; ) {
     const whole = tokensOf([opening(budget, used), ...body]);
     [settled, used] = [whole === used, whole];

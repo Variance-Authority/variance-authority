@@ -113,8 +113,8 @@ export interface ParsedAsk extends Crossing {
   readonly area?: string;
   /** `--declarations`: every reached declaration entry in file orientation. */
   readonly declarations?: boolean;
-  /** `--budget <tokens>`: the text around each line `orient --files` is asked, packed within this many tokens. */
-  readonly budget?: number;
+  /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
+  readonly budget?: number | 'none';
   /** `--name <name>`: an exported name, matched exactly, for `symbol` and `uses`, and for `symbol` several as `a,b`; a test's name or a word of it, for `test-composition` and `test-claims`. */
   readonly name?: string;
   /** `--line <file>:<line>`: a line that uses the name, for `symbol` to order its declarations by the tests that ran it. */
@@ -218,7 +218,8 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
   const taintFile = flags.values.get('--taint-file');
   const story = flags.present.has('--story');
   const limit = countOf(flags.values.get('--limit'), 'rows to show');
-  const budget = countOf(flags.values.get('--budget'), 'tokens to pack', '--budget');
+  const saidBudget = flags.values.get('--budget');
+  const budget = saidBudget === 'none' ? 'none' : countOf(saidBudget, 'tokens to pack', '--budget');
   const offset = offsetOf(flags.values.get('--offset'));
   const at = flags.values.get('--at');
   const format = flags.values.get('--format') ?? 'text';

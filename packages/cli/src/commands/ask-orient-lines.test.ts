@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
+import { orient } from '@variance-authority/help/tools';
 
 /**
  * `variance ask orient --files <path>:<line>`, through the command a person
@@ -86,7 +87,7 @@ describe('variance ask orient at a line', () => {
     });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
-    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:2,src/cart.ts:4,src/cart.ts:7,src/cart.ts:13,src/cart.ts:21,src/total.rs:2,src/total.rs:8']);
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:2,src/cart.ts:4,src/cart.ts:7,src/cart.ts:13,src/cart.ts:21,src/total.rs:2,src/total.rs:8', '--declarations']);
 
     expect(answered.code).toBe(EXIT_CLEAN);
     const lines = answered.out.split('\n');
@@ -124,7 +125,7 @@ describe('variance ask orient at a line', () => {
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     writeFileSync(join(root, 'src/moved.ts'), '\n\nexport function moved() {\n  return 1;\n}\n');
 
-    const answered = await run(['ask', 'orient', '--files', 'src/props.ts:1,src/props.ts:2,src/cart.py:3,src/moved.ts:4']);
+    const answered = await run(['ask', 'orient', '--files', 'src/props.ts:1,src/props.ts:2,src/cart.py:3,src/moved.ts:4', '--declarations']);
 
     expect(answered.code).toBe(EXIT_CLEAN);
     const lines = answered.out.split('\n');
@@ -141,6 +142,53 @@ describe('variance ask orient at a line', () => {
 });
 
 describe('variance ask orient at a line, within a budget', () => {
+  it.each([undefined, 'none'])('returns source and condition constants without choosing a size (%s)', async (budget) => {
+    const root = repository({
+      'package.json': JSON.stringify({ name: 'shop', private: true }),
+      'src/cart.ts': 'const matcher = /hello/;\nexport function accepts(value: string) {\n  if (matcher.test(value)) return true;\n  return false;\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:3', ...(budget === undefined ? [] : ['--budget=none'])]);
+    expect(answered.code).toBe(EXIT_CLEAN);
+    expect(answered.out).toContain('export function accepts(value: string)');
+    expect(answered.out).toContain('const matcher = /hello/;');
+    expect(answered.out).toContain('source initializer');
+    expect(answered.out.trim()).toBe(orient.run(undefined, { files: ['src/cart.ts:3'], ...(budget === undefined ? {} : { budget }) }, { root }).trim());
+    if (budget === undefined) {
+      expect(answered.out).toMatch(/^Packed within 2000 tokens/u);
+      expect(Math.ceil(answered.out.length / 4)).toBeLessThanOrEqual(2000);
+    } else expect(answered.out).toMatch(/^Packed without a token limit/u);
+  });
+
+  it('removes output cuts with none while keeping stale source qualified', async () => {
+    const constant = `const matcher = '${'x'.repeat(10000)}';`;
+    const root = repository({
+      'package.json': JSON.stringify({ name: 'shop', private: true }),
+      'src/cart.ts': `${constant}\nexport function accepts(value: string) {\n  if (matcher.includes(value)) return true;\n  return false;\n}\n`,
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const bounded = await run(['ask', 'orient', '--files', 'src/cart.ts:3']);
+    expect(bounded.out).not.toContain(constant);
+    expect(Math.ceil(bounded.out.length / 4)).toBeLessThanOrEqual(2000);
+    const unbounded = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', 'none']);
+    expect(unbounded.code).toBe(EXIT_CLEAN);
+    expect(unbounded.out).toContain(constant);
+    expect(unbounded.out).not.toContain('left out');
+    writeFileSync(join(root, 'src/cart.ts'), '// moved\n');
+    const stale = await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', 'none']);
+    expect(stale.out).not.toContain('==>');
+    expect(stale.out).toContain('changed since the index parsed it');
+  });
+
+  it('keeps mixed file and line requests structural', async () => {
+    repository({ 'package.json': JSON.stringify({ name: 'shop', private: true }), 'src/cart.ts': 'export function total() { return 1; }\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const answer = await run(['ask', 'orient', '--files', 'src/cart.ts,src/cart.ts:1']);
+    expect(answer.code).toBe(EXIT_CLEAN);
+    expect(answer.out).toContain('Lines asked about, from the source index:');
+    expect(answer.out).not.toContain('Packed within');
+  });
+
   it('includes the constant bound by a condition and follows a local alias', async () => {
     repository({
       'package.json': JSON.stringify({ name: 'shop', private: true }),
@@ -190,6 +238,6 @@ describe('variance ask orient at a line, within a budget', () => {
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '0'])).err).toContain('--budget is how many tokens to pack and must be a positive whole number, not `0`');
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts', '--budget', '100'])).err).toContain('each file is given as `<path>:<line>`, and `src/cart.ts` names none');
     expect((await run(['ask', 'orient', '--budget', '100'])).err).toContain('`--budget` packs the text around lines given with `--files`');
-    expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100', '--declarations'])).err).toContain('`--budget` answers with text instead of the map, and `--declarations` widens the map');
+    expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100', '--declarations'])).err).toContain('`--budget` limits source at lines; `--declarations` requests a structural map');
   });
 });

@@ -43,10 +43,13 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
-With `--files` it finds nothing itself, and reads no file's text unless
-`--budget` asks for it; use `search`,
+With `--files` it finds nothing itself; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
-Each file is answered in the order you gave. A `:<line>` after a path is
+When every path includes `:<line>`, the answer contains source text within
+2,000 tokens by default, as described below. File-only and mixed requests
+return the structural map; `--declarations` explicitly requests that map with
+every external dependency declaration. Each file is answered in the order you
+gave. In a structural map, a `:<line>` after a path is
 answered from the source index for every file it parsed, whether or not a case
 ran the line. The recording adds the cases: the call journeys narrow to the
 function the line is in. The answer prints its own definitions. What you decide
@@ -98,8 +101,11 @@ from it:
   latest recording.
 - **`Narrower questions`** are commands. Run them as printed.
 
-With `--budget <tokens>`, and every file given as `<path>:<line>`, the answer is
-the text to read before an edit at each line, in place of the map. In order, it
+With every file given as `<path>:<line>`, and no `--declarations`, the answer
+contains the text to read before an edit at each line. The default budget is
+2,000 tokens for the whole answer. `--budget <tokens>` overrides that limit;
+`--budget=none` removes the output limit and the per-neighbour cap. The same
+source is selected in all three cases. In order, it
 packs the declaration holding the line, its same-file condition constants,
 its `observed` callers and callees, most cases first, and the case whose recorded
 journey through the line's function is the smallest. Each comes as
@@ -107,7 +113,7 @@ journey through the line's function is the smallest. Each comes as
 checkout. A token is estimated as four characters, and the whole answer counts:
 headings, notes and names included. A declaration larger than the budget is cut
 around the asked line; one whose asked line alone is larger than the budget is
-named with what that line costs, to read apart. A neighbour takes at most a tenth of the budget, or the
+named with what that line costs, to read apart. With a numeric budget, a neighbour takes at most a tenth of the budget, or the
 declaration's size when that is larger, and one larger is cut to it. A cut
 heading names the lines left out, so a caller cut short may leave out its call
 site. `Not packed` names each item that did not fit, with its lines and the
@@ -131,7 +137,9 @@ the answer counts the stopped bindings and leaves their descendants unknown.
 Definitions use the budget remaining after the asked declaration, before the
 recorded neighbours' per-item limit applies. Cuts and omissions are named by
 the same packing rules. An unavailable condition reader leaves the declaration
-available and qualifies the missing continuation.
+available and qualifies the missing continuation. `--budget=none` preserves
+these qualifications and the 64-binding traversal bound; it removes output
+cuts, not the scope of the source query.
 
 ## `journey-map`
 

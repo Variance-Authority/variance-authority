@@ -207,3 +207,17 @@ it('keeps later asked declarations before a long dependency and still fits a sho
   expect(withShort).toContain(second.text!.join('\n'));
   expect(withShort).toContain('const lookup = /hello/;');
 });
+
+it('packs complete source and neighbours without a limit, with unknowns still qualified', () => {
+  const large = item('src/cart.ts', 1, 300, 'function total');
+  const neighbour = item('src/caller.ts', 1, 400, 'caller pay');
+  const unread: PackItem = { file: 'src/stale.ts', line: 1, end: 3, role: 'callee stale', unread: 'changed since the recording' };
+  const answer = packWithin([{ said: 'src/cart.ts:2', target: large, around: [neighbour, unread], notes: ['condition value remote: no same-file const initializer is read'] }], null);
+  expect(tokens(answer)).toBeGreaterThan(2000);
+  expect(answer).toContain(large.text!.join('\n'));
+  expect(answer).toContain(neighbour.text!.join('\n'));
+  expect(answer).not.toContain('left out');
+  expect(answer).toContain('changed since the recording');
+  expect(answer).toContain('condition value remote: no same-file const initializer is read');
+  expect(answer.split('\n')[0]).toBe(`Packed without a token limit, estimated as characters over four: ${tokens(answer)} used.`);
+});
