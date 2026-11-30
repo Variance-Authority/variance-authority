@@ -99,16 +99,14 @@ impl Reader<'_> {
                 continue;
             }
             let local = export.local.as_deref().unwrap_or(public);
-            let mut matched: Vec<_> = module.symbols.iter().filter(|symbol| symbol.name == local).collect();
+            let matched = module.symbols_named(local);
             // A name is a spelling: a statement that declares what it exports
             // binds that declaration, and `export { Kind }` every one spelled so.
-            let written = |symbol: &&SourceSymbol| symbol.signature.as_ref().zip(export.signature.as_ref())
+            let written = |symbol: &SourceSymbol| symbol.signature.as_ref().zip(export.signature.as_ref())
                 .is_some_and(|(own, statement)| statement.start <= own.start && own.end <= statement.end);
-            if matched.iter().any(written) {
-                matched.retain(written);
-            }
             if !matched.is_empty() {
-                for symbol in matched {
+                let binds_declaration = matched.iter().any(written);
+                for symbol in matched.iter().filter(|symbol| !binds_declaration || written(symbol)) {
                     let name = Name { name: public.clone(), kind: symbol.kind.to_owned(),
                         at: relative(self.root, file), line: symbol.line,
                         signature: crate::dependency_namespace::text(&utf16, symbol.signature.as_ref()),
@@ -204,6 +202,27 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
 mod tests {
     use super::api;
     use crate::resolve::{Resolvers, Tsconfig};
+
+    #[test]
+    fn a_local_export_keeps_the_declaration_its_statement_binds() {
+        let root = std::env::temp_dir().join(format!("sense-local-export-{}", std::process::id()));
+        let kit = root.join("node_modules/kit");
+        std::fs::create_dir_all(&kit).unwrap();
+        std::fs::write(kit.join("package.json"), r#"{"name":"kit","types":"index.d.ts","main":"index.js"}"#).unwrap();
+        std::fs::write(kit.join("index.js"), "").unwrap();
+        std::fs::write(kit.join("index.d.ts"), "export interface Shared {}\ndeclare const Shared: true;\nexport { Shared as Alias };\n").unwrap();
+        let resolver = Resolvers::new(Tsconfig::Auto, None);
+        let (entry, _) = api(&root, &root.join("app.ts"), "kit", &resolver, &super::Files::default(), None);
+        let names = entry.names.unwrap();
+        let lines = |spelling: &str| {
+            let mut lines: Vec<_> = names.iter().filter(|name| name.name == spelling).map(|name| name.line).collect();
+            lines.sort_unstable();
+            lines
+        };
+        assert_eq!(lines("Shared"), [1]);
+        assert_eq!(lines("Alias"), [1, 2]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn shared_declarations_keep_each_entrys_cycles_aliases_and_package_boundary() {
