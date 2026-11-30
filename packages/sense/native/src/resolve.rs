@@ -114,11 +114,12 @@ pub struct Resolvers {
     conditioned: Mutex<HashMap<Vec<String>, Arc<Resolver>>>,
     /// Condition set → the resolver that finds only declarations under it.
     declarations: DashMap<Vec<String>, Arc<Resolver>>,
-    /// Path → where its links lead. Both maps are asked on nearly every
+    /// Path → where its links lead, or None when it could not be canonicalized.
+    /// Both maps are asked on nearly every
     /// request from every resolving thread, so they are sharded rather than
     /// held under one lock: on Kibana that lock was the read's second-largest
     /// wait.
-    canonical: DashMap<PathBuf, PathBuf>,
+    canonical: DashMap<PathBuf, Option<PathBuf>>,
     /// Files in one directory share answers for the same project and request kind.
     answers: DashMap<(Option<PathBuf>, PathBuf, bool), Arc<Answers>>,
     /// The file system every resolver here reads, shared so an answer is
@@ -359,12 +360,14 @@ impl Resolvers {
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {
+        self.canonical_if_present(path).unwrap_or_else(|| path.to_owned())
+    }
+
+    fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
         if let Some(known) = self.canonical.get(path) {
             return known.clone();
         }
-        let answer = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        self.canonical.insert(path.to_owned(), answer.clone());
-        answer
+        self.canonical.entry(path.to_owned()).or_insert_with(|| std::fs::canonicalize(path).ok()).clone()
     }
 }
 

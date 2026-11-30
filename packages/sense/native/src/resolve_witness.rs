@@ -22,7 +22,7 @@ impl Resolvers {
             // A workspace package may be installed under a link. The nearest
             // existing ancestor owns the real directory where a missing file can appear.
             let canonical = path.ancestors().skip(1).find_map(|parent| {
-                let real = std::fs::canonicalize(parent).ok()?;
+                let real = self.canonical_if_present(parent)?;
                 Some(real.join(path.strip_prefix(parent).ok()?))
             });
             if let Some(file) = super::to_repo_path(root, canonical.as_deref().unwrap_or(&path), None) { paths.push(file); }
