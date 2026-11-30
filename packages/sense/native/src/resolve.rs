@@ -255,8 +255,8 @@ impl Resolvers {
             }
         }
         if kind == ResolutionKind::Runtime {
-            return self.runtime_target(root, from, request, modules, candidates, |answer| {
-                match self.land(root, request, answer.path(), known) {
+            return self.runtime_target(root, from, request, modules, candidates, |spelling, answer| {
+                match self.land(root, spelling, answer.path(), known) {
                     Landing::File(file) if !is_declaration(&file) => Target::File(file),
                     Landing::Elsewhere => Target::NoFile,
                     _ => Target::ConditionsOnly,
@@ -350,7 +350,7 @@ impl Resolvers {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
-        self.runtime_target(root, from, request, &modules, None, Target::File)
+        self.runtime_target(root, from, request, &modules, None, |_, file| Target::File(file))
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {

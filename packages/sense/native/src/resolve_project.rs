@@ -74,13 +74,13 @@ impl Resolvers {
     /// is a settled answer in both cases.
     pub(super) fn runtime_target<T>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        mut candidates: Option<&mut Vec<String>>, project: impl Fn(Resolution) -> Target<T>,
+        mut candidates: Option<&mut Vec<String>>, project: impl Fn(&str, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
             let witnesses = candidates.as_deref_mut().filter(|_| package).map(|paths| (root, paths));
             match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses)? {
-                Target::File(file) => Some(project(file)),
+                Target::File(file) => Some(project(request, file)),
                 Target::ConditionsOnly => Some(Target::ConditionsOnly),
                 Target::NoFile => Some(Target::NoFile),
             }
@@ -126,8 +126,11 @@ impl Resolvers {
             });
             match self.lookup(resolver, resolver, from, mapped, ResolutionKind::Runtime, witnesses) {
                 None => continue,
-                Some(Target::File(file)) if !case_folded(mapped, file.path()) => {
-                    if let Target::File(file) = project(file) { return Some(file); }
+                Some(Target::File(file)) => {
+                    // OXC may echo the requested case on a case-insensitive disk.
+                    // As on a case-sensitive disk, the next mapped candidate can still win.
+                    if case_folded(mapped, &self.canonical(file.path())) { continue; }
+                    if let Target::File(file) = project(mapped, file) { return Some(file); }
                 }
                 _ => {}
             }

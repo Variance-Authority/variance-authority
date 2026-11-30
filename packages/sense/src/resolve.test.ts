@@ -165,6 +165,7 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'tsconfig.json', JSON.stringify({ references: [{ path: './src' }], compilerOptions: { baseUrl: '.', paths: {
         ...paths, missing: ['./absent.js'], declaration: ['./types.d.ts', './root.js'],
         data: ['./absent.json', './data.json'], icon: ['./icon.svg'],
+        Button: ['./button.ts'], WrongFile: ['./OTHER.ts'], Fallback: ['./OTHER.ts', './right.ts'], Built: ['./build/built.ts'],
       } } }));
       await write(root, 'src/tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
         both: ['./nested.js'], nested: ['./nested.js'],
@@ -172,19 +173,26 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'root.js', 'export {};');
       await write(root, 'data.json', '{}');
       await write(root, 'icon.svg', '<svg/>');
+      await write(root, 'button.ts', 'export {};');
+      await write(root, 'other.ts', 'export {};');
+      await write(root, 'right.ts', 'export {};');
+      await write(root, 'build/built.ts', 'export {};');
       await write(root, 'base-only.ts', 'export {};');
       await write(root, 'src/nested.js', 'export {};');
       await write(root, 'types.d.ts', 'export interface Only {}');
-      const expected: Record<string, string> = { both: 'root.js', data: 'data.json', icon: 'icon.svg' };
-      const requests = [...Object.keys(expected), ...refused, 'base-only', 'nested', 'missing', 'declaration'];
+      const expected: Record<string, string> = { both: 'root.js', data: 'data.json', icon: 'icon.svg', Button: 'button.ts', Fallback: 'right.ts' };
+      const requests = [...Object.keys(expected), ...refused, 'base-only', 'nested', 'missing', 'declaration', 'WrongFile', 'Built'];
       const file = 'src/a.ts';
       await write(root, file, requests.map((name) => `import '${name}';`).join('\n'));
       const records = await scanRelations({ root, dirs: ['src'] });
       expect.soft(records.find((row) => row.file === file)?.edges?.map((edge) => edge.to).sort())
         .toEqual(Object.values(expected).sort());
       const resolvers = resolversFor({});
-      expect(requests.map((request) => resolveTo({ root, from: join(root, file), request, resolvers })))
+      expect.soft(requests.map((request) => resolveTo({ root, from: join(root, file), request, resolvers })))
         .toEqual(requests.map((name) => expected[name]));
+      const listed = resolversFor({});
+      listed.listed = new Set(['build/built.ts']);
+      expect(resolveTo({ root, from: join(root, file), request: 'Built', resolvers: listed })).toBe('build/built.ts');
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -272,17 +272,16 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   const { tsconfig, conditionNames } = resolvers.options;
   const resolveSources = native()?.resolveSources;
-  const nativePath = resolveSources && (() => {
-    const [target] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
-    return target ? resolve(root, target) : undefined;
-  });
+  const nativeTarget = resolveSources && ((listed?: string[]) =>
+    resolveSources(root, relative(root, from), [request], listed, tsconfig, conditionNames && [...conditionNames])[0] || undefined);
   // The npm binding can also report a success beyond an active null entry.
   // The native runtime resolver distinguishes that refusal from a package miss.
-  if (nativePath && packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
-    const path = nativePath();
-    if (path === undefined || isDeclaration(path)) return undefined;
-    const { disk, file } = landed(resolvers, root, path);
-    return caseFolded(request, disk) || isDeclaration(disk) ? undefined : file;
+  if (nativeTarget && packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
+    const target = nativeTarget();
+    if (target === undefined || !isAbsolute(target)) return target;
+    // A physical path under build/ needs the caller's listing to be a repository edge.
+    const { file } = landed(resolvers, root, target);
+    return file !== undefined && nativeTarget([file]) === file ? file : undefined;
   }
   for (const resolver of [project, resolvers.exact]) {
     // Only the configured resolver may fill OXC's per-importer project cache.
@@ -295,8 +294,9 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     // entries alike. The native resolver owns the typed refusal and the root retry.
     const packageMiss = packageRequest && path === undefined;
     if (declaration || packageMiss) {
-      if (nativePath) {
-        path = nativePath();
+      if (nativeTarget) {
+        const target = nativeTarget();
+        path = target && resolve(root, target);
       } else if (declaration) {
         path = found(() => runtime.sync(directory, request));
       }

@@ -1913,7 +1913,9 @@ addon. A package entry that resolves directly to an implementation still
 adds or shadows that file. The addon can find an executable behind a declaration
 and distinguish a missing package entry from a malformed one. Without it, a
 declaration or failed package lookup leaves an addition in the record’s
-`unresolved` list and a removal creates no shadow.
+`unresolved` list and a removal creates no shadow. The portable resolver can
+report a later `default` target as a success when the active package condition
+is `null`. The native addon enforces the active condition’s refusal.
 
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty
