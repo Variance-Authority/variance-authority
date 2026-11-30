@@ -52,8 +52,8 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<R
     let index = index.to_str()?;
     let root = root.to_str()?;
     let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
-    use super::super::source::{self as index_source, Reuse};
-    let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, Reuse::default())?.ok()?;
+    use super::super::source as index_source;
+    let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
     if updated.refused.is_some() || updated.files == 0 {
         return None;
     }

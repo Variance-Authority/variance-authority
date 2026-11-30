@@ -150,11 +150,7 @@ fn run(
         let listed = ordinary.is_some();
         let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
         let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-        let reuse = source::Reuse {
-            stores: listed.then(|| layers.parse_stores(root)).flatten(),
-            others: layers.indexes_beside(Path::new(root)),
-        };
-        let update = source::refresh(&tree, root, index, &tsconfig, no_git, reuse)
+        let update = source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers))
             .ok_or("source index could not read its TypeScript configuration")?
             .map_err(|error| error.reason)?;
         if let Some(why) = &update.refused {

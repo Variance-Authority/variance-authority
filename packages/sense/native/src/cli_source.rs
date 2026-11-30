@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use super::cache::Layers;
 use crate::acquire::LARGEST_FILE;
 use crate::read_any::{language_of, Language, EXTENSIONS};
 use crate::resolve::Tsconfig;
@@ -33,19 +34,13 @@ pub(super) fn code_extensions() -> Vec<String> {
     EXTENSIONS.iter().filter(|ext| language_of(ext) != Some(Language::Style)).map(|ext| (*ext).to_owned()).collect()
 }
 
-#[derive(Default)]
-pub(super) struct Reuse {
-    pub(super) stores: Option<Vec<String>>,
-    pub(super) others: Vec<String>,
-}
-
 pub(super) fn refresh(
     tree: &GitTree,
     root: &str,
     index: &str,
     tsconfig: &Tsconfig,
     no_git: bool,
-    reuse: Reuse,
+    layers: Option<&Layers>,
 ) -> Option<napi::Result<Updated>> {
     let (named, option) = match tsconfig {
         Tsconfig::Auto => ("auto".to_owned(), None),
@@ -62,7 +57,7 @@ pub(super) fn refresh(
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));
     }
-    Some(tree.update_index(UpdateOptions {
+    let options = UpdateOptions {
         root: root.to_owned(),
         index: index.to_owned(),
         config: digest,
@@ -73,9 +68,16 @@ pub(super) fn refresh(
         builtins: include_str!("node_builtins.txt").lines().map(str::to_owned).collect(),
         code_extensions: code_extensions(),
         readable: EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
-        stores: reuse.stores,
+        stores: None,
         packs: no_git.then_some(false),
-        others: (!reuse.others.is_empty()).then_some(reuse.others),
+        others: None,
         published: None,
+    };
+    Some(tree.update_index_with_reuse(options, |options| {
+        if let Some(layers) = layers {
+            options.stores = tree.disk.is_none().then(|| layers.parse_stores(root)).flatten();
+            let others = layers.indexes_beside(Path::new(root));
+            options.others = (!others.is_empty()).then_some(others);
+        }
     }))
 }
