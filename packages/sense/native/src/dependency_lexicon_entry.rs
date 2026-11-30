@@ -54,13 +54,23 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn names(&mut self, file: &Path) -> Vec<Name> {
-        if let Some(found) = self.cache.get(file) { return found.clone(); }
-        if !self.stack.insert(file.to_owned()) { return Vec::new(); }
-        let found = self.read(file);
-        self.stack.remove(file);
-        self.cache.insert(file.to_owned(), found.clone());
-        found
+    fn names(&mut self, file: &Path) -> &[Name] {
+        if !self.cache.contains_key(file) {
+            if !self.stack.insert(file.to_owned()) { return &[]; }
+            let found = self.read(file);
+            self.stack.remove(file);
+            self.cache.insert(file.to_owned(), found);
+        }
+        &self.cache[file]
+    }
+
+    /// The export map orders names by spelling and then kind. A single spelling
+    /// can publish both a type and a value.
+    fn named(&mut self, file: &Path, spelling: &str) -> &[Name] {
+        let names = self.names(file);
+        let start = names.partition_point(|name| name.name.as_str() < spelling);
+        let rest = &names[start..];
+        &rest[..rest.partition_point(|name| name.name == spelling)]
     }
 
     fn read(&mut self, file: &Path) -> Vec<Name> {
@@ -73,8 +83,8 @@ impl Reader<'_> {
             let Some(public) = &export.exported else {
                 if let Some(from) = &export.from {
                     if let Some(target) = self.target(file, from) {
-                        for name in self.names(&target).into_iter().filter(|name| name.name != "default") {
-                            names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
+                        for name in self.names(&target).iter().filter(|name| name.name != "default") {
+                            names.entry((name.name.clone(), name.kind.clone())).or_insert_with(|| name.clone());
                         }
                     }
                 }
@@ -90,8 +100,7 @@ impl Reader<'_> {
                     continue;
                 }
                 if let Some(target) = self.target(file, from) {
-                    for mut name in self.names(&target).into_iter().filter(|name|
-                        name.name == export.imported.as_deref().unwrap_or(public)) {
+                    for mut name in self.named(&target, export.imported.as_deref().unwrap_or(public)).iter().cloned() {
                         name.name = public.clone();
                         names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
                     }
@@ -117,7 +126,7 @@ impl Reader<'_> {
                 }
             } else if let Some((request, imported)) = module.imports.get(local) {
                 if let Some(target) = self.target(file, request) {
-                    for mut name in self.names(&target).into_iter().filter(|name| &name.name == imported) {
+                    for mut name in self.named(&target, imported).iter().cloned() {
                         name.name = public.clone();
                         names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
                     }
@@ -143,7 +152,7 @@ impl Reader<'_> {
                 for request in &module.forwarded {
                     if let Some(target) = self.target(file, &request) {
                         for name in self.names(&target) {
-                            names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
+                            names.entry((name.name.clone(), name.kind.clone())).or_insert_with(|| name.clone());
                         }
                     }
                 }
@@ -190,7 +199,7 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
         if let Some(manifest) = resolution.package_json() { reader.sources.insert(manifest.path().to_owned()); }
     }
     if let Some(manifest) = declaration.package_json() { reader.sources.insert(manifest.path().to_owned()); }
-    let names = reader.names(declaration.path());
+    let names = reader.names(declaration.path()).to_vec();
     let sources = reader.sources.iter().filter_map(|path|
         Some(Source { at: relative(root, path), digest: files.digest(path)? })).collect();
     let unavailable = names.is_empty().then(|| format!("the declarations for `{specifier}` publish no names this reader can enumerate"));
@@ -212,8 +221,8 @@ mod tests {
             ("package.json", r#"{"name":"app"}"#),
             ("node_modules/kit/package.json", r#"{"name":"kit","version":"1","exports":{"./a":"./a.d.ts","./b":"./b.d.ts"}}"#),
             ("node_modules/kit/a.d.ts", "export * from './shared'; export * from './cycle-a'; export * from 'other';"),
-            ("node_modules/kit/b.d.ts", "export { shared as renamed } from './shared'; export * from './cycle-b';"),
-            ("node_modules/kit/shared.d.ts", "export declare const shared: true;"),
+            ("node_modules/kit/b.d.ts", "import { shared } from './shared'; export { shared as local }; export { shared as renamed } from './shared'; export * from './cycle-b';"),
+            ("node_modules/kit/shared.d.ts", "export interface shared {} export declare const shared: true;"),
             ("node_modules/kit/cycle-a.d.ts", "export * from './cycle-b'; export declare const a: true;"),
             ("node_modules/kit/cycle-b.d.ts", "export * from './cycle-a'; export declare const b: true;"),
             ("node_modules/other/package.json", r#"{"name":"other","version":"1","types":"index.d.ts"}"#),
@@ -227,7 +236,10 @@ mod tests {
         let resolver = Resolvers::new(Tsconfig::Auto, None);
         let importer = root.join("app.ts");
         let files = super::Files::default();
-        for (specifier, expected) in [("kit/a", vec!["a", "b", "shared"]), ("kit/b", vec!["a", "b", "renamed"])] {
+        for (specifier, expected) in [
+            ("kit/a", vec!["a", "b", "shared", "shared"]),
+            ("kit/b", vec!["a", "b", "local", "local", "renamed", "renamed"]),
+        ] {
             let (value, reused) = api(&root, &importer, specifier, &resolver, &files, None);
             assert!(!reused);
             assert_eq!(value.names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), expected);
