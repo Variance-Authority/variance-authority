@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -31,6 +31,7 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'button.d.css.mts', 'export const button = 1;');
       await write(root, 'types/.d.css.ts', "import '../runtime.js';");
       await write(root, 'runtime.js', 'export const sheet = 1;');
+      await symlink('runtime.js', join(root, 'runtime.d.css.ts'));
       const file = 'folder.d.styles/entry.ts';
       await write(root, file, "import '#sheet'; import type { Sheet } from '#sheet'; import '#button'; import '../sheet.d.css.ts';");
       const records = await scanRelations({ root, dirs: ['folder.d.styles', 'types'] });
@@ -41,6 +42,8 @@ describe('runtime and compiler requests from the same file', () => {
       expect.soft(resolve(file, '#sheet')).toBe('runtime.js');
       expect.soft(resolve(file, '#button')).toBe('button.d.css.mts');
       expect.soft(resolve(file, '../sheet.d.css.ts')).toBeUndefined();
+      expect.soft(resolve(file, '../runtime.d.css.ts')).toBe('runtime.js');
+      expect.soft(resolve(file, '../Runtime.d.css.ts')).toBeUndefined();
       expect.soft(resolve('sheet.d.css.ts', './runtime.js')).toBeUndefined();
       expect.soft(records.find((row) => row.file === 'types/.d.css.ts')?.edges).toEqual([{ to: 'runtime.js', kind: 'type' }]);
     } finally {
