@@ -122,7 +122,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
             let asking = help_uses_answer::Asking {
                 root: root_text, layers: chain.layers(), name: request.name, wanted: request.package,
-                from: request.from, file: request.file, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),
+                from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))
         }
@@ -192,6 +192,7 @@ fn entrypoint_args<'a>(args: &[&'a str]) -> Option<(&'a str, Option<&'a str>)> {
 
 struct UsesRequest<'a> {
     name: &'a str,
+    consumer: Option<&'a str>,
     package: Option<&'a str>,
     from: Option<&'a str>,
     file: Option<&'a str>,
@@ -200,7 +201,7 @@ struct UsesRequest<'a> {
 
 impl<'a> UsesRequest<'a> {
     fn from_args(args: &[&'a str]) -> Option<Self> {
-        let (mut name, mut package, mut from, mut file, mut limit) = (None, None, None, None, None);
+        let (mut name, mut package, mut from, mut file, mut consumer, mut limit) = (None, None, None, None, None, None);
         let mut args = args.iter().copied();
         while let Some(flag) = args.next() {
             let (flag, value) = match flag.split_once('=') {
@@ -212,12 +213,13 @@ impl<'a> UsesRequest<'a> {
                 "--package" if package.is_none() => package = Some(value),
                 "--from" if from.is_none() => from = Some(value),
                 "--file" if file.is_none() => file = Some(value),
+                "--consumer" if consumer.is_none() => consumer = Some(value),
                 "--limit" if limit.is_none() => limit = Some(value.parse().ok().filter(|value| *value > 0)?),
                 _ => return None,
             }
         }
         let name = name?;
-        (!name.is_empty()).then_some(Self { name, package: package.filter(|value| !value.is_empty()), from: from.filter(|value| !value.is_empty()), file: file.filter(|value| !value.is_empty()), limit })
+        (!name.is_empty()).then_some(Self { name, package: package.filter(|value| !value.is_empty()), from: from.filter(|value| !value.is_empty()), consumer, file: file.filter(|value| !value.is_empty()), limit })
     }
 }
 

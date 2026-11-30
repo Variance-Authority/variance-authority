@@ -29,7 +29,7 @@ pub(crate) fn not_answered(question: &str, why: &str) -> String {
 pub(crate) fn uses_not_answered(asking: &crate::help_uses_answer::Asking<'_>, why: &str) -> String {
     use crate::help_surface::Value;
     let limit = asking.limit.map(|limit| limit.to_string());
-    let inputs: Vec<_> = [("name", Some(asking.name)), ("package", asking.wanted), ("from", asking.from), ("file", asking.file), ("limit", limit.as_deref())]
+    let inputs: Vec<_> = [("name", Some(asking.name)), ("package", asking.wanted), ("from", asking.from), ("file", asking.file), ("consumer", asking.consumer), ("limit", limit.as_deref())]
         .into_iter()
         .filter_map(|(property, value)| value.map(|value| (property, Value::Text(value))))
         .collect();

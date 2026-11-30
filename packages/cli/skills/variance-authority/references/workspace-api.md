@@ -34,11 +34,10 @@ the first argument is positional.
   `@variance-authority/help` provides `variance-authority-help`.
 - **A published generation.** `variance index` publishes one. Run it once
   before the first question, and again after you edit files: edit, run
-  `variance index`, then ask. A question answers from the generation that is
-  published, at any age, and never reads the checkout to bring it up to date;
-  only a text match, in `grep` and `discover --text`, reads files as they are on
-  disk now. It
-  does not check which files changed, and it writes no index. Every answer and
+  `variance index`, then ask. A question uses the published index at any age. `grep` and
+  `discover --text` match current file contents. `uses --consumer` checks the
+  chosen file against the index before quoting its lines. These reads leave
+  the published index as it was. Every answer and
   refusal says when that generation was made and that it may miss later
   changes; as JSON, `search` gives `compared: false`. With no
   generation, a question refuses in one line that names `variance index`.
@@ -82,7 +81,7 @@ A misspelling *inside* a verb is refused against the tool's own schema:
 
 ```
 $ variance-authority-help uses digestValue --form x
-`uses` takes no `--form`; it takes: name, package, from, limit
+`uses` takes no `--form`; it takes: name, package, from, file, consumer, limit
 ```
 
 ## Ask about a repository that does not depend on it

@@ -22,13 +22,9 @@ import { fileSetOf, foundAnswer, nativeAnswer, saidLimit } from './native-answer
  * is written near the code you are in* — and a caller that passes no
  * `from` is told the sites in path order rather than a made-up ranking.
  *
- * ## A story is pointed at, not quoted
- *
- * A story or a test is a file written to show the thing being used, which is
- * what an example is, and both are named here with a line to open. What comes
- * back is the path, not the source. Serving the source would spend a context
- * window re-transmitting a file the caller can read in one cheap operation, and
- * it would answer with the file as it was when this reading was taken.
+ * The inventory points to stories, tests and other importers by location.
+ * With `consumer`, quote the indexed binding's use lines from that file
+ * after checking that the current text matches the indexed version.
  *
  * ## A module held whole is named as such
  *
@@ -97,12 +93,10 @@ const SHOWN = 12;
 export const uses: Tool<Help> = {
   name: 'docs_uses',
   description:
-    'Every file:line that imports one name, `import()` and `import * as` reads included, followed ' +
-    'through each `export … from` that passes it on, then the lines of the declaring file that use ' +
-    'it. It answers exported, unpublished and ' +
-    'file-local names, and a member as `Container.member`: the lines that read or write it through a ' +
-    'value typed as its container. Namesakes declared in several files are answered apart; `file` ' +
-    'picks one. Use docs_symbol for what the name is, docs_grep for text that is not an import.',
+    'Where a name is imported and on which lines the binding is used, including aliases, re-exports, import() and namespace reads. ' +
+    'Give consumer for the numbered uses in one importing file. Also lists uses in the declaring file and reads and writes of ' +
+    'Container.member through an explicitly typed value. For inferred references ask the language service at the declaration. ' +
+    'Use docs_symbol for the declaration.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -119,6 +113,7 @@ export const uses: Tool<Help> = {
         description:
           'Optional. The file declaring the name, or one passing it on, from the workspace root, to answer for that declaration alone.',
       },
+      consumer: { type: 'string', description: 'Exact workspace-relative path of one importing file to read.' },
       limit: { type: 'integer', description: `Optional. Sites of each kind, the rest counted; ${SHOWN} when not said.` },
     },
     required: ['name'],

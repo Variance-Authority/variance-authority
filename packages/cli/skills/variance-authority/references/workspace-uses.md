@@ -29,6 +29,13 @@ the source index:
 apps/app/src/hello.ts:1 — @acme/app; used on line 2
 ```
 
+To see how one importer uses the binding, pass its exact workspace path:
+`variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
+`--file packages/lib/src/greet.ts` to choose among declarations named
+`greet`. The answer quotes numbered lines from the consumer when its text
+matches the index. It follows local aliases and labels possible namespace
+uses. Use the language service when the next reference depends on a type.
+
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
 
@@ -53,7 +60,9 @@ on the same way, and every import that comes through it is marked `(type only)`.
 A name an entry publishes under another name than its declaration is read from
 that entry. An import of a renamed re-export ends `(as <name>)`. A Rust path
 written in a type or an expression, such as `crate::order::code_unit(…)`, is
-listed as a `use` is. A name read off a module loaded with `require` and a
+listed as a `use` is. The index keeps one request per Rust path in the file.
+Use rust-analyzer’s find-references when you need every occurrence of a repeated
+qualified path. A name read off a module loaded with `require` and a
 constant specifier is listed on the line that reads it, as off an awaited
 `import()`: destructured, renamed or not, read in place, `require('./m').name`,
 or read off the variable the module is held in, `const m = require('./m')` and
@@ -226,6 +235,3 @@ file you are editing, and every site still comes back, ordered by the leading
 path segments it shares with that file. On `search`, `--from` is a start point,
 and names outside it are removed. Neither is a distance; hop counts belong to
 [test selection](test-selection.md).
-
-Sites arrive as `path:line`, not as text. Open them: what you read then is the
-file as it is now.

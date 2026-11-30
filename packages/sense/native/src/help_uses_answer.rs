@@ -23,6 +23,8 @@ use crate::help_unpublished::{exports_named, UNCOUNTED};
 use crate::help_unread::{Said, STORE};
 use crate::order::code_unit;
 
+#[path = "help_uses_consumer.rs"]
+mod consumer;
 #[path = "help_uses_exported.rs"]
 mod exported;
 #[path = "help_uses_kept.rs"]
@@ -47,6 +49,7 @@ pub(crate) struct Asking<'q> {
     pub wanted: Option<&'q str>,
     pub from: Option<&'q str>,
     pub file: Option<&'q str>,
+    pub consumer: Option<&'q str>,
     /// Rows of each kind shown, [`SHOWN`] when the question says none.
     pub limit: Option<usize>,
     pub surface: Surface<'q>,
@@ -165,6 +168,9 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut (impl Read + Seek)) -> Resul
     if (published.is_empty() && paths.is_empty() && exported.is_empty()) || elsewhere {
         // A file named that declares nothing by the name is answered by the files that do, before any of theirs is read.
         if let Some(undeclared) = undeclared { return Ok(Err(undeclared)) }
+        if asking.consumer.is_some() && (!members.is_empty() || !kept_here.is_empty()) {
+            return Ok(Ok(format!("A consumer selects uses of an exported binding. Ask {} for the local or member name `{name}` without a consumer.", asking.surface.tool("uses"))));
+        }
         if !members.is_empty() {
             return kept::member_uses(asking, member, &members, &kept_here, &kept.unread).said(STORE).map(Ok);
         }
@@ -186,7 +192,10 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut (impl Read + Seek)) -> Resul
     };
     if published.is_empty() {
         if let Some(undeclared) = undeclared { return Ok(Err(undeclared)) }
-        if exported.is_empty() { return Ok(Ok(path_uses(asking, &paths))) }
+        if exported.is_empty() {
+            if asking.consumer.is_some() { return Ok(Ok(format!("No indexed export declares `{name}` for a consumer to use."))) }
+            return Ok(Ok(path_uses(asking, &paths)))
+        }
         return exported::exported_uses(asking, &rows, &paths, &exported, &package, beside).map(Ok);
     }
     // A file named that exports a declaration of its own, which no entry publishes, is answered for that declaration alone.
@@ -224,8 +233,10 @@ fn importers_of_every(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> Imp
     let mut read = importers(root, layers, asked);
     let mut joined = false;
     for (group, names) in read.groups.iter_mut().zip(asked) {
-        if names.iter().all(|one| one.name == names[0].name) { continue }
-        joined = true;
+        joined |= names.iter().any(|one| one.name != names[0].name);
+        // The inventory has one row per import line. Two local aliases on
+        // that line each contribute their uses, even for one export spelling.
+        if !group.uses.windows(2).any(|pair| pair[0].at == pair[1].at && pair[0].line == pair[1].line) { continue }
         let mut uses: Vec<NameUse> = Vec::with_capacity(group.uses.len());
         for one in group.uses.drain(..) {
             match uses.last_mut().filter(|held| held.at == one.at && held.line == one.line) {

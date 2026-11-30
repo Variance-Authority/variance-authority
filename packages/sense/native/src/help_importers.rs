@@ -197,7 +197,13 @@ fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLoc
                 if parses.request_republishes[request] != 1 {
                     let written = text.text(parses.request_value.at(request));
                     for (mut taken, local) in taken(&layers[layer], row, request, written, by, crossing.file, kind) {
-                        if !local.is_empty() { taken.lines = Some(bound_lines(&layers[layer], row, local)); }
+                        // An item named by its whole path is a reference at
+                        // the request itself. It introduces no local binding.
+                        if parses.request_flags[request] & 2 != 0 {
+                            taken.lines = Some(vec![taken.line]);
+                        } else if !local.is_empty() {
+                            taken.lines = Some(bound_lines(&layers[layer], row, local));
+                        }
                         found.extend(answered(names, taken, local));
                     }
                     let at = Site { key: written, by, at: crossing.file, kind };

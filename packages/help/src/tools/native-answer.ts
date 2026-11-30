@@ -30,12 +30,13 @@ export function nativeAnswer(
     ...said(input, 'package'),
     ...(question === 'symbol' ? points(input) : fromOf(said(input, 'from'))),
     ...said(input, 'file'),
+    ...(question === 'uses' && input['consumer'] !== undefined ? { consumer: stringArg(input, 'consumer') } : {}),
     ...(limit === undefined ? {} : { limit }),
     ...(invocation?.shell === undefined ? {} : { shell: invocation.shell }),
     ...(line === undefined ? {} : { line }),
   };
-  // A line is ordered by the recording, which no generation names, so only an answer without one is kept.
-  const answer = line === undefined ? answeredOnce(help, question, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
+  // A line reads the recording and a consumer reads current text. Neither belongs in a per-generation cache.
+  const answer = line === undefined && asked.consumer === undefined ? answeredOnce(help, question, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
   if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);
   return answer;
 }
