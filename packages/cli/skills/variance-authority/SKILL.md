@@ -23,9 +23,11 @@ main questions; pick the one that fits what you hold, each is one command:
 | Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
+| A file and line you need to understand | [the enclosing declaration and recorded neighbors within a token budget](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts:42 --budget 2000` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
+| A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
 | A file | [what reaches it through imports](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
@@ -168,14 +170,12 @@ answer named takes `orient --files <path>` before the read.
 what a name takes, returns or means, or rename it, list the files that import
 it: `uses --name <name> --file <declaring file>`, widened with `--limit` until
 no row is left unshown. Each one is in the diff, or the change names
-it as left alone and says why. A change that reaches some of those files and
-not the others looks finished and leaves them disagreeing. A compiler catches
-an importer a changed signature breaks; a changed meaning compiles, so
-`covering --file <importer>` names the tests to run for each. `uses` reads
-imports, through re-exports, but not `require` calls, a namespace passed on
-whole, or a call through a qualified path. For those, and for a call the type
-checker has to infer, use the language's find-references on the declaration
-`uses` names.
+it as left alone and says why. For each importer, add `--consumer <path>` to read the lines using its
+binding. A call and a callback passed on by name can rely on different parts
+of the contract. For an inferred receiver or a value passed further, use the
+language service’s find-references. Run the project’s type checker for signature
+compatibility and use `covering --file <importer>` to find tests that exercised
+the consumer when its behavior matters.
 
 **A distance is a hop count.** Every `--at-distance` and every distance range
 is a count of imports: `2`, `0-2` (no more than two), `3-` (three and beyond).

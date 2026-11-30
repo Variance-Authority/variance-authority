@@ -162,6 +162,10 @@ it.each(([
 
 it.each([
   {
+    question: ['uses', '--name', 'greet', '--consumer', 'apps/app/src/hello.ts'],
+    out: /^  2: .*greet\(/m,
+  },
+  {
     question: ['uses', '--name', 'splitFoo', '--file', 'packages/lib-exports/src/split.ts'],
     out: /^packages\/lib-exports\/src\/split-use\.ts:1/m,
   },

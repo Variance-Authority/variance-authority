@@ -29,6 +29,8 @@ pub struct NameAsked {
     pub from: Option<Vec<String>>,
     /// The file whose declaration `uses` answers for alone.
     pub file: Option<String>,
+    /// A single importing file whose indexed uses to read in source.
+    pub consumer: Option<String>,
     /// The rows of each list to show; unsaid, each list is cut at its own default.
     pub limit: Option<u32>,
     /// The words a question starts with in a shell; a wire host has none.
@@ -146,6 +148,7 @@ pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: 
             wanted: asked.package.as_deref(),
             from: asked.from.as_deref().and_then(<[String]>::first).map(String::as_str),
             file: asked.file.as_deref(),
+            consumer: asked.consumer.as_deref(),
             limit: asked.limit.map(|limit| limit as usize),
             surface,
             listed: RefCell::default(),

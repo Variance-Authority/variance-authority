@@ -5,7 +5,7 @@ import type { AskRequest } from './ask.js';
 /** The flags every question is spelled with, whichever subject answers it. */
 export type Flagged = Crossing & Pick<
   AskRequest,
-  | 'subject' | 'subjects' | 'component' | 'rule' | 'shape' | 'test' | 'state' | 'build' | 'file' | 'files' | 'area' | 'declarations' | 'budget'
+  | 'subject' | 'subjects' | 'component' | 'rule' | 'shape' | 'test' | 'state' | 'build' | 'file' | 'consumer' | 'files' | 'area' | 'declarations' | 'budget'
   | 'name' | 'line' | 'package' | 'subpath' | 'query' | 'map'
   | 'under' | 'above' | 'inside' | 'beside' | 'leftOf' | 'rightOf' | 'on'
   | 'from' | 'to' | 'over' | 'after' | 'limit' | 'offset' | 'story' | 'claims'
@@ -29,6 +29,7 @@ export function flagged(request: Flagged): Readonly<Record<string, unknown>> {
     state: request.state,
     build: request.build,
     file: request.file,
+    consumer: request.consumer,
     files: request.files,
     area: request.area,
     declarations: request.declarations,

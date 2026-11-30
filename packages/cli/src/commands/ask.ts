@@ -97,6 +97,8 @@ export interface AskRequest extends Crossing {
   /** `--build <id>`: a review build, for the questions about what reviewers decided and flagged. */
   readonly build?: string;
   readonly file?: string;
+  /** The importing file whose binding use lines to read. */
+  readonly consumer?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;

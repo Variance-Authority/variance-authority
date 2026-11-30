@@ -50,6 +50,15 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     }
     // The lead is the published declaration most places import by name, then the most that may read it, then the first in order.
     let mut answers = chosen.into_iter().map(|(one, group)| Some((one, sites_of(rows, name, paths, package, one, &group.uses, &group.through)?))).collect::<Option<Vec<_>>>()?;
+    let exports: Vec<_> = groups.iter().flat_map(|(_, held)| held.iter().map(|one| &one.export)).collect();
+    let landed = landed(asking, paths, &exports);
+    if let Some(consumer) = asking.consumer {
+        let doors = answers.into_iter().map(|(one, sites)| (format!("{}:{}", one.at, one.doors[0].line), sites));
+        let others = groups.iter().zip(apart).map(|((_, held), group)| {
+            (crate::help_unpublished::exported_at(held), namesake_sites(held, paths, &landed, group))
+        });
+        return Some(super::consumer::answer(asking, consumer, doors.chain(others)))
+    }
     let rank = |sites: &[Site<'_>]| { let count = Counts::of(sites, ""); (count.certain, count.off + count.whole) };
     let most = (0..answers.len()).fold(0, |best, at| if rank(&answers[at].1) > rank(&answers[best].1) { at } else { best });
     if answers.is_empty() { return None }
@@ -57,8 +66,6 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let owner = home(keys, lead)?;
     let kinds: BTreeSet<_> = lead.doors.iter().map(|entry| entry.kind).collect();
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
-    let exports: Vec<_> = groups.iter().flat_map(|(_, held)| held.iter().map(|one| &one.export)).collect();
-    let landed = landed(asking, paths, &exports);
     // Asked for no file, each other declaration is one line with its import count; `--file` answers one.
     let mut namesakes = Vec::new();
     if file.is_none() {

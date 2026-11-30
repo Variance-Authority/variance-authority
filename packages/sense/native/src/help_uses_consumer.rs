@@ -1,0 +1,86 @@
+//! The use lines of one indexed import binding in one consumer's current source.
+
+// compass: variance-authority.report.agent-surface
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use crate::chain_lookup;
+use crate::help_symbol_rows::Site;
+use super::Asking;
+
+/// Show only sites credited to a declaration in the requested file. Each group
+/// has its declaration's location, so imports of namesakes stay separate.
+pub(super) fn answer<'s>(
+    asking: &Asking<'_>,
+    consumer: &str,
+    declarations: impl Iterator<Item = (String, Vec<Site<'s>>)>,
+) -> String {
+    let mut listed = asking.listed.borrow_mut();
+    listed.sites.clear();
+    let Some((_, (layer, row))) = chain_lookup::record(asking.layers, consumer) else {
+        return format!("The source index has no file `{consumer}`. Supply its path from the workspace root.");
+    };
+    let layer = &asking.layers[layer];
+    let digest = layer.stored.optional(layer.records.digest.at(row));
+    listed.rests.get_or_insert_with(Vec::new).push(consumer.to_owned());
+    let text = match checked_source(asking.root, consumer, digest) {
+        Ok(text) => text,
+        Err(why) => {
+            listed.unread.push(why.clone());
+            return why
+        }
+    };
+    let mut sections = Vec::new();
+    for (declaration, sites) in declarations {
+        let mut uses = BTreeSet::new();
+        let mut notes = Vec::new();
+        for site in sites.iter().filter(|site| site.at == consumer) {
+            if site.whole || site.off {
+                notes.push(format!("  Line {} may read the name through the module.", site.line));
+            } else if let Some(lines) = site.lines {
+                uses.extend(lines.iter().copied());
+                if lines.is_empty() {
+                    notes.push(format!("  Import on line {} has no indexed local use.", site.line));
+                }
+            } else if site.through.is_some() {
+                uses.insert(site.line);
+            } else {
+                notes.push(format!("  Import on line {} has no local use lines in the index.", site.line));
+            }
+            listed.sites.push((consumer.to_owned(), site.line));
+        }
+        if uses.is_empty() && notes.is_empty() { continue }
+        listed.sites.extend(uses.iter().map(|line| (consumer.to_owned(), *line)));
+        let mut lines = vec![format!("`{}` from {declaration} in {consumer}:", asking.name)];
+        let shown = asking.shown();
+        let mut wanted = uses.iter().take(shown).copied().peekable();
+        for (at, text) in text.lines().enumerate() {
+            if wanted.peek().is_none() { break }
+            let line = (at + 1) as u32;
+            if wanted.next_if_eq(&line).is_some() {
+                lines.push(format!("  {line}: {}", text.trim()));
+            }
+        }
+        let count = uses.len() + notes.len();
+        lines.extend(notes.into_iter().take(shown.saturating_sub(uses.len())));
+        if count > shown { lines.push(super::more_line(asking, count - shown)); }
+        sections.push(lines.join("\n"));
+    }
+    if sections.is_empty() {
+        sections.push(format!("No indexed import of `{}` in {consumer} resolves to the requested declaration.", asking.name));
+    }
+    sections.join("\n\n")
+}
+
+/// Check the identity of the bytes being quoted before putting indexed line
+/// numbers beside them. Git names a tracked blob, other records name its text.
+fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
+    let text = std::fs::read_to_string(Path::new(root).join(file))
+        .map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
+    let matches = digest.is_some_and(|digest| match digest.strip_prefix("git:") {
+        Some(hex) => crate::git::parse_oid(hex.as_bytes()).is_some_and(|oid| crate::parse_origin::names(&oid, text.as_bytes())),
+        None => crate::digest::of_string(&text) == digest,
+    });
+    if matches { Ok(text) } else { Err(format!("The current text of {file} could not be matched to the source index. Run `variance index` before reading its use lines.")) }
+}

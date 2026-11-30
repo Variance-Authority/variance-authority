@@ -49,6 +49,12 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     if read.groups.len() != declarations.len() { return Err(format!("the importers read of `{name}` are not one group per declaration of it")) }
     for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
     let landed = landed(asking, paths, &exports);
+    if let Some(consumer) = asking.consumer {
+        let sites = declarations.iter().zip(&read.groups).map(|((_, held), group)| {
+            (exported_at(held), namesake_sites(held, paths, &landed, group))
+        });
+        return Ok(super::consumer::answer(asking, consumer, sites))
+    }
     // Asked for no file, the lead is the declaration most places import by name, then the most that may read it, then the first in file order.
     if file.is_none() {
         let rank: Vec<(usize, usize)> = declarations.iter().zip(&read.groups).map(|((_, held), group)| {

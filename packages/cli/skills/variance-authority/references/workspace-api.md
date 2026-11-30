@@ -82,7 +82,7 @@ A misspelling *inside* a verb is refused against the tool's own schema:
 
 ```
 $ variance-authority-help uses digestValue --form x
-`uses` takes no `--form`; it takes: name, package, from, limit
+`uses` takes no `--form`; it takes: name, package, from, file, consumer, limit
 ```
 
 ## Ask about a repository that does not depend on it

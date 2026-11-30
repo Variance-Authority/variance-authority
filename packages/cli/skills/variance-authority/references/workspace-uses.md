@@ -29,6 +29,13 @@ the source index:
 apps/app/src/hello.ts:1 — @acme/app; used on line 2
 ```
 
+To see how one importer uses the binding, pass its exact workspace path:
+`variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
+`--file packages/lib/src/greet.ts` to choose among declarations named
+`greet`. The answer quotes numbered lines from the consumer when its text
+matches the index. It follows local aliases and labels possible namespace
+uses. Use the language service when the next reference depends on a type.
+
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
 
@@ -226,6 +233,3 @@ file you are editing, and every site still comes back, ordered by the leading
 path segments it shares with that file. On `search`, `--from` is a start point,
 and names outside it are removed. Neither is a distance; hop counts belong to
 [test selection](test-selection.md).
-
-Sites arrive as `path:line`, not as text. Open them: what you read then is the
-file as it is now.

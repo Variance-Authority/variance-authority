@@ -28,6 +28,36 @@ afterEach(() => {
 const UNCOUNTED_LINE = 'A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.';
 
 describe('variance ask over the imports of a name within its own package', () => {
+  it('reads the bound uses in one consumer, distinguishing aliases, shadowing and edits since indexing', async () => {
+    const consumer = 'apps/app/src/hello.ts';
+    const source = [
+      "import { greet as decode } from '@acme/lib';",
+      "export const message = decode('hello');",
+      "export const messages = ['hi'].map(decode);",
+      'export const unrelated = (decode: number) => decode + 1;',
+    ].join('\n');
+    checkout({ [consumer]: source });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const args = ['ask', 'uses', '--name', 'greet', '--file', 'packages/lib/src/greet.ts', '--consumer', consumer];
+    const answer = await run(args);
+    expect(answer.code).toBe(EXIT_CLEAN);
+    expect(answer.out).toContain("2: export const message = decode('hello');");
+    expect(answer.out).toContain("3: export const messages = ['hi'].map(decode);");
+    expect(answer.out).not.toContain('unrelated');
+    const limited = await run([...args, '--limit', '1']);
+    expect(limited.out).toContain("2: export const message = decode('hello');");
+    expect(limited.out).not.toContain("3: export const messages");
+    expect(limited.out).toContain('1 more');
+    const missing = await run([...args.slice(0, -1), 'missing.ts']);
+    expect(missing.out).toContain('The source index has no file `missing.ts`');
+    const other = await run([...args.slice(0, -1), 'packages/kit/src/orphan.ts']);
+    expect(other.out).toContain('No indexed import of `greet` in packages/kit/src/orphan.ts');
+    writeFileSync(consumer, '// inserted after indexing\n' + source);
+    const changed = await run(args);
+    expect(changed.out).toContain('could not be matched to the source index');
+    expect(changed.out).not.toContain("2: export");
+  });
+
   it('answers `uses` for a published name with the imports within its own package as well as across one', async () => {
     // One of several names a list takes. A re-export passes the name on and is
     // no use; an import of what it passes on is, under the name it passes. A

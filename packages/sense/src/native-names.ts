@@ -18,6 +18,8 @@ export interface NameAsked {
   readonly from?: readonly string[];
   /** The file whose declaration `uses` answers for alone. */
   readonly file?: string;
+  /** The importing file whose indexed uses to read in source. */
+  readonly consumer?: string;
   /** The rows of each list to show; unsaid, each list is cut at its own default. */
   readonly limit?: number;
   /** The words a question starts with in a shell; a wire host has none. */
