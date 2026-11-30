@@ -130,13 +130,14 @@ pub(crate) fn parent(path: &str) -> &str {
 /// Read each eligible tracked manifest once, in parallel. Each projection receives its results in
 /// package-directory order, including the root directory first.
 pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], project: impl Fn(&str, &[u8]) -> Option<T> + Sync) -> Vec<T> {
-    let mut manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path))
-        .map(|path| (parent(path), path)).collect();
-    manifests.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
-    manifests.into_par_iter().filter_map(|(_, path)| {
+    let manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path)).collect();
+    let mut rows: Vec<_> = manifests.into_par_iter().filter_map(|path| {
         let bytes = std::fs::read(root.join(path)).ok()?;
-        project(path, &bytes)
-    }).collect()
+        let row = project(path, &bytes)?;
+        Some((parent(path), row))
+    }).collect();
+    rows.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 /// Every path in `paths` given its package, reading each tracked
