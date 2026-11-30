@@ -7,8 +7,8 @@ it to `types/boundary.d.ts`, `import '#dep'` reaches the implementation and
 from your harness, [name its TypeScript project](#resolution).
 
 Use the [file records](#file-records) to inspect a missing dependency or
-component. [Test selection](selecting.md) uses these records and
-[observed execution](execution-record.md) to choose tests.
+component. [Test selection](selecting.md) uses these records alongside
+[coverage data](execution-record.md) showing which code each test ran.
 
 ## Install and call
 
