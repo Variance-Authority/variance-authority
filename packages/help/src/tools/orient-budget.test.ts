@@ -176,3 +176,16 @@ describe('a line packed within a budget', () => {
     expect(answer).toContain('src/cart.ts:12: no recorded neighbour or case is packed: no suite has prepared journeys; `variance index` prepares them');
   });
 });
+it('packs each asked declaration before condition qualification notes', () => {
+  const text = ['export function decide() {', '  if (first || second || third) return true;', '  return false;', '}'];
+  const asks = ['src/1.ts', 'src/2.ts'].map((file) => ({
+    said: `${file}:2`,
+    target: { file, line: 1, end: 4, holds: 2, role: 'function decide, holding line 2', text },
+    around: [],
+    notes: ['first', 'second', 'third'].map((name) => `condition value ${name}: no same-file const initializer is read`),
+  }));
+  const answer = packWithin(asks, 160);
+  expect(answer).toContain('==> src/1.ts:1-4');
+  expect(answer).toContain('==> src/2.ts:1-4');
+  expect(tokens(answer)).toBeLessThanOrEqual(160);
+});

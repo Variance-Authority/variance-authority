@@ -27,6 +27,8 @@ export interface PackAsk {
   /** The ask as it was said: `src/cart.ts:12`. */
   readonly said: string;
   readonly target: PackItem;
+  /** Source definitions needed to read the target, ahead of recorded neighbours. */
+  readonly dependencies?: readonly PackItem[];
   readonly around: readonly PackItem[];
   /** What the answer says about the ask besides its text: why no neighbour was read, or a case with no body to pack. */
   readonly notes?: readonly string[];
@@ -103,9 +105,9 @@ const ranOut = (count: number): string => `  ${count} more not named here, as th
 
 /** The asked lines' text within `budget` tokens, the whole answer counted, and the name of everything that did not fit. */
 export function packWithin(asks: readonly PackAsk[], budget: number): string {
-  const named = asks.reduce((sum, ask) => sum + 1 + ask.around.length + (ask.notes?.length ?? 0), 0);
+  const named = asks.reduce((sum, ask) => sum + 1 + (ask.dependencies?.length ?? 0) + ask.around.length + (ask.notes?.length ?? 0), 0);
   // Room to name what does not fit: every item's name at its longest, at most a tenth of the budget, and the line counting the rest.
-  const names = asks.flatMap((ask) => [ask.target, ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, budget)]), tokensOf(['', 'Not packed:']));
+  const names = asks.flatMap((ask) => [ask.target, ...(ask.dependencies ?? []), ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, budget)]), tokensOf(['', 'Not packed:']));
   const reserve = Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
   const fixed = tokensOf([opening(budget, budget)]) + reserve;
   if (fixed > budget) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
@@ -149,7 +151,6 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     let size = 0;
     let mine: Packed | undefined;
     const { target } = ask;
-    for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
     const was = target.text === undefined ? undefined : packedAbove(target);
     if (target.text === undefined) {
       unpacked.push({ item: target, why: target.unread ?? 'its lines were not read' });
@@ -161,8 +162,9 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       if (kept.count === 0) unpacked.push({ item: target, why: whyNot(target) });
       else [size, mine] = [take(target, kept), { item: target, kept }];
     }
-    const cap = Math.max(Math.floor(budget / 10), size);
-    for (const item of ask.around) {
+    const neighbourCap = Math.max(Math.floor(budget / 10), size);
+    for (const item of [...(ask.dependencies ?? []), ...ask.around]) {
+      const cap = ask.dependencies?.includes(item) === true ? left : neighbourCap;
       if (item.text === undefined) {
         unpacked.push({ item, why: item.unread ?? 'its lines were not read' });
         continue;
@@ -180,6 +182,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       else unpacked.push({ item, why: `${whole} tokens, ${leftWords()}` });
     }
   }
+  for (const ask of asks) for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
   let room = left + reserve - tokensOf(['', 'Not packed:', ranOut(named)]);
   const rows: string[] = [];
   for (const row of unpacked.map(notPacked)) {

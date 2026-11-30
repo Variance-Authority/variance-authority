@@ -100,9 +100,10 @@ from it:
 
 With `--budget <tokens>`, and every file given as `<path>:<line>`, the answer is
 the text to read before an edit at each line, in place of the map. In order, it
-packs the declaration holding the line, its `observed` callers and callees, most
-cases first, and the case whose recorded journey through the line's function is
-the smallest. Each comes as `==> <path>:<start>-<end>` and its lines from the
+packs the declaration holding the line, its same-file condition constants,
+its `observed` callers and callees, most cases first, and the case whose recorded
+journey through the line's function is the smallest. Each comes as
+`==> <path>:<start>-<end>` and its lines from the
 checkout. A token is estimated as four characters, and the whole answer counts:
 headings, notes and names included. A declaration larger than the budget is cut
 around the asked line; one whose asked line alone is larger than the budget is
@@ -118,6 +119,17 @@ Callers and callees past the journeys' own lists are counted in a note, as
 the map counts them. Names that find no room are counted on a last line. Several lines share one
 budget, and a range already packed is named as `packed above` rather than packed
 again, when the packed lines hold the later line.
+
+For JavaScript and TypeScript, condition constants are bound by lexical scope,
+so parameters and local names shadow module declarations. Constant aliases,
+destructuring defaults and computed keys carry their own dependencies. These
+are source initializers; runtime values, object mutations and initializer
+effects need separate evidence. Imports and other values without a readable
+same-file constant remain named as unresolved. After 64 distinct bindings,
+the answer counts the stopped bindings and leaves their descendants unknown.
+Definitions use the budget remaining after the asked declaration, before the
+recorded neighbours' per-item limit applies. Cuts and omissions are named by
+the same packing rules.
 
 ## `journey-map`
 

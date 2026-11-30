@@ -141,6 +141,21 @@ describe('variance ask orient at a line', () => {
 });
 
 describe('variance ask orient at a line, within a budget', () => {
+  it('includes the constant bound by a condition and follows a local alias', async () => {
+    repository({
+      'package.json': JSON.stringify({ name: 'shop', private: true }),
+      'src/cart.ts': 'const matcher = /hello/;\nexport function accepts(value: string) {\n  const alias = matcher;\n  if (alias.test(value)) return true;\n  return false;\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const answered = await run(['ask', 'orient', '--files', 'src/cart.ts:4', '--budget', '500']);
+
+    expect(answered.code).toBe(EXIT_CLEAN);
+    expect(answered.out).toContain('const matcher = /hello/;');
+    expect(answered.out).toContain('condition constant matcher, source initializer');
+    expect(Math.ceil(answered.out.length / 4)).toBeLessThanOrEqual(500);
+  });
+
   const CART = ['export function total(lines: number[]): number {', '  let sum = 0;', '  for (const line of lines) sum += line;', '  return sum;', '}', ''].join('\n');
 
   it('answers with the text of the declaration holding the line instead of the map, and says why no neighbour is packed', async () => {
