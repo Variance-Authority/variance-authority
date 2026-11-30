@@ -188,7 +188,11 @@ impl Resolvers {
     pub(crate) fn governing(&self, from: &Path) -> Governing {
         let (tsconfig, modules) = self.governed_by(from);
         let directory = from.parent().unwrap_or(from).to_owned();
-        let answers = Arc::clone(&self.answers.entry((tsconfig.as_ref().map(|config| config.path().to_owned()), directory)).or_default());
+        let group = (tsconfig.as_ref().map(|config| config.path().to_owned()), directory);
+        // The outer map already separates directories. Only neighbours share these shards.
+        let answers = Arc::clone(&self.answers.entry(group).or_insert_with(|| {
+            Arc::new(Answers::with_shard_amount(2))
+        }));
         Governing { modules, answers, tsconfig }
     }
 
