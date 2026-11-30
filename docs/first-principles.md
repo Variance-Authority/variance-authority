@@ -1,48 +1,87 @@
 # First principles
 
-**No magic, and not alone.** We build [Variance Authority](README.md) so the
-person who asks for something can see what we did, where and why. The request
-sets the action. The answer names the evidence and where it runs out. We work
-through interfaces the tools around us already use. When we give a runner a
-list of tests to skip, we owe the person reading it an explanation of what
-justified the skips.
+**The faster we can change software, the more we need to understand what we’re
+changing.**
 
-## Keep the territory in view
+An agent can edit a codebase faster than anyone can read through it. Each edit
+still leaves questions. Where does it belong? What will it affect? What actually
+happened? Did it accomplish what we intended?
 
-Every map leaves something out. Use each measure for the question it can
-answer, then step back and look at the whole product in use. Every line in
-checkout can be covered and a paid order can still fail to reach the shop.
-To understand whether the product works, follow what the person using it
-needs to happen across all the parts involved.
+Answering those questions takes understanding. We build
+[Variance Authority](README.md) to make that understanding practical. People and
+agents should be able to investigate before acting, observe what the action did,
+and follow what they still cannot explain.
+
+## No magic, and not alone
+
+A tool becomes part of how we think about our software. We need to be able to
+understand what it did, where it looked and why it reached an answer. We should
+be able to follow its reasoning, question its assumptions and see where its
+knowledge ends. The action we ask for sets what the tool may do.
+
+The software around it already has a life. It has a build, a runner, an editor,
+services and ways for them to communicate. We meet those systems through the
+interfaces they already use. What we learn must be able to travel through them.
+That is how Variance can become useful inside someone else’s work.
+
+## Keep the product in sight
+
+A source graph, a test result and a screenshot each make something visible.
+Each also leaves something out. A useful answer starts with choosing a view
+that can reveal what we need to know.
+
+Then we need to look across those views. The code names possible connections.
+An execution takes a path through them. A person encounters the resulting
+behaviour. Understanding grows when we can follow those relationships and
+examine where the accounts disagree. The product people use gives those
+observations their purpose.
 
 ## Work smart
 
-Start with the decision. Before speeding up a job, ask how much of it the
-decision calls for. Keep what you learn in a form that can answer the next
-question. When a previous run already shows which tests reached the changed
-code, use that evidence to [choose what to run again](selection-safety.md).
+The cost that matters is the work between a question and a decision. A command
+can finish faster while the investigation still takes an afternoon. Before
+optimising an operation, ask whether it is the operation the question needs.
 
-## Know where your job ends
+Read what is already known. Use what a previous run established. Change the
+question when an answer reveals a better one. Making an investigation cheap
+enough changes when we can afford to do it. Something reserved for a failure
+can become part of every edit.
 
-Leave each answer with the tool that can establish it. The language server
-knows the type of a symbol. The test runner knows whether a test passed.
-We take responsibility for the relations we can establish, such as which
-code a particular test ran.
+## Let other tools be good at their jobs
+
+Understanding a system involves answers that belong to different tools. Git
+knows which files changed. The parser knows the syntax. The runner knows how
+the test executes. We can ask each of them and build on the answer.
+
+Taking responsibility for a question means taking responsibility for getting
+it right as the world changes. We choose where our own work adds understanding,
+and [work with the tools](extend-what-you-use.md) that already hold the rest.
+That leaves more effort for the questions we are equipped to answer.
 
 ## There is a time for everything
 
-Keep enough detail to know where to look. Get finer detail when it can
-change an answer. The
-[source index](source-index.md) can point to the file where a name is declared.
-When a question needs the structure of an expression inside it, parse the
-file into a syntax tree on demand. We leave deeper stemming and
-call-by-call tracing for questions that need that detail.
+We can find where to look before deciding how closely to look. A
+[source index](source-index.md) gives an investigation a place to begin. Once
+it points to a file, we can parse that file into an abstract syntax tree for
+the question in front of us. Its expressions become available when we need to
+inspect them.
 
-## Build tools you can put together again
+The same choice applies to search and execution. Deeper word matching earns
+its place when a question needs it. Recording every call earns its place when
+we need to understand that execution. We can keep the broad view affordable
+and obtain finer detail around the thing we have found.
 
-Variance is a product assembled from tools it exposes through
-[public APIs](../packages/sense#ask-one-stage-alone). Its test selector puts
-several of those tools together, including the ones that read recorded
-execution, follow imports and account for test setup. A code review that asks
-which tests ran a line can call the stage that reads the record on its own.
-We can assemble the tools again around the next question.
+## Build tools we can assemble again
+
+A question rarely arrives in the shape of a feature we planned. Variance is a
+collection of tools assembled into a product, with
+[public APIs](../packages/sense#ask-one-stage-alone) that let those tools be used
+independently. A new task can use one part, combine several, or bring another
+tool into the investigation. Variance can assemble itself around the task.
+
+Each problem we solve leaves us better equipped for another. The source
+relationships built to understand a change can help someone find their way
+through an unfamiliar codebase. Knowing what ran can support both an
+investigation and a decision about what to run next. We build on those
+[adjacent possibilities](adjacent-possible.md), and expose what we build so the
+next useful combination can be discovered.
