@@ -20,6 +20,7 @@ mod acquire;
 mod append_index;
 mod assigned_object;
 mod batch;
+mod condition_definitions;
 mod case_charge;
 mod case_fold;
 mod case_id;

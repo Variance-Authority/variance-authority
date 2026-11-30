@@ -27,6 +27,8 @@ export interface PackAsk {
   /** The ask as it was said: `src/cart.ts:12`. */
   readonly said: string;
   readonly target: PackItem;
+  /** Source definitions needed to read the target, ahead of recorded neighbours. */
+  readonly dependencies?: readonly PackItem[];
   readonly around: readonly PackItem[];
   /** What the answer says about the ask besides its text: why no neighbour was read, or a case with no body to pack. */
   readonly notes?: readonly string[];
@@ -78,7 +80,8 @@ interface Unpacked {
   readonly why: string;
 }
 
-const opening = (budget: number, used: number): string => `Packed within ${budget} tokens, estimated as characters over four: ${used} used.`;
+const opening = (budget: number | null, used: number): string =>
+  `Packed ${budget === null ? 'without a token limit' : `within ${budget} tokens`}, estimated as characters over four: ${used} used.`;
 
 const heading = (item: PackItem, kept: Kept): string =>
   `==> ${item.file}:${span(item.line + kept.from, item.line + kept.from + kept.count - 1)}  ${item.role}${leftOut(item, kept)} <==`;
@@ -101,15 +104,16 @@ const longestName = (item: PackItem, budget: number): string => {
 
 const ranOut = (count: number): string => `  ${count} more not named here, as the budget ran out`;
 
-/** The asked lines' text within `budget` tokens, the whole answer counted, and the name of everything that did not fit. */
-export function packWithin(asks: readonly PackAsk[], budget: number): string {
-  const named = asks.reduce((sum, ask) => sum + 1 + ask.around.length + (ask.notes?.length ?? 0), 0);
+/** The asked lines' text within `budget` tokens, or uncut with `null`; unavailable source is still qualified. */
+export function packWithin(asks: readonly PackAsk[], budget: number | null): string {
+  const limit = budget ?? Number.POSITIVE_INFINITY;
+  const named = asks.reduce((sum, ask) => sum + 1 + (ask.dependencies?.length ?? 0) + ask.around.length + (ask.notes?.length ?? 0), 0);
   // Room to name what does not fit: every item's name at its longest, at most a tenth of the budget, and the line counting the rest.
-  const names = asks.flatMap((ask) => [ask.target, ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, budget)]), tokensOf(['', 'Not packed:']));
-  const reserve = Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
-  const fixed = tokensOf([opening(budget, budget)]) + reserve;
-  if (fixed > budget) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
-  let left = budget - fixed;
+  const names = asks.flatMap((ask) => [ask.target, ...(ask.dependencies ?? []), ...ask.around]).reduce((sum, item) => sum + tokensOf([longestName(item, limit)]), tokensOf(['', 'Not packed:']));
+  const reserve = budget === null ? 0 : Math.min(names, Math.floor(budget / 10)) + tokensOf([ranOut(named)]);
+  const fixed = tokensOf([opening(budget, budget ?? 0)]) + reserve;
+  if (fixed > limit) throw new Error(`a budget of ${budget} tokens holds nothing: the answer's own lines need ${fixed}`);
+  let left = limit - fixed;
   let unsaid = 0;
   const unpacked: Unpacked[] = [];
   const notes: string[] = [];
@@ -142,14 +146,13 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
   /** Why the declaration is not packed: what it costs, or what its asked line alone costs when no cut within the whole budget could hold that line. */
   const whyNot = (item: PackItem): string => {
     const asked = item.holds === undefined ? undefined : item.text![item.holds - item.line];
-    if (asked === undefined || headingCost(item) + tokensOf([asked]) <= budget - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
+    if (asked === undefined || headingCost(item) + tokensOf([asked]) <= limit - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
     return `line ${item.holds} alone costs ${tokensOf([asked])} tokens, more than a budget of ${budget} holds; read it apart`;
   };
-  for (const ask of asks) {
+  const targets = asks.map((ask) => {
     let size = 0;
     let mine: Packed | undefined;
     const { target } = ask;
-    for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
     const was = target.text === undefined ? undefined : packedAbove(target);
     if (target.text === undefined) {
       unpacked.push({ item: target, why: target.unread ?? 'its lines were not read' });
@@ -161,8 +164,12 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       if (kept.count === 0) unpacked.push({ item: target, why: whyNot(target) });
       else [size, mine] = [take(target, kept), { item: target, kept }];
     }
-    const cap = Math.max(Math.floor(budget / 10), size);
-    for (const item of ask.around) {
+    return { ask, size, mine };
+  });
+  for (const { ask, size, mine } of targets) {
+    const neighbourCap = budget === null ? limit : Math.max(Math.floor(budget / 10), size);
+    for (const item of [...(ask.dependencies ?? []), ...ask.around]) {
+      const cap = ask.dependencies?.includes(item) === true ? left : neighbourCap;
       if (item.text === undefined) {
         unpacked.push({ item, why: item.unread ?? 'its lines were not read' });
         continue;
@@ -180,6 +187,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       else unpacked.push({ item, why: `${whole} tokens, ${leftWords()}` });
     }
   }
+  for (const ask of asks) for (const said of ask.notes ?? []) note(`${ask.said}: ${said}`);
   let room = left + reserve - tokensOf(['', 'Not packed:', ranOut(named)]);
   const rows: string[] = [];
   for (const row of unpacked.map(notPacked)) {
@@ -192,7 +200,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     ...(rows.length === 0 && unsaid === 0 ? [] : ['', 'Not packed:', ...rows, ...(unsaid === 0 ? [] : [ranOut(unsaid)])]),
   ];
   // The opening says what the whole answer costs, itself included: its own count can only shorten as it settles.
-  let used = budget;
+  let used = budget ?? 0;
   for (let settled = false; !settled; ) {
     const whole = tokensOf([opening(budget, used), ...body]);
     [settled, used] = [whole === used, whole];

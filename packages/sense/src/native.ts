@@ -14,6 +14,7 @@
  */
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
+import type { ConditionDefinitions } from './condition-definitions.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -142,6 +143,8 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
 }
 
 export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
+  /** Same-file const source dependencies of conditions in the given line range. */
+  conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
    * `instrument()`'s walk and splice, or `null` for a source that does not
    * parse. With a `module`, the header reporting under it is in the text.

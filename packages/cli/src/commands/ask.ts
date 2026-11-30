@@ -104,8 +104,8 @@ export interface AskRequest extends Crossing {
   readonly area?: string;
   /** `--declarations`: expand external dependency declarations for `orient --files`. */
   readonly declarations?: boolean;
-  /** `--budget <tokens>`: the text around each line `orient --files` is asked, packed within this many tokens. */
-  readonly budget?: number;
+  /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
+  readonly budget?: number | 'none';
   /** `--name <name>`, `--package <name>`, `--subpath <subpath>`: what the source questions take. */
   readonly name?: string;
   /** `--line <file>:<line>`: the line `symbol` orders the declarations by. */

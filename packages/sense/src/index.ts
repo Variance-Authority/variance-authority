@@ -331,3 +331,4 @@ export { auditTaints, type TaintAuditOptions, type TaintDeviation, type TaintDev
 export { rarityNative, saturationNative } from './rarity.js';
 
 export { asOneQuestion, questionIdentity } from './help-question.js';
+export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from './condition-definitions.js';
