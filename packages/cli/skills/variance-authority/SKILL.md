@@ -23,7 +23,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
-| A file and line you need to understand | [the enclosing declaration and recorded neighbors within a token budget](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts:42 --budget 2000` |
+| A file and line you need to understand | [the enclosing declaration and recorded neighbors within a token budget](references/orient.md#orient) | `variance ask orient --files <file>:<line> --budget 2000` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
