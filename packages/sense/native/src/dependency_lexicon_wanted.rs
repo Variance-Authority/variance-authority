@@ -5,10 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::{fs, path::Path};
 
+use rayon::prelude::*;
+
 use super::sites::{sites, State};
 use super::view::Owning;
 use super::Owner;
-use crate::package_owners::{is_manifest, NO_OWNER};
+use crate::package_owners::{is_manifest, parent, Manifest, NO_OWNER};
 
 /// The `package.json` paths git tracks under `root`, in code-unit order. A manifest that is not yet added is
 /// not listed: the walk for untracked files costs half a second on a checkout the size of Kibana, and a
@@ -45,30 +47,37 @@ pub(super) fn of(owners: &[Owner], state: Option<&State>) -> BTreeMap<(String, S
     wanted
 }
 
-/// The owner rows: every tracked `package.json` the package owner would read (`crate::package_owners::is_manifest`),
-/// so a file is judged against the manifest nearest above it (ADR-0082) whether or not the root's `workspaces` list
-/// it. A project nested in the checkout with a manifest and an install of its own declares its own dependencies. A
-/// manifest without a `name` declares them all the same: a name makes a package importable, not its declarations.
-pub(super) fn owners(root: &Path, paths: &[String]) -> Vec<Owner> {
-    let manifests = paths.iter().filter(|path| is_manifest(path));
-    let mut found = Vec::new();
-    for manifest in manifests {
-        let directory = manifest.strip_suffix("/package.json").unwrap_or("");
-        let value: serde_json::Value = match fs::read(root.join(manifest)).ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok()) { Some(value) => value, None => continue };
-        // A package in more than one field is reported under the strongest: what ships, then what a consumer must bring, then what only builds.
-        let mut kinds = BTreeMap::<String, &'static str>::new();
-        for (field, kind) in [("dependencies", "dependency"), ("optionalDependencies", "optional"), ("peerDependencies", "peer"), ("devDependencies", "dev")] {
-            for package in value.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys()) {
-                kinds.entry(package.clone()).or_insert(kind);
-            }
-        }
-        let declared = kinds.keys().cloned().collect();
-        found.push(Owner { manifest: manifest.clone(), directory: directory.to_owned(),
-            name: value.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_owned(), declared, kinds });
+/// Every tracked manifest can declare dependencies, including an unnamed one. The package owner decides
+/// which of the same files name internal packages. Both readers see the same bytes.
+pub(super) fn owners(root: &Path, paths: &[String]) -> (Vec<Owner>, Vec<String>) {
+    let readings: Vec<_> = paths.par_iter().filter(|path| is_manifest(path)).filter_map(|path| {
+        let bytes = fs::read(root.join(path)).ok()?;
+        let owner = serde_json::from_slice(&bytes).ok().map(|value| owner(path, value));
+        let named = Manifest::named(&bytes).map(|(name, _)| (parent(path), name));
+        Some((owner, named))
+    }).collect();
+    let mut owners: Vec<Owner> = Vec::new();
+    let mut names: Vec<(&str, String)> = Vec::new();
+    for (owner, named) in readings {
+        owners.extend(owner);
+        names.extend(named);
     }
-    found.sort_by(|a, b| a.manifest.cmp(&b.manifest));
-    found
+    owners.sort_by(|a, b| a.manifest.cmp(&b.manifest));
+    names.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+    (owners, names.into_iter().map(|(_, name)| name).collect())
+}
+
+fn owner(manifest: &str, value: serde_json::Value) -> Owner {
+    // A package in more than one field is reported under the strongest: what ships, then what a consumer must bring, then what only builds.
+    let mut kinds = BTreeMap::<String, &'static str>::new();
+    for (field, kind) in [("dependencies", "dependency"), ("optionalDependencies", "optional"), ("peerDependencies", "peer"), ("devDependencies", "dev")] {
+        for package in value.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys()) {
+            kinds.entry(package.clone()).or_insert(kind);
+        }
+    }
+    let declared = kinds.keys().cloned().collect();
+    Owner { manifest: manifest.to_owned(), directory: parent(manifest).to_owned(),
+        name: value.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_owned(), declared, kinds }
 }
 
 /// What a pair's readings are shared by: the installed manifest it resolved to, or the pair's own owner when nothing did.

@@ -71,6 +71,15 @@ pub(crate) struct Manifest {
     bin: Option<serde_json::Value>,
 }
 
+impl Manifest {
+    /// A named package and the fields it declares, using the package owner's manifest format.
+    pub(crate) fn named(bytes: &[u8]) -> Option<(String, Self)> {
+        let mut manifest: Self = serde_json::from_slice(bytes).ok()?;
+        let serde_json::Value::String(name) = manifest.name.take()? else { return None };
+        Some((name, manifest))
+    }
+}
+
 /// The paths a manifest offers a runtime, as written: every target of
 /// `exports` but one under a `types` condition, then `main`, `module` and
 /// every `bin`. A declaration is not what a runtime loads. A subpath pattern's
@@ -134,9 +143,8 @@ pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
         .par_iter()
         .filter_map(|manifest| {
             let bytes = std::fs::read(std::path::Path::new(root).join(manifest)).ok()?;
-            let parsed: Manifest = serde_json::from_slice(&bytes).ok()?;
+            let (name, parsed) = Manifest::named(&bytes)?;
             let offers = offered(&parsed);
-            let serde_json::Value::String(name) = parsed.name? else { return None };
             let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
                 .into_iter()
                 .flat_map(declared)
