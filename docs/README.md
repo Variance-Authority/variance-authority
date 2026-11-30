@@ -1,19 +1,19 @@
 # Start with the question in front of you
 
-Pick the question that brought you here. Each path below tells you what evidence
-it needs, what answer it can produce, and where that answer stops. Use one path
-on its own or combine several as the investigation grows.
+Find [a guide for your question](#what-do-you-need-to-do) or
+[a path through a task](#follow-a-task-through-to-a-result). Each names the
+evidence it needs and the result it can establish. Start with one useful answer
+and follow it as the investigation develops.
 
-**Variance Authority** keeps fine-grained evidence of what your code did —
-across hundreds of thousands of files and tests, over time — so that a question
-is answered from that record instead of by running the whole suite again to find
-out. The record has several readings, and none of them is the centre the others
-depend on.
+**Variance Authority** is a collection of tools for understanding software as
+you change it. Explore source before an edit, inspect an execution, and check
+its effects on the interface. Choose the tools your question needs, using the
+source, recorded work or live state you already have.
 
-## Follow a golden path
+## Follow a task through to a result
 
-Came for an outcome rather than a question? Each path takes it in order, one
-step to a page.
+These guides connect the setup, observations and decisions for a task. Each
+step links to the guide that owns it, so you can begin where your work stands.
 
 <div class="doc-link-grid doc-link-grid--capabilities">
 <a class="doc-link-card doc-link-card--compact" href="path-faster-ci.md">
