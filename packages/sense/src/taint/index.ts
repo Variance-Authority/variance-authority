@@ -195,20 +195,10 @@ export type TaintTable = Readonly<
 const TRANSFER = { experimentalRawTransfer: rawTransferSupported() } as ParserOptions;
 
 /**
- * The records with every taint's additions joined on, and the shadows beside.
- *
- * Records come back in the order they arrived, one per input, and a record no
- * taint adds to is the same object. An added specifier that resolves to
- * nothing lands where the scan would have put it — `unresolved`, and `unknown`
- * when it is relative, because a taint that names a path inside the repository
- * and misses is the same hole a file naming one is. One that resolves to a file
- * the scan never walked to brings that file with it, `unknown` and edgeless.
- *
- * With existing records and no native addon, a package entry that resolves
- * directly to an implementation can still add or shadow that file. If ordinary
- * resolution selects a TypeScript declaration or needs a root-condition retry,
- * an addition stays `unresolved` and a removal creates no shadow. The addon
- * can follow those package entries to an implementation.
+ * Joins additions to records in input order, keeps unchanged records, and returns shadows.
+ * A missing addition is unresolved and, for a relative path, unknown. An added file
+ * outside the scan enters as unknown with no edges. Without the native addon,
+ * a declaration or root-condition retry leaves additions unresolved and removals unshadowed.
  */
 export async function taintRecords(
   records: readonly FileRecord[],

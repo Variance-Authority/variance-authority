@@ -231,9 +231,6 @@
   "docs/source-index.md lead": [
     17
   ],
-  "docs/source.md lead": [
-    19
-  ],
   "docs/stabilization.md lead": [
     18
   ],
@@ -2371,9 +2368,6 @@
   "packages/sense/src/conditions.ts overview": [
     19
   ],
-  "packages/sense/src/declaration-siblings.test.ts overview": [
-    16
-  ],
   "packages/sense/src/emitted.ts overview": [
     20
   ],
@@ -2434,7 +2428,7 @@
     14
   ],
   "packages/sense/src/read.ts overview": [
-    54
+    53
   ],
   "packages/sense/src/resolve.test.ts block": [
     8

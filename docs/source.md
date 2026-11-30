@@ -2,28 +2,13 @@
 
 The **source scan** records where a file's imports lead without executing the
 checkout. If a package maps `#dep` to `runtime/impl.js` and TypeScript maps
-it to `types/boundary.d.ts`, the importing file's record shows the difference.
-`import '#dep'` reaches `runtime/impl.js`. An explicit type import reaches
-`types/boundary.d.ts`. For runtime aliases from your harness, name its
-TypeScript project as described under [Resolution](#resolution).
+it to `types/boundary.d.ts`, `import '#dep'` reaches the implementation and
+`import type { T } from '#dep'` reaches the declaration. For runtime aliases
+from your harness, [name its TypeScript project](#resolution).
 
-The scan turns a checkout into one stable record per file: resolved outgoing
-edges, component declarations, content identity, and any reason the edge list is
-incomplete. A run walks those records to decide which components, tests and
-**subjects** — a subject is one named UI state you asked for and can ask for
-again, such as `cart/empty` — a change can reach, so the run covers the affected
-work rather than the whole suite.
-
-Read this page when you are calling the scan from your own tooling, or when a
-report named a component you expected it to miss, or missed one you expected it
-to name. It defines what the scan reads, how to interpret its records, what
-makes an answer reusable, and where the answer stops.
-
-Selection is a separate decision. The scan can establish that a change reaches
-a component; it does not decide which subjects or tests may be skipped.
-[`selecting.md`](selecting.md) owns that user-facing consequence, while
-[`execution-record.md`](execution-record.md) owns the coverage data showing which
-regions a test actually covered.
+Use the [file records](#file-records) to inspect a missing dependency or
+component. [Test selection](selecting.md) uses these records and
+[observed execution](execution-record.md) to choose tests.
 
 ## Install and call
 
@@ -445,8 +430,9 @@ Files with `unknown` edges are retained as nodes with the edges that were read,
 and `affectedBy` walks them like any other. It seeds the changed files and
 nothing else. The result distinguishes files and components the change
 affects, changed paths missing from the graph, and the breadth-first trail
-explaining each arrival. Selection decides what to do with
-those facts; the graph does not rule a subject out by itself.
+explaining each arrival. Selection uses these relationships and the execution
+record to decide which tests or subjects to run. A subject is a named UI state
+you can request again, such as `cart/empty`.
 
 ## Content and resolution reuse
 
