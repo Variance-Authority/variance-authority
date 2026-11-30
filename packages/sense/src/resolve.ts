@@ -60,8 +60,8 @@ export const DEFAULT_CONDITIONS = ['source', 'import', 'require', 'default'] as 
  * executable entries of the ordinary package.
  */
 export interface Resolvers {
-  /** Module resolution without the importing project's compiler options. */
-  readonly runtime: ResolverFactory;
+  /** Active export conditions without the importing project's path mappings. */
+  readonly runtimeFor: (from: string) => ResolverFactory;
   /** The per-file project and any explicit conditions to give the source resolver. */
   readonly options: ResolveOptions;
   /** The ordinary resolver, or the importing file’s resolver for a named project. */
@@ -181,7 +181,7 @@ export function resolversFor(options: ResolveOptions): Resolvers {
   const modules = configured ? runtime.cloneWithOptions(configured) : runtime;
   const custom = options.conditionNames === undefined && configured && tsconfig ? customConditionsFor(tsconfig) : undefined;
   return {
-    runtime,
+    runtimeFor: custom ? conditioned(runtime, moduleOptions, custom) : () => runtime,
     options,
     modulesFor: custom && configured ? conditioned(modules, configured, custom) : () => modules,
     exact: runtime.cloneWithOptions({ extensionAlias: {} }),
@@ -266,10 +266,11 @@ export function resolveTo(input: Request): string | undefined {
 
 function resolved(resolvers: Resolvers, root: string, from: string, request: string): string | undefined {
   const project = resolvers.modulesFor(from);
+  const runtime = resolvers.runtimeFor(from);
   const directory = dirname(from);
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   for (const resolver of [project, resolvers.exact]) {
-    let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
+    let path = found(resolver, from, directory, request, resolver === project && project !== runtime);
     if (path === null) return undefined;
     const declaration = path !== undefined && isDeclaration(path);
     // The npm binding returns diagnostic strings for package misses and malformed
@@ -282,7 +283,7 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
         const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
         path = alternative ? resolve(root, alternative) : undefined;
       } else if (declaration) {
-        path = found(resolvers.runtime, from, directory, request, false);
+        path = found(runtime, from, directory, request, false);
       }
     }
     if (typeof path === 'string' && !isDeclaration(path)) {

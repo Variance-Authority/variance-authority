@@ -197,9 +197,11 @@ fn raw(span: &Option<crate::harvest::TextSpan>) -> Option<(u32, u32, Option<&str
 /// What the path says about reading it: `parseWay` and the second half of
 /// `keyFor` in `files.ts`.
 pub(crate) fn way(file: &str) -> String {
-    let (_, suffix) = crate::path::name_and_suffix(file);
+    let (stem, suffix) = crate::path::name_and_suffix(file);
+    // The leading dot in `.d.css.ts` belongs to the declaration extension.
+    let leading = if stem == ".d" && crate::resolve::is_declaration(file) { stem } else { "" };
     let declaring = ![".test.", ".spec.", ".stories.", ".d.ts"]
         .iter()
         .any(|part| file.contains(part));
-    format!("{suffix}\0{}", if declaring { "+" } else { "-" })
+    format!("{leading}{suffix}\0{}", if declaring { "+" } else { "-" })
 }

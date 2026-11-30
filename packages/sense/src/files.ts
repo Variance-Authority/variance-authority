@@ -19,6 +19,7 @@
 import { basename, extname, isAbsolute, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
 import type { ParseKey } from './cache.js';
+import { isDeclaration } from './case-insensitive-match.js';
 import { languageOf, READABLE, type LanguageId } from './language.js';
 import { excludedWhenListed, toRepoPath } from './repo-path.js';
 
@@ -72,9 +73,9 @@ export interface ParseWay {
 
 export function parseWay(file: string): ParseWay {
   const name = basename(file);
-  // From the *first* dot, not the last. `.d.mts` and `.mts` are different
-  // dialects and `extname` cannot tell them apart.
-  const dot = name.indexOf('.', 1);
+  // A dotfile's leading dot belongs to its name unless it starts a declaration
+  // extension: `.d.css.ts` and `theme.css.ts` are different dialects.
+  const dot = name.indexOf('.', name.startsWith('.d.') && isDeclaration(name) ? 0 : 1);
 
   return {
     suffix: dot === -1 ? '' : name.slice(dot),
