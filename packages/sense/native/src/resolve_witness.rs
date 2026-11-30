@@ -9,31 +9,27 @@ use std::sync::OnceLock;
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
     /// runtime answer even when the importer and its own directory do not move.
-    pub(super) fn missing_runtime(&self, root: &Path, from: &Path, request: &str, paths: &mut Vec<String>) {
-        let Some(directory) = from.parent() else { return };
+    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Option<oxc_resolver::Resolution> {
         let mut context = oxc_resolver::ResolveContext::default();
-        let ordinary = self.runtime.resolve_with_context(directory, request, None, &mut context);
-        if ordinary.is_ok_and(|answer| super::is_declaration(answer.path())) {
-            for resolver in &self.implementations {
-                let _ = resolver.resolve_with_context(directory, request, None, &mut context);
-            }
-        }
-        // Package exports are probed under their installed link. Git tracks
-        // changes to the workspace directory that link points at.
-        let workspaces: Vec<_> = context.file_dependencies.iter()
-            .filter(|file| file.ends_with("package.json") && file.components().any(|part| part.as_os_str() == "node_modules"))
-            .filter_map(|file| {
-                let package = file.parent()?;
-                let real = self.canonical(package);
-                (real != package && real.starts_with(root)).then_some((package, real))
-            }).collect();
+        let answer = resolver.resolve_with_context(directory, request, None, &mut context).ok();
         for path in context.missing_dependencies {
             if path.ends_with("package.json") { continue; }
-            let source = workspaces.iter().find_map(|(package, real)| path.strip_prefix(package).ok().map(|rest| real.join(rest)));
-            if let Some(file) = super::to_repo_path(root, source.as_deref().unwrap_or(&path), None) { paths.push(file); }
+            if let Some(file) = super::to_repo_path(root, &path, None) {
+                paths.push(file);
+                continue;
+            }
+            if !path.starts_with(root) || !path.components().any(|part| part.as_os_str() == "node_modules") { continue; }
+            // A workspace package may be installed under a link. The nearest
+            // existing ancestor owns the real directory where a missing file can appear.
+            let canonical = path.ancestors().skip(1).find_map(|parent| {
+                let real = std::fs::canonicalize(parent).ok()?;
+                Some(real.join(path.strip_prefix(parent).ok()?))
+            });
+            if let Some(file) = super::to_repo_path(root, canonical.as_deref().unwrap_or(&path), None) { paths.push(file); }
         }
         paths.sort_unstable();
         paths.dedup();
+        answer
     }
 
     /// Missing targets matter too: adding one must invalidate the importing record.

@@ -430,8 +430,9 @@ a font or an image), `declared-in` (a component to the file that declares it),
 reads without importing).
 
 Every request from a declaration file is `type`. In an implementation file,
-`import type` and `export type` mark erased requests. A re-export is `type`
-only when every statement republishing from that specifier uses `export type`.
+`import type` and `export type` mark erased requests. A barrel that re-exports
+both types and values in separate statements can reach a declaration file
+through `export type` and an implementation through `export` for the same specifier.
 `import { type T } from './t'` is a value import because under
 `verbatimModuleSyntax` it still loads `./t`.
 

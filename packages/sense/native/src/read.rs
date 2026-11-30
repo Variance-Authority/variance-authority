@@ -94,13 +94,6 @@ struct ImportGroup {
     bindings: Vec<Binding>,
 }
 
-struct ReexportGroup {
-    value: String,
-    bindings: Vec<Binding>,
-    only_types: bool,
-    line: u32,
-}
-
 pub use variance_sense_instrument::native::dialect;
 
 /// One module's `Parsed` value, from OXC's native module record.
@@ -206,8 +199,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         .collect();
 
     let mut exports = Vec::with_capacity(entries.len());
-    let mut republished: Vec<ReexportGroup> = Vec::new();
-    let mut groups: HashMap<String, usize> = HashMap::new();
+    let mut groups = HashMap::new();
     for entry in entries {
         let line = lines.at(entry.statement_span.start);
         let mut from = entry
@@ -244,24 +236,20 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         });
 
         let Some(value) = from else { continue };
-        let group = match groups.get(&value) {
-            Some(index) => *index,
-            None => {
-                let index = republished.len();
-                groups.insert(value.clone(), index);
-                republished.push(ReexportGroup {
-                    value,
-                    bindings: Vec::new(),
-                    only_types: true,
-                    line,
-                });
-                index
-            }
-        };
-        let held = &mut republished[group];
-        held.only_types &= declared_type(entry.statement_span.start);
+        let erased = source_type.is_typescript_definition() || declared_type(entry.statement_span.start);
+        let group = groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
+            let index = requests.len();
+            requests.push(Request {
+                value: value.clone(),
+                kind: if erased { Kind::Type } else { Kind::Reexports },
+                bindings: Vec::new(),
+                line,
+                republishes: true, guessed: false, item: false,
+            });
+            index
+        });
         if let (Some(local), Some(imported)) = (exported, imported) {
-            held.bindings.push(Binding {
+            requests[*group].bindings.push(Binding {
                 imported,
                 local,
                 type_only: entry.is_type,
@@ -313,18 +301,6 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             });
         }
     }
-    requests.extend(republished.into_iter().map(|group| Request {
-        value: group.value,
-        kind: if group.only_types {
-            Kind::Type
-        } else {
-            Kind::Reexports
-        },
-        bindings: group.bindings,
-        line: group.line,
-        republishes: true, guessed: false, item: false,
-    }));
-
     let mut reasons = Vec::new();
     // One scope tree serves every reader that resolves a name by scope.
     let built = SemanticBuilder::new().build(&parsed.program);

@@ -11,8 +11,9 @@
 
 [package]
 # Vendored from crates.io oxc_resolver 11.24.3 by `packages/sense/native/Cargo.toml`'s
-# `[patch.crates-io]`; the only change is in `src/tsconfig.rs` and
-# `src/cache/cache_impl.rs` (a shared `paths` map), and the upstream tests,
+# `[patch.crates-io]`; `src/tsconfig.rs` and `src/cache/cache_impl.rs` share
+# a `paths` map. `src/lib.rs` and `src/options.rs` let the runtime resolver
+# ask for available package targets under its file restriction. The upstream tests,
 # which need fixtures the published crate does not ship, are left out.
 edition = "2024"
 rust-version = "1.95.0"

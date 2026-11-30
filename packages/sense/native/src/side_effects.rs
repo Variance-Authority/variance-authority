@@ -49,9 +49,10 @@ pub fn resolve_sources(
     sources: Vec<String>,
     listed: Option<Vec<String>>,
     tsconfig: Option<napi::Either<String, bool>>,
+    condition_names: Option<Vec<String>>,
 ) -> Vec<String> {
     let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
-    let resolvers = Resolvers::new(Tsconfig::from_js(tsconfig), None);
+    let resolvers = Resolvers::new(Tsconfig::from_js(tsconfig), condition_names);
     let root = crate::resolve::checkout_root(Path::new(&root));
     let from = root.join(&file);
     sources

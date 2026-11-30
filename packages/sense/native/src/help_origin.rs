@@ -282,9 +282,7 @@ impl<'a> Parsed<'a> {
         let mut passes = Passes { named: None, stars: Vec::new() };
         let first = parses.requests.at(self.row) as usize;
         for request in parses.requests.range(self.row) {
-            // A re-export that carries only types is recorded as a `type` request;
-            // its exports say which of those requests pass a name on.
-            if !matches!(text.text(parses.request_kind.at(request)), "reexports" | "type") {
+            if parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports" {
                 continue;
             }
             let to = self.resolved[request - first];

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -265,17 +265,29 @@ describe('a scan that remembers the last one', () => {
   });
 
   it.each([
-    ['src/Clock.tsx', "import 'fixture/dual';", 'runtime/value.js', 'imports'],
-    ['src/theme.scss', "@use 'fixture/sheet';", 'runtime/theme.scss', 'asset'],
-  ] as const)('restores the ordinary target of %s %s when it returns in another directory', async (importer, statement, target, kind) => {
+    ['src/Clock.tsx', "import 'fixture/dual';", '.', 'runtime/value.js', 'imports'],
+    ['src/theme.scss', "@use 'sheet/sheet';", 'packages/sheet', 'runtime/theme.scss', 'asset'],
+    ['src/Clock.tsx', "import 'fixture/alternate';", '.', 'runtime/alternate.js', 'imports'],
+  ] as const)('restores the ordinary target of %s %s when it returns in another directory', async (importer, statement, provider, entry, kind) => {
     const root = await realpath(await repository());
-    await write(root, 'package.json', JSON.stringify({
-      name: 'fixture',
-      exports: { './dual': { source: './types.d.ts', import: './runtime/value.js' }, './sheet': { source: './types.d.ts', import: './runtime/theme.scss' } },
+    await write(root, join(provider, 'package.json'), JSON.stringify({
+      name: provider === '.' ? 'fixture' : 'sheet',
+      exports: {
+        './dual': { source: './types.d.ts', import: './runtime/value.js' },
+        './sheet': { source: './types.d.ts', import: './runtime/theme.scss' },
+        './alternate': { source: './preferred/value.js', import: './runtime/alternate.js' },
+      },
     }));
-    await write(root, 'types.d.ts', 'export interface Value {}');
+    if (provider !== '.') {
+      await mkdir(join(root, 'node_modules'));
+      await symlink(join(root, provider), join(root, 'node_modules/sheet'), 'dir');
+    }
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { 'fixture/alternate': ['./types.d.ts'] } } }));
+    await write(root, join(provider, 'types.d.ts'), 'export interface Value {}');
     await write(root, importer, statement);
-    await write(root, 'runtime/marker.js', 'export {};');
+    await write(root, join(provider, 'runtime/marker.js'), 'export {};');
+    await write(root, 'preferred/marker.js', 'export {};');
+    const target = join(provider, entry);
     const implementation = target.endsWith('.scss') ? '.theme {}' : 'export const value = 1;';
     await write(root, target, implementation);
     const reuse = memoryRecordCache();
@@ -287,6 +299,10 @@ describe('a scan that remembers the last one', () => {
     expect(await scan()).toBeUndefined();
     await write(root, target, implementation);
     expect(await scan()).toEqual(edge);
+    if (entry === 'runtime/alternate.js') {
+      await write(root, 'preferred/value.js', implementation);
+      expect(await scan()).toEqual([{ to: 'preferred/value.js', kind }]);
+    }
   });
 
   it('re-resolves a file that did not move, when a file it names appears', async () => {

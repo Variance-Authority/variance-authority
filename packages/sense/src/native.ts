@@ -262,7 +262,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
    * `listed` names the files the caller's graph holds under a tracked `build/` ([`repo-path.ts`](./repo-path.ts)); `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
    */
-  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false): string[];
+  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false, conditionNames?: string[]): string[];
   /** Of these files, those whose nearest `package.json` declares that loading them does something. */
   declaredEffects?(root: string, files: string[]): string[];
   /** Every module id a run's cases and parts name, for the caller to cut again with `deriveModules`. */

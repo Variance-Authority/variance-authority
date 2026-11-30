@@ -102,9 +102,8 @@ export interface Binding {
   /**
    * The 1-based line the statement binding it is written on.
    *
-   * Per binding rather than only per request, because a barrel republishing
-   * fifty names across five statements is one request by design, and a reader
-   * sent to open the file needs the statement that names the one it asked about.
+   * A barrel can group names from several statements in one request. Each
+   * binding keeps the line of the statement that names it.
    */
   readonly line: number;
 }
@@ -116,9 +115,9 @@ export interface Request {
   /**
    * What the whole request is, for the file-level edge.
    *
-   * What the statement declares, never a sum of its bindings: `type` only for
-   * `import type` and `export type`, and for a re-export only when every
-   * statement writing it says so. Each binding keeps its own typeness.
+   * Every request in a declaration file is `type`. In an implementation,
+   * `import type` and `export type` mark erased requests. Value and type
+   * re-exports of one specifier resolve separately. Each binding keeps its own typeness.
    */
   readonly kind: EdgeKind;
 
@@ -134,9 +133,7 @@ export interface Request {
   /**
    * The 1-based line this request is first written on.
    *
-   * A summary of the bindings in the same way `kind` is, and for the same
-   * reason: one request can be written across several statements, and the
-   * per-binding truth stays in `bindings` for anything that needs to disagree.
+   * For re-exports grouped across statements, each binding keeps its own line.
    */
   readonly line: number;
 

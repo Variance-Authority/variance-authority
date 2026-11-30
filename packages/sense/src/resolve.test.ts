@@ -60,7 +60,7 @@ describe('runtime and compiler requests from the same file', () => {
       for (const file of ['types/boundary.d.ts', 'types/boundary.d.mts', 'types/boundary.d.cts']) {
         expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([{ to: 'types/local.ts', kind: 'type' }]);
         expect.soft(resolveTo({ root, resolvers: resolversFor({}), from: join(root, file), request: './local' }), file).toBeUndefined();
-        expect.soft(native()!.resolveSources(root, file, ['./local']), file).toEqual(['']);
+        expect.soft(native()!.resolveSources!(root, file, ['./local']), file).toEqual(['']);
       }
       const resolve = (request: string, tsconfig?: string) =>
         resolveTo({ resolvers: resolversFor({ tsconfig }), root, from: join(root, 'src/a.ts'), request });

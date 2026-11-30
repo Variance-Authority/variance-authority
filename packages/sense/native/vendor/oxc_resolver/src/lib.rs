@@ -1775,7 +1775,16 @@ impl ResolverImpl {
             }
             // 6. If patternMatch split on "/" or "\" contains any "", ".", "..", or "node_modules" segments, case insensitive and including percent encoded variants, throw an Invalid Module Specifier error.
             // 7. Return the URL resolution of resolvedTarget with every instance of "*" replaced with patternMatch.
-            return Ok(Some(package_url.normalize_with(target.as_ref(), &self.cache)));
+            let path = package_url.normalize_with(target.as_ref(), &self.cache);
+            if self.options.available_package_targets {
+                if !self.check_restrictions(path.path()) { return Ok(None); }
+                return match self.load_as_file_or_directory(&path, "", tsconfig, ctx) {
+                    Ok(Some(file)) if self.check_restrictions(&self.load_realpath(&file)?) => Ok(Some(file)),
+                    Ok(_) | Err(ResolveError::NotFound(_) | ResolveError::ExtensionAlias(..)) => Ok(None),
+                    Err(error) => Err(error),
+                };
+            }
+            return Ok(Some(path));
         }
         // 2. Otherwise, if target is a non-null Object, then
         else if let Some(target) = target.as_map() {

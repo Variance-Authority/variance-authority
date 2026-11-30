@@ -19,13 +19,7 @@ impl Resolvers {
         let modules = self.modules_for(from);
         for resolver in [&self.styles, modules.as_ref()] {
             for attempt in &attempts {
-                let mut declaration = false;
-                let Some(answer) = self.lookup(resolver, from, attempt, false, &mut declaration) else {
-                    if declaration && !crate::specifier::is_relative(attempt) {
-                        self.missing_runtime(root, from, attempt, candidates);
-                    }
-                    continue;
-                };
+                let Some(answer) = self.lookup(resolver, &modules, from, attempt, false, Some((root, candidates))) else { continue };
                 if let Landing::File(file) = self.land(root, attempt, answer.path(), known) {
                     if !super::is_declaration(&file) { return Some(file); }
                 }

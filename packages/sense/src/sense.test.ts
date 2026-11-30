@@ -64,10 +64,10 @@ describe('reading a module', () => {
     expect(read.requests[1]?.bindings).toEqual([{ imported: 'B', local: 'B', type: true, line: 3 }]);
   });
 
-  it('makes a republished request type-only only when every statement naming it is', () => {
+  it('keeps an inline type re-export separate from an erased statement', () => {
     const kindOf = (source: string) => readModule('index.ts', source).requests.map((request) => request.kind);
 
-    expect(kindOf("export type { A } from './x';\nexport { type B } from './x';\n")).toEqual(['reexports']);
+    expect(kindOf("export type { A } from './x';\nexport { type B } from './x';\n")).toEqual(['type', 'reexports']);
     expect(kindOf("export type { A } from './x';\nexport type * from './x';\n")).toEqual(['type']);
   });
 
@@ -108,23 +108,25 @@ describe('reading a module', () => {
     ]);
   });
 
-  it('makes one request of a re-export that republishes many names', () => {
-    const read = readModule('index.ts', "export { a, b } from './x';\nexport type { c } from './x';\n");
+  it('groups re-exported names by specifier and statement kind', () => {
+    const read = readModule('index.ts', "export { a } from './x';\nexport type { c } from './x';\nexport { b } from './x';\n");
 
-    // A barrel naming fifty exports of one module is one edge to it. Splitting
-    // per name would multiply every barrel in the repository by its width.
     expect(read.requests).toEqual([
       {
         value: './x',
         kind: 'reexports',
-        // The request's line is the first statement that wrote it; the third
-        // name was republished from the second, and its binding says so.
         line: 1,
         bindings: [
           { imported: 'a', local: 'a', type: false, line: 1 },
-          { imported: 'b', local: 'b', type: false, line: 1 },
-          { imported: 'c', local: 'c', type: true, line: 2 },
+          { imported: 'b', local: 'b', type: false, line: 3 },
         ],
+        republishes: true,
+      },
+      {
+        value: './x',
+        kind: 'type',
+        line: 2,
+        bindings: [{ imported: 'c', local: 'c', type: true, line: 2 }],
         republishes: true,
       },
     ]);

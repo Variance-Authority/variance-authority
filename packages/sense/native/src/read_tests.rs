@@ -49,10 +49,10 @@ fn an_inline_type_name_is_still_type_only_itself() {
 }
 
 #[test]
-fn a_republished_request_is_type_only_when_every_statement_says_so() {
+fn a_republished_request_groups_statements_with_the_same_resolution_kind() {
     assert_eq!(
         kinds("export type { A } from './x';\nexport { type B } from './x';\n"),
-        [("./x".to_owned(), "reexports")]
+        [("./x".to_owned(), "type"), ("./x".to_owned(), "reexports")]
     );
     assert_eq!(
         kinds("export type { A } from './x';\nexport type * from './x';\n"),

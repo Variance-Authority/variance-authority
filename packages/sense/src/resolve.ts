@@ -25,8 +25,9 @@
  */
 
 import { realpathSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
+import { native } from './addon.js';
 import { caseFolded, DECLARATION } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
@@ -64,8 +65,8 @@ export const DEFAULT_CONDITIONS = ['source', 'import', 'require', 'default'] as 
 export interface Resolvers {
   /** Module resolution without the importing project's compiler options. */
   readonly runtime: ResolverFactory;
-  /** Package implementation behind a declaration selected by a source entry. */
-  readonly implementations: readonly ResolverFactory[];
+  /** The per-file project and any explicit conditions to give the source resolver. */
+  readonly options: ResolveOptions;
   /** The importing project supplies its paths and custom export conditions. */
   readonly modulesFor: (from: string) => ResolverFactory;
   /** No extension rewriting, for the one request where the rewrite is the bug. */
@@ -182,12 +183,9 @@ export function resolversFor(options: ResolveOptions): Resolvers {
   };
   const modules = configured ? runtime.cloneWithOptions(configured) : runtime;
   const custom = options.conditionNames === undefined && tsconfig !== false ? customConditionsFor(tsconfig) : undefined;
-  const executable = defaults.filter((name) => name !== 'source' && name !== 'types');
-  const conventional = executable.filter((name) => DEFAULT_CONDITIONS.some((condition) => condition === name));
-  const alternatives = conventional.length === executable.length ? [executable] : [executable, conventional];
   return {
     runtime,
-    implementations: alternatives.map((conditionNames) => runtime.cloneWithOptions({ ...moduleOptions, conditionNames, mainFields: ['module', 'main'] })),
+    options,
     modulesFor: custom && configured ? conditioned(modules, configured, custom) : () => modules,
     exact: runtime.cloneWithOptions({ extensionAlias: {} }),
     canonical: new Map(),
@@ -275,9 +273,14 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   for (const resolver of [project, resolvers.exact]) {
     let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
     if (path !== undefined && DECLARATION.test(path)) {
-      for (const implementation of [resolvers.runtime, ...resolvers.implementations]) {
-        path = found(implementation, from, directory, request, false);
-        if (path !== undefined && !DECLARATION.test(path)) break;
+      const { tsconfig, conditionNames } = resolvers.options;
+      const resolveSources = native()?.resolveSources;
+      if (resolveSources) {
+        const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
+        if (!alternative) continue;
+        path = resolve(root, alternative);
+      } else {
+        path = found(resolvers.runtime, from, directory, request, false);
       }
     }
     if (path === undefined || DECLARATION.test(path)) continue;

@@ -184,13 +184,36 @@ describe('a condition only the tsconfig names', () => {
   it('finds the executable export when a supplied condition selects a declaration', async () => {
     const root = await workspace({
       'packages/lib/package.json': JSON.stringify({
-        name: '@acme/lib', exports: { '.': { editor: './declarations.d.ts', import: './src/index.ts' } },
+        name: '@acme/lib', exports: { '.': { editor: './declarations.d.ts', browser: './src/index.ts', import: './server.js' } },
       }),
       'packages/lib/declarations.d.ts': 'export declare function clamp(n: number): number;',
+      'packages/lib/server.js': 'export const server = 1;',
     });
-    const options = { conditionNames: ['editor', 'import'] };
+    const options = { conditionNames: ['browser', 'editor', 'import'] };
     expect.soft(await scanned(root, options) ?? []).toContain(TARGET);
     expect(oracle(root, options)).toBe(TARGET);
+  });
+
+  it('finds an active require entry behind an import declaration', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: { import: './types.d.ts', require: './index.cjs' } }),
+      'packages/lib/types.d.ts': 'export declare const value: number;',
+      'packages/lib/index.cjs': 'exports.value = 1;',
+      [IMPORTER]: "const lib = require('@acme/lib');",
+    });
+    expect.soft(await scanned(root)).toEqual(['packages/lib/index.cjs']);
+    expect(oracle(root)).toBe('packages/lib/index.cjs');
+  });
+
+  it('uses main when source and module both name declarations', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', source: './types.d.ts', module: './esm.d.mts', main: './index.cjs' }),
+      'packages/lib/types.d.ts': 'export declare const value: number;',
+      'packages/lib/esm.d.mts': 'export declare const value: number;',
+      'packages/lib/index.cjs': 'exports.value = 1;',
+    });
+    expect.soft(await scanned(root)).toEqual(['packages/lib/index.cjs']);
+    expect(oracle(root)).toBe('packages/lib/index.cjs');
   });
 
   it('keeps conditions a caller names as the whole set', async () => {

@@ -30,14 +30,14 @@ struct Answers {
 #[derive(Clone)]
 enum CachedAnswer {
     Settled(Option<String>),
-    Missing(Arc<[String]>),
+    Witnessed(Option<String>, Arc<[String]>),
 }
 
 impl CachedAnswer {
     fn target(&self, candidates: &mut Vec<String>) -> Option<String> {
         match self {
             Self::Settled(file) => file.clone(),
-            Self::Missing(paths) => { candidates.extend(paths.iter().cloned()); None }
+            Self::Witnessed(file, paths) => { candidates.extend(paths.iter().cloned()); file.clone() }
         }
     }
 }
@@ -82,8 +82,7 @@ impl Tsconfig {
 
 pub struct Resolvers {
     /// An executable package entry can sit behind a configured declaration.
-    runtime: Resolver,
-    implementations: Vec<Resolver>,
+    implementations: DashMap<Vec<String>, Arc<Resolver>>,
     modules: Arc<Resolver>,
     exact: Resolver,
     /// The stylesheet resolver: OXC's defaults and the stylesheet extensions,
@@ -155,21 +154,10 @@ impl Resolvers {
             extensions: STYLE_EXTENSIONS.iter().copied().map(str::to_owned).collect(),
             ..ResolveOptions::default()
         });
-        let runtime = modules.clone_with_options(ResolveOptions { tsconfig: None, ..options.clone() });
-        let executable: Vec<_> = options.condition_names.iter().filter(|name| !matches!(name.as_str(), "source" | "types")).cloned().collect();
-        let conventional: Vec<_> = executable.iter().filter(|name| DEFAULT_CONDITIONS.contains(&name.as_str())).cloned().collect();
-        let conventional = (conventional != executable).then_some(conventional);
-        let implementations = std::iter::once(executable).chain(conventional).map(|condition_names| {
-            runtime.clone_with_options(ResolveOptions {
-                main_fields: ["module", "main"].map(str::to_owned).to_vec(),
-                condition_names, ..runtime.options().clone()
-            })
-        }).collect();
         let modules = Arc::new(modules);
         let conditioned = HashMap::from([(options.condition_names.clone(), Arc::clone(&modules))]);
         Self {
-            runtime,
-            implementations,
+            implementations: DashMap::new(),
             modules,
             exact,
             styles,
@@ -220,7 +208,7 @@ impl Resolvers {
         }
         let mut missing = Vec::new();
         let file = self.answer(root, from, request, known, &governing.modules, typed, Some(&mut missing));
-        let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Missing(missing.into()) };
+        let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
         answers.insert(request.to_owned(), answer);
         file
@@ -234,7 +222,7 @@ impl Resolvers {
         known: Option<&HashMap<String, u32>>,
         modules: &Arc<Resolver>,
         typed: bool,
-        candidates: Option<&mut Vec<String>>,
+        mut candidates: Option<&mut Vec<String>>,
     ) -> Option<String> {
         if let relative::Listed::File(file) = self.listed(root, from, request) {
             if (typed || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
@@ -244,22 +232,16 @@ impl Resolvers {
             }
         }
         let mut elsewhere = false;
-        let mut declaration = false;
         for resolver in [modules.as_ref(), &self.exact] {
-            let Some(answer) = self.lookup(resolver, from, request, typed, &mut declaration) else { continue };
+            let witnesses = candidates.as_deref_mut().map(|paths| (root, paths));
+            let Some(answer) = self.lookup(resolver, modules, from, request, typed, witnesses) else { continue };
             match self.land(root, request, answer.path(), known) {
                 Landing::File(file) if typed || !is_declaration(&file) => return Some(file),
                 Landing::Elsewhere => elsewhere = true,
                 _ => {}
             }
         }
-        if !typed {
-            if let Some(paths) = candidates.filter(|_| declaration && !crate::specifier::is_relative(request)) {
-                self.missing_runtime(root, from, request, paths);
-            }
-            return None;
-        }
-        if elsewhere { return None; }
+        if !typed || elsewhere { return None; }
         let answer = self.declarations_for(modules).resolve_file(from, request).ok()?;
         let path = answer.path();
         if !is_declaration(path) || !matches!(self.emitted.origin(path), Origin::Disk) {
@@ -298,7 +280,7 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, from: &Path, request: &str, typed: bool, declaration: &mut bool) -> Option<oxc_resolver::Resolution> {
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, typed: bool, witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<oxc_resolver::Resolution> {
         let directory = from.parent()?;
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
@@ -308,9 +290,20 @@ impl Resolvers {
             resolver.resolve(directory, request)
         }.ok()?;
         if typed || !is_declaration(answer.path()) { return Some(answer); }
-        *declaration = true;
-        std::iter::once(&self.runtime).chain(&self.implementations).filter_map(|resolver| resolver.resolve(directory, request).ok())
-            .find(|answer| !is_declaration(answer.path()))
+        let implementation = self.implementations.entry(project.options().condition_names.clone()).or_insert_with(|| {
+            Arc::new(self.modules.clone_with_options(ResolveOptions {
+                tsconfig: None,
+                condition_names: project.options().condition_names.clone(),
+                available_package_targets: true,
+                restrictions: vec![oxc_resolver::Restriction::Fn(Arc::new(|path| !is_declaration(path)))],
+                ..self.options.clone()
+            }))
+        });
+        let answer = match witnesses.filter(|_| !crate::specifier::is_relative(request)) {
+            Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, root, paths),
+            None => implementation.resolve(directory, request).ok(),
+        }?;
+        (!is_declaration(answer.path())).then_some(answer)
     }
 
     /// The runtime entry and its provider manifest, including installed packages.
@@ -319,7 +312,7 @@ impl Resolvers {
         let request = request_of(request)?;
         let modules = self.modules_for(from);
         let answer = [modules.as_ref(), &self.exact].into_iter()
-            .find_map(|resolver| self.lookup(resolver, from, request, false, &mut false));
+            .find_map(|resolver| self.lookup(resolver, &modules, from, request, false, None));
         answer
     }
 
