@@ -87,14 +87,15 @@ describe('runtime and compiler requests from the same file', () => {
     }
   });
 
-  it('takes package targets for runtime and compiler paths only for types or a named project', async () => {
+  it('keeps ordinary runtime targets and uses an inherited root path on a package miss', async () => {
     const root = realPath(await mkdtemp(join(tmpdir(), 'variance-runtime-imports-')));
     try {
       await write(root, 'package.json', JSON.stringify({ name: 'fixture', imports: { '#dep': './runtime/impl.js', '#both': './runtime/impl.js' }, exports: {
         './dual': { source: './types/boundary.d.mts', import: './runtime/impl.js' },
         './types': './types/boundary.d.cts',
       } }));
-      await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true, paths: {
+      await write(root, 'tsconfig.json', '{ "extends": "./tsconfig.base.json" }');
+      await write(root, 'tsconfig.base.json', JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true, paths: {
         '#dep': ['./types/boundary.d.ts'], external: ['./types/local.ts'], only: ['./types/local.ts'], '#both': ['./types/local.ts'],
       } } }));
       await write(root, 'node_modules/external/package.json', '{"name":"external","main":"./index.js"}');
@@ -119,6 +120,7 @@ describe('runtime and compiler requests from the same file', () => {
       const records = await scanRelations({ root, dirs: ['src', 'types'] });
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toEqual([
         { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
+        { to: 'types/local.ts', kind: 'imports' },
       ]);
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.packages).toContainEqual({ to: 'external', kind: 'imports' });
       for (const file of ['src/type-first.ts', 'src/runtime-first.ts', 'src/inline-type.ts', 'src/mixed.ts']) {
@@ -143,10 +145,46 @@ describe('runtime and compiler requests from the same file', () => {
       const resolve = (request: string, tsconfig?: string) =>
         resolveTo({ resolvers: resolversFor({ tsconfig }), root, from: join(root, 'src/a.ts'), request });
       expect(['#dep', 'external', 'only', '#both', '../types/boundary.d.ts', 'fixture/dual', 'fixture/types'].map((request) => resolve(request)))
-        .toEqual(['runtime/impl.js', undefined, undefined, 'runtime/impl.js', undefined, 'runtime/impl.js', undefined]);
+        .toEqual(['runtime/impl.js', undefined, 'types/local.ts', 'runtime/impl.js', undefined, 'runtime/impl.js', undefined]);
       const named = join(root, 'tsconfig.json');
       expect(['#dep', 'external', 'only', '#both'].map((request) => resolve(request, named)))
         .toEqual(['runtime/impl.js', 'types/local.ts', 'types/local.ts', 'types/local.ts']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('uses only explicit root paths on genuine misses', async () => {
+    const root = realPath(await mkdtemp(join(tmpdir(), 'variance-root-paths-')));
+    try {
+      await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+        './invalid': '../invalid.js', './types': './types.d.ts', './private': null,
+      } }));
+      const refused = ['fixture/invalid', 'fixture/types', 'fixture/private', 'fs'];
+      const paths = Object.fromEntries([...refused, 'both'].map((name) => [name, ['./root.js']]));
+      await write(root, 'tsconfig.json', JSON.stringify({ references: [{ path: './src' }], compilerOptions: { baseUrl: '.', paths: {
+        ...paths, missing: ['./absent.js'], declaration: ['./types.d.ts', './root.js'],
+        data: ['./absent.json', './data.json'], icon: ['./icon.svg'],
+      } } }));
+      await write(root, 'src/tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
+        both: ['./nested.js'], nested: ['./nested.js'],
+      } } }));
+      await write(root, 'root.js', 'export {};');
+      await write(root, 'data.json', '{}');
+      await write(root, 'icon.svg', '<svg/>');
+      await write(root, 'base-only.ts', 'export {};');
+      await write(root, 'src/nested.js', 'export {};');
+      await write(root, 'types.d.ts', 'export interface Only {}');
+      const expected: Record<string, string> = { both: 'root.js', data: 'data.json', icon: 'icon.svg' };
+      const requests = [...Object.keys(expected), ...refused, 'base-only', 'nested', 'missing', 'declaration'];
+      const file = 'src/a.ts';
+      await write(root, file, requests.map((name) => `import '${name}';`).join('\n'));
+      const records = await scanRelations({ root, dirs: ['src'] });
+      expect.soft(records.find((row) => row.file === file)?.edges?.map((edge) => edge.to).sort())
+        .toEqual(Object.values(expected).sort());
+      const resolvers = resolversFor({});
+      expect(requests.map((request) => resolveTo({ root, from: join(root, file), request, resolvers })))
+        .toEqual(requests.map((name) => expected[name]));
     } finally {
       await rm(root, { recursive: true, force: true });
     }

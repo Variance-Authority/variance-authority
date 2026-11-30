@@ -159,9 +159,9 @@ a new type. What differs between languages is how much the syntax tells you.
 `.mjs` and `.cts` share a reader and a resolver, so a dialect is not a port.
 The syntax says almost everything, and the work is in resolution instead:
 
-- **Runtime imports follow files and package manifests.** Type imports use the
-  project that owns the file. If your harness applies TypeScript path mappings at
-  runtime, name that project in `typescript.tsconfig`.
+- **Runtime imports follow files and package manifests first.** On a package
+  miss, a matching `paths` entry in the root `tsconfig.json` can supply the file.
+  Type imports use the project that owns the file.
 - **Packages can export source directly.** A matching `source` condition can
   lead the scan to a workspace package's source.
 - **Built output is read as the source it is emitted from.** When a workspace

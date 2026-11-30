@@ -341,10 +341,10 @@ scan and an unchanged run.
 | the checkout's absolute path | the parses, for the same reason |
 | which directories you scan | everything. Which directories a scan visits decides which records it produces, never what any record contains, so a narrow scan reuses a wide scan's work |
 
-For type requests, and for runtime requests when you name a TypeScript
-project, the scan watches directories that the project's `paths` and `baseUrl`
-can resolve to, including inherited mappings. It keeps those directories even
-when the target is missing, so adding it rebuilds the importing record.
+A type request watches its project's `paths` and `baseUrl` candidates. Naming a
+project enables the same watches for runtime requests. An automatic runtime
+request that reaches the root `paths` lookup watches the directories of its
+matching substitutions. Adding a missing target rebuilds the importing record.
 Configurations that govern other files contribute no candidates for this one.
 When TypeScript configuration resolution is disabled, it contributes none.
 [Source index structures](source-structures.md#a-tsconfig-the-scan-cannot-follow)

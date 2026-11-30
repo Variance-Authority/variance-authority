@@ -100,8 +100,10 @@ are not selected at all, and the config is the cause.
 
 A type request watches the directories its TypeScript project maps through
 `paths` and `baseUrl`, including mappings inherited through `extends`.
-Runtime requests watch those directories when you name the project in
-`typescript.tsconfig`. A missing target still contributes its candidate
+Naming a project in `typescript.tsconfig` enables those watches for runtime
+requests. In automatic mode, a runtime request that reaches the root `paths`
+lookup watches the directories of its matching substitutions. A missing target
+still contributes its candidate
 directory, so creating it invalidates the importer's record. Configurations
 that govern unrelated files contribute nothing to that record.
 
@@ -136,7 +138,13 @@ is enough, per depended-on package:
   `outDir`, and sets neither `noEmit` nor `emitDeclarationOnly`;
 - a `source` export condition in its `package.json` pointing at `src`;
 - a `main` naming a `.ts` file;
-- importing a subpath that names a file in the package's `src` directly.
+- importing a subpath that names a file in the package's `src` directly;
+- a `paths` mapping to source in the project the harness uses, named in
+  [`typescript.tsconfig`](source.md#resolution).
+
+In automatic mode a matching root `paths` entry can supply the source file
+when the package lookup itself misses. An installed package that resolves to
+its existing `dist` file keeps that target.
 
 Failing that, seed the selection from a monorepo tool instead: `source.changes`
 takes `nx` or `turbo`, whose affected-project answer crosses the package

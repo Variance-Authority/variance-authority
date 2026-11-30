@@ -40,7 +40,8 @@ export interface ResolveOptions {
   /**
    * A named project supplies runtime paths and export conditions. Automatic
    * runtime lookup uses files and package manifests first, then the checkout
-   * root’s custom conditions for a package miss. `false` skips the project.
+   * root’s custom conditions and a matching `paths` entry for a package miss.
+   * `false` skips the project.
    */
   readonly tsconfig?: string | false;
   /**
@@ -269,6 +270,20 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const runtime = resolvers.runtimeFor(from);
   const directory = dirname(from);
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
+  const { tsconfig, conditionNames } = resolvers.options;
+  const resolveSources = native()?.resolveSources;
+  const nativePath = resolveSources && (() => {
+    const [target] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
+    return target ? resolve(root, target) : undefined;
+  });
+  // The npm binding can also report a success beyond an active null entry.
+  // The native runtime resolver distinguishes that refusal from a package miss.
+  if (nativePath && packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
+    const path = nativePath();
+    if (path === undefined || isDeclaration(path)) return undefined;
+    const { disk, file } = landed(resolvers, root, path);
+    return caseFolded(request, disk) || isDeclaration(disk) ? undefined : file;
+  }
   for (const resolver of [project, resolvers.exact]) {
     // Only the configured resolver may fill OXC's per-importer project cache.
     let path = found(() => resolver === project && project !== runtime
@@ -280,11 +295,8 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     // entries alike. The native resolver owns the typed refusal and the root retry.
     const packageMiss = packageRequest && path === undefined;
     if (declaration || packageMiss) {
-      const { tsconfig, conditionNames } = resolvers.options;
-      const resolveSources = native()?.resolveSources;
-      if (resolveSources) {
-        const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
-        path = alternative ? resolve(root, alternative) : undefined;
+      if (nativePath) {
+        path = nativePath();
       } else if (declaration) {
         path = found(() => runtime.sync(directory, request));
       }

@@ -18,7 +18,7 @@ describe('formatTypescript', () => {
     expect(text).toContain('typescript: tsconfig auto, the default');
     expect(text).toContain('1 tsconfig file in the repository; 0 add conditions, 0 map paths');
     expect(text).toContain('Runtime imports follow files and package manifests');
-    expect(text).toContain('unresolved package can use customConditions from the root tsconfig.json');
+    expect(text).toContain('package miss can use customConditions, then a matching paths entry from the root tsconfig.json');
     expect(text).toContain('Type imports use the project that owns the importing file');
   });
 
@@ -35,7 +35,7 @@ describe('formatTypescript', () => {
     expect(text).toContain('typescript: tsconfig auto\n');
     expect(text).toContain('2 tsconfig files in the repository; 2 add conditions, 1 maps paths');
     expect(text).toContain('  packages/app/tsconfig.json: customConditions\n  tsconfig.base.json: customConditions, paths');
-    expect(text).toContain('Name the project in typescript.tsconfig to use its runtime aliases');
+    expect(text).toContain('Name a project in typescript.tsconfig to give its mappings priority');
   });
 
   it('lists a config that sets baseUrl alone', () => {

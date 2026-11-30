@@ -18,8 +18,12 @@ impl Resolvers {
         let attempts = style_requests(request);
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
         for attempt in &attempts {
-            let Some(answer) = self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, Some((root, candidates))) else { continue };
-            let Target::File(answer) = answer else { return None; };
+            let witnesses = super::package_request(attempt).then_some((root, &mut *candidates));
+            let answer = match self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, witnesses) {
+                Some(Target::File(file)) => file,
+                Some(Target::NoFile) => return None,
+                _ => continue,
+            };
             match self.land(root, attempt, answer.path(), known) {
                 Landing::File(file) if !super::is_declaration(&file) => return Some(file),
                 Landing::Elsewhere => return None,

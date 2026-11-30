@@ -50,8 +50,8 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
     if (asking.length > 0) lines.push('  no scan reads them for paths, baseUrl or conditions, so an import that reaches its target only through one is not resolved');
   } else if (finding.declared === undefined || finding.declared === 'auto') {
     lines.push(
-      '  Runtime imports follow files and package manifests. An unresolved package can use customConditions from the root tsconfig.json.',
-      '  Type imports use the project that owns the importing file. Name the project in typescript.tsconfig to use its runtime aliases.',
+      '  Runtime imports follow files and package manifests. A package miss can use customConditions, then a matching paths entry from the root tsconfig.json or its bases.',
+      '  Type imports use the project that owns the importing file. Name a project in typescript.tsconfig to give its mappings priority for runtime imports.',
     );
   } else {
     lines.push('  Runtime and type imports use the named project and its references.');

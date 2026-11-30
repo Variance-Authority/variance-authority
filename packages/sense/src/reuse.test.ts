@@ -309,22 +309,32 @@ describe('a scan that remembers the last one', () => {
   it.each([
     ['src/Clock.tsx', "import 'fixture/value';", 'js', 'imports'],
     ['src/theme.scss', "@use 'fixture/value';", 'scss', 'asset'],
-  ] as const)('uses the ordinary %s target when it appears after a root-condition fallback', async (file, statement, extension, kind) => {
+  ] as const)('prefers the ordinary %s target as it appears and disappears after a root fallback', async (file, statement, extension, kind) => {
     const root = await realpath(await repository());
     const ordinary = `runtime/value.${extension}`;
     const conditional = `source/value.${extension}`;
     await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
       './value': { workspace: `./${conditional}`, import: `./${ordinary}` },
     } }));
-    await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
+    const mapped = `mapped/value.${extension}`;
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: {
+      customConditions: ['workspace'], paths: { 'fixture/value': [`./${mapped}`] },
+    } }));
     await write(root, file, statement);
-    await write(root, conditional, '');
+    await write(root, mapped, '');
     await write(root, 'runtime/marker.js', '');
+    await write(root, 'source/marker.js', '');
     const reuse = memoryRecordCache();
     const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse })).find((row) => row.file === file)?.edges;
+    expect(await scan()).toEqual([{ to: mapped, kind }]);
+    await write(root, conditional, '');
     expect(await scan()).toEqual([{ to: conditional, kind }]);
     await write(root, ordinary, '');
     expect(await scan()).toEqual([{ to: ordinary, kind }]);
+    await unlink(join(root, ordinary));
+    expect(await scan()).toEqual([{ to: conditional, kind }]);
+    await unlink(join(root, conditional));
+    expect(await scan()).toEqual([{ to: mapped, kind }]);
   });
 
   it('re-resolves an ordinary package import when its missing target appears', async () => {
@@ -389,34 +399,36 @@ describe('a scan that remembers the last one', () => {
   });
 
   it.each([
-    ['paths', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
+    ['paths', { paths: { '@alias/*': ['preferred/*', 'mapped/*'] } }, 'mapped'],
     ['baseUrl fallback', { baseUrl: 'base', paths: { '@alias/*': ['missing/*'] } }, 'base/@alias'],
     ['stylesheet fallback', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
-  ] as const)('re-resolves a missing %s target when it appears only under a named project', async (name, compilerOptions, target) => {
+  ] as const)('re-resolves a missing %s target under automatic and named projects', async (name, compilerOptions, target) => {
     const root = await realpath(await repository());
     const importer = name === 'stylesheet fallback' ? 'src/theme.scss' : 'src/Clock.tsx';
     await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions, files: [importer] }));
     await write(root, importer, name === 'stylesheet fallback' ? '@use "@alias/later";\n' : 'import "@alias/later";\n');
     await write(root, `${target}/marker.ts`, 'export const marker = 1;\n');
-    const reuse = memoryRecordCache();
-    const tsconfig = join(root, 'tsconfig.json');
-    const scan = () => scanRelations({ root, dirs: ['src'], reuse, tsconfig });
-    const autoCache = memoryRecordCache();
-    await scanRelations({ root, dirs: ['src'], reuse: autoCache });
-    const before = await scan();
-    expect(before.find((record) => record.file === importer)?.edges).toBeUndefined();
-
-    await write(root, `${target}/later.ts`, 'export const later = 1;\n');
-    const auto = await scanRelations({ root, dirs: ['src'], reuse: autoCache });
-    expect(auto.find((record) => record.file === importer)?.edges).toBeUndefined();
-    expect(auto).toEqual(await scanRelations({ root, dirs: ['src'] }));
-    const cold = await scanRelations({ root, dirs: ['src'], tsconfig });
-    expect(cold.find((record) => record.file === importer)?.edges)
-      .toEqual([{ to: `${target}/later.ts`, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }]);
-    const after = await scan();
-    expect(after.find((record) => record.file === importer)?.edges)
-      .toEqual([{ to: `${target}/later.ts`, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }]);
-    expect(after).toEqual(cold);
+    for (const tsconfig of [undefined, join(root, 'tsconfig.json')]) {
+      const reuse = memoryRecordCache();
+      const edges = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache, tsconfig }))
+        .find((record) => record.file === importer)?.edges;
+      expect(await edges(reuse)).toBeUndefined();
+      const to = `${target}/later.ts`;
+      await write(root, to, 'export const later = 1;\n');
+      const expected = tsconfig === undefined && name === 'baseUrl fallback'
+        ? undefined : [{ to, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }];
+      expect(await edges()).toEqual(expected);
+      expect(await edges(reuse)).toEqual(expected);
+      if (name === 'paths') {
+        const preferred = 'preferred/later.ts';
+        await write(root, preferred, '');
+        expect(await edges(reuse)).toEqual([{ to: preferred, kind: 'imports' }]);
+        await unlink(join(root, preferred));
+        expect(await edges(reuse)).toEqual(expected);
+      }
+      await unlink(join(root, to));
+      expect(await edges(reuse)).toBeUndefined();
+    }
   });
 
   it('re-resolves a file that did not move, when a file it names is deleted', async () => {

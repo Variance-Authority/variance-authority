@@ -1734,6 +1734,10 @@ impl ResolverImpl {
             Ok(target)
         }
 
+        let blocked = || {
+            ResolveError::PackageTargetBlocked(target_key.to_owned(), package_url.path().join("package.json"))
+        };
+
         // 1. If target is a String, then
         if let Some(target) = target.as_string() {
             // Target string con contain queries or fragments:
@@ -1826,6 +1830,9 @@ impl ResolverImpl {
         else if let Some(targets) = target.as_array() {
             // 1. If _target.length is zero, return null.
             if targets.is_empty() {
+                if self.options.report_blocked_package_targets {
+                    return Err(blocked());
+                }
                 // Note: return PackagePathNotExported has the same effect as return because there are no matches.
                 return Err(ResolveError::PackagePathNotExported {
                     subpath: pattern_match.unwrap_or(".").to_string(),
@@ -1835,6 +1842,7 @@ impl ResolverImpl {
                 });
             }
             // 2. For each item targetValue in target, do
+            let mut last_block = None;
             for (i, target_value) in targets.iter().enumerate() {
                 // 1. Let resolved be the result of PACKAGE_TARGET_RESOLVE( packageURL, targetValue, patternMatch, isImports, conditions), continuing the loop on any Invalid Package Target error.
                 let resolved = self.package_target_resolve(
@@ -1859,17 +1867,18 @@ impl ResolverImpl {
                 }
 
                 // 2. If resolved is undefined, continue the loop.
-                if let Ok(Some(path)) = resolved {
-                    // 3. Return resolved.
-                    return Ok(Some(path));
+                match resolved {
+                    Ok(Some(path)) => return Ok(Some(path)),
+                    // A blocked array item allows a later item to resolve. If
+                    // none does, an unmatched condition cannot erase the block.
+                    Err(error @ ResolveError::PackageTargetBlocked(..)) => last_block = Some(error),
+                    _ => {}
                 }
             }
-            // 3. Return or throw the last fallback resolution null return or error.
-            // Note: see `i + 1 == targets.len()`
+            return last_block.map_or(Ok(None), Err);
         }
-        // 4. Otherwise, if target is null, return null.
-        Ok(None)
-        // 5. Otherwise throw an Invalid Package Target error.
+        // Null and unsupported scalar targets both refuse this package entry.
+        if self.options.report_blocked_package_targets { Err(blocked()) } else { Ok(None) }
     }
 
     fn available_package_target(&self, resolved: ResolveResult) -> ResolveResult {

@@ -69,6 +69,10 @@ pub struct ResolveOptions {
     /// Default `[["exports"]]`.
     pub exports_fields: Vec<Vec<String>>,
 
+    /// Distinguish an explicitly blocked target from a conditional entry with
+    /// no matching key, so a caller can decide whether to retry conditions.
+    pub report_blocked_package_targets: bool,
+
     /// Fields from `package.json` which are used to provide the internal requests of a package
     /// (requests starting with # are considered internal).
     ///
@@ -558,6 +562,7 @@ impl Default for ResolveOptions {
             enforce_extension: EnforceExtension::Auto,
             extension_alias: vec![],
             exports_fields: vec![vec!["exports".into()]],
+            report_blocked_package_targets: false,
             imports_fields: vec![vec!["imports".into()]],
             extensions: vec![".js".into(), ".json".into(), ".node".into()],
             fallback: vec![],
@@ -601,6 +606,9 @@ impl fmt::Display for ResolveOptions {
         }
         if !self.exports_fields.is_empty() {
             write!(f, "exports_fields:{:?},", self.exports_fields)?;
+        }
+        if self.report_blocked_package_targets {
+            write!(f, "report_blocked_package_targets:true,")?;
         }
         if !self.imports_fields.is_empty() {
             write!(f, "imports_fields:{:?},", self.imports_fields)?;
@@ -723,6 +731,7 @@ mod test {
             condition_names: vec![],
             enforce_extension: EnforceExtension::Disabled,
             exports_fields: vec![],
+            report_blocked_package_targets: false,
             extension_alias: vec![],
             extensions: vec![],
             fallback: vec![],

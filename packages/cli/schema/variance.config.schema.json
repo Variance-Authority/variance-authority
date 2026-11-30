@@ -206,7 +206,7 @@
             { "type": "string", "minLength": 1 }
           ],
           "default": "auto",
-          "description": "In auto mode, runtime imports follow files and package manifests. An unresolved package can use customConditions from the root tsconfig.json, including inherited conditions. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to runtime and type imports. Set false to disable project mappings and custom conditions."
+          "description": "In auto mode, runtime imports follow files and package manifests. A package miss can use customConditions, then a matching paths entry from the checkout's root tsconfig.json. Both settings can come from extends. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to runtime and type imports. Set false to disable project mappings and custom conditions."
         }
       },
       "description": "How scans read TypeScript's configuration. Read only from the variance.config.json at the repository root."

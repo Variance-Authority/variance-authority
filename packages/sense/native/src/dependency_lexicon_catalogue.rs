@@ -23,7 +23,8 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 3: an owner is every tracked manifest, not only a member the root's `workspaces` list, so a catalogue whose owners
 /// were cut by `workspaces` is made again.
 /// 5: runtime provider identity uses package resolution independently of TypeScript declarations.
-const VERSION: u8 = 5;
+/// 6: an explicit checkout-root path can supply the provider when runtime package resolution misses.
+const VERSION: u8 = 6;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the

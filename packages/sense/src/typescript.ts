@@ -11,7 +11,7 @@ import { rootConfig } from './test-selection/cache-layers.js';
 export interface Typescript {
   /**
    * In auto mode, runtime imports follow files and package manifests. A package
-   * miss can use customConditions from the root tsconfig.json and its bases.
+   * miss can use customConditions, then a matching paths entry from the root tsconfig.json or its bases.
    * Type requests use the project that owns the importing file. A named project
    * and its references supply mappings and conditions for both kinds of import.
    * The path is relative to the repository root. False disables project

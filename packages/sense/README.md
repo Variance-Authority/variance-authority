@@ -1652,8 +1652,7 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-You need a readable checkout and installed dependencies for bare package
-specifiers. The pure readers in `@variance-authority/sense/read` take source
+Install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
 text and a file id. An alias declared only in a bundler's configuration, such as
 webpack's or Vite's `resolve.alias`, is not read.
 
@@ -1665,9 +1664,10 @@ become ordinary nodes; a path the index does not hold is skipped.
 By default, a runtime import follows files and package manifests under
 `source`, `import`, `require` and `default`. If a package request finds no target,
 it can use `customConditions` from the checkout's root `tsconfig.json`, including
-inherited conditions. Type requests use the project that owns the importing
-file. If the harness uses TypeScript mappings at runtime, name that project in
-`typescript.tsconfig` in the root `variance.config.json`.
+inherited conditions. If the package still has no target, a matching `paths`
+entry in that same config can supply a runtime file. Type requests use the
+project that owns the importing file. To give a project's mappings priority,
+name it in `typescript.tsconfig` in the root `variance.config.json`.
 `await tsconfigUse(directory)` lists every config the repository
 holds, the ones that can govern that directory, and which ask for `paths`,
 `baseUrl` or conditions.

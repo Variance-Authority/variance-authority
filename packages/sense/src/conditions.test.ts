@@ -83,6 +83,30 @@ describe('a condition only the tsconfig names', () => {
     expect(oracle(root)).toBe(TARGET);
   });
 
+  it('keeps an active null package entry denied when a root condition or path would supply a file', async () => {
+    const root = await workspace({
+      'tsconfig.json': JSON.stringify({ compilerOptions: {
+        customConditions: ['workspace'], paths: { '#private': ['./mapped.js'], '@acme/lib/*': ['./mapped.js'] },
+      } }),
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: {
+        './private': { workspace: './src/index.ts', import: null },
+        './default': { import: null, default: './wrong.js' },
+        './visible': { workspace: './src/index.ts' }, './array': [null, './src/index.ts'],
+      } }),
+      'packages/app/package.json': JSON.stringify({ name: '@acme/app', imports: {
+        '#private': { workspace: './local.js', import: null },
+      } }),
+      'packages/app/local.js': 'export {};',
+      'packages/lib/wrong.js': 'export {};',
+      'mapped.js': 'export {};',
+      [IMPORTER]: "import '@acme/lib/private'; import '#private'; import '@acme/lib/default'; import '@acme/lib/visible'; import '@acme/lib/array';",
+    });
+    expect.soft(await scanned(root)).toEqual([TARGET]);
+    const resolvers = resolversFor({});
+    expect(['@acme/lib/private', '#private', '@acme/lib/default', '@acme/lib/visible', '@acme/lib/array'].map((request) =>
+      resolveTo({ root, from: join(root, IMPORTER), request, resolvers }))).toEqual([undefined, undefined, undefined, TARGET, TARGET]);
+  });
+
   it('inherits the option through extends', async () => {
     const root = await workspace({
       'tsconfig.base.json': WITH,
@@ -174,7 +198,7 @@ describe('a condition only the tsconfig names', () => {
     });
 
     expect(await scanned(root, { tsconfig: join(root, 'tsconfig.json') })).toContain(TARGET);
-    expect(await scanned(root) ?? []).not.toContain(TARGET);
+    expect(await scanned(root)).toContain(TARGET);
     expect(await scanned(root, { tsconfig: false }) ?? []).not.toContain(TARGET);
   });
 

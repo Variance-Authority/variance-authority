@@ -3,6 +3,8 @@
 
 use std::sync::OnceLock;
 
+use oxc_resolver::PathUtil;
+
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -29,7 +31,7 @@ impl FileRequests {
 }
 
 impl Resolvers {
-    /// Compiler paths belong to type requests and explicitly named projects.
+    /// Type requests and explicitly named projects use the importing file's compiler paths.
     pub(super) fn project_for(&self, from: &Path, kind: ResolutionKind) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
         if kind == ResolutionKind::Runtime && !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_))) {
             return (None, Arc::clone(&self.runtime));
@@ -64,15 +66,76 @@ impl Resolvers {
         Governing { modules, answers, tsconfig }
     }
 
-    pub(super) fn automatic_package(&self, request: &str) -> bool {
-        matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto))
-            && !crate::specifier::is_relative(request) && !Path::new(request).is_absolute()
+    /// The same runtime order supplies both a landed repository path and the
+    /// raw entry with its provider manifest. An ordinary file outside the scan
+    /// is a settled answer in both cases.
+    pub(super) fn runtime_target<T>(
+        &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
+        mut candidates: Option<&mut Vec<String>>, project: impl Fn(Resolution) -> Target<T>,
+    ) -> Option<T> {
+        let package = package_request(request);
+        let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
+            let witnesses = candidates.as_deref_mut().filter(|_| package).map(|paths| (root, paths));
+            match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses)? {
+                Target::File(file) => Some(project(file)),
+                Target::ConditionsOnly => Some(Target::ConditionsOnly),
+                Target::NoFile => Some(Target::NoFile),
+            }
+        };
+        let ordinary = attempt(modules, modules);
+        let mut missing = match ordinary {
+            Some(Target::File(file)) => return Some(file),
+            Some(Target::NoFile) => return None,
+            Some(Target::ConditionsOnly) => false,
+            None => true,
+        };
+        if !package || !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto)) {
+            return match attempt(&self.exact, modules) {
+                Some(Target::File(file)) => Some(file),
+                _ => None,
+            };
+        }
+        let conditions = self.root_conditions(root);
+        if let Some(resolver) = &conditions {
+            match attempt(resolver, resolver) {
+                Some(Target::File(file)) => return Some(file),
+                Some(Target::NoFile) => return None,
+                Some(Target::ConditionsOnly) => missing = false,
+                None => {}
+            }
+        }
+        if !missing { return None; }
+
+        // Reading the checkout root in isolation keeps its project references
+        // out of runtime paths and out of the importer's type-resolution cache.
+        let config = self.root_projects.entry(root.to_owned()).or_insert_with(|| {
+            Resolver::new_with_file_system(self.emitted.clone(), ResolveOptions::default()).resolve_tsconfig(root).ok()
+        }).clone()?;
+        let resolver = conditions.as_deref().unwrap_or(modules);
+        for path in config.resolve_path_alias(request) {
+            let path = path.normalize();
+            let Some(mapped) = path.to_str() else { continue };
+            let witnesses = candidates.as_deref_mut().map(|paths| {
+                if let Ok(relative) = path.strip_prefix(root) {
+                    paths.push(relative.to_string_lossy().replace('\\', "/"));
+                }
+                (root, paths)
+            });
+            match self.lookup(resolver, resolver, from, mapped, ResolutionKind::Runtime, witnesses) {
+                None => continue,
+                Some(Target::File(file)) if !case_folded(mapped, file.path()) => {
+                    if let Target::File(file) = project(file) { return Some(file); }
+                }
+                _ => {}
+            }
+            break;
+        }
+        None
     }
 
-    /// Only a package miss can use additional export conditions. The checkout
-    /// root and its extends chain supply names, never compiler path mappings.
-    pub(super) fn root_conditions(&self, root: &Path, request: &str) -> Option<Arc<Resolver>> {
-        if !self.governs || !self.automatic_package(request) { return None; }
+    /// The export conditions the checkout root and its extends chain add.
+    fn root_conditions(&self, root: &Path) -> Option<Arc<Resolver>> {
+        if !self.governs { return None; }
         self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
             let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json"))?;
             let mut options = self.runtime.options().clone();
