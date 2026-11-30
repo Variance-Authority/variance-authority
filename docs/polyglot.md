@@ -35,7 +35,8 @@ variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
 
 The list names every file the change can reach, one per line, with the changed
 files among them except those whose edit changes nothing that runs.
-`--format json` returns the same answer with what was left out of it beside it. No project configuration is read, and `--since` has no default:
+`--format json` returns the same answer with what was left out of it beside it.
+`--since` takes an explicit ref:
 the command is called from a repository whose tests something else runs, and
 guessing a ref there would be guessing what a build is about to skip.
 
@@ -159,9 +160,10 @@ a new type. What differs between languages is how much the syntax tells you.
 `.mjs` and `.cts` share a reader and a resolver, so a dialect is not a port.
 The syntax says almost everything, and the work is in resolution instead:
 
-- **Runtime imports follow files and package manifests first.** On a package
-  miss, a matching `paths` entry in the root `tsconfig.json` can supply the file.
-  Type imports use the project that owns the file.
+- **By default, runtime imports follow files and package manifests first.**
+  On a package miss, the native scan can use a matching `paths` entry from the
+  root `tsconfig.json`. Naming a project gives its mappings priority. Type
+  imports use the project that owns the file.
 - **Packages can export source directly.** A matching `source` condition can
   lead the scan to a workspace package's source.
 - **Built output is read as the source it is emitted from.** When a workspace

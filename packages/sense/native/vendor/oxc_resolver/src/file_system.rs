@@ -12,6 +12,11 @@ use crate::ResolveError;
 
 /// File System abstraction used for `ResolverGeneric`
 pub trait FileSystem: Send + Sync {
+    /// Observe the inputs used to locate and load TypeScript projects, when a caller retains their answers.
+    fn tsconfig_inputs(&self) -> Option<&(dyn Fn(&Path) + Send + Sync)> {
+        None
+    }
+
     #[cfg(feature = "yarn_pnp")]
     fn new(yarn_pnp: bool) -> Self
     where

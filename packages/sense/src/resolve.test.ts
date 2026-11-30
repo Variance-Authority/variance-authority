@@ -54,13 +54,18 @@ describe('runtime and compiler requests from the same file', () => {
   it('keeps an invalid active export unresolved even when a root condition offers a file', async () => {
     const root = realPath(await mkdtemp(join(tmpdir(), 'variance-invalid-export-')));
     try {
-      await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: { workspace: './good.js', import: '../invalid.js', default: './good.js' } }));
+      await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+        '.': { workspace: './good.js', import: '../invalid.js', default: './good.js' },
+        './invalid': ['../invalid.js', { workspace: './good.js' }],
+        './fallback': ['../invalid.js', './good.js'],
+      } }));
       await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
       await write(root, 'src/a.ts', "import 'fixture';");
       await write(root, 'good.js', 'export {};');
       const records = await scanRelations({ root, dirs: ['src'] });
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toBeUndefined();
       expect(resolveTo({ root, resolvers: resolversFor({}), from: join(root, 'src/a.ts'), request: 'fixture' })).toBeUndefined();
+      expect(native()!.resolveSources!(root, 'src/a.ts', ['fixture/fallback', 'fixture/invalid'])).toEqual(['good.js', '']);
       for (const tsconfig of [false, join(root, 'tsconfig.json')] as const) {
         const options = { tsconfig, conditionNames: ['import'] };
         const configured = await scanRelations({ root, dirs: ['src'], ...options });
@@ -75,13 +80,15 @@ describe('runtime and compiler requests from the same file', () => {
   it('keeps a package import that resolves to a builtin out of runtime file edges', async () => {
     const root = realPath(await mkdtemp(join(tmpdir(), 'variance-builtin-')));
     try {
-      await write(root, 'package.json', JSON.stringify({ imports: { '#dep': { workspace: './local.js', import: 'fs' } } }));
+      await write(root, 'package.json', JSON.stringify({ imports: { '#dep': { workspace: './local.js', import: 'fs', default: './local.js' } } }));
       await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
       await write(root, 'src/a.ts', "import '#dep';");
       await write(root, 'local.js', 'export {};');
       const records = await scanRelations({ root, dirs: ['src'] });
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toBeUndefined();
       expect(resolveTo({ root, resolvers: resolversFor({}), from: join(root, 'src/a.ts'), request: '#dep' })).toBeUndefined();
+      const configured = resolversFor({ tsconfig: join(root, 'tsconfig.json'), conditionNames: ['import'] });
+      expect(resolveTo({ root, resolvers: configured, from: join(root, 'src/a.ts'), request: '#dep' })).toBeUndefined();
     } finally {
       await rm(root, { recursive: true, force: true });
     }

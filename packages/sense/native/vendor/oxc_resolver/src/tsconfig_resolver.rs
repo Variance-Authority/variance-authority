@@ -445,29 +445,35 @@ impl ResolverImpl {
         specifier: &str,
     ) -> Result<PathBuf, ResolveError> {
         match specifier.as_bytes().first() {
-            None => Err(ResolveError::Specifier(SpecifierError::Empty(specifier.to_string()))),
-            Some(b'/') => Ok(PathBuf::from(specifier)),
-            Some(b'.') => Ok(tsconfig.directory().normalize_with(specifier)),
+            None => return Err(ResolveError::Specifier(SpecifierError::Empty(specifier.to_string()))),
+            Some(b'/') => return Ok(PathBuf::from(specifier)),
+            Some(b'.') => return Ok(tsconfig.directory().normalize_with(specifier)),
+            _ => {}
+        }
+        let record = self.cache.fs().tsconfig_inputs();
+        let mut ctx = Ctx::default();
+        if record.is_some() {
+            ctx.init_file_dependencies();
+        }
+        let result = match specifier.as_bytes().first() {
             // Node.js subpath imports, e.g. `extends: "#config"`, resolved
             // through the nearest `package.json` `imports` field — the same
             // path the resolver takes for `require("#config")`.
             Some(b'#') => {
-                let resolved = self
-                    .tsconfig_extends_resolver()
-                    .load_package_imports(directory, specifier, Some(tsconfig), &mut Ctx::default())
+                self.tsconfig_extends_resolver()
+                    .load_package_imports(directory, specifier, Some(tsconfig), &mut ctx)
                     .map_err(|err| match err {
                         ResolveError::PackageImportNotDefined(..) | ResolveError::NotFound(..) => {
                             ResolveError::TsconfigNotFound(PathBuf::from(specifier))
                         }
                         _ => err,
-                    })?;
-                resolved
-                    .map(|p| p.path().to_path_buf())
-                    .ok_or_else(|| ResolveError::TsconfigNotFound(PathBuf::from(specifier)))
+                    })
+                    .and_then(|resolved| resolved.map(|p| p.path().to_path_buf())
+                        .ok_or_else(|| ResolveError::TsconfigNotFound(PathBuf::from(specifier))))
             }
             _ => self
                 .tsconfig_extends_resolver()
-                .load_package_self_or_node_modules(directory, specifier, None, &mut Ctx::default())
+                .load_package_self_or_node_modules(directory, specifier, None, &mut ctx)
                 .map(|p| p.to_path_buf())
                 .map_err(|err| match err {
                     ResolveError::NotFound(_) => {
@@ -475,6 +481,12 @@ impl ResolverImpl {
                     }
                     _ => err,
                 }),
+        };
+        if let Some(record) = record {
+            for input in ctx.file_dependencies.iter().chain(&ctx.missing_dependencies).flatten() {
+                record(input);
+            }
         }
+        result
     }
 }

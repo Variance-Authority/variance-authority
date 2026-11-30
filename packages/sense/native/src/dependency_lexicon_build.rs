@@ -91,7 +91,10 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     }
     let owner_rows: HashMap<&str, u32> = owners.iter().enumerate().map(|(at, owner)| (owner.manifest.as_str(), at as u32)).collect();
     let owner_of = |manifest: &str| &owners[owner_rows[manifest] as usize];
-    let resolver = Resolvers::new(tsconfig, Some(vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]));
+    let projects = Arc::new(dashmap::DashSet::new());
+    let inputs = Arc::clone(&projects);
+    let emitted = crate::emitted::Emitted::observing_projects(move |path| { inputs.insert(path.to_owned()); });
+    let resolver = Resolvers::over(tsconfig, Some(vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]), emitted.clone());
     let importer_of = |manifest: &str| root.join(&owner_of(manifest).directory).join("__variance_dependency__.ts");
     let resolve = |manifest: &str, package: &str| {
         let importer = importer_of(manifest);
@@ -163,6 +166,8 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     }).collect();
     let apis: Vec<&Api> = entries.values().map(|(api, _)| api.as_ref()).collect();
     let stamps = stamps::of(root, &apis, &owners, &manifests);
+    let mut project_inputs: Vec<_> = projects.iter().map(|path| (relative(root, path.key()), emitted.project_stamp(root, path.key()))).collect();
+    project_inputs.sort_unstable_by(|a, b| crate::order::code_unit(&a.0, &b.0));
     let reused = entries.values().filter(|(_, reused)| *reused).count() as u32;
     let unresolved = apis.iter().filter(|api| api.entrypoint.is_none()).count() as u32;
     let issues = made_pairs.iter().map(|pair| pair.issues.len()).sum::<usize>() as u32;
@@ -171,7 +176,7 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     let made = Made {
         entries: entries.iter().map(|(id, (api, _))| (id.clone(), encoded(api))).collect(),
         finds: finds::Made::of(apis.iter().copied().map(Some)),
-        owners, manifests, internal, pairs: made_pairs, installs: made_installs, stamps, summary,
+        owners, manifests, internal, pairs: made_pairs, installs: made_installs, stamps, project_inputs, summary,
     };
     (made, reused, unresolved)
 }

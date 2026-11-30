@@ -6,6 +6,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
 
@@ -13,6 +14,31 @@ use super::{Emitted, Known, Origin};
 
 pub(super) fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
+}
+
+pub(crate) fn file_metadata_stamp(meta: &std::fs::Metadata) -> String {
+    let nanos = meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos());
+    format!("{nanos}:{}", meta.len())
+}
+
+impl Emitted {
+    /// What a retained project lookup can read at this spelling. The contents of a directory
+    /// are probed by name, so its existence is enough. An emitted file is stamped at its source.
+    pub(crate) fn project_stamp(&self, root: &Path, path: &Path) -> String {
+        let logical = root.join(path);
+        let file = match self.origin(&logical) {
+            Origin::Disk => logical,
+            Origin::Source(source) => source,
+            Origin::Directory => return "directory".to_owned(),
+            Origin::Nowhere => return "absent".to_owned(),
+        };
+        let Ok(meta) = std::fs::metadata(&file) else { return "absent".to_owned() };
+        if meta.is_dir() { return "directory".to_owned(); }
+        let real = file.canonicalize().unwrap_or(file);
+        let name = real.strip_prefix(root).unwrap_or(&real).to_string_lossy();
+        format!("{}:{}", file_metadata_stamp(&meta), name.replace('\\', "/"))
+    }
 }
 
 /// A listed path is no link: git keeps nothing beneath one, and lists one as
@@ -26,6 +52,10 @@ pub(super) fn listed(known: Known) -> io::Result<FileMetadata> {
 }
 
 impl FileSystem for Emitted {
+    fn tsconfig_inputs(&self) -> Option<&(dyn Fn(&Path) + Send + Sync)> {
+        self.project_inputs.as_deref()
+    }
+
     fn new() -> Self {
         Self::default()
     }

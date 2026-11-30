@@ -7,6 +7,14 @@ use oxc_resolver::PathUtil;
 
 use super::*;
 
+fn extend_conditions(names: &mut Vec<String>, custom: Vec<String>) {
+    for name in custom {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ResolutionKind { Runtime, Type }
 
@@ -145,9 +153,7 @@ impl Resolvers {
         self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
             let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json"))?;
             let mut options = self.runtime.options().clone();
-            for name in custom {
-                if !options.condition_names.contains(&name) { options.condition_names.push(name); }
-            }
+            extend_conditions(&mut options.condition_names, custom);
             (options.condition_names != self.runtime.options().condition_names)
                 .then(|| Arc::new(self.runtime.clone_with_options(options)))
         }).clone()
@@ -155,11 +161,7 @@ impl Resolvers {
 
     fn with_conditions(&self, custom: Vec<String>) -> Arc<Resolver> {
         let mut names = self.options.condition_names.clone();
-        for name in custom {
-            if !names.contains(&name) {
-                names.push(name);
-            }
-        }
+        extend_conditions(&mut names, custom);
         let Ok(mut held) = self.conditioned.lock() else {
             return Arc::clone(&self.modules);
         };

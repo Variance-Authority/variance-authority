@@ -11,20 +11,24 @@ impl Resolvers {
     pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
         let mut context = oxc_resolver::ResolveContext::default();
         let answer = resolver.resolve_with_context(directory, request, None, &mut context);
-        for path in context.missing_dependencies {
-            if path.ends_with("package.json") { continue; }
-            if let Some(file) = super::to_repo_path(root, &path, None) {
+        let mut record = |path: &Path| {
+            if let Some(file) = super::to_repo_path(root, path, None) {
                 paths.push(file);
-                continue;
+                return;
             }
-            if !path.starts_with(root) || !path.components().any(|part| part.as_os_str() == "node_modules") { continue; }
+            if !path.starts_with(root) || !path.components().any(|part| part.as_os_str() == "node_modules") { return; }
             // A workspace package may be installed under a link. The nearest
             // existing ancestor owns the real directory where a missing file can appear.
             let canonical = path.ancestors().skip(1).find_map(|parent| {
                 let real = self.canonical_if_present(parent)?;
                 Some(real.join(path.strip_prefix(parent).ok()?))
             });
-            if let Some(file) = super::to_repo_path(root, canonical.as_deref().unwrap_or(&path), None) { paths.push(file); }
+            if let Some(file) = canonical.and_then(|real| super::to_repo_path(root, &real, None)) { paths.push(file); }
+        };
+        for path in context.missing_dependencies {
+            if path.ends_with("package.json") { continue; }
+            record(&path);
+            self.emitted.visit_source_mirrors(&path, &mut record);
         }
         paths.sort_unstable();
         paths.dedup();

@@ -50,7 +50,7 @@ impl Cache {
 
     /// The underlying filesystem as a trait object.
     #[inline]
-    fn fs(&self) -> &dyn FileSystem {
+    pub(crate) fn fs(&self) -> &dyn FileSystem {
         &*self.fs
     }
 
@@ -308,6 +308,12 @@ impl Cache {
             os_string.push(".json");
             Cow::Owned(PathBuf::from(os_string))
         };
+        if let Some(record) = self.fs.tsconfig_inputs() {
+            if path != tsconfig_path {
+                record(path);
+            }
+            record(&tsconfig_path);
+        }
         let tsconfig_string = self.fs.read_to_string(&tsconfig_path).map_err(|err| {
             if err.kind() == io::ErrorKind::NotFound {
                 ResolveError::TsconfigNotFound(path.to_path_buf())

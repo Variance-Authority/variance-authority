@@ -353,6 +353,26 @@ describe('a scan that remembers the last one', () => {
     expect(await edge(reuse)).toEqual([{ to: 'providers/impl.js', kind: 'imports' }]);
   });
 
+  it('re-resolves an emitted package target when its source appears', async () => {
+    const root = await realpath(await repository());
+    await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+      '.': { source: './types.d.ts', import: './dist/feature/entry.js', default: './fallback.js' },
+    } }));
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { rootDir: './src', outDir: './dist' } }));
+    await write(root, 'src/Clock.tsx', "import 'fixture';");
+    await write(root, 'types.d.ts', '');
+    await write(root, 'fallback.js', '');
+    await write(root, 'src/feature/keep.ts', '');
+    const reuse = memoryRecordCache();
+    const edge = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache }))
+      .find((record) => record.file === 'src/Clock.tsx')?.edges;
+    expect(await edge(reuse)).toEqual([{ to: 'fallback.js', kind: 'imports' }]);
+    await write(root, 'src/feature/entry.ts', '');
+    const expected = [{ to: 'src/feature/entry.ts', kind: 'imports' }];
+    expect(await edge()).toEqual(expected);
+    expect(await edge(reuse)).toEqual(expected);
+  });
+
   it('restores a preferred package main field after a successful ordinary or root-conditional lookup', async () => {
     const root = await realpath(await repository());
     await write(root, 'package.json', JSON.stringify({ imports: { '#provider': { workspace: 'provider', import: './ordinary/missing.js' } } }));

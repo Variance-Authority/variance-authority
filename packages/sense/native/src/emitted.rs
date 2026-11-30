@@ -128,6 +128,7 @@ type Memo<T> = Arc<DashMap<PathBuf, T, FxBuildHasher>>;
 
 #[derive(Clone, Default)]
 pub struct Emitted {
+    project_inputs: Option<Arc<dyn Fn(&Path) + Send + Sync>>,
     /// A root path mapping is an explicit filename, even on a disk that folds case.
     exact_root: Option<Arc<Path>>,
     places: Memo<Arc<Place>>,
@@ -143,6 +144,11 @@ pub struct Emitted {
 }
 
 impl Emitted {
+    /// A catalogue retains the project inputs its resolver actually consulted.
+    pub(crate) fn observing_projects(record: impl Fn(&Path) + Send + Sync + 'static) -> Self {
+        Self { project_inputs: Some(Arc::new(record)), ..Self::default() }
+    }
+
     /// A file system that reads which configs a directory holds from git's
     /// listing of `root`, and from the disk where git has none. `root` is the
     /// entry's [`crate::resolve::checkout_root`], the namespace the resolver
@@ -210,6 +216,16 @@ impl Emitted {
     /// from its source rather than from the disk.
     pub(crate) fn emits(&self, path: &Path) -> bool {
         self.layout(path).is_some()
+    }
+
+    /// Where a missing output probe can appear as source. All extensions tried
+    /// by `origin` for one output share this counterpart's parent directory.
+    pub(crate) fn visit_source_mirrors(&self, path: &Path, mut visit: impl FnMut(&Path)) {
+        let Some(layout) = self.layout(path) else { return };
+        let Ok(rest) = path.strip_prefix(&layout.out) else { return };
+        for mirror in &layout.sources {
+            visit(&mirror.root.join(rest));
+        }
     }
 
     /// The layout a path lies in: the deepest `outDir` above it.
@@ -456,6 +472,7 @@ impl Names {
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
+pub(crate) use file_system::file_metadata_stamp;
 use file_system::{listed, not_found};
 
 #[cfg(all(test, unix))]
