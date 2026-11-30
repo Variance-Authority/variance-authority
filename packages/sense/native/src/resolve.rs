@@ -83,6 +83,8 @@ impl Tsconfig {
 pub struct Resolvers {
     /// An executable package entry can sit behind a configured declaration.
     implementations: DashMap<Vec<String>, Arc<Resolver>>,
+    runtime: Arc<Resolver>,
+    root_conditions: DashMap<PathBuf, Option<Arc<Resolver>>>,
     modules: Arc<Resolver>,
     exact: Resolver,
     /// The stylesheet resolver: OXC's defaults and the stylesheet extensions,
@@ -154,10 +156,13 @@ impl Resolvers {
             extensions: STYLE_EXTENSIONS.iter().copied().map(str::to_owned).collect(),
             ..ResolveOptions::default()
         });
+        let runtime = Arc::new(modules.clone_with_options(ResolveOptions { tsconfig: None, ..options.clone() }));
         let modules = Arc::new(modules);
         let conditioned = HashMap::from([(options.condition_names.clone(), Arc::clone(&modules))]);
         Self {
             implementations: DashMap::new(),
+            runtime,
+            root_conditions: DashMap::new(),
             modules,
             exact,
             styles,
@@ -183,7 +188,7 @@ impl Resolvers {
     ) -> Option<String> {
         if is_declaration(from) { return None; }
         let request = request_of(written)?;
-        self.answer(root, from, request, known, &self.modules_for(from), false, None)
+        self.answer(root, from, request, known, &self.project_for(from, false).1, false, None)
     }
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
@@ -201,7 +206,7 @@ impl Resolvers {
         candidates: &mut Vec<String>,
     ) -> Option<String> {
         let request = request_of(written)?;
-        let governing = governing.get_or_init(|| self.governing(from));
+        let governing = governing.get_or_init(|| self.governing(from, typed));
         let answers = if typed { &governing.answers.types } else { &governing.answers.runtime };
         if let Some(answer) = answers.get(request) {
             return answer.target(candidates);
@@ -232,16 +237,28 @@ impl Resolvers {
             }
         }
         let mut elsewhere = false;
-        for resolver in [modules.as_ref(), &self.exact] {
+        let mut attempt = |resolver: &Resolver, project: &Resolver| {
             let witnesses = candidates.as_deref_mut().map(|paths| (root, paths));
-            let Some(answer) = self.lookup(resolver, modules, from, request, typed, witnesses) else { continue };
+            let answer = self.lookup(resolver, project, from, request, typed, witnesses)?;
             match self.land(root, request, answer.path(), known) {
-                Landing::File(file) if typed || !is_declaration(&file) => return Some(file),
-                Landing::Elsewhere => elsewhere = true,
-                _ => {}
+                Landing::File(file) if typed || !is_declaration(&file) => Some(Some(file)),
+                Landing::Elsewhere if !typed => Some(None),
+                Landing::Elsewhere => { elsewhere = true; None }
+                _ => None,
             }
+        };
+        if let Some(file) = attempt(modules, modules).or_else(|| attempt(&self.exact, modules)) { return file; }
+        if !typed {
+            let fallback = self.root_conditions(root, request)?;
+            let target = attempt(&fallback, &fallback).flatten();
+            if let Some(paths) = candidates {
+                let directory = from.parent()?;
+                self.runtime_with_witnesses(&self.runtime, directory, request, root, paths);
+                if target.is_none() { self.runtime_with_witnesses(&fallback, directory, request, root, paths); }
+            }
+            return target;
         }
-        if !typed || elsewhere { return None; }
+        if elsewhere { return None; }
         let answer = self.declarations_for(modules).resolve_file(from, request).ok()?;
         let path = answer.path();
         if !is_declaration(path) || !matches!(self.emitted.origin(path), Origin::Disk) {
@@ -307,19 +324,22 @@ impl Resolvers {
     }
 
     /// The runtime entry and its provider manifest, including installed packages.
-    pub fn resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+    pub fn resolution(&self, root: &Path, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
-        let modules = self.modules_for(from);
+        let modules = self.project_for(from, false).1;
         let answer = [modules.as_ref(), &self.exact].into_iter()
             .find_map(|resolver| self.lookup(resolver, &modules, from, request, false, None));
-        answer
+        answer.or_else(|| {
+            let fallback = self.root_conditions(root, request)?;
+            self.lookup(&fallback, &fallback, from, request, false, None)
+        })
     }
 
     /// The install's declaration answer for a request, including its provider manifest.
     pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
         let request = request_of(request)?;
-        let modules = self.modules_for(from);
+        let modules = self.project_for(from, true).1;
         let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
             let path = answer.path().to_string_lossy();
             path.ends_with(".d.ts") || path.ends_with(".d.mts") || path.ends_with(".d.cts")

@@ -40,12 +40,14 @@ impl Resolvers {
         from: &Path,
         written: &str,
         governing: &OnceLock<Governing>,
+        typed: bool,
     ) -> Vec<String> {
         let Some(request) = crate::specifier::request_of(written) else { return Vec::new() };
-        if crate::specifier::is_relative(request) || Path::new(request).is_absolute() {
+        if (!typed && !matches!(self.options.tsconfig, Some(oxc_resolver::TsconfigDiscovery::Manual(_))))
+            || crate::specifier::is_relative(request) || Path::new(request).is_absolute() {
             return Vec::new();
         }
-        let governing = governing.get_or_init(|| self.governing(from));
+        let governing = governing.get_or_init(|| self.governing(from, typed));
         let Some(config) = &governing.tsconfig else { return Vec::new() };
         let mut paths = config.resolve_path_alias_or_base_url(request);
         // Resolution also tries baseUrl after all matching paths fail.

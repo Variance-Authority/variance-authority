@@ -95,7 +95,7 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     let importer_of = |manifest: &str| root.join(&owner_of(manifest).directory).join("__variance_dependency__.ts");
     let resolve = |manifest: &str, package: &str| {
         let importer = importer_of(manifest);
-        resolver.resolution(&importer, package).or_else(|| resolver.declaration_resolution(&importer, package))
+        resolver.resolution(root, &importer, package).or_else(|| resolver.declaration_resolution(&importer, package))
     };
     let pairs: Vec<_> = wanted.iter().collect();
     let keys: Vec<String> = pairs.par_iter().map(|((manifest, package), _)| wanted::install_key(manifest, resolve(manifest, package).as_ref())).collect();

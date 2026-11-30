@@ -48,18 +48,18 @@ fn alias_candidates_belong_to_the_importers_effective_configuration() {
             let from = root.join(file);
             let governing = OnceLock::new();
             // Misses and shared answer-cache hits retain the same candidates.
-            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &governing, false, &mut Vec::new()), None);
-            let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &governing);
+            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &governing, true, &mut Vec::new()), None);
+            let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &governing, true);
             candidates.sort();
             assert_eq!(candidates, if mode == Tsconfig::Off { vec![] } else { vec!["@app/missing", "src/missing"] });
-            let mut deep = resolvers.alias_candidates(&root, &from, "@app/deep/x", &governing);
+            let mut deep = resolvers.alias_candidates(&root, &from, "@app/deep/x", &governing, true);
             deep.sort();
             assert_eq!(deep, if mode == Tsconfig::Off { vec![] } else { vec!["@app/deep/x", "special/x"] });
-            let mut parent = resolvers.alias_candidates(&root, &from, "@app/../x", &governing);
+            let mut parent = resolvers.alias_candidates(&root, &from, "@app/../x", &governing, true);
             parent.sort();
             assert_eq!(parent, if mode == Tsconfig::Off { vec![] } else { vec!["x"] });
-            assert!(resolvers.alias_candidates(&root, &from, "./relative", &governing).is_empty());
-            assert!(resolvers.alias_candidates(&root, &from, "node:fs", &governing).is_empty());
+            assert!(resolvers.alias_candidates(&root, &from, "./relative", &governing, true).is_empty());
+            assert!(resolvers.alias_candidates(&root, &from, "node:fs", &governing, true).is_empty());
         }
     }
     let _ = std::fs::remove_dir_all(&root);

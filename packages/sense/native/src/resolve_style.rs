@@ -16,16 +16,16 @@ impl Resolvers {
     pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
-        let modules = self.modules_for(from);
-        for resolver in [&self.styles, modules.as_ref()] {
-            for attempt in &attempts {
-                let Some(answer) = self.lookup(resolver, &modules, from, attempt, false, Some((root, candidates))) else { continue };
-                if let Landing::File(file) = self.land(root, attempt, answer.path(), known) {
-                    if !super::is_declaration(&file) { return Some(file); }
-                }
+        let modules = self.project_for(from, false).1;
+        for attempt in &attempts {
+            let Some(answer) = self.lookup(&self.styles, &modules, from, attempt, false, Some((root, candidates))) else { continue };
+            match self.land(root, attempt, answer.path(), known) {
+                Landing::File(file) if !super::is_declaration(&file) => return Some(file),
+                Landing::Elsewhere => return None,
+                _ => {}
             }
         }
-        None
+        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, false, Some(candidates)))
     }
 }
 

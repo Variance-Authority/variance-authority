@@ -125,9 +125,10 @@ async function walk(testFile: string, ran: readonly Ran[], asked: string) {
 const ranGet: readonly Ran[] = [{ file: 'src/api.ts', functions: ['get'], entered: ['get'] }];
 
 describe('a call reaches the function its case ran', () => {
-  it('through `tsconfig` paths', async () => {
+  it('through a named project’s paths', async () => {
     checkout({
       'package.json': JSON.stringify({ name: 'app', private: true }),
+      'variance.config.json': JSON.stringify({ typescript: { tsconfig: 'tsconfig.json' } }),
       'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@app/*': ['src/*'] } } }),
       'src/api.ts': functions('get'),
       'test/api.test.ts': test("import { get } from '@app/api';", 'get'),

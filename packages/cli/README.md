@@ -2937,8 +2937,8 @@ import graph about a checkout it has never run anything in, and its languages
 are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It does not
 yet read framework file formats or bundler-only aliases: not a Vue or Svelte
 single-file component, not the files an Angular component names in `templateUrl`
-and `styleUrls`, and not an alias declared only in a bundler's configuration,
-where one declared as `paths` in a `tsconfig` resolves; [the source scan's
+and `styleUrls`, and not an alias declared only in a bundler's configuration.
+[The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
 out. It prints the files a diff reaches, one per line, and it is meant to be
 piped:
@@ -3524,7 +3524,7 @@ The remaining top-level keys:
 | `intent` | the default `--intent` label |
 | `suites` | each test suite the repository runs, and its kind: `unit`, `integration`, `e2e`, `visual`, or `job` for a build `variance job` records. Each suite records on its own. Read only from the file at the repository root, as the [execution record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite) page describes |
 | `tiers` | line budgets, largest first, that `variance layers` places each package in by how much code it pulls in, and that a `maxTier` rule in a `.relations.json` names. Tier 0 is the first entry and has no limit. Read only from the file at the repository root; see [tiers](https://variance-authority.dev/docs/boundaries#tiers-say-how-much-code-a-package-pulls-in) |
-| `typescript.tsconfig` | which `tsconfig` decides where an import resolves: `"auto"`, the default, reads the config that governs each file; a path from the repository root reads that config and the projects it references; `false` reads none, so no `paths` and no `customConditions`. `variance doctor` names the configs in the repository that add conditions, map `paths` or set `baseUrl`, and suggests `false` only when none does. Read only from the file at the repository root |
+| `typescript.tsconfig` | `"auto"` (default) resolves runtime imports through files and package manifests. An unresolved package can use `customConditions` from the root `tsconfig.json`, including inherited conditions. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to both kinds of import. `false` disables project mappings and custom conditions. `variance doctor` lists configs with `paths`, `baseUrl` or `customConditions`. Read only from the root `variance.config.json` |
 | `alone.limit` | how many changed subjects a run re-collects in isolation to confirm the change reproduces — the same budget `run --flakes` ignores, above |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal

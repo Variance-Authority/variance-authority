@@ -20,7 +20,7 @@ import { scanRelations } from './test-support/scan.js';
  */
 
 describe('runtime and compiler requests from the same file', () => {
-  it('uses an executable package alternative to a declaration and keeps configured implementation targets', async () => {
+  it('takes package targets for runtime and compiler paths only for types or a named project', async () => {
     const root = realPath(await mkdtemp(join(tmpdir(), 'variance-runtime-imports-')));
     try {
       await write(root, 'package.json', JSON.stringify({ name: 'fixture', imports: { '#dep': './runtime/impl.js', '#both': './runtime/impl.js' }, exports: {
@@ -28,7 +28,7 @@ describe('runtime and compiler requests from the same file', () => {
         './types': './types/boundary.d.cts',
       } }));
       await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
-        '#dep': ['./types/boundary.d.ts'], external: ['./types/boundary.d.ts'], only: ['./types/local.ts'], '#both': ['./types/local.ts'],
+        '#dep': ['./types/boundary.d.ts'], external: ['./types/local.ts'], only: ['./types/local.ts'], '#both': ['./types/local.ts'],
       } } }));
       await write(root, 'node_modules/external/package.json', '{"name":"external","main":"./index.js"}');
       await write(root, 'node_modules/external/index.js', 'module.exports = 1;');
@@ -46,8 +46,9 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'src/reexport-type.ts', "export type { B } from '#dep';");
       const records = await scanRelations({ root, dirs: ['src', 'types'] });
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toEqual([
-        { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' }, { to: 'types/local.ts', kind: 'imports' },
+        { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
       ]);
+      expect.soft(records.find((row) => row.file === 'src/a.ts')?.packages).toContainEqual({ to: 'external', kind: 'imports' });
       for (const file of ['src/type-first.ts', 'src/runtime-first.ts']) {
         expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([
           { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
@@ -55,7 +56,7 @@ describe('runtime and compiler requests from the same file', () => {
       }
       expect.soft(records.find((row) => row.file === 'src/dual.ts')?.edges).toEqual([{ to: 'runtime/impl.js', kind: 'reexports' }]);
       expect.soft(records.find((row) => row.file === 'src/explicit.ts')?.edges).toBeUndefined();
-      expect.soft(records.find((row) => row.file === 'src/both.ts')?.edges).toEqual([{ to: 'types/local.ts', kind: 'reexports' }]);
+      expect.soft(records.find((row) => row.file === 'src/both.ts')?.edges).toEqual([{ to: 'runtime/impl.js', kind: 'reexports' }]);
       expect.soft(records.find((row) => row.file === 'src/reexport-type.ts')?.edges).toEqual([{ to: 'types/boundary.d.ts', kind: 'type' }]);
       for (const file of ['types/boundary.d.ts', 'types/boundary.d.mts', 'types/boundary.d.cts']) {
         expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([{ to: 'types/local.ts', kind: 'type' }]);
@@ -64,18 +65,18 @@ describe('runtime and compiler requests from the same file', () => {
       }
       const resolve = (request: string, tsconfig?: string) =>
         resolveTo({ resolvers: resolversFor({ tsconfig }), root, from: join(root, 'src/a.ts'), request });
-      expect(['#dep', 'external', 'only', '../types/boundary.d.ts', 'fixture/dual', 'fixture/types'].map((request) => resolve(request)))
-        .toEqual(['runtime/impl.js', undefined, 'types/local.ts', undefined, 'runtime/impl.js', undefined]);
+      expect(['#dep', 'external', 'only', '#both', '../types/boundary.d.ts', 'fixture/dual', 'fixture/types'].map((request) => resolve(request)))
+        .toEqual(['runtime/impl.js', undefined, undefined, 'runtime/impl.js', undefined, 'runtime/impl.js', undefined]);
       const named = join(root, 'tsconfig.json');
       expect(['#dep', 'external', 'only', '#both'].map((request) => resolve(request, named)))
-        .toEqual(['runtime/impl.js', undefined, 'types/local.ts', 'types/local.ts']);
+        .toEqual(['runtime/impl.js', 'types/local.ts', 'types/local.ts', 'types/local.ts']);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
 });
 
-describe('resolving through a tsconfig nobody named', () => {
+describe('type imports through a tsconfig nobody named', () => {
   let root: string;
 
   beforeAll(async () => {
@@ -87,8 +88,8 @@ describe('resolving through a tsconfig nobody named', () => {
     await write(root, 'package.json', '{ "name": "fixture", "type": "module" }');
     await write(root, 'tsconfig.json', '{ "compilerOptions": { "baseUrl": ".", "paths": { "@fixture/*": ["packages/*/src"] } } }');
     await write(root, 'packages/ui/tsconfig.json', '{ "extends": "../../tsconfig.json" }');
-    await write(root, 'packages/ui/src/index.ts', "import { clamp } from '@fixture/util';\nexport const Ui = () => clamp(1);");
-    await write(root, 'packages/util/src/index.ts', 'export const clamp = (n: number) => n;');
+    await write(root, 'packages/ui/src/index.ts', "import type { Clamp } from '@fixture/util';\nexport type Ui = Clamp;");
+    await write(root, 'packages/util/src/index.ts', 'export type Clamp = (n: number) => number;');
   });
 
   afterAll(async () => {
@@ -104,7 +105,7 @@ describe('resolving through a tsconfig nobody named', () => {
     // resolver has nothing to walk up from and quietly behaves as though no
     // config existed — and a bare specifier that resolves to nothing is not a
     // hole, so the edge simply is not there and no error says so.
-    expect(ui?.edges).toEqual([{ to: 'packages/util/src/index.ts', kind: 'imports' }]);
+    expect(ui?.edges).toEqual([{ to: 'packages/util/src/index.ts', kind: 'type' }]);
     expect(ui?.unresolved).toBeUndefined();
   });
 
@@ -133,7 +134,7 @@ describe('two files in one directory under configs that disagree', () => {
   let root: string;
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), 'variance-projects-'));
+    root = realPath(await mkdtemp(join(tmpdir(), 'variance-projects-')));
 
     // The layout `tsc --build` is for: a root config that compiles nothing and
     // only names its references, and one project per half of `src`. Splitting
@@ -157,7 +158,7 @@ describe('two files in one directory under configs that disagree', () => {
   });
 
   it('gives each file the target its own project names', async () => {
-    const records = await scanRelations({ root, dirs: ['src'] });
+    const records = await scanRelations({ root, dirs: ['src'], tsconfig: join(root, 'tsconfig.json') });
     const edgesOf = (file: string) => records.find((record) => record.file === file)?.edges;
 
     // Both are asserted because only one of them is wrong under a directory key
@@ -175,7 +176,7 @@ describe('two files in one directory under configs that disagree', () => {
     const real = realPath(root);
     const alone = (file: string) =>
       resolveTo({
-        resolvers: resolversFor({}),
+        resolvers: resolversFor({ tsconfig: join(real, 'tsconfig.json') }),
         root: real,
         from: join(real, file),
         request: '@fixture/target',

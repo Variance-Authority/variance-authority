@@ -44,7 +44,7 @@ the test files the latest recorded run spent longest in. It reads JavaScript and
 It does not yet read framework file formats or bundler-only aliases: not a Vue
 or Svelte single-file component, not the files an Angular component names in
 `templateUrl` and `styleUrls`, and not an alias declared only in a bundler's
-configuration, where one declared as `paths` in a `tsconfig` resolves. [The
+configuration. [The
 source scan's limits](https://variance-authority.dev/docs/source#limits) say
 what each leaves out.
 The two verbs that answer for a *published* specifier read a `package.json`, so

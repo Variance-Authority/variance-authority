@@ -25,11 +25,11 @@
  */
 
 import { realpathSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
 import { native } from './addon.js';
 import { caseFolded, DECLARATION } from './case-insensitive-match.js';
-import { customConditionsFor } from './conditions.js';
+import { customConditionsFor, declaredOptionsReader } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
 import { STYLE_EXTENSIONS } from './language.js';
 import { MODULE_EXTENSIONS } from './read.js';
@@ -38,17 +38,14 @@ import { toRepoPath } from './repo-path.js';
 /** What a caller may say about resolution, and nothing about what to scan. */
 export interface ResolveOptions {
   /**
-   * The `tsconfig.json` whose `paths` and `customConditions` resolution
-   * applies. `'auto'` discovers the nearest one per file, which is what a
-   * workspace of many packages needs; `false` reads none. Absent, the scans
-   * take what the root config declares ([`typescript.ts`](./typescript.ts)),
-   * and `'auto'` when it declares nothing.
+   * A named project supplies runtime paths and export conditions. Automatic
+   * runtime lookup uses files and package manifests first, then the checkout
+   * root’s custom conditions for a package miss. `false` skips the project.
    */
   readonly tsconfig?: string | false;
   /**
-   * Export conditions, and the whole of them. Absent, a file resolves under
-   * {@link DEFAULT_CONDITIONS} plus the `customConditions` of the `tsconfig`
-   * that governs it.
+   * The complete export condition set. When absent, automatic lookup starts
+   * with {@link DEFAULT_CONDITIONS}. A named project adds its conditions up front.
    */
   readonly conditionNames?: readonly string[];
 }
@@ -67,8 +64,10 @@ export interface Resolvers {
   readonly runtime: ResolverFactory;
   /** The per-file project and any explicit conditions to give the source resolver. */
   readonly options: ResolveOptions;
-  /** The importing project supplies its paths and custom export conditions. */
+  /** The ordinary resolver, or the importing file’s resolver for a named project. */
   readonly modulesFor: (from: string) => ResolverFactory;
+  /** Additional package export conditions after an ordinary miss. */
+  readonly fallbackFor: ((root: string) => ResolverFactory) | undefined;
   /** No extension rewriting, for the one request where the rewrite is the bug. */
   readonly exact: ResolverFactory;
   /** Resolved path → where it landed, memoised for the scan. */
@@ -178,14 +177,18 @@ export function resolversFor(options: ResolveOptions): Resolvers {
     builtinModules: true,
   };
   const runtime = new ResolverFactory(moduleOptions);
-  const configured = tsconfig === false ? undefined : {
-    ...moduleOptions, tsconfig: tsconfig === 'auto' ? 'auto' as const : { configFile: tsconfig, references: 'auto' as const },
-  };
+  const configured = tsconfig && tsconfig !== 'auto' ? {
+    ...moduleOptions, tsconfig: { configFile: tsconfig, references: 'auto' as const },
+  } : undefined;
   const modules = configured ? runtime.cloneWithOptions(configured) : runtime;
-  const custom = options.conditionNames === undefined && tsconfig !== false ? customConditionsFor(tsconfig) : undefined;
+  const custom = options.conditionNames === undefined && configured && tsconfig ? customConditionsFor(tsconfig) : undefined;
+  const rootOptions = declaredOptionsReader();
   return {
     runtime,
     options,
+    fallbackFor: tsconfig === 'auto' && options.conditionNames === undefined
+      ? conditioned(runtime, moduleOptions, (root) => rootOptions(join(root, 'tsconfig.json'))?.conditions ?? [])
+      : undefined,
     modulesFor: custom && configured ? conditioned(modules, configured, custom) : () => modules,
     exact: runtime.cloneWithOptions({ extensionAlias: {} }),
     canonical: new Map(),
@@ -272,6 +275,10 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const directory = dirname(from);
   for (const resolver of [project, resolvers.exact]) {
     let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
+    if (path === undefined && resolver === resolvers.exact && !request.startsWith('.') && !isAbsolute(request)) {
+      const fallback = resolvers.fallbackFor?.(root);
+      if (fallback && fallback !== resolvers.runtime) path = found(fallback, from, directory, request, false);
+    }
     const declaration = path !== undefined && DECLARATION.test(path);
     if (declaration) {
       const { tsconfig, conditionNames } = resolvers.options;
@@ -285,7 +292,8 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     }
     if (path !== undefined && !DECLARATION.test(path)) {
       const { disk, file } = landed(resolvers, root, path);
-      if (file !== undefined && !caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
+      if (file === undefined) return undefined;
+      if (!caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
     }
     // The exact resolver has different export conditions. It cannot supply
     // a lower-priority branch after the active conditions chose a declaration.

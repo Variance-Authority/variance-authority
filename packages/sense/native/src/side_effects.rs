@@ -60,7 +60,7 @@ pub fn resolve_sources(
         .map(|source| {
             resolvers
                 .resolve(&root, &from, source, listed.as_ref())
-                .or_else(|| resolvers.resolution(&from, source).map(|found| found.path().to_string_lossy().into_owned()))
+                .or_else(|| resolvers.resolution(&root, &from, source).map(|found| found.path().to_string_lossy().into_owned()))
                 .unwrap_or_default()
         })
         .collect()

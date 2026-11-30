@@ -99,12 +99,11 @@ are not selected at all, and the config is the cause.
 
 ### A `tsconfig` the scan cannot follow
 
-To bound what a new file could change, the scan uses the `paths` and `baseUrl`
-from the configuration that governs each importing file. The resolver selects
-that configuration and follows its `extends` chain; the same effective mappings
-supply the directories the record watches. A target that does not exist still
-contributes its candidate directory, so creating it invalidates the importer's
-record. Configurations that govern unrelated files contribute nothing to that
+A type request watches the directories its TypeScript project maps through
+`paths` and `baseUrl`, including mappings inherited through `extends`.
+Runtime requests watch those directories when you name the project in
+`typescript.tsconfig`. A missing target still contributes its candidate
+directory, so creating it invalidates the importer's record. Configurations that govern unrelated files contribute nothing to that
 record.
 
 When the resolver cannot read the governing configuration or a required base,
@@ -284,12 +283,11 @@ Kibana's 125,804 paths, k, the number of directories, is 29,589.
 
 **Witnesses.** Each record lists the repository-relative directories that could
 have answered its specifiers: for `./x` from `D`, `D` and `D/x` when `D/x` is a
-directory; for a resolved edge, the directory the answer sits in; for a bare
-request, the substitutions the tracked `paths` and `baseUrl` patterns allow. They
+directory; for a resolved edge, the directory the answer sits in; for an import
+using project mappings, the substitutions its `paths` and `baseUrl` allow. They
 are derived from the request rather than from the answer, because a request that
-resolves to nothing is the one that starts resolving when a file appears. This is
-the mechanism the first trap narrows: with no readable alias patterns, a bare
-request witnesses only the directory its answer sits in.
+resolves to nothing is the one that starts resolving when a file appears.
+An unreadable project can therefore leave a mapped target out of this list.
 
 **Lookup.** O(s) map reads through the layers and one digest comparison. The
 scan checks the record cache before it checks the parse cache, so an unchanged

@@ -330,20 +330,23 @@ pub(super) fn resolve_all(
                 }
                 let from = root.join(file);
                 let language = language_of(file).unwrap_or(Language::Module);
-                let governing = std::sync::OnceLock::new();
+                let runtime = std::sync::OnceLock::new();
+                let compiler = std::sync::OnceLock::new();
                 for (index, request) in held.requests.iter().enumerate() {
                     let landed: Vec<String> = match language {
                         Language::Style => {
                             if let Some(value) = crate::specifier::request_of(&request.value) {
                                 for attempt in crate::style::style_requests(value) {
-                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &governing));
+                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &runtime, false));
                                 }
                             }
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module => {
-                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, &governing));
-                            resolvers.resolve_from(root, &from, &request.value, known, &governing, request.kind == crate::read::Kind::Type, &mut reached.candidates).into_iter().collect()
+                            let typed = request.kind == crate::read::Kind::Type;
+                            let governing = if typed { &compiler } else { &runtime };
+                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, governing, typed));
+                            resolvers.resolve_from(root, &from, &request.value, known, governing, typed, &mut reached.candidates).into_iter().collect()
                         },
                         _ => world.resolve(language, file, &request.value, request.item),
                     };
@@ -405,7 +408,7 @@ mod tests {
         let real = base.join("real");
         let files = [
             ("tsconfig.json", r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "@app/*": ["src/*"] } } }"#),
-            ("src/a.ts", "import './b';\nimport '@app/missing';\n"),
+            ("src/a.ts", "import './b';\nimport type { Missing } from '@app/missing';\n"),
             ("src/b.ts", "export {};\n"),
         ];
         for (file, text) in files {

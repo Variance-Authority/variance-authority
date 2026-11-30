@@ -4,16 +4,11 @@
 use super::*;
 
 impl Resolvers {
-    /// The module resolver for a request written in `from`: the default
-    /// conditions plus the `customConditions` of the `tsconfig` that governs
-    /// `from` — the config `oxc_resolver` already picked for its `paths`.
-    pub(super) fn modules_for(&self, from: &Path) -> Arc<Resolver> {
-        self.governed_by(from).1
-    }
-
-    /// The `tsconfig` that governs `from`, when one is read, and the module
-    /// resolver it selects.
-    fn governed_by(&self, from: &Path) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
+    /// Compiler paths belong to type requests and explicitly named projects.
+    pub(super) fn project_for(&self, from: &Path, typed: bool) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
+        if !typed && !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_))) {
+            return (None, Arc::clone(&self.runtime));
+        }
         let found = self.modules.find_tsconfig(from);
         let Ok(Some(tsconfig)) = found else {
             return (None, Arc::clone(&self.modules));
@@ -36,11 +31,27 @@ impl Resolvers {
     }
 
     /// What every request written in `from` resolves under, found once per file.
-    pub(crate) fn governing(&self, from: &Path) -> Governing {
-        let (tsconfig, modules) = self.governed_by(from);
+    pub(crate) fn governing(&self, from: &Path, typed: bool) -> Governing {
+        let (tsconfig, modules) = self.project_for(from, typed);
         let directory = from.parent().unwrap_or(from).to_owned();
         let answers = Arc::clone(&self.answers.entry((tsconfig.as_ref().map(|config| config.path().to_owned()), directory)).or_default());
         Governing { modules, answers, tsconfig }
+    }
+
+    /// Only a package miss can use additional export conditions. The checkout
+    /// root and its extends chain supply names, never compiler path mappings.
+    pub(super) fn root_conditions(&self, root: &Path, request: &str) -> Option<Arc<Resolver>> {
+        if !self.governs || !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto))
+            || crate::specifier::is_relative(request) || Path::new(request).is_absolute() { return None; }
+        self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
+            let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json"))?;
+            let mut options = self.runtime.options().clone();
+            for name in custom {
+                if !options.condition_names.contains(&name) { options.condition_names.push(name); }
+            }
+            (options.condition_names != self.runtime.options().condition_names)
+                .then(|| Arc::new(self.runtime.clone_with_options(options)))
+        }).clone()
     }
 
     fn with_conditions(&self, custom: Vec<String>) -> Arc<Resolver> {

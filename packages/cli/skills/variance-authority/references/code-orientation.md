@@ -17,8 +17,7 @@ Svelte single-file component is not parsed, so nothing it declares or imports is
 answered: search it with `rg` too. The files an Angular component names in
 `templateUrl` and `styleUrls` are not linked to it, and an import through an
 alias declared only in a bundler's configuration, such as webpack's or Vite's
-`resolve.alias`, resolves to no file, where one declared as `paths` in a
-`tsconfig` does. [The source scan's
+`resolve.alias`, resolves to no file. [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
 out.
 

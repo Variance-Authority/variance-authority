@@ -291,7 +291,8 @@ describe('a scan that remembers the last one', () => {
     const implementation = target.endsWith('.scss') ? '.theme {}' : 'export const value = 1;';
     await write(root, target, implementation);
     const reuse = memoryRecordCache();
-    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse }))
+    const tsconfig = entry === 'runtime/alternate.js' ? join(root, 'tsconfig.json') : undefined;
+    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse, tsconfig }))
       .find((record) => record.file === importer)?.edges;
     const edge = [{ to: target, kind }];
     expect(await scan()).toEqual(edge);
@@ -303,6 +304,27 @@ describe('a scan that remembers the last one', () => {
       await write(root, 'preferred/value.js', implementation);
       expect(await scan()).toEqual([{ to: 'preferred/value.js', kind }]);
     }
+  });
+
+  it.each([
+    ['src/Clock.tsx', "import 'fixture/value';", 'js', 'imports'],
+    ['src/theme.scss', "@use 'fixture/value';", 'scss', 'asset'],
+  ] as const)('uses the ordinary %s target when it appears after a root-condition fallback', async (file, statement, extension, kind) => {
+    const root = await realpath(await repository());
+    const ordinary = `runtime/value.${extension}`;
+    const conditional = `source/value.${extension}`;
+    await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+      './value': { workspace: `./${conditional}`, import: `./${ordinary}` },
+    } }));
+    await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
+    await write(root, file, statement);
+    await write(root, conditional, '');
+    await write(root, 'runtime/marker.js', '');
+    const reuse = memoryRecordCache();
+    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse })).find((row) => row.file === file)?.edges;
+    expect(await scan()).toEqual([{ to: conditional, kind }]);
+    await write(root, ordinary, '');
+    expect(await scan()).toEqual([{ to: ordinary, kind }]);
   });
 
   it('re-resolves a file that did not move, when a file it names appears', async () => {
@@ -329,19 +351,25 @@ describe('a scan that remembers the last one', () => {
     ['paths', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
     ['baseUrl fallback', { baseUrl: 'base', paths: { '@alias/*': ['missing/*'] } }, 'base/@alias'],
     ['stylesheet fallback', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
-  ] as const)('re-resolves a missing %s target when it appears under default settings', async (name, compilerOptions, target) => {
+  ] as const)('re-resolves a missing %s target when it appears only under a named project', async (name, compilerOptions, target) => {
     const root = await realpath(await repository());
     const importer = name === 'stylesheet fallback' ? 'src/theme.scss' : 'src/Clock.tsx';
     await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions, files: [importer] }));
     await write(root, importer, name === 'stylesheet fallback' ? '@use "@alias/later";\n' : 'import "@alias/later";\n');
     await write(root, `${target}/marker.ts`, 'export const marker = 1;\n');
     const reuse = memoryRecordCache();
-    const scan = () => scanRelations({ root, dirs: ['src'], reuse });
+    const tsconfig = join(root, 'tsconfig.json');
+    const scan = () => scanRelations({ root, dirs: ['src'], reuse, tsconfig });
+    const autoCache = memoryRecordCache();
+    await scanRelations({ root, dirs: ['src'], reuse: autoCache });
     const before = await scan();
     expect(before.find((record) => record.file === importer)?.edges).toBeUndefined();
 
     await write(root, `${target}/later.ts`, 'export const later = 1;\n');
-    const cold = await scanRelations({ root, dirs: ['src'] });
+    const auto = await scanRelations({ root, dirs: ['src'], reuse: autoCache });
+    expect(auto.find((record) => record.file === importer)?.edges).toBeUndefined();
+    expect(auto).toEqual(await scanRelations({ root, dirs: ['src'] }));
+    const cold = await scanRelations({ root, dirs: ['src'], tsconfig });
     expect(cold.find((record) => record.file === importer)?.edges)
       .toEqual([{ to: `${target}/later.ts`, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }]);
     const after = await scan();

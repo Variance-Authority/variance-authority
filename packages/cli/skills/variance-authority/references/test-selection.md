@@ -187,8 +187,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files
   an Angular component names in `templateUrl` and `styleUrls`, and not an alias
-  declared only in a bundler's configuration, where one declared as `paths` in a
-  `tsconfig` resolves; [the source scan's
+  declared only in a bundler's configuration. [The source scan's
   limits](https://variance-authority.dev/docs/source#limits) say what each
   leaves out. It prints a run list, so a reading that cannot produce one exits
   `2` with an empty stdout rather than print a short list. `--whole-files` walks

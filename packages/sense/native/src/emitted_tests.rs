@@ -96,7 +96,7 @@ fn output_answers_from_its_source_built_or_not() {
     assert_eq!(answers(&root), built, "built, with a stale file");
 
     let from = root.join("packages/a/src/x.ts");
-    let published = Resolvers::new(Tsconfig::Auto, None).resolution(&from, "@p/lib").map(|found| found.path().to_owned());
+    let published = Resolvers::new(Tsconfig::Auto, None).resolution(&root, &from, "@p/lib").map(|found| found.path().to_owned());
     assert_eq!(published, Some(root.join("node_modules/@p/lib/dist/index.js")));
     let _ = std::fs::remove_dir_all(&root);
 }

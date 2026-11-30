@@ -1,7 +1,10 @@
 ---
+'@variance-authority/cli': patch
 '@variance-authority/sense': patch
 ---
 
-Runtime imports skip declaration files
+Runtime imports follow files and package manifests
 
-When an import resolves to a TypeScript declaration, the source scan and diff resolver look for the package's executable entry. A declaration-only target supplies no runtime file edge. Explicit type imports and requests written inside declaration files keep their type relationships.
+In automatic mode a runtime import keeps its ordinary package or file target. An unresolved package can use custom export conditions from the checkout's root `tsconfig.json`, including inherited conditions. If your harness applies TypeScript path mappings at runtime, name that project in `typescript.tsconfig` in the root `variance.config.json`.
+
+A declaration alone supplies no runtime file edge. With the native addon, a declaration-valued package entry can still lead to an executable alternative. Type imports and requests written inside declarations keep their type relationships.

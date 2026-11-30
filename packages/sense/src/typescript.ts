@@ -1,23 +1,4 @@
-/**
- * Which `tsconfig` governs resolution: the `typescript` key of the root config.
- *
- * A `tsconfig` decides two things about an import: where its `paths` send a
- * specifier, and which `customConditions` select a package's `exports`
- * ([`conditions.ts`](./conditions.ts)). A library that exports its source under
- * a condition of its own needs both read. A product whose packages export the
- * files they hold, and a repository with no TypeScript, need neither, and still
- * pay for finding and reading the config that governs every file a scan opens.
- * The repository says which it is, in `typescript.tsconfig`:
- *
- * - `"auto"`, the default: the nearest config that owns each file;
- * - a path from the repository root: that config and the projects it references;
- * - `false`: no config, so no `paths` and no custom conditions.
- *
- * Which config is *the* config is the repository's to say, and nothing here
- * guesses it: a workspace may keep one config for its editors and another of
- * project references for its checks, and an Angular project's is
- * `tsconfig.app.json`.
- */
+/** How the root variance.config.json selects a TypeScript project for import resolution. */
 
 // compass: variance-authority.reach.relations
 
@@ -28,7 +9,14 @@ import { rootConfig } from './test-selection/cache-layers.js';
 
 /** The `typescript` section, as the root config holds it. */
 export interface Typescript {
-  /** `'auto'`, a path from the repository root, or `false`. */
+  /**
+   * In auto mode, runtime imports follow files and package manifests. A package
+   * miss can use customConditions from the root tsconfig.json and its bases.
+   * Type requests use the project that owns the importing file. A named project
+   * and its references supply mappings and conditions for both kinds of import.
+   * The path is relative to the repository root. False disables project
+   * mappings and custom conditions.
+   */
   readonly tsconfig: string | false;
 }
 
