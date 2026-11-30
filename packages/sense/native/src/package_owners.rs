@@ -71,6 +71,15 @@ pub(crate) struct Manifest {
     bin: Option<serde_json::Value>,
 }
 
+impl Manifest {
+    /// A named package and the fields it declares, using the package owner's manifest format.
+    pub(crate) fn named(bytes: &[u8]) -> Option<(String, Self)> {
+        let mut manifest: Self = serde_json::from_slice(bytes).ok()?;
+        let serde_json::Value::String(name) = manifest.name.take()? else { return None };
+        Some((name, manifest))
+    }
+}
+
 /// The paths a manifest offers a runtime, as written: every target of
 /// `exports` but one under a `types` condition, then `main`, `module` and
 /// every `bin`. A declaration is not what a runtime loads. A subpath pattern's
@@ -118,34 +127,33 @@ pub(crate) fn parent(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..at])
 }
 
+/// Read each eligible tracked manifest once, in parallel. Each projection receives its results in
+/// package-directory order, including the root directory first.
+pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], project: impl Fn(&str, &[u8]) -> Option<T> + Sync) -> Vec<T> {
+    let manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path)).collect();
+    let mut rows: Vec<_> = manifests.into_par_iter().filter_map(|path| {
+        let bytes = std::fs::read(root.join(path)).ok()?;
+        let row = project(path, &bytes)?;
+        Some((parent(path), row))
+    }).collect();
+    rows.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+    rows.into_iter().map(|(_, row)| row).collect()
+}
+
 /// Every path in `paths` given its package, reading each tracked
 /// `package.json` under `root` once. A manifest under a directory the index
 /// scan declines even where git lists it (`crate::path::excluded_when_listed`)
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
-    let manifests: Vec<&str> = paths
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_manifest(path))
-        .collect();
-    // A manifest that cannot be read or does not parse names nothing, which is
-    // what `ownership` makes of it too: the directory defers to its parent.
-    let mut named: Vec<Package> = manifests
-        .par_iter()
-        .filter_map(|manifest| {
-            let bytes = std::fs::read(std::path::Path::new(root).join(manifest)).ok()?;
-            let parsed: Manifest = serde_json::from_slice(&bytes).ok()?;
-            let offers = offered(&parsed);
-            let serde_json::Value::String(name) = parsed.name? else { return None };
-            let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
-                .into_iter()
-                .flat_map(declared)
-                .collect();
-            let develops = declared(&parsed.dev_dependencies).collect();
-            Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
-        })
-        .collect();
-    named.sort_unstable_by(|left, right| crate::order::code_unit(&left.directory, &right.directory));
+    // An unreadable or unnamed manifest defers to the nearest named parent.
+    let named = read_manifests(std::path::Path::new(root), paths, |manifest, bytes| {
+        let (name, parsed) = Manifest::named(bytes)?;
+        let offers = offered(&parsed);
+        let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
+            .into_iter().flat_map(declared).collect();
+        let develops = declared(&parsed.dev_dependencies).collect();
+        Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
+    });
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 
