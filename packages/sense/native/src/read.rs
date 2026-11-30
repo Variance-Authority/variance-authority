@@ -121,8 +121,8 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
     let roles = DeclaredRoles::new(&parsed.program, std::mem::take(&mut harvest.tagged));
     let mut requests = Vec::new();
     let mut imports: Vec<ImportGroup> = Vec::new();
-    // A request's kind is the statement's keyword and never its names, for the
-    // reason `read.ts` gives; the record keeps that keyword per statement.
+    // The statement keyword decides whether a runtime load is possible. Its
+    // inline type bindings can still need a separately resolved declaration.
     let mut typed: Vec<u32> = record
         .requested_modules
         .values()
@@ -168,17 +168,19 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         }
     }
     imports.sort_by_key(|group| group.at);
-    requests.extend(imports.into_iter().map(|group| Request {
-        value: group.value,
-        kind: if declared_type(group.at) {
-            Kind::Type
-        } else {
-            Kind::Imports
-        },
-        bindings: group.bindings,
-        line: lines.at(group.at),
-        republishes: false, guessed: false, item: false,
-    }));
+    let static_request = |value, kind, bindings, line, republishes| Request {
+        value, kind, bindings, line, republishes, guessed: false, item: false,
+    };
+    for mut group in imports {
+        let line = lines.at(group.at);
+        let erased = source_type.is_typescript_definition() || declared_type(group.at);
+        let inline = if erased { Vec::new() } else {
+            group.bindings.extract_if(.., |binding| binding.type_only).collect::<Vec<_>>()
+        };
+        let typed = (!inline.is_empty()).then(|| static_request(group.value.clone(), Kind::Type, inline, line, false));
+        requests.push(static_request(group.value, if erased { Kind::Type } else { Kind::Imports }, group.bindings, line, false));
+        requests.extend(typed);
+    }
 
     let mut entries: Vec<_> = record
         .local_export_entries
@@ -252,19 +254,18 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         let erased = source_type.is_typescript_definition()
             || declared_type(entry.statement_span.start)
             || (local_export.is_some() && type_only);
-        let group = groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
+        let mut group = |value: String, erased| *groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
             let index = requests.len();
-            requests.push(Request {
-                value: value.clone(),
-                kind: if erased { Kind::Type } else { Kind::Reexports },
-                bindings: Vec::new(),
-                line,
-                republishes: true, guessed: false, item: false,
-            });
+            requests.push(static_request(value.clone(), if erased { Kind::Type } else { Kind::Reexports }, Vec::new(), line, true));
             index
         });
+        if type_only && !erased {
+            // A direct `export { type T } from` can still load the module.
+            group(value.clone(), false);
+        }
+        let request = group(value, erased || type_only);
         if let (Some(local), Some(imported)) = (exported, imported) {
-            requests[*group].bindings.push(Binding {
+            requests[request].bindings.push(Binding {
                 imported,
                 local,
                 type_only,

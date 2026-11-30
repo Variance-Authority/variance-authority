@@ -34,7 +34,8 @@ impl Resolvers {
     pub(crate) fn governing(&self, from: &Path, typed: bool) -> Governing {
         let (tsconfig, modules) = self.project_for(from, typed);
         let directory = from.parent().unwrap_or(from).to_owned();
-        let answers = Arc::clone(&self.answers.entry((tsconfig.as_ref().map(|config| config.path().to_owned()), directory)).or_default());
+        let project = tsconfig.as_ref().map(|config| config.path().to_owned());
+        let answers = Arc::clone(&self.answers.entry((project, directory, typed)).or_default());
         Governing { modules, answers, tsconfig }
     }
 

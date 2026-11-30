@@ -161,3 +161,15 @@ statement's `importKind`/`exportKind`, the native one from the module record's
 so a consumer asking about a name still gets the name's answer. The source index
 moved to version 7, so a parse cached under the old rule is discarded rather than
 read.
+
+## Amended 2026-12-01 — inline type bindings can resolve to a different file
+
+The statement keyword still decides whether a module can load at runtime.
+The importing file's TypeScript project can give an inline type name a
+different target from the runtime entry. The reader groups these bindings
+in a separate `type` request for the same specifier. In
+`export { value, type T } from 'pkg'`, the barrel passes on `value` from the
+runtime target and `T` from the project's target. When every name has an
+inline `type`, the runtime request has no bindings and preserves the possible
+load under `verbatimModuleSyntax`. A statement written `import type` or
+`export type` still yields only the `type` request.

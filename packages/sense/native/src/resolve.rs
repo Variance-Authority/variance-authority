@@ -36,13 +36,8 @@ impl Target {
     }
 }
 
-/// Request → the repository file it lands on, for the files one `tsconfig`
-/// governs in one directory.
-#[derive(Default)]
-struct Answers {
-    runtime: DashMap<String, CachedAnswer>,
-    types: DashMap<String, CachedAnswer>,
-}
+/// A directory's runtime or type answers under one project.
+type Answers = DashMap<String, CachedAnswer>;
 
 #[derive(Clone)]
 enum CachedAnswer {
@@ -124,11 +119,8 @@ pub struct Resolvers {
     /// held under one lock: on Kibana that lock was the read's second-largest
     /// wait.
     canonical: DashMap<PathBuf, PathBuf>,
-    /// Governing `tsconfig` and directory → request → its answer. A request
-    /// resolves from the directory it is written in, under the config that owns
-    /// the file, so the files sharing both share every answer: on Kibana most
-    /// requests repeat a neighbour's, above all the packages no resolver finds.
-    answers: DashMap<(Option<PathBuf>, PathBuf), Arc<Answers>>,
+    /// Files in one directory share answers for the same project and request kind.
+    answers: DashMap<(Option<PathBuf>, PathBuf, bool), Arc<Answers>>,
     /// The file system every resolver here reads, shared so an answer is
     /// mapped by the layouts that produced it.
     emitted: Emitted,
@@ -224,15 +216,14 @@ impl Resolvers {
     ) -> Option<String> {
         let request = request_of(written)?;
         let governing = governing.get_or_init(|| self.governing(from, typed));
-        let answers = if typed { &governing.answers.types } else { &governing.answers.runtime };
-        if let Some(answer) = answers.get(request) {
+        if let Some(answer) = governing.answers.get(request) {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
         let file = self.answer(root, from, request, known, &governing.modules, typed, Some(&mut missing));
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
-        answers.insert(request.to_owned(), answer);
+        governing.answers.insert(request.to_owned(), answer);
         file
     }
 

@@ -77,6 +77,7 @@ describe('a scan under a base an `extends` reaches', () => {
     made.push(root);
     await write(root, '.gitignore', 'node_modules\n');
     await write(root, 'package.json', '{ "name": "fixture", "type": "module", "workspaces": ["packages/*"] }');
+    await write(root, 'variance.config.json', '{ "typescript": { "tsconfig": "tsconfig.json" } }');
     await write(root, 'tsconfig.json', '{ "extends": "@fixture/tsconfig/base", "include": ["src"] }');
     await write(
       root,
@@ -127,6 +128,7 @@ describe('a scan under a base an `extends` reaches', () => {
     const root = await mkdtemp(join(tmpdir(), 'variance-reuse-'));
     made.push(root);
     await write(root, 'package.json', '{ "name": "fixture", "type": "module" }');
+    await write(root, 'variance.config.json', '{ "typescript": { "tsconfig": "tsconfig.json" } }');
     await write(root, 'tsconfig.json', '{ "extends": "./generated/paths.json", "include": ["src"] }');
     await write(root, 'generated/paths.json', '{ "compilerOptions": { "paths": { "@app/*": ["../src/*"] } } }');
     await write(root, 'src/Clock.tsx', "import { now } from '@app/time';\nexport const Clock = now;\n");
@@ -144,7 +146,10 @@ describe('a scan under a base an `extends` reaches', () => {
         memory.set(record, witnesses, targets);
       },
     };
-    await scanRelations({ root, dirs: ['src'], reuse });
+    const before = await scanRelations({ root, dirs: ['src'], reuse });
+    expect(before.find((record) => record.file === 'src/Clock.tsx')?.edges).toEqual([
+      { to: 'src/time.ts', kind: 'imports' },
+    ]);
 
     rebuilt.length = 0;
     await write(root, 'docs/page.md', '# a page\n');

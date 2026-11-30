@@ -227,6 +227,22 @@ describe('publishing the questions from the index', () => {
     .flatMap((opening) => opening.entries)
     .find((entry) => entry.name === name);
 
+  it('publishes each re-export from the target of its binding', async () => {
+    write('packages/a/package.json', JSON.stringify({ name: 'a', exports: './src/index.ts', imports: { '#dep': './src/runtime.js' } }));
+    write('tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#dep': ['./packages/a/src/project.d.ts'] } } }));
+    write('packages/a/src/index.ts', "import type { Other as Shape } from './provider';\nexport { type Shape } from './provider';\nexport type { Shape as LocalAlias };\nexport { observe, type Mode } from '#dep';\n");
+    write('packages/a/src/provider.d.ts', 'export interface Shape { size: number }\nexport type Other = string;\n');
+    write('packages/a/src/runtime.js', 'export function observe() {}\n');
+    write('packages/a/src/project.d.ts', "export type Mode = 'observed';\n");
+    await updateSourceIndex(root, { index });
+    await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
+
+    expect.soft(await published('Shape')).toMatchObject({ at: 'packages/a/src/provider.d.ts', kind: 'interface' });
+    expect.soft(await published('LocalAlias')).toMatchObject({ at: 'packages/a/src/provider.d.ts', kind: 'type', declared: 'Other' });
+    expect.soft(await published('observe')).toMatchObject({ at: 'packages/a/src/runtime.js', kind: 'function' });
+    expect.soft(await published('Mode')).toMatchObject({ at: 'packages/a/src/project.d.ts', kind: 'type' });
+  });
+
   it.each([
     ['moved', '// one\n// two\nexport const see = 1;\n', { line: 3 }],
     ['rewrote', 'export const see: number = 1;\n', { signature: 'const see: number' }],

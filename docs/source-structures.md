@@ -10,10 +10,9 @@ Without that walk, a changed file that declares no component could have affected
 anything, so it affects everything — which is every token file, every theme,
 every shared hook.
 
-The walk is cheap enough to run before every suite because the file graph is not
-rebuilt from scratch each time. It is read out of an **index**: a
-content-addressed cache of the checkout that the run opens, updates with what
-changed, and writes back. This page is the reference for that index — what a
+The **index** caches each file's outgoing dependencies. A run updates the
+records affected by a change and builds its relations graph from those records.
+This page is the reference for that index — what a
 change to your tree rebuilds, the three configurations that stop it reusing
 anything, what each structure stores and is keyed on, and what a lookup, insert
 and save cost.
@@ -103,8 +102,8 @@ A type request watches the directories its TypeScript project maps through
 `paths` and `baseUrl`, including mappings inherited through `extends`.
 Runtime requests watch those directories when you name the project in
 `typescript.tsconfig`. A missing target still contributes its candidate
-directory, so creating it invalidates the importer's record. Configurations that govern unrelated files contribute nothing to that
-record.
+directory, so creating it invalidates the importer's record. Configurations
+that govern unrelated files contribute nothing to that record.
 
 When the resolver cannot read the governing configuration or a required base,
 it has no alias candidates to retain for that file. An import that only the
@@ -428,11 +427,12 @@ a font or an image), `declared-in` (a component to the file that declares it),
 reads without importing).
 
 Every request from a declaration file is `type`. In an implementation file,
-`import type` and `export type` mark erased requests. A barrel that re-exports
-both types and values in separate statements can reach a declaration file
-through `export type` and an implementation through `export` for the same specifier.
-`import { type T } from './t'` is a value import because under
-`verbatimModuleSyntax` it still loads `./t`.
+an import or re-export with an inline type name can produce two edges for the
+same specifier. The runtime edge points to the implementation. The `type`
+edge points to the target the importing file's TypeScript project selects.
+`import { type T } from './t'` keeps the runtime request even with no value
+bindings because `verbatimModuleSyntax` preserves the load. A statement
+written `import type` or `export type` produces only a `type` request.
 
 Because a component points at the file that declares it, one walk against the
 arrows from a changed file reaches every importer and every component in one pass.

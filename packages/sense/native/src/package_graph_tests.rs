@@ -182,8 +182,8 @@ fn each_reexport_request_passes_only_the_names_and_stars_resolved_through_it() {
     let layer = crate::compact::Layer::open(&bytes).unwrap();
     let names = |request| super::passed_on(&layer, 0, request).unwrap().into_iter()
         .map(|pass| (pass.imported, pass.exported, pass.type_only)).collect::<Vec<_>>();
-    assert_eq!(names(0), [("Shared", Some("Protocol"), true), ("*", None, true)]);
-    assert_eq!(names(1), [("Shared", Some("Runtime"), false), ("Inline", Some("Inline"), true), ("*", None, false)]);
+    assert_eq!(names(0), [("Shared", Some("Protocol"), true), ("Inline", Some("Inline"), true), ("*", None, true)]);
+    assert_eq!(names(1), [("Shared", Some("Runtime"), false), ("*", None, false)]);
 }
 
 #[test]

@@ -26,13 +26,13 @@ describe('reading a module', () => {
     expect(read.requests.map((request) => [request.value, request.kind])).toEqual([
       ['./types', 'type'],
       ['./b', 'imports'],
-      // One type binding among values is a value import: `C` survives compilation.
       ['./cd', 'imports'],
+      ['./cd', 'type'],
     ]);
     expect(read.unknown).toBeUndefined();
   });
 
-  it('makes a request type-only by its keyword, never by its names', () => {
+  it('records an inline type binding separately from the load its statement can retain', () => {
     // `import { type B }` loads `./b` under `verbatimModuleSyntax` and nothing
     // under the default elision, and the tsconfig that decides is not in the
     // bytes. The leading astral character puts the tree's offsets and the
@@ -55,13 +55,17 @@ describe('reading a module', () => {
     expect(read.requests.map((request) => [request.value, request.kind])).toEqual([
       ['./a', 'type'],
       ['./b', 'imports'],
+      ['./b', 'type'],
       ['./c', 'imports'],
+      ['./c', 'type'],
       ['./d', 'type'],
       ['./e', 'type'],
       ['./f', 'reexports'],
+      ['./f', 'type'],
       ['./g', 'type'],
     ]);
-    expect(read.requests[1]?.bindings).toEqual([{ imported: 'B', local: 'B', type: true, line: 3 }]);
+    expect(read.requests[1]?.bindings).toEqual([]);
+    expect(read.requests[2]?.bindings).toEqual([{ imported: 'B', local: 'B', type: true, line: 3 }]);
   });
 
   it('keeps an inline type re-export separate from an erased statement', () => {
@@ -71,17 +75,14 @@ describe('reading a module', () => {
     expect(kindOf("export type { A } from './x';\nexport type * from './x';\n")).toEqual(['type']);
   });
 
-  it('keeps the typeness of each binding, not of the statement', () => {
+  it('gives each imported name to the request that resolves it', () => {
     const read = readModule('a.tsx', 'import C, { type D, E as F } from "./cd";\n');
 
-    // The whole point of a binding row. `D` is erased at compile time and `C`
-    // and `F` are not, and a request-level kind — which has to be `imports`
-    // here, because two of the three survive — cannot say which is which.
     expect(read.requests[0]?.bindings).toEqual([
       { imported: 'default', local: 'C', type: false, line: 1 },
-      { imported: 'D', local: 'D', type: true, line: 1 },
       { imported: 'E', local: 'F', type: false, line: 1 },
     ]);
+    expect(read.requests[1]?.bindings).toEqual([{ imported: 'D', local: 'D', type: true, line: 1 }]);
   });
 
   it('names a namespace import with a name no identifier can be', () => {

@@ -57,7 +57,7 @@ describe('runtime and compiler requests from the same file', () => {
         './dual': { source: './types/boundary.d.mts', import: './runtime/impl.js' },
         './types': './types/boundary.d.cts',
       } }));
-      await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
+      await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true, paths: {
         '#dep': ['./types/boundary.d.ts'], external: ['./types/local.ts'], only: ['./types/local.ts'], '#both': ['./types/local.ts'],
       } } }));
       await write(root, 'node_modules/external/package.json', '{"name":"external","main":"./index.js"}');
@@ -70,6 +70,11 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'src/a.ts', "import '#dep'; import 'external'; import 'only'; import type { B } from '#dep'; export type { B };");
       await write(root, 'src/type-first.ts', "import type { B } from '#dep'; import '#dep'; export type Kept = B;");
       await write(root, 'src/runtime-first.ts', "import '#dep'; import type { B } from '#dep'; export type Kept = B;");
+      await write(root, 'src/inline-type.ts', "import { type B } from '#dep'; export type Kept = B;");
+      await write(root, 'src/type-require.cts', "import type API = require('#dep'); export type Kept = API.B;");
+      await write(root, 'src/mixed.ts', "import { value, type B } from '#dep'; export const kept: B = value;");
+      await write(root, 'src/mixed-barrel.ts', "export { value, type B } from '#dep';");
+      await write(root, 'src/missing.ts', "import { value, type B } from './missing-provider';");
       await write(root, 'src/explicit.ts', "import '../types/boundary.d.ts'; export * from '../types/boundary.d.mts'; import('fixture/types');");
       await write(root, 'src/dual.ts', "export * from 'fixture/dual';");
       await write(root, 'src/both.ts', "export * from '#both';");
@@ -79,7 +84,7 @@ describe('runtime and compiler requests from the same file', () => {
         { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
       ]);
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.packages).toContainEqual({ to: 'external', kind: 'imports' });
-      for (const file of ['src/type-first.ts', 'src/runtime-first.ts']) {
+      for (const file of ['src/type-first.ts', 'src/runtime-first.ts', 'src/inline-type.ts', 'src/mixed.ts']) {
         expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([
           { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
         ]);
@@ -88,6 +93,11 @@ describe('runtime and compiler requests from the same file', () => {
       expect.soft(records.find((row) => row.file === 'src/explicit.ts')?.edges).toBeUndefined();
       expect.soft(records.find((row) => row.file === 'src/both.ts')?.edges).toEqual([{ to: 'runtime/impl.js', kind: 'reexports' }]);
       expect.soft(records.find((row) => row.file === 'src/reexport-type.ts')?.edges).toEqual([{ to: 'types/boundary.d.ts', kind: 'type' }]);
+      expect.soft(records.find((row) => row.file === 'src/type-require.cts')?.edges).toEqual([{ to: 'types/boundary.d.ts', kind: 'type' }]);
+      expect.soft(records.find((row) => row.file === 'src/mixed-barrel.ts')?.edges).toEqual([
+        { to: 'runtime/impl.js', kind: 'reexports' }, { to: 'types/boundary.d.ts', kind: 'type' },
+      ]);
+      expect.soft(records.find((row) => row.file === 'src/missing.ts')?.unknown).toBe('src/missing.ts — 1 relative specifier(s) that resolve to nothing: ./missing-provider');
       for (const file of ['types/boundary.d.ts', 'types/boundary.d.mts', 'types/boundary.d.cts']) {
         expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([{ to: 'types/local.ts', kind: 'type' }]);
         expect.soft(resolveTo({ root, resolvers: resolversFor({}), from: join(root, file), request: './local' }), file).toBeUndefined();

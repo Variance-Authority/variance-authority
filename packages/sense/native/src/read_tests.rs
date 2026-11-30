@@ -17,7 +17,7 @@ fn kinds(source: &str) -> Vec<(String, &'static str)> {
 }
 
 #[test]
-fn only_the_statement_keyword_makes_a_request_type_only() {
+fn inline_type_bindings_get_a_type_request_and_keep_the_statement_load() {
     let source = concat!(
         "import type { A } from './a';\n",
         "import { type B } from './b';\n",
@@ -32,10 +32,13 @@ fn only_the_statement_keyword_makes_a_request_type_only() {
         [
             ("./a", "type"),
             ("./b", "imports"),
+            ("./b", "type"),
             ("./c", "imports"),
+            ("./c", "type"),
             ("./d", "type"),
             ("./e", "type"),
             ("./f", "reexports"),
+            ("./f", "type"),
             ("./g", "type"),
         ]
         .map(|(value, kind)| (value.to_owned(), kind))
@@ -44,8 +47,9 @@ fn only_the_statement_keyword_makes_a_request_type_only() {
 
 #[test]
 fn an_inline_type_name_is_still_type_only_itself() {
-    let bindings = &read("import { type B } from './b';\n").requests[0].bindings;
-    assert!(bindings.iter().all(|binding| binding.type_only));
+    let rows = read("import { type B } from './b';\n").requests;
+    assert!(rows[0].bindings.is_empty());
+    assert_eq!(rows[1].bindings.iter().map(|b| (b.imported.as_str(), b.type_only)).collect::<Vec<_>>(), [("B", true)]);
 }
 
 #[test]

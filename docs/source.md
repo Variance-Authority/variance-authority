@@ -145,21 +145,22 @@ including a re-export written without the `type` keyword.
 
 ## Requests, bindings and published names
 
-A **request** is one import, re-export, literal `import()`, or literal
-`require()` and keeps its specifier exactly as written. A **binding** is one name
-that request brings into the file, including whether the binding is type-only.
-They are separate because neither statement-level edges nor name-level edges
-can represent both facts without loss.
-
-For example, this syntax produces one request for `./ui` and two bindings:
+A **request** gives the specifier as written and the kind of dependency to
+resolve. A **binding** gives one name the file imports or re-exports, its alias
+and whether it is type-only. One statement can ask for two different files.
 
 ```ts
 import { Card, type Props } from './ui';
 ```
 
-`Card` survives compilation; `Props` does not. Keeping both on one request also
-means a barrel republishing fifty names still contributes one file edge rather
-than fifty copies of the same edge.
+The `imports` request binds `Card` at the runtime target of `./ui`. A `type`
+request for `./ui` binds `Props` at the target the importing file's TypeScript
+project selects. Re-exports group names the same way, so a barrel that
+re-exports fifty values from one module makes one runtime request.
+
+With only inline type names, an import or re-export can still load the module
+under `verbatimModuleSyntax`. Its runtime request binds no names. A statement
+written `import type` or `export type` makes only the `type` request.
 
 Module reading covers static imports, re-exports, literal dynamic imports and
 literal `require()` calls. It also keeps published names. `export * from './ui'`
