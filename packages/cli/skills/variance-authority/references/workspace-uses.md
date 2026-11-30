@@ -60,7 +60,9 @@ on the same way, and every import that comes through it is marked `(type only)`.
 A name an entry publishes under another name than its declaration is read from
 that entry. An import of a renamed re-export ends `(as <name>)`. A Rust path
 written in a type or an expression, such as `crate::order::code_unit(…)`, is
-listed as a `use` is. A name read off a module loaded with `require` and a
+listed as a `use` is. The index keeps one request per Rust path in the file.
+Use rust-analyzer’s find-references when you need every occurrence of a repeated
+qualified path. A name read off a module loaded with `require` and a
 constant specifier is listed on the line that reads it, as off an awaited
 `import()`: destructured, renamed or not, read in place, `require('./m').name`,
 or read off the variable the module is held in, `const m = require('./m')` and

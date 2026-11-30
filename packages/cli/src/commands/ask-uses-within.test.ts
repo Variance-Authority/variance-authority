@@ -58,6 +58,27 @@ describe('variance ask over the imports of a name within its own package', () =>
     expect(changed.out).not.toContain("2: export");
   });
 
+  it('shows both bindings of the same export imported on one line', async () => {
+    const consumer = 'apps/app/src/hello.ts';
+    checkout({ [consumer]: "import { greet as first, greet as second } from '@acme/lib';\nexport const a = first('a');\nexport const b = second('b');\n" });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'uses', '--name', 'greet', '--consumer', consumer]);
+    expect(out).toContain("2: export const a = first('a');");
+    expect(out).toContain("3: export const b = second('b');");
+  });
+
+  it('shows the indexed Rust qualified call when the path is itself the use', async () => {
+    const consumer = 'packages/kit/src/lib.rs';
+    checkout({
+      'packages/kit/Cargo.toml': '[package]\nname = "kit"\nversion = "0.1.0"\n',
+      [consumer]: 'mod order;\npub fn run() {\n    crate::order::order();\n}\n',
+      'packages/kit/src/order.rs': 'pub fn order() {}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'uses', '--name', 'order', '--file', 'packages/kit/src/order.rs', '--consumer', consumer]);
+    expect(out).toContain('3: crate::order::order();');
+  });
+
   it('answers `uses` for a published name with the imports within its own package as well as across one', async () => {
     // One of several names a list takes. A re-export passes the name on and is
     // no use; an import of what it passes on is, under the name it passes. A

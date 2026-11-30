@@ -233,8 +233,10 @@ fn importers_of_every(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> Imp
     let mut read = importers(root, layers, asked);
     let mut joined = false;
     for (group, names) in read.groups.iter_mut().zip(asked) {
-        if names.iter().all(|one| one.name == names[0].name) { continue }
-        joined = true;
+        joined |= names.iter().any(|one| one.name != names[0].name);
+        // The inventory has one row per import line. Two local aliases on
+        // that line each contribute their uses, even for one export spelling.
+        if !group.uses.windows(2).any(|pair| pair[0].at == pair[1].at && pair[0].line == pair[1].line) { continue }
         let mut uses: Vec<NameUse> = Vec::with_capacity(group.uses.len());
         for one in group.uses.drain(..) {
             match uses.last_mut().filter(|held| held.at == one.at && held.line == one.line) {
