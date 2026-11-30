@@ -1,10 +1,8 @@
 /**
- * `docs_orient` — what the code around some files is. It starts from files
- * somebody already has, from a stack trace, a ticket, an editor or
- * `docs_search`, `docs_symbol` and `docs_grep`, and finds none itself; with no
- * files it prints the code map `variance index` prepares. Every reading is the
- * addon's, through `@variance-authority/sense`, from what an earlier `variance
- * index` and recorded run published; nothing here scans or runs anything.
+ * `docs_orient` reads known locations: declarations from the source index,
+ * same-file condition initializers from the checkout through Sense, and calls
+ * from recorded journeys. With no files it reads the prepared code map.
+ * Nothing executes the code being read.
  */
 
 // compass: variance-authority.report.agent-surface
@@ -52,10 +50,7 @@ export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
  */
 export const orient: Tool<unknown> = {
   name: 'docs_orient',
-  description:
-    'With no files, the code map: packages in areas and dependency layers; `area` opens one. With files you hold, for each: its package, ' +
-    'top-level declarations and members, what crosses its package\'s edges, external packages it requests, recorded tests that ran it, ' +
-    'its callers and callees as they ran, and narrower questions. It finds nothing itself. Reads what `variance index` and the latest run published.',
+  description: 'Read file structure or source at known locations. With no files, read the code map. Uses the source index and latest recording.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -63,19 +58,19 @@ export const orient: Tool<unknown> = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Paths as git lists them, each with an optional `:<line>`: the declarations and the calls of the function it is in.',
+          'Git paths, optionally followed by :line.',
       },
       area: {
         type: 'string',
-        description: 'An area id, as the code map lists it (`4.1`).',
+        description: 'Code-map area id, such as 4.1.',
       },
       declarations: {
         type: 'boolean',
-        description: 'With files: every external dependency declaration, not the first three.',
+        description: 'Structural map with every external dependency declaration.',
       },
       budget: {
         type: 'integer',
-        description: 'With `<path>:<line>` files: the text around each line, not the map, within this many tokens.',
+        description: 'With file:line locations: source text within this many tokens.',
       },
     },
     additionalProperties: false,
