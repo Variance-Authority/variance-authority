@@ -62,7 +62,10 @@ impl Resolvers {
         let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
         let project = tsconfig.as_ref().map(|config| config.path().to_owned());
-        let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_default());
+        // The outer map already separates directories. Only neighbours share these shards.
+        let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
+            Arc::new(Answers::with_shard_amount(2))
+        }));
         Governing { modules, answers, tsconfig }
     }
 
