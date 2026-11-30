@@ -20,16 +20,50 @@ import { scanRelations } from './test-support/scan.js';
  */
 
 describe('runtime and compiler requests from the same file', () => {
+  it('keeps arbitrary-extension declarations on type edges and compound implementations on runtime edges', async () => {
+    const root = realPath(await mkdtemp(join(tmpdir(), 'variance-arbitrary-declaration-')));
+    try {
+      await write(root, 'package.json', JSON.stringify({ imports: {
+        '#sheet': { source: './sheet.d.css.ts', import: './runtime.js' },
+        '#button': { source: './button.d.css.mts', import: './runtime.js' },
+      } }));
+      await write(root, 'sheet.d.css.ts', 'export interface Sheet {}');
+      await write(root, 'button.d.css.mts', 'export const button = 1;');
+      await write(root, 'types/.d.css.ts', "import '../runtime.js';");
+      await write(root, 'runtime.js', 'export const sheet = 1;');
+      const file = 'folder.d.styles/entry.ts';
+      await write(root, file, "import '#sheet'; import type { Sheet } from '#sheet'; import '#button'; import '../sheet.d.css.ts';");
+      const records = await scanRelations({ root, dirs: ['folder.d.styles', 'types'] });
+      expect.soft(records.find((row) => row.file === file)?.edges).toEqual([
+        { to: 'button.d.css.mts', kind: 'imports' }, { to: 'runtime.js', kind: 'imports' }, { to: 'sheet.d.css.ts', kind: 'type' },
+      ]);
+      const resolve = (from: string, request: string) => resolveTo({ root, from: join(root, from), request, resolvers: resolversFor({}) });
+      expect.soft(resolve(file, '#sheet')).toBe('runtime.js');
+      expect.soft(resolve(file, '#button')).toBe('button.d.css.mts');
+      expect.soft(resolve(file, '../sheet.d.css.ts')).toBeUndefined();
+      expect.soft(resolve('sheet.d.css.ts', './runtime.js')).toBeUndefined();
+      expect.soft(records.find((row) => row.file === 'types/.d.css.ts')?.edges).toEqual([{ to: 'runtime.js', kind: 'type' }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('keeps an invalid active export unresolved even when a root condition offers a file', async () => {
     const root = realPath(await mkdtemp(join(tmpdir(), 'variance-invalid-export-')));
     try {
-      await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: { workspace: './good.js', import: '../invalid.js' } }));
+      await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: { workspace: './good.js', import: '../invalid.js', default: './good.js' } }));
       await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
       await write(root, 'src/a.ts', "import 'fixture';");
       await write(root, 'good.js', 'export {};');
       const records = await scanRelations({ root, dirs: ['src'] });
       expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toBeUndefined();
       expect(resolveTo({ root, resolvers: resolversFor({}), from: join(root, 'src/a.ts'), request: 'fixture' })).toBeUndefined();
+      for (const tsconfig of [false, join(root, 'tsconfig.json')] as const) {
+        const options = { tsconfig, conditionNames: ['import'] };
+        const configured = await scanRelations({ root, dirs: ['src'], ...options });
+        expect.soft(configured.find((row) => row.file === 'src/a.ts')?.edges).toBeUndefined();
+        expect.soft(resolveTo({ root, resolvers: resolversFor(options), from: join(root, 'src/a.ts'), request: 'fixture' })).toBeUndefined();
+      }
     } finally {
       await rm(root, { recursive: true, force: true });
     }

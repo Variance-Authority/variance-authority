@@ -14,6 +14,7 @@ use oxc_resolver::{
 };
 
 use napi::Either;
+use variance_sense_instrument::native::declaration_stem;
 
 use crate::emitted::{Emitted, Origin};
 
@@ -66,9 +67,6 @@ pub(crate) const MODULE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".mts", ".cts", "
 /// they are tried: the module resolver's `extension_alias`, and the listing's.
 pub(crate) const EXTENSION_ALIASES: &[(&str, &[&str])] =
     &[(".js", &[".ts", ".tsx", ".js", ".jsx"]), (".mjs", &[".mts", ".mjs"]), (".cjs", &[".cts", ".cjs"])];
-/// What a declaration file ends in, which is also where its stem ends:
-/// `context.d.ts` is `context`, as a request names it.
-const DECLARATION_SUFFIXES: [&str; 3] = [".d.ts", ".d.mts", ".d.cts"];
 pub(crate) const STYLE_EXTENSIONS: &[&str] = &[".css", ".scss", ".sass", ".less"];
 const DEFAULT_CONDITIONS: [&str; 4] = ["source", "import", "require", "default"];
 
@@ -372,9 +370,7 @@ impl Resolvers {
 }
 
 pub(crate) fn is_declaration(path: impl AsRef<Path>) -> bool {
-    path.as_ref().file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-        DECLARATION_SUFFIXES.iter().any(|suffix| name.len() > suffix.len() && name.ends_with(suffix))
-    })
+    path.as_ref().file_name().and_then(|name| name.to_str()).and_then(declaration_stem).is_some()
 }
 
 /// A specifier as a resolvable request, cut at a build tool's `?` or `#`
@@ -424,8 +420,7 @@ fn case_folded(request: &str, resolved: &Path) -> bool {
 }
 
 fn stem(name: &str) -> &str {
-    let declared = DECLARATION_SUFFIXES.iter().find_map(|suffix| name.strip_suffix(suffix));
-    if let Some(stem) = declared.filter(|stem| !stem.is_empty()) {
+    if let Some(stem) = declaration_stem(name) {
         return stem;
     }
     match name.rfind('.') {

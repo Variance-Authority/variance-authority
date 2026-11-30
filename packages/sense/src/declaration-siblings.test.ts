@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { native, nativeAvailable } from './addon.js';
-import { DECLARATION as DECLARATION_FILE } from './case-insensitive-match.js';
+import { isDeclaration } from './case-insensitive-match.js';
 import { realPath, resolveTo, resolversFor } from './resolve.js';
 import { scanRelations } from './test-support/scan.js';
 
@@ -137,7 +137,7 @@ function answers(title: string, files: () => Readonly<Record<string, string>>, d
     it('resolves only implementations through the resolver taint asks', () => {
       for (const [file, requests] of Object.entries(expected)) {
         for (const [request, target] of Object.entries(requests)) {
-          const runtime = target && !DECLARATION_FILE.test(file) && !DECLARATION_FILE.test(target) ? target : undefined;
+          const runtime = target && !isDeclaration(file) && !isDeclaration(target) ? target : undefined;
           expect(oracle(root, file, request), `${request} from ${file}`).toBe(runtime);
         }
       }

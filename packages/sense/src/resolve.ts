@@ -28,7 +28,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
 import { native } from './addon.js';
-import { caseFolded, DECLARATION } from './case-insensitive-match.js';
+import { caseFolded, isDeclaration } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
 import { STYLE_EXTENSIONS } from './language.js';
@@ -239,7 +239,7 @@ export interface Request {
  */
 export function resolveTo(input: Request): string | undefined {
   const { resolvers, root, from, request } = input;
-  if (DECLARATION.test(from)) return undefined;
+  if (isDeclaration(from)) return undefined;
 
   // The importing file, not its directory. Under project references the config
   // that governs a file is chosen by matching the file against each referenced
@@ -267,14 +267,14 @@ export function resolveTo(input: Request): string | undefined {
 function resolved(resolvers: Resolvers, root: string, from: string, request: string): string | undefined {
   const project = resolvers.modulesFor(from);
   const directory = dirname(from);
-  const automaticPackage = (resolvers.options.tsconfig ?? 'auto') === 'auto' && !request.startsWith('.') && !isAbsolute(request);
+  const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   for (const resolver of [project, resolvers.exact]) {
     let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
     if (path === null) return undefined;
-    const declaration = path !== undefined && DECLARATION.test(path);
+    const declaration = path !== undefined && isDeclaration(path);
     // The npm binding returns diagnostic strings for package misses and malformed
     // entries alike. The native resolver owns the typed refusal and the root retry.
-    const packageMiss = automaticPackage && path === undefined;
+    const packageMiss = packageRequest && path === undefined;
     if (declaration || packageMiss) {
       const { tsconfig, conditionNames } = resolvers.options;
       const resolveSources = native()?.resolveSources;
@@ -285,10 +285,10 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
         path = found(resolvers.runtime, from, directory, request, false);
       }
     }
-    if (typeof path === 'string' && !DECLARATION.test(path)) {
+    if (typeof path === 'string' && !isDeclaration(path)) {
       const { disk, file } = landed(resolvers, root, path);
       if (file === undefined) return undefined;
-      if (!caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
+      if (!caseFolded(request, disk) && !isDeclaration(disk)) return file;
     }
     // The exact resolver has different export conditions. It cannot supply
     // a lower-priority branch after the active conditions chose a declaration.

@@ -130,7 +130,7 @@ describe('a static taint table', () => {
   });
 
   it('leaves declaration records out of runtime import additions', async () => {
-    const declarations = ['src/only.d.ts', 'src/only.d.mts', 'src/only.d.cts'].map((file) => ({ file }));
+    const declarations = ['src/only.d.ts', 'src/only.d.mts', 'src/only.d.cts', 'src/sheet.d.css.ts', 'src/.d.ts'].map((file) => ({ file }));
     const taint = taintTable('hand', Object.fromEntries(declarations.map(({ file }) => [file, { '+': ['./api', 'external'] }])));
     const result = await taintRecords(declarations, [taint], { root });
     expect(result.records).toEqual(declarations);
@@ -144,20 +144,20 @@ describe('a static taint table', () => {
       await write(at, 'package.json', JSON.stringify({
         name: 'fixture', imports: { '#direct': './direct.js' },
         exports: {
-          './choice': { source: './types.d.ts', browser: './browser.js', default: './server.js' },
+          './choice': { source: './types.d.css.ts', browser: './browser.js', default: './server.js' },
           './conditional': { workspace: './browser.js' },
-          './invalid': { workspace: './browser.js', import: '../invalid.js' },
+          './invalid': { workspace: './browser.js', browser: '../invalid.js', import: '../invalid.js', default: './server.js' },
         },
       }));
       await write(at, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#direct': ['./types.d.ts'] }, customConditions: ['workspace'] } }));
-      for (const file of ['add.ts', 'cut.ts', 'direct.js', 'browser.js', 'server.js', 'types.d.ts']) await write(at, file, 'export {};');
+      for (const file of ['add.ts', 'cut.ts', 'direct.js', 'browser.js', 'server.js', 'types.d.css.ts']) await write(at, file, 'export {};');
       const manual = taintTable('manual', {
-        'add.ts': { '+': ['#direct', 'fixture/choice'] }, 'cut.ts': { '-': ['fixture/choice'] },
+        'add.ts': { '+': ['#direct', 'fixture/choice', 'fixture/invalid'] }, 'cut.ts': { '-': ['fixture/choice', 'fixture/invalid'] },
       });
       const result = await taintRecords([{ file: 'add.ts' }, { file: 'cut.ts' }], [manual], {
         root: at, tsconfig: join(at, 'tsconfig.json'), conditionNames: ['source', 'browser'],
       });
-      expect.soft(result.records[0]?.unresolved).toEqual(['fixture/choice']);
+      expect.soft(result.records[0]?.unresolved).toEqual(['fixture/choice', 'fixture/invalid']);
       expect.soft(result.additions.get('add.ts')).toEqual(['direct.js']);
       expect(result.shadows.size).toBe(0);
       const auto = taintTable('auto', { 'add.ts': { '+': ['#direct', 'fixture/conditional', 'fixture/invalid'] } });

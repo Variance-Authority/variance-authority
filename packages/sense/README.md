@@ -1910,10 +1910,10 @@ with it. `affectedBy` names the files it left out this way in `shadowed`.
 
 You can apply a taint to existing records on a machine without the native
 addon. A package entry that resolves directly to an implementation still
-adds or shadows that file. The addon is needed to follow an executable behind
-a declaration or to retry an ordinary package miss with the root export
-conditions. Without it, such an addition stays in the record’s `unresolved`
-list and a removal creates no shadow.
+adds or shadows that file. The addon can find an executable behind a declaration
+and distinguish a missing package entry from a malformed one. Without it, a
+declaration or failed package lookup leaves an addition in the record’s
+`unresolved` list and a removal creates no shadow.
 
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty

@@ -121,8 +121,9 @@ to one does not reach the component or the tests that import it.
 stylesheet extension: `./config` finds `src/config.json` when nothing else
 answers, and records the same `asset` edge.
 
-Declaration files (`.d.ts`, `.d.mts`, `.d.cts`) can answer a type-only
-request. If `context.d.ts` is the only target,
+Declaration files can answer a type-only request. TypeScript recognizes
+`.d.ts`, `.d.mts`, `.d.cts` and declarations for arbitrary extensions such as
+`button.d.css.ts`. If `context.d.ts` is the only target,
 `import type { Context } from './context'` records a `type` edge to it.
 `import './context'` has no runtime
 file edge. Every request written inside a declaration file is itself type-only,

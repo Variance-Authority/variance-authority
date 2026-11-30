@@ -87,7 +87,7 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { parseSync, rawTransferSupported, type ParserOptions } from 'oxc-parser';
 import type { ParseCache, Parsed } from '../cache.js';
-import { DECLARATION } from '../case-insensitive-match.js';
+import { isDeclaration } from '../case-insensitive-match.js';
 import type { Digest } from '@variance-authority/core/format';
 import { keyFor, parseWay } from '../files.js';
 import { MODULE_EXTENSIONS } from '../read.js';
@@ -198,7 +198,7 @@ const TRANSFER = { experimentalRawTransfer: rawTransferSupported() } as ParserOp
  * Joins additions to records in input order, keeps unchanged records, and returns shadows.
  * A missing addition is unresolved and, for a relative path, unknown. An added file
  * outside the scan enters as unknown with no edges. Without the native addon,
- * a declaration or root-condition retry leaves additions unresolved and removals unshadowed.
+ * a declaration or a failed package lookup leaves additions unresolved and removals unshadowed.
  */
 export async function taintRecords(
   records: readonly FileRecord[],
@@ -304,7 +304,7 @@ async function saidOf(
   cache: ParseCache | undefined,
 ): Promise<Sides | undefined> {
   const file = record.file;
-  if (DECLARATION.test(file)) return undefined;
+  if (isDeclaration(file)) return undefined;
   let hasStatic = false;
   for (const taint of taints) {
     if (taint.diffs?.has(file) === true) {
