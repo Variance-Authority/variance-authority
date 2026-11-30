@@ -98,12 +98,23 @@ impl Tsconfig {
     }
 }
 
+struct RootPaths {
+    config: Arc<TsConfig>,
+    resolver: Resolver,
+    emitted: Emitted,
+}
+
+enum Spelling<'a> {
+    Request(&'a str),
+    Mapped(&'a Emitted),
+}
+
 pub struct Resolvers {
     /// An executable package entry can sit behind a configured declaration.
-    implementations: DashMap<Vec<String>, Arc<Resolver>>,
+    implementations: DashMap<(Vec<String>, Option<PathBuf>), Arc<Resolver>>,
     runtime: Arc<Resolver>,
     root_conditions: DashMap<PathBuf, Option<Arc<Resolver>>>,
-    root_projects: DashMap<PathBuf, Option<Arc<TsConfig>>>,
+    root_projects: DashMap<PathBuf, Option<Arc<RootPaths>>>,
     modules: Arc<Resolver>,
     exact: Resolver,
     /// The stylesheet resolver: OXC's defaults and the stylesheet extensions,
@@ -208,7 +219,7 @@ impl Resolvers {
     ) -> Option<String> {
         if is_declaration(from) { return None; }
         let request = request_of(written)?;
-        self.answer(root, from, request, known, &self.project_for(from, ResolutionKind::Runtime).1, ResolutionKind::Runtime, None)
+        self.answer(root, from, request, known, &self.project_for(from, ResolutionKind::Runtime).1, ResolutionKind::Runtime, None, &mut true)
     }
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
@@ -230,7 +241,7 @@ impl Resolvers {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
-        let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing));
+        let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing), &mut true);
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
         governing.answers.insert(request.to_owned(), answer);
@@ -246,6 +257,7 @@ impl Resolvers {
         modules: &Arc<Resolver>,
         kind: ResolutionKind,
         candidates: Option<&mut Vec<String>>,
+        allow_root_paths: &mut bool,
     ) -> Option<String> {
         if let relative::Listed::File(file) = self.listed(root, from, request) {
             if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
@@ -255,7 +267,7 @@ impl Resolvers {
             }
         }
         if kind == ResolutionKind::Runtime {
-            return self.runtime_target(root, from, request, modules, candidates, |spelling, answer| {
+            return self.runtime_target(root, from, request, modules, candidates, allow_root_paths, |spelling, answer| {
                 match self.land(root, spelling, answer.path(), known) {
                     Landing::File(file) if !is_declaration(&file) => Target::File(file),
                     Landing::Elsewhere => Target::NoFile,
@@ -265,8 +277,8 @@ impl Resolvers {
         }
         let mut elsewhere = false;
         for resolver in [modules.as_ref(), &self.exact] {
-            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, None) {
-                match self.land(root, request, answer.path(), known) {
+            if let Some(Target::File(answer)) = self.lookup(resolver, modules, from, request, kind, None, None) {
+                match self.land(root, Spelling::Request(request), answer.path(), known) {
                     Landing::File(file) => return Some(file),
                     Landing::Elsewhere => elsewhere = true,
                     Landing::Folded => {}
@@ -279,7 +291,7 @@ impl Resolvers {
         if !is_declaration(path) || !matches!(self.emitted.origin(path), Origin::Disk) {
             return None;
         }
-        match self.land(root, request, path, known) {
+        match self.land(root, Spelling::Request(request), path, known) {
             Landing::File(file) => Some(file),
             Landing::Elsewhere | Landing::Folded => None,
         }
@@ -287,8 +299,13 @@ impl Resolvers {
 
     /// Where a path a resolver found lands: a repository file, somewhere a scan
     /// records nothing, or a file that only matched because the disk ignores case.
-    fn land(&self, root: &Path, request: &str, path: &Path, known: Option<&HashMap<String, u32>>) -> Landing {
-        let resolved = match self.emitted.origin(path) {
+    /// A mapped result has already verified the full spelling of its route.
+    fn land(&self, root: &Path, spelling: Spelling, path: &Path, known: Option<&HashMap<String, u32>>) -> Landing {
+        let (unchecked, emitted) = match spelling {
+            Spelling::Request(request) => (Some(request), &self.emitted),
+            Spelling::Mapped(emitted) => (None, emitted),
+        };
+        let resolved = match emitted.origin(path) {
             Origin::Source(source) if self.emitted.vouched(&source) => Cow::Owned(source),
             // The resolver never saw the source, so a link there is read
             // where it points, as an import of it would be.
@@ -299,11 +316,11 @@ impl Resolvers {
         let resolved = resolved.as_ref();
         if let Some(file) = to_repo_path(root, resolved, known) {
             if known.is_some_and(|paths| paths.contains_key(&file)) {
-                return if case_folded(request, resolved) { Landing::Folded } else { Landing::File(file) };
+                return if unchecked.is_some_and(|request| case_folded(request, resolved)) { Landing::Folded } else { Landing::File(file) };
             }
         }
         let canonical = self.canonical(resolved);
-        if case_folded(request, &canonical) {
+        if unchecked.is_some_and(|request| case_folded(request, &canonical)) {
             return Landing::Folded;
         }
         to_repo_path(root, &canonical, known).map_or(Landing::Elsewhere, Landing::File)
@@ -312,7 +329,7 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, mut witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<Target> {
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, mut witnesses: Option<(&Path, &mut Vec<String>)>, mapped_root: Option<&Path>) -> Option<Target> {
         let directory = from.parent()?;
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
@@ -325,8 +342,8 @@ impl Resolvers {
         })?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
-        let implementation = self.implementations.entry(project.options().condition_names.clone()).or_insert_with(|| {
-            Arc::new(self.modules.clone_with_options(ResolveOptions {
+        let implementation = self.implementations.entry((project.options().condition_names.clone(), mapped_root.map(Path::to_owned))).or_insert_with(|| {
+            Arc::new(project.clone_with_options(ResolveOptions {
                 tsconfig: None,
                 condition_names: project.options().condition_names.clone(),
                 report_blocked_package_targets: project.options().report_blocked_package_targets,
@@ -350,7 +367,7 @@ impl Resolvers {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
-        self.runtime_target(root, from, request, &modules, None, |_, file| Target::File(file))
+        self.runtime_target(root, from, request, &modules, None, &mut true, |_, file| Target::File(file))
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {

@@ -54,3 +54,23 @@ fn keeps_a_subpath_import() {
     assert_eq!(request_of("#internal/a.js?raw#x"), Some("#internal/a.js"));
     assert_eq!(request_of("#"), Some("#"));
 }
+
+#[test]
+fn an_unmatched_condition_keeps_the_last_invalid_array_target() {
+    let root = std::env::temp_dir().join(format!("sense-array-target-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    std::fs::write(root.join("package.json"), r#"{"name":"fixture","exports":{
+        "./invalid":["../invalid.js",{"workspace":"./good.js"}],
+        "./fallback":["../invalid.js","./good.js"]
+    }}"#).unwrap();
+    std::fs::write(root.join("tsconfig.json"), r#"{"compilerOptions":{"customConditions":["workspace"]}}"#).unwrap();
+    std::fs::write(root.join("good.js"), "export {};").unwrap();
+    let from = root.join("from.js");
+    std::fs::write(&from, "").unwrap();
+    let resolvers = Resolvers::new(Tsconfig::Auto, None);
+    let ask = |request| resolvers.resolve(&root, &from, request, None);
+    assert_eq!(ask("fixture/fallback").as_deref(), Some("good.js"));
+    assert_eq!(ask("fixture/invalid"), None);
+    let _ = std::fs::remove_dir_all(&root);
+}

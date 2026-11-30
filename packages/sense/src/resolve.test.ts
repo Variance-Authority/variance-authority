@@ -165,7 +165,6 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'tsconfig.json', JSON.stringify({ references: [{ path: './src' }], compilerOptions: { baseUrl: '.', paths: {
         ...paths, missing: ['./absent.js'], declaration: ['./types.d.ts', './root.js'],
         data: ['./absent.json', './data.json'], icon: ['./icon.svg'],
-        Button: ['./button.ts'], WrongFile: ['./OTHER.ts'], Fallback: ['./OTHER.ts', './right.ts'], Built: ['./build/built.ts'],
       } } }));
       await write(root, 'src/tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
         both: ['./nested.js'], nested: ['./nested.js'],
@@ -173,15 +172,11 @@ describe('runtime and compiler requests from the same file', () => {
       await write(root, 'root.js', 'export {};');
       await write(root, 'data.json', '{}');
       await write(root, 'icon.svg', '<svg/>');
-      await write(root, 'button.ts', 'export {};');
-      await write(root, 'other.ts', 'export {};');
-      await write(root, 'right.ts', 'export {};');
-      await write(root, 'build/built.ts', 'export {};');
       await write(root, 'base-only.ts', 'export {};');
       await write(root, 'src/nested.js', 'export {};');
       await write(root, 'types.d.ts', 'export interface Only {}');
-      const expected: Record<string, string> = { both: 'root.js', data: 'data.json', icon: 'icon.svg', Button: 'button.ts', Fallback: 'right.ts' };
-      const requests = [...Object.keys(expected), ...refused, 'base-only', 'nested', 'missing', 'declaration', 'WrongFile', 'Built'];
+      const expected: Record<string, string> = { both: 'root.js', data: 'data.json', icon: 'icon.svg' };
+      const requests = [...Object.keys(expected), ...refused, 'base-only', 'nested', 'missing', 'declaration'];
       const file = 'src/a.ts';
       await write(root, file, requests.map((name) => `import '${name}';`).join('\n'));
       const records = await scanRelations({ root, dirs: ['src'] });
@@ -190,6 +185,47 @@ describe('runtime and compiler requests from the same file', () => {
       const resolvers = resolversFor({});
       expect.soft(requests.map((request) => resolveTo({ root, from: join(root, file), request, resolvers })))
         .toEqual(requests.map((name) => expected[name]));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('checks the spelling of the mapped path when choosing among root candidates', async () => {
+    const root = realPath(await mkdtemp(join(tmpdir(), 'variance-mapped-spelling-')));
+    const file = 'src/a.ts';
+    const cases: [string, string[], string | undefined][] = [
+      ['Button', ['./button.ts'], 'button.ts'],
+      ['WrongFile', ['./OTHER.ts'], undefined],
+      ['NextFile', ['./OTHER.ts', './fallback.ts'], 'fallback.ts'],
+      ['NextExtension', ['./Widget', './fallback.ts'], 'Widget.js'],
+      ['WrongFolder', ['./SRC/inside.ts', './fallback.ts'], 'fallback.ts'],
+      ['DirIndex', ['./COMPONENTS', './fallback.ts'], 'fallback.ts'],
+      ['Linked', ['./link/child.ts'], 'real/child.ts'],
+      ['LinkedFile', ['./button-link/child.ts'], 'case-target/Child.ts'],
+      ['WrongEmitted', ['./pkg/out/SRC/inside.js', './fallback.ts'], 'fallback.ts'],
+      ['RightEmitted', ['./pkg/out/src/inside.js'], 'pkg/lib/src/inside.ts'],
+      ['Built', ['./build/built.ts'], undefined],
+    ];
+    try {
+      const paths = Object.fromEntries(cases.map(([name, candidates]) => [name, candidates]));
+      await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths } }));
+      await write(root, 'pkg/package.json', '{"name":"child"}');
+      await write(root, 'pkg/tsconfig.json', '{"compilerOptions":{"outDir":"out","rootDir":"lib"}}');
+      for (const to of ['button.ts', 'other.ts', 'fallback.ts', 'src/inside.ts', 'components/index.js',
+        'widget.ts', 'Widget.js', 'real/child.ts', 'case-target/Child.ts', 'pkg/lib/src/inside.ts', 'build/built.ts']) {
+        await write(root, to, 'export {};');
+      }
+      await symlink(join(root, 'real'), join(root, 'link'), 'dir');
+      await mkdir(join(root, 'button-link'));
+      await symlink(join(root, 'case-target/Child.ts'), join(root, 'button-link/child.ts'));
+      const requests = cases.map(([name]) => name);
+      await write(root, file, requests.map((name) => `import '${name}';`).join('\n'));
+      const batch = native()!.scanBatch(root, [file]);
+      expect(batch.values).toEqual(requests);
+      const expected = cases.map(([, , target]) => target);
+      expect.soft(batch.targets.map((target) => target || undefined)).toEqual(expected);
+      const resolvers = resolversFor({});
+      expect.soft(requests.map((request) => resolveTo({ root, from: join(root, file), request, resolvers }))).toEqual(expected);
       const listed = resolversFor({});
       listed.listed = new Set(['build/built.ts']);
       expect(resolveTo({ root, from: join(root, file), request: 'Built', resolvers: listed })).toBe('build/built.ts');

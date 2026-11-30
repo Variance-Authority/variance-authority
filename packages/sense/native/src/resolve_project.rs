@@ -74,24 +74,24 @@ impl Resolvers {
     /// is a settled answer in both cases.
     pub(super) fn runtime_target<T>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        mut candidates: Option<&mut Vec<String>>, project: impl Fn(&str, Resolution) -> Target<T>,
+        mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
             let witnesses = candidates.as_deref_mut().filter(|_| package).map(|paths| (root, paths));
-            match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses)? {
-                Target::File(file) => Some(project(request, file)),
-                Target::ConditionsOnly => Some(Target::ConditionsOnly),
-                Target::NoFile => Some(Target::NoFile),
-            }
+            let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses, None)? {
+                Target::File(file) => project(Spelling::Request(request), file),
+                Target::ConditionsOnly => Target::ConditionsOnly,
+                Target::NoFile => Target::NoFile,
+            };
+            if !matches!(target, Target::File(_)) { *allow_root_paths = false; }
+            Some(target)
         };
-        let ordinary = attempt(modules, modules);
-        let mut missing = match ordinary {
+        match attempt(modules, modules) {
             Some(Target::File(file)) => return Some(file),
             Some(Target::NoFile) => return None,
-            Some(Target::ConditionsOnly) => false,
-            None => true,
-        };
+            _ => {}
+        }
         if !package || !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto)) {
             return match attempt(&self.exact, modules) {
                 Some(Target::File(file)) => Some(file),
@@ -103,19 +103,21 @@ impl Resolvers {
             match attempt(resolver, resolver) {
                 Some(Target::File(file)) => return Some(file),
                 Some(Target::NoFile) => return None,
-                Some(Target::ConditionsOnly) => missing = false,
-                None => {}
+                _ => {}
             }
         }
-        if !missing { return None; }
+        if !*allow_root_paths { return None; }
 
         // Reading the checkout root in isolation keeps its project references
         // out of runtime paths and out of the importer's type-resolution cache.
-        let config = self.root_projects.entry(root.to_owned()).or_insert_with(|| {
-            Resolver::new_with_file_system(self.emitted.clone(), ResolveOptions::default()).resolve_tsconfig(root).ok()
+        let paths = self.root_projects.entry(root.to_owned()).or_insert_with(|| {
+            let config = Resolver::new_with_file_system(self.emitted.clone(), ResolveOptions::default()).resolve_tsconfig(root).ok()?;
+            let emitted = self.emitted.exact_names(root);
+            let options = conditions.as_deref().unwrap_or(modules).options().clone();
+            let resolver = Resolver::new_with_file_system(emitted.clone(), options);
+            Some(Arc::new(RootPaths { config, resolver, emitted }))
         }).clone()?;
-        let resolver = conditions.as_deref().unwrap_or(modules);
-        for path in config.resolve_path_alias(request) {
+        for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
             let witnesses = candidates.as_deref_mut().map(|paths| {
@@ -124,16 +126,14 @@ impl Resolvers {
                 }
                 (root, paths)
             });
-            match self.lookup(resolver, resolver, from, mapped, ResolutionKind::Runtime, witnesses) {
+            match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, witnesses, Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {
-                    // OXC may echo the requested case on a case-insensitive disk.
-                    // As on a case-sensitive disk, the next mapped candidate can still win.
-                    if case_folded(mapped, &self.canonical(file.path())) { continue; }
-                    if let Target::File(file) = project(mapped, file) { return Some(file); }
+                    if let Target::File(file) = project(Spelling::Mapped(&paths.emitted), file) { return Some(file); }
                 }
                 _ => {}
             }
+            *allow_root_paths = false;
             break;
         }
         None

@@ -1842,7 +1842,7 @@ impl ResolverImpl {
                 });
             }
             // 2. For each item targetValue in target, do
-            let mut last_block = None;
+            let mut last_refusal = None;
             for (i, target_value) in targets.iter().enumerate() {
                 // 1. Let resolved be the result of PACKAGE_TARGET_RESOLVE( packageURL, targetValue, patternMatch, isImports, conditions), continuing the loop on any Invalid Package Target error.
                 let resolved = self.package_target_resolve(
@@ -1869,13 +1869,14 @@ impl ResolverImpl {
                 // 2. If resolved is undefined, continue the loop.
                 match resolved {
                     Ok(Some(path)) => return Ok(Some(path)),
-                    // A blocked array item allows a later item to resolve. If
-                    // none does, an unmatched condition cannot erase the block.
-                    Err(error @ ResolveError::PackageTargetBlocked(..)) => last_block = Some(error),
+                    // A later target can resolve, but an unmatched condition
+                    // preserves the last invalid or blocked target.
+                    Err(error @ (ResolveError::InvalidPackageTarget(..) | ResolveError::PackageTargetBlocked(..)))
+                        if self.options.report_blocked_package_targets => last_refusal = Some(error),
                     _ => {}
                 }
             }
-            return last_block.map_or(Ok(None), Err);
+            return last_refusal.map_or(Ok(None), Err);
         }
         // Null and unsupported scalar targets both refuse this package entry.
         if self.options.report_blocked_package_targets { Err(blocked()) } else { Ok(None) }
