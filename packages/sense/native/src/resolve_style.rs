@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{request_of, Landing, Resolvers, Target};
+use super::{request_of, Landing, ResolutionKind, Resolvers, Target};
 use crate::style::style_requests;
 
 impl Resolvers {
@@ -16,9 +16,9 @@ impl Resolvers {
     pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
-        let modules = self.project_for(from, false).1;
+        let modules = self.project_for(from, ResolutionKind::Runtime).1;
         for attempt in &attempts {
-            let Some(answer) = self.lookup(&self.styles, &modules, from, attempt, false, Some((root, candidates))) else { continue };
+            let Some(answer) = self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, Some((root, candidates))) else { continue };
             let Target::File(answer) = answer else { return None; };
             match self.land(root, attempt, answer.path(), known) {
                 Landing::File(file) if !super::is_declaration(&file) => return Some(file),
@@ -26,7 +26,7 @@ impl Resolvers {
                 _ => {}
             }
         }
-        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, false, Some(candidates)))
+        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, ResolutionKind::Runtime, Some(candidates)))
     }
 }
 

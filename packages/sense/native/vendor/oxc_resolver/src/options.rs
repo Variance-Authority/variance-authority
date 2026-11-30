@@ -92,10 +92,6 @@ pub struct ResolveOptions {
     /// Default `[".js", ".json", ".node"]`
     pub extensions: Vec<String>,
 
-    /// Continue to the next active package-map entry when a target does not
-    /// resolve to an available file allowed by this resolver's restrictions.
-    pub available_package_targets: bool,
-
     /// Redirect module requests when normal resolving fails.
     ///
     /// Default `[]`
@@ -507,6 +503,9 @@ where
 pub enum Restriction {
     Path(PathBuf),
     Fn(Arc<dyn Fn(&Path) -> bool + Sync + Send>),
+    /// Restrict files by this predicate and continue to the next active package-map
+    /// entry when a target has no available file that satisfies the restrictions.
+    AvailablePackageTarget(Arc<dyn Fn(&Path) -> bool + Sync + Send>),
 }
 
 impl std::fmt::Debug for Restriction {
@@ -514,6 +513,7 @@ impl std::fmt::Debug for Restriction {
         match self {
             Self::Path(path) => write!(f, "Path(\"{}\")", path.display()),
             Self::Fn(_) => write!(f, "Fn(<function>)"),
+            Self::AvailablePackageTarget(_) => write!(f, "AvailablePackageTarget(<function>)"),
         }
     }
 }
@@ -560,7 +560,6 @@ impl Default for ResolveOptions {
             exports_fields: vec![vec!["exports".into()]],
             imports_fields: vec![vec!["imports".into()]],
             extensions: vec![".js".into(), ".json".into(), ".node".into()],
-            available_package_targets: false,
             fallback: vec![],
             fully_specified: false,
             main_fields: vec!["main".into()],
@@ -726,7 +725,6 @@ mod test {
             exports_fields: vec![],
             extension_alias: vec![],
             extensions: vec![],
-            available_package_targets: false,
             fallback: vec![],
             fully_specified: false,
             imports_fields: vec![],

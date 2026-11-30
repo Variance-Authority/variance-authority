@@ -1,12 +1,37 @@
 //! The TypeScript project and export conditions that govern one importing file.
 // compass: variance-authority.reach.source-scan
 
+use std::sync::OnceLock;
+
 use super::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum ResolutionKind { Runtime, Type }
+
+/// One importing file's requests of the same kind share a governing project and its answers.
+pub(crate) struct FileRequests {
+    kind: ResolutionKind,
+    governing: OnceLock<Governing>,
+}
+
+impl ResolutionKind {
+    pub(crate) fn for_file(self) -> FileRequests {
+        FileRequests { kind: self, governing: OnceLock::new() }
+    }
+}
+
+impl FileRequests {
+    pub(super) fn kind(&self) -> ResolutionKind { self.kind }
+
+    pub(super) fn governing(&self, resolvers: &Resolvers, from: &Path) -> &Governing {
+        self.governing.get_or_init(|| resolvers.governing(from, self.kind))
+    }
+}
 
 impl Resolvers {
     /// Compiler paths belong to type requests and explicitly named projects.
-    pub(super) fn project_for(&self, from: &Path, typed: bool) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
-        if !typed && !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_))) {
+    pub(super) fn project_for(&self, from: &Path, kind: ResolutionKind) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
+        if kind == ResolutionKind::Runtime && !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_))) {
             return (None, Arc::clone(&self.runtime));
         }
         let found = self.modules.find_tsconfig(from);
@@ -31,11 +56,11 @@ impl Resolvers {
     }
 
     /// What every request written in `from` resolves under, found once per file.
-    pub(crate) fn governing(&self, from: &Path, typed: bool) -> Governing {
-        let (tsconfig, modules) = self.project_for(from, typed);
+    fn governing(&self, from: &Path, kind: ResolutionKind) -> Governing {
+        let (tsconfig, modules) = self.project_for(from, kind);
         let directory = from.parent().unwrap_or(from).to_owned();
         let project = tsconfig.as_ref().map(|config| config.path().to_owned());
-        let answers = Arc::clone(&self.answers.entry((project, directory, typed)).or_default());
+        let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_default());
         Governing { modules, answers, tsconfig }
     }
 
@@ -82,7 +107,7 @@ impl Resolvers {
         let request = request_of(request)?;
         // Only project-selected conditions can change the declaration resolver.
         // A named project's declaration mappings are read by resolve_dts itself.
-        let modules = if self.governs { self.project_for(from, true).1 } else { Arc::clone(&self.modules) };
+        let modules = if self.governs { self.project_for(from, ResolutionKind::Type).1 } else { Arc::clone(&self.modules) };
         let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
             let path = answer.path().to_string_lossy();
             path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")

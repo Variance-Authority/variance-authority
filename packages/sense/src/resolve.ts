@@ -26,7 +26,7 @@
 
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
-import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
+import { ResolverFactory, type NapiResolveOptions, type ResolveResult } from 'oxc-resolver';
 import { native } from './addon.js';
 import { caseFolded, isDeclaration } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
@@ -270,7 +270,10 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const directory = dirname(from);
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   for (const resolver of [project, resolvers.exact]) {
-    let path = found(resolver, from, directory, request, resolver === project && project !== runtime);
+    // Only the configured resolver may fill OXC's per-importer project cache.
+    let path = found(() => resolver === project && project !== runtime
+      ? resolver.resolveFileSync(from, request)
+      : resolver.sync(directory, request));
     if (path === null) return undefined;
     const declaration = path !== undefined && isDeclaration(path);
     // The npm binding returns diagnostic strings for package misses and malformed
@@ -283,7 +286,7 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
         const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
         path = alternative ? resolve(root, alternative) : undefined;
       } else if (declaration) {
-        path = found(runtime, from, directory, request, false);
+        path = found(() => runtime.sync(directory, request));
       }
     }
     if (typeof path === 'string' && !isDeclaration(path)) {
@@ -299,10 +302,9 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
 }
 
 /** A file path, null for a builtin, or undefined when resolution missed. */
-function found(resolver: ResolverFactory, from: string, directory: string, request: string, configured: boolean): string | null | undefined {
+function found(lookup: () => ResolveResult): string | null | undefined {
   try {
-    // Only the configured resolver may fill OXC's per-importer project cache.
-    const result = configured ? resolver.resolveFileSync(from, request) : resolver.sync(directory, request);
+    const result = lookup();
     return result.builtin === undefined ? result.path : null;
   } catch {
     return undefined;

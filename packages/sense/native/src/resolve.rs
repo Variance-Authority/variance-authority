@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use dashmap::DashMap;
 use oxc_resolver::{
@@ -17,6 +17,8 @@ use napi::Either;
 use variance_sense_instrument::native::declaration_stem;
 
 use crate::emitted::{Emitted, Origin};
+
+pub(crate) use project::{FileRequests, ResolutionKind};
 
 type Resolver = ResolverGeneric<Emitted>;
 
@@ -56,7 +58,7 @@ impl CachedAnswer {
 }
 
 /// One file's runtime or type resolver and the answers its neighbours share.
-pub(crate) struct Governing {
+struct Governing {
     modules: Arc<Resolver>,
     answers: Arc<Answers>,
     tsconfig: Option<Arc<TsConfig>>,
@@ -119,7 +121,7 @@ pub struct Resolvers {
     /// wait.
     canonical: DashMap<PathBuf, Option<PathBuf>>,
     /// Files in one directory share answers for the same project and request kind.
-    answers: DashMap<(Option<PathBuf>, PathBuf, bool), Arc<Answers>>,
+    answers: DashMap<(Option<PathBuf>, PathBuf, ResolutionKind), Arc<Answers>>,
     /// The file system every resolver here reads, shared so an answer is
     /// mapped by the layouts that produced it.
     emitted: Emitted,
@@ -196,7 +198,7 @@ impl Resolvers {
     ) -> Option<String> {
         if is_declaration(from) { return None; }
         let request = request_of(written)?;
-        self.answer(root, from, request, known, &self.project_for(from, false).1, false, None)
+        self.answer(root, from, request, known, &self.project_for(from, ResolutionKind::Runtime).1, ResolutionKind::Runtime, None)
     }
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
@@ -209,17 +211,16 @@ impl Resolvers {
         from: &Path,
         written: &str,
         known: Option<&HashMap<String, u32>>,
-        governing: &OnceLock<Governing>,
-        typed: bool,
+        requests: &FileRequests,
         candidates: &mut Vec<String>,
     ) -> Option<String> {
         let request = request_of(written)?;
-        let governing = governing.get_or_init(|| self.governing(from, typed));
+        let governing = requests.governing(self, from);
         if let Some(answer) = governing.answers.get(request) {
             return answer.target(candidates);
         }
         let mut missing = Vec::new();
-        let file = self.answer(root, from, request, known, &governing.modules, typed, Some(&mut missing));
+        let file = self.answer(root, from, request, known, &governing.modules, requests.kind(), Some(&mut missing));
         let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Witnessed(file, missing.into()) };
         let file = answer.target(candidates);
         governing.answers.insert(request.to_owned(), answer);
@@ -233,11 +234,11 @@ impl Resolvers {
         request: &str,
         known: Option<&HashMap<String, u32>>,
         modules: &Arc<Resolver>,
-        typed: bool,
+        kind: ResolutionKind,
         mut candidates: Option<&mut Vec<String>>,
     ) -> Option<String> {
         if let relative::Listed::File(file) = self.listed(root, from, request) {
-            if (typed || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
+            if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
                 && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
             {
                 return Some(file);
@@ -246,24 +247,24 @@ impl Resolvers {
         let mut elsewhere = false;
         let mut attempt = |resolver: &Resolver, project: &Resolver| {
             let witnesses = candidates.as_deref_mut().map(|paths| (root, paths));
-            let answer = match self.lookup(resolver, project, from, request, typed, witnesses)? {
+            let answer = match self.lookup(resolver, project, from, request, kind, witnesses)? {
                 Target::File(answer) => answer,
-                Target::NoFile if typed => return None,
+                Target::NoFile if kind == ResolutionKind::Type => return None,
                 Target::NoFile => return Some(None),
             };
             match self.land(root, request, answer.path(), known) {
-                Landing::File(file) if typed || !is_declaration(&file) => Some(Some(file)),
-                Landing::Elsewhere if !typed => Some(None),
+                Landing::File(file) if kind == ResolutionKind::Type || !is_declaration(&file) => Some(Some(file)),
+                Landing::Elsewhere if kind == ResolutionKind::Runtime => Some(None),
                 Landing::Elsewhere => { elsewhere = true; None }
                 _ => None,
             }
         };
         let ordinary = attempt(modules, modules);
         if let Some(file) = ordinary { return file; }
-        if typed || !self.automatic_package(request) {
+        if kind == ResolutionKind::Type || !self.automatic_package(request) {
             if let Some(file) = attempt(&self.exact, modules) { return file; }
         }
-        if !typed {
+        if kind == ResolutionKind::Runtime {
             let fallback = self.root_conditions(root, request)?;
             return attempt(&fallback, &fallback).flatten();
         }
@@ -306,9 +307,9 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, typed: bool, witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<Target> {
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<Target> {
         let directory = from.parent()?;
-        let mut package_witnesses = witnesses.filter(|_| !typed && !crate::specifier::is_relative(request) && !Path::new(request).is_absolute());
+        let mut package_witnesses = witnesses.filter(|_| kind == ResolutionKind::Runtime && !crate::specifier::is_relative(request) && !Path::new(request).is_absolute());
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
         let answer = Target::from_result(if resolver.options().tsconfig.is_some() {
@@ -319,13 +320,12 @@ impl Resolvers {
             resolver.resolve(directory, request)
         })?;
         let Target::File(file) = &answer else { return Some(answer); };
-        if typed || !is_declaration(file.path()) { return Some(answer); }
+        if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
         let implementation = self.implementations.entry(project.options().condition_names.clone()).or_insert_with(|| {
             Arc::new(self.modules.clone_with_options(ResolveOptions {
                 tsconfig: None,
                 condition_names: project.options().condition_names.clone(),
-                available_package_targets: true,
-                restrictions: vec![oxc_resolver::Restriction::Fn(Arc::new(|path| !is_declaration(path)))],
+                restrictions: vec![oxc_resolver::Restriction::AvailablePackageTarget(Arc::new(|path| !is_declaration(path)))],
                 ..self.options.clone()
             }))
         });
@@ -343,14 +343,14 @@ impl Resolvers {
     pub fn resolution(&self, root: &Path, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
-        let modules = self.project_for(from, false).1;
-        let answer = self.lookup(&modules, &modules, from, request, false, None).or_else(|| {
+        let modules = self.project_for(from, ResolutionKind::Runtime).1;
+        let answer = self.lookup(&modules, &modules, from, request, ResolutionKind::Runtime, None).or_else(|| {
             if self.automatic_package(request) { return None; }
-            self.lookup(&self.exact, &modules, from, request, false, None)
+            self.lookup(&self.exact, &modules, from, request, ResolutionKind::Runtime, None)
         });
         match answer.or_else(|| {
             let fallback = self.root_conditions(root, request)?;
-            self.lookup(&fallback, &fallback, from, request, false, None)
+            self.lookup(&fallback, &fallback, from, request, ResolutionKind::Runtime, None)
         })? {
             Target::File(file) => Some(file),
             Target::NoFile => None,

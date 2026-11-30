@@ -1,10 +1,9 @@
 //! Files whose appearance can change an ordinary or configured resolution.
 // compass: variance-authority.reach.source-index
 
-use super::{Governing, Resolvers};
+use super::{FileRequests, ResolutionKind, Resolvers};
 use std::path::Path;
 use oxc_resolver::PathUtil;
-use std::sync::OnceLock;
 
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
@@ -39,15 +38,14 @@ impl Resolvers {
         root: &Path,
         from: &Path,
         written: &str,
-        governing: &OnceLock<Governing>,
-        typed: bool,
+        requests: &FileRequests,
     ) -> Vec<String> {
         let Some(request) = crate::specifier::request_of(written) else { return Vec::new() };
-        if (!typed && !matches!(self.options.tsconfig, Some(oxc_resolver::TsconfigDiscovery::Manual(_))))
+        if (requests.kind() == ResolutionKind::Runtime && !matches!(self.options.tsconfig, Some(oxc_resolver::TsconfigDiscovery::Manual(_))))
             || crate::specifier::is_relative(request) || Path::new(request).is_absolute() {
             return Vec::new();
         }
-        let governing = governing.get_or_init(|| self.governing(from, typed));
+        let governing = requests.governing(self, from);
         let Some(config) = &governing.tsconfig else { return Vec::new() };
         let mut paths = config.resolve_path_alias_or_base_url(request);
         // Resolution also tries baseUrl after all matching paths fail.

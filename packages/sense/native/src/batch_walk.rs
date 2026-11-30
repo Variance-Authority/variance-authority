@@ -16,7 +16,7 @@ use crate::emitted::{Emitted, Listing};
 use crate::git::{self, Oid};
 use crate::parse_origin::FromBlob;
 use crate::read_any::{language_of, Language};
-use crate::resolve::Resolvers;
+use crate::resolve::{ResolutionKind, Resolvers};
 use crate::world::World;
 
 use super::neighbours::Neighbours;
@@ -330,23 +330,22 @@ pub(super) fn resolve_all(
                 }
                 let from = root.join(file);
                 let language = language_of(file).unwrap_or(Language::Module);
-                let runtime = std::sync::OnceLock::new();
-                let compiler = std::sync::OnceLock::new();
+                let runtime = ResolutionKind::Runtime.for_file();
+                let compiler = ResolutionKind::Type.for_file();
                 for (index, request) in held.requests.iter().enumerate() {
                     let landed: Vec<String> = match language {
                         Language::Style => {
                             if let Some(value) = crate::specifier::request_of(&request.value) {
                                 for attempt in crate::style::style_requests(value) {
-                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &runtime, false));
+                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &runtime));
                                 }
                             }
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module => {
-                            let typed = request.kind == crate::read::Kind::Type;
-                            let governing = if typed { &compiler } else { &runtime };
-                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, governing, typed));
-                            resolvers.resolve_from(root, &from, &request.value, known, governing, typed, &mut reached.candidates).into_iter().collect()
+                            let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
+                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, requests));
+                            resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
                         },
                         _ => world.resolve(language, file, &request.value, request.item),
                     };

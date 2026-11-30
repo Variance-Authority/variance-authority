@@ -864,7 +864,7 @@ impl ResolverImpl {
                         return false;
                     }
                 }
-                Restriction::Fn(f) => {
+                Restriction::Fn(f) | Restriction::AvailablePackageTarget(f) => {
                     if !f(path) {
                         return false;
                     }
@@ -1741,6 +1741,9 @@ impl ResolverImpl {
             let parsed = Specifier::parse(target).map_err(ResolveError::Specifier)?;
             ctx.with_query_fragment(parsed.query, parsed.fragment);
             let target = parsed.path();
+            let check_availability = self.options.restrictions.iter().any(|restriction| {
+                matches!(restriction, Restriction::AvailablePackageTarget(_))
+            });
 
             // 1. If target does not start with "./", then
             if !target.starts_with("./") {
@@ -1759,7 +1762,7 @@ impl ResolverImpl {
                     normalize_string_target(target_key, target, pattern_match, package_url)?;
                 // // 3. Return PACKAGE_RESOLVE(target, packageURL + "/").
                 let resolved = self.package_resolve(package_url, &target, tsconfig, ctx);
-                return if self.options.available_package_targets {
+                return if check_availability {
                     self.available_package_target(resolved)
                 } else {
                     resolved
@@ -1781,7 +1784,7 @@ impl ResolverImpl {
             // 6. If patternMatch split on "/" or "\" contains any "", ".", "..", or "node_modules" segments, case insensitive and including percent encoded variants, throw an Invalid Module Specifier error.
             // 7. Return the URL resolution of resolvedTarget with every instance of "*" replaced with patternMatch.
             let path = package_url.normalize_with(target.as_ref(), &self.cache);
-            if self.options.available_package_targets {
+            if check_availability {
                 if !self.check_restrictions(path.path()) {
                     return Ok(None);
                 }
