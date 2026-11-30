@@ -146,8 +146,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     let kept = catalogue.as_ref().filter(|catalogue| !manifest_moved && catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str)));
     let (owners, internal): (Vec<Owner>, Vec<String>) = match kept {
         Some(catalogue) => (catalogue.owners(), catalogue.internal().into_iter().map(str::to_owned).collect()),
-        None => (wanted::owners(root_path, &listed),
-            crate::package_owners::owners(&root, &listed).packages.into_iter().map(|package| package.name).collect()),
+        None => wanted::owners(root_path, &listed),
     };
     let internal_names: HashSet<&str> = internal.iter().map(String::as_str).collect();
     let digest = sites::internal_digest(&internal_names.iter().copied().collect::<Vec<_>>());
@@ -212,5 +211,51 @@ fn written(wrote: &Wrote, file: &Path) -> napi::Result<()> {
         Wrote::Appended(end, writer) => sites::append(file, *end, writer.bytes()).map_err(failed),
         Wrote::Rebuilt(bytes, _) => sites::publish(file, bytes).map_err(failed),
         Wrote::Held | Wrote::None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod manifest_tests {
+    use super::{refresh, Catalogue};
+    use crate::resolve::Tsconfig;
+    use std::fs;
+
+    #[test]
+    fn published_owners_and_internal_names_keep_their_own_manifest_rules_and_order() {
+        let root = std::env::temp_dir().join(format!("sense-lexicon-owner-names-{}", std::process::id()));
+        let root = root.to_str().unwrap();
+        let file = |at: &str| std::path::Path::new(root).join(at);
+        for (at, text) in [
+            ("package.json", r#"{"name":"root"}"#),
+            ("a/package.json", r#"{"name":"shared"}"#),
+            ("a/nested/package.json", r#"{"name":"shared"}"#),
+            ("array/package.json", r#"["positional",null,null,null,null,null,null,null,null]"#),
+            ("broken/package.json", "{"),
+            ("duplicate/package.json", r#"{"name":"first","name":"last"}"#),
+            ("empty/package.json", r#"{"name":""}"#),
+            ("missing/package.json", "{}"),
+            ("number/package.json", r#"{"name":7,"dependencies":{"thing":"1"},"devDependencies":{"thing":"2"}}"#),
+            ("unreadable/package.json", "{}"),
+        ] {
+            let path = file(at);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        crate::git::git(root, &["init", "-q"], None).unwrap();
+        crate::git::git(root, &["add", "."], None).unwrap();
+        fs::remove_file(file("unreadable/package.json")).unwrap();
+        let path = |at: &str| file(at).to_str().unwrap().to_owned();
+        refresh(root.to_owned(), path("index"), path("catalogue"), path("sites"), Tsconfig::Off).unwrap();
+        let bytes = fs::read(file("catalogue")).unwrap();
+        let catalogue = Catalogue::open(&bytes).unwrap();
+        let owners = catalogue.owners();
+        let fields: Vec<_> = owners.iter().map(|owner| (owner.directory.as_str(), owner.name.as_str())).collect();
+        assert_eq!(fields, [
+            ("a/nested", "shared"), ("a", "shared"), ("array", ""), ("duplicate", "last"),
+            ("empty", ""), ("missing", ""), ("number", ""), ("", "root"),
+        ]);
+        assert_eq!(owners[6].kinds.get("thing"), Some(&"dependency"));
+        assert_eq!(catalogue.internal(), ["root", "shared", "shared", "positional", ""]);
+        fs::remove_dir_all(root).unwrap();
     }
 }
