@@ -56,6 +56,9 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
   } else {
     lines.push('  Runtime and type imports use the named project and its references.');
   }
+  if (finding.declared !== false && asking.length > 0 && asking.every((file) => !governing.has(file))) {
+    lines.push(`  none that can govern ${under} asks; \`false\` reaches the whole repository, so it would stop the ${asking.length} that do as well`);
+  }
   return lines;
 }
 

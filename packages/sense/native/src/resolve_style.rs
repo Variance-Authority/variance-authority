@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{request_of, Landing, Resolvers};
+use super::{request_of, Landing, Resolvers, Target};
 use crate::style::style_requests;
 
 impl Resolvers {
@@ -19,6 +19,7 @@ impl Resolvers {
         let modules = self.project_for(from, false).1;
         for attempt in &attempts {
             let Some(answer) = self.lookup(&self.styles, &modules, from, attempt, false, Some((root, candidates))) else { continue };
+            let Target::File(answer) = answer else { return None; };
             match self.land(root, attempt, answer.path(), known) {
                 Landing::File(file) if !super::is_declaration(&file) => return Some(file),
                 Landing::Elsewhere => return None,

@@ -25,11 +25,11 @@
  */
 
 import { realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
 import { native } from './addon.js';
 import { caseFolded, DECLARATION } from './case-insensitive-match.js';
-import { customConditionsFor, declaredOptionsReader } from './conditions.js';
+import { customConditionsFor } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
 import { STYLE_EXTENSIONS } from './language.js';
 import { MODULE_EXTENSIONS } from './read.js';
@@ -66,8 +66,6 @@ export interface Resolvers {
   readonly options: ResolveOptions;
   /** The ordinary resolver, or the importing file’s resolver for a named project. */
   readonly modulesFor: (from: string) => ResolverFactory;
-  /** Additional package export conditions after an ordinary miss. */
-  readonly fallbackFor: ((root: string) => ResolverFactory) | undefined;
   /** No extension rewriting, for the one request where the rewrite is the bug. */
   readonly exact: ResolverFactory;
   /** Resolved path → where it landed, memoised for the scan. */
@@ -182,13 +180,9 @@ export function resolversFor(options: ResolveOptions): Resolvers {
   } : undefined;
   const modules = configured ? runtime.cloneWithOptions(configured) : runtime;
   const custom = options.conditionNames === undefined && configured && tsconfig ? customConditionsFor(tsconfig) : undefined;
-  const rootOptions = declaredOptionsReader();
   return {
     runtime,
     options,
-    fallbackFor: tsconfig === 'auto' && options.conditionNames === undefined
-      ? conditioned(runtime, moduleOptions, (root) => rootOptions(join(root, 'tsconfig.json'))?.conditions ?? [])
-      : undefined,
     modulesFor: custom && configured ? conditioned(modules, configured, custom) : () => modules,
     exact: runtime.cloneWithOptions({ extensionAlias: {} }),
     canonical: new Map(),
@@ -273,41 +267,42 @@ export function resolveTo(input: Request): string | undefined {
 function resolved(resolvers: Resolvers, root: string, from: string, request: string): string | undefined {
   const project = resolvers.modulesFor(from);
   const directory = dirname(from);
+  const automaticPackage = (resolvers.options.tsconfig ?? 'auto') === 'auto' && !request.startsWith('.') && !isAbsolute(request);
   for (const resolver of [project, resolvers.exact]) {
     let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
-    if (path === undefined && resolver === resolvers.exact && !request.startsWith('.') && !isAbsolute(request)) {
-      const fallback = resolvers.fallbackFor?.(root);
-      if (fallback && fallback !== resolvers.runtime) path = found(fallback, from, directory, request, false);
-    }
+    if (path === null) return undefined;
     const declaration = path !== undefined && DECLARATION.test(path);
-    if (declaration) {
+    // The npm binding returns diagnostic strings for package misses and malformed
+    // entries alike. The native resolver owns the typed refusal and the root retry.
+    const packageMiss = automaticPackage && path === undefined;
+    if (declaration || packageMiss) {
       const { tsconfig, conditionNames } = resolvers.options;
       const resolveSources = native()?.resolveSources;
       if (resolveSources) {
         const [alternative] = resolveSources(root, relative(root, from), [request], undefined, tsconfig, conditionNames && [...conditionNames]);
         path = alternative ? resolve(root, alternative) : undefined;
-      } else {
+      } else if (declaration) {
         path = found(resolvers.runtime, from, directory, request, false);
       }
     }
-    if (path !== undefined && !DECLARATION.test(path)) {
+    if (typeof path === 'string' && !DECLARATION.test(path)) {
       const { disk, file } = landed(resolvers, root, path);
       if (file === undefined) return undefined;
       if (!caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
     }
     // The exact resolver has different export conditions. It cannot supply
     // a lower-priority branch after the active conditions chose a declaration.
-    if (declaration) return undefined;
+    if (declaration || packageMiss) return undefined;
   }
   return undefined;
 }
 
-/** The path a resolver found, or nothing for a failure or a builtin. */
-function found(resolver: ResolverFactory, from: string, directory: string, request: string, configured: boolean): string | undefined {
+/** A file path, null for a builtin, or undefined when resolution missed. */
+function found(resolver: ResolverFactory, from: string, directory: string, request: string, configured: boolean): string | null | undefined {
   try {
     // Only the configured resolver may fill OXC's per-importer project cache.
     const result = configured ? resolver.resolveFileSync(from, request) : resolver.sync(directory, request);
-    return result.builtin === undefined ? result.path : undefined;
+    return result.builtin === undefined ? result.path : null;
   } catch {
     return undefined;
   }

@@ -327,6 +327,47 @@ describe('a scan that remembers the last one', () => {
     expect(await scan()).toEqual([{ to: ordinary, kind }]);
   });
 
+  it('re-resolves an ordinary package import when its missing target appears', async () => {
+    const root = await repository();
+    await write(root, 'package.json', JSON.stringify({ imports: { '#implementation': { import: './providers/impl.js', default: './other/value.js' } } }));
+    await write(root, 'tsconfig.json', '{}');
+    await write(root, 'src/Clock.tsx', "import '#implementation';");
+    await write(root, 'providers/marker.js', '');
+    await write(root, 'other/value.js', '');
+    const reuse = memoryRecordCache();
+    const edge = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache }))
+      .find((record) => record.file === 'src/Clock.tsx')?.edges;
+    expect(await edge(reuse)).toBeUndefined();
+    await write(root, 'providers/impl.js', '');
+    expect(await edge()).toEqual([{ to: 'providers/impl.js', kind: 'imports' }]);
+    expect(await edge(reuse)).toEqual([{ to: 'providers/impl.js', kind: 'imports' }]);
+  });
+
+  it('restores a preferred package main field after a successful ordinary or root-conditional lookup', async () => {
+    const root = await realpath(await repository());
+    await write(root, 'package.json', JSON.stringify({ imports: { '#provider': { workspace: 'provider', import: './ordinary/missing.js' } } }));
+    await write(root, 'ordinary/marker.js', '');
+    await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
+    await write(root, 'packages/provider/package.json', '{"name":"provider","source":"./preferred/value.js","main":"./legacy/value.js"}');
+    await write(root, 'packages/provider/preferred/marker.js', '');
+    await write(root, 'packages/provider/legacy/value.js', '');
+    await mkdir(join(root, 'node_modules'));
+    await symlink(join(root, 'packages/provider'), join(root, 'node_modules/provider'), 'dir');
+    await write(root, 'src/Clock.tsx', "import '#provider';");
+    await write(root, 'src/Direct.ts', "import 'provider';");
+    const reuse = memoryRecordCache();
+    const targets = async (cache?: RecordCache) => {
+      const rows = await scanRelations({ root, dirs: ['src'], reuse: cache });
+      return ['src/Clock.tsx', 'src/Direct.ts'].map((file) => rows.find((row) => row.file === file)?.edges?.[0]?.to);
+    };
+    const first = 'packages/provider/legacy/value.js';
+    const preferred = 'packages/provider/preferred/value.js';
+    expect(await targets(reuse)).toEqual([first, first]);
+    await write(root, preferred, '');
+    expect(await targets()).toEqual([preferred, preferred]);
+    expect(await targets(reuse)).toEqual([preferred, preferred]);
+  });
+
   it('re-resolves a file that did not move, when a file it names appears', async () => {
     const root = await repository();
     const reuse = memoryRecordCache();

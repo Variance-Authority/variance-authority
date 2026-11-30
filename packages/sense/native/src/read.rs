@@ -191,12 +191,22 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
     // A namespace a module imports and exports by its local name, `import * as
     // g from 'm'; export { g }`, is the module passed on as `export * as g from
     // 'm'`, and is recorded as that: the binding is the module record.
-    let namespaces: HashMap<&str, &str> = record
+    let namespaces: HashMap<_, _> = record
         .import_entries
         .iter()
         .filter(|entry| matches!(entry.import_name, ImportImportName::NamespaceObject))
-        .map(|entry| (entry.local_name.name.as_str(), entry.module_request.name.as_str()))
+        .map(|entry| (entry.local_name.name.as_str(), entry))
         .collect();
+
+    // For a local re-export of a named import, OXC keeps the import's type flag
+    // and the export specifier's span. The export can erase that binding too.
+    let mut local_exports = HashMap::new();
+    for statement in &parsed.program.body {
+        let Statement::ExportNamedDeclaration(export) = statement else { continue };
+        for specifier in &export.specifiers {
+            local_exports.insert(specifier.span.start, export.export_kind.is_type() || specifier.export_kind.is_type());
+        }
+    }
 
     let mut exports = Vec::with_capacity(entries.len());
     let mut groups = HashMap::new();
@@ -214,9 +224,12 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         // An anonymous `export default function () {}` binds the declaration
         // the harvest names `default`, so the export is bound like any other.
         let mut local = entry.local_name.name().map(|name| name.to_string()).or_else(|| (from.is_none() && exported.as_deref() == Some("default")).then(|| "default".to_owned()));
+        let local_export = local_exports.get(&entry.span.start);
+        let mut type_only = entry.is_type || local_export == Some(&true);
         if let ExportLocalName::Name(name) = &entry.local_name {
-            if let Some(module) = namespaces.get(name.name.as_str()) {
-                (from, imported, local) = (Some((*module).to_owned()), Some("*".to_owned()), None);
+            if let Some(namespace) = namespaces.get(name.name.as_str()) {
+                (from, imported, local) = (Some(namespace.module_request.name.to_string()), Some("*".to_owned()), None);
+                type_only |= namespace.is_type;
             }
         }
 
@@ -226,7 +239,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             local,
             from: from.clone(),
             imported: imported.clone(),
-            type_only: entry.is_type,
+            type_only,
             line,
             signature: Some(harvest.span(entry.statement_span)),
             doc: harvest.doc(entry.statement_span.start),
@@ -236,7 +249,9 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         });
 
         let Some(value) = from else { continue };
-        let erased = source_type.is_typescript_definition() || declared_type(entry.statement_span.start);
+        let erased = source_type.is_typescript_definition()
+            || declared_type(entry.statement_span.start)
+            || (local_export.is_some() && type_only);
         let group = groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
             let index = requests.len();
             requests.push(Request {
@@ -252,7 +267,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             requests[*group].bindings.push(Binding {
                 imported,
                 local,
-                type_only: entry.is_type,
+                type_only,
                 line,
             });
         }

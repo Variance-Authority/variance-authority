@@ -137,15 +137,19 @@ describe('a static taint table', () => {
     expect(result.additions.size).toBe(0);
   });
 
-  it('resolves direct implementations and reports declaration-selected additions as unresolved without the native addon', async () => {
+  it('resolves direct implementations and leaves package retries unresolved without the native addon', async () => {
     const at = await mkdtemp(join(tmpdir(), 'variance-taint-portable-'));
     const scanner = vi.spyOn(addon, 'native').mockReturnValue(undefined);
     try {
       await write(at, 'package.json', JSON.stringify({
         name: 'fixture', imports: { '#direct': './direct.js' },
-        exports: { './choice': { source: './types.d.ts', browser: './browser.js', default: './server.js' } },
+        exports: {
+          './choice': { source: './types.d.ts', browser: './browser.js', default: './server.js' },
+          './conditional': { workspace: './browser.js' },
+          './invalid': { workspace: './browser.js', import: '../invalid.js' },
+        },
       }));
-      await write(at, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#direct': ['./types.d.ts'] } } }));
+      await write(at, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#direct': ['./types.d.ts'] }, customConditions: ['workspace'] } }));
       for (const file of ['add.ts', 'cut.ts', 'direct.js', 'browser.js', 'server.js', 'types.d.ts']) await write(at, file, 'export {};');
       const manual = taintTable('manual', {
         'add.ts': { '+': ['#direct', 'fixture/choice'] }, 'cut.ts': { '-': ['fixture/choice'] },
@@ -156,6 +160,10 @@ describe('a static taint table', () => {
       expect.soft(result.records[0]?.unresolved).toEqual(['fixture/choice']);
       expect.soft(result.additions.get('add.ts')).toEqual(['direct.js']);
       expect(result.shadows.size).toBe(0);
+      const auto = taintTable('auto', { 'add.ts': { '+': ['#direct', 'fixture/conditional', 'fixture/invalid'] } });
+      const automatic = await taintRecords([{ file: 'add.ts' }], [auto], { root: at });
+      expect(automatic.additions.get('add.ts')).toEqual(['direct.js']);
+      expect(automatic.records[0]?.unresolved).toEqual(['fixture/conditional', 'fixture/invalid']);
     } finally {
       scanner.mockRestore();
       await rm(at, { recursive: true, force: true });

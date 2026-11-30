@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use dashmap::DashMap;
 use oxc_resolver::{
-    ResolveOptions, ResolverGeneric, TsConfig, TsconfigDiscovery, TsconfigOptions, TsconfigReferences,
+    Resolution, ResolveError, ResolveOptions, ResolverGeneric, TsConfig, TsconfigDiscovery, TsconfigOptions, TsconfigReferences,
 };
 
 use napi::Either;
@@ -18,6 +18,23 @@ use napi::Either;
 use crate::emitted::{Emitted, Origin};
 
 type Resolver = ResolverGeneric<Emitted>;
+
+/// A package miss can retry. A builtin or malformed entry has no runtime file.
+enum Target {
+    File(Resolution),
+    NoFile,
+}
+
+impl Target {
+    fn from_result(result: Result<Resolution, ResolveError>) -> Option<Self> {
+        match result {
+            Ok(file) => Some(Self::File(file)),
+            Err(ResolveError::NotFound(_) | ResolveError::ExtensionAlias(..) | ResolveError::PackageImportNotDefined(..)
+                | ResolveError::PackagePathNotExported { .. } | ResolveError::MatchedAliasNotFound(..)) => None,
+            Err(_) => Some(Self::NoFile),
+        }
+    }
+}
 
 /// Request → the repository file it lands on, for the files one `tsconfig`
 /// governs in one directory.
@@ -239,7 +256,11 @@ impl Resolvers {
         let mut elsewhere = false;
         let mut attempt = |resolver: &Resolver, project: &Resolver| {
             let witnesses = candidates.as_deref_mut().map(|paths| (root, paths));
-            let answer = self.lookup(resolver, project, from, request, typed, witnesses)?;
+            let answer = match self.lookup(resolver, project, from, request, typed, witnesses)? {
+                Target::File(answer) => answer,
+                Target::NoFile if typed => return None,
+                Target::NoFile => return Some(None),
+            };
             match self.land(root, request, answer.path(), known) {
                 Landing::File(file) if typed || !is_declaration(&file) => Some(Some(file)),
                 Landing::Elsewhere if !typed => Some(None),
@@ -247,16 +268,14 @@ impl Resolvers {
                 _ => None,
             }
         };
-        if let Some(file) = attempt(modules, modules).or_else(|| attempt(&self.exact, modules)) { return file; }
+        let ordinary = attempt(modules, modules);
+        if let Some(file) = ordinary { return file; }
+        if typed || !self.automatic_package(request) {
+            if let Some(file) = attempt(&self.exact, modules) { return file; }
+        }
         if !typed {
             let fallback = self.root_conditions(root, request)?;
-            let target = attempt(&fallback, &fallback).flatten();
-            if let Some(paths) = candidates {
-                let directory = from.parent()?;
-                self.runtime_with_witnesses(&self.runtime, directory, request, root, paths);
-                if target.is_none() { self.runtime_with_witnesses(&fallback, directory, request, root, paths); }
-            }
-            return target;
+            return attempt(&fallback, &fallback).flatten();
         }
         if elsewhere { return None; }
         let answer = self.declarations_for(modules).resolve_file(from, request).ok()?;
@@ -297,16 +316,20 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, typed: bool, witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<oxc_resolver::Resolution> {
+    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, typed: bool, witnesses: Option<(&Path, &mut Vec<String>)>) -> Option<Target> {
         let directory = from.parent()?;
+        let mut package_witnesses = witnesses.filter(|_| !typed && !crate::specifier::is_relative(request) && !Path::new(request).is_absolute());
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
-        let answer = if resolver.options().tsconfig.is_some() {
+        let answer = Target::from_result(if resolver.options().tsconfig.is_some() {
             resolver.resolve_file(from, request)
+        } else if let Some((root, paths)) = package_witnesses.as_mut() {
+            self.runtime_with_witnesses(resolver, directory, request, root, paths)
         } else {
             resolver.resolve(directory, request)
-        }.ok()?;
-        if typed || !is_declaration(answer.path()) { return Some(answer); }
+        })?;
+        let Target::File(file) = &answer else { return Some(answer); };
+        if typed || !is_declaration(file.path()) { return Some(answer); }
         let implementation = self.implementations.entry(project.options().condition_names.clone()).or_insert_with(|| {
             Arc::new(self.modules.clone_with_options(ResolveOptions {
                 tsconfig: None,
@@ -316,11 +339,14 @@ impl Resolvers {
                 ..self.options.clone()
             }))
         });
-        let answer = match witnesses.filter(|_| !crate::specifier::is_relative(request)) {
+        let answer = Target::from_result(match package_witnesses {
             Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, root, paths),
-            None => implementation.resolve(directory, request).ok(),
-        }?;
-        (!is_declaration(answer.path())).then_some(answer)
+            None => implementation.resolve(directory, request),
+        })?;
+        match answer {
+            Target::File(file) if is_declaration(file.path()) => None,
+            _ => Some(answer),
+        }
     }
 
     /// The runtime entry and its provider manifest, including installed packages.
@@ -328,38 +354,17 @@ impl Resolvers {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.project_for(from, false).1;
-        let answer = [modules.as_ref(), &self.exact].into_iter()
-            .find_map(|resolver| self.lookup(resolver, &modules, from, request, false, None));
-        answer.or_else(|| {
+        let answer = self.lookup(&modules, &modules, from, request, false, None).or_else(|| {
+            if self.automatic_package(request) { return None; }
+            self.lookup(&self.exact, &modules, from, request, false, None)
+        });
+        match answer.or_else(|| {
             let fallback = self.root_conditions(root, request)?;
             self.lookup(&fallback, &fallback, from, request, false, None)
-        })
-    }
-
-    /// The install's declaration answer for a request, including its provider manifest.
-    pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
-        let request = request_of(request)?;
-        let modules = self.project_for(from, true).1;
-        let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
-            let path = answer.path().to_string_lossy();
-            path.ends_with(".d.ts") || path.ends_with(".d.mts") || path.ends_with(".d.cts")
-                || path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
-                || path.ends_with(".tsx")
-        });
-        if direct.is_some() || request.starts_with('.') || request.starts_with("@types/") { return direct; }
-        let typed = if let Some(scoped) = request.strip_prefix('@') {
-            let mut parts = scoped.splitn(3, '/');
-            let scope = parts.next()?;
-            let name = parts.next()?;
-            let rest = parts.next().map_or(String::new(), |rest| format!("/{rest}"));
-            format!("@types/{scope}__{name}{rest}")
-        } else {
-            format!("@types/{request}")
-        };
-        modules.resolve_dts(from, &typed).ok().filter(|answer| {
-            let path = answer.path().to_string_lossy();
-            path.ends_with(".d.ts") || path.ends_with(".d.mts") || path.ends_with(".d.cts")
-        })
+        })? {
+            Target::File(file) => Some(file),
+            Target::NoFile => None,
+        }
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {

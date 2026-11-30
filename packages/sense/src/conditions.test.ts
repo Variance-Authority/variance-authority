@@ -222,6 +222,21 @@ describe('a condition only the tsconfig names', () => {
     expect(oracle(root)).toBe('packages/lib/index.cjs');
   });
 
+  it.each(['main', 'exports'])('follows the next imports condition when a package %s exposes only a declaration', async (entry) => {
+    const root = await workspace({
+      'packages/app/package.json': JSON.stringify({
+        name: '@acme/app', imports: { '#dep': { source: 'types-only', import: './local.js' } },
+      }),
+      'node_modules/types-only/package.json': JSON.stringify({ name: 'types-only', [entry]: './types.d.ts' }),
+      'node_modules/types-only/types.d.ts': 'export declare const value: number;',
+      'packages/app/local.js': 'export const value = 1;',
+      [IMPORTER]: "import '#dep';",
+    });
+
+    expect(await scanned(root)).toEqual(['packages/app/local.js']);
+    expect(resolveTo({ resolvers: resolversFor({}), root, from: join(root, IMPORTER), request: '#dep' })).toBe('packages/app/local.js');
+  });
+
   it('uses main when source and module both name declarations', async () => {
     const root = await workspace({
       'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', source: './types.d.ts', module: './esm.d.mts', main: './index.cjs' }),

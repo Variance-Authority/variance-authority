@@ -87,6 +87,7 @@ describe('formatTypescript', () => {
 
     expect(text).toContain('2 tsconfig files in the repository; 0 add conditions, 1 maps paths');
     expect(text).toContain('1 of them can govern jira; 0 add conditions, 0 map paths');
+    expect(text).toContain('none that can govern jira asks; `false` reaches the whole repository, so it would stop the 1 that do as well');
     expect(text).not.toContain('"tsconfig": false');
   });
 

@@ -206,9 +206,9 @@ const TRANSFER = { experimentalRawTransfer: rawTransferSupported() } as ParserOp
  *
  * With existing records and no native addon, a package entry that resolves
  * directly to an implementation can still add or shadow that file. If ordinary
- * resolution selects a TypeScript declaration, an addition stays `unresolved`
- * and a removal creates no shadow. The addon can follow the remaining active
- * package entries to an implementation.
+ * resolution selects a TypeScript declaration or needs a root-condition retry,
+ * an addition stays `unresolved` and a removal creates no shadow. The addon
+ * can follow those package entries to an implementation.
  */
 export async function taintRecords(
   records: readonly FileRecord[],

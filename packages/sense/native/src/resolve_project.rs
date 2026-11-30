@@ -38,11 +38,15 @@ impl Resolvers {
         Governing { modules, answers, tsconfig }
     }
 
+    pub(super) fn automatic_package(&self, request: &str) -> bool {
+        matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto))
+            && !crate::specifier::is_relative(request) && !Path::new(request).is_absolute()
+    }
+
     /// Only a package miss can use additional export conditions. The checkout
     /// root and its extends chain supply names, never compiler path mappings.
     pub(super) fn root_conditions(&self, root: &Path, request: &str) -> Option<Arc<Resolver>> {
-        if !self.governs || !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Auto))
-            || crate::specifier::is_relative(request) || Path::new(request).is_absolute() { return None; }
+        if !self.governs || !self.automatic_package(request) { return None; }
         self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
             let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json"))?;
             let mut options = self.runtime.options().clone();
@@ -70,6 +74,32 @@ impl Resolvers {
                 ..self.options.clone()
             }))
         }))
+    }
+
+    /// The install's declaration answer for a request, including its provider manifest.
+    pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+        let request = request_of(request)?;
+        let modules = self.project_for(from, true).1;
+        let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
+            let path = answer.path().to_string_lossy();
+            path.ends_with(".d.ts") || path.ends_with(".d.mts") || path.ends_with(".d.cts")
+                || path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
+                || path.ends_with(".tsx")
+        });
+        if direct.is_some() || request.starts_with('.') || request.starts_with("@types/") { return direct; }
+        let typed = if let Some(scoped) = request.strip_prefix('@') {
+            let mut parts = scoped.splitn(3, '/');
+            let scope = parts.next()?;
+            let name = parts.next()?;
+            let rest = parts.next().map_or(String::new(), |rest| format!("/{rest}"));
+            format!("@types/{scope}__{name}{rest}")
+        } else {
+            format!("@types/{request}")
+        };
+        modules.resolve_dts(from, &typed).ok().filter(|answer| {
+            let path = answer.path().to_string_lossy();
+            path.ends_with(".d.ts") || path.ends_with(".d.mts") || path.ends_with(".d.cts")
+        })
     }
 
     /// The declaration resolver beside `modules`: its options, with `.d.ts` as

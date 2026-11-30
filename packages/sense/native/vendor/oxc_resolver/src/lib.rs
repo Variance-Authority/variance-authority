@@ -1758,7 +1758,12 @@ impl ResolverImpl {
                 let target =
                     normalize_string_target(target_key, target, pattern_match, package_url)?;
                 // // 3. Return PACKAGE_RESOLVE(target, packageURL + "/").
-                return self.package_resolve(package_url, &target, tsconfig, ctx);
+                let resolved = self.package_resolve(package_url, &target, tsconfig, ctx);
+                return if self.options.available_package_targets {
+                    self.available_package_target(resolved)
+                } else {
+                    resolved
+                };
             }
 
             // 2. If target split on "/" or "\" contains any "", ".", "..", or "node_modules" segments after the first "." segment, case insensitive and including percent encoded variants, throw an Invalid Package Target error.
@@ -1777,12 +1782,11 @@ impl ResolverImpl {
             // 7. Return the URL resolution of resolvedTarget with every instance of "*" replaced with patternMatch.
             let path = package_url.normalize_with(target.as_ref(), &self.cache);
             if self.options.available_package_targets {
-                if !self.check_restrictions(path.path()) { return Ok(None); }
-                return match self.load_as_file_or_directory(&path, "", tsconfig, ctx) {
-                    Ok(Some(file)) if self.check_restrictions(&self.load_realpath(&file)?) => Ok(Some(file)),
-                    Ok(_) | Err(ResolveError::NotFound(_) | ResolveError::ExtensionAlias(..)) => Ok(None),
-                    Err(error) => Err(error),
-                };
+                if !self.check_restrictions(path.path()) {
+                    return Ok(None);
+                }
+                let resolved = self.load_as_file_or_directory(&path, "", tsconfig, ctx);
+                return self.available_package_target(resolved);
             }
             return Ok(Some(path));
         }
@@ -1863,6 +1867,18 @@ impl ResolverImpl {
         // 4. Otherwise, if target is null, return null.
         Ok(None)
         // 5. Otherwise throw an Invalid Package Target error.
+    }
+
+    fn available_package_target(&self, resolved: ResolveResult) -> ResolveResult {
+        match resolved {
+            Ok(Some(file)) if self.check_restrictions(&self.load_realpath(&file)?) => Ok(Some(file)),
+            Ok(_) | Err(
+                ResolveError::NotFound(_)
+                | ResolveError::ExtensionAlias(..)
+                | ResolveError::PackagePathNotExported { .. },
+            ) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     // Returns (module, subpath)

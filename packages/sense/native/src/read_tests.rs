@@ -466,22 +466,23 @@ fn a_namespace_imported_and_exported_by_its_local_name_is_passed_on_as_export_st
     // reader passes it on as the module record passes a named import it exports.
     let source = concat!(
         "import * as g from './greet';\n",
-        "import { other } from './greet';\n",
-        "export { g, g as h, other };\n",
+        "import { other, type T } from './greet';\n",
+        "import type * as Types from './greet';\n",
+        "export { g, g as h, other, Types, type g as G, T };\n",
     );
     let read = read(source);
-    let mut exports: Vec<_> = read
-        .exports
-        .iter()
-        .map(|it| (it.exported.clone().unwrap_or_default(), it.from.clone().unwrap_or_default(), it.imported.clone().unwrap_or_default()))
+    assert!(read.exports.iter().all(|it| it.from.as_deref() == Some("./greet")));
+    let mut exports: Vec<_> = read.exports.iter()
+        .map(|it| (it.exported.as_deref().unwrap(), it.imported.as_deref().unwrap(), it.type_only))
         .collect();
     exports.sort();
     assert_eq!(
         exports,
-        [("g", "./greet", "*"), ("h", "./greet", "*"), ("other", "./greet", "other")].map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+        [("G", "*", true), ("T", "T", true), ("Types", "*", true), ("g", "*", false), ("h", "*", false), ("other", "other", false)]
     );
-    let republished: Vec<_> = read.requests.iter().filter(|it| it.republishes).map(|it| it.value.clone()).collect();
-    assert_eq!(republished, ["./greet"]);
+    let republished: Vec<_> = read.requests.iter().filter(|it| it.republishes).collect();
+    assert_eq!(republished.iter().map(|it| (it.value.as_str(), it.kind.as_str())).collect::<Vec<_>>(), [("./greet", "reexports"), ("./greet", "type")]);
+    assert!(republished.iter().all(|it| it.bindings.iter().all(|binding| binding.type_only == (it.kind.as_str() == "type"))));
     // Passed on by name, the namespace does not go on whole from its import.
     assert_eq!(members(source), Vec::<(String, String)>::new());
 }

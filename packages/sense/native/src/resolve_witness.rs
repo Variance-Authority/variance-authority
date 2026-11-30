@@ -9,9 +9,9 @@ use std::sync::OnceLock;
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
     /// runtime answer even when the importer and its own directory do not move.
-    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Option<oxc_resolver::Resolution> {
+    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
         let mut context = oxc_resolver::ResolveContext::default();
-        let answer = resolver.resolve_with_context(directory, request, None, &mut context).ok();
+        let answer = resolver.resolve_with_context(directory, request, None, &mut context);
         for path in context.missing_dependencies {
             if path.ends_with("package.json") { continue; }
             if let Some(file) = super::to_repo_path(root, &path, None) {
