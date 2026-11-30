@@ -250,11 +250,14 @@ belongs, outranks any missing feature, because every feature built on the wrong
 model inherits it. The idea loop's queue puts briefs ahead of this
 order, as [the loop](#the-idea-loop) says.
 
-The project is one problem at depth: keep fine-grained evidence of what code
-did, at hundreds of thousands of files and tests, so a question is asked of the
-record instead of re-running everything. It is parts and principles a team
-arranges, not a complete product, and a source's own diff tool owns that
-source's diff. Two standing goals rank within that. Visual review gates in
+The product's purpose is established in
+[First principles](../../docs/first-principles.md). Judge new work by whether it
+helps people and agents understand software well enough to change it. Source
+exploration, retained execution and live observation can each answer a question
+on their own, and their tools can be assembled around a task. A source's own
+diff tool owns that source's diff.
+
+Two standing goals rank within that purpose. Visual review gates in
 order: replace Percy, then Argos without its web interface, then Chromatic; the
 cross-browser grid of spec 0020 is parked, and flake prevention, detection and
 resolution come first. Test understanding has three pillars: every test knows

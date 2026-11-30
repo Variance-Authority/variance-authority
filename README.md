@@ -8,16 +8,16 @@
 
 **Understand the code. Investigate the behavior. Check the work.**
 
-Variance Authority keeps fine-grained evidence of what your code did — across
-hundreds of thousands of files and tests, over time — so that a question is
-answered from that record instead of by running the whole suite again to find
-out. The record has several readings, and none of them is the centre the others
-depend on.
+Variance Authority gives people and coding agents tools to understand software
+as they change it. Find the code relevant to a task, inspect what happens in an
+execution, and follow a change into the interface. Use each tool on its own or
+combine them as a question leads to another.
 
-Find the names a workspace already publishes. Inspect a test while it runs.
-Trace a changed interface back to its source. Select the tests an edit reaches.
-Give your coding agent the same material to work from. Nothing is hosted;
-compute, storage, browser capacity, credentials, and deployment stay yours.
+Start with the evidence you have. Source relationships can answer before a
+test runs. A recorded execution can answer after it finishes. A live page or
+suite can be inspected while it is still running. The CLI, libraries, MCP and
+agent skills make those answers available alongside your existing tools.
+Compute, storage, browser capacity, credentials and deployment stay yours.
 
 ## What are you working on?
 
@@ -87,8 +87,9 @@ runners.
 
 ## Add it to a Playwright test
 
-The fastest way in is a test that already gets the app into the UI state you
-care about. Two installs, one call, one assertion:
+For a Playwright suite, start with a test that already reaches the UI state you
+care about. Add an observation at the point you want to inspect. Two installs,
+one call, one assertion.
 
 ```bash
 npm install --save-dev @variance-authority/playwright-test @playwright/test
@@ -158,10 +159,11 @@ subject ids you meant, then rerun; an unchanged run exits `0`.
 
 ## What else the same evidence answers
 
-Once a run records what it rendered and what it executed, and the source index
-records what the source declares, the questions below are answerable from the
-same material. None of them sits under another, and none requires the rest;
-take the one you need.
+The same source relationships and observations can support further questions.
+Each tool below has its own starting point. Read a checkout, inspect a live
+page, or ask what a recorded execution did, according to the answer you need.
+You can use the tools independently and combine their answers where the
+evidence connects.
 
 | What do you need to know? | Start here |
 | --- | --- |
@@ -247,7 +249,9 @@ The full documentation is published at
 [`docs/`](docs/README.md) directory of this repository. The
 [documentation index](docs/README.md) routes by question rather than by package;
 use it to find the contract, measurement, or limitation behind any of the paths
-above.
+above. The [first principles](docs/first-principles.md) explain why understanding
+must keep up with our ability to change software, and how that guides what we
+build.
 
 ## Related projects
 
