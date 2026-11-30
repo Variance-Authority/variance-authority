@@ -80,7 +80,9 @@ impl Resolvers {
     /// The install's declaration answer for a request, including its provider manifest.
     pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
         let request = request_of(request)?;
-        let modules = self.project_for(from, true).1;
+        // Only project-selected conditions can change the declaration resolver.
+        // A named project's declaration mappings are read by resolve_dts itself.
+        let modules = if self.governs { self.project_for(from, true).1 } else { Arc::clone(&self.modules) };
         let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
             let path = answer.path().to_string_lossy();
             path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
