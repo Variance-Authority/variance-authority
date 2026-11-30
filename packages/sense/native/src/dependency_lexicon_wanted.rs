@@ -3,14 +3,12 @@
 // compass: variance-authority.reach.relations
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::{fs, path::Path};
-
-use rayon::prelude::*;
+use std::path::Path;
 
 use super::sites::{sites, State};
 use super::view::Owning;
 use super::Owner;
-use crate::package_owners::{is_manifest, parent, Manifest, NO_OWNER};
+use crate::package_owners::{parent, read_manifests, Manifest, NO_OWNER};
 
 /// The `package.json` paths git tracks under `root`, in code-unit order. A manifest that is not yet added is
 /// not listed: the walk for untracked files costs half a second on a checkout the size of Kibana, and a
@@ -50,21 +48,19 @@ pub(super) fn of(owners: &[Owner], state: Option<&State>) -> BTreeMap<(String, S
 /// Every tracked manifest can declare dependencies, including an unnamed one. The package owner decides
 /// which of the same files name internal packages. Both readers see the same bytes.
 pub(super) fn owners(root: &Path, paths: &[String]) -> (Vec<Owner>, Vec<String>) {
-    let readings: Vec<_> = paths.par_iter().filter(|path| is_manifest(path)).filter_map(|path| {
-        let bytes = fs::read(root.join(path)).ok()?;
-        let owner = serde_json::from_slice(&bytes).ok().map(|value| owner(path, value));
-        let named = Manifest::named(&bytes).map(|(name, _)| (parent(path), name));
-        Some((owner, named))
-    }).collect();
+    let readings = read_manifests(root, paths, |path, bytes| {
+        let owner = serde_json::from_slice(bytes).ok().map(|value| owner(path, value));
+        let name = Manifest::named(bytes).map(|(name, _)| name);
+        Some((owner, name))
+    });
     let mut owners: Vec<Owner> = Vec::new();
-    let mut names: Vec<(&str, String)> = Vec::new();
-    for (owner, named) in readings {
+    let mut names = Vec::new();
+    for (owner, name) in readings {
         owners.extend(owner);
-        names.extend(named);
+        names.extend(name);
     }
     owners.sort_by(|a, b| a.manifest.cmp(&b.manifest));
-    names.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
-    (owners, names.into_iter().map(|(_, name)| name).collect())
+    (owners, names)
 }
 
 fn owner(manifest: &str, value: serde_json::Value) -> Owner {
