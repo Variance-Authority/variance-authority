@@ -1,46 +1,48 @@
 # First principles
 
-**No magic, and not alone.** When you ask [Variance Authority](README.md) which
-tests to run, you should be able to see why it chose them and hand that choice
-to the runner you already use. Asking for a list should give
-you a list. Starting the run is a separate choice.
+**No magic, and not alone.** We build [Variance Authority](README.md) so the
+person who asks for something can see what we did, where and why. The request
+sets the action. The answer names the evidence and where it runs out. We work
+through interfaces the tools around us already use. When we give a runner a
+list of tests to skip, we owe the person reading it an explanation of what
+justified the skips.
 
-## Can a customer finish checkout?
+## Keep the territory in view
 
-Every line in checkout can run in a test while nobody tests whether a paid
-order reaches the shop. Coverage is a useful map when you want to find an
-untested line. When you want to know whether a customer can buy something,
-follow a purchase through payment to the order the shop receives. What matters
-to the customer happens between pieces that can each pass on their own.
+Every map leaves something out. Use each measure for the question it can
+answer, then step back and look at the whole product in use. Every line in
+checkout can be covered and a paid order can still fail to reach the shop.
+To understand whether the product works, follow what the person using it
+needs to happen across all the parts involved.
 
-## Reuse what the last run established
+## Work smart
 
-Before making a test run faster, ask which tests the edit gives you a reason
-to run again. A change to the payment calculation can share a file with the
-receipt formatter. If the last run recorded which tests entered each function,
-you already have evidence to [choose the tests for that edit](selection-safety.md).
-The saving comes from answering a question with work you already paid for.
+Start with the decision. Before speeding up a job, ask how much of it the
+decision calls for. Keep what you learn in a form that can answer the next
+question. When a previous run already shows which tests reached the changed
+code, use that evidence to [choose what to run again](selection-safety.md).
 
-## Leave execution to your runner
+## Know where your job ends
 
-Your runner knows how to set up a checkout test, run its assertions and report
-a failure. Variance can hand it a list of test files to skip. You can adopt
-that one decision and keep the fixtures, assertions and failure output you
-already rely on. [Extend what you already use](extend-what-you-use.md).
+Leave each answer with the tool that can establish it. The language server
+knows the type of a symbol. The test runner knows whether a test passed.
+We take responsibility for the relations we can establish, such as which
+code a particular test ran.
 
-## Find the file first. Parse it when the question needs it.
+## There is a time for everything
 
-To find the payment calculation, the [source index](source-index.md) can point
-you to the file that declares it. If you then want to find a rounding operation
-inside it, parse that file into a syntax tree and inspect the expression.
-Finding the declaration requires neither reducing every word to its stem nor
-recording every function call. The more specific question tells you which
-detail is worth obtaining, and where.
+Keep enough detail to know where to look. Get finer detail when it can
+change an answer. The
+[source index](source-index.md) can point to the file where a name is declared.
+When a question needs the structure of an expression inside it, parse the
+file into a syntax tree on demand. We leave deeper stemming and
+call-by-call tracing for questions that need that detail.
 
-## Build different workflows from the same API
+## Build tools you can put together again
 
-Variance builds its own workflows from tools you can call through its
-[public API](../packages/sense). In CI, give the selector a change and hand
-its skip list to the runner. In an editor, pair a source line with the lookup
-for tests that reached it and open one of those tests. Both workflows use the
-same record of what ran. Only the first needs to assemble a test run.
+Variance is a product assembled from tools it exposes through
+[public APIs](../packages/sense#ask-one-stage-alone). Its test selector puts
+several of those tools together, including the ones that read recorded
+execution, follow imports and account for test setup. A code review that asks
+which tests ran a line can call the stage that reads the record on its own.
+We can assemble the tools again around the next question.
