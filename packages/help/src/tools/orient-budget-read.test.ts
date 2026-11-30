@@ -23,6 +23,7 @@ vi.mock('@variance-authority/sense', async (actual) => ({ ...(await actual<objec
 
 const { budgetAsks } = await import('./orient-budget-read.js');
 const { packWithin } = await import('./orient-budget.js');
+const senseModule = await import('@variance-authority/sense');
 
 let root: string;
 
@@ -73,6 +74,19 @@ beforeEach(() => {
 });
 
 describe('the items packed around a line', () => {
+  it.each([new Error('condition reader unavailable'), 'condition reader unavailable'])('qualifies a failed condition continuation while retaining source (%s)', (failure) => {
+    const binding = vi.spyOn(senseModule, 'conditionDefinitions').mockImplementationOnce(() => { throw failure; });
+    try {
+      const asks = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, 'nothing is recorded');
+      const answer = packWithin(asks, 1000);
+      expect(answer).toContain('export function b()');
+      expect(answer).toContain('condition reader unavailable');
+      expect(binding).toHaveBeenCalledOnce();
+    } finally {
+      binding.mockRestore();
+    }
+  });
+
   it('keeps the asked declaration ahead of unresolved condition qualifications', () => {
     const body = 'export function b() {\n  if (first || second || third) return true;\n  return false;\n}';
     write('src/b.ts', `import { first, second, third } from './flags';\n\n${body}\n`);

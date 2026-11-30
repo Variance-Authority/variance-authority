@@ -147,7 +147,7 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
     if (asked === undefined || headingCost(item) + tokensOf([asked]) <= budget - fixed) return `${headingCost(item) + tokensOf(item.text!)} tokens, ${leftWords()}`;
     return `line ${item.holds} alone costs ${tokensOf([asked])} tokens, more than a budget of ${budget} holds; read it apart`;
   };
-  for (const ask of asks) {
+  const targets = asks.map((ask) => {
     let size = 0;
     let mine: Packed | undefined;
     const { target } = ask;
@@ -162,6 +162,9 @@ export function packWithin(asks: readonly PackAsk[], budget: number): string {
       if (kept.count === 0) unpacked.push({ item: target, why: whyNot(target) });
       else [size, mine] = [take(target, kept), { item: target, kept }];
     }
+    return { ask, size, mine };
+  });
+  for (const { ask, size, mine } of targets) {
     const neighbourCap = Math.max(Math.floor(budget / 10), size);
     for (const item of [...(ask.dependencies ?? []), ...ask.around]) {
       const cap = ask.dependencies?.includes(item) === true ? left : neighbourCap;

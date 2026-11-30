@@ -189,3 +189,21 @@ it('packs each asked declaration before condition qualification notes', () => {
   expect(answer).toContain('==> src/2.ts:1-4');
   expect(tokens(answer)).toBeLessThanOrEqual(160);
 });
+it('keeps later asked declarations before a long dependency and still fits a short dependency', () => {
+  const first = item('src/first.ts', 1, 2, 'function first');
+  const second = item('src/second.ts', 1, 2, 'function second');
+  const long = item('src/constants.ts', 1, 80, 'condition constant lookup, source initializer');
+  const asks = (dependency: PackItem) => [
+    { said: 'src/first.ts:1', target: first, dependencies: [dependency], around: [] },
+    { said: 'src/second.ts:1', target: second, around: [] },
+  ];
+  const answer = packWithin(asks(long), 200);
+  expect(answer).toContain('==> src/second.ts:1-2');
+  expect(answer).toContain(second.text!.join('\n'));
+  expect(tokens(answer)).toBeLessThanOrEqual(200);
+  const short = { ...long, end: 1, text: ['const lookup = /hello/;'] };
+  const withShort = packWithin(asks(short), 200);
+  expect(withShort).toContain('==> src/second.ts:1-2');
+  expect(withShort).toContain(second.text!.join('\n'));
+  expect(withShort).toContain('const lookup = /hello/;');
+});

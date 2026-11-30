@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { caseBody, conditionDefinitions, linesThen, pathsThrough, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import { caseBody, conditionDefinitions, linesThen, pathsThrough, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
 import type { PackAsk, PackItem } from './orient-budget.js';
 
 /** An asked line. */
@@ -45,9 +45,14 @@ export function budgetAsks(root: string, asks: readonly AskedLine[], held: reado
   };
   return asks.map((ask) => {
     const target = targetOf(ask, held.find((line) => line.file === ask.file && line.line === ask.line), read);
-    const conditions = target.text !== undefined && /\.(?:[cm]?[jt]s|[jt]sx)$/u.test(ask.file)
-      ? conditionDefinitions(ask.file, textOf(ask.file)!.join('\n'), target.line, target.end)
-      : undefined;
+    let conditions: ConditionDefinitions | undefined;
+    if (target.text !== undefined && /\.(?:[cm]?[jt]s|[jt]sx)$/u.test(ask.file)) {
+      try {
+        conditions = conditionDefinitions(ask.file, textOf(ask.file)!.join('\n'), target.line, target.end);
+      } catch (error) {
+        conditions = { definitions: [], unresolved: [], more: 0, unread: error instanceof Error ? error.message : String(error) };
+      }
+    }
     const dependencies = conditions?.definitions.map((one) => read(ask.file, one.line, one.end, `condition constant ${one.name}, source initializer`)) ?? [];
     const qualifications = [
       ...(conditions?.unread == null ? [] : [conditions.unread]),

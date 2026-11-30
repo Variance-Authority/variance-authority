@@ -116,9 +116,10 @@ changed since `variance index` parsed it gets no text, and neither does a
 neighbour's or the case's file changed since the recording, as their lines may
 have moved.
 Callers and callees past the journeys' own lists are counted in a note, as
-the map counts them. Names that find no room are counted on a last line. Several lines share one
-budget, and a range already packed is named as `packed above` rather than packed
-again, when the packed lines hold the later line.
+the map counts them. Names that find no room are counted on a last line. Several
+lines share one budget. Their declarations are packed first, then condition
+definitions and recorded neighbours. A range already packed is named as
+`packed above` when its packed lines hold a later asked line.
 
 For JavaScript and TypeScript, condition constants are bound by lexical scope,
 so parameters and local names shadow module declarations. Constant aliases,
@@ -129,7 +130,8 @@ same-file constant remain named as unresolved. After 64 distinct bindings,
 the answer counts the stopped bindings and leaves their descendants unknown.
 Definitions use the budget remaining after the asked declaration, before the
 recorded neighbours' per-item limit applies. Cuts and omissions are named by
-the same packing rules.
+the same packing rules. An unavailable condition reader leaves the declaration
+available and qualifies the missing continuation.
 
 ## `journey-map`
 
