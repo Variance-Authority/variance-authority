@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/mcp",
-  "version": "0.25.0",
+  "version": "0.37.0",
   "description": "Expose independently supplied observability evidence to an MCP client.",
   "keywords": [
     "variance-authority",
@@ -31,6 +31,10 @@
     "./tools": {
       "types": "./dist/tools.d.ts",
       "default": "./dist/tools.js"
+    },
+    "./recorded-steps": {
+      "types": "./dist/recorded-steps.d.ts",
+      "default": "./dist/recorded-steps.js"
     },
     "./protocol": {
       "types": "./dist/protocol.d.ts",

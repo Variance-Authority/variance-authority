@@ -12,6 +12,7 @@
       "kind": "e2e",
       "carry": "share",
       "before": [
+        "packages/cli/src/commands/view-entry.ts",
         "packages/eyes/src/page-agent-entry.ts",
         "packages/playwright-test/src/page-agent-entry.ts",
         "packages/presentation/src/browser-agent-entry.ts",
@@ -34,6 +35,20 @@
         "site/vite.config.ts",
         "site/wrangler.jsonc",
         "site/yarn.lock"
+      ]
+    },
+    "site-job": {
+      "kind": "job",
+      "relations": false,
+      "before": [
+        ".github/actions/build/action.yml",
+        ".github/actions/variance/action.yml",
+        ".github/actions/variance/post-comment.mjs",
+        ".github/actions/variance/push-ref.sh",
+        ".github/actions/variance/tick",
+        ".github/workflows/variance.yml",
+        "docker/ci.Dockerfile",
+        "site/wrangler.jsonc"
       ]
     }
   },

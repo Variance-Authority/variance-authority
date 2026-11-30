@@ -27,6 +27,8 @@ pub struct JourneysCall {
     pub name: Option<String>,
     pub file: Option<String>,
     pub line: Option<u32>,
+    /// The last line of the function at the far end.
+    pub end: Option<u32>,
     /// The asked file's own function the call lands on or leaves from, when
     /// the question was the whole file.
     pub at: Option<String>,

@@ -23,28 +23,41 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 use serde::Serialize;
 
+use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::harvest::{Harvest, TextSpan};
 use crate::help_usage::{importers_from, kind_of};
 use crate::orient_map_read::beside;
-use crate::package_graph::{fold, join_parses, Crossing};
+use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{owners, NO_OWNER};
 use crate::read::Lines;
 
-/// One member declaration of a parse: its name, its line, the container it is
-/// `on`, and the doc written above it.
+/// One member declaration of a parse: its name, what it is to its container,
+/// the lines from its name to its end, the container it is `on`, and the doc
+/// written above it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MemberDeclaration {
     pub(crate) name: String,
+    /// `property`, `method`, `getter`, `setter` or `accessor`: TypeScript's
+    /// words for them, with a constructor a method, so it is never named
+    /// `constructor constructor`.
+    pub(crate) kind: &'static str,
+    /// The line its name is written on.
     pub(crate) line: u32,
+    /// The line its declaration ends on.
+    #[serde(rename = "endLine")]
+    pub(crate) end_line: u32,
     /// The interface, type alias or class the member is on, or how it is
     /// written when it has no name.
     pub(crate) on: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) doc: Option<TextSpan>,
+    /// The line it is declared on, as [`crate::span_text`] keeps it.
+    #[serde(rename = "lineText", skip_serializing_if = "Option::is_none")]
+    pub(crate) line_text: Option<String>,
 }
 
 /// Every member `program` declares, in source order.
@@ -52,6 +65,11 @@ pub(crate) fn member_declarations_in(program: &Program<'_>, lines: &Lines, harve
     let mut walker = Walker { lines, harvest, containers: Vec::new(), alias: None, declared: Vec::new() };
     walker.visit_program(program);
     walker.declared
+}
+
+/// The kind a method or a method signature is, by the accessor it is.
+fn method_kind(get: bool, set: bool) -> &'static str {
+    if get { "getter" } else if set { "setter" } else { "method" }
 }
 
 /// What a member on a container with no name is said to be on.
@@ -100,6 +118,12 @@ pub struct MemberUseSite {
 /// in code units, then by line. A file whose parse the chain does not hold
 /// declares nothing.
 pub(crate) fn member_declarations(root: &str, layers: &[Layer], name: &str) -> Vec<MemberSite> {
+    let mut found = member_sites(root, layers, name);
+    used(root, layers, name, &mut found);
+    found
+}
+
+pub(crate) fn member_sites(root: &str, layers: &[Layer], name: &str) -> Vec<MemberSite> {
     // The digests whose parse declares the name somewhere on the chain; the
     // file's newest parse is joined below and asked again.
     let mut declaring: HashSet<&str> = HashSet::new();
@@ -112,7 +136,7 @@ pub(crate) fn member_declarations(root: &str, layers: &[Layer], name: &str) -> V
         }
     }
     if declaring.is_empty() { return Vec::new(); }
-    let mut crossings: Vec<Crossing> = fold(layers)
+    let mut crossings: Vec<Crossing> = live_records(layers)
         .into_iter()
         .filter(|&(_, (layer, row))| {
             let (stored, records) = (&layers[layer].stored, &layers[layer].records);
@@ -145,16 +169,15 @@ pub(crate) fn member_declarations(root: &str, layers: &[Layer], name: &str) -> V
         sites.sort_by_key(|site| site.line);
         found.extend(sites);
     }
-    used(root, layers, name, &mut found);
     found
 }
 
 /// The distinct extensions of the files on the chain, dot included, in code
 /// units. A file with no extension adds none.
 pub(crate) fn indexed_extensions(layers: &[Layer]) -> Vec<String> {
-    let mut held: Vec<String> = fold(layers)
-        .into_keys()
-        .filter_map(|file| {
+    let mut held: Vec<String> = live_records(layers)
+        .into_iter()
+        .filter_map(|(file, _)| {
             let name = &file[file.rfind('/').map_or(0, |at| at + 1)..];
             name.rfind('.').filter(|&at| at > 0).map(|at| name[at..].to_owned())
         })
@@ -165,11 +188,14 @@ pub(crate) fn indexed_extensions(layers: &[Layer]) -> Vec<String> {
     held
 }
 
-/// One member a container declares: its name and its line.
+/// One member a container declares: its name, its line, and that line's text.
 #[napi(object)]
 pub struct ContainerMember {
     pub name: String,
     pub line: u32,
+    /// The line as the read the index recorded saw it, its line end dropped;
+    /// absent when the index kept none.
+    pub text: Option<String>,
 }
 
 /// Every member the interface, type alias or class named `on` declares in
@@ -177,23 +203,32 @@ pub struct ContainerMember {
 /// member of a type literal inside it is the literal's, not the container's.
 /// Empty when the chain holds no parse of the file.
 pub(crate) fn members_on(layers: &[Layer], file: &str, on: &str) -> Vec<ContainerMember> {
-    let folded = fold(layers);
-    let Some((&file, &at)) = folded.get_key_value(file) else { return Vec::new() };
+    let Some((file, at)) = record(layers, file) else { return Vec::new() };
     let mut crossings = [Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }];
     join_parses(layers, &mut crossings);
     let Some((layer, row)) = crossings[0].parse else { return Vec::new() };
-    let (stored, parses) = (&layers[layer].stored, &layers[layer].parses);
+    members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == on).map(|(_, member)| member).collect()
+}
+
+/// Every member one parse row records, each with the name of the container it
+/// is declared on, by line; a member of a type literal inside a container is
+/// the literal's, not the container's.
+pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, ContainerMember)> {
+    let (stored, parses) = (&layer.stored, &layer.parses);
     // FIXME: `member-declarations.on` is the container's name alone, so a
     // container nested in a function shares its members with a top-level one of
     // the same name in the file; telling them apart needs the container's place
     // in the index (`ask-symbol-members.test.ts`, the `it.todo`).
-    let mut members: Vec<ContainerMember> = parses
+    let mut members: Vec<(&'a str, ContainerMember)> = parses
         .member_declarations
         .range(row)
-        .filter(|&at| stored.text(parses.member_declaration_on.at(at)) == on)
-        .map(|at| ContainerMember { name: stored.text(parses.member_declaration_name.at(at)).to_owned(), line: parses.member_declaration_line.at(at) })
+        .map(|at| (stored.text(parses.member_declaration_on.at(at)), ContainerMember {
+            name: stored.text(parses.member_declaration_name.at(at)).to_owned(),
+            line: parses.member_declaration_line.at(at),
+            text: stored.kept(parses.member_declaration_line_text.at(at)).map(str::to_owned),
+        }))
         .collect();
-    members.sort_by_key(|member| member.line);
+    members.sort_by_key(|(_, member)| member.line);
     members
 }
 
@@ -224,9 +259,9 @@ fn used(root: &str, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
         written.entry(one.taken.at).or_default().entry(one.local).or_default().insert(one.origin);
     }
-    let mut crossings: Vec<Crossing> = fold(layers)
-        .into_iter()
-        .filter(|(file, _)| written.contains_key(*file))
+    let mut crossings: Vec<Crossing> = written
+        .keys()
+        .filter_map(|file| record(layers, file))
         .map(|(file, at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None })
         .collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
@@ -271,12 +306,13 @@ struct Walker<'n> {
 }
 
 impl Walker<'_> {
-    /// `at` is where its name is written, `start` where the member starts: a
-    /// doc is above its modifiers.
-    fn declare(&mut self, key: Option<oxc_ast::StaticPropertyName<'_>>, at: u32, start: u32) {
+    /// `at` is where its name is written, and `span` the whole member: a doc
+    /// is above its modifiers.
+    fn declare(&mut self, key: Option<oxc_ast::StaticPropertyName<'_>>, kind: &'static str, at: u32, span: Span) {
         let Some(key) = key.and_then(|name| name.into_cow_str()) else { return };
         let on = self.containers.last().cloned().unwrap_or_default();
-        self.declared.push(MemberDeclaration { name: key.into_owned(), line: self.lines.at(at), on, doc: self.harvest.doc(start) });
+        let (line, end_line) = (self.lines.at(at), self.lines.last(span));
+        self.declared.push(MemberDeclaration { name: key.into_owned(), kind, line, end_line, on, doc: self.harvest.doc(span.start), line_text: None });
     }
 
     fn within(&mut self, container: String, walk: impl FnOnce(&mut Self)) {
@@ -331,27 +367,29 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_ts_property_signature(&mut self, it: &TSPropertySignature<'a>) {
-        self.declare(it.key.static_name(), it.key.span().start, it.span.start);
+        self.declare(it.key.static_name(), "property", it.key.span().start, it.span);
         walk::walk_ts_property_signature(self, it);
     }
 
     fn visit_ts_method_signature(&mut self, it: &TSMethodSignature<'a>) {
-        self.declare(it.key.static_name(), it.key.span().start, it.span.start);
+        let kind = method_kind(it.kind == TSMethodSignatureKind::Get, it.kind == TSMethodSignatureKind::Set);
+        self.declare(it.key.static_name(), kind, it.key.span().start, it.span);
         walk::walk_ts_method_signature(self, it);
     }
 
     fn visit_method_definition(&mut self, it: &MethodDefinition<'a>) {
-        self.declare(it.key.static_name(), it.key.span().start, it.span.start);
+        let kind = method_kind(it.kind == MethodDefinitionKind::Get, it.kind == MethodDefinitionKind::Set);
+        self.declare(it.key.static_name(), kind, it.key.span().start, it.span);
         walk::walk_method_definition(self, it);
     }
 
     fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
-        self.declare(it.key.static_name(), it.key.span().start, it.span.start);
+        self.declare(it.key.static_name(), "property", it.key.span().start, it.span);
         walk::walk_property_definition(self, it);
     }
 
     fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
-        self.declare(it.key.static_name(), it.key.span().start, it.span.start);
+        self.declare(it.key.static_name(), "accessor", it.key.span().start, it.span);
         walk::walk_accessor_property(self, it);
     }
 
@@ -359,7 +397,7 @@ impl<'a> Visit<'a> for Walker<'_> {
     fn visit_formal_parameter(&mut self, it: &FormalParameter<'a>) {
         if it.accessibility.is_some() || it.readonly || it.r#override {
             if let Some(id) = it.pattern.get_binding_identifier() {
-                self.declare(Some(id.name.as_str().into()), id.span.start, it.span.start);
+                self.declare(Some(id.name.as_str().into()), "property", id.span.start, it.span);
             }
         }
         walk::walk_formal_parameter(self, it);

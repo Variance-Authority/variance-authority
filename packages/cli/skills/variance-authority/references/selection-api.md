@@ -14,7 +14,7 @@ installed:
 ```js
 import { execFileSync } from 'node:child_process';
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import { scanRelations } from '@variance-authority/sense';
+import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
 import {
   distanceByExecution,
   groupByDistance,
@@ -24,8 +24,8 @@ import {
 } from '@variance-authority/sense/test-selection';
 
 const root = process.cwd();
-// Name the suite when the root variance.config.json declares `suites`;
-// leave the option out when it declares none.
+// Name the suite when the root variance.config.json declares several `suites`;
+// leave the option out when it declares one or none.
 const file = await readableTestCoverage(root, { suite: 'unit' });
 const commit = await recordedCommit(file);
 
@@ -33,8 +33,11 @@ const commit = await recordedCommit(file);
 // coordinates of `commit`: that is what the recording's ranges are numbered in.
 const diff = execFileSync('git', ['diff', commit], { cwd: root, encoding: 'utf8' });
 
-// The import graph. Without it every test that is not a precondition is unmeasured.
-const relations = relationsOfFiles(await scanRelations({ root, dirs: ['src'] }));
+// The import graph, read from the source index after bringing it up to date.
+// Without it every test that is not a precondition is unmeasured.
+const { path } = await updateSourceIndex(root);
+const { records } = await readPublishedSources(path);
+const relations = relationsOfFiles(sourcesWithin(records, root, ['src']));
 
 const { narrowing, distances } = await distanceByExecution(file, diff, {
   relations,
@@ -76,7 +79,7 @@ Read it by these rules:
 - `unread` names a changed path the recording has no row for and the graph
   does not list. It selects nothing, and the skip list is still `whole` minus
   `entered`. Print it: [selection wiring](selection-wiring.md#what-selection-refuses-to-narrow)
-  says when such a path is a precondition to declare.
+  says how a test that reads such a path names it.
 - `because` has one entry per selected test, in the order of `entered`. Its
   `via` lists every fact that selected the test: a `region` for each recorded
   block a changed line fell in (file, declaration, path in it, lines), a

@@ -332,7 +332,7 @@ travels, so the repository has to be named when the server is started.
 | option | what it decides |
 |---|---|
 | `root` | the repository the run was made in. Without it, a question that names a start point is refused rather than answered from the paths the run happened to record |
-| `index` | where the scan keeps what it has already parsed, so a second question that names a path costs a map lookup per unchanged file instead of a parse |
+| `index` | the source index, brought up to date before the tree is read, so a question that names a path after a one-file edit reads that file again and no other. The checkout's own in the cache directory by default |
 
 `readTree(options)` is the same walk on its own, for a host that would rather
 read the tree itself and hand it to a call:
@@ -340,9 +340,8 @@ read the tree itself and hand it to a call:
 | option | what it decides |
 |---|---|
 | `root` | the repository. Every coordinate comes back relative to it |
-| `dirs` | where to start walking, relative to the root. The whole repository by default, because a start point may name any path in it and a narrower walk answers *not found* about a file that is plainly there |
-| `index` | the persistent scan index, as above |
-| `names` | called once the walk ends, with what each file declares and what it imports, by name, read off the same parse. Without it no names are kept |
+| `dirs` | where to start walking, relative to the root. The index covers the whole repository either way; these narrow it to what they hold and reach. The whole repository by default, because a start point may name any path in it and a narrower walk answers *not found* about a file that is plainly there |
+| `index` | the source index, as above. An index that could not be written throws, rather than answering from the tree before the edit |
 
 The walk happens once per session and only when a call needs it: most
 questions do not name a path, and a repository is not a thing to read before
@@ -554,6 +553,7 @@ members. Native tools remain available on the same connection:
 | `variance_presentations` | presentation reports | full presentation graphs, telemetry, semantic evidence, measured structures, and findings |
 | `variance_run_signals`, `variance_test_signals` | **Vantage state** — what [`@variance-authority/vantage`](https://variance-authority.dev/reference/packages/vantage) has heard from a suite that has not finished | what an in-flight suite and one test have announced |
 | `variance_waiting`, `variance_continue` | Vantage state | which tests have stopped for you to look at them, and letting one go on |
+| `variance_ran` | Vantage state, and the checkout its regions are named from | what an application used by hand ran: one execution per request no test drove; with `story: true`, each as a story of what its functions were handed |
 | visual report tools | run report | visual decisions, presentation signals, composition, variation, history, and review evidence |
 | `variance_scenarios` | scenario manifests | the witnessed Arrange state and observed or unobserved Act outcomes |
 | `variance_distill` | a Sense execution index, and the Eyes journals the same record keeps | one test's addressed AAA surface, React update initiators, and source reduction opportunities |
@@ -593,7 +593,7 @@ the producer and route for every unavailable domain:
 |---|---|---|
 | visual report and durable presentation signals | `variance run` | configure its `report` path and supply the resulting `RunReport`; see [run an existing collector](https://variance-authority.dev/start/cli) |
 | presentation readings | `@variance-authority/presentation/playwright` | call `sensePresentation` on the live subject and supply the returned full graph; see [presentation](https://variance-authority.dev/docs/presentation) |
-| runtime journey | a Vitest run wrapped with `withTestSelection`, or any other per-test collector | supply an `ExecutionIndex` with stable per-test ids; see [record which case covered a region](https://variance-authority.dev/reference/packages/sense#record-which-case-covered-a-region) |
+| runtime journey | a run of any [supported framework](https://variance-authority.dev/docs/supported-frameworks#record-which-tests-ran-each-line), or any other per-test collector | supply an `ExecutionIndex` with stable per-test ids; see [record which case covered a region](https://variance-authority.dev/reference/packages/sense#record-which-case-covered-a-region) |
 | live journey and events | `@variance-authority/playwright-test` plus a watcher | compose `varianceFixtures`, start the watcher first, then pass its exact `VARIANCE_AUTHORITY_VANTAGE` assignment to the suite; see [inspect a live run](https://variance-authority.dev/agents/live-run) |
 | Eyes attention | `@variance-authority/eyes` | compose the host adapter in a recording run, so each case's journal lands in its record under the case's id, author AAA phase markers, and install React observation before `react-dom`; see the [Eyes integration reference](https://variance-authority.dev/reference/packages/eyes) |
 | scenario AAA | `@variance-authority/scenario` | record host-produced semantic snapshots and authored Acts, then use the archive entrypoint when the evidence must survive the process; see the [scenario reference](https://variance-authority.dev/reference/packages/scenario) |
@@ -610,9 +610,10 @@ so an integration does not need the combined surface to receive it.
 |---|---|---|
 | `.` | stdio | `serve`, `serveReportFile`, `serveEyesRecord` and `serveVantage`, `readEyesRecord` and `RecordKeepsNoEyes`, and the subject locator |
 | `./tools` | nothing | observability answers as pure functions over their native evidence |
+| `./recorded-steps` | a readable record | `recordedSteps` and `RecordedSteps`: the steps and assertions the Eyes journal of a record keeps for one case, by the case's id, read synchronously |
 | `./protocol` | nothing | MCP framing, as a pure function from a request to a response |
 
-Two of the three are pure, and that is deliberate. The question that
+Two of the four are pure, and that is deliberate. The question that
 matters — *does this actually help an agent fix it?* — has to stay cheap to ask,
 and it stops being asked the moment answering it requires speaking a protocol
 over a pipe.
@@ -631,9 +632,9 @@ composes when the report does not come from a file:
 | `output` | the `Writable` responses leave on |
 | `served` | the `Served<Subject>` name and tools for the subject; use `REPORTS` for a `RunReport` or supply a set for another serializable subject |
 | `subject` | supplies the current subject. A function rather than a value, so a long-lived server picks up a re-run without a restart — an agent that fixes something and asks again should be answered from the new report, not from the one loaded at boot. It may be async, and the request waits for it: a supplier that started a refresh and answered from the previous value would make *this* request the stale one, and this request is the agent that just re-ran |
-| `again` | a subject to ask a refused call of once more, for a host whose subject is a reading it reuses and may predate the file that answers, given the tool, the subject, when the request started and its arguments. It returns that subject, a footer that ends a refusal still standing, and `unseen`, why the answer given was not compared with what it is about, which reaches the tool on its `ToolInvocation` |
-| `outlived` | whether a well-formed call that was answered stands on something that changed since its subject was read, given the tool, its arguments, the subject and when the request started; `true` hands the call to `again` as a refusal is. A host that reads its subject fresh for every call leaves it out |
-| `answered` | the text a well-formed call still refused after `again` answers with instead, as a result rather than an error, given what its tool threw and what your `again` returned; return nothing to let the refusal stand. It runs with or without `again`: a host that reads its subject fresh for every call still says its thrown answers here. A tool that throws an answer so `again` reads it once more, such as a name nothing declares, is answered here |
+| `again` | a subject to ask an answered call of once more when `outlived` says it no longer holds, for a host whose subject is a reading it reuses and may predate the file that answers, given the tool, the subject, when the request started and its arguments. It returns that subject, a footer for an answer that could not be read again, and `unseen`, why the answer given was not compared with what it is about, which reaches the tool on its `ToolInvocation`. A refused call is never handed here: it answers from the subject it was refused from |
+| `outlived` | whether a well-formed call that was answered stands on something that changed since its subject was read, given the tool, its arguments, the subject and when the request started; `true` hands the call to `again`. A host that reads its subject fresh for every call leaves it out |
+| `answered` | the text a well-formed refused call answers with instead, as a result rather than an error, given what its tool threw, the subject, what your `again` returned when an outlived answer was read again and then refused, and when the request started; return nothing to let the refusal stand. It runs with or without `again`: a tool that throws an answer, such as a name nothing declares, is answered here |
 
 A `Served` is a name, a version and the tools. It may also include
 `instructions`, a function of the subject whose answer the client puts in front

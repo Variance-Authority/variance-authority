@@ -20,29 +20,26 @@ which tests remain owned.
 
 ## Ask which tests cover a line
 
-Record case identities once. `withTestSelection` wraps a Vitest configuration
-and keeps its plugins, setup files and reporters; every run writes an
-[execution index](execution-record.md) naming which individual case covered each
-region, beside the file-level snapshot the same run already writes.
+Record case identities once, under the runner you already use. Its recorder
+wraps the configuration that runner reads and keeps the plugins, setup files and
+reporters in it; every run writes an [execution index](execution-record.md)
+naming which individual case covered each region, beside the file-level
+snapshot the same run already writes. [Supported
+frameworks](supported-frameworks.md#record-which-tests-ran-each-line) gives each
+runner's package and wrap.
+
+The questions below are asked with the `variance` command, from
+`@variance-authority/cli`:
 
 ```bash
-npm install --save-dev @variance-authority/sense
-```
-
-```ts
-import { defineConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-
-export default withTestSelection(
-  defineConfig({ test: { include: ['src/**/*.test.ts'] } }),
-);
+npm install --save-dev @variance-authority/cli
 ```
 
 Run the suite the way you already run it, then ask about the line you are
 considering:
 
 ```bash
-npx variance covering --file src/cart/total.ts --line 14
+variance covering --file src/cart/total.ts --line 14
 ```
 
 ```text
@@ -109,8 +106,8 @@ gap is the answer's `gap`.
 When the list is long, narrow it to the tests that sit near the code:
 
 ```bash
-npx variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
-npx variance covering --file src/cart/total.ts --line 14 --in-package
+variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
+variance covering --file src/cart/total.ts --line 14 --in-package
 ```
 
 `--at-distance` counts import hops from the file to the test's own file, and
@@ -121,11 +118,11 @@ measure from one origin, so neither composes with `--since`.
 
 One limit shapes how you read the list either way: anything a file covered
 before its first case — imports, `beforeAll`, top-level evaluation — is
-credited to every case in that file. A Jest, Rstest, Playwright or Storybook
-suite wraps its own configuration the same way and records the same regions;
-each writes the case axis against the unit it schedules, and
-[what each host records](execution-record.md#what-each-host-records) is that
-one table.
+credited to every case in that file. Each runner writes the case axis against
+the unit it schedules — a test, a spec, a story —
+[one table](execution-record.md#what-each-host-records) lists them, and a test
+file that runs in a page under Vitest or Rstest browser mode is recorded per
+file only.
 
 The list starts the conversation. It does not finish it, and the rest of this
 page is about what finishes it. For one candidate test rather than a set of
@@ -144,11 +141,11 @@ renders the summary, and each of those has a narrower test of its own. **Coverag
 composition** shows what is left when you take its narrower tests away. That
 subtraction only works region by region. Two coverage totals subtract to a
 number, and a number cannot name the code only the flow test runs. The
-command reads the same per-case index `withTestSelection` writes, from
+command reads the same per-case index your runner's recorder writes, from
 [the section above](#ask-which-tests-cover-a-line):
 
 ```bash
-npx variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
+variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
 ```
 
 ```text
@@ -221,6 +218,83 @@ assertion about the order. For one candidate test read on its own rather than
 against its pieces, [Distill](distill.md) separates what it loaded, covered and
 addressed.
 
+## Ask whether a test does what its name says
+
+A test named *retries a failed post* passes. A coverage report shows that
+`post` ran, but not whether this test ran its retry, or whether any test did.
+`variance ask test-claims` sets one test's name, and the steps and assertions
+it made, beside what the recording has for it: the functions it ran, the tests
+that ran the same code, and what it did not take in them. The steps come from
+the [Eyes](eyes.md) journal the run kept. A Playwright suite keeps one when it
+adds the Eyes fixtures beside the recorder's; a Testing Library suite, when
+each test opens `watchTest(screen)`, and then its claims are the queries it
+made.
+
+```bash
+variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
+```
+
+```text
+src/spec/signup.spec.mjs  signup > retries a failed post
+
+Claims:
+  its name: signup > retries a failed post
+  its steps and assertions:
+    action fill on locator("#name")
+    action fill on locator("#email")
+    action fill on locator("#surname")
+    action click on getByRole("button", {"name":"Sign up"})
+    assertion to.have.text on getByRole("status")
+
+Ran, the functions it entered:
+  src/app/http.js  transport, post, track
+  src/app/session.js  userId
+  and 7 functions of structure, run by more than half of the 8 recorded tests
+
+Adds:
+  runs the same regions as 1 other test, structure aside:
+    src/spec/signup.spec.mjs  signup > submits the form
+  pieces, smaller tests inside it: src/spec/signup.spec.mjs  signup > submits as a guest
+  wholes, larger tests holding it: none
+  only this test enters: nothing
+
+Passed by, the regions of the functions it entered that it did not take:
+  src/app/form.js:17  branch in submit  taken by 2 other tests, the smallest src/spec/signup.spec.mjs  signup > rejects an invalid email
+  src/app/http.js:5-8  branch in transport  no test takes it
+  src/app/http.js:17-19  handler in post  no test takes it
+  src/app/http.js:18  branch in post  no test takes it
+  src/app/session.js:4  branch in userId  taken by 1 other test: src/spec/signup.spec.mjs  signup > submits as a guest
+  src/app/validate.js:3  branch in validate  taken by 1 other test: src/spec/signup.spec.mjs  signup > shows an error for a missing name
+  src/app/validate.js:4  branch in validate  taken by 1 other test: src/spec/signup.spec.mjs  signup > rejects an invalid email
+```
+
+Read it from the name down. The name promises a retry. `post` is the function
+that tries again, and the handler at `src/app/http.js:17-19` is the retry: the
+code that catches a failed post and goes round once more. `no test takes it`.
+The test passes without the post failing once. Its steps are the steps of
+*submits the form*, and the two tests ran the same code, structure aside. The
+suite has two tests of a submit and no test of a retry.
+
+**Passed by** lists each region the test did not take inside a function it ran
+— a branch, a case, a loop body, a handler — by the function it is written in,
+with the smallest test that takes it. **Ran** and **Adds** count structure
+apart, and name pieces and wholes, as [composition](#ask-what-one-test-is-made-of)
+does; tests that ran the same code are neither, and are listed first.
+Without an Eyes journal, the answer says the steps are not recorded, and the
+other three parts are unchanged.
+
+The answer points to one of three changes. Make the post fail once and assert
+the retry, so that the name is true. Rename the test, if the submit is all its
+author meant it to check. Or delete one of the two tests, if both names mean
+the same. The `variance-testing` skill shipped with the CLI gives an agent the
+order to judge these in.
+
+Every part is execution. A test that takes a branch runs it, which does not
+establish that it checks what the branch does, and an assertion is named by its
+matcher and its Locator, not by the value it compares against. Before a
+deletion, break the line the name promises and run the test beside the tests
+next to it: a test that alone fails checks something they do not.
+
 ## Ask which code only distant tests run
 
 Split a component into three files and change no test, then move two of the
@@ -228,17 +302,26 @@ files into a shared package. Coverage stays at 100%, and the shared package has
 no test of its own: everything in it runs because a test in another package
 imports it, often several imports away. `variance coverage --packages` reads
 the same per-case [execution index](execution-record.md) the first section
-records, and counts each workspace package by whose tests ran it:
+records, and parts each workspace package's coverage:
 
 ```bash
-npx variance coverage --packages
+variance coverage --packages
 ```
 
+The table parts each package's coverage over its own regions into what its
+own tests ran from a file that imports the code, what only its own tests
+further away ran, what only its consumers' tests ran, and what nothing ran.
+One figure of 90% says none of that; this row says whether the package's own
+tests contain a change to it, or whether only a consumer would notice. Each
+kind of suite gets a column of what the package's own tests of that kind ran.
+The figures are illustrative:
+
 ```text
-which package's tests ran each package
-                 ran    own tests  only others'         by
-  packages/cli   8,020  100.0%     0             0.0%
-  packages/help  2,069  88.9%      229           11.1%  packages/cli 229
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+                 regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
+  packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
+  packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
+  all            12,117   83.2%     35.0%       46.4%        1.9%            16.8%    73.7%  35.5%  packages/cli 229
 run only by other packages' tests
   packages/help/src/  229  packages/cli 229
     tools/            210  packages/cli 210
@@ -260,8 +343,8 @@ that ran it, in any suite, measured in import hops from that test's own file
 (`0`) and the modules it imports directly (`1`) outward:
 
 ```bash
-npx variance coverage --at-distance 0-1
-npx variance coverage --at-distance 2-
+variance coverage --at-distance 0-1
+variance coverage --at-distance 2-
 ```
 
 ```text
@@ -281,7 +364,7 @@ too. The hops are measured on the tree as it is now, so a count under a range
 is not compared with the count the suite recorded on the base branch.
 
 The range composes with `--packages`, which is how you find the files:
-`npx variance coverage --packages --at-distance 2-` lists, per package and then
+`variance coverage --packages --at-distance 2-` lists, per package and then
 file by file, the regions only another package's far tests ran. Neither reading
 says a test is missing. Before you write one, change a region the tree names and
 rerun the package's own tests: if none fails, nothing near pins that code. To
@@ -325,8 +408,9 @@ about the code. Whether a test checks a region it ran is a separate question,
 and only a break answers it: mutation testing across the suite, or, for one
 region, the change-and-rerun above. A test the import walk could not place is
 never in, and what only such tests ran is counted on the last line. The
-comment `variance review --coverage` posts on a pull request carries the same
-table under **Coverage by suite**.
+comment `variance review --coverage` puts on a pull request, through
+`Variance-Authority/action/review`, carries the same table under **Coverage by
+suite**.
 
 ## Ask what still holds since the code changed
 
@@ -376,7 +460,7 @@ unrelated failure in those tests blocks the change. `--fan-in` reads both ends
 from the same per-case [execution index](execution-record.md):
 
 ```bash
-npx variance coverage --fan-in
+variance coverage --fan-in
 ```
 
 ```text
@@ -443,6 +527,23 @@ too wide. Each is ordered, `--format json` lists every file under `fanIn`, and
 is not a check, and under `--at-distance` it counts only the crossings in the
 band, which an edit still exceeds. Before you add a test for a thin region or split a wide file,
 change the code and rerun the tests the count names, and keep what fails.
+
+## Ask what you ran that no test does
+
+Click through the app yourself, or run a script against it under Node, and
+export the V8 coverage of that run: Playwright's `page.coverage`, CDP, or
+`NODE_V8_COVERAGE`. `variance coverage --session` reads it through the build's
+source maps into the functions the record holds, and lists the ones your run
+entered and no recorded case did:
+
+```bash
+variance coverage --session manual=manual.json --served dist
+```
+
+That list is where a missing test is most likely to matter, since somebody
+used the code and nothing checks it. A session never becomes a case, so
+selection is unchanged; the [CLI reference](../packages/cli/README.md) has the
+formats and the output.
 
 ## Do you need a test?
 

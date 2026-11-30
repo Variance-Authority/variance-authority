@@ -1,0 +1,59 @@
+// compass: variance-authority.reach
+/**
+ * The run half of a `variance janus` run: start a command with a manifest of
+ * base contents served under it, and answer which served files no process read
+ * and which hidden files none looked up.
+ *
+ * The manifest, the environment that names it and the notes each process
+ * writes are this module's and `served.cts`'s alone; a caller hands over the
+ * files and reads back the exit, the unread paths and the unsought ones.
+ */
+
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { started } from '../test-selection/job-recording.js';
+
+/** `NODE_OPTIONS` flags that load both preloads, each path quoted. */
+const PRELOAD = `--require ${JSON.stringify(fileURLToPath(new URL('./serve-fs.cjs', import.meta.url)))} --import ${JSON.stringify(new URL('./serve-modules.mjs', import.meta.url).href)}`;
+
+/** A served run's exit, each served file no process it started read, and each hidden file none looked up. */
+export interface ServedRun {
+  exit: number;
+  unread: string[];
+  unsought: string[];
+}
+
+/**
+ * Run `command` in `cwd` with `files` — the absolute path of a file the
+ * checkout holds or deleted, to the base text it reads for this run, or `null`
+ * for a file the checkout added, which reads as absent — served in every Node
+ * process it starts. `deleted` names the served files the checkout lacks,
+ * which also exist, stat and list for the run. Undefined when there is no such
+ * command.
+ */
+export async function serveBase(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string): Promise<ServedRun | undefined> {
+  const [program, ...args] = command;
+  const scratch = await mkdtemp(join(tmpdir(), 'variance-janus-'));
+  try {
+    const manifest = join(scratch, 'manifest.json');
+    const notes = join(scratch, 'reads');
+    await writeFile(manifest, JSON.stringify({ files, deleted: [...deleted] }));
+    await mkdir(notes);
+    const env = {
+      ...process.env,
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, PRELOAD].filter(Boolean).join(' '),
+      VARIANCE_JANUS_MANIFEST: manifest,
+      VARIANCE_JANUS_READS: notes,
+    };
+    const exit = await started(program, args, cwd, env);
+    if (exit === undefined) return undefined;
+    const read = new Set<string>();
+    for (const note of await readdir(notes)) for (const file of (await readFile(join(notes, note), 'utf8')).split('\n')) if (file !== '') read.add(file);
+    const missed = Object.keys(files).filter((file) => !read.has(file));
+    return { exit, unread: missed.filter((file) => files[file] !== null), unsought: missed.filter((file) => files[file] === null) };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}

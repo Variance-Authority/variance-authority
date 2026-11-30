@@ -17,7 +17,7 @@ import { regionKind } from './review-scope.js';
 import { hopsText, narrowedText, probesText, scopeText } from './covering-text.js';
 import { staleFile, staleLines } from './covering-stale.js';
 import type { Covering, StatedRegion } from './covering.js';
-import { absentText, heldText, reachOf } from '@variance-authority/sense/test-selection';
+import { absentText, commitLines, heldText, noneStood, reachOf, stoodText, unknownHere, unreachedText } from '@variance-authority/sense/test-selection';
 import { whereText } from './covering-where.js';
 
 type Case = Pick<ExecutionTest, 'id' | 'file' | 'name' | 'said'>;
@@ -50,11 +50,16 @@ function staleBody(answer: Covering, table: Table): readonly string[] {
 
 function bodyOf(answer: Covering, table: Table): readonly string[] {
   if (answer.changed !== undefined) {
-    const lines = [`${answer.changed.length} changed file${answer.changed.length === 1 ? '' : 's'}${
-      answer.since === undefined ? '' : ` since ${answer.since}`
-    }, read from ${answer.from}${answer.at === undefined ? '' : ` at ${answer.at.slice(0, 12)}`}`];
+    const since = answer.since === undefined ? '' : ` since ${answer.since}`;
+    const record = `read from ${answer.at === undefined ? 'a record that names no commit' : `the record, recorded at ${answer.at.slice(0, 12)}`}`;
+    const unreached = answer.unreached;
+    if (unreached !== undefined && answer.changed.length === 0) return [noneStood(unreached, since), record];
+    const lines = unreached === undefined
+      ? [`${answer.changed.length} changed file${answer.changed.length === 1 ? '' : 's'}${since}, ${record}`]
+      : [stoodText(answer.changed, unreached, since), record];
     for (const file of answer.changed) {
       lines.push(file.file);
+      if (file.commits !== undefined) lines.push(...commitLines(file.commits, since));
       if (file.cases.length > 0) lines.push(`  declares ${table.refs(file.cases)}`);
       if (!file.recorded) {
         if (file.cases.length === 0) lines.push(file.absentAt === undefined ? '  no row: the recorded run never loaded it' : `  no row: ${absentText(file.absentAt)}`);
@@ -62,7 +67,9 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
       }
       if (file.regions.length === 0) lines.push('  no recorded region changed');
       for (const region of file.regions) lines.push(`  ${regionLine(region, table)}`);
+      if (file.unknown !== undefined) lines.push(unknownHere(file.unknown));
     }
+    if (unreached !== undefined && unreached.files + unreached.unknown > 0) lines.push(unreachedText(unreached, since));
     return lines;
   }
   if (answer.preconditionOf !== undefined) {
@@ -113,7 +120,7 @@ function regionLine(region: StatedRegion, table: Table): string {
     : region.passengers.length === 0 ? '' : `; carried ${table.refs(region.passengers)}`;
   return `${region.startLine}-${region.endLine} ${regionKind(region)}${
     region.state === undefined ? '' : ` ${region.state}`
-  }: ${witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
+  }${region.stood === 'overwritten' ? ' overwritten' : ''}: ${witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
     region.overwritten === undefined ? '' : `; ${unknownCase(region.tests)} not known`
   }${carried}`;
 }

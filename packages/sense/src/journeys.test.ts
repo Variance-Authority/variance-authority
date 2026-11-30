@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
+import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { withCaseSections } from './test-selection/case-record.js';
@@ -124,7 +124,7 @@ describe('the journeys prepared beside the index', () => {
     expect(file?.blocks.map((block) => block.name)).toEqual(['get', 'put']);
     expect(file?.callers).toEqual([expect.objectContaining({ at: 'get', cases: 1 })]);
     expect(line?.focus?.name).toBe('put');
-    expect(line?.focus?.callers).toEqual([expect.objectContaining({ name: 'get', file: 'src/api.ts', line: 1, cases: 1 })]);
+    expect(line?.focus?.callers).toEqual([expect.objectContaining({ name: 'get', file: 'src/api.ts', line: 1, end: 3, cases: 1 })]);
 
     // A recording made again after the walk is not answered from the walk.
     record(recording(1));
@@ -158,6 +158,14 @@ describe('the journeys prepared beside the index', () => {
     writeFileSync(at, bytes);
     const [prepared] = await prepareJourneys(root);
     expect(prepared).toEqual({ out: journeysPath(sourceIndexPath(root)), failed: expect.stringMatching(/^the recording at \S+coverage\.bin does not read \(.+\)$/) });
+  });
+});
+
+describe('the body that declares a case', () => {
+  it('is the lines of its `it` in the checkout, and absent for a case the file declares no body for', () => {
+    expect(caseBody(root, 'test/api.test.ts', 'gets')).toEqual({ line: 2, end: 2 });
+    expect(caseBody(root, 'test/api.test.ts', 'missing') ?? undefined).toBeUndefined();
+    expect(caseBody(root, 'test/absent.test.ts', 'gets') ?? undefined).toBeUndefined();
   });
 });
 
@@ -198,6 +206,16 @@ describe('the calls some of the cases placed', () => {
     expect(peeks?.outside).toEqual([9]);
     expect(journeysAmong(root, [0], 'no such suite')).toBeUndefined();
   });
+
+  it('answer for the only declared suite when none is named', async () => {
+    write('variance.config.json', JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+    await updateSourceIndex(root);
+    record(recording());
+    await prepareJourneys(root);
+
+    expect(journeysAmong(root, [0])?.calls.map((placed) => placed.to.name).sort()).toEqual(['get', 'put']);
+    expect(pathsThrough(root, { file: 'src/api.ts', line: 2 })).toBeDefined();
+  });
 });
 
 describe('journeys read as masks', () => {
@@ -213,6 +231,8 @@ describe('journeys read as masks', () => {
           blocks: [region('module', '', 1, 6), region('function', 'get', 1, 3), region('branch', '', 2, 2), region('function', 'put', 4, 6)],
           called: Uint32Array.of(sets.intern([]), sets.intern([0, 1, 2]), sets.intern([0, 2]), sets.intern([0, 2])),
           loaded: Uint8Array.of(1, 0, 0, 0),
+          // The branch is `get`'s, the region around it; the functions are the module's.
+          owner: Uint32Array.of(0xffffffff, 0, 1, 0),
         },
       ],
       sets: sets.pool(),
@@ -236,10 +256,12 @@ describe('journeys read as masks', () => {
     expect(forks?.sides?.map((side) => [side.end, side.only, side.near, side.best, side.forks ?? null])).toEqual([['a', 1, 0, 1 / 3, null]]);
     expect(pathsThrough(root, { file: 'src/api.ts', line: 2 }, 'no such suite')).toBeUndefined();
 
-    // Two of three cases entered every region `finds` entered, so all of it is structure and it has no footprint.
+    // Two of three cases entered every region `finds` entered, so all of it is structure and it has no footprint:
+    // it is alike the other two, which ran only structure as well.
     const [composed] = testCompositions(root, join(root, 'test/api.test.ts'), 'finds');
     const { composition } = composed ?? {};
-    expect([composition?.test?.name, composition?.test?.blocks, composition?.structure, composition?.alike]).toEqual(['finds', 0, 3, 0]);
+    expect([composition?.test?.name, composition?.test?.blocks, composition?.structure, composition?.alike.map((other) => other.name)])
+      .toEqual(['finds', 0, 3, ['misses', 'finds again']]);
     expect(composition?.own).toEqual([]);
     expect(testCompositions(root, 'test/api.test.ts')[0]?.composition.notRecorded).toBe(
       'test/api.test.ts declares 3 recorded tests; name one of them:\n  finds\n  finds again\n  misses',

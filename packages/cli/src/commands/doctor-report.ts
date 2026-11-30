@@ -1,17 +1,17 @@
 import { digestFileName } from '@variance-authority/core/format';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import type {
-  BaselineFinding,
   CachedIdentity,
   Diagnosis,
   FontFinding,
-  Partition,
   RenderCacheFinding,
   RendererFinding,
   RenderlessDiagnosis,
 } from './doctor.js';
+import type { BaselineFinding, Partition } from './doctor-baselines.js';
 import { formatCache } from './doctor-cache.js';
 import { formatSkills } from './doctor-skills.js';
+import { formatSuites } from './doctor-suites.js';
 import { formatTypescript } from './doctor-typescript.js';
 
 /**
@@ -94,15 +94,23 @@ function rendererLines(finding: RendererFinding): readonly string[] {
   ];
 }
 
+/** The sections both diagnoses end with, read from the repository rather than the machine. */
+function repositoryTail(diagnosis: Pick<Diagnosis, 'skills' | 'typescript' | 'suites'>): readonly string[] {
+  return [
+    ...formatSkills(diagnosis.skills),
+    '',
+    ...formatTypescript(diagnosis.typescript),
+    ...(diagnosis.suites === undefined ? [] : ['', ...formatSuites(diagnosis.suites)]),
+  ];
+}
+
 export function formatRenderless(diagnosis: RenderlessDiagnosis): string {
   return [
     ...rendererLines(diagnosis.renderer),
     '',
     ...formatCache(diagnosis.cache),
     '',
-    ...formatSkills(diagnosis.skills),
-    '',
-    ...formatTypescript(diagnosis.typescript),
+    ...repositoryTail(diagnosis),
   ].join('\n');
 }
 
@@ -131,9 +139,7 @@ export function formatDiagnosis(diagnosis: Diagnosis): string {
     `history: ${diagnosis.history.configured ? 'configured' : 'none'}`,
     `  ${diagnosis.history.because}`,
     '',
-    ...formatSkills(diagnosis.skills),
-    '',
-    ...formatTypescript(diagnosis.typescript),
+    ...repositoryTail(diagnosis),
   ].join('\n');
 }
 

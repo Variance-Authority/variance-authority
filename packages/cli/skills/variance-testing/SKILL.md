@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge whether a test does what its name says. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -15,6 +15,46 @@ Check the project first: its runner config calls `withTestSelection`, and
 `variance covering --file <a source file>` answers rather than refusing as
 `unrecorded`. If the runner is not wrapped, nothing below has a record to read,
 and wiring it is product work, not part of the change.
+
+## Reminder of opportunities and best practices
+
+When choosing a test, consider these opportunities where they help answer the
+task. They describe dimensions you can combine, with reasons and tradeoffs;
+they are reminders, not a checklist or a ranking of test kinds.
+
+- **Compare results.** Visual regression (VR) is a regression use of
+  differential testing: compare a rendering with an earlier baseline. The
+  same approach can compare outputs across versions, implementations, browsers
+  or configurations, under corresponding inputs and conditions. Decide which
+  differences matter; agreement can preserve a shared bug, and accepting a
+  baseline does not establish correctness.
+- **Use temporary scaffolding.** A test can help develop a feature, explore an
+  invariant or compare implementations while one replaces another. Give it a
+  development question and an end condition, then remove it when that work is
+  done. Keep enduring regression protection where it still serves a contract;
+  a temporary probe need not become a permanent constraint on the code.
+- **Choose the degree of access.** White box tests use internal structure to
+  target branches and invariants, with coupling to that structure. Grey box
+  tests use selected internal knowledge, controls or signals while checking
+  broader behaviour. Black box tests use the supported interface to check a
+  consumer's contract, with less dependence on implementation and less detail
+  when a failure needs locating. These choices are independent of test size.
+  A tool recording internals, such as a story or the Eyes journal, does not by
+  itself change the test's degree of access.
+- **Read the right signal at the right boundary.** Choose the observation that
+  establishes the behaviour: a returned value, persisted data, emitted event
+  or rendered UI. A mocked call proves that interaction, which may be the
+  contract; it does not also prove the downstream outcome. A completion event
+  can tell you when to inspect the result; it does not replace that inspection
+  unless the event itself is the promised behaviour.
+
+For asynchronous work, a useful readiness signal follows the relevant operation
+and its derived work. An arbitrary sleep or an unrelated request finishing
+does not establish that boundary. A negative assertion needs the same care:
+"the dialog is absent now" can pass before the decision to show it runs. Wait
+for that decision or operation to finish, then check the absence. An explicit
+"not shown" decision can make completed work observable without requiring every
+process to adopt a new tracking lifecycle.
 
 ## Before you edit: choose a test and turn it red
 
@@ -56,7 +96,7 @@ invariants you preserve, and those tests stay green.
 ## After each edit: run what it reached, nearest first
 
 ```bash
-VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run
+VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run   # or jest, playwright test
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
@@ -74,13 +114,14 @@ a value made elsewhere, or the test passes when it should not — record that on
 test and read its route:
 
 ```bash
-VARIANCE_AUTHORITY_STORY=1 npx vitest run src/cart.test.ts -t "removes the last item"
+VARIANCE_AUTHORITY_STORY=1 npx vitest run src/cart.test.ts -t "removes the last item"   # or jest, rstest run
 variance story --name "cart > removes the last item"
 ```
 
 Find the step where the route left the path you expected, or the `✗` on the
-branch the test is named for. Pass one test file and `-t`, never a directory,
-a pattern or no argument, and never record in CI.
+branch the test is named for. Pass one test file and `-t` (`-g` under
+Playwright), never a directory, a pattern or no argument, and never record in
+CI.
 
 | The test | Record | Then ask |
 |---|---|---|
@@ -111,7 +152,7 @@ separates the sides*:
 
 The log is a probe on one run, not a change to what the test checks. A story
 covers the test's own process under Vitest, Jest and Rstest, and the page under
-Playwright and Vitest and Rstest browser mode: record a Playwright test with
+Playwright, Storybook, and Vitest and Rstest browser mode: record a Playwright test with
 `VARIANCE_AUTHORITY_STORY=1 npx playwright test <spec> -g <name>`. To read
 what a page holds while it runs, see
 [live run](../variance-authority/references/live-run.md).
@@ -125,14 +166,67 @@ variance covering --since main
 ```
 
 It names every region the diff changed with the cases that ran it, and counts
-regions **no case ran** and regions **one case alone** ran. Write a test for
-each region the change needs pinned, then check that it lands:
+regions **no case ran** and regions **one case alone** ran. Code the change
+wrote that no case ran gets a test, or is deleted when no input can reach it, as
+[the review](#the-pull-requests-review-act-on-every-mark) says. Check each test
+lands:
 
 1. Run the new test. `covering --file <path> --line <n> --cases last` lists it,
    or its story has no `✗` on the branch it is for.
 2. Break the line it is for, run the cases `covering` names for that line, and
    see one fail. A test that passes on a broken line pins nothing. Restore the
    line.
+
+When the change rewrote tests as well as code, run the old tests on the new code:
+
+```bash
+variance janus   --since <ref> --file <path>... -- <command>...
+```
+
+With `<ref>` the branch point, a `--file` for each test file the change edited,
+and `<command>` the test command, it rolls those files back to their text at
+`<ref>`, with nothing checked out, and exits as the command does. A `--file` the
+change deleted is served at its base text, and one it added is hidden, so a
+commit that added or deleted a module rolls back whole; the run names each, and
+whether a hidden one was looked up. Read each failure: the change broke
+the behaviour it pinned, or the rewrite was the change's point and belongs in the
+pull request's body. A run that names files it was served and never read did not
+run the base; run those tests by name. Under Rstest every run is one: it reads
+test files through Rspack, which janus does not serve yet. Jest 30 and Vite 8
+resolve imports in Rust, so under them a deleted module is named unread and an
+added one is not hidden.
+
+## The pull request's review: act on every mark
+
+CI posts the same reading as a comment, from `variance review`. Its header
+names the commit it reviewed: when the head has moved past it, it describes an
+earlier commit, so wait for the next one. A comment GitHub cut short is whole in
+`variance review --from-run <run URL> --format json`.
+
+Code the change wrote that no case ran has two exits, and setting it aside is
+not one of them:
+
+- 🔴 under **Where no case ran**: write a test whose input takes that branch,
+  and check it lands as above. When no input can take it — a guard for an
+  answer the callee never gives, a fallback nothing reaches — delete it, or
+  make its type rule it out. *Nothing reaches it* is the reason to delete it,
+  never the reason to keep it untested.
+- ⚪ ran only while its module loaded: as 🔴.
+- ❔ a case ran it in text an edit wrote over: run the suite on the change and
+  read again before you decide.
+
+Code that ran is read for what it lost:
+
+- 🟡 reached only from far, or 🟠 from a distance not measured: not a gap.
+  Where the function is what the change is for, the red test belongs next to
+  it.
+- ▼ **no longer run** or ▽ **run by fewer cases**: a case that ran it at the
+  base no longer does. Either the change removed what called it, and the pull
+  request says so, or it is a regression to fix. The ▼ count holds regions whose
+  case stopped before them too: rerun a stopped case before you call its
+  regions lost.
+- **Cases added and removed**: the added ones are the red tests the change
+  claims; each removed one is named in the pull request with why.
 
 ## Improve a file's coverage
 
@@ -189,6 +283,50 @@ what they were and no initiator newly appears outside; revert it otherwise, and
 when a reading is unavailable. Two candidates in one rerun do not show which one
 was safe.
 [distill](../variance-authority/references/distill.md)
+
+## Hold a test against what its name says
+
+```bash
+variance ask test-claims --file e2e/signup.spec.ts --name 'retries a failed post'
+```
+
+The answer puts the test's claims, its name and the steps and assertions Eyes
+recorded, beside what it ran, what it adds to the suite and what it passed by. Judge it in this order:
+
+1. Take each claim in the name: a verb, a condition, an actor, such as
+   *retries*, *when offline*, *as a guest*. Find the region that does it: a
+   branch, a case, a loop body, a handler. Under
+   `only this test enters`, the test runs its claim. Under `Passed by`, it does
+   not, and `no test takes it` is a path the suite never runs.
+2. A test that runs the same regions as another test, structure aside, is
+   judged with that test, never alone. The one whose name says what both run keeps its name.
+   The other adds no execution: if its name claims something else, that is a
+   path to drive; if both names say the same, one of them goes.
+3. Compare the steps and assertions with the twin's, asked the same way. An
+   assertion is named by its matcher and its Locator, not the value it compares
+   against, so `toHaveText('')` and `toHaveText(/^Saved/)` read alike: read both
+   in the source. Two tests check one thing only when they drive the same input
+   down the same path and assert the same value.
+
+Then choose one action and name the exact change:
+
+- `keep`: it runs what its name says, and something no other test runs.
+- `rename`: it runs something of its own, but not what its name says.
+- `exercise the claimed path`: its name claims a region under `Passed by`, or
+  it runs the same regions as another test. Name the region and the input that
+  drives it, such as a post that fails once.
+- `collapse into <test>`: it adds no execution, and what it asserts fits into
+  that test as one more assertion.
+- `delete`: it adds no execution, another test drives the same input, and
+  every assertion it makes, that test makes too.
+
+Cite each judgement with the part and the row it comes from, such as
+`Passed by` → `src/app/http.js:17-19  handler in post  no test takes it`, and
+open the source only to read what a named region does. Before a `collapse` or a
+`delete`, break the line its own input decides, the branch or the value that
+input alone reaches, and run it beside the tests next to it: a test that alone
+fails checks something they do not.
+[orient](../variance-authority/references/orient.md#test-claims)
 
 ## Rules
 

@@ -228,6 +228,24 @@ describe('the cases closest to their limit', () => {
     expect(suite?.cases).toMatchObject({ closest: [{ name: 'half of much' }, { name: 'half of little' }] });
   });
 
+  it('carries the statement times of a cut case, and none for an uncut one', () => {
+    record(coverage([['test/a.test.ts', 300]]), {
+      tests: [
+        { id: 'a', file: 'test/a.test.ts', name: 'waits', duration: 260, times: [{ line: 4, time: 210_000 }, { line: 5, time: 12 }] },
+        { id: 'b', file: 'test/a.test.ts', name: 'uncut', duration: 100 },
+      ],
+      modules: [],
+    });
+
+    const [suite] = recordedDurations(root, 2);
+    const cases = suite !== undefined && !('unread' in suite) && !('unread' in suite.cases) ? suite.cases.slowest : [];
+
+    expect(cases).toEqual([
+      { file: 'test/a.test.ts', name: 'waits', duration: 260, times: [{ line: 4, time: 210_000 }, { line: 5, time: 12 }] },
+      { file: 'test/a.test.ts', name: 'uncut', duration: 100 },
+    ]);
+  });
+
   it('leaves a record before the column with nothing to rank, and every case still timed', () => {
     twoModules();
 
@@ -302,6 +320,43 @@ describe('the record an answer read', () => {
     expect(suite).not.toHaveProperty('landed');
   });
 
+  it('ranks the files within each class of machine their runs landed on, never across one', () => {
+    const runner = { arch: 'x64', cores: 2 };
+    const laptop = { arch: 'arm64', cores: 12 };
+    const at = record({ ...coverage([['test/a.test.ts', 40], ['test/b.test.ts', 900], ['test/c.test.ts', 300], ['test/d.test.ts', 10]]), commit });
+    writeFileSync(commitRunsFile(at), commitRunsText({
+      commit,
+      latest: LANDED,
+      runs: 2,
+      landings: [
+        { files: ['test/a.test.ts', 'test/c.test.ts'], machine: laptop },
+        { files: ['test/b.test.ts'], machine: runner },
+      ],
+      standing: [{ commit: 'e'.repeat(40), files: ['test/d.test.ts'] }],
+    }));
+
+    const [suite] = recordedDurations(root, 1);
+
+    expect(suite).toMatchObject({
+      timed: 4,
+      machines: [
+        { machine: runner, slowest: [{ file: 'test/b.test.ts', duration: 900 }], timed: 1 },
+        { machine: laptop, slowest: [{ file: 'test/c.test.ts', duration: 300 }], timed: 2 },
+        { slowest: [{ file: 'test/d.test.ts', duration: 10 }], timed: 1 },
+      ],
+    });
+    expect(suite !== undefined && 'machines' in suite ? suite.machines?.[2] : undefined).not.toHaveProperty('machine');
+  });
+
+  it('groups nothing by machine when no run beside the record names one', () => {
+    const at = record({ ...coverage([['test/a.test.ts', 40]]), commit });
+    writeFileSync(commitRunsFile(at), commitRunsText({ commit, latest: LANDED, runs: 1, landings: [{ files: ['test/a.test.ts'] }] }));
+
+    const [suite] = recordedDurations(root, 1);
+
+    expect(suite).not.toHaveProperty('machines');
+  });
+
   it('still answers from a record whose runs beside it cannot be read', () => {
     const at = record({ ...coverage([['test/a.test.ts', 40]]), commit });
     writeFileSync(commitRunsFile(at), 'not json');
@@ -367,13 +422,13 @@ describe('slowest where', () => {
 });
 
 describe('the times a shard places its files by', () => {
-  it('holds every timed file, the commit it was recorded at and the record it read, and leaves an untimed one out', () => {
+  it('holds every timed file, the commit it was recorded at and the record it read, and lists an untimed one apart', () => {
     const at = record({ ...coverage([['test/a.test.ts', 40], ['test/b.test.ts', undefined], ['test/c.test.ts', 0]]), commit: 'c'.repeat(40) });
 
     const times = recordedTimes(at);
 
     const read = `sha256:${createHash('sha256').update(readFileSync(at)).digest('hex')}`;
-    expect(times).toEqual({ recording: at, read, commit: 'c'.repeat(40), times: new Map([['test/a.test.ts', 40], ['test/c.test.ts', 0]]) });
+    expect(times).toEqual({ recording: at, read, commit: 'c'.repeat(40), times: new Map([['test/a.test.ts', 40], ['test/c.test.ts', 0]]), untimed: ['test/b.test.ts'] });
   });
 
   it('places a file by what running it cost, the phases before its first case included', () => {

@@ -1,6 +1,6 @@
 import { atCommit, findEntry, readLine, type HeldEntry, type KeptAt, type LineCell, type ShareLine, type ShareMiss } from '@variance-authority/core/share';
 import type { Config } from '../config.js';
-import { distanceFrom, keepsByCommit, keptBehind, lineCellOf, mergeBase, readerMainline, READ_REUSE_MS, type Unconfigured } from '../share-lines.js';
+import { distanceFrom, keepsByCommit, lineCellOf, mergeBase, readerMainline, READ_REUSE_MS, type Unconfigured } from '../share-lines.js';
 import type { Here } from './share.js';
 
 /**
@@ -28,6 +28,8 @@ export interface MainlineAt {
   readonly commit: string;
   /** Commits the entry is behind `HEAD`'s merge base with the mainline; negative when ahead. */
   readonly distance?: number;
+  /** The run behind it ran part of the suite, so a whole entry at the same commit replaces it on the line. */
+  readonly partial?: true;
 }
 
 /**
@@ -76,7 +78,8 @@ export async function mainlineEntry(
   if ('miss' in found) return { mainline, ...found };
 
   const distance = await distanceFrom(config, mainline, found.entry.commit, cwd, base);
-  return { at: { mainline, commit: found.entry.commit, ...(distance !== undefined ? { distance } : {}) }, held: found };
+  const partial = found.entry.partial === true ? { partial: true as const } : {};
+  return { at: { mainline, commit: found.entry.commit, ...(distance !== undefined ? { distance } : {}), ...partial }, held: found };
 }
 
 /** One entry a line holds, and its bytes and images on demand. */
@@ -125,10 +128,18 @@ export async function nearestHolding(
   if ('miss' in latest ? latest.miss.kind !== 'newer' : latest.entry.commit === base) return latest;
   const held = await cell.commits!(line);
   if (!Array.isArray(held)) return { miss: held as ShareMiss };
-  for await (const commit of keptBehind(base, new Set((held as readonly KeptAt[]).map((one) => one.commit)), cwd)) {
-    if (commit === base) continue;
+  const { keptBehind } = await import('@variance-authority/sense/test-selection');
+  const kept = new Set((held as readonly KeptAt[]).map((one) => one.commit));
+  kept.delete(base);
+  // One at a time, each walk going on from the parent of the last: the nearest record answers before an old one is walked to.
+  let from = base;
+  for (;;) {
+    const [commit] = keptBehind(cwd, from, kept, { firstParent: true, first: 1 });
+    if (commit === undefined) break;
     const found = await entryIn(cell, atCommit(line, commit), name);
     if (!('miss' in found) || found.miss.kind !== 'absent') return found;
+    kept.delete(commit);
+    from = `${commit}^`;
   }
   return latest;
 }

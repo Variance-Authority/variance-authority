@@ -3,10 +3,12 @@
 Coverage-based test selection runs, after a change, only the tests that
 executed the code you changed, according to a recording of an earlier run.
 [Variance Authority](README.md) records that relation on the suite you already
-run, for no more than 8% of its run time, and parses each changed file as it was
+run, for nothing measurable inside its tests on two public suites, and parses each changed file as it was
 recorded and as your diff leaves it before it selects a test. On an unmodified
 Zod checkout, a one-line edit selects 6 test files, 8 runs in all, where
 rerunning every file that loads the changed module selects 197.
+
+It is a step in [Make CI faster](path-faster-ci.md).
 
 This page compares that approach with other selectors: what each one records,
 where each one widens, and what each one costs to run on every change.
@@ -61,11 +63,15 @@ Some of them already ignore edits a test cannot observe. pytest-testmon
 compares syntax trees, so a comment or whitespace change selects nothing.
 Teamscale documents the same for comments, whitespace and renames.
 
-The selectors built into your tools work from the import graph instead:
-`jest --changedSince` and `vitest --changed` decide by file, and `nx affected`
-and `turbo --affected` decide by project. Google's TAP and Meta's predictive
-test selection both considered per-test coverage for their monorepos and
-decided against it. The [TAP
+The selectors built into your tools keep nothing below the file:
+`jest --changedSince` and `vitest --changed` walk the import graph and decide
+by file, and `nx affected` and `turbo --affected` decide by project or task.
+Nx's [Ultracache](https://nx.dev/docs/features/ci-features/remote-cache#ultracache-and-affected)
+records the files a task read, and `nx affected` selects from them in CI;
+[`variance job`](https://variance-authority.dev/reference/packages/cli#job-record-what-a-build-read)
+records a build the same way, under the job rather than on Nx's agents.
+Google's TAP and Meta's predictive test selection both considered per-test
+coverage for their monorepos and decided against it. The [TAP
 paper](https://huang.isis.vanderbilt.edu/cs8395/paper/google-testing-icse-seip-17.pdf)
 names the overhead of instrumentation and how quickly churn makes a coverage
 report obsolete. The [Meta paper](https://arxiv.org/abs/1810.05286) calls
@@ -231,10 +237,10 @@ change is how it answers four questions.
 
 **What does the recording cost?** The coverage your runner already offers
 reads the engine's counters, and those counters cover every script the worker
-loaded, whether a test used it or not. On three public suites, `--coverage`
-adds 26% to 30% to every run and produces a union with no record of which test
-covered what. Reading those counters once per test costs 2.1× to 2.7× on a
-jsdom suite. At that cost the per-test relation is not
+loaded, whether a test used it or not. On two public suites, classic coverage
+adds 34% to 36% to every run and produces a union with no record of which test
+covered what. Reading those counters once per test costs 2.1× to 2.7× on
+[a jsdom suite](selection-tanstack-query.md#what-the-recording-run-cost). At that cost the per-test relation is not
 recorded on every run, so it describes an older commit.
 
 **What grain does a change charge?** A selector that decides by package or by
@@ -262,10 +268,19 @@ without telling you.
 
 **It records with a probe, not the profiler.** The recorder writes a counter at
 each region as your code is transformed, so the cost depends on what your tests
-ran. On Zod, TanStack Query and Material UI, recording costs at most 1.02×,
-1.08× and 1.03× the plain run, against 1.26× to 1.30× for `--coverage` on the
-same suites. At that
-cost you can record on every run, which keeps the record current.
+ran. On a suite of about three minutes, Variance Authority's own unit suite of
+1,236 test files, the whole run at the default precision takes 1.065× the plain
+run: 205.0 s against 192.6 s, the median of three alternating rounds on an
+Apple M4 Max, Node 24, timing `yarn vitest run` against
+`yarn vitest run --config tools/uninstrumented.config.mts`. On Zod and TanStack
+Query, short suites of about ten seconds, recording costs nothing measurable
+inside the tests at any precision, where classic coverage adds 12% and 37%. The
+whole run takes 0.99× on Zod and 1.16× on TanStack Query, against 1.36× and
+1.34× for classic coverage; Zod's figure is nothing measurable. TanStack
+Query's is higher because of the transform that places the probes: its jsdom
+workers transform many modules in a run of 12.5 s, so the transform is most of
+the difference. Recording only the modules each test file loaded takes it to
+1.05×. At that cost you can record on every run, which keeps the record current.
 [Test-level coverage](test-level-coverage.md#what-you-already-believe-this-costs)
 has the measurements and how they were made.
 When a test file is the grain you select at,
@@ -276,7 +291,9 @@ two ways. Ekstazi compares a class by a checksum that leaves out debug
 information, so an edit to a comment selects nothing; under `loads` any change
 to a file's text selects every test file that loaded it. Ekstazi also records
 the resource files a test opens, where `loads` sees only what the run transforms; a file
-read with `fs` is a [precondition](execution-record.md) you declare.
+read with `fs` is one you name by a
+[`/// <depends>`](selecting.md#where-sourcedirs-starts-the-answer) in the module
+that reads it.
 
 **It records blocks, and names them by position in the tree.** A region is a
 function, a branch arm, a loop body or a handler, and its identity is its
@@ -466,7 +483,7 @@ unmodified fork with one commit of setup:
 | One-line edit, test files that load the changed module | 197 files | 149 files |
 | One-line edit, the record | 6 files in 8 runs, 1.5 s instead of 8.2 s | 9 files, 758 of 4,523 tests |
 | Test file runs skipped over sixty commits | 57% | 93% |
-| Recording cost, at most | 1.02× | 1.08× |
+| Recording cost on this short suite, default precision, against classic coverage | 0.99× against 1.36× | 1.16× against 1.34× |
 
 ```mermaid
 ---
@@ -506,9 +523,14 @@ commit and the record is never more than one commit old. A run of some of the
 tests also stamps the record with its commit, and the test files it left out
 keep the rows they recorded on an older text, as do the cases it did not run of
 a test file it ran only in part. Each of those test files is measured from the
-commit a run last finished it at: what changed after that commit is read from both texts,
-the way a change in your tree is, so a test runs for an edit to a region it
-entered and not for one elsewhere in the same file. The install is compared from
+commit a run last finished it at: what changed from that commit to your tree is
+charged to the regions it falls in, in the record's lines, so a test runs for an
+edit to a region it entered and not for one elsewhere in the same file, and a
+file your tree holds as that test ran it charges nothing. A file that differs
+between that commit and the record's is charged by its lines and not read by
+the parser, so an edit there that runs nothing differently, such as a comment,
+still runs a test that entered its region; every other file is read as a change
+in your tree is. The install is compared from
 that commit too. A patch you hand in with `--diff` is read as the whole change
 for every test. A test that last ran before the record's commit is then not
 charged with what changed between its commit and the record's, so it can be
@@ -529,12 +551,12 @@ says when that happens and when it does not.
 
 - [Run the tests an edit needs](test-an-edit.md) for the loop: wrap the
   runner once, then set one variable on each run.
-- [Record your Vitest, Jest or Rstest suite](../packages/sense/README.md) with
-  `@variance-authority/sense`, or [any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) with
-  `@variance-authority/sense/runner`. Under Vitest or Jest 30, set
-  `VARIANCE_AUTHORITY_SINCE` when you run it, and the runner
+- [Record your suite](supported-frameworks.md#record-which-tests-ran-each-line)
+  with the seam its runner takes. Where the runner
+  [reads the selection itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach),
+  set `VARIANCE_AUTHORITY_SINCE` when you run it, and the runner
   [drops what the change cannot reach](../packages/sense/README.md#let-the-runner-skip-them).
-  Rstest and a runner recorded through `/runner` have no such seam: read the
+  Elsewhere, read the
   skip list from `variance select --format json` and leave those files out
   where your runner lists its test files.
 - [Measure test distance](distance.md) to run the tests nearest to a change

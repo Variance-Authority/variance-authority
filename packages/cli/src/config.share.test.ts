@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, parseConfig } from './config.js';
+import { parseConfig } from './config.js';
+import { ConfigError } from './config-values.js';
 
 const OPTIONS = { source: 'variance.config.json', baseDir: '/repo' } as const;
 
@@ -51,6 +52,14 @@ describe('the share section', () => {
     );
     expect(attempt({ kind: 'http', endpoint: 'https://share.internal/web', token: { name: 'TOKEN' } }))
       .toMatchObject({ field: 'share.token.env' });
+  });
+
+  it('carries the source index only when the share opts in, and refuses a setting that is not true or false', () => {
+    expect(parseConfig({ ...VALID, share: { kind: 'directory', root: 'shared', sourceIndex: true } }, OPTIONS).share)
+      .toEqual({ kind: 'directory', root: '/repo/shared', sourceIndex: true });
+    expect(parseConfig({ ...VALID, share: { kind: 'directory', root: 'shared', sourceIndex: false } }, OPTIONS).share)
+      .toEqual({ kind: 'directory', root: '/repo/shared' });
+    expect(attempt({ kind: 'directory', root: 'shared', sourceIndex: 'yes' })).toMatchObject({ field: 'share.sourceIndex' });
   });
 
   it('refuses an empty mainline list, a namespace outside refs/, and the keys it replaced', () => {

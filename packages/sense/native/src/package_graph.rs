@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use rayon::prelude::*;
 
+use crate::chain_lookup::{live_records, At};
 use crate::compact::Layer;
 use crate::git::Oid;
 use crate::index_chain::{read_chain, Chain};
@@ -69,7 +70,9 @@ pub struct Orientation {
     /// Records the answer reads — crossing into or out of an asked package, or
     /// into a package one takes from — whose parse could not be joined to them.
     pub unread: u32,
-    /// Segments the manifest names past the first one that could not be used.
+    /// Segments lost to damage: those the manifest names past the first one
+    /// that could not be used, or none when writers kept moving the manifest
+    /// and the read kept a prefix — that answer is late, not damaged.
     pub dropped: u32,
 }
 
@@ -102,9 +105,6 @@ pub fn orient_packages(root: String, index: String, files: Vec<String>, rows: u3
     let listed = Listed { paths: &snapshot.paths, oids: &snapshot.oids };
     orientation(&root, &chain, &listed, &files, limits).map(Some).map_err(fail)
 }
-
-/// A folded record: its layer and row.
-pub(crate) type At = (usize, usize);
 
 /// One folded record as the answer sees it.
 struct Record<'a> {
@@ -168,6 +168,13 @@ impl Parties {
 }
 
 pub(crate) fn orientation(root: &str, chain: &Chain, listed: &Listed, files: &[String], limits: Limits) -> Result<Orientation, String> {
+    let (layers, owners) = opened(root, chain, listed)?;
+    Ok(orientation_over(chain, &layers, &owners, listed, files, limits))
+}
+
+/// The chain's layers, each opened and checked on every core, beside the
+/// packages that own the listed files: what every orient reading reads.
+pub(crate) fn opened<'a>(root: &str, chain: &'a Chain, listed: &Listed<'a>) -> Result<(Vec<Layer<'a>>, Owners<'a>), String> {
     let (layers, owners) = rayon::join(
         || {
             chain
@@ -179,7 +186,11 @@ pub(crate) fn orientation(root: &str, chain: &Chain, listed: &Listed, files: &[S
         },
         || owners(root, listed.paths),
     );
-    let layers = layers?;
+    Ok((layers?, owners))
+}
+
+/// The orientation of `files`, over layers and owners already read.
+pub(crate) fn orientation_over(chain: &Chain, layers: &[Layer], owners: &Owners, listed: &Listed, files: &[String], limits: Limits) -> Orientation {
     let owner_of = |file: &str| owners.files.get(file).map_or(NO_OWNER, |&(owner, _)| owner);
 
     let mut asked: Vec<u32> = Vec::new();
@@ -190,11 +201,11 @@ pub(crate) fn orientation(root: &str, chain: &Chain, listed: &Listed, files: &[S
         }
     }
 
-    let folded = fold(&layers);
-    let indexed: Vec<bool> = files.iter().map(|file| folded.contains_key(file.as_str())).collect();
-    let folded: Vec<(&str, At)> = folded.into_iter().collect();
+    let folded = live_records(layers);
+    let live: rustc_hash::FxHashSet<&str> = folded.iter().map(|&(file, _)| file).collect();
+    let indexed: Vec<bool> = files.iter().map(|file| live.contains(file.as_str())).collect();
 
-    let read: Vec<Record> = folded.par_iter().map(|&(file, at)| record(&layers, &owners, listed, file, at)).collect();
+    let read: Vec<Record> = folded.par_iter().map(|&(file, at)| record(layers, owners, listed, file, at)).collect();
     let stale = read.iter().filter(|record| record.stale).count() as u32;
     let mut parties = Parties::new(asked, owners.packages.len());
     let mut indexed_in = vec![0u32; parties.asked.len()];
@@ -219,10 +230,10 @@ pub(crate) fn orientation(root: &str, chain: &Chain, listed: &Listed, files: &[S
             })
         })
         .collect();
-    join_parses(&layers, &mut crossings);
+    join_parses(layers, &mut crossings);
 
     let used: Vec<Option<Vec<(u32, &str)>>> =
-        crossings.par_iter().map(|crossing| units(&layers, &owners, &parties, crossing)).collect();
+        crossings.par_iter().map(|crossing| units(layers, owners, &parties, crossing)).collect();
     let mut takes: Vec<(Uses, u32)> = parties.asked.iter().map(|_| (Uses::new(), 0)).collect();
     let mut taken: Vec<(Uses, u32)> = parties.asked.iter().map(|_| (Uses::new(), 0)).collect();
     // Every unit each counted package gets from outside it: a name's total.
@@ -281,40 +292,33 @@ pub(crate) fn orientation(root: &str, chain: &Chain, listed: &Listed, files: &[S
             }
         })
         .collect();
-    Ok(Orientation {
+    Orientation {
         owners: owners_asked,
         packages,
         records: folded.len() as u32,
         stale,
         unread,
-        dropped: chain.dropped,
-    })
+        dropped: chain.damaged(),
+    }
 }
 
-/// Every file's newest record. The fold is `compacted`'s: oldest layer first,
-/// its deletes, then its puts.
-pub(crate) fn fold<'a>(layers: &'a [Layer<'a>]) -> HashMap<&'a str, At> {
-    let mut folded: HashMap<&str, At> = HashMap::new();
-    for (at, layer) in layers.iter().enumerate() {
-        let (stored, records) = (&layer.stored, &layer.records);
-        for row in 0..records.deleted.len() {
-            folded.remove(stored.text(records.deleted.at(row)));
-        }
-        for row in 0..records.file.len() {
-            folded.insert(stored.text(records.file.at(row)), (at, row));
-        }
-    }
-    folded
+/// Whether the record at `at` is of the content git's tree holds for `file`
+/// today; false for a file git no longer lists.
+pub(crate) fn current(layers: &[Layer], owners: &Owners, listed: &Listed, file: &str, (layer, row): At) -> bool {
+    let (stored, records) = (&layers[layer].stored, &layers[layer].records);
+    owners.files.get(file).is_some_and(|&(_, listing)| {
+        stored.optional(records.digest.at(row)).is_some_and(|digest| names_object(digest, &listed.oids[listing as usize]))
+    })
 }
 
 /// Whether the record is stale, and which other packages its targets land in.
 fn record<'a>(layers: &'a [Layer<'a>], owners: &Owners, listed: &Listed, file: &'a str, at: At) -> Record<'a> {
     let (layer, row) = at;
     let (stored, records) = (&layers[layer].stored, &layers[layer].records);
-    let Some(&(owner, listing)) = owners.files.get(file) else {
+    let Some(&(owner, _)) = owners.files.get(file) else {
         return Record { file, at, owner: None, stale: true, others: Vec::new() };
     };
-    let stale = !stored.optional(records.digest.at(row)).is_some_and(|digest| names_object(digest, &listed.oids[listing as usize]));
+    let stale = !current(layers, owners, listed, file, at);
     let mut others: Vec<u32> = Vec::new();
     if records.targets_present[row] == 1 {
         // TODO: a target outside the tracked tree — an installed package, which
@@ -346,47 +350,12 @@ pub(crate) fn names_object(digest: &str, oid: &Oid) -> bool {
 /// Each crossing's parse, found the way the fold would find it: the key is the
 /// record's digest and its file's way (`keyFor` in `files.ts`), and the newest
 /// layer that puts or deletes the key decides. Only the wanted keys are looked
-/// at, so a question about three packages reads three packages' parses.
+/// up, so a question about three packages reads three packages' parses.
 pub(crate) fn join_parses(layers: &[Layer], crossings: &mut [Crossing]) {
-    let ways: Vec<String> = crossings.iter().map(|crossing| crate::index::way(crossing.file)).collect();
-    let mut wanted: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (at, crossing) in crossings.iter().enumerate() {
-        let (layer, row) = crossing.at;
-        let (stored, records) = (&layers[layer].stored, &layers[layer].records);
-        if let Some(digest) = stored.optional(records.digest.at(row)) {
-            wanted.entry(digest).or_default().push(at);
-        }
-    }
-    let (wanted, ways) = (&wanted, &ways);
-    let hits: Vec<(Vec<usize>, Vec<(usize, usize)>)> = layers
-        .par_iter()
-        .map(|layer| {
-            let (stored, parses) = (&layer.stored, &layer.parses);
-            let matching = |digest: u32, way: u32, into: &mut Vec<usize>| {
-                if let Some(held) = wanted.get(stored.text(digest)) {
-                    let way = stored.text(way);
-                    into.extend(held.iter().copied().filter(|&at| ways[at] == way));
-                }
-            };
-            let (mut deleted, mut found, mut put) = (Vec::new(), Vec::new(), Vec::new());
-            for row in 0..parses.deleted.len() {
-                matching(parses.deleted.at(row), parses.deleted_way.at(row), &mut deleted);
-            }
-            for row in 0..parses.key.len() {
-                matching(parses.key.at(row), parses.way.at(row), &mut found);
-                put.extend(found.drain(..).map(|at| (at, row)));
-            }
-            (deleted, put)
-        })
-        .collect();
-    for (layer, (deleted, put)) in hits.into_iter().enumerate() {
-        for at in deleted {
-            crossings[at].parse = None;
-        }
-        for (at, row) in put {
-            crossings[at].parse = Some((layer, row));
-        }
-    }
+    let keys = crate::chain_lookup::ParseKeys::new(layers);
+    crossings.par_iter_mut().for_each(|crossing| {
+        crossing.parse = keys.of(crossing.at, crossing.file);
+    });
 }
 
 /// One name an `export … from` passes on: `imported` is `*` for a star, and

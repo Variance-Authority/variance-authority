@@ -394,19 +394,23 @@ object store — packed, for everything that arrived with the clone.
 
 So stop asking the filesystem for them and ask git.
 
-The address is already in hand. A scan takes its digests from `ls-tree` — a
-blob's name is the hash of its contents, which is what spares it hashing the
-repository itself — and that name is also where the bytes sit in the pack. The
-key carried to decide whether a file needs reading is the key that fetches it.
+The address is already in hand. Git's index supplies each tracked path and its
+blob id; the scan overlays local changes. A blob's name is the hash of its
+contents, which spares the scan hashing unchanged files, and that name is also
+where the bytes sit in the pack. The key used to decide whether a file needs
+reading is the key that fetches it.
 Every `open` in the sections above took the long way round to bytes that a
 process one pipe away had indexed under an id the scan was already holding.
 
-`cat-file --batch` opens that pack once per process, and every object after
-that is a seek and an inflate: no path walk, no name cache, no vnode lock
-shared with five other readers, and nothing for a filter driver to intercept.
-Objects written since the last repack are loose rather than packed and cost one
-open each, which is the worktree price for the handful of files that have it —
-the same command answers for both and the caller never learns which it got.
+A reader opens that pack once, and every object after that is a seek and an
+inflate: no path walk, no name cache, no vnode lock shared with five other
+readers, and nothing for a filter driver to intercept. Objects written since the
+last repack are loose rather than packed and cost one open each, which is the
+worktree price for the handful of files that have it — the same lookup answers
+for both and the caller never learns which it got. The figures in this section
+up to the wave threshold were taken with `cat-file --batch`, the reader the scan
+had then; it now reads the store in the addon's own process, and the last
+paragraphs of the section say what that moved.
 
 Repository size decides this, and it decides it in opposite directions.
 
@@ -436,36 +440,44 @@ real repository, and one `cat-file` stream on its own reads all of its module
 blobs in 1,024.75 ms, ahead of the 1,274.3 ms six readers take to open and read
 the same files; lookup with no content is 120.99 ms of that.
 
-So both paths ship, and what picks between them is the size of the wave — one
-wave being however many files a scan has decided it needs at once, which is
-every module in the repository on a cold run and a handful on a warm one.
-On Material UI, starting a `cat-file` process costs 7.08 ms and a blob saves
-about 53 µs against an open; the two divide to about 134 files, and
-`FILES_PER_PROCESS = 160` rounds it up rather than down, because a bucket that
-only just clears the line saves nothing worth a process. On Kibana a process
-costs 8.48 ms to start, and at the same 53 µs a blob the two divide to 160 files,
-which is the constant as it stands. A wave below 160 files reads from disk,
-where the chunked pipeline overlaps the next open with the current parse. Both
-give the same answers, and the number is worth remembering for the incremental
-table below, where every wave is smaller than it.
+So both paths ship, and what picks between them is how many files a scan has
+read, not how many one wave holds. The in-process reader has no process to
+start, but opening it asks git two questions, 15.5 to 16.3 ms on Kibana, and a
+walk that opened it once per wave paid that again on every wave of a deep
+import graph. Now a tree opens it once, when the files its scans have read
+reach `STORE_CROSSOVER`, the 3,000 at which `ask grep` opens its store, and
+every later wave of those scans reads from it. A tree lives for one index
+or one update. With the store already open, a warm page cache reads and parses Kibana's files faster from it than from disk at every size: 160
+files take 2.53 ms against 3.71, 500 take 7.83 against 10.34, 800 take 12.54
+against 15.59, and 2,000 take 28.91 against 38.41. That saving, about 5 µs a
+file, pays for the open after about 3,000 files. On a first pass over files not
+read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
+against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache, and a
+machine whose endpoint agent inspects every open, are where the store should
+win most, and neither is measured here. Below the crossover a scan reads from
+disk, where the chunked pipeline overlaps the next open with the current
+parse. Both give the same answers, and the incremental table below is all
+below it.
 
 Nothing changes for dirty or untracked files. Those are hashed with
-`hash-object`, which does not write the object, so `cat-file` answers `missing`
-and the read falls back to opening the file — the path every other failure
-already used.
+`hash-object`, which does not write the object, so the store holds nothing by
+that id and the read falls back to opening the file — the path every other
+failure already used. So does a repository whose ids may not name the bytes
+checkout wrote: one with a replace ref, or an object format other than SHA-1,
+is read from disk whole.
 
 The two paths are shaped differently because the thing they are hiding is
 different. A worktree read is waiting on a descriptor, so it has a bounded read
 pool in front of a wide parse pool with the two overlapped. A pack read is not
-waiting on anything worth hiding, so each stream reads its blob and parses it
-before asking for the next, and the stream count is the only width there is.
+waiting on anything worth hiding, so each thread reads its blob and parses it
+before asking for the next.
 
 On a mid-sized subtree where both paths are viable, the pack takes a cold scan
 from 582 ms to 473 and drops its kernel half by forty percent. On the whole of
 Kibana it takes a cold scan from 7,945.7 ms to 7,723.9 and its system time from
 8,896.9 ms to 2,507.4: 72% less kernel time for 3% less wall clock. Those two
 Kibana scans come from a build of the addon forced onto one path for every
-wave, each the median of three. The shipped scan picks its path by wave size,
+wave, each the median of three, with the `cat-file` reader. The shipped scan picks its path by wave size,
 and its cold scan is the 6,344 ms below, the median of three runs taken apart
 from those two: read the forced builds against each other, not against it.
 
@@ -489,6 +501,39 @@ costs 1,543.8 ms, in the ripgrep table below. In a profiled cold run, 5,582 ms
 of the 6,757 ms sampled is one native call, the one that reads, parses and
 resolves the whole module closure. Against 1,543.8 ms, that leaves about four
 seconds of the call for resolving specifiers and walking the closure.
+
+The scan's wave and `ask grep` read the store through one reader, in the addon's
+own process through gitoxide's object database. Over every module, read and
+parsed, that reader leaves the scan's wave where six `cat-file` streams had it:
+1,456 ms against 1,411 on Kibana's 107,041, and 740 against 797 on 194,236 over
+seven copies of Material UI. A 200-file wave, which pays the opening and little
+else, takes 15 ms where the streams took 26 on Kibana and 21 on Material UI.
+
+A search needs one proof more than the scan does, because it holds no blob id:
+git's index. A file the index holds as an unconflicted regular file, with none
+of skip-worktree, assume-unchanged or intent-to-add set, whose `lstat` still
+matches the entry to the nanosecond and is not racy against the index, and whose
+blob is its size and no git-lfs pointer, is that blob, and is searched out of
+the store; every other file is opened. A checkout git rewrote to another length,
+by line endings, fails the size and is opened; `ident` can keep the length, so
+where an attributes file names it, a blob holding `$Id` is opened too. A
+checkout an encoding or a filter rewrote at its length, before the attribute
+was removed, is the one file searched as its blob and not its bytes: git's
+`status` calls it unchanged too, until it is checked out again. Opening the store for
+a search asks git four questions, loads the index and reads the attributes
+files git and the index name, about 18 ms, and a search from disk costs as much at about 3,000
+files, which is `STORE_CROSSOVER`; a shorter list opens nothing. Over Kibana's
+`x-pack`, 93,966 files, the search from disk takes 988 ms and the one from the
+store 217 ms, where `rg` over the same folder takes 1,027; over its `src`,
+38,463 files, 354 ms and 99; over one copy of Material UI, 28,395 files, 226 ms
+and 69, where `rg` takes 369. A repository whose blobs may not be the bytes on
+disk is searched from disk whole: one with a replace ref, a clean, smudge or
+process filter other than git-lfs's, a `working-tree-encoding` in any
+attributes file, which can rewrite a file at its length, an object format other
+than SHA-1, or more than fifty packs and no multi-pack index. The untracked
+attributes files below the root are read beside the search rather than before
+it, since on APFS the lookups queue behind each other; one naming
+`working-tree-encoding` or `ident` runs the search again from disk.
 
 ## After the first read, you do not read it again
 
@@ -523,8 +568,8 @@ path, and the 78 is whatever that path picked up afterwards, as Kibana's 265 is.
 On the warm rows of both checkouts they count everything.
 
 **Every warm row reads from the worktree, not the pack.** A hundred and four
-files re-read is a wave of a hundred and four, which is below the 160 the
-section above spends a paragraph deriving, so it takes the disk path — and the
+files re-read is a scan of a hundred and four, far below the 3,000 a scan reads
+before it opens the store, so it takes the disk path — and the
 files in these waves are the ones that just changed, which git has no object
 for until somebody commits them. The pack is the cold path's answer. The warm
 path's answer is that there are four files.
@@ -579,16 +624,13 @@ names straight onto directories inside it, `@kbn/i18n` onto
 beside that directory would be what `@kbn/i18n` resolves to. So every record
 that imports one of those packages watches the directory, 35% of the index.
 
-One repository shape removes the per-directory bound: a `tsconfig` the scan
-cannot follow, because it is not valid JSON or because its `extends` does not
-land on a `tsconfig*.json` or `jsconfig.json` your repository tracks — a base
-installed from a registry, say, rather than one of your workspace's own
-packages. A bare specifier is bounded by the `paths` a configuration declares, so
-a configuration that cannot be read is no bound at all, and there every added
-path invalidates every record. The symptom is a warm run that costs what a cold
-one does. [A `tsconfig` the scan cannot
-follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists every such
-`extends`.
+One repository shape removes the per-directory bound for one config's patterns:
+a `tsconfig` the scan cannot read, because it or a base it `extends` is not
+valid JSON. A bare specifier only it maps is then bounded only by the directory
+its answer sits in; every other config's patterns still bound their own. That costs
+nothing — no run turns cold — but an import through a pattern keeps its answer
+until the importing file is edited. [A `tsconfig` the scan cannot
+follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists the cases.
 
 ### Where the third of a second is
 
@@ -622,8 +664,15 @@ base.
 ### git, and the two accelerators
 
 Everything Variance Authority knows about a working tree comes from git.
-`ls-tree` reads the commit and does not grow with the checkout. `status` reads
-the working tree and does, so it is the row that matters, and git ships two
+Reading the commit's tree does not grow with the checkout, and `variance index`
+reads it only where it changed: it keeps the tree beside the index by the tree
+id of every package, so an unchanged `HEAD` reads no tree. A commit, a pull or a
+branch switch compares each changed package's old tree with its new one in git's
+object store and reads only the trees on the changed paths. With `HEAD`
+unchanged, that part falls from about 80 ms to about 20 ms on Kibana and from
+about 1.1 s to about 50 ms on Firefox, and the run as a whole does not move on
+either, because the tree is read while the working tree is walked. `status` reads the
+working tree and grows with it, so it is the row that matters, and git ships two
 accelerators for it that are off by default:
 
 | Asking git for `status` | Material UI | Kibana |
@@ -663,20 +712,46 @@ container boundary. When it is, git recomputes.
 ### A Watchman that already watches the checkout
 
 When a Watchman server already watches your checkout, an update asks it which
-files changed since the last update, and asks git only when one did. The update
+files changed since the last update, and compares only those. The update
 keeps, beside the index it writes, the listing git made and the Watchman clock
 taken before git made it. Next time, when the same server reports no change since
 that clock, and none of git's own files changed — `HEAD`, the index, a ref, an
 exclude or configuration file — the update reads the listing it kept and runs
 no git at all. When all it reports are paths git ignores — a tool's cache, a
-build's output — the update asks git only `check-ignore` about them. On Material
+build's output — the update asks git only `check-ignore` about them. A watch that ignores
+directories itself, such as `node_modules` or `dist`, vouches the same way:
+what it ignores is out of the source. On Material
 UI's 41,171 paths an update that runs no git takes 22 ms against 121 ms with git.
 
-Anything else lists with git, as above: a change Watchman reports, a server
-that restarted, a checkout no server watches, a machine with no Watchman. Nothing
-starts a server or adds a watch. Under a watch, an update that lists with git
-costs 5 ms more when only git's files changed, and 29 ms more when a tracked file
-did: the Watchman round trips that found the change. The watch is yours to add:
+When files did change, through an edit, a branch switch, a reset or a commit,
+the same server names every file that moved since the kept listing's clock. The
+update reads git's index, but compares only those files, and the files the
+kept listing did not hold clean, against the working tree; the kept listing answers for every other path. The
+files git does not track are the kept listing's and the moved ones, less those
+git ignores. A directory whose `.gitignore` moved is walked again, since a
+changed rule may show a file no listing held. So a switch costs what it moved,
+not the size of the checkout. Under a watch, a switch one commit away and back
+takes the listing from about 0.66 s to about 0.23 s on Kibana, and from about
+2.2 s to about 0.67 s on Firefox, where the run as a whole falls from about
+5.9 s to about 4.4 s. A switch 60 commits away on Firefox, 308 files, costs the
+same as one commit away. On Kibana, 200 commits away moves 4,039 files and the
+root `.gitignore`, so every directory is walked again for untracked files.
+
+Git answers first, and Watchman only skips work. Each question an update asks
+the server waits no longer than a settled watch takes to answer, about a second. A watch that is
+still crawling a fresh worktree, or still catching up after a large switch, is
+no answer, and the update lists with git at git's speed. The question whether
+the watch has caught up runs beside git's listing, not before it, and only a
+watch that has caught up gives the next update its clock. On Firefox, a fresh
+worktree under a crawling watch takes the same time as one with no watch, about
+15 s for the run. On Kibana, the switch 200 commits away is still being reported
+when the update asks, so the update waits that second, lists with git, and
+takes about 6 s for the run.
+
+Anything else lists with git, as above: an exclude or configuration file that
+changed, a server that restarted, a checkout no server watches, a machine with
+no Watchman. Nothing starts a server or adds a watch. The watch is yours to
+add:
 
 ```bash
 watchman watch-project .
@@ -826,6 +901,17 @@ the ripgrep comparison are each the **best of three**, which is the run least
 disturbed by the rest of the machine. On Kibana the pack-table row and the
 one-stream `cat-file` figures are the best of five, `cat-file` start-up is the
 median of 21, and the pack-against-disk cold scans are the median of three.
+The `ask grep` figures are each the **median of seven**, the search from the
+store and the one from disk run back to back on Kibana at `2df7209048` and
+Material UI at `37663aaa43`, under a load average between 4 and 13 on sixteen
+cores; the crossover is the median of eight per list size, from 100 files to
+the whole folder, the two paths interleaved, under a load between 4 and 5. The
+scan's wave figures are the median of seven, the `cat-file` build and the
+in-process one interleaved on the same files, under a load between 9 and 10; the
+disk-against-store waves with the store opened once are the median of seven,
+each run a different sample of Kibana's files, under a load near 26; and each
+opening of the store is the median of nine, the scan's under a load of 9 and the
+search's under 14.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
@@ -837,7 +923,8 @@ a clone of either checkout: `source-index.mjs` for the floor table, the
 incremental table and Material UI's git rows, `read-width.mjs` for the width
 sweep, `scan-cost.mjs` for ripgrep. The rest come from harnesses that are not
 in the repository. On both repositories, that is the probes, the chunk sweep,
-the pack table, the `cat-file` start-up and the pack-against-disk scans. On
+the pack table, the `cat-file` start-up, the pack-against-disk scans, the
+store's crossover, the scan's wave and the `ask grep` figures. On
 Kibana it is also the publish figures, the `status` figures and the profiled
 cold run. The TypeScript figure is the
 module reader Sense replaced with the addon, timed against it on the same files

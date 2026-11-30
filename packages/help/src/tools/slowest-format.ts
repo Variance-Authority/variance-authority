@@ -3,15 +3,8 @@
  * record this is, whose and how old, then the cases closest to their limit,
  * the slowest files, and the slowest cases, each under a first line that names
  * the scope it applied. Asked for cases over a time, the question is about
- * cases, so the files stand aside.
- *
- * A case closest to its limit is stated as its run and its limit, never as a
- * breach: the run spans hooks and attempts, the limit one attempt, so a passing
- * case can read above it.
- *
- * A scope that matched nothing says which half matched nothing, and a `to`
- * path the record holds no row for is named as unrecorded: a table with no
- * rows would read as *no test is slow here*, which is a claim nobody measured.
+ * cases, so the files stand aside. Files whose runs named their machines are
+ * ranked once per class of machine, since a figure compares only within one.
  */
 
 // compass: variance-authority.report.agent-surface
@@ -24,7 +17,7 @@ import type {
   ScopeCounts,
   TimedTestCase,
 } from '@variance-authority/sense';
-import { ago } from '@variance-authority/sense/test-selection';
+import { ago, aroundText, describeMachine, shareOf } from '@variance-authority/sense/test-selection';
 
 /** A duration as a reader compares them: milliseconds under a second, seconds to a tenth above. */
 export function spent(milliseconds: number): string {
@@ -57,12 +50,14 @@ export function formatSlowest(
   const atLeast = over === undefined ? '' : `, at least ${asked(over)}`;
   for (const suite of suites) {
     const of = suite.suite === undefined ? '' : `, suite ${suite.suite}`;
+    // Cases are not yet ranked per machine: where the files ran on more than one, their headers say so.
+    const mixed = 'machines' in suite && (suite.machines?.length ?? 0) > 1 ? `, on ${suite.machines!.length} classes of machine together` : '';
     if (lines.length > 0) lines.push('');
     const told = [
       recordLine(suite, now),
-      closestSection(suite.cases, `Closest to their limit${of}${where}${atLeast}`),
-      over === undefined ? section(suite, `Slowest recorded test files${of}${where}`, 'file', scope, (row) => row.file) : [],
-      section(suite.cases, `Slowest recorded test cases${of}${where}${atLeast}`, 'case', scope, (row) =>
+      closestSection(suite.cases, `Closest to their limit${of}${where}${atLeast}${mixed}`),
+      ...(over === undefined ? fileSections(suite, `Slowest recorded test files${of}${where}`, scope) : []),
+      section(suite.cases, `Slowest recorded test cases${of}${where}${atLeast}${mixed}`, 'case', scope, (row) =>
         `${row.file}  ${'name' in row ? row.name : ''}`, over),
     ];
     lines.push(...told.filter((part) => part.length > 0).flatMap((part, at) => (at === 0 ? part : ['', ...part])));
@@ -70,11 +65,48 @@ export function formatSlowest(
   return lines.join('\n');
 }
 
+/**
+ * The slowest files, once for each class of machine they ran on where the runs
+ * named one. What no class holds alone — the untimed files, the unrecorded
+ * paths — is counted once, under the last.
+ */
+function fileSections(suite: RecordedDurations, named: string, scope: DurationScope): string[][] {
+  const file = (row: Row): string => row.file;
+  if ('unread' in suite || suite.machines === undefined) return [section(suite, named, 'file', scope, file)];
+  const { machines } = suite;
+  return machines.map(({ machine, slowest, timed }, at) => {
+    const last = at === machines.length - 1;
+    const on = machine === undefined ? 'a machine its run did not name' : describeMachine(machine);
+    const read = { ...suite, slowest, timed, untimed: last ? suite.untimed : 0, scope: last ? suite.scope : { ...suite.scope, unrecorded: [] } };
+    return section(read, `${named}, on ${on}`, 'file', scope, file);
+  });
+}
+
+/** What an answer holds of the record it read, or why it read none. */
+type RecordRead =
+  | { readonly suite?: string; readonly recording: string; readonly origin: RecordOrigin; readonly commit?: string; readonly landed?: string }
+  | { readonly unread: string };
+
 /** Which record this suite's answer read: whose run, at which commit, how old. An unread one says why where it is listed. */
-function recordLine(suite: RecordedDurations, now: number): string[] {
+export function recordLine(suite: RecordRead, now: number): string[] {
   if ('unread' in suite) return [];
   const named = suite.suite === undefined ? 'Read' : `Suite ${suite.suite} read`;
   return [`${named} ${WHOSE[suite.origin]}${takenAt(suite, now)}, ${suite.recording}.`];
+}
+
+/** One answer per suite: the record it read, then what `told` says of it under `title` and the suite's name. */
+export function eachSuite<S extends RecordRead & { readonly suite?: string }>(
+  suites: readonly S[],
+  now: number,
+  title: string,
+  told: (suite: S, named: string) => string[],
+): string {
+  return suites
+    .map((suite) => {
+      const named = `${title}${suite.suite === undefined ? '' : `, suite ${suite.suite}`}`;
+      return [...recordLine(suite, now).flatMap((line) => [line, '']), ...told(suite, named)].join('\n');
+    })
+    .join('\n\n');
 }
 
 function takenAt({ commit, landed }: { readonly commit?: string; readonly landed?: string }, now: number): string {
@@ -83,7 +115,11 @@ function takenAt({ commit, landed }: { readonly commit?: string; readonly landed
   return commit === undefined ? at : `${at}, landed at a time the record does not hold`;
 }
 
-/** The cases that ran the largest share of their limit, each as its run and its limit. */
+/**
+ * The cases that ran the largest share of their limit, each as its run and its
+ * limit, over its slowest statement — never as a breach: the run spans hooks
+ * and attempts, the limit one attempt, so a passing case can read above it.
+ */
 function closestSection(cases: RecordedCaseDurations, named: string): string[] {
   if ('unread' in cases || cases.timed === 0) return [];
   if (cases.limited === 0) return [`${named}: none of the ${cases.timed} timed case(s) has a recorded limit, so they are listed by time alone.`];
@@ -96,7 +132,10 @@ function closestSection(cases: RecordedCaseDurations, named: string): string[] {
   const unlimited = cases.timed - cases.limited;
   return [
     `${named}, each as run and limit:`,
-    ...cases.closest.map((row) => `  ${pair(row).padStart(wide)}  ${row.file}  ${row.name}`),
+    ...cases.closest.flatMap((row) => [
+      `  ${pair(row).padStart(wide)}  ${row.file}  ${row.name}`,
+      ...statementLine(row, wide + 4),
+    ]),
     `${cases.closest.length} of ${cases.limited} limited case(s) shown` +
       `${unlimited === 0 ? '.' : `; ${unlimited} timed case(s) have no recorded limit.`}`,
   ];
@@ -110,7 +149,24 @@ function placeOf(scope: DurationScope): string {
 }
 
 type Read = RecordedDurations | RecordedCaseDurations;
-type Row = { readonly file: string; readonly duration: number; readonly name?: string };
+type Row = { readonly file: string; readonly duration: number; readonly name?: string; readonly times?: TimedTestCase['times'] };
+
+const WHOLE = 100;
+const MICROS = 1000;
+
+/**
+ * The line under a cut case whose slowest statement held a millisecond or more,
+ * indented to the case's label: the first reached among equals, its file line,
+ * its nearest millisecond, and its share of the case as `variance story` gives it.
+ */
+function statementLine({ file, duration, times }: Row, indent: number): string[] {
+  const slowest = times?.reduce((held, time) => (time.time > held.time ? time : held));
+  if (slowest === undefined || slowest.time < MICROS) return [];
+  const took = Math.round(slowest.time / MICROS);
+  const share = shareOf(slowest.time, duration) ?? WHOLE;
+  const around = aroundText(slowest);
+  return [`${' '.repeat(indent)}slowest statement ${file}:${slowest.line}, ${spent(took)}, ${share}% of the case${around === undefined ? '' : `; ${around}`}`];
+}
 
 function section(
   read: Read,
@@ -150,7 +206,7 @@ function section(
   const wide = Math.max(...rows.map((row) => spent(row.duration).length));
   return [
     `${named}, as their runner timed them:`,
-    ...rows.map((row) => `  ${spent(row.duration).padStart(wide)}  ${label(row)}`),
+    ...rows.flatMap((row) => [`  ${spent(row.duration).padStart(wide)}  ${label(row)}`, ...statementLine(row, wide + 4)]),
     `${rows.length} of ${read.timed} timed ${noun}(s) shown` +
       `${faster === 0 ? '' : `; ${faster} ran faster`}` +
       `${read.untimed === 0 ? '.' : `; ${read.untimed} recorded ${noun}(s) have no duration.`}`,
@@ -158,7 +214,10 @@ function section(
   ];
 }
 
-/** Which half of the scope matched nothing, since an empty table would say no half did. */
+/**
+ * Which half of the scope matched nothing, since an empty table would say no
+ * half did — that no test is slow here, which nobody measured.
+ */
 function emptyScope(counts: ScopeCounts, noun: string, scope: DurationScope, recording: string): string {
   const from = scope.from?.join(' or ');
   const to = scope.to?.join(' or ');
@@ -170,6 +229,7 @@ function emptyScope(counts: ScopeCounts, noun: string, scope: DurationScope, rec
   return `no recorded ${noun} under ${from} entered ${to}, in ${recording}.`;
 }
 
+/** A `to` path the record holds no row for, named as unrecorded rather than as slow-free. */
 function unrecordedLine(counts: ScopeCounts, recording: string): string[] {
   if (counts.unrecorded.length === 0) return [];
   const paths = counts.unrecorded.map((path) => `\`${path}\``).join(', ');

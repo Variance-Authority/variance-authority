@@ -57,6 +57,28 @@ describe('publishLine', () => {
     expect((await held(cell)).entries[0]?.commit).toBe('bbbb');
   });
 
+  it('keeps a whole entry when a run of part of the suite offers the same commit', async () => {
+    const cell = memoryLineCell();
+    await publishLine(cell, MAIN, [entry('suite-v1/unit', 'bbbb', 'whole')], { descends: linear, image: images });
+    const result = await publishLine(cell, MAIN, [{ ...entry('suite-v1/unit', 'bbbb', 'part'), partial: true }], {
+      descends: linear,
+      image: images,
+    });
+    expect(result).toMatchObject({ written: [], kept: [{ name: 'suite-v1/unit', commit: 'bbbb', because: 'whole' }] });
+    expect((await held(cell)).entries[0]).not.toHaveProperty('partial');
+  });
+
+  it('replaces a partial entry with a whole one at the same commit, and says which it holds', async () => {
+    const cell = memoryLineCell();
+    await publishLine(cell, MAIN, [{ ...entry('suite-v1/unit', 'bbbb', 'part'), partial: true }], {
+      descends: linear,
+      image: images,
+    });
+    expect((await held(cell)).entries[0]).toMatchObject({ commit: 'bbbb', partial: true });
+    await publishLine(cell, MAIN, [entry('suite-v1/unit', 'bbbb', 'whole')], { descends: linear, image: images });
+    expect((await held(cell)).entries[0]).not.toHaveProperty('partial');
+  });
+
   it('replaces after a force-push, when neither commit descends from the other', async () => {
     const cell = memoryLineCell();
     const unrelated: Descends = async () => false;
@@ -137,6 +159,36 @@ describe('publishLine', () => {
     const read = await readLine(cell, MAIN);
     if ('kind' in read) throw new Error(read.kind);
     expect(await read.image(IMAGE)).toEqual(ascii('png'));
+  });
+
+  it('sends an image once to a mainline and the commit it keeps it at, when the store shares images across lines', async () => {
+    const cell = memoryLineCell();
+    const asked: string[] = [];
+    const image = async (digest: string): Promise<Uint8Array> => {
+      asked.push(digest);
+      return ascii('png');
+    };
+    const published = await publishLine(cell, MAIN, [entry('report-v1', 'aaaa', 'one', [IMAGE])], {
+      descends: linear,
+      image,
+    });
+    if ('kind' in published) throw new Error(published.kind);
+    expect(published.atCommit).toEqual({ kept: ['aaaa'] });
+    expect(asked).toEqual([IMAGE]);
+    const kept = await readLine(cell, { ...MAIN, at: 'aaaa' });
+    if ('kind' in kept) throw new Error(kept.kind);
+    expect(await kept.image(IMAGE)).toEqual(ascii('png'));
+  });
+
+  it('sends an image again for the commit a mainline keeps it at, when each line holds its own', async () => {
+    const { imagesShared: _shared, ...cell } = memoryLineCell();
+    const asked: string[] = [];
+    const image = async (digest: string): Promise<Uint8Array> => {
+      asked.push(digest);
+      return ascii('png');
+    };
+    await publishLine(cell, MAIN, [entry('report-v1', 'aaaa', 'one', [IMAGE])], { descends: linear, image });
+    expect(asked).toEqual([IMAGE, IMAGE]);
   });
 
   it('leaves a line a newer writer owns alone', async () => {

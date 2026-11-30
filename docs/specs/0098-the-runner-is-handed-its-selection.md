@@ -1,16 +1,10 @@
 # Spec 0098 — the runner is handed its selection
 
-**Missing:** a way for a runner to receive the selection other than through its
-command line. `variance select --format vitest` and `--format jest` print the
-selection as runner arguments, and the documented loop substitutes them into the
-runner's argv. That breaks at the scale the product is for. macOS stops a
-command line at 1 MiB, which is about seven thousand absolute `--exclude=` paths
-of this repository's length. Windows `cmd` stops at 8,191 characters, about
-sixty. A private-corpus suite has about twenty-five thousand test files, and one
-change to a hub reaches most of them. The format is also where runner knowledge
-leaked into the selector: `select.ts` writes Vitest's absolute `--exclude` paths
-and Jest's escaped ignore patterns, so how a runner matches a path is decided in
-the one place that should not know which runner is asking.
+**Missing:** the argv formats' removal and the acceptance run. `--format
+vitest` and `--format jest` still print runner arguments, past the one minor
+release item 6 gave their deprecation. No run has
+handed twenty-five thousand test files to Jest and Vitest on macOS and Windows,
+which is the acceptance below.
 **Built on:** the recording seams in `@variance-authority/sense` — `./vitest`,
 `./jest`, `./rstest` and `./runner` — each a `withTestSelection` that wraps the
 project's configuration and contributes without replacing anything
@@ -114,7 +108,7 @@ every runner's flags to pass them through.
 |---|---|---|
 | Jest 30 | A `filter` module. Jest runs it before sharding, sorting and `--listTests`. | `filter` is a global setting, not a project one, so the seam sets it on the global configuration and chains the project's own. A command-line `--filter` replaces it and `--skipFilter` turns it off; either means no selection, and the seam says so on stderr. Jest 29 reads the paths a filter returns as no files, so the seam declares `jest ^30.0.0` as a peer and a selecting configuration under an older Jest throws while it loads, naming the version. |
 | Vitest 2–5 | A `sequence.sequencer` that wraps the project's sequencer and removes skipped specifications before calling its `shard` and `sort`. Vitest publishes no filter hook in any major. | The sequencer is read from the root configuration only, so under `projects` the seam wraps the root. Reporters are handed the collected paths, skipped files included (`onPathsCollected` in 2, `onTestRunStart` in 4); the summary's "Test Files" count is the run's. The run the seam records is the set the sequencer kept, not the paths reporters were handed. |
-| Rstest | None found. The seam's `include` decides which bundled modules are product source, for instrumentation, and drops no test file. | Unresolved; out of the first cut until a drop point is named. |
+| Rstest | `modifyRstestConfig`, from the Rsbuild plugin API Rstest exposes. Rstest awaits its callbacks, then plans the project's entries again; the seam adds the skipped files to the project's `exclude`, grouped in brace alternations under their common directory. | The seam finds the project's files as Rstest's planning does, with the same glob and options, to count them, so a later Rstest that plans differently miscounts. Case grain is refused: a kept file runs whole. |
 | Playwright Test | `testIgnore`: a `RegExp` whose `test` looks the file up in the skip set. Playwright asks each project's `testIgnore` about every file it finds, before it loads one and before it places a shard. | Playwright publishes no filter hook, and `--test-list-invert` is a flag that loads files first and compares every test against every entry, so the seam takes `testIgnore`. A project's own `testIgnore` replaces the top level's, so the seam appends to each one a project sets. The configuration is evaluated synchronously, so the selection is read in a `globalSetup` the seam puts ahead of the project's own, which runs in the same process before files are collected. `--list` runs no global setup and does not select; the seam says so. The pattern's source matches nothing, so a copy serialized to a worker drops nothing. |
 | `./runner` | The `skip` function, exported as it is. The author drops files where their runner discovers them, as they place the four existing calls. | Nothing new. |
 
@@ -266,8 +260,8 @@ These are the owner's to decide; each has a recommendation.
    point that costs nothing per file; Rstest has none named and Playwright's
    brings back the costs refused above), or all four together. Answered for
    Playwright: `testIgnore` is a drop point that costs one lookup a file and
-   loads nothing, so it selects. Rstest still has none named and does not
-   select.
+   loads nothing, so it selects. Rstest's is `modifyRstestConfig`, named
+   after the first cut (#1456).
 7. **The deprecation window** for `--format vitest|jest`: one minor release
    (recommended: the documented loop uses them, so a reader gets one release of
    the message naming the variable), or removal in the change that lands item 1.

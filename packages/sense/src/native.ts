@@ -12,52 +12,46 @@
  * the instrument loads it inside every test worker and the scanner's imports
  * are nothing a worker needs.
  */
-import type { EdgeKind, FileEdge, FileRecord, PackageEdge } from '@variance-authority/core/relate';
-import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
-import type { Digest } from './digest.js';
+import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
 import type { ResolveOptions } from './resolve.js';
-import { isRelative, kindFor, packageOf, requestOf } from './specifier.js';
-import type { Aliases, AliasTable } from './witness.js';
+import { builtFromBatch, recordOptions } from './native-built.js';
 import type { NativeIndexGraph, NativeIndexGraphOptions } from './native-index-graph.js';
 import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
-  NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult,
+  NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles,
 } from './native-journey.js';
+import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
+import type { NativeMainlineKept } from './native-mainline-kept.js';
+import type { NativePaths } from './package-owner.js';
+import type { NativeSourceIndexes } from './native-source-index.js';
 import type { NativeDistill } from './native-distill.js';
 import type { NativeSaid } from './native-said.js';
+import type { NativeRunCrossingsFold } from './native-run-crossings.js';
 import type { NativeJourneys, NativeJourneysListing } from './native-journeys.js';
 import type { NativeRecords } from './native-record.js';
-import { witnessesOf } from './witness.js';
-export { PLATFORMS, native, nativeAvailable, nativeRefusal, refusal } from './addon.js';
-export type {
-  NativeJourneyGraph,
-  NativeJourneySelection,
-  NativeJourneyChange,
-  NativeJourneyProjection,
-  NativeJourneyFold,
-  NativeJourneyFoldResult,
-  NativeJourneyModule,
-  NativeJourneyStitch,
-  NativeJourneyStitchResult,
-} from './native-journey.js';
 import type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
-export type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict };
 import type { NativeUpdateOptions, NativeUpdated } from './native-update.js';
 /** Every tracked path under a root, with the digest of the bytes on disk. */
 export interface NativeGitTree extends NativeOrientMapListing, NativeJourneysListing {
   readonly size: number;
   /** Watchman vouched for the listing the index held, and git listed nothing (`native/src/change_tree.rs`). */
   readonly vouched: boolean;
+  /** Git compared only what Watchman reports moved since the listing the index held (`native/src/held_listing.rs`). */
+  readonly followed: boolean;
   seeds(): string[];
   has(path: string): boolean;
   digest(path: string): string | null;
   digestsFor(paths: string[]): string[];
+  /** The parses the `stores` a scan read hold for `files` at `digests`, as a parse-only segment. */
+  keptParses(stores: string[], files: string[], digests: string[]): Uint8Array;
   scanBatch(
     root: string,
     files: string[],
@@ -66,6 +60,9 @@ export interface NativeGitTree extends NativeOrientMapListing, NativeJourneysLis
     readers?: number,
     tsconfig?: string | false,
     conditionNames?: string[],
+    stores?: string[],
+    records?: NativeRecordOptions,
+    held?: Uint8Array,
   ): NativeScanBatch;
   scanGraph(
     root: string,
@@ -75,16 +72,18 @@ export interface NativeGitTree extends NativeOrientMapListing, NativeJourneysLis
     tsconfig?: string | false,
     conditionNames?: string[],
     includeParses?: boolean,
+    stores?: string[],
+    records?: NativeRecordOptions,
+    held?: Uint8Array,
   ): NativeScanBatch;
   /** A cold closure held on the native side ([`native-index-graph.ts`](./native-index-graph.ts)). */
   indexGraph(options: NativeIndexGraphOptions): NativeIndexGraph;
-  /** A warm update of the source index on the native side; `null` when the JavaScript update has to ([`native-update.ts`](./native-update.ts)). */
-  updateIndex?(options: NativeUpdateOptions): NativeUpdated | null;
+  /** An update of the source index on the native side ([`native-update.ts`](./native-update.ts)). */
+  updateIndex(options: NativeUpdateOptions): NativeUpdated;
   paths(): string[];
   digests(): string[];
   named(names: string[]): string[];
   directories(): Record<string, string>;
-  configDigest(header: string[], names: string[], aliasesUnknown: boolean): string;
 }
 /**
  * What a batch of files said, in columns rather than in objects.
@@ -113,17 +112,36 @@ export interface NativeReadBatch {
   readonly declined: Buffer;
   readonly declareCounts: Uint32Array;
   readonly declares: string[];
+  /** One when the reader guessed the request, so a miss is silence rather than a hole. */
+  readonly guessed: Buffer;
 }
-export interface NativeScanBatch extends NativeReadBatch {
+/** `RecordOptions` in `native/src/record.rs`: what a batch's records are settled against. */
+export interface NativeRecordOptions {
+  readonly remembering: boolean;
+  readonly builtins: string[];
+  readonly codeExtensions: string[];
+  readonly directories: string[];
+  /** The digest each asked file is named by, empty where the read's names it. */
+  readonly identities?: string[];
+}
+export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   /** Every file represented by the columns, in their shared row order. */
   readonly files: string[];
   /** Parse-only generation in the existing source-index format. */
   readonly parseSegment: Buffer;
   /** Repository-relative target per request, or an empty string when unresolved. */
   readonly targets: string[];
+  /**
+   * One when the parse came from the cache's parse store rather than from the
+   * bytes: the file was not opened, and its `parses` row is empty because the
+   * store holds the parse whole ([`parse-store.ts`](./parse-store.ts)).
+   */
+  readonly kept: Buffer;
+  /** Every row's `IndexedRecord` as JSON, built by `built` in `record.rs`, when records were asked for. */
+  readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeCommitTexts {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
   /**
    * `instrument()`'s walk and splice, or `null` for a source that does not
    * parse. With a `module`, the header reporting under it is in the text.
@@ -141,33 +159,33 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * shifts they were made from, or `null`: `native/instrument/src/cadence.rs`.
    */
   cadence(source: string, file: string, awaited?: boolean): { code: string; mappings: string; shifts: number[] } | null;
+  /**
+   * For each test's `.profraw`s in `profiles`, its own process's first, the
+   * files under `root` its run of `binaries` entered: each a module id and the
+   * ordinals of the Rust reader's regions its counters reached, or `null` when
+   * its own profile is missing, empty or cut short (`native/src/rust_coverage.rs`).
+   * Each test is charged too the root of every file in `compiled`, what its
+   * target was compiled from, and of `launched` when it started a process, and
+   * the whole of such a file no counted function lies in.
+   */
+  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): ({ id: string; ordinals: Uint32Array }[] | null)[];
+  /**
+   * For each test, the lines of each Python file under `root` it ran, charged to
+   * the functions around them: a module id and the ordinals of the Python
+   * reader's blocks. A test that ran any function of a file is charged the
+   * file's root too (`native/src/python_coverage.rs`).
+   */
+  pythonCoverage(cases: { file: string; lines: Uint32Array }[][], root: string): { id: string; ordinals: Uint32Array }[][];
   gitTree(root: string): NativeGitTree | null;
-  /**
-   * The alias table the `tsconfig` and `jsconfig` files among `paths` declare,
-   * read from `root`: `native/src/witness_aliases.rs`. `null` when one of them
-   * cannot be read.
-   */
-  aliasesIn(root: string, paths: string[]): AliasTable | null;
-  /**
-   * A source-index generation as bytes, from the JSON documents
-   * `sourceIndexDocuments` writes of it. The only encoder of the format.
-   */
-  encodeSourceIndex(documents: string[]): Buffer;
-  /**
-   * Write a save's `layers` over the source-index chain at `path`, as the save
-   * read it: the first `read.length` segments its manifest names, or the legacy
-   * single-segment file when `legacy`. The addon decides what the next manifest
-   * names (`native/src/append_index.rs`) and is the only writer of the chain.
-   * Why the layers were not written, or `null` when they are.
-   */
-  appendSourceIndex(path: string, read: string[], legacy: boolean, layers: Uint8Array[]): string | null;
-  /** Start the chain at `path` as a copy of the one at `from`, when `path` has none; whether it did. */
-  seedSourceIndex(path: string, from: string): boolean;
-  /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */
-  takeIndexTurn(path: string, holder: string): { release(): void } | null;
   gitTreeFor(root: string, dirs: string[]): NativeGitTree | null;
   /** The tree an update of the index at `index` is made against (`native/src/change_tree.rs`). */
   changeTree(root: string, index: string, dirs: string[]): NativeGitTree | null;
+  /** The tree of a directory git does not list, read off the disk (`native/src/change_tree.rs`). */
+  diskTree(root: string, dirs: string[]): NativeGitTree;
+  /** The first of `others` an update with no chain to stand on starts from under `config` (`native/src/source_update_seed.rs`). */
+  sourceIndexSeed(others: string[], config: string): string | null;
+  /** The format version the segment at `path` names in its header, read off its first bytes (`native/src/index_reader.rs`). */
+  sourceIndexSegmentVersion(path: string): number | null;
   /** Every readable file below the configured roots, using bounded native I/O. */
   seedFiles(root: string, dirs: string[]): string[];
   /**
@@ -185,8 +203,11 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   ): NativeReadBatch;
   /**
    * Read, parse, extract and resolve one frontier without an AST crossing N-API.
-   * `listed` names the files under a tracked `build/` when the tree is not the
-   * addon's own ([`repo-path.ts`](./repo-path.ts)).
+   * `listed` is Git's listing when the tree is not the addon's own: a module
+   * under a tracked `build/` lands only when listed, and the other languages
+   * resolve against it. Without it they ask the disk, walked once per batch,
+   * which enters a repository of its own only when it is one of `dirs`, or
+   * holds one. A file whose parse `held` holds is answered from it unopened.
    */
   scanBatch(
     root: string,
@@ -197,22 +218,28 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
     tsconfig?: string | false,
     conditionNames?: string[],
     listed?: string[],
+    records?: NativeRecordOptions,
+    dirs?: string[],
+    held?: Uint8Array,
   ): NativeScanBatch;
   /** The kind names, indexed by the codes a batch's `kinds` carries. */
   kinds(): EdgeKind[];
   /**
    * What one file of a tree-sitter language asks for and publishes, as `Read` JSON.
    *
-   * One file rather than a batch: the caller is a synchronous reader inside the
-   * parse cache, holding one file's bytes, and the module path batches above it.
+   * One file rather than a batch, for a test that holds one file's bytes: a
+   * scan reads every language through the batch. It takes no path, because a
+   * read is shared by every file holding the same bytes and names none of them.
    * Nothing when the addon does not claim the language: every language on a
    * binary built without the grammars, which `native/build.mjs` falls back to.
    */
-  readLanguage(language: string, file: string, source: string): string | null;
-  /** A `Package.swift`'s targets as JSON `[{ name, path }]`; `null` unparsed or without grammars. */
-  swiftTargets(source: string): string | null;
+  readLanguage(language: string, source: string): string | null;
   /** Each path's text digest, as `digestString(readFile(path, 'utf8'))` has it, read in parallel; throws naming the first it cannot read. */
   textDigests?(paths: string[]): string[];
+  /** Each path's text digest, as {@link readTexts}' text digested by `digestString`, read in parallel, in the order asked; `null` where no file is there. */
+  readDigests?(paths: string[]): (string | null)[];
+  /** Each path's text, as `readFileSync(path, 'utf8')` has it, read in parallel, in the order asked; `null` where no file is there. */
+  readTexts(paths: string[]): (string | null)[];
   /** One module's parse, as JSON, for source text already in hand. */
   readSource(file: string, source: string): string;
   /**
@@ -260,6 +287,29 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   stitchJourneys?(files: string[]): NativeJourneyStitch;
   /** Union and write compressed journey artifacts without returning their bytes to JavaScript. */
   stitchJourneysTo?(files: string[], output: string): NativeJourneyStitchResult;
+  /** One run's case index laid over the one it replaces, and the before it retired: `native/src/case_layer.rs`. */
+  layerCaseIndex?(previous: Uint8Array | undefined, fresh: Uint8Array, files: NativeCaseRunFiles, edit?: (file: string) => NativeCaseEdit | undefined): NativeCaseLayers;
+  /** {@link layerCaseIndex} with each changed module's edit given, and the readings section laid with it, off the JavaScript thread: `native/src/case_layer_napi.rs`. */
+  layCaseRun?(
+    previous: Uint8Array | undefined,
+    fresh: Uint8Array,
+    files: NativeCaseRunFiles,
+    edits: { file: string; edit?: NativeCaseEdit | undefined; error?: string | undefined }[],
+    kept: Uint8Array | undefined,
+    inputs?: string[][],
+  ): Promise<{ layers: NativeCaseLayers; readings: Buffer | null }>;
+  /** The id of each of `rows` in the case index `index`, `null` for a row it does not hold: `native/src/case_last_napi.rs`. */
+  caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];
+  /** The cases the last-run layer `last` names, by test file in `index`'s order: `native/src/case_last_napi.rs`. */
+  casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
+  /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
+  layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
+  /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */
+  followCaseCuts?(index: Uint8Array, cuts: NativeCaseCut[], edit: (file: string) => NativeCaseEdit | undefined): Buffer | null;
+  /** Whether a case index's cut of a module stands at other text than a snapshot row's cut of it: `native/src/case_layer_landing.rs`. */
+  caseCutApart?(index: readonly NativeCaseRegion[], snapshot: readonly NativeCaseRegion[]): boolean;
+  /** Read a run's case journals for the case index a reporter lays. */
+  openCaseJournals?(directory: string, root: string): NativeCaseJournals;
   /** A journey file cut down to the changed modules, with cases only on the regions the change can ask about. */
   projectJourneys?(file: string, changed: NativeJourneyChange[]): NativeJourneyProjection;
   /** The test files a change needs, read off a journey file and the file graph; unsorted. */
@@ -271,8 +321,18 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   ): NativeJourneySelection;
   /** The packages `files` belong to and the names crossing their edges, read off the source index at `index`; `null` when none was published. */
   orientPackages?(root: string, index: string, files: string[], rows: number, names: number): NativeOrientation | null;
-  /** Both of the above from one read of the chain and one listing of the tree; `null` when no index is published. */
-  orientAround?(root: string, index: string, files: string[], packageRows: number, packageNames: number, externalRows: number, externalSites: number): { packages: NativeOrientation; external: NativeExternalOrientation } | null;
+  /** Both of the above from one read of the chain and one listing of the tree, with what each asked file declares and the declarations each asked line is in; `null` when no index is published. */
+  orientAround?(
+    root: string,
+    index: string,
+    files: string[],
+    packageRows: number,
+    packageNames: number,
+    externalRows: number,
+    externalSites: number,
+    declarationLines: number,
+    lines: AskedLine[],
+  ): { packages: NativeOrientation; external: NativeExternalOrientation; declarations: FileDeclarations[]; lines: LineHeld[] } | null;
   /** Indexed external requests from `files`; `null` when no index is published. */
   externalDependencies?(root: string, index: string, files: string[], rows: number, sites: number): NativeExternalOrientation | null;
   /** For each of `files`, the cases in the journey file at `file` that ran it. */
@@ -282,13 +342,18 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
 export interface NativeFrontierOptions extends ResolveOptions {
   readonly addon: NativeScanner;
   readonly tree?: NativeGitTree;
-  /** Without `tree`, the files the listing holds under a tracked `build/`. */
+  /** The parse stores a tracked file is looked up in before it is opened; only a `tree` reads them. */
+  readonly stores?: readonly string[];
+  /** Without `tree`, every file the listing holds; without either, the batch walks the disk. */
   readonly listed?: readonly string[];
+  /** The directories the scan was asked for: a walk of the disk enters a repository of its own among them. */
+  readonly dirs?: readonly string[];
+  /** A parse-only segment of what the caller's cache holds for `files` at `digests`: those are not opened. */
+  readonly held?: Uint8Array;
   readonly root: string;
   readonly files: readonly string[];
   readonly largestFile: number;
   readonly digests: readonly (Digest | undefined)[];
-  readonly aliases: Aliases | undefined;
   readonly directories: ReadonlyMap<string, Digest>;
   readonly remembering: boolean;
 }
@@ -298,6 +363,10 @@ export interface NativeBuilt {
   readonly witnesses: readonly string[];
   readonly targets?: readonly (string | undefined)[];
   readonly read?: Parsed;
+  /** The bytes were parsed by this call, rather than kept or declined. */
+  readonly parsed?: true;
+  /** The parse is the cache's or its store's, and not in `read`: the cache keeps it from there. */
+  readonly kept?: true;
 }
 
 /**
@@ -305,7 +374,7 @@ export interface NativeBuilt {
  *
  * The JSON column is not a second format: it is the transient representation of
  * `Parsed` needed by the existing source-index encoder and callback. Records and
- * witnesses are assembled directly into their existing TypeScript shapes.
+ * witnesses are built on the native side (`record.rs`) and only decoded here.
  */
 export function nativeFrontier(options: NativeFrontierOptions): readonly NativeBuilt[] {
   const digestContents = options.digests.some((digest) => digest === undefined);
@@ -323,6 +392,9 @@ export function nativeFrontier(options: NativeFrontierOptions): readonly NativeB
       options.tsconfig,
       conditionNames,
       options.listed === undefined ? undefined : [...options.listed],
+      recordOptions(options, options.digests),
+      options.dirs === undefined ? undefined : [...options.dirs],
+      options.held,
     )
     : options.tree.scanBatch(
       options.root,
@@ -332,12 +404,15 @@ export function nativeFrontier(options: NativeFrontierOptions): readonly NativeB
       undefined,
       options.tsconfig,
       conditionNames,
+      options.stores === undefined ? undefined : [...options.stores],
+      recordOptions(options, options.digests),
+      options.held,
     );
   if (process.env['VARIANCE_SENSE_TIMINGS'] === '1') {
     process.stderr.write(`sense native scan: ${(performance.now() - started).toFixed(1)} ms\n`);
   }
   const crossing = performance.now();
-  const built = builtFromBatch(options, batch);
+  const built = builtFromBatch(batch);
   if (process.env['VARIANCE_SENSE_TIMINGS'] === '1') {
     process.stderr.write(`sense native crossing: ${(performance.now() - crossing).toFixed(1)} ms\n`);
   }
@@ -363,15 +438,17 @@ export function nativeGraph(
     options.tsconfig,
     options.conditionNames === undefined ? undefined : [...options.conditionNames],
     includeParses,
+    options.stores === undefined ? undefined : [...options.stores],
+    recordOptions(options),
+    options.held,
   );
-  const digests = options.tree
-    .digestsFor(batch.files)
-    .map((digest) => digest === '' ? undefined : digest as Digest);
-  const built = builtFromBatch({ ...options, files: batch.files, digests }, batch);
+  const built = builtFromBatch(batch);
   const keys = new Set<string>();
   for (const [index, file] of batch.files.entries()) {
-    if (batch.parsed[index] !== 1) continue;
-    const digest = digests[index] ?? asDigest(batch.digests[index]);
+    // A kept row is not in the segment: the store holds its parse. A parsed
+    // row's record is named by the walk's identity, as its parse is.
+    if (batch.parsed[index] !== 1 || batch.kept[index] === 1) continue;
+    const digest = built[index]!.record.digest;
     if (digest !== undefined) keys.add(keyFor(digest, parseWay(file)));
   }
   return {
@@ -380,116 +457,4 @@ export function nativeGraph(
       ? {}
       : { parseLayer: { bytes: batch.parseSegment, keys } }),
   };
-}
-
-function builtFromBatch(
-  options: NativeFrontierOptions,
-  batch: NativeScanBatch,
-): readonly NativeBuilt[] {
-  const kinds = options.addon.kinds();
-  const built: NativeBuilt[] = [];
-  let at = 0;
-  let declareAt = 0;
-
-  for (const [index, file] of options.files.entries()) {
-    const count = batch.counts[index] ?? 0;
-    const declareCount = batch.declareCounts[index] ?? 0;
-    const declares = batch.declares.slice(declareAt, declareAt + declareCount);
-    declareAt += declareCount;
-    const encoded = batch.parses[index] ?? '';
-    if (batch.parsed[index] !== 1) {
-      // A file its bytes declined names them; a failed read names nothing, and
-      // is tried again. `built` in `record.rs` is the same rule.
-      const declined = batch.declined[index] === 1
-        ? options.digests[index] ?? asDigest(batch.digests[index])
-        : undefined;
-      built.push({
-        record: {
-          file,
-          ...(declined === undefined ? {} : { digest: declined }),
-          ...(batch.unknown[index] === '' ? {} : { unknown: batch.unknown[index] }),
-        },
-        witnesses: [],
-      });
-      at += count;
-      continue;
-    }
-    const digest = options.digests[index] ?? asDigest(batch.digests[index]);
-
-    const read = encoded === '' ? undefined : JSON.parse(encoded) as Parsed;
-    const edges: FileEdge[] = [];
-    const packages: PackageEdge[] = [];
-    const unresolved: string[] = [];
-    const holes: string[] = [];
-    const requests: string[] = [];
-    const targets: (string | undefined)[] = [];
-    for (let step = 0; step < count; step += 1) {
-      const value = batch.values[at + step] ?? '';
-      requests.push(value);
-      const target = batch.targets[at + step] ?? '';
-      targets.push(target === '' ? undefined : target);
-      const request = requestOf(value);
-      if (request === undefined) continue;
-      const kind = kinds[batch.kinds[at + step] ?? -1];
-      if (target === '') {
-        unresolved.push(value);
-        // The package edge [`record.ts`](./record.ts) records beside it for every other language.
-        // Without it a bumped package has no importer in a graph this path
-        // built, and the install walk selects nothing for it.
-        const named = packageOf(request);
-        if (named !== undefined && kind !== undefined) packages.push({ to: named, kind });
-        if (isRelative(request)) holes.push(value);
-        continue;
-      }
-      if (kind !== undefined) edges.push({ to: target, kind: kindFor(kind, target) });
-    }
-    at += count;
-
-    const reasons = [
-      ...(batch.unknown[index] === '' ? [] : [batch.unknown[index]!]),
-      ...(holes.length === 0
-        ? []
-        : [`${holes.length} relative specifier(s) that resolve to nothing: ${holes.join(', ')}`]),
-    ];
-    const settled = dedupe(edges);
-    const record: FileRecord = {
-      file,
-      ...(digest === undefined ? {} : { digest }),
-      ...(settled.length === 0 ? {} : { edges: settled }),
-      ...(packages.length === 0 ? {} : { packages: dedupe(packages) }),
-      ...(declares.length === 0 ? {} : { declares }),
-      ...(unresolved.length === 0
-        ? {}
-        : { unresolved: [...new Set(unresolved)].sort(codeUnitOrder) }),
-      ...(reasons.length === 0 ? {} : { unknown: `${file} — ${reasons.join('; ')}` }),
-    };
-    const witnesses = options.remembering
-      ? witnessesOf({
-        file,
-        requests,
-        edges: settled.map((edge) => edge.to),
-        directories: options.directories,
-        aliases: options.aliases,
-      })
-      : [];
-    built.push({ record, ...(read === undefined ? {} : { read }), targets, witnesses });
-  }
-
-  return built;
-}
-
-function asDigest(value: string | undefined): Digest | undefined {
-  return value === undefined || value === '' ? undefined : value;
-}
-
-function dedupe<Edge extends FileEdge>(edges: readonly Edge[]): readonly Edge[] {
-  const seen = new Set<string>();
-  return edges
-    .filter((edge) => {
-      const key = `${edge.kind} ${edge.to}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => codeUnitOrder(a.to, b.to) || codeUnitOrder(a.kind, b.kind));
 }

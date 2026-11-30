@@ -12,7 +12,9 @@ import {
   type Tool,
   type ToolInvocation,
 } from '@variance-authority/mcp/tools';
+import type { Unknown } from '../args.js';
 import { OperatorError } from '../exit.js';
+import { PLACEHOLDER } from '../placeholder.js';
 
 /**
  * The catalogue behind `variance ask`: which questions exist, what each takes,
@@ -108,57 +110,11 @@ export interface Argument {
   readonly required: boolean;
   /**
    * How the text on the command line becomes the value the tool is given. A
-   * list of questions is typed as words after the question, each in quotes.
+   * list of questions is typed as words after the question, each in quotes,
+   * and a switch is the flag alone, which says true.
    */
-  readonly kind: 'text' | 'list' | 'number' | 'questions';
+  readonly kind: 'text' | 'list' | 'number' | 'questions' | 'switch';
 }
-
-/**
- * How each argument is spelled in a synopsis.
- *
- * The one declared thing in this module, and deliberately keyed by property
- * rather than by tool: two questions taking a `subject` are taking the same kind
- * of thing, and a reader who has seen `<id>` once should not have to decide
- * whether the second one means something else. A property nobody has listed
- * falls back to its type, so this being out of date costs a word and not a flag.
- */
-const PLACEHOLDER: Readonly<Record<string, string>> = {
-  subject: '<id>',
-  subjects: '<id>[,...]',
-  component: '<name>',
-  rule: '<id>',
-  shape: '<digest>',
-  claims: '<path>',
-  test: '<id>',
-  state: '<state>',
-  build: '<id>',
-  file: '<path>',
-  files: '<path>[,...]',
-  name: '<name>',
-  package: '<name>',
-  subpath: '<subpath>',
-  query: '<words>',
-  under: '<words>',
-  above: '<words>',
-  inside: '<words>',
-  beside: '<words>',
-  leftOf: '<words>',
-  rightOf: '<words>',
-  on: '<words>',
-  from: '<path>',
-  to: '<path>',
-  imports: '<module#name>',
-  declares: '<regex>',
-  path: '<regex>',
-  text: '<pattern>',
-  exceptFrom: '<path>',
-  exceptTo: '<path>',
-  exceptImports: '<module#name>',
-  exceptDeclares: '<regex>',
-  exceptPath: '<regex>',
-  limit: '<n>',
-  questions: "'<question>'",
-};
 
 /** What a question takes, read off its own schema. */
 export function argumentsOf(tool: Asked): readonly Argument[] {
@@ -178,11 +134,18 @@ export function argumentsOf(tool: Asked): readonly Argument[] {
   });
 }
 
+/**
+ * A schema's `type`, one or a list of them, says how the flag is read: a type
+ * that admits an array is a list, split at commas, whether or not one value may
+ * also be said as a string. A `oneOf` is not read, so a start point, whose one
+ * string is one path whole, stays text.
+ */
 function kindOf(schema: unknown): Argument['kind'] {
-  const type =
+  const said =
     typeof schema === 'object' && schema !== null
       ? (schema as Record<string, unknown>)['type']
       : undefined;
+  const type = Array.isArray(said) && said.includes('array') ? 'array' : said;
   if (type === 'array') {
     // Only `intersection` takes objects in a list, and each is a whole question.
     const items = (schema as Record<string, unknown>)['items'];
@@ -190,7 +153,7 @@ function kindOf(schema: unknown): Argument['kind'] {
     return item === 'object' ? 'questions' : 'list';
   }
   if (type === 'integer' || type === 'number') return 'number';
-  return 'text';
+  return type === 'boolean' ? 'switch' : 'text';
 }
 
 /** A list takes several, and says so the way `<path>[,...]` does, whatever one of them is called. */
@@ -200,6 +163,7 @@ function listed(placeholder: string | undefined, kind: Argument['kind']): string
 }
 
 function fallback(kind: Argument['kind']): string {
+  if (kind === 'switch') return '';
   if (kind === 'list') return '<value>[,...]';
   return kind === 'number' ? '<n>' : '<value>';
 }
@@ -214,25 +178,32 @@ function spelling(argument: Argument): string {
   return argument.kind === 'questions' ? `${argument.placeholder} ${argument.placeholder}...` : argument.flag;
 }
 
+/** A flag with what it takes after it, or alone when it is a switch. */
+function withValue(argument: Argument): string {
+  return argument.kind === 'switch' ? argument.flag : `${argument.flag} ${argument.placeholder}`;
+}
+
 /** What a question accepts, as it appears after the question in a listing. */
 export function takes(tool: Asked): string {
   const flags = argumentsOf(tool).map((argument) =>
     argument.kind === 'questions'
       ? spelling(argument)
       : argument.required
-        ? `${argument.flag} ${argument.placeholder}`
-        : `[${argument.flag} ${argument.placeholder}]`,
+        ? withValue(argument)
+        : `[${withValue(argument)}]`,
   );
   return flags.length === 0 ? '' : `  ${flags.join(' ')}`;
 }
 
 /**
- * The arguments this question takes, refusing the ones it does not.
+ * The arguments this question takes, telling `ignore` of each one it does not.
  *
- * Refused rather than ignored, for the reason the flag parser refuses an unknown
- * flag: `variance ask summary --subject story:card` reads, to whoever typed it,
- * as a question about that subject, and answering the whole suite instead is the
- * failure that survives review because the output looks right.
+ * Told rather than refused: a question reads and writes nothing, and the line is
+ * printed beside the answer to whoever typed the flag. It says the answer was
+ * what it would be without it, because `variance ask summary --subject story:card` reads,
+ * to whoever typed it, as a question about that subject, and an answer about the
+ * whole suite looks right. A missing required argument is still refused: the
+ * question cannot be answered without it.
  *
  * `given` is keyed by property rather than by flag so the caller can resolve a
  * value however it needs to — one of these is a file that has to be read and
@@ -241,16 +212,20 @@ export function takes(tool: Asked): string {
 export function inputFor(
   tool: Asked,
   given: Readonly<Record<string, unknown>>,
+  ignore: (message: string) => void,
+  /** The flags no question takes, typed at this one. */
+  unknown: readonly Unknown[] = [],
 ): Readonly<Record<string, unknown>> {
   const accepted = argumentsOf(tool);
   const input: Record<string, unknown> = {};
 
+  for (const { flag, typed } of unknown) ignored(tool, flag, typed, ignore);
   for (const [property, value] of Object.entries(given)) {
     if (value === undefined) continue;
     const argument = accepted.find((entry) => entry.property === property);
     if (argument === undefined) {
-      const flags = accepted.map((entry) => entry.flag);
-      throw new OperatorError(`${notTaken(tool, `--${property}`)}.${didYouMean(`--${property}`, flags)}`);
+      ignored(tool, flagOf(property), flagOf(property), ignore);
+      continue;
     }
     // A list a tool declares is typed once, comma-separated, like `--files`.
     input[property] = argument.kind === 'list' && typeof value === 'string'
@@ -295,29 +270,46 @@ export function refuseWords(tool: Asked, words: readonly string[] | undefined): 
   const quoted = argumentsOf(tool).some((argument) => argument.kind === 'text')
     ? ' A value of more than one word is one argument, in quotes.'
     : '';
-  throw new OperatorError(`${notTaken(tool, word)}.${quoted}`);
+  throw new OperatorError(`${notTaken(tool, word)}; ${takesNow(tool)}.${quoted}`);
 }
 
-/** That a question does not take what was typed, and what it takes instead. */
+/**
+ * Refuse the words typed after a question that reads none of them, once each
+ * word typed right after a flag no question takes is given to that flag as its
+ * value. The flags come back named with their values, for `inputFor` to name:
+ * `--limt 5` is one flag answered past, not a flag and a stray `5`.
+ */
+export function wordless(tool: Asked, unknown: readonly Unknown[] = [], words: readonly string[] = []): readonly Unknown[] {
+  const taken = new Set<number>();
+  const valued = unknown.map(({ flag, typed, next }) => {
+    const value = next === undefined ? undefined : words[next];
+    if (value === undefined) return { flag, typed };
+    taken.add(next as number);
+    return { flag, typed: `${typed} ${value}` };
+  });
+  refuseWords(tool, words.filter((_, at) => !taken.has(at)));
+  return valued;
+}
+
+/**
+ * Tells `ignore` that a question answered without a flag it does not take, and
+ * the nearest of the ones it does. The one sentence for a flag the question
+ * lacks and for one no question has, its value included, so either reads alike.
+ */
+export function ignored(tool: Asked, flag: string, typed: string, ignore: (message: string) => void): void {
+  const flags = argumentsOf(tool).map((argument) => argument.flag);
+  ignore(`${notTaken(tool, typed)}, so the answer is what it is without it; ${takesNow(tool)}.${didYouMean(flag, flags)}`);
+}
+
+/** That a question does not take what was typed. */
 function notTaken(tool: Asked, typed: string): string {
-  const flags = argumentsOf(tool).map(spelling);
-  return (
-    `\`${typed}\` is not an argument \`variance ask ${verbOf(tool)}\` takes; it ` +
-    `takes ${flags.length === 0 ? 'none' : flags.join(', ')}`
-  );
+  return `\`${typed}\` is not an argument \`variance ask ${verbOf(tool)}\` takes`;
 }
 
-/** Greedy, on spaces, and nothing else. The descriptions are prose, not layout. */
-export function wrap(text: string, width: number): readonly string[] {
-  const lines: string[] = [];
-
-  for (const word of text.split(/\s+/)) {
-    const last = lines[lines.length - 1];
-    if (last === undefined || last.length + 1 + word.length > width) lines.push(word);
-    else lines[lines.length - 1] = `${last} ${word}`;
-  }
-
-  return lines;
+/** What a question takes instead, as the second half of a sentence. */
+function takesNow(tool: Asked): string {
+  const flags = argumentsOf(tool).map(spelling);
+  return `it takes ${flags.length === 0 ? 'none' : flags.join(', ')}`;
 }
 
 /** The command every question is asked through, which every hint in an answer is spelled for. */

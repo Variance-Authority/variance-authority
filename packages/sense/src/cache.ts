@@ -34,7 +34,6 @@
 import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { Export, Request } from './read.js';
 import type { ImportDiff } from './taint/index.js';
-import { openSourceIndexFile } from './source-index-file.js';
 
 /**
  * A parse cache key: a content digest, and what the path said about reading it.
@@ -150,11 +149,18 @@ export interface Member {
 /** One member a file declares, on the interface, type alias or class that holds it. */
 export interface MemberDeclaration {
   readonly name: string;
+  /** What it is, in TypeScript's words: a constructor is a `method`, and an `accessor` field is an `accessor`. */
+  readonly kind: 'property' | 'method' | 'getter' | 'setter' | 'accessor';
+  /** The line of its name. */
   readonly line: number;
+  /** The line it ends on. */
+  readonly endLine: number;
   /** The container's name, or `a type literal` or `a class` when it has none. */
   readonly on: string;
   /** The doc comment's span, inside its marks, when one is written above it. */
   readonly doc?: TextSpan;
+  /** The line it is declared on, as the read saw it, its line end dropped; absent when the reader kept none. */
+  readonly lineText?: string;
 }
 
 /** One line that uses a member through a value whose type the file writes. */
@@ -172,6 +178,8 @@ export interface NestedDeclaration {
   /** `function`, or the variable keyword. */
   readonly kind: string;
   readonly line: number;
+  /** The line it ends on. */
+  readonly endLine: number;
   /** The declaration up to its body, in UTF-16 units of its file. */
   readonly signature: TextSpan;
   readonly doc?: TextSpan;
@@ -221,18 +229,6 @@ export interface ParseCache {
   keep?(key: ParseKey): void;
 }
 
-export interface PersistentParseCache extends ParseCache {
-  /**
-   * Write what this scan used back to disk.
-   *
-   * Only entries this scan read, wrote or kept survive, which is the whole of
-   * the pruning story: a blob nothing referenced is a blob no branch holds any
-   * more, and a cache that only ever grew would eventually cost more to load
-   * than the parses it saves.
-   */
-  save(): Promise<void>;
-}
-
 /**
  * How many parses the in-memory cache holds at once.
  *
@@ -254,10 +250,8 @@ export interface PersistentParseCache extends ParseCache {
  * a generated pair, a file and its backup — which arrive next to each other in
  * the walk.
  *
- * The bound does not apply to the cache on disk below, which is a different
- * cache doing a different job: that one is answering across *runs*, where the
- * hit rate is the unchanged repository and pruning it would throw away the
- * saving it exists for.
+ * Across runs the parses live in the source index, which the native update
+ * keeps, not here.
  */
 export const MEMORY_PARSE_ENTRIES = 4096;
 
@@ -268,10 +262,11 @@ export const MEMORY_PARSE_ENTRIES = 4096;
  * `get` returning nothing is always a correct answer — the caller reads the file
  * — so a bound here cannot make a scan wrong, only slower by the parses it drops.
  * The one caller that notices is a scan reusing whole records
- * ([`scan.ts`](./scan.ts)) and handing every file's parse to `parsed`: a record
+ * (`test-support/scan.ts`) and handing every file's parse to `parsed`: a record
  * reused without opening the file has no parse in hand, and looks for it here.
- * That pairing wants the cache on disk, because a record cache spanning runs and
- * a parse cache that forgets at exit already disagree about what they are for.
+ * That pairing wants the parses the source index keeps, because a record cache
+ * spanning runs and a parse cache that forgets at exit disagree about what they
+ * are for.
  */
 export function memoryParseCache(limit: number = MEMORY_PARSE_ENTRIES): ParseCache {
   const entries = new Map<ParseKey, Parsed>();
@@ -288,42 +283,6 @@ export function memoryParseCache(limit: number = MEMORY_PARSE_ENTRIES): ParseCac
         const oldest = entries.keys().next();
         if (oldest.done !== true) entries.delete(oldest.value);
       }
-    },
-  };
-}
-
-/**
- * The cache at `path`, loaded if it is there and usable.
- *
- * Every failure is silent and produces an empty cache, because every failure
- * costs the same thing — a full scan, which is what would have happened anyway.
- * A cache that could fail a run would be a new way to break a build in exchange
- * for a saving.
- */
-export async function openParseCache(path: string): Promise<PersistentParseCache> {
-  const file = await openSourceIndexFile(path);
-  const generation = file.stored;
-  const stored = generation.parses;
-  const used = new Map<ParseKey, Parsed>();
-
-  return {
-    get(key) {
-      const parsed = used.get(key) ?? stored.get(key);
-      // Reading counts as using. An entry hit by this scan is one the next scan
-      // will want, and dropping it because nothing rewrote it would throw away
-      // the whole unchanged repository on every run.
-      if (parsed !== undefined) used.set(key, parsed);
-      return parsed;
-    },
-    set(key, parsed) {
-      used.set(key, parsed);
-    },
-    keep(key) {
-      const parsed = stored.get(key);
-      if (parsed !== undefined) used.set(key, parsed);
-    },
-    async save() {
-      await file.save({ ...generation, parses: used });
     },
   };
 }

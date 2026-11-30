@@ -15,33 +15,74 @@
  * runner's to say, and a runner that drains between cases says it exactly.
  */
 
+import { navigationNote } from '@variance-authority/core/format';
+import storyFrames from '../instrument/story-frames.cjs';
+import probeCuts from '../instrument/probe-cuts.cjs';
+import storyListen from '../instrument/story-listen.cjs';
+import storyParts from '../instrument/story-parts.cjs';
 import storyTap from '../instrument/story-tap.cjs';
 import caseOwner from '../test-selection/case-owner.cjs';
 import format from './format.cjs';
+import storyBytes from './story-bytes.cjs';
 import type { ModuleId } from '../instrument/index.js';
+import { DRIVEN_GLOBAL, TELLER_GLOBAL } from '../test-selection/execution-global.js';
 import { PAGE_STORY, type PageStory } from './page-story.js';
-
-export { PAGE_STORY, type PageStory } from './page-story.js';
 
 /**
  * The script that makes a page tape: installed before any document loads, so
  * the collector a bundle evaluates finds the maker and every console line a
- * case prints is a note.
+ * case prints is a note. `limit` bounds what the page keeps between two drains.
+ *
+ * Given `part`, the page tapes as a live head does, everything it runs into
+ * that one part, bounded per execution: a page that tells its own executions
+ * takes the part from the tap when one ends, as `page-told.ts` does. While
+ * its teller is `telling`, a drain leaves the part to it; otherwise, as when
+ * a runner claims the page, the drain takes it.
  */
-export function storyPageSource(): string {
+export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): string {
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
-const createTap = (${storyTap.createTap.toString()});
+${part === undefined ? '' : LIVE}const createTap = (${storyTap.createTap.toString()});
+const addedNodes = (${probeCuts.addedNodes.toString()});
+const watchPage = (${storyListen.watchPage.toString()});
+const watchFrames = (${storyFrames.watchFrames.toString()});
 const NOTE = Symbol.for('variance-authority.story.note');
 const realm = globalThis;
 if (realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] !== undefined) return;
 realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] = (engine) => {
-  const tap = createTap(engine, ${storyTap.TAPE_LIMIT});
+  const tap = ${part === undefined ? `createTap(engine, ${limit})` : `createTap({ ...engine, current: () => (${JSON.stringify({ key: part })}) }, ${limit}, true)`};
   tap.nameIn(realm);
+  // What has the page watch say a line's changes, kept so a runner whose test
+  // lines run outside the page can open and close them.
+  let turn = () => {};
+  watchPage({ note: (text) => tap.note(text), notePage: (text) => tap.notePage(text), drainWith: (given) => { tap.drainWith(given); turn = given; } }, realm);
   realm[NOTE] = (text) => tap.note(String(text));
-  const take = () => {
-      const read = tap.read();
+  const frames = watchFrames(tap, realm);
+  // The engine's entry for the navigation that loaded this document, read once:
+  // it never changes. Its address drops the query and fragment, and is cut a
+  // character past what a note holds, so the runner still sees it was cut.
+  let loaded;
+  const loadedBy = () => {
+    if (loaded !== undefined) return loaded;
+    let top = false;
+    try { top = realm.top === realm; } catch {}
+    const entry = top ? realm.performance?.getEntriesByType?.('navigation')?.[0] : undefined;
+    loaded = entry !== undefined && typeof entry.name === 'string'
+      ? { url: entry.name.split(/[?#]/)[0].slice(0, NOTE_LENGTH + 1), reload: entry.type === 'reload' }
+      : null;
+    return loaded;
+  };
+  // The runner takes a case's tape after its hooks and before the next case:
+  // settled first, so the last line hears what it changed. A runner that drains
+  // before each statement says whether the next one is a test line.
+  const take = (opens) => {
+      if (opens === true) turn(true);
+      else tap.settle();
+      frames();
+      // A live tap keeps what ran in its part: the page's teller's while it tells, and a driver's once one claims the page,
+      // which it does as it drains, before the teller hears of it.
+      const read = ${part === undefined ? 'tap.read()' : `realm[${JSON.stringify(TELLER_GLOBAL)}]?.telling === true && realm[${JSON.stringify(DRIVEN_GLOBAL)}] !== true ? tap.read() : tap.take(${JSON.stringify(part)})`};
       const notes = read.notes.map(([at, , text]) => [at, text]);
       const lines = read.lines.map(([at, , line, said, hook]) => (hook === 1 ? [at, line, said, 1] : [at, line, said]));
       const story = {
@@ -54,6 +95,12 @@ realm[Symbol.for(${JSON.stringify(PAGE_STORY)})] = (engine) => {
         held: Array.from(read.held),
         rows: { ids: read.rows.ids.slice(), counts: read.rows.counts.slice(), bases: read.rows.bases.slice() },
       };
+      // The navigation that loaded the top document, so a runner that lays it after the one it replaced can name it.
+      const by = loadedBy();
+      if (by !== null) {
+        story.url = by.url;
+        if (by.reload) story.reload = true;
+      }
       tap.reset();
       return story;
   };
@@ -63,6 +110,16 @@ ${PRINTING}
 })();
 `;
 }
+
+// What a live tap's parts close over: \`story-parts.cts\` and the one function of \`story-bytes.cts\` it reads.
+const LIVE = `const PART_LIMIT = ${storyParts.PART_LIMIT};
+const PART_NOTES = ${storyParts.PART_NOTES};
+const PART_TEXT_BYTES = ${storyParts.PART_TEXT_BYTES};
+const utf8Length = (${storyParts.utf8Length.toString()});
+const encodedLength = (${storyParts.encodedLength.toString()});
+const storyBytes = { rowAt: (${storyBytes.rowAt.toString()}) };
+const storyParts = { createParts: (${storyParts.createParts.toString()}) };
+`;
 
 // What a case prints is a note, as \`listen\` makes it in Node, and still
 // printed. A page has no \`util.format\`: each value is joined as \`String\`
@@ -171,6 +228,18 @@ export function pageStories(directory: string): PageStories {
     } else if (replaced) known.document = tape.documents += 1;
     return [known.frame, known.document];
   };
+  // A note at the end of the story so far, bounded as a tap bounds one.
+  const say = (tape: CaseTape, text: string): void => {
+    if (tape.notes.length >= storyTap.NOTE_LIMIT) {
+      tape.unnoted += 1;
+      return;
+    }
+    tape.notes.push([tape.entries.length, text.length > storyTap.NOTE_LENGTH ? `${text.slice(0, storyTap.NOTE_LENGTH - 1)}…` : text]);
+  };
+  // The navigation that loaded a document, named where it begins.
+  const navigated = (tape: CaseTape, loaded: PageStory): void => {
+    if (loaded.url !== undefined) say(tape, navigationNote(loaded.url, loaded.reload === true));
+  };
   const stories: PageStories = {
     // FIXME: a drain that reaches the runner after the next line is cut lays
     // what the page did before it under that later line.
@@ -186,7 +255,8 @@ export function pageStories(directory: string): PageStories {
     },
     add(subject, story, frame) {
       // What the documents this page replaced ran comes first, as they ran it,
-      // each a document of its own in the same frame.
+      // each a document of its own in the same frame; the document after them
+      // opens on the navigation that loaded it.
       const replaced = story.before ?? [];
       for (const [index, before] of replaced.entries()) {
         if (frame !== undefined) enter(tapeOf(subject), ...documentOf(tapeOf(subject), frame, index > 0));
@@ -194,6 +264,7 @@ export function pageStories(directory: string): PageStories {
       }
       const tape = tapeOf(subject);
       if (frame !== undefined) enter(tape, ...documentOf(tape, frame, replaced.length > 0));
+      if (replaced.length > 0) navigated(tape, story);
       const offset = tape.entries.length;
       const { bases } = story.rows;
       // A page's row is the story's row for the same module and count: two
@@ -225,12 +296,7 @@ export function pageStories(directory: string): PageStories {
     note(subject, text) {
       const tape = tapeOf(subject);
       if (tape.parts.length > 0) enter(tape, 0, 0);
-      if (tape.notes.length >= storyTap.NOTE_LIMIT) {
-        tape.unnoted += 1;
-        return;
-      }
-      const line = text.length > storyTap.NOTE_LENGTH ? `${text.slice(0, storyTap.NOTE_LENGTH - 1)}…` : text;
-      tape.notes.push([tape.entries.length, line]);
+      say(tape, text);
     },
     write(subject, stopped, lost) {
       const key = keyOf(subject);

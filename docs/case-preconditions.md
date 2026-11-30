@@ -93,6 +93,10 @@ export function pricesReturn(table: keyof typeof TABLES): void {
 }
 ```
 
+The examples use Vitest's `vi`. Under Jest the same helper calls `jest.mocked`
+and `jest.mock`, and under Rstest `rs.mocked` and `rs.mock`;
+`variancePrecondition` is the same call under every runner.
+
 Setup can now carry the defaults, and a nested `describe` or a test body
 refines them:
 
@@ -401,5 +405,6 @@ way the count is a line under `Kept`:
 ### Not the file-level `preconditions` option
 
 A case precondition is a state and never selects a test. The integration's
-file-level `preconditions` option, described in [distance](distance.md), names
-a file a test reads, so that editing the file selects the test.
+file-level `preconditions` option, described in
+[changes before and beyond](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
+names a file every test rests on, so that editing the file selects every test.

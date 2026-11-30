@@ -10,7 +10,7 @@ page that owns each. New here? Start with [your first run](start.md).
 
 A **subject** is one named UI state you asked for and can ask for again,
 identified by a stable id like `story:checkout--empty`.
-`npx variance run --since origin/main` narrows a run to the subjects a source
+`variance run --since origin/main` narrows a run to the subjects a source
 change could plausibly reach, instead of capturing and comparing every subject
 in the suite. The CLI is a devDependency:
 
@@ -21,12 +21,11 @@ npx playwright install chromium
 
 [Your first run](start.md) has the config and the collector that command reads.
 
-That command covers the subjects the CLI renders. For an existing Vitest or
-Jest suite,
-[`@variance-authority/sense`](https://variance-authority.dev/reference/packages/sense)
-wraps the runner configuration you already have: the run records itself, and
+That command covers the subjects the CLI renders. For an existing suite under one of the
+[supported frameworks](supported-frameworks.md#record-which-tests-ran-each-line), its runner's seam
+wraps the configuration you already have: the run records itself, and
 with `VARIANCE_AUTHORITY_SINCE` set the runner leaves out the test files your
-edit did not reach. [Run the tests an edit needs](test-an-edit.md) is that
+edit did not reach, or `variance select` prints them. [Run the tests an edit needs](test-an-edit.md) is that
 loop.
 
 ## One decision, four readings
@@ -93,18 +92,20 @@ For rendered subjects, use [test selection](selecting.md) when the outcome is a
 smaller run. It owns `--since`, the conservative rules that widen the set, and
 the report of what was excluded.
 
-For your own Vitest or Jest suite, record one run with the integration
-installed, then set the variable on the next one:
+For your own suite, record one run with the
+integration installed, then set the variable on the next one:
 
 ```bash
-npx vitest run
 VARIANCE_AUTHORITY_SINCE= npx vitest run
+VARIANCE_AUTHORITY_SINCE= npx jest
+VARIANCE_AUTHORITY_SINCE= npx playwright test
 ```
 
 [Run the tests an edit needs](test-an-edit.md) owns that loop.
-`npx variance select --format json` prints the same reading for a runner the
-integration does not wrap, or a program that decides for itself. `select` prints a **skip** list, never a run list: stdout is paths and
-nothing else, and an empty answer runs your whole suite rather than none of it.
+`variance select --format json` prints the same reading for a runner that does
+not [leave tests out itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach),
+or for a program that decides for itself. `select` prints a
+**skip** list, never a run list: stdout is paths and nothing else, and an empty answer runs your whole suite rather than none of it.
 It needs no `variance.config.json`, so a repository that uses Variance Authority
 for nothing else can still ask; with one, it reads the declared suites and what
 each rests on [before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared). The
@@ -137,8 +138,8 @@ with no whole observation stays in the run, and so does every test that ran a
 changed region or declared a changed file as a precondition. A changed file
 with no row in the record is answered by the nearest measured files that import
 it. One the file graph does not list either keeps no test in the run and is
-named in the answer: what a suite rests on without importing it is declared on
-the runner integration, not guessed from the diff.
+named in the answer: a file a test reads without importing it is declared by a
+`/// <depends>` in the module that reads it, not guessed from the diff.
 
 ## Running fewer is not owning fewer
 

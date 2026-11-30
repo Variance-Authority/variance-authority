@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Observation } from '@variance-authority/observe';
 import type { Described } from '@variance-authority/raster';
 import type { FindingRecord } from '@variance-authority/report';
-import { dated, diagnosticsOf, inherited, marksOf, qualification } from './record.js';
-import { recordOf } from './run.js';
+import { dated, diagnosticsOf, inherited, marksOf, qualification, recordOf } from './record.js';
 import { UNREADABLE } from './run-fixture.js';
 
 /**
@@ -58,6 +57,15 @@ describe('recordOf', () => {
 
     expect(record.regions.map((region) => region.component)).toEqual(['Toggle', 'Stack']);
     expect(record.regions[0]?.cause).toBe(true);
+  });
+
+  it('carries how strongly each region differs, its grade', () => {
+    const graded = {
+      ...base,
+      regions: base.regions.map((region, index) => ({ ...region, region: { ...region.region, grade: index + 1 } })),
+    };
+
+    expect(recordOf(graded).regions.map((region) => [region.component, region.grade])).toEqual([['Stack', 1], ['Toggle', 2]]);
   });
 
   it('reports the truncated tail rather than presenting a capped list as complete', () => {

@@ -1,5 +1,86 @@
 # @variance-authority/playwright
 
+## 0.37.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.36.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.35.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.34.0
+
+### Minor Changes
+
+- e2e3951: While a test story records, a page opened through `createHarness` writes into it what it did that the test cannot see from Node: each `log`, `info`, `warn`, `error` or `debug` console line as `page console.<level> <text>`, such as `page console.warn <text>`, a page error as `page error <first line>`, a crash as `page crashed`, and each document its top frame loaded as `page navigated <address>`, or `page reloaded <address>` where the browser reports a reload, without its query. Each lands on the step that was running when Node heard it. With no story recording, the harness adds no listener.
+
+### Patch Changes
+
+- 8cb6a89: A region says whether its shape changed or only its colour
+
+  A changed region now says whether its drawing changed or only its colour. `DiffRegion` gains an optional `change: 'shape' | 'colour'`, `@variance-authority/png` exports `regionChange`, which reads it from the compared pixels, and the verdict counts the regions apart: `120 pixels differ across 2 regions, 1 changed in shape and 1 only in colour`. A recoloured button reads as colour; a block that moved by a pixel, or a page that gained rows, reads as shape. A region with no edge on either side and a pixel too faint to call flat, as a pale tint moved by a pixel, carries no `change`, and the sentence counts only the regions that carry one. `@variance-authority/core/attribute` exports `pixelBox`, the outward rounding of a box to the pixels it touches, which `subtractRegions`, `regionChange` and the Playwright capture's `outward` now share.
+
+## 0.33.0
+
+### Minor Changes
+
+- 7cf4bd3: A Playwright story names the requests each line of the spec sent, each answer
+  that came back on it with its status, and what was still out when the line
+  ended, by method and path alone: `sent POST /api/order, GET /api/price`,
+  `POST /api/order 201`, `still out GET /api/price`. The query and the body are
+  never written. `@variance-authority/playwright` exports `awaitedRequest`, the
+  test both its arrival watch and the story apply to what a page sends.
+
+## 0.32.1
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.32.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.31.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.30.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.29.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.28.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.27.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.26.0
+
+### Minor Changes
+
+- 0b201a2: Playwright 1.55 is the oldest release these packages take, where it was 1.49. A
+  version is supported while its projects would adopt, and 1.49 is two years old:
+  3.3% of a week's downloads of stable `@playwright/test` were older than 1.55.
+  `cases/playwright-oldest-case` runs `@variance-authority/playwright-test` on
+  1.55.0.
+
+### Patch Changes
+
+- b4c1f49: `variance run` on a machine with no browser installed says the browser did not
+  start, followed by Playwright's reason, which names the command that installs it.
+  It no longer calls that a defect in the tool or prints a stack. The exit code
+  stays `2`. Any launch that fails reads this way, and nothing is checked before
+  the launch, so a machine whose launch works is never refused.
+
 ## 0.25.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

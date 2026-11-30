@@ -1,8 +1,9 @@
 //! Every tracked path under a root, with the digest of the bytes on disk.
 //!
-//! The same three questions `tree.ts` asks git, asked from here: `ls-tree` for
-//! the committed blob of every path, `status` for everything the working tree
-//! disagrees about, and `hash-object` for the bytes those paths actually hold.
+//! Git's index supplies tracked paths and blob identities. `worktree_status`
+//! compares the working tree with that same loaded index; Git answers where
+//! its monitor, untracked cache or checkout mode owns the comparison. Neither
+//! inventory nor comparison traverses HEAD's object tree.
 //! The overlay rules are that file's and are reproduced exactly — a digest may
 //! cause work to be skipped only when it names the bytes being scanned, and a
 //! stale digest on an edited file is the one unforgivable error.
@@ -18,13 +19,16 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use crate::git::git_porcelain::{configured, porcelain, settings_of, untracked_question};
+use crate::stages::{part, summed, Sum};
+
 /// A git object name, unformatted. Twenty bytes rather than forty characters.
 pub type Oid = [u8; 20];
 
 pub struct Snapshot {
     pub paths: Vec<String>,
     pub oids: Vec<Oid>,
-    /// Whether git says the path is a regular file: committed with a file mode
+    /// Whether git says the path is a regular file: indexed with a file mode
     /// and unchanged since. A symbolic link is a blob too, and `status` prints
     /// no mode for what it names, so neither is vouched for.
     pub regular: Vec<bool>,
@@ -41,67 +45,60 @@ pub struct Snapshot {
 /// outside a repository would be useless in exactly the tarball and sandbox
 /// cases it should handle quietly.
 pub fn snapshot(root: &str) -> Option<Snapshot> {
-    let prefix = git(root, &["rev-parse", "--show-prefix"], None)?;
-    let prefix = trim(&prefix);
-    let (listing, status) = std::thread::scope(|scope| {
-        let listing = scope.spawn(|| git(root, &["ls-tree", "-r", "-z", "HEAD", "--", "."], None));
-        // `core.fsmonitor` and `core.untrackedCache` are left to the repository,
-        // for the reason `working-tree-changes.ts` gives: they are what make this
-        // call cheap, and overriding either way spends a user's configuration on
-        // their behalf. The shape of the question is `untracked_question`'s.
-        // A reader never writes the index: its refresh would race the user's
-        // own git for `index.lock`, and move the stamp a held listing stands on.
-        let status = scope.spawn(|| {
-            let settings = untracked_settings(root);
-            let mut args = vec!["--no-optional-locks", "status", "--porcelain=v1", "-z"];
-            args.extend(untracked_question(prefix, settings));
-            git(root, &args, None)
-        });
-        (listing.join().ok().flatten(), status.join().ok().flatten())
-    });
-    // A repository with no commit yet has no tree to list, and that is an empty
-    // listing rather than an unanswerable one: `status` names every file as
-    // added or untracked, and the overlay hashes each of them from disk.
-    let listing = match listing {
-        Some(listing) => listing,
-        None if unborn(root) => Vec::new(),
-        None => return None,
-    };
+    snapshot_of(root, true, None).map(|(snapshot, _)| snapshot)
+}
 
-    // Kept in the order `ls-tree` prints it, which is byte order over the whole
-    // path: a map here would scatter it, and putting it back cost more than
-    // reading it did. The overlay is the part that moves, and it is small.
-    let mut listed: Vec<(Vec<u8>, Oid)> = Vec::with_capacity(listing.len() / 96);
-    let mut links: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
-    for entry in listing.split(|byte| *byte == 0) {
-        // `<mode> <type> <object>\t<path>`, and only blobs are files.
-        let Some(tab) = entry.iter().position(|byte| *byte == b'\t') else {
-            continue;
-        };
-        let (head, path) = entry.split_at(tab);
-        let mut fields = head.split(|byte| *byte == b' ');
-        let (mode, kind, object) = (fields.next(), fields.next(), fields.next());
-        if kind != Some(b"blob".as_slice()) {
-            continue;
+/// A snapshot using the held listing where Watchman says no file moved.
+pub(crate) fn snapshot_since(root: &str, before: &worktree_moved::Before) -> Option<(Snapshot, bool)> {
+    snapshot_of(root, true, Some(before))
+}
+
+/// Tests ask both the native comparison and Git for the same working bytes.
+fn snapshot_of(root: &str, compared: bool, before: Option<&worktree_moved::Before>) -> Option<(Snapshot, bool)> {
+    let checkout = summed(Sum::Locate, || crate::git_store::checkout(std::path::Path::new(root)))?;
+    let index_stamp = crate::file_stamp::stamp(&checkout.index);
+    if index_stamp.is_none() && checkout.index.try_exists().ok()? { return None; }
+    let (inventory, listed) = std::thread::scope(|scope| {
+        let listed = scope.spawn(|| configured(root));
+        (summed(Sum::Inventory, || inventory::read(&checkout)), listed.join().ok())
+    });
+    let inventory = inventory?;
+    let listed = listed?;
+    let prefix = checkout.prefix.as_bytes();
+    let config = worktree_status::config_of(&listed);
+    let walked = inventory.index.as_ref().filter(|_| compared).and_then(|index| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _worktree = part(Sum::Worktree);
+            let moved = before.and_then(|before| worktree_moved::walk(&checkout, &config, before, index));
+            let followed = moved.is_some();
+            moved.or_else(|| worktree_status::walk(&checkout, &config, index)).map(|changes| (changes, followed))
+        })).ok().flatten()
+    });
+    let (status, followed) = match walked {
+        Some((changes, followed)) => (Some(Status::Known(changes)), followed),
+        None => {
+            let mut args = vec!["--no-optional-locks", "status", "--porcelain=v1", "-z"];
+            args.extend(untracked_question(prefix, settings_of(&listed)));
+            (summed(Sum::GitStatus, || git(root, &args, None)).map(Status::Printed), false)
         }
-        let Some(oid) = object.and_then(parse_oid) else {
-            continue;
-        };
-        let path = &path[1..];
-        let relative = path.strip_prefix(prefix).unwrap_or(path);
-        if mode == Some(b"120000".as_slice()) {
-            // FIXME: a module parsed through a link keeps the link's object name,
-            // the path it holds, so an update does not see its target change.
-            links.insert(relative.to_vec());
-        }
-        listed.push((relative.to_vec(), oid));
+    };
+    let mut listed = Vec::with_capacity(inventory.blobs.len());
+    let mut links = std::collections::HashSet::new();
+    for (path, id, link) in inventory.blobs {
+        if link { links.insert(path.clone()); }
+        let mut oid = [0u8; 20];
+        oid.copy_from_slice(id.as_bytes());
+        listed.push((path, oid));
     }
 
-    let (moved, unhashed) = match overlay(root, prefix, status) {
+    let (moved, unhashed) = match summed(Sum::Overlay, || overlay(root, prefix, status, &links)) {
         Some((moved, unhashed)) => (Some(moved), unhashed),
         None => (None, Vec::new()),
     };
-    let unhashed = unhashed.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+    let _merge = part(Sum::Merge);
+    // Indexed links come from a set, so the order is fixed here: the listing writes it into the segment.
+    let mut unhashed: Vec<String> = unhashed.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+    unhashed.sort_by(|a, b| crate::order::code_unit(a, b));
     let mut unvouched = links;
     unvouched.extend(moved.iter().flat_map(|moved| moved.keys().cloned()));
     let held = match moved {
@@ -137,85 +134,25 @@ pub fn snapshot(root: &str) -> Option<Snapshot> {
         regular.push(vouched);
     }
 
-    Some(Snapshot { paths, oids, regular, unhashed })
+    // An atomic index replacement must not pair old blob identities with newer status.
+    let after = crate::file_stamp::stamp(&checkout.index);
+    if after != index_stamp || (after.is_none() && checkout.index.try_exists().ok()?) { return None; }
+    Some((Snapshot { paths, oids, regular, unhashed }, followed))
 }
 
-/// What the repository configures about its untracked files: whether git keeps
-/// an untracked cache, and `status.showUntrackedFiles`, the one mode it keeps it
-/// for. `untrackedSettings` in `working-tree-changes.ts`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct UntrackedSettings {
-    pub cached: bool,
-    pub mode: &'static str,
+/// What the working tree says instead of the index: compared in-process, or printed by `status`.
+enum Status {
+    Known(crate::git::worktree_status::Changes),
+    Printed(Vec<u8>),
 }
 
-/// The three settings, read in one call; none set is git's default, and so is
-/// a git that cannot answer.
-fn untracked_settings(root: &str) -> UntrackedSettings {
-    let pattern = r"^(core\.untrackedcache|feature\.manyfiles|status\.showuntrackedfiles)$";
-    settings_of(&git(root, &["config", "-z", "--get-regexp", pattern], None).unwrap_or_default())
-}
-
-/// `git config -z --get-regexp` output as the settings it names, read in
-/// order so a later file wins, as git reads it. `settingsOf` in
-/// `working-tree-changes.ts`.
-pub(crate) fn settings_of(listed: &[u8]) -> UntrackedSettings {
-    let truthy = |value: &[u8]| matches!(value, b"true" | b"yes" | b"on" | b"1");
-    let falsy = |value: &[u8]| matches!(value, b"false" | b"no" | b"off" | b"0" | b"");
-    let (mut cache, mut many_files, mut mode) = (None, false, "normal");
-    for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
-        // The key alone is a setting written with no value, which git reads as true.
-        let (key, value) = match entry.iter().position(|byte| *byte == b'\n') {
-            Some(newline) => (&entry[..newline], entry[newline + 1..].to_ascii_lowercase()),
-            None => (entry, b"true".to_vec()),
-        };
-        match key {
-            b"core.untrackedcache" => cache = Some(truthy(&value)),
-            b"feature.manyfiles" => many_files = truthy(&value),
-            b"status.showuntrackedfiles" => {
-                mode = if value == b"all" { "all" } else if falsy(&value) { "no" } else { "normal" };
-            }
-            _ => {}
-        }
-    }
-    UntrackedSettings { cached: cache.unwrap_or(many_files), mode }
-}
-
-/// How `status` is asked for the untracked files below `prefix`.
-///
-/// Git answers from its untracked cache only in the mode the repository
-/// configures, and only with no pathspec, for the measurements
-/// `untrackedQuestion` in `working-tree-changes.ts` gives. Where git keeps the
-/// cache, the whole checkout is asked in its configured mode and the overlay
-/// drops what lies beside the root; where it does not, the pathspec is what
-/// keeps the walk to the root.
-pub(crate) fn untracked_question(prefix: &[u8], settings: UntrackedSettings) -> Vec<&'static str> {
-    if settings.cached && settings.mode != "no" {
-        return vec![if settings.mode == "all" { "--untracked-files=all" } else { "--untracked-files=normal" }];
-    }
-    if prefix.is_empty() {
-        vec!["--untracked-files=normal"]
-    } else {
-        vec!["--untracked-files=all", "--", "."]
-    }
-}
-
-/// Whether `HEAD` names a branch nobody has committed to yet.
-///
-/// Asked only after `ls-tree` has failed, so a checkout with history never pays
-/// for it. `--show-prefix` has already succeeded by then, so this is a
-/// repository; `--verify` failing on it means `HEAD` resolves to no commit.
-fn unborn(root: &str) -> bool {
-    git(root, &["rev-parse", "--quiet", "--verify", "HEAD"], None).is_none()
-}
-
-/// What the working tree says instead of the committed listing, path by path:
+/// What the working tree says instead of the indexed listing, path by path:
 /// `Some` is a digest for the bytes on disk, and `None` a path not there to name
 /// — deleted, renamed away, or unreadable.
-type Moved = HashMap<Vec<u8>, Option<Oid>>;
+pub(crate) type Moved = HashMap<Vec<u8>, Option<Oid>>;
 
 /// Every path the working tree disagrees about, with the ones it holds that
-/// hashed nothing, or `None` when git did not answer and every committed digest
+/// hashed nothing, or `None` when git did not answer and every indexed digest
 /// is withdrawn with it.
 ///
 /// Porcelain status spells every path from the top of the checkout, wherever it
@@ -227,73 +164,15 @@ type Moved = HashMap<Vec<u8>, Option<Oid>>;
 /// Failure removes the disagreeing paths rather than leaving them: a stale
 /// digest on an edited file is a subject nobody observes, and no digest at all
 /// is a file the scan hashes for itself.
-fn overlay(root: &str, prefix: &[u8], status: Option<Vec<u8>>) -> Option<(Moved, Vec<Vec<u8>>)> {
-    let status = status?;
+fn overlay(root: &str, prefix: &[u8], status: Option<Status>, links: &std::collections::HashSet<Vec<u8>>) -> Option<(Moved, Vec<Vec<u8>>)> {
+    let (mut moved, mut dirty) = match status? {
+        Status::Known(changes) => (changes.gone.into_iter().map(|path| (path, None)).collect(), changes.dirty),
+        Status::Printed(printed) => porcelain(root, prefix, &printed)?,
+    };
 
-    let fields: Vec<&[u8]> = status.split(|byte| *byte == 0).collect();
-    let mut moved: Moved = HashMap::new();
-    let mut dirty: Vec<Vec<u8>> = Vec::new();
-    let mut collapsed: Vec<&[u8]> = Vec::new();
-
-    let mut at = 0;
-    while at < fields.len() {
-        let entry = fields[at];
-        at += 1;
-        if entry.len() < 4 {
-            continue;
-        }
-
-        let codes = &entry[..2];
-
-        // A rename carries its old path as the next field, and that path is gone.
-        if codes.contains(&b'R') {
-            if let Some(from) = fields.get(at).and_then(|from| from.strip_prefix(prefix)) {
-                moved.insert(from.to_vec(), None);
-            }
-            at += 1;
-        }
-        // Collapsed by `normal`, the root itself, or a directory above it, is
-        // one untracked line, and every file under the root is untracked.
-        if codes == b"??" && entry.ends_with(b"/") && prefix.starts_with(&entry[3..]) {
-            collapsed.push(b".");
-            continue;
-        }
-        let Some(path) = entry[3..].strip_prefix(prefix) else {
-            continue;
-        };
-
-        if codes.contains(&b'D') {
-            moved.insert(path.to_vec(), None);
-        } else if path.ends_with(b"/") {
-            // A directory git did not descend: untracked, collapsed by
-            // `--untracked-files=normal`, or a repository of its own. It has no
-            // blob, and one in the batch fails `hash-object` for every file.
-            if codes == b"??" {
-                collapsed.push(path);
-            }
-        } else {
-            dirty.push(path.to_vec());
-        }
-    }
-
-    if !collapsed.is_empty() {
-        // Only the directories git collapsed are walked, and the walk is git's,
-        // so the ignore rules are the ones `status` applied. Unanswered, the
-        // files under them are unknown, and git has not answered.
-        let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", "--"];
-        let spelled: Option<Vec<&str>> = collapsed.iter().map(|dir| std::str::from_utf8(dir).ok()).collect();
-        let listed = spelled.and_then(|dirs| {
-            args.extend(dirs);
-            git(root, &args, None)
-        });
-        let listed = listed?;
-        for path in listed.split(|byte| *byte == 0) {
-            if !path.is_empty() && !path.ends_with(b"/") {
-                dirty.push(path.to_vec());
-            }
-        }
-    }
-
+    // A link's object is the path it holds, not the bytes behind it, so a link is named as an edited file is.
+    let unlisted: Vec<Vec<u8>> = links.iter().filter(|link| !moved.contains_key(*link) && !dirty.contains(link)).cloned().collect();
+    dirty.extend(unlisted);
     if dirty.is_empty() {
         return Some((moved, Vec::new()));
     }
@@ -368,7 +247,7 @@ fn hash_on_disk(root: &str, prefix: &[u8], paths: &[&[u8]]) -> Vec<(Vec<u8>, Oid
         stdin.push(b'\n');
     }
 
-    let Some(out) = git(root, &["hash-object", "--stdin-paths"], Some(stdin)) else {
+    let Some(out) = summed(Sum::HashObject, || git(root, &["hash-object", "--stdin-paths"], Some(stdin))) else {
         return Vec::new();
     };
 
@@ -395,7 +274,7 @@ fn trim(line: &[u8]) -> &[u8] {
     &line[..end]
 }
 
-fn parse_oid(hex: &[u8]) -> Option<Oid> {
+pub(crate) fn parse_oid(hex: &[u8]) -> Option<Oid> {
     if hex.len() != 40 {
         return None;
     }
@@ -450,6 +329,41 @@ pub(crate) fn git(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<V
 /// ended when it wrote nothing. For a caller whose answer is wrong without
 /// git's, which then fails with git's own reason rather than a softer answer.
 pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    run(root, args, stdin).map_err(|refused| match refused {
+        Refused::Start(error) => format!("git did not start: {error}"),
+        Refused::Input => "git took no input".to_owned(),
+        Refused::Finish(error) => format!("git did not finish: {error}"),
+        Refused::Said(said) => said,
+        Refused::Ended(status) => format!("git {} ended with {status}", args.join(" ")),
+    })
+}
+
+/// [`answer`] for a refusal a person reads: it names what the addon ran beside
+/// what git said, `` `git ls-tree HEAD` said: fatal: not a git repository ``,
+/// or how it ended when git wrote nothing, or that it did not start.
+pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, String> {
+    let ran = format!("`git {}`", args.join(" "));
+    run(root, args, None).map_err(|refused| match refused {
+        Refused::Start(error) => format!("{ran} did not start: {error}"),
+        Refused::Input => format!("{ran} took no input"),
+        Refused::Finish(error) => format!("{ran} did not finish: {error}"),
+        Refused::Said(said) => format!("{ran} said: {said}"),
+        Refused::Ended(status) => format!("{ran} ended with {status}"),
+    })
+}
+
+/// Why git did not answer.
+enum Refused {
+    Start(std::io::Error),
+    Input,
+    Finish(std::io::Error),
+    /// What it wrote to stderr, trimmed.
+    Said(String),
+    /// How it ended, having written nothing.
+    Ended(std::process::ExitStatus),
+}
+
+fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
     let mut command = Command::new("git");
     command
         .args(args)
@@ -462,28 +376,41 @@ pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Resul
             Stdio::null()
         });
 
-    let mut child = command.spawn().map_err(|error| format!("git did not start: {error}"))?;
+    let mut child = command.spawn().map_err(Refused::Start)?;
 
     if let Some(bytes) = stdin {
         // On its own thread: a list of two hundred thousand paths is larger than
         // a pipe buffer, and writing it from here while git waits for us to read
         // its output is a deadlock rather than a slow call.
-        let mut pipe = child.stdin.take().ok_or("git took no input")?;
+        let mut pipe = child.stdin.take().ok_or(Refused::Input)?;
         std::thread::spawn(move || {
             let _ = pipe.write_all(&bytes);
         });
     }
 
-    let output = child.wait_with_output().map_err(|error| format!("git did not finish: {error}"))?;
+    let output = child.wait_with_output().map_err(Refused::Finish)?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         let said = said.trim();
-        return Err(if said.is_empty() { format!("git {} ended with {}", args.join(" "), output.status) } else { said.to_owned() });
+        return Err(if said.is_empty() { Refused::Ended(output.status) } else { Refused::Said(said.to_owned()) });
     }
 
     Ok(output.stdout)
 }
 
+// What `status` asks git, and the comparison that answers in its place.
+#[path = "git_porcelain.rs"]
+pub(crate) mod git_porcelain;
+#[path = "worktree_moved.rs"]
+pub(crate) mod worktree_moved;
+#[path = "worktree_status.rs"]
+pub(crate) mod worktree_status;
+#[path = "worktree_untracked.rs"]
+pub(crate) mod worktree_untracked;
+
 #[cfg(all(test, unix))]
 #[path = "git_tests.rs"]
 mod tests;
+
+#[path = "git_inventory.rs"]
+mod inventory;

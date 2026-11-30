@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use rayon::slice::ParallelSliceMut;
+use rustc_hash::FxHashMap;
 
 use crate::case_id;
 use crate::case_said;
@@ -85,6 +86,9 @@ pub struct CaseExtras {
     pub durations: Vec<Option<u32>>,
     /// Each case's limit in milliseconds; empty where no case named one.
     pub limits: Vec<Option<u32>>,
+    /// Each case's statement times as stored, empty for a case that was not
+    /// timed; no rows where no case was.
+    pub times: Vec<Vec<u8>>,
     /// Each case's lines as stored, empty for a case that recorded none; no
     /// rows where no case recorded any.
     pub lines: Vec<Vec<u8>>,
@@ -93,6 +97,19 @@ pub struct CaseExtras {
     /// sets it; a journey artifact carries them only where a case has one, so
     /// `journeys stitch` does not.
     pub always_timed: bool,
+}
+
+/// One row a case as a blob and its offsets, as `lines.blob` is laid.
+fn rows(columns: &mut Vec<Column>, rows: &[Vec<u8>], blob_name: &'static str, offsets_name: &'static str) -> Result<(), String> {
+    let mut blob = Vec::new();
+    let mut offsets = vec![0_u32];
+    for row in rows {
+        blob.extend_from_slice(row);
+        offsets.push(u32::try_from(blob.len()).map_err(|_| format!("{blob_name} exceeds 4 GiB"))?);
+    }
+    columns.push(Column::Blob(blob_name, blob, offsets.clone()));
+    columns.push(Column::Words(offsets_name, offsets));
+    Ok(())
 }
 
 pub fn encode(
@@ -105,39 +122,42 @@ pub fn encode(
     let timed = extras.always_timed || extras.durations.iter().any(Option::is_some);
     let limited = extras.always_timed || extras.limits.iter().any(Option::is_some);
     let lined = extras.lines.iter().any(|lines| !lines.is_empty());
-    if (timed && extras.durations.len() != tests.len()) || (limited && extras.limits.len() != tests.len()) || (lined && extras.lines.len() != tests.len()) {
+    let paced = extras.times.iter().any(|times| !times.is_empty());
+    if (paced && extras.times.len() != tests.len()) || (timed && extras.durations.len() != tests.len()) || (limited && extras.limits.len() != tests.len()) || (lined && extras.lines.len() != tests.len()) {
         return Err("case columns disagree with the cases".to_owned());
     }
-    let mut strings = Vec::new();
+    // Every string the index names, borrowed: the dictionary is sorted and
+    // deduplicated over references, and only its bytes are copied.
+    let mut strings: Vec<&str> = Vec::with_capacity(tests.len() * 3 + modules.iter().map(|held| 1 + held.module.blocks.len() * 3).sum::<usize>());
     let heard: Vec<Option<&case_said::Heard>> = tests.iter().map(|test| test.heard.as_ref()).collect();
     let heard = case_said::lay(&heard, sets);
     for test in tests {
-        strings.extend([test.id.clone(), test.file.clone(), test.name.clone()]);
+        strings.extend([test.id.as_str(), test.file.as_str(), test.name.as_str()]);
     }
     // Carried only when every case has one, so a stitch never joins half its cases by it.
     let runners: Option<Vec<&str>> = tests.iter().map(|test| test.runner.as_deref()).collect();
-    strings.extend(runners.iter().flatten().map(|runner| (*runner).to_owned()));
+    strings.extend(runners.iter().flatten().copied());
     // Carried when any case has one: a case no named project ran is `UNNAMED`.
     let named = tests.iter().any(|test| test.project.is_some());
-    strings.extend(tests.iter().filter_map(|test| test.project.clone()));
+    strings.extend(tests.iter().filter_map(|test| test.project.as_deref()));
     for held in modules {
-        strings.push(held.module.file.clone());
+        strings.push(held.module.file.as_str());
         for block in &held.module.blocks {
-            strings.extend([block.kind.clone(), block.name.clone(), block.path.clone()]);
+            strings.extend([block.kind.as_str(), block.name.as_str(), block.path.as_str()]);
         }
     }
     if let Some(gaps) = gaps {
-        strings.extend(gaps.unrecorded.iter().cloned());
-        strings.extend(gaps.unclaimed.iter().cloned());
-        strings.extend(gaps.heads.iter().cloned());
-        strings.extend(gaps.silent.iter().flatten().cloned());
+        strings.extend(gaps.unrecorded.iter().map(String::as_str));
+        strings.extend(gaps.unclaimed.iter().map(String::as_str));
+        strings.extend(gaps.heads.iter().map(String::as_str));
+        strings.extend(gaps.silent.iter().flatten().map(String::as_str));
     }
-    strings.sort_unstable_by(|left, right| order::code_unit(left, right));
+    strings.par_sort_unstable_by(|left, right| order::code_unit(left, right));
     strings.dedup();
-    let ids: HashMap<&str, u32> = strings
+    let ids: FxHashMap<&str, u32> = strings
         .iter()
         .enumerate()
-        .map(|(at, value)| (value.as_str(), at as u32))
+        .map(|(at, value)| (*value, at as u32))
         .collect();
     let id = |value: &str| ids[value];
 
@@ -229,14 +249,10 @@ pub fn encode(
         }
     }
     if lined {
-        let mut blob = Vec::new();
-        let mut offsets = vec![0_u32];
-        for lines in &extras.lines {
-            blob.extend_from_slice(lines);
-            offsets.push(u32::try_from(blob.len()).map_err(|_| "case lines exceed 4 GiB".to_owned())?);
-        }
-        columns.push(Column::Blob(cases.lines.as_str(), blob, offsets.clone()));
-        columns.push(Column::Words(cases.lines_offsets.as_str(), offsets));
+        rows(&mut columns, &extras.lines, cases.lines.as_str(), cases.lines_offsets.as_str())?;
+    }
+    if paced {
+        rows(&mut columns, &extras.times, cases.times.as_str(), cases.times_offsets.as_str())?;
     }
     columns.extend([
         Column::Words("modules.file", module_file),

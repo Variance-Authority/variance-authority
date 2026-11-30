@@ -160,7 +160,7 @@ export const AMBIENT = '';
  */
 export const packCase = caseOwner.packCase;
 
-export interface UnpackedCase extends Pick<ExecutionTest, 'limit'> {
+export interface UnpackedCase extends Pick<ExecutionTest, 'limit' | 'times'> {
   readonly file: string;
   /** The declaration path the runner reports, or empty for the ambient bucket. */
   readonly name: string;
@@ -321,7 +321,7 @@ export function executionIndexFrom(
 
 /**
  * {@link executionIndexFrom}, with the owners of each module it keeps, in the
- * order of `index.modules`: what `encodeOwnedSetExecutionIndex` writes beside
+ * order of `index.modules`: what `encodeAsSetExecutionIndex` writes beside
  * it. Two ids can share a file, a source and the build its map projects onto
  * it, so a module's owners are found by its place, not its file.
  */

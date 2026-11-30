@@ -2,8 +2,8 @@
  * What a Playwright run executed, recorded for the next run's selection.
  *
  * The instrument is the one `@variance-authority/sense` already uses; only the
- * transport differs, which is the rule
- * [spec 0028](https://github.com/Variance-Authority/variance-authority/blob/main/docs/specs/0028-the-instrument.md) states. The adopter's
+ * transport differs, so this host writes the structures every host writes
+ * ([the execution record](https://variance-authority.dev/docs/execution-record#what-each-host-records)). The adopter's
  * application build carries `testSelectionProbes()`, the page counts block
  * crossings, and this drains those counters around each observation.
  *
@@ -30,11 +30,13 @@ import {
   stagingDirectory,
   type CasePrecondition,
   type EvaluatingPage,
+  type ObservedAttempt,
   type ObservedCase,
   type ObservedEyes,
   type ObservedSubject,
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
+import { timedSubjects } from './file-timing.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
 import { limitAcross, recordFileFor, repositoryRoot, type CoveragePrecondition } from '@variance-authority/sense/test-selection';
@@ -46,8 +48,6 @@ import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
 import { caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 
-export { ownerOf, testOf, type ObservedTest } from './test-coordinate.js';
-export type { ExecutionRecording } from './execution-recording.js';
 
 /** One worker's accumulation, drained per observation and written once. */
 export interface ExecutionRecorder {
@@ -57,10 +57,11 @@ export interface ExecutionRecorder {
    * cases; without it the crossings join the file only. `line` is the test line
    * whose statement ran since the drain before: each region the case has not
    * reached under an earlier line is charged to it. A region drained before
-   * the first line, or under a `hook` line, is ambient. Resolves to how many
-   * documents the frame replaced whose journals the drain carried.
+   * the first line, or under a `hook` line, is ambient. `opens` says whether the
+   * statement next is a test line, whose page changes the story notes. Resolves
+   * to how many documents the frame replaced whose journals the drain carried.
    */
-  readonly note: (page: EvaluatingPage, owner: string, subject?: ObservedTest, line?: number, hook?: boolean) => Promise<number>;
+  readonly note: (page: EvaluatingPage, owner: string, subject?: ObservedTest, line?: number, hook?: boolean, opens?: boolean) => Promise<number>;
   /**
    * The script that makes a page tape the case's story, where the run asked
    * for stories under `VARIANCE_AUTHORITY_STORY`: put on a context before its
@@ -116,15 +117,26 @@ export interface ExecutionRecorder {
    * `testInfo.duration` holds them when the test's fixtures tear down. The file
    * and the case each sum their attempts; nothing here reads a clock. `limit`
    * is `testInfo.timeout` at the same moment, after any `test.setTimeout`, and
-   * the case keeps its longest attempt's.
+   * the case keeps its longest attempt's. `start` is `testInfo.startTime` in
+   * milliseconds since the epoch, and `lane` is `parallelIndex`; the file keeps the earliest attempt's.
    */
-  readonly mark: (owner: string, complete: boolean, subject?: ObservedTest, duration?: number, limit?: number) => void;
+  readonly mark: (
+    owner: string,
+    complete: boolean,
+    subject?: ObservedTest,
+    duration?: number,
+    limit?: number,
+    start?: number,
+    lane?: number,
+  ) => void;
   /**
    * Keep one attempt's Eyes journal for its case, counted from 1, or without
    * one, that the attempt opened a journal. The record joins it to the case by
    * the id the index gives the case; see `case-scope.ts`.
    */
   readonly eyes: (owner: string, subject: ObservedTest, attempt: number, journal?: Readonly<Record<string, unknown>>) => void;
+  /** Keep how one attempt of a case ended, as the runner said it when the attempt's fixtures tore down. */
+  readonly ended: (owner: string, subject: ObservedTest, attempt: ObservedAttempt) => void;
   /** What the case has said so far, or nothing where no listener runs; see `arranged.ts`. */
   readonly arranged: (owner: string, subject: ObservedTest) => readonly CasePrecondition[] | undefined;
   /** The checkout every path this recorder writes is named against. */
@@ -180,6 +192,11 @@ export function createExecutionRecorder(
   const limits = new Map<string, number>();
   // Each case's Eyes journals, one per attempt that handed one over.
   const looked = new Map<string, ObservedEyes[]>();
+  // How each attempt of each case ended, one per attempt this worker ran.
+  const tried = new Map<string, ObservedAttempt[]>();
+  // When the runner started each owner's earliest attempt, in epoch milliseconds.
+  const began = new Map<string, number>();
+  const laned = new Map<string, number>(); // the lane of the attempt `began` holds
   const add = (key: string, duration: number): void => void spent.set(key, (spent.get(key) ?? 0) + duration);
   // The medium is opened on the first execution that could use it, and only when
   // a head was named: a suite with one realm has nothing to reach it from
@@ -209,8 +226,13 @@ export function createExecutionRecorder(
       const key = caseKey(owner, subject.id);
       looked.set(key, [...(looked.get(key) ?? []), ...(journal === undefined ? [] : [{ attempt, journal }])]);
     },
-    note: async (page, owner, subject, line, hook) => {
-      const journal = await quietly(page, () => drainExecution(page));
+    ended: (owner, subject, attempt) => {
+      caseOf(owner, subject);
+      const key = caseKey(owner, subject.id);
+      tried.set(key, [...(tried.get(key) ?? []), attempt]);
+    },
+    note: async (page, owner, subject, line, hook, opens) => {
+      const journal = await quietly(page, () => drainExecution(page, opens));
       if (journal === undefined) {
         if (subject !== undefined) unheard.add(caseKey(owner, subject.id));
         return 0;
@@ -252,8 +274,12 @@ export function createExecutionRecorder(
       return journey;
     },
 
-    mark: (owner, complete, subject, duration, limit) => {
+    mark: (owner, complete, subject, duration, limit, start, lane) => {
       if (duration !== undefined) add(owner, duration);
+      if (start !== undefined && Number.isFinite(start)) {
+        if (lane !== undefined && start < (began.get(owner) ?? Infinity)) laned.set(owner, lane);
+        began.set(owner, Math.min(began.get(owner) ?? start, start));
+      }
       if (subject !== undefined) {
         const key = caseKey(owner, subject.id);
         // A case the page had nothing to drain for is still a case: it stopped,
@@ -320,6 +346,7 @@ export function createExecutionRecorder(
       const duration = spent.get(key);
       const limit = limits.get(key);
       const eyes = looked.get(key);
+      const attempts = tried.get(key);
       const listened = listener === undefined ? undefined : (heard.get(key) ?? listener.nothing);
       const said = listened !== undefined && unheard.has(key) ? withoutEmptyReads(listened) : listened;
       const lines = reached.of(key);
@@ -330,6 +357,7 @@ export function createExecutionRecorder(
         ...(duration === undefined ? {} : { duration }),
         ...(limit === undefined ? {} : { limit }),
         ...(eyes === undefined ? {} : { eyes }),
+        ...(attempts === undefined ? {} : { attempts }),
         ...(lines === undefined ? {} : { lines }),
         journal: journalOf(held.hits),
       };
@@ -390,6 +418,8 @@ export function createExecutionRecorder(
         owner,
         complete: accumulated.complete && stitched.complete,
         ...(spent.has(owner) ? { duration: spent.get(owner)! } : {}),
+        ...(began.has(owner) ? { start: began.get(owner)! } : {}),
+        ...(laned.has(owner) ? { lane: laned.get(owner)! } : {}),
         journal: journalOf(accumulated),
         ...(preconditions.has(owner) ? { preconditions: preconditions.get(owner)! } : {}),
       });
@@ -400,7 +430,7 @@ export function createExecutionRecorder(
     // subjects reads to the merge as a second run and retires what the first
     // wrote. They are joined here and written once, against every inventory
     // the run drove.
-    const joined = joinObservations([subjects, ...stitched.heads.values()]);
+    const joined = timedSubjects(joinObservations([subjects, ...stitched.heads.values()]), spent, began, laned);
     if (joined.length === 0) return;
 
     // A worker is one process of several and the index is one file, so a worker

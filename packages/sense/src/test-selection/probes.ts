@@ -16,18 +16,13 @@ import { builtMap, handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
 import probeLists from '../instrument/probe-lists.cjs';
 import probeLog from '../instrument/probe-log.cjs';
+import probeSet from '../instrument/probe-set.cjs';
 import preconditions from './case-preconditions.cjs';
+import { storiesAsked } from '../story/asked.js';
 import { PAGE_STORY, type PageStory } from '../story/page-story.js';
 import { CARRIED_SOURCE } from './carried.js';
-
-/**
- * Where a page hands its journal over.
- *
- * Deliberately not a short name: this shares a global namespace with whatever
- * application the page already loaded, and a collision would be discovered as a
- * confusing selection rather than as an error.
- */
-export const EXECUTION_GLOBAL = '__variance_authority_execution__';
+import { COLLECTOR_IMPORT, VIRTUAL_COLLECTOR } from './collector-import.js';
+import { EXECUTION_GLOBAL } from './execution-global.js';
 
 /** What one module reported: the ordinals it entered, deduplicated. */
 export interface ExecutedModule {
@@ -81,8 +76,12 @@ export interface ExecutionJournal {
 export interface ExecutionCollector {
   readonly version: 1;
   readonly instrumentation: string;
-  /** Everything entered since the previous drain. Empties the log. */
-  readonly drain: () => ExecutionJournal;
+  /**
+   * Everything entered since the previous drain. Empties the log. `opens`, from
+   * a runner whose test lines run outside the page, says whether the page's tape
+   * hears what the page changes next as a test line's.
+   */
+  readonly drain: (opens?: boolean) => ExecutionJournal;
   /** Forget everything entered so far without reporting it. */
   readonly reset: () => void;
   /**
@@ -176,7 +175,8 @@ export interface InstrumentingPlugin {
   /** Take back the `.map` files a build wrote only because {@link config} turned its maps on. */
   readonly generateBundle: (options: unknown, bundle: Record<string, unknown>) => void;
   readonly resolveId: (id: string) => string | null;
-  readonly load: (id: string) => string | { code: string; map: object | null } | null;
+  /** Answers the collector in a promise when the build was asked for stories, which loads what tells them only then. */
+  readonly load: (id: string) => string | Promise<string> | { code: string; map: object | null } | null;
   /**
    * Ordered `post` after the transforms, so a plain `transform` at
    * `enforce: 'post'` runs ahead of it wherever it is listed; ordered `pre`
@@ -192,10 +192,7 @@ export interface InstrumentingPlugin {
   };
 }
 
-const VIRTUAL_COLLECTOR = 'variance-authority:execution-collector';
 const RESOLVED_COLLECTOR = `\0${VIRTUAL_COLLECTOR}`;
-/** What every probed module ends with: an import, hoisted, so the collector loads ahead of its probes. */
-const COLLECTOR = `\n;import ${JSON.stringify(VIRTUAL_COLLECTOR)};`;
 
 /**
  * The Vite plugin whose `transform` hook instruments each module of a build.
@@ -231,6 +228,13 @@ export function testSelectionProbes(
   const root = repositoryRoot(options.root ?? process.cwd());
   const include = options.include ?? defaultInclude;
   const before = options.placement === 'before-transforms';
+  // Read as the plugin is made, as the rule reads it: what the collector is served never changes under one build.
+  const stories = storiesAsked();
+  // Imports evaluate first, so a head owns `__VA__` before the collector's
+  // page engine looks, and the page engine defers to it.
+  const served = (collector: string): string => options.journeys !== true
+    ? collector
+    : `import { collectJourneys } from "@variance-authority/sense/journey";\ncollectJourneys(${JSON.stringify({ head: options.label ?? 'build' })});\n${collector}`;
 
   const name = 'variance-authority:test-selection-probes';
   let serving = false;
@@ -277,11 +281,8 @@ export function testSelectionProbes(
     load: (id) => {
       if (id !== RESOLVED_COLLECTOR) return serving && !before ? probedFirst(id) : null;
       const collector = executionCollectorSource(options.mode);
-      if (options.journeys !== true) return collector;
-      // Imports evaluate first, so the head owns `__VA__` before this module's
-      // page engine looks, and the page engine defers to it.
-      const head = JSON.stringify({ head: options.label ?? 'build' });
-      return `import { collectJourneys } from "@variance-authority/sense/journey";\ncollectJourneys(${head});\n${collector}`;
+      if (stories) return toldCollector(collector).then(served);
+      return served(collector);
     },
 
     transform: { order: before ? 'pre' : 'post', handler(code, specifier) {
@@ -290,11 +291,11 @@ export function testSelectionProbes(
       if (before) {
         // The collector import follows the last line, as below, so no line moves.
         const captured = placeModule(root, source, code, include, undefined, options.mode);
-        return captured === undefined ? null : { code: `${captured.code}${COLLECTOR}`, map: null };
+        return captured === undefined ? null : { code: `${captured.code}${COLLECTOR_IMPORT}`, map: null };
       }
       const text = held.get(specifier);
       held.delete(specifier);
-      if (first.delete(specifier)) return { code: `${code}${COLLECTOR}`, map: null };
+      if (first.delete(specifier)) return { code: `${code}${COLLECTOR_IMPORT}`, map: null };
       // Vite hands every transform its context; a caller that calls this by hand has none.
       const context = this as InstrumentingContext | undefined;
       const combined = context?.getCombinedSourcemap;
@@ -313,7 +314,7 @@ export function testSelectionProbes(
       // first probe is. The module's other imports evaluate first, and every
       // one of them that carries a probe imports the collector itself.
       return {
-        code: `${captured.code}${COLLECTOR}`,
+        code: `${captured.code}${COLLECTOR_IMPORT}`,
         map: captured.mappings === undefined ? null : { version: 3, sources: [source], names: [], mappings: captured.mappings },
       };
     } },
@@ -378,12 +379,20 @@ function pageReaderSource(): string {
 }
 
 /**
+ * The collector a build asked for stories serves: `collector` behind the page's
+ * tape and teller. What makes them loads only here, as the build asks for it.
+ */
+export function toldCollector(collector: string): Promise<string> {
+  return import('../story/page-told.js').then(({ toldCollectorSource }) => toldCollectorSource(collector));
+}
+
+/**
  * The page half, as source, because it has to cross `page.evaluate` or a bundler.
  *
  * The engine is `instrument/probe-log.cts`, sent as its own source with
- * `instrument/probe-lists.cts`, so a page records with the code a test runner
- * records with. A page has one bucket and never
- * switches it: a drain reads it out and empties it in place.
+ * `instrument/probe-set.cts` and `instrument/probe-lists.cts`, so a page
+ * records with the code a test runner records with. A page has one bucket and
+ * never switches it: a drain reads it out and empties it in place.
  *
  * `globalThis.__VA__` keeps its identity for the life of the page, because
  * every module reads it once and keeps it, and the drain on
@@ -392,7 +401,7 @@ function pageReaderSource(): string {
 export function executionCollectorSource(mode?: InstrumentMode): string {
   const instrumentation = instrumentationId(mode);
   return `
-const engine = (${probeLog.createEngine.toString()})(false);
+const engine = (${probeLog.createEngine.toString()})(false, ${probeSet.probeSet.toString()});
 const lists = ${probeLists.lists.toString()};
 const bucket = engine.open('');
 engine.use(bucket);
@@ -407,8 +416,8 @@ const carries = ${JSON.stringify(!probesRegions(mode))};
 // bucket nothing writes to, so a second bundle on one page offering its own
 // would have the page report that it ran nothing.
 if (globalThis.__VA__ === undefined) {
-  // A runner that asked for stories left a maker on the page before it
-  // loaded: the tape goes in front of the root, and every drain carries it.
+  // A runner, or a build, that asked for stories left a maker on the page
+  // before it loaded: the tape goes in front of the root.
   const maker = globalThis[Symbol.for(${JSON.stringify(PAGE_STORY)})];
   const story = typeof maker === 'function' ? maker(engine) : undefined;
   globalThis.__VA__ = story === undefined ? engine.root : story.root;
@@ -416,7 +425,7 @@ if (globalThis.__VA__ === undefined) {
   // What the page's code reads goes out with what it entered, for the driver
   // to lay on the case it drained.
   const reader = ${pageReaderSource()};
-  const drain = () => {
+  const drain = (opens) => {
     // In the order the page first registered each module, drain after drain.
     const own = lists(engine.take(bucket), true);
     if (carries) engine.carry();
@@ -425,7 +434,7 @@ if (globalThis.__VA__ === undefined) {
     if (before !== undefined) drained.replaced = 1 + (before.replaced ?? 0);
     if (reader !== undefined || before?.read !== undefined) drained.read = [...(before?.read ?? []), ...(reader?.take() ?? [])];
     if (story !== undefined) {
-      drained.story = story.take();
+      drained.story = story.take(opens);
       if (before?.story !== undefined) drained.story.before = [before.story];
     }
     return drained;

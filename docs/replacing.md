@@ -84,7 +84,7 @@ hands the agreeing image to the same comparison.
 - the call takes a bounded locator, not a whole-page shot;
 - review and baseline retention are yours to operate.
 
-## Alongside Jest or Vitest
+## Alongside Vitest, Jest or Rstest
 
 **What you keep.** The runner, its `test` and `expect`, the jsdom
 lifecycle, mount helpers, and ordinary semantic assertions.
@@ -126,9 +126,14 @@ test('save button', async () => {
 });
 ```
 
+Under Jest or Rstest the test is the same: take `test` and `expect` from Jest's
+globals or `@rstest/core` instead of `vitest`, and set the runner's
+`testEnvironment` to `jsdom` in place of the comment. Jest's jsdom environment
+is the `jest-environment-jsdom` package.
+
 The unit process launches no browser, produces no screenshot and decides no
 verdict. It writes the markup, the CSS that applies to it, and the bytes of
-every resource it references. A later `npx variance run` reads that directory
+every resource it references. A later `variance run` reads that directory
 through `captureCollector`, opens Chromium once, paints every capture the suite
 produced, and compares each image against the one you approved.
 
@@ -185,7 +190,7 @@ export default routeCollector({
 });
 ```
 
-With your application already running, `npx variance run --config
+With your application already running, `variance run --config
 variance.config.json` navigates each URL, waits for the configured ready state,
 reads the first `roots` selector that matches, and compares what it read.
 

@@ -1,8 +1,8 @@
 /**
  * `@variance-authority/sense/journal` — the same instrument, over a wire.
  *
- * [Spec 0028](https://github.com/Variance-Authority/variance-authority/blob/main/docs/specs/0028-the-instrument.md) states the rule this
- * file discharges: *a browser needs a different transport, not a different
+ * The hosts in [the execution record](https://variance-authority.dev/docs/execution-record#what-each-host-records) write
+ * the same structures, by the rule this file follows: *a browser needs a different transport, not a different
  * instrument.* A browser is the case that exists, and not the boundary this
  * draws. What the Vitest seam has and this does not is a recorder that ran the
  * instrumentation itself: there, the transform, the counters and the runner's
@@ -48,8 +48,10 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { instrumentationId, type InstrumentMode, type ModuleId } from '../instrument/index.js';
 import { ownedExecutionIndexFrom } from './cases.js';
+import { attemptsOfCases } from './attempts-record.js';
+import { landedChecks, type ChecksSection } from './checks-record.js';
 import { eyesOfCases } from './eyes-record.js';
-import { encodeOwnedSetExecutionIndex } from './execution-set-format.js';
+import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import {
   caseJournals,
   joinObservations,
@@ -70,14 +72,15 @@ import { deriveModules } from './captured-modules.js';
 import { coverageModule } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
+import { readMachine } from './machine-read.js';
+import type { RunCoverage } from './format.js';
 import {
   type CoveragePrecondition,
   type CoverageTest,
-  type TestCoverage,
 } from './index.js';
 
+export { EXECUTION_GLOBAL } from './execution-global.js';
 export {
-  EXECUTION_GLOBAL,
   executionCollectorSource,
   testSelectionProbes,
   type ExecutedModule,
@@ -119,6 +122,8 @@ export {
   type ObservedSubject,
 } from './observed.js';
 export type { ObservedEyes } from './eyes-record.js';
+export type { ObservedAttempt } from './attempts-record.js';
+export type { CheckedAttempt, ChecksScope } from './checks-record.js';
 export { listenForPreconditions, type PreconditionListener, type PreconditionStanding } from './precondition-listener.js';
 export { preconditionText, saidAcross, type CasePrecondition, type Said } from './case-said.js';
 export {
@@ -130,7 +135,7 @@ export {
   stagingDirectory,
   type StagedExecution,
 } from './stage.js';
-export { drainExecution, type EvaluatingPage } from './drain.js';
+export { claimPageSource, drainExecution, type EvaluatingPage } from './drain.js';
 // The driver's half of a journey. It opens a socket, so it is here, beside the
 // recorders, and not on the bundle-safe `journey` entry a Worker imports.
 export {
@@ -165,8 +170,8 @@ export interface RecordExecutionOptions {
   readonly coverageFile?: string;
   /**
    * The suite this run is, as the root `variance.config.json` declares it under
-   * `suites`. Required once any suite is declared, and refused beside
-   * `coverageFile`.
+   * `suites`. Required once several are declared, the only one when one is,
+   * and refused beside `coverageFile`.
    */
   readonly suite?: string;
   /**
@@ -204,6 +209,18 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
+  /**
+   * Which declared checks the run's cases entered, and the scope it ran in
+   * (`checks-record.ts`). It replaces the record's whole; absent, the record
+   * keeps none, because a run that declared no check names none missing.
+   */
+  readonly checks?: ChecksSection;
+  /**
+   * The workers the runner ran its subjects in, which the machine the runs
+   * record names for this run carries. Absent where the runner did not say.
+   * TODO: Storybook's recorder does not say them yet.
+   */
+  readonly workers?: number;
 }
 
 /** What a run learned, or why it learned nothing. */
@@ -216,6 +233,8 @@ export interface ExecutionRecord {
   /** How many cases the run laid into the record, for a run that was asked for them. */
   readonly cases?: number;
 }
+
+export { recordChecks } from './checks-landing.js';
 
 /**
  * Join drained journals to the modules they name and merge them into the index.
@@ -378,12 +397,14 @@ export async function recordExecution(
         preconditions: [...held].map(([name, digest]) => ({ name, digest })),
         ...(subject.duration === undefined ? {} : { duration: subject.duration }),
         ...(subject.phases === undefined ? {} : { phases: subject.phases }),
+        ...(subject.start === undefined ? {} : { start: subject.start }),
+        ...(subject.lane === undefined ? {} : { lane: subject.lane }),
       };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file));
 
   const commit = options.commit ?? (await commitOf(root));
-  const current: TestCoverage = {
+  const current: RunCoverage = {
     version: 3,
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
@@ -397,6 +418,7 @@ export async function recordExecution(
         ),
       )
       .sort((left, right) => codeUnitOrder(left.file, right.file)),
+    machine: readMachine(options.workers),
   };
 
   // In the record, never beside it, and only for a driver that asked. A file the
@@ -405,13 +427,14 @@ export async function recordExecution(
   // laid over by id and never replaced by file.
   const observed = options.cases ?? [];
   const eyes = eyesOfCases(observed);
+  const attempts = attemptsOfCases(observed, root);
   const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
   const cases =
     owned === undefined
       ? undefined
       : {
-          fresh: encodeOwnedSetExecutionIndex(owned.index, owned.owners, owned.lines),
-          run: { tests, ...(commit === undefined ? {} : { commit }) },
+          fresh: encodeAsSetExecutionIndex(owned.index, owned.owners, owned.lines),
+          run: { tests, ...(commit === undefined ? {} : { commit }), ...(attempts === undefined ? {} : { attempts }) },
           ...(eyes === undefined ? {} : { eyes }),
         };
   // Read-modify-write, and more than one process does it. A Playwright suite
@@ -423,7 +446,7 @@ export async function recordExecution(
     // A worktree layers onto the repository's months of recording rather than
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
-    await landRun(coverageFile, current, root, options.cacheRoot, cases);
+    await landRun(coverageFile, current, root, options.cacheRoot, cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

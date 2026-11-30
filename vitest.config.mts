@@ -3,7 +3,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { withTestSelection } from '@variance-authority/sense/vitest';
-import { nativeSources } from './tools/native-sources.mjs';
+import { HANG } from './tools/hang-limit.mjs';
 import { marked, probeable } from './tools/page-side.mjs';
 import { MARKERS, PLACES, excludeOf, includeOf } from './tools/slices.mjs';
 
@@ -63,7 +63,7 @@ const ROOT = import.meta.dirname;
  * test sits from that module has a path the scanner has actually read.
  */
 const PRODUCT = /[/\\](?:packages|examples|cases)[/\\][^/\\]+[/\\]src[/\\]/;
-const SITE = /[/\\]site[/\\]app[/\\]/;
+const SITE = /[/\\]site[/\\](?:app[/\\]|proxy\.ts$)/;
 const BUILT = /[/\\]packages[/\\][^/\\]+[/\\]dist[/\\]/;
 const MODULE = /\.[cm]?[jt]sx?$/;
 /** A probe in a test file would record the test observing itself. */
@@ -94,7 +94,7 @@ const unprobed = (file: string) => source(file) && marked(ROOT, file);
  * install, which no slice here runs, so a site module importing one of these
  * resolves only to the mock its test declares.
  */
-const SITE_ONLY = ['next/link', 'next/navigation', 'react-markdown', 'rehype-raw', 'remark-gfm'];
+const SITE_ONLY = ['next/link', 'next/navigation', 'next/server', 'react-markdown', 'rehype-raw', 'remark-gfm'];
 
 /**
  * What every slice runs under.
@@ -119,6 +119,9 @@ const shared = defineConfig({
     // `// @vitest-environment jsdom` docblock, so the DOM-free packages stay
     // DOM-free (ADR-0001) and nothing accidentally acquires a `document`.
     environment: 'node',
+    // A limit that calls a test hung, never one that times how fast it is.
+    testTimeout: HANG,
+    hookTimeout: HANG,
     // A cache of the run's own, for the workers only. A test that folds, saves
     // or indexes a fixture it made in a temporary directory otherwise writes a
     // layer keyed by that directory into this machine's cache, and the
@@ -201,15 +204,15 @@ export const whole = mergeConfig(shared, {
 });
 
 /**
- * The unit slice without the recording, exported so it can be run without it.
+ * The unit slice without the recording.
  *
- * `tools/uninstrumented.config.mts` is this and nothing else, and it is the arm
- * [journal 0027](docs/context/journal/0027-what-instrumentation-costs.md)
+ * `tools/uninstrumented.config.mts` asks `slice` for the same slice, and it is
+ * the arm [journal 0027](docs/context/journal/0027-what-instrumentation-costs.md)
  * compares against — the one measurement that has to be able to take the probes
- * away. Exported rather than restated, so the two arms cannot drift into
- * measuring different suites.
+ * away. One function builds both, so the two arms cannot drift into measuring
+ * different suites.
  */
-export const suite = slice('unit');
+const suite = slice('unit');
 
 /**
  * What the instrument is pointed at in one slice, exported so a second arm can
@@ -224,13 +227,13 @@ export const selectionOf = (name: SliceName) => ({
   // What governs every observation rather than any one of them. The seam
   // declares the config file Vite loaded and the local modules it imports, and
   // the selection reads the manifests and the lockfile as the install they
-  // record. What is left is what no import names: the compiler settings
-  // the built half is emitted under, and the crate the native addon is built
-  // from, which Node loads with `dlopen` and every instrumented module passed
-  // through (`tools/native-sources.mjs` says why that is every test). Editing a
-  // precondition retires every inherited crossing. A fixture or a workflow has
-  // no row of its own, and selects nothing until it is declared here.
-  preconditions: ['tsconfig.base.json', ...nativeSources(ROOT)],
+  // record. What is left is what no import names: the compiler settings the
+  // built half is emitted under. The crate the native addon is built from is
+  // declared by the module that loads it (`packages/sense/src/addon.ts`), so a
+  // crate edit charges the tests that import it rather than every test. Editing
+  // a precondition retires every inherited crossing. A fixture or a workflow
+  // has no row of its own, and selects nothing until it is declared here.
+  preconditions: ['tsconfig.base.json'],
 });
 
 /** The unit slice's, which `tools/native-sources.check.ts` holds to the crate. */

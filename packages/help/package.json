@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/help",
-  "version": "0.25.0",
+  "version": "0.37.0",
   "description": "Find the public name, signature, documentation, consumers and call sites of an exported workspace symbol, over MCP.",
   "keywords": [
     "variance-authority",
@@ -54,6 +54,7 @@
     "@variance-authority/sense": "workspace:^"
   },
   "devDependencies": {
+    "ajv": "^8.20.0",
     "minisearch": "^7.2.0"
   }
 }

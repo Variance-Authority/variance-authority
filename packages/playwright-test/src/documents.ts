@@ -28,8 +28,10 @@ import type {
   TestInfo,
 } from '@playwright/test';
 import { format } from 'node:util';
+import { claimPageSource } from '@variance-authority/sense/journal';
 import type { RecorderFixture } from './completed.js';
-import { testOf } from './execution.js';
+import { heardRequests } from './requests.js';
+import { testOf } from './test-coordinate.js';
 
 export interface VarianceDocumentFixtures {
   /**
@@ -92,13 +94,14 @@ export const varianceDocumentFixtures: Fixtures<
         await use();
         return;
       }
+      const instrumentation = (playwright as unknown as Instrumented)._instrumentation;
+      // Before the test's prints are heard: the warning is ours, not the spec's.
+      if (instrumentation === undefined) unheard();
       const documents = testDocuments(varianceRecorder, testInfo);
       const listener: ContextListener = {
         runAfterCreateBrowserContext: (context) => documents.adopt(context),
         runBeforeCloseBrowserContext: (context) => documents.settle(context),
       };
-      const instrumentation = (playwright as unknown as Instrumented)._instrumentation;
-      if (instrumentation === undefined) unheard();
       instrumentation?.addListener(listener);
       byTest.set(testInfo, documents);
       try {
@@ -163,9 +166,14 @@ interface Statement {
   readonly hook: boolean;
 }
 
+/** The statement after a drain that closes the page watch: one no test line is on. */
+const CLOSES: Statement = { line: 0, hook: true };
+
 /** A context this test adopted. */
 interface Adopted {
   readonly watch: Watch;
+  /** Stops hearing its requests, when the run tells them. */
+  readonly unhear: () => void;
   settled: boolean;
 }
 
@@ -174,6 +182,9 @@ interface Adopted {
  * the test that taped it, and an init script added twice runs twice.
  */
 const taped = new WeakSet<BrowserContext>();
+
+/** The contexts whose pages are claimed for this run, each once for the same reason. */
+const claimed = new WeakSet<BrowserContext>();
 
 /**
  * The documents of one test, drained before each statement the cadence plugin
@@ -202,6 +213,8 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   let lost = false;
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
+  // What the pages sent, told only where a story is written.
+  const requests = recorder.say === undefined ? undefined : heardRequests();
 
   const lineOf = (statement: Statement | undefined) => (late ? undefined : statement?.line);
   const open = (statement: Statement | undefined): void => {
@@ -209,13 +222,19 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
     opened = statement;
     recorder.cut?.(owner, subject, statement.line, statement.hook);
   };
+  /** Say `notes` at the end of `statement`'s line. */
+  const tell = (statement: Statement | undefined, notes: readonly string[]): void => {
+    if (notes.length === 0) return;
+    open(statement);
+    for (const note of notes) recorder.say?.(owner, subject, note);
+  };
   const framesOf = (context: BrowserContext): Frame[] => context.pages().flatMap((page) => page.frames());
-  /** Drain `frames` under `statement`; resolves to whether every one was read. */
-  const drain = async (frames: readonly Frame[], statement: Statement | undefined): Promise<boolean> => {
+  /** Drain `frames` under `statement`, before `next`; resolves to whether every one was read. */
+  const drain = async (frames: readonly Frame[], statement: Statement | undefined, next?: Statement): Promise<boolean> => {
     let read = true;
     for (const frame of frames) {
       try {
-        carried.set(frame, (carried.get(frame) ?? 0) + (await recorder.note(frame, owner, subject, lineOf(statement), statement?.hook)));
+        carried.set(frame, (carried.get(frame) ?? 0) + (await recorder.note(frame, owner, subject, lineOf(statement), statement?.hook, next !== undefined && !next.hook)));
       } catch {
         // A frame detached between listing and draining, or a document torn
         // down mid-evaluation: its window is gone, which is the same fact as
@@ -233,13 +252,21 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   const c: Cut = (line, file, hook) => {
     const theirs = outer?.(line, file, hook);
     // Once a drain was late no statement records its line, so none waits on
-    // the held drain again: the teardown drain reads what they reached.
-    if (file !== testInfo.file || late) return theirs;
+    // the held drain again: the teardown drain reads what they reached, and
+    // says what the network did since, where the case is, as the page's notes.
+    if (late) return theirs;
+    // A hook or a helper declared in another file is no line of this spec's:
+    // what the line before it changed is said, and what it changes is not.
+    const ours = file === testInfo.file;
     const reached = last;
-    last = { line, hook };
+    const next = ours ? { line, hook } : CLOSES;
+    if (ours) last = next;
+    // What the network did is the line's as Node heard it, taken now, before the next line moves it.
+    const heard = requests?.told() ?? [];
     draining = draining.then(async () => {
       open(reached);
-      for (const context of await unsettled()) await drain(framesOf(context), reached);
+      for (const context of await unsettled()) await drain(framesOf(context), reached, next);
+      tell(reached, heard);
     });
     const waited = settlesInTime(draining).then((inTime) => {
       if (!inTime) late = true;
@@ -264,6 +291,10 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
     if (entry.settled) return;
     entry.settled = true;
     entry.watch.stop();
+    // The last line's requests, taken before the context stops being heard
+    // forgets what it still had out.
+    const heard = requests?.told() ?? [];
+    entry.unhear();
     // A page that held the statements' drain holds this one too, and the test's
     // timeout is all that would end it: the case is not believed whole instead.
     const inTime = await settlesInTime(draining);
@@ -271,6 +302,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
     if (inTime) {
       open(last);
       if (!(await drain(framesOf(context), last))) lost = true;
+      tell(last, heard);
     }
     if (entry.watch.lost() || !inTime) lost = true;
   };
@@ -284,12 +316,17 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
         return;
       }
       const adoption = (async (): Promise<Adopted> => {
-        // Before any page loads, so the collector a page evaluates finds the tape.
+        // Before any page loads: an application that reports itself would drain what this run reads.
+        if (!claimed.has(context)) {
+          claimed.add(context);
+          await context.addInitScript(claimPageSource());
+        }
+        // And so the collector a page evaluates finds the tape.
         if (recorder.storyPage !== undefined && !taped.has(context)) {
           taped.add(context);
           await context.addInitScript(recorder.storyPage);
         }
-        return { watch: watchDocuments(context, carried), settled: false };
+        return { watch: watchDocuments(context, carried), unhear: requests?.hear(context) ?? (() => {}), settled: false };
       })();
       adopted.set(context, adoption);
       await adoption;

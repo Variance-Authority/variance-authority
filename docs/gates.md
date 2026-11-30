@@ -24,10 +24,10 @@ npm install --save-dev @variance-authority/cli
 
 ```yaml
 - run: npx playwright install --with-deps chromium
-- run: npx variance run --config variance.config.json
+- run: npx --no-install variance run --config variance.config.json
 ```
 
-`npx variance run` exits `0` when nothing needs review, `1` when it found
+`variance run` exits `0` when nothing needs review, `1` when it found
 something a person must look at, and `2` when the run did not happen as
 configured — a missing browser, a store it cannot open. A finding and a crash
 never share a code, so a red build shows which of the two it is before anybody
@@ -59,7 +59,13 @@ Four things deliberately do not take it there:
 All four are recorded either way; what changes is whether they block the
 build.
 
-Posting the result to the pull request is not part of the gate. `npx variance
+A second check is opt-in and asks a different question: `variance review
+--fail-on-uncovered` exits `1` when a function the change touched holds code no
+case ran, and `--fail-on-lost` exits `1` when the change stopped running regions
+its mainline ran. The [CLI reference](../packages/cli/README.md#review-what-a-change-did-for-the-person-merging-it)
+has what each counts.
+
+Posting the result to the pull request is not part of the gate. `variance
 comment` writes a comment body and posts nothing. On GitHub,
 `Variance-Authority/action` posts it as one comment updated in place; the
 [CLI reference](../packages/cli/README.md#run-it-in-ci) has the step, and
@@ -76,7 +82,7 @@ same three jobs run as a library and a CLI inside your own build. A
 served application — finds the **subjects** that host has. A subject is one
 named UI state you asked for and can ask for again, identified by a stable id
 like `story:checkout--empty`.
-`npx variance run` captures each one, compares it against its baseline, and
+`variance run` captures each one, compares it against its baseline, and
 writes a report you review where you like.
 
 ## 1. Percy route workflow
@@ -96,7 +102,7 @@ gated in CI.
 | Several widths | **yes** — each width is a distinct planned subject |
 | Local or remote deferred render | **yes** — `portable: true` closes the collected document over the bytes the wire served |
 | Vendor-hosted device and rendering fleet | **no** — engines and capacity are operator-owned |
-| Hosted review UI | **partial** — `@variance-authority/tribunal` provides self-hosted review with per-subject decisions; [`npx variance push`](https://variance-authority.dev/reference/packages/cli) uploads runs using an operator-supplied review endpoint and ingest token |
+| Hosted review UI | **partial** — `@variance-authority/tribunal` provides self-hosted review with per-subject decisions; [`variance push`](https://variance-authority.dev/reference/packages/cli) uploads runs using an operator-supplied review endpoint and ingest token |
 
 **Summary:** Good fit when the suite has explicit routes or static pages and
 the team runs its own renderer and its own review instead of Percy's
@@ -156,10 +162,10 @@ extra instrumentation; resolving to the exact call site needs optional
 review. Chromatic remains the better fit when branch baselines, managed
 stability, and a maintained review page are part of the service you want.
 
-## 4. Jest or Vitest jsdom workflow
+## 4. Vitest, Jest or Rstest jsdom workflow
 
-**Job:** capture a mounted DOM in vanilla Jest or Vitest without running a browser
-inside the unit process, then render pixels later.
+**Job:** capture a mounted DOM in vanilla Vitest, Jest or Rstest without running
+a browser inside the unit process, then render pixels later.
 
 | Requirement | Fit |
 | --- | --- |

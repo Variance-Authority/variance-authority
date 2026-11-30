@@ -73,7 +73,9 @@ checkout, which lags it: an instruction read there may already be replaced.
 The primary checkout — the first row of `git worktree list` — is shared: people
 commit on `main` in it while you work, and anything you stage there lands in
 their next commit. Never stage in it. Work in a worktree on a branch cut from
-`origin/main`, and give the worktree its own `yarn install && yarn build`.
+`origin/main`, and give the worktree its own `yarn install && yarn build`. Run
+nothing there until both have finished: a command started earlier answered from
+a half-built checkout, and is run again.
 
 ## Ask before you grep
 
@@ -85,26 +87,48 @@ line happens to spell:
 ```bash
 ./node_modules/.bin/variance ask symbol --name <name>     # what it is and where it is declared
 ./node_modules/.bin/variance ask uses --name <name>       # who imports it
+./node_modules/.bin/variance ask uses --name <name> --consumer <importer>   # read its bound use lines
+./node_modules/.bin/variance ask orient --files <path>:<line> --budget <tokens>   # read the declaration and recorded neighbors
 ./node_modules/.bin/variance ask search --query <words>   # find a name by what it does
 ./node_modules/.bin/variance ask grep --query <pattern> --from <path>   # a local name, a string or a pattern in code
 ./node_modules/.bin/variance covering --file <path>       # which tests entered a file
 ```
 
-The `ask` questions are also the `docs_symbol`, `docs_uses`, `docs_search` and
-`docs_grep` tools of the `variance-authority-help` server that
+The `ask` questions are also the `docs_symbol`, `docs_uses`, `docs_orient`,
+`docs_search` and `docs_grep` tools of the `variance-authority-help` server that
 [`.mcp.json`](.mcp.json) declares; `covering` is the command alone.
 
 Ask by what you hold. A name goes to `symbol`, a meaning to `search`, and a
 local name, a string or a pattern to `grep`, from the file or folder you are
 working in, or a top folder such as `packages/` or `tools/` at the widest.
 
-Text is `rg`'s: prose, configuration, workflows, logs, session transcripts, and
-a line in a file you already have open. So is a code question `variance` could
-not answer, and that miss is a defect in `variance`: name it in your report.
+Read an answer whole: follow the `--offset` it names, or widen it with
+`--limit` where it says rows were not shown and names no offset, and never
+cut it with `head` or `tail`, whose dropped rows read later as a defect
+`variance` does not have.
+
+`symbol`, `uses` and `search` answer from the files the index parses: JavaScript
+and TypeScript, stylesheets, Python, Rust, Java, Kotlin and Swift. Those files
+and what they import are the source. `grep` searches the source files its start
+point names and what they import, and its answer counts them; a path that holds
+no source file is refused. A file outside the source — most often YAML, JSON,
+Markdown, shell, a workflow, an action's `action.yml`, a log or a session
+transcript — is text, and text is `rg`'s and `git grep`'s, as is a line in a
+file you already have open. Run them beside `variance` whenever the answer may
+sit in such a file, not after `variance` comes back empty: its empty answer says
+nothing about a file it did not search.
+
+A miss is a defect in `variance` only on a file of a kind its index parses: a
+code question about such a file that it could not answer, a wrong refusal or a
+crash. Name that one in your report, and take the answer from `rg` meanwhile.
 
 A word the asker uses for a mechanism is looked up here first. The industry's
 equivalent names something not built here, and its answer differs from the
 code's.
+
+Name the code before you open it, and account in the change for every use of
+a name you change: the `variance-authority` skill's "Rules every answer
+shares" says how.
 
 A subagent you dispatch works from its prompt. Put this rule in the prompt of
 every subagent you send to search code, and the order in
@@ -186,7 +210,11 @@ Look around:
   `docs/` — gets its structure from
   [content flow](.agents/references/content-flow.md) before it is outlined: a
   brief, then a spine read cold by the `content-flow` reviewer. Detail goes to
-  the skill reference or the JSDoc that owns it.
+  the skill reference or the JSDoc that owns it. Documentation is what an end
+  user receives and finds: the skill, the site — the top-level `docs/*.md` and
+  the package READMEs it publishes — and the JSDoc. What exists only locally, such as a spec, an ADR,
+  a journal entry, a `.compass/` README or an `.agents/` reference, is a
+  by-product of development, and a subject only it covers is undocumented.
   [`docs/AGENTS.md`](docs/AGENTS.md) comes before any
   published sentence: a README, `docs/`, the site, CLI output or an error
   message.
@@ -203,9 +231,17 @@ Look around:
   [positions](.agents/references/positions.md).
 
 After each edit, run `yarn test:loop` and read its verdict before the next
-edit: lint, the compiler, then the unit tests within one import of what
-changed. An edit that keeps no test says so in its `selected none of` line:
-nothing near it failed, and no test ran. A red is fixed before any other edit.
+edit: lint, the compiler, then the changed files' own tests, as many as fit in
+15 s of recorded test time, and the names of those it left for CI. Widening is
+a decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers too,
+nearest first, under the same budget. An edit that keeps no test says so in its
+`selected none of` line: nothing near it failed, and no test ran. A red is
+fixed before any other edit.
+
+An edit in another realm — Rust, the crate's manifests, its build scripts — does
+not run `test:loop` at all: no unit test covers it, and the loop would charge
+every test that loads the addon. Run `cargo test` in the crate, and leave the
+TypeScript side to CI.
 
 What the task needs, and a defect in its own diff, are fixed on its branch
 before it merges; a finding it neither needs nor wrote goes on its own branch,
@@ -227,7 +263,7 @@ Verify in waves, nearest first. Each wave starts only when the one before it is
 green, and a red wave sends you back to the edit, then to wave 1:
 
 ```bash
-yarn verify:near    # 1. lint, types, tests within two imports — repeat freely
+yarn verify:near    # 1. lint, types, tests within two imports, 60 s across the slices — repeat freely
 yarn verify:rules   # 2. the repository checks, once near is green
 ```
 
@@ -290,14 +326,18 @@ Look around:
 
 - Every check but `site`, until each has finished, with the watch in
   [validate and correct](.agents/references/outer-loop.md).
-- CodeRabbit's inline comments, when its check reads `Review completed`. It is
-  an opportunity, never a blocker: a push it skipped or was rate limited on is
-  named, not waited for.
+- Everything CodeRabbit said: `yarn review:coderabbit <n>` prints its summary
+  comment, with the pre-merge checks and the merge risk, its review bodies and
+  its inline comments. It is an opportunity, never a blocker: a push it skipped
+  or was rate limited on is named, not waited for, and its summary is read all
+  the same.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.
-- The coverage and "What this change might do" comments CI posts. Do they
-  describe the change you meant to make?
+- The "Test evidence" comment CI posts, acted on mark by mark as
+  [the skill](packages/cli/skills/variance-testing/SKILL.md#the-pull-requests-review-act-on-every-mark)
+  says. Code the change wrote that no case ran gets a test or is deleted: that
+  the change meant it never to run is the case for deleting it.
 
 ### 7. Correct
 

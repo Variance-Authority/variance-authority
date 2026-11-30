@@ -546,7 +546,7 @@ import { withTestSelection } from '@variance-authority/playwright-test';
 export default defineConfig(
   withTestSelection(
     { projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }] },
-    { preconditions: ['playwright/fixtures.ts'] },
+    { preconditions: ['tsconfig.json'] },
   ),
 );
 ```
@@ -562,10 +562,10 @@ to an array of one.
 | --- | --- | --- |
 | `root` | A directory in the repository. Recorded paths are relative to the checkout that contains it. | The cwd. |
 | `cacheRoot` | Where the coverage layers live. | [The cache](https://variance-authority.dev/docs/cache). |
-| `suite` | The suite this run is, as the root `variance.config.json` declares it under `suites`. Required once any suite is declared. Cannot be combined with `coverageFile`. | None. |
+| `suite` | The suite this run is, as the root `variance.config.json` declares it under `suites`. Required once several are declared; the only one when one is. Cannot be combined with `coverageFile`. | None. |
 | `coverageFile` | The coverage index this run merges into. A relative path is read from `root`. | The repository-keyed file in the cache. |
 | `mode` | The probe recipe, matching the `mode` given to `testSelectionProbes()`. | `presence` |
-| `preconditions` | Files whose contents are a precondition of every observation this run records. | None. |
+| `preconditions` | Files whose contents are a precondition of every observation this run records, such as compiler settings. A change to one runs every test of the run. | None. |
 | `cadence` | Whether each spec is cut statement by statement, so a case records which of its lines reached each region. Read by `withTestSelection`. | `true` |
 
 `mode` has to be the same answer everywhere one coverage index is written:
@@ -608,7 +608,7 @@ a project's replaces the top level's. Playwright asks it about each file it
 finds, so the drop costs one lookup a file. The selection is read in a
 `globalSetup` the wrapper puts ahead of yours, so a record it cannot read fails
 the run with the reason before any test starts. A selection that drops every
-file prints `selected none of M, so none of them runs`, and the run passes
+file prints `selected none of M, so none of them runs` and why, and the run passes
 rather than failing on Playwright's "No tests found".
 
 Three runs do not select, and say so on stderr: watch and UI mode, and
@@ -742,6 +742,57 @@ operated and read, and the React component behind each one.
 The journal is kept under the same case id as the test's crossings, and under
 its attempt, `testInfo.retry + 1`, so a retried test keeps both.
 `variance distill --test '<case id>'` reads the two together.
+
+`varianceFixtures` alone keeps how each attempt of a retried test ended: its
+`testInfo.status`, its `testInfo.duration` and, when it did not pass, the error's
+message and its frame inside the checkout. A test that failed and passed on the
+retry is a pass in Playwright's report and two attempts in the record, and
+`variance ask retried-tests` lists it. Each repeat of `repeatEach` is a test of
+its own in the record, with its own attempts. A worker that dies under an
+attempt leaves no row for it.
+
+An attempt's status is the one Playwright held when the fixture from
+`varianceFixtures` was torn down. A failure in `afterAll`, or in a fixture torn
+down after that one, is not in the attempt's row: a test that only such a
+failure sent to a retry reads as passed twice, and `variance ask retried-tests`
+does not list it.
+
+### Declare what a test checks
+
+A test that passes says only that nothing it ran failed. When a test is there to
+check one thing, name the check: annotate the test with `variance:check` and the
+check's id, and run the check as a step titled with that id.
+
+```ts
+test('submits the form', {
+  annotation: { type: 'variance:check', description: 'create-event/submitted-title' },
+}, async ({ page }) => {
+  await page.getByRole('button', { name: 'Create' }).click();
+  await test.step('create-event/submitted-title', async () => {
+    await expect(page.getByRole('heading')).toHaveText('Launch');
+  });
+});
+```
+
+The reporter records which declared checks each attempt entered, and the scope
+the run covered: the projects it collected, the `grep` and `grep-invert` of each
+project and of the command line, the shard, and how many spec files a test
+selection skipped. `variance ask not-run` names each check
+an attempt passed without entering:
+
+```text
+Declared checks not executed:
+  expected check create-event/submitted-title did not execute in case create event > submits the form (tests/create-event.spec.ts:42, project chromium), which passed
+0 declared check(s) entered.
+Scope: project chromium; a case outside it was not asked about.
+```
+
+A test that branches past its check, returns before it, or skips its step with
+`test.step.skip`, passes and is named here. A case outside the scope was not
+asked about and is not named. A run interrupted, stopped by `globalTimeout` or
+killed outright before Playwright ended it reads as incomplete and names no
+check, because the attempts it cut short could not reach theirs. A test's files
+and line filters on the command line are not in the scope.
 
 ### Read what a snapshot was taken under
 

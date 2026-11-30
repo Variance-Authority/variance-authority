@@ -4,13 +4,14 @@
 //! A record is read into owned values rather than viewed in place: it is a
 //! handful of short lists, `RecordColumns` already takes it in that shape, and
 //! a second row trait for it would be a second layout to keep in step. A list
-//! the row marks absent is absent, as `decodeSourceIndex` reads it.
+//! the row marks absent is absent, as the reader reads it.
 
 // compass: variance-authority.reach.source-index
 
 use crate::record::{Edge, FileRecord, Indexed};
 use crate::stored::{same_length, Stored, U32s};
 
+use super::check::{held, maybe};
 use super::flag;
 
 pub(crate) struct Records<'a> {
@@ -37,6 +38,9 @@ pub(crate) struct Records<'a> {
     unresolved_value: U32s<'a>,
     package_to: U32s<'a>,
     package_kind: U32s<'a>,
+    reverse_to: U32s<'a>,
+    reverse: U32s<'a>,
+    reverse_row: U32s<'a>,
 }
 
 impl<'a> Records<'a> {
@@ -47,22 +51,26 @@ impl<'a> Records<'a> {
         let (edge_to, declare_name) = (u32s("edges.to")?, u32s("record-declares.name")?);
         let (package_to, unresolved_value) = (u32s("packages.to")?, u32s("unresolved.value")?);
         let (witness_directory, target_path) = (u32s("witnesses.directory")?, u32s("targets.path")?);
+        let (reverse_to, reverse_row) = (u32s("targets.reverse-to")?, u32s("targets.reverse-row")?);
         let records = Records {
+            reverse: stored.offsets("targets.reverse", reverse_to.len(), reverse_row.len())?,
+            reverse_to,
+            reverse_row,
             file,
             deleted: stored.maybe_u32s("records.deleted")?,
             digest: u32s("records.digest")?,
             edges: stored.offsets("records.edges", rows, edge_to.len())?,
-            edges_present: stored.u8s("records.edges-present")?,
+            edges_present: stored.codes("records.edges-present", 1)?,
             declares: stored.offsets("records.declares", rows, declare_name.len())?,
-            declares_present: stored.u8s("records.declares-present")?,
+            declares_present: stored.codes("records.declares-present", 1)?,
             packages: stored.offsets("records.packages", rows, package_to.len())?,
-            packages_present: stored.u8s("records.packages-present")?,
+            packages_present: stored.codes("records.packages-present", 1)?,
             unresolved: stored.offsets("records.unresolved", rows, unresolved_value.len())?,
-            unresolved_present: stored.u8s("records.unresolved-present")?,
+            unresolved_present: stored.codes("records.unresolved-present", 1)?,
             unknown: u32s("records.unknown")?,
             witnesses: stored.offsets("records.witnesses", rows, witness_directory.len())?,
             targets: stored.offsets("records.targets", rows, target_path.len())?,
-            targets_present: stored.u8s("records.targets-present")?,
+            targets_present: stored.codes("records.targets-present", 1)?,
             edge_kind: u32s("edges.kind")?,
             package_kind: u32s("packages.kind")?,
             witness_directory,
@@ -83,6 +91,9 @@ impl<'a> Records<'a> {
         ])?;
         same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len())])?;
         same_length(records.package_to.len(), &[("packages.kind", records.package_kind.len())])?;
+        if let Some(at) = (0..records.reverse_row.len()).find(|&at| records.reverse_row.at(at) as usize >= rows) {
+            return Err(format!("targets.reverse-row names row {} of {rows} records", records.reverse_row.at(at)));
+        }
         Ok(records)
     }
 
@@ -93,23 +104,52 @@ impl<'a> Records<'a> {
         Some(offsets.range(row).map(move |at| (stored.text(to.at(at)), stored.text(kind.at(at)))))
     }
 
+    /// The rows of the records here whose imports resolve to `path`,
+    /// ascending: `targets.path` read backwards, from the columns the encoder
+    /// writes beside it.
+    pub fn importing(&self, stored: &Stored<'a>, path: &str) -> impl Iterator<Item = usize> + use<'a> {
+        let rows = stored.id_of(path).and_then(|id| self.reverse_to.search(id)).map_or(0..0, |at| self.reverse.range(at));
+        let reverse_row = self.reverse_row;
+        rows.map(move |at| reverse_row.at(at) as usize)
+    }
+
     /// The directories the record at `row` was answered from.
     pub fn witnesses_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> impl Iterator<Item = &'s str> + use<'s, 'a> {
         let (offsets, directory) = (self.witnesses, self.witness_directory);
         offsets.range(row).map(move |at| stored.text(directory.at(at)))
     }
 
-    /// The specifiers, as written, the file at `row` imports and the index
-    /// resolved to no file; `None` when the record holds no such list.
-    pub fn unresolved_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> Option<impl Iterator<Item = &'s str> + use<'s, 'a>> {
-        if !flag(self.unresolved_present, row) { return None; }
-        let (offsets, value) = (self.unresolved, self.unresolved_value);
-        Some(offsets.range(row).map(move |at| stored.text(value.at(at))))
-    }
-
     /// Why the file at `row` could not be read, when it could not.
     pub fn unknown_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> Option<&'s str> {
         stored.optional(self.unknown.at(row))
+    }
+
+    /// Whether every record reads: every id it names is one the dictionary
+    /// holds, absent where the column allows it, checked a column at a time by
+    /// [`super::check`]. A list a row marks absent is checked all the same.
+    pub fn check(&self, stored: &Stored<'a>) -> Result<(), String> {
+        for (column, what) in [
+            (self.edge_to, "edge targets"),
+            (self.edge_kind, "edge kinds"),
+            (self.declare_name, "record declarations"),
+            (self.unresolved_value, "unresolved requests"),
+            (self.witness_directory, "witnesses"),
+            (self.package_to, "package targets"),
+            (self.package_kind, "package kinds"),
+        ] {
+            held(stored, column, what)?;
+        }
+        for (column, what) in [(self.digest, "record digests"), (self.unknown, "record unknowns"), (self.target_path, "targets")] {
+            maybe(stored, column, what)?;
+        }
+        // A package is named as `package_of` names it: anything else is a column read through the wrong dictionary.
+        let none = std::collections::HashSet::new();
+        let mut named = true;
+        for at in 0..self.package_to.len() {
+            let to = stored.text(self.package_to.at(at));
+            named &= crate::specifier::package_of(to, &none) == Some(to);
+        }
+        super::check::need(named, "package targets")
     }
 
     /// The record at `row`, its absent lists absent.

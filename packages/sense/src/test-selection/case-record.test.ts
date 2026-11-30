@@ -1,11 +1,15 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { caseSectionsOf, keepsCases, keepsEyes, recordedCases, recordedEyesOf, sharedRecord, withCaseSections } from './case-record.js';
+import { encodeRecordedAttempts } from './attempts-record.js';
+import { caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage } from './case-record.js';
 import { decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
 import { decodeRecordedEyes, encodeRecordedEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
+import { sections } from './format-layout.js';
+import { openTestCoverage } from './format-view.js';
+import { selectTestFilesFromView } from './select.js';
 import type { ExecutionIndex } from './execution-format.js';
 import type { TestCoverage } from './index.js';
 
@@ -31,15 +35,17 @@ const INDEX: ExecutionIndex = {
 const LAST = Buffer.from('{"files":["test/total.test.ts"]}\n');
 
 let dir: string | undefined;
+let written = 0;
 
 afterEach(() => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   dir = undefined;
 });
 
+/** `bytes` in a file of its own, in the one folder each test removes after it. */
 function at(bytes: Uint8Array): string {
-  dir = mkdtempSync(join(tmpdir(), 'case-record-'));
-  const file = join(dir, 'coverage.bin');
+  dir ??= mkdtempSync(join(tmpdir(), 'case-record-'));
+  const file = join(dir, `coverage-${written++}.bin`);
   writeFileSync(file, bytes);
   return file;
 }
@@ -77,6 +83,39 @@ describe('a record that carries its cases', () => {
     expect(Buffer.from(caseSectionsOf(sharedRecord(record)).eyes ?? [])).toEqual(eyes);
   });
 
+  describe('with how its retried cases\' attempts ended', () => {
+    const rows = [
+      { case: 'test/total.test.ts > discounts', attempt: 1, ended: 'failed', duration: 4, message: 'expected 1 to be 2', frame: 'test/total.test.ts:7' },
+      { case: 'test/total.test.ts > discounts', attempt: 2, ended: 'passed', duration: 3 },
+    ];
+    const attempts = Buffer.from(encodeRecordedAttempts(rows));
+    const retried = withCaseSections(record, { ...caseSectionsOf(record), attempts });
+
+    it('reads them back in order', () => {
+      expect(recordedAttemptsAt(at(retried))).toEqual(rows);
+    });
+
+    it('reads a record no such run wrote as attempts not kept, never as no case retried', () => {
+      expect(recordedAttemptsAt(at(record))).toBeUndefined();
+    });
+
+    it('keeps them when it crosses, with the index they name their cases in', () => {
+      expect(Buffer.from(caseSectionsOf(sharedRecord(retried)).attempts ?? [])).toEqual(attempts);
+    });
+
+    it('selects what the same record without them selects', () => {
+      const edit = (path: string): string => [
+        `diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, '@@ -2,1 +2,1 @@', '-  was();', '+  is();', '',
+      ].join('\n');
+      for (const diff of ['', edit('src/total.ts'), edit('test/total.test.ts')]) {
+        expect(selectTestFilesFromView(openTestCoverage(retried), diff)).toEqual(selectTestFilesFromView(openTestCoverage(record), diff));
+      }
+      expect(selectTestFilesFromView(openTestCoverage(retried), edit('test/total.test.ts'))).toEqual(['test/total.test.ts']);
+      expect(decodeTestCoverage(retried)).toEqual(decodeTestCoverage(record));
+      expect(decodeExecutionIndex(retried)).toEqual(decodeExecutionIndex(record));
+    });
+  });
+
   it('is refused by a fold when it holds a section this build does not know, rather than losing it', () => {
     const header = record.readUInt32LE(0);
     const text = record.subarray(4, 4 + header).toString('utf8');
@@ -96,9 +135,34 @@ describe('a record that kept no cases', () => {
     expect(keepsCases(join(dir ?? tmpdir(), 'absent.bin'))).toBe(false);
   });
 
-  it('says so when it is cut short of the length its header opens with', () => {
-    expect(keepsCases(at(Buffer.from([1, 0])))).toBe(false);
-    expect(keepsEyes(at(Buffer.alloc(0)))).toBe(false);
+  it('is not told from a file whose header does not read, whose cases are unknown, not none', () => {
+    expect(keepsCases(at(Buffer.from([1, 0])))).toBeUndefined();
+    expect(keepsCases(at(Buffer.from('not a record')))).toBeUndefined();
+  });
+
+  it('is not told from a header that parses but lays out sections its reader refuses', () => {
+    const header = Buffer.from(record).readUInt32LE(0);
+    for (const refused of [sections({}), record.subarray(0, 4 + header)]) {
+      expect(() => caseSectionsOf(refused)).toThrow(/not a variance-authority test coverage artifact/u);
+      expect(keepsCases(at(refused))).toBeUndefined();
+    }
+  });
+
+  it('keeps neither Eyes nor cases alone where its header lays out sections its reader refuses', () => {
+    const kept = recordOfCases({ index: encodeExecutionIndex(INDEX), eyes: Buffer.from('{}') });
+    const cut = kept.subarray(0, 4 + kept.readUInt32LE(0));
+    expect(keepsEyes(at(kept))).toBe(true);
+    expect(withoutCoverage(at(kept))).toBe(true);
+    expect(keepsEyes(at(cut))).toBe(false);
+    expect(withoutCoverage(at(cut))).toBe(false);
+    expect(keepsCases(at(cut))).toBeUndefined();
+  });
+
+  it('keeps no Eyes where no record is there, nor where its header does not read', () => {
+    const empty = at(Buffer.alloc(0));
+    expect(keepsEyes(join(dirname(empty), 'absent.bin'))).toBe(false);
+    expect(keepsEyes(empty)).toBe(false);
+    expect(keepsEyes(at(Buffer.from('not a record')))).toBe(false);
   });
 
   it('is handed to the index reader as it is, which refuses it on its own terms', () => {

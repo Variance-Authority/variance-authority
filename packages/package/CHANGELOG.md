@@ -1,5 +1,114 @@
 # @variance-authority/package
 
+## 0.37.0
+
+No changes in this release.
+
+## 0.36.0
+
+No changes in this release.
+
+## 0.35.0
+
+### Minor Changes
+
+- d0864cd: The questions are published by the native addon, with no name or use passing through JavaScript
+
+  `variance index` publishes the questions in one native call, `HelpReading.publish`. It joins each opening's names with the uses that reach them, reads every README a mention needs once and in parallel, and encodes the store from what it already holds. Before, the addon handed every use and every declaration over to JavaScript to be joined, and JavaScript handed the result back to be encoded. `HelpReading.usage`, `names` and `encode` are gone, along with the `HelpEncode` type; `PublishedName` and `ReachedDeclaration` stay in `@variance-authority/sense` as the shapes the walk hands to the join. The published store is byte-identical. The `reading the signatures and comments of the exported names` step is now part of `publishing the questions`.
+
+  The walk with no index, `readHelp`, moves from `@variance-authority/package/help` to `@variance-authority/help` and runs the same native join, so the rule is written once. The addon encodes the walk's whole store in that call, imports past an entry and export list included, and a search is opened only from a store, so no second encoder remains in JavaScript. `assembleHelp`, `reachedFrom`, `passedOn`, `readMention` and `readmes` leave `@variance-authority/package/help`; a README mention is read by `readmeMention` in `@variance-authority/sense`.
+
+## 0.34.0
+
+No changes in this release.
+
+## 0.33.0
+
+### Minor Changes
+
+- 2e0e535: The questions `variance index` publishes are one binary store
+
+  `variance index` and every question that publishes a generation now write one
+  file beside the source index, `source-index.bin.help.bin`, in place of the JSON
+  value `source-index.bin.help.json` and the search `source-index.bin.help-search.bin`
+  beside it. `ask symbol`, `uses`, `search`, `packages`, `entrypoint`, `gaps`, the
+  help server and `variance serve` open it in place and decode a name only when a
+  question reads it. A generation published before this release is not read: the
+  next question reads the checkout and publishes the store, and `--just-answer`
+  refuses until `variance index` runs.
+
+  A store that is there and does not open is named with the answer, as
+  `The published value at … did not open (…); the checkout was read instead.`
+  There is no longer a second file to fall back on, so the counts a search shows
+  then are the checkout's, not the counts by published path.
+
+  Breaking for code that reads the files itself. `@variance-authority/sense` drops
+  `encodeSearch`, `exportedDigest`, `EncodedSearch`, `PublishedRows` and
+  `SearchGeneration`, and exports `encodeHelpStore`, `restampHelpStore` and the
+  `HelpStore`, `StoreMeta` and `EncodedStore` shapes. `HelpReading.publish` takes
+  `packagesDigest`, and its usage no longer carries the imports by path, which
+  the addon writes. `@variance-authority/help` exports `publishedHead`, the
+  generation read off the store's head alone, and its `StoreHead`; an `Unopened`
+  is always `published: 'value'`. A package's
+  `Documented` in `@variance-authority/package/help` no longer carries `declared`:
+  whether the manifests moved is compared by the digest the store keeps.
+
+  `@variance-authority/core/segment` opens a segment's first bytes alone with
+  `openSegment(…, { prefix: true })`: a header or column past them throws
+  `SegmentCutShort` with the length that holds it. The store is a segment in that
+  framing, so its head is read off its first bytes without reading the rest.
+
+## 0.32.1
+
+No changes in this release.
+
+## 0.32.0
+
+No changes in this release.
+
+## 0.31.0
+
+No changes in this release.
+
+## 0.30.0
+
+No changes in this release.
+
+## 0.29.0
+
+No changes in this release.
+
+## 0.28.0
+
+No changes in this release.
+
+## 0.27.0
+
+### Minor Changes
+
+- 7c87f4e: `variance ask containment` counts how far the commits of a window reached across
+  package boundaries: the share that touched one package, and the share that
+  edited a test in another package or in a test-only tree. Each figure is a count
+  over its denominator, and `--format json` holds them all. MCP clients get the
+  same answer as `docs_containment`.
+
+### Patch Changes
+
+- 5a19cbe: `ask orient` keeps a root package on the map beside a package nested in it, and its file count covers the root's sources. A root joins when its manifest has a `name`, it holds source, and it declares no workspaces, in `workspaces` or in the `packages:` of a `pnpm-workspace.yaml`. A root that declares workspaces stays out, and that repository's map does not change. `@variance-authority/package` exports `declaresWorkspaces(root)`, which reads what `members` reads and never throws: a declaration `members` refuses counts as declared.
+
+## 0.26.0
+
+### Patch Changes
+
+- 4553d53: Runtime dependencies move to what npm publishes now: `oxc-parser` 0.157,
+  `magic-string` 1.4 and `sharp` 0.35.
+
+  `@variance-authority/sense` treats an exported object whose key holds a lone
+  surrogate as it treats a spread or a computed key: the module's exports are not
+  known, because no importer can spell that name. An import or an export whose
+  specifier holds one is counted on the read as a specifier it cannot read.
+- e9a86ac: A search row prints the sentence of its doc that holds the question, and a comment a blank line parts from a file's first statement is the file's banner, no longer read as that statement's doc.
+
 ## 0.25.0
 
 ### Minor Changes

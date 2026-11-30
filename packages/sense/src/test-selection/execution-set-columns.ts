@@ -1,8 +1,10 @@
 import { openBlob, openBytes, openWords, resident, type Bytes } from './columns.js';
 import { durationWord, NO_DURATION, NO_OWNER, validSections, type Header, type Section } from './format-layout.js';
 import { openCrossingSets, type CrossingSetsView } from './crossing-sets-read.js';
-import { saidRead, type Said } from './case-said.js';
-import { LINES_COLUMN, LINES_OFFSETS, type LinesTable } from './case-lines.js';
+import type { Said } from './case-said.js';
+import { saidRead } from './case-said-read.js';
+import { checkedRows, invalid, LINES_COLUMN, LINES_OFFSETS, type RowsTable } from './case-lines.js';
+import { TIMES_COLUMN, TIMES_OFFSETS } from './case-times.js';
 import type { ExecutionTest } from './reverse.js';
 import { LAYOUT } from './record-layout.js';
 
@@ -30,10 +32,12 @@ export interface TestColumns {
   /** Absent in an index written before cases carried a duration. */
   readonly testDuration: Uint32Array | undefined;
   readonly testLimit: Uint32Array | undefined;
+  /** Each case's statement times, as `case-times.ts` lays them; absent in an index no case was timed in. */
+  readonly testTimes: RowsTable | undefined;
   /** What each case said, `undefined` where none listened; absent in an index that listened to no case. */
   readonly testSaid: readonly (Said | undefined)[] | undefined;
   /** The line that reached each region a case crossed; absent in an index written without cuts. */
-  readonly testLines: LinesTable | undefined;
+  readonly testLines: RowsTable | undefined;
 }
 
 /** The string table: sorted by code unit, each string once. */
@@ -79,11 +83,7 @@ export interface SetColumns extends TestColumns {
 
 export function stringTable(opened: OpenedSections): StringTable {
   const offsets = columnWords(opened, 'strings.off');
-  const blob = columnBlob(opened, 'strings.blob', offsets);
-  for (let id = 0; id + 1 < offsets.length; id += 1) {
-    if (offsets[id + 1]! < offsets[id]! || offsets[id + 1]! > blob.length) throw invalid();
-  }
-  return { blob, offsets };
+  return checkedRows(columnBlob(opened, 'strings.blob', offsets), offsets);
 }
 
 /** The test columns, each id checked against a table of `strings` strings. */
@@ -108,8 +108,10 @@ export function testColumns(opened: OpenedSections, strings: number): TestColumn
     if ((testStopped[test] ?? 0) > STOPPED) throw invalid();
   }
   // Written since a cut case carries the line that reached each region; a file without it cut none.
-  const testLines = opened.found.has(LINES_COLUMN) ? linesTable(opened, testCount) : undefined;
-  return { testId, testFile, testName, testStopped, testDuration, testLimit, testSaid, testLines };
+  const testLines = opened.found.has(LINES_COLUMN) ? rowsTable(opened, LINES_COLUMN, LINES_OFFSETS, testCount) : undefined;
+  // Written where a cut case timed its statements; a file without it timed none.
+  const testTimes = opened.found.has(TIMES_COLUMN) ? rowsTable(opened, TIMES_COLUMN, TIMES_OFFSETS, testCount) : undefined;
+  return { testId, testFile, testName, testStopped, testDuration, testLimit, testTimes, testSaid, testLines };
 }
 
 /** The section `case_said.rs` lays what each case said in. */
@@ -126,7 +128,7 @@ export const OVERWRITTEN_SECTION = 'blocks.overwrittenSet';
 
 const HEARD_SECTIONS = { said: SAID_SECTION, read: READ_SECTION, misused: MISUSED_SECTION } as const;
 
-/** What each case heard, read by the addon off the sections and the index's crossing-set pool. */
+/** What each case heard, read off the sections and the index's crossing-set pool. */
 function saidOf(opened: OpenedSections, testCount: number): readonly (Said | undefined)[] {
   const offsets = columnWords(opened, 'sets.off');
   const sections = Object.fromEntries(
@@ -139,14 +141,11 @@ function saidOf(opened: OpenedSections, testCount: number): readonly (Said | und
   );
 }
 
-function linesTable(opened: OpenedSections, testCount: number): LinesTable {
-  const offsets = columnWords(opened, LINES_OFFSETS);
+/** A column of one row of bytes a case, as the lines and the times are kept. */
+function rowsTable(opened: OpenedSections, name: string, offsetsName: string, testCount: number): RowsTable {
+  const offsets = columnWords(opened, offsetsName);
   if (offsets.length !== testCount + 1) throw invalid();
-  const blob = columnBlob(opened, LINES_COLUMN, offsets);
-  for (let test = 0; test < testCount; test += 1) {
-    if (offsets[test + 1]! < offsets[test]! || offsets[test + 1]! > blob.length) throw invalid();
-  }
-  return { blob, offsets };
+  return checkedRows(columnBlob(opened, name, offsets), offsets);
 }
 
 export function setColumns(opened: OpenedSections): SetColumns {
@@ -219,6 +218,7 @@ function named(column: Uint32Array, strings: number): Uint32Array {
   return column;
 }
 
+/** A record's bytes with its header read and its sections found by name, nothing yet decoded. */
 export interface OpenedSections {
   readonly file: Bytes;
   readonly bytes: Uint8Array;
@@ -227,6 +227,7 @@ export interface OpenedSections {
   readonly found: ReadonlyMap<string, Section>;
 }
 
+/** Opens a record's header and finds its sections; refused when a section runs past the bytes. */
 export function sectionsOf(bytes: Uint8Array): OpenedSections {
   if (bytes.length < 4) throw invalid();
   const headerLength = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).readUInt32LE(0);
@@ -258,6 +259,7 @@ function whole(opened: OpenedSections, name: string): Uint8Array {
   return opened.file.read(opened.base + section.offset, opened.base + section.offset + section.length);
 }
 
+/** Section `name` as little-endian words, packed or not; refused when the record lacks it. */
 export function columnWords(opened: OpenedSections, name: string): Uint32Array {
   const section = opened.found.get(name);
   if (section === undefined) throw invalid();
@@ -267,12 +269,14 @@ export function columnWords(opened: OpenedSections, name: string): Uint32Array {
   return new Uint32Array(bytes.buffer, bytes.byteOffset, section.length / 4);
 }
 
+/** Section `name` as bytes, packed or not; refused when the record lacks it. */
 export function columnBytes(opened: OpenedSections, name: string): Uint8Array {
   const section = opened.found.get(name);
   if (section === undefined) throw invalid();
   return section.rows === undefined ? whole(opened, name) : openBytes(stored(opened, name), section.rows).all();
 }
 
+/** Section `name` as one blob that `offsets` cuts, packed or not; refused when the record lacks it. */
 export function columnBlob(opened: OpenedSections, name: string, offsets: Uint32Array): Uint8Array {
   const section = opened.found.get(name);
   if (section === undefined) throw invalid();
@@ -342,8 +346,4 @@ export function durationFrom(column: Uint32Array | undefined, at: number): { rea
 
 export function fail(): never {
   throw invalid();
-}
-
-export function invalid(): Error {
-  return new Error('not a variance-authority execution index');
 }

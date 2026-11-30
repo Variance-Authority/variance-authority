@@ -11,24 +11,25 @@
  * narrative one. `constantAnswer` covers two *arguments* — an `ask` with no
  * question, and an `ask` whose question is about the source — whose commands
  * otherwise go on to load a config like any other.
- * `withoutConfig` covers thirteen whole commands, and narrows them out of the
+ * `withoutConfig` covers fourteen whole commands, and narrows them out of the
  * union so that what is left in `dispatch` is exactly the set that has a
  * `--config` to read. `usage.ts` states the same fact from
  * the other side: `CONFIGLESS` is what keeps the flag off them, so a command
  * added to one list and not the other is offered a flag it will ignore.
  */
 
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
+import { join, resolve } from 'node:path';
+import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
-import type { Detach } from './index-follow-ups.js';
+import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
-/** The thirteen commands that read no project configuration at all. */
+/** The fifteen commands that read no project configuration at all. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'prune' }
+  { command: 'watch' | 'distill' | 'covering' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -45,6 +46,8 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'select'
     || parsed.command === 'shards'
     || parsed.command === 'reach'
+    || parsed.command === 'trace'
+    || parsed.command === 'view'
     || parsed.command === 'prune'
   );
 }
@@ -70,16 +73,35 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
  */
 export async function constantAnswer(
   parsed: Parsed,
-  streams: { out(text: string): void },
+  streams: Pick<Streams, 'out' | 'err'>,
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
-  const [{ askSource, questions }, { questionFor }] = await Promise.all([import('./ask.js'), import('./asking.js')]);
+  const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
+    import('./ask.js'),
+    import('./ask-questions.js'),
+    import('./asking.js'),
+    import('./ask-flagged.js'),
+  ]);
   if (parsed.question === undefined) {
+    unasked(parsed);
     streams.out(questions());
     return EXIT_CLEAN;
   }
   if (questionFor(parsed.question).source !== undefined) {
-    streams.out(await askSource({ ...parsed, question: parsed.question }));
+    streams.out(await askSource({ ...parsed, question: parsed.question, warn: (line) => streams.err(`${line}\n`) }));
+    return EXIT_CLEAN;
+  }
+  // A question only a watcher answers reads no project either: the watcher
+  // holds its whole subject, and an application used by hand has no visual
+  // suite to have configured. It has no `report` arm, so `read` is never called.
+  const question = questionFor(parsed.question);
+  if (question.live !== undefined && question.report === undefined) {
+    const [{ ask }, { VANTAGE_VARIABLE }] = await Promise.all([import('./ask.js'), import('@variance-authority/vantage')]);
+    const at = parsed.at ?? process.env[VANTAGE_VARIABLE];
+    const read = (): never => {
+      throw new OperatorError(`\`${parsed.question}\` reads no report`);
+    };
+    streams.out(await ask({ ...parsed, ...(at === undefined ? {} : { at }), report: '', read, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   return undefined;
@@ -94,6 +116,9 @@ export interface Streams {
   err(text: string): void;
   drained?(): Promise<boolean>;
   detach?: Detach;
+  apart?: Apart;
+  /** Set in a process a run waits on: where its follow-ups go back to that run. */
+  handBack?: HandBack;
 }
 
 /** Run one of them, each of which is about a suite rather than a project. */
@@ -143,7 +168,7 @@ export async function answerConfigless(
       ]);
       try {
         const answer = await coveringAnswer(parsed);
-        streams.out(formatCoveringAnswer(answer, parsed.format, Date.now()));
+        streams.out(formatCoveringAnswer(answer, parsed.format, Date.now(), parsed.page, parsed.asked));
         // Under `refs` stdout is a list a runner takes, so whose record it read, and the run that closes a gap, go to the person, on stderr.
         if (parsed.format === 'refs') {
           for (const says of answerSays(answer)) streams.err(`${says}\n`);
@@ -205,10 +230,13 @@ export async function answerConfigless(
     // them. `--out` keeps the answer as files, because a workflow uploads it and
     // comments with it in steps that do not share this process's output.
     case 'review': {
-      const [{ reviewWithCoverage }, { REVIEW_ARTIFACT, reviewFromRun }, { formatReview, reviewPieces }] = await Promise.all([
+      const [{ reviewWithCoverage }, { reviewFromRun }, { REVIEW_ARTIFACT }, { formatReview, reviewPieces }, { uncoveredVerdict }, { lostVerdict }] = await Promise.all([
         import('./review-evidence.js'),
         import('./review-from-run.js'),
+        import('../review-args.js'),
         import('./review-text.js'),
+        import('./review-scope.js'),
+        import('./review-coverage.js'),
       ]);
       if (parsed.fromRun !== undefined) {
         const kept = await reviewFromRun({ run: parsed.fromRun, artifact: parsed.artifact ?? REVIEW_ARTIFACT, root: parsed.root });
@@ -227,7 +255,13 @@ export async function answerConfigless(
         await writeFile(join(parsed.out, 'review.md'), formatReview(answer, 'markdown'));
       }
       await writePieces(reviewPieces(answer, parsed.format), streams);
-      return EXIT_CLEAN;
+      // After every output: the check goes red with the review already written.
+      const verdicts = [
+        ...(parsed.failOnUncovered === true ? [uncoveredVerdict(answer)] : []),
+        ...(parsed.failOnLost === true ? [lostVerdict(answer.coverage ?? [], (file) => existsSync(resolve(parsed.root, file)))] : []),
+      ];
+      for (const line of verdicts.flatMap(({ said }) => said)) streams.err(`${line}\n`);
+      return verdicts.some(({ failed }) => failed) ? EXIT_REVIEW : EXIT_CLEAN;
     }
 
     // `covering`'s reason, for one case instead of one line: a run writes the
@@ -236,7 +270,7 @@ export async function answerConfigless(
     // its test seam.
     case 'story': {
       const { formatStory, story } = await import('./story.js');
-      streams.out(formatStory(story(parsed), parsed.format));
+      streams.out(formatStory(await story(parsed), parsed.format));
       return EXIT_CLEAN;
     }
 
@@ -255,8 +289,12 @@ export async function answerConfigless(
       const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; } };
       const waiting = (text: string): void => streams.err(text);
       try {
-        if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting }));
-        else streams.out(await indexOutput({ ...request, waiting, ...(parsed.wait || streams.detach === undefined ? {} : { detach: streams.detach }) }));
+        if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));
+        else {
+          // Waited on, under `--wait` and in CI, the follow-ups still run apart, so their memory never joins the walk's.
+          const handed = parsed.wait || streams.detach === undefined ? (streams.apart === undefined ? {} : { apart: streams.apart }) : { detach: streams.detach };
+          streams.out(await indexOutput({ ...request, waiting, ...handed }));
+        }
       } finally {
         ticker.done();
       }
@@ -276,16 +314,19 @@ export async function answerConfigless(
     // the runner prints next. `0` either way. An empty skip list is the answer
     // "run everything", which is a correct answer and not a failure.
     case 'select': {
-      const { selectOutput } = await import('./select-command.js');
+      const [{ selectOutput }, { parseAtDistance }] = await Promise.all([import('./select-command.js'), import('./select-leg.js')]);
+      const atDistance = parseAtDistance(parsed.atDistance);
       const said = await selectOutput({
         cwd: process.cwd(),
         format: parsed.format,
         ...(parsed.since === undefined ? {} : { since: parsed.since }),
+        ...(parsed.ranAt === undefined ? {} : { ranAt: parsed.ranAt }),
         ...(parsed.noGit ? { noGit: true } : {}),
         ...(parsed.execution === undefined ? {} : { execution: parsed.execution }),
         ...(parsed.suite === undefined ? {} : { suite: parsed.suite }),
         ...(parsed.diff === undefined ? {} : { diff: parsed.diff }),
-        ...(parsed.atDistance === undefined ? {} : { atDistance: parsed.atDistance }),
+        ...(atDistance === undefined ? {} : { atDistance }),
+        ...(parsed.local === true ? { local: true } : {}),
       });
       streams.err(said.err);
       streams.out(said.out);
@@ -295,9 +336,10 @@ export async function answerConfigless(
     // `select`'s reason: asked by a CI job planning the shards a seam's runner
     // splits by, in a repository that may configure this tool for nothing else.
     case 'shards': {
-      const { shardsOutput } = await import('./shards-command.js');
-      const { command: _shards, ...asked } = parsed;
-      streams.out(await shardsOutput({ cwd: process.cwd(), ...asked }));
+      const [{ shardsOutput }, { parseAtDistance }] = await Promise.all([import('./shards-command.js'), import('./select-leg.js')]);
+      const { command: _shards, atDistance: hops, ...asked } = parsed;
+      const atDistance = parseAtDistance(hops);
+      streams.out(await shardsOutput({ cwd: process.cwd(), ...asked, ...(atDistance === undefined ? {} : { atDistance }) }));
       return EXIT_CLEAN;
     }
 
@@ -316,6 +358,26 @@ export async function answerConfigless(
         ...(parsed.wholeFiles ? { wholeFiles: true } : {}),
         ...(parsed.noGit ? { noGit: true } : {}),
       });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    // The record as spans, read and printed; nothing runs. A recording with no
+    // start offset prints an empty trace and says why on stderr.
+    case 'trace': {
+      const { traceOutput } = await import('./trace-command.js');
+      const said = traceOutput({ cwd: process.cwd(), ...(parsed.suite === undefined ? {} : { suite: parsed.suite }) });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    // The record as one page to open; nothing runs. The command writes the
+    // file and prints where it is.
+    case 'view': {
+      const { viewOutput } = await import('./view-command.js');
+      const said = await viewOutput(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
       streams.err(said.err);
       streams.out(said.out);
       return EXIT_CLEAN;

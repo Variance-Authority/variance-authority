@@ -1,21 +1,51 @@
 # Read what one test ran, in order
 
-A **test story** is the order one test ran its code in, written out as
-numbered steps: each function the test ran, the branch it took at each `if`,
-how many times each loop ran, the values each function was handed, and the
-lines the code printed. Every run already records which code each test ran. A
-story adds the order, the counts, the values and the printed lines, and you
-read it from top to bottom. When a test fails only on
-some runs, you [compare the stories](#why-does-this-test-fail-on-some-runs) of
-runs that passed with runs that failed.
-When one test passes and another fails, such as the same checkout with a
-feature flag off and on, you compare the stories of the two tests. Either way
-what each function was handed is compared with the rest, and any other value
-you suspect you print from the code under test, never from the test.
+A **test story** is the order one test ran its code in, as numbered steps:
+each function it ran, the branch taken at each `if`, how often each loop ran,
+the values each function was handed and the lines the code printed. Every
+ordinary run already records which line of the test first ran each piece of
+code and how long each line took, and `variance story --name`
+[explains a test from that](#explain-a-test-without-recording-a-story). Record
+a story when you need what happened next or how often it repeated, or to
+[compare runs](#why-does-this-test-fail-on-some-runs), or tests, that passed and failed.
 
-If you only need which line of the test first ran a piece of code, every
-ordinary run [already records that](test-level-coverage.md#which-test-statement-first-ran-a-region).
-Record a story when you need what happened next or how often it repeated.
+## Explain a test without recording a story
+
+Name a test no story was recorded for, and `variance story` explains it from
+the record every ordinary run keeps:
+
+```bash
+variance story --file src/cart.test.ts --name "cart > removes the last item"
+```
+
+```text
+explain  src/cart.test.ts > cart > removes the last item, from the record
+  each statement once, at the line that first reached it, with the regions it was the first to run;
+  for the order and the repeats, run the test with VARIANCE_AUTHORITY_STORY=1 and read its story
+  ran 4 ms
+
+  line 4    3.1 ms   78%  cart.removeItem('C3');
+    @shop/cart
+      Cart/removeItem  src/cart.ts:13-23, and 2 branches or loops in it
+      applyTier  src/price.ts:6-9, and 1 branch or loop in it
+      formatPrice  src/format.ts:14-18
+
+  line 5     40 µs    1%  expect(cart.lines).toEqual(['5.00', '2.70']);
+```
+
+Each line of the test's body is listed in the order the test first reached it,
+with its source as the checkout holds it now, how long it took in all, and its
+share of the test's time. Under it are the functions that line was the first to
+run, grouped by package. A function an earlier line already ran is listed
+under that line only, and nothing says what ran in what order or how many
+times: that is what a [story](#record-one) records. What a `beforeEach` or
+another hook ran is listed apart, and when the test file changed since the
+record was written, the answer says a line may have moved.
+
+The record keeps the newest run of each test. A test the record holds but whose
+lines were not timed is listed by line, and a test from a run recorded without
+statement lines lists only the functions it ran. When a story is recorded for
+the test, `variance story` prints the story instead.
 
 ## What you already know, and what you do not
 
@@ -55,7 +85,8 @@ and as its story.
 
 The format and the name come from [Wallaby.js](https://wallabyjs.com/docs/features/test-stories/),
 which shows a test story inside your editor. Here your own test runner records
-it — Vitest in Node or in browser mode, Jest, Rstest, Playwright or a runner recorded through `/runner` — and you read it with one command, in a
+it — Vitest or Rstest in Node or in browser mode, Jest, Playwright, Storybook or
+a runner recorded through `/runner` — and you read it with one command, in a
 terminal or in any editor.
 
 ## What does this test do with the code you are changing?
@@ -96,6 +127,10 @@ CLI](../packages/cli/README.md) prints that, step by step:
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"
 variance story --name "cart > removes the last item"
 ```
+
+The first line runs the test under Vitest. [Record one](#record-one) has the same
+line for Jest, Rstest, Playwright and Storybook: only the runner's own command
+and its name filter differ.
 
 In the output, `✗` is a branch the test never took, and `×2` is how many times
 something ran:
@@ -252,6 +287,10 @@ The comparison can also answer in three other ways:
   group does from what that one run happened to do, and it prints that under its
   first line. Record the test again. The runs you made earlier still count.
 
+What the browser said of its frames, the [paint, layout and long-frame
+notes](#what-the-browser-painted-held-and-moved), is left out of every
+comparison: its timings and its place change from run to run of the same code.
+
 ### Compare the runs the record kept
 
 You do not have to record a story to start. The coverage record keeps up to 16
@@ -301,7 +340,9 @@ under a and c`.
 You label a run by setting `VARIANCE_AUTHORITY_STORY` to a name in place of
 `1`. Use labels for a test that passes alone and fails with its file, a feature flag on and off,
 or two versions of a dependency. For a test that passes alone and fails with
-its file, record each setup twice under its own label, then compare the labels:
+its file, record each setup twice under its own label, then compare the labels.
+The commands below use Vitest; under another runner, use its line from
+[Record one](#record-one):
 
 ```bash
 VARIANCE_AUTHORITY_STORY=alone yarn vitest run src/cart.test.ts -t "removes the last item"
@@ -326,7 +367,8 @@ other the way it sets [readings of one test](#compare-readings-of-one-test)
 against each other.
 
 Record each test twice or more, so a side is never one run. The runner's `-t`
-matches part of a name, so one pattern can record all three; run it twice:
+matches part of a name, so one pattern can record all three; run it twice. As
+above, the command is Vitest's, and [Record one](#record-one) has the others:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/checkout.test.ts -t "charges"
@@ -456,8 +498,9 @@ large.
 - **Not to find which tests run a line.** That question does not need the order.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
-  times runs many times slower while it is recorded, and a story has counts,
-  not times. Use a profiler for time.
+  times runs many times slower while it is recorded, and a test's story has
+  counts, not times. Use a profiler for time. The story of a request to a running
+  application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
 ## Record one
@@ -492,18 +535,23 @@ arguments, one test or one file:
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn jest src/cart.test.ts -t "removes the last item"
+VARIANCE_AUTHORITY_STORY=1 yarn rstest run src/cart.test.ts -t "removes the last item"
 VARIANCE_AUTHORITY_STORY=1 yarn playwright test tests/cart.spec.ts -g "removes the last item"
-VARIANCE_AUTHORITY_STORY=1 npx variance run --subjects "story:cart--*"
+VARIANCE_AUTHORITY_STORY=1 variance run --subjects "story:cart--*"
 ```
 
 Under Playwright, Storybook and the browser modes of Vitest and Rstest, the
 story is of the code the page ran. Under Playwright and the browser modes, each
 statement of the test opens what the page did next with its line. When the test
 ran in more than one page document, such as a page and a popup or a page it
-navigated, the story marks where it moves into each. A ref is its own
-document's, and what two documents did under one statement is in the order it
-reached the test, not the order it ran, so a comparison does not count that
-order as a difference.
+navigated, the story marks where it moves into each. Where the page went to
+another document of the same origin, or reloaded, the step it happened during
+says so before what the new document ran: `page navigated
+http://shop.test/checkout`, or `page reloaded http://shop.test/` where the
+browser reports a reload; a move back or forward is a navigation. The
+address drops its query and fragment. A ref is its own document's, and what two
+documents did under one statement is in the order it reached the test, not the
+order it ran, so a comparison does not count that order as a difference.
 
 - **Where stories are kept.** In [the cache](cache.md), under
   `coverage.stories/`. A story is removed 14 days after it was written, with
@@ -595,7 +643,8 @@ neither is what a function returned.
 ## What the code prints
 
 For any other value — one inside an object, or one no function was handed —
-the lines the code prints are what give it, and three sources write them under
+the lines the code prints are what give it, printed from the code under test,
+never from the test, and three sources write them under
 their step:
 
 - **`console`.** Each line printed with `console.log`, `info`, `warn`, `error`
@@ -605,6 +654,14 @@ their step:
   the components that rendered, and each Arrange, Act and Assert phase you mark.
 - **[`vae`](../packages/event/README.md)**, when your product code uses it.
   Each announcement it makes.
+
+A test in Node that opens its page through
+[`createHarness`](../packages/playwright/README.md) also hears the page: each
+`log`, `info`, `warn`, `error` or `debug` line it printed as `page console.<level> <text>`, a page error as `page error
+<first line>`, a crash as `page crashed`, and each document its top frame
+loaded as `page navigated <address>`, or `page reloaded <address>` where the
+browser reports a reload; the address drops its query. Each lands on the step
+that was running when Node heard it.
 
 So when you need a value the story does not hold, add a `console.log` that
 prints it, record the test again, and read the line at its step. A step shows
@@ -620,6 +677,192 @@ a line every run on one side printed, and no run on the other, is listed with
 the step that printed it.
 Take the `console.log` out before you change the code.
 
+## What each line did to the page
+
+When the test has a document, as under jsdom, in the browser modes of Vitest
+and Rstest, or in the page a Playwright spec drives, each line of the test that
+changed the page says how much it changed:
+
+```text
+page +1 −0 nodes, 2 attributes, 0 text
+```
+
+Nodes added and removed, attributes set, and text nodes changed since the
+line opened, what arrived while it awaited included. A subtree added at once
+counts as one node, and `textContent` set on an element replaces its nodes
+rather than changing text. A line that changed nothing says nothing. A
+`findBy` or `waitFor` that passed on such a line waited on no change to the
+markup: what it looked for was there, unless it waited on a
+property the markup does not carry, such as an input's `value` set by a timer.
+Hooks are no test line: a hook's line, and the end of the test, close the
+watch until the next test line opens, so what hooks and a testing library's
+cleanup change has no note. In a browser page one still can: a cleanup imported
+from a package, in a test file that writes no hook of its own, runs before the
+test ends and lands its change on the test's last line. Under Playwright, a
+hook declared in a helper file closes the watch as the spec's own hooks do,
+but a fixture's code after `use` runs no statement, so what it changes lands on
+the test's last line unless one of the spec's `afterEach` hooks ran before it.
+A document a statement loads is counted from the statement after it. Changes
+inside a shadow root are not counted.
+
+Each change behind the count is kept too, as one line of plain text in the
+story file:
+
+```text
+dom + div role="dialog" "Confirm order" in Dialog at commit 2
+dom − li id="c3" "Item C3"
+dom @aria-busy p "idle" absent→"true"
+dom text p "idle"→"done"
+```
+
+`+` is a node added and `−` one removed, `@name` an attribute with its old and
+new value, and `text` a text node's old and new text under its parent. A node
+is written as the page states it: its tag, its `id`, `type` and `role`
+attributes, and its `aria-label` or the first 80 characters of its text. A role
+the tag implies is not written, so `--page 'role="dialog"'` finds a
+`div role="dialog"` and `--page '+ dialog'` finds a `<dialog>`. An added
+subtree is one line for its root and one for each node inside it that has a
+`role`, an `id`, an `aria-label` or a text of its own, so a search finds a
+button inside a dialog. A node moved is written as removed and added again.
+With `@variance-authority/react/story` in the setup files, a change names the
+component that rendered the node, `in Dialog`, and the React commit it was
+written under, `at commit 2`. A direct `append` between two commits is written
+under the next one; only what is left when the line ends has no commit. What a
+field holds is never written: an `input`'s `value`, typed or set, is named and
+not shown; a `textarea`, a `select` and an editable region (`contenteditable`)
+are left out with everything inside them, from every line, their own and their
+parent's; and a chosen `option` shows only as its `selected` attribute.
+
+`variance story` prints only the count. Ask for the changes by what they hold,
+and the answer is one row per change that matches, whatever the size of the
+page:
+
+```bash
+variance story --name "opens the dialog" --page 'role="dialog"'
+```
+
+```text
+  2 of 3 changes to the page hold `role="dialog"`; open a step with --around <step>
+  appeared     step 2  line 11  commit 2  + div role="dialog" "Confirm" in Dialog
+  disappeared  step 3  line 12            − div role="dialog" "Confirm"
+```
+
+A row says whether the node appeared, disappeared or changed, the step, the
+test line or `hook line` it stood on, and the commit. The pattern is matched as
+plain text in whole words: where it begins or ends with a letter or a digit, the
+line must not go on with one, so `Item C3` finds that row and not `Item C30`.
+The story file is plain text, so `rg -w` over it finds the same lines. A
+pattern nothing matched says so, with how many changes it searched, and, when
+the page outgrew the story's share, that the later lines were not kept and the
+node may be among them. Past 50 rows the answer says how many more there are,
+to narrow the pattern. Under `--compare`, a change
+that lands at another commit on every failing run is set apart like any other
+line the code said. A test run without a document has no `page` note and no
+changes.
+
+## What each line sent
+
+Under Playwright, a line of the spec on which the page sent a request, got an
+answer back, or still waited on one, says so at its end:
+
+```text
+sent POST /api/order, GET /api/price
+POST /api/order 201
+still out GET /api/price
+```
+
+What the line sent, in the order the page sent it; each answer that came back
+while the line ran, with its status, or `failed` for one that never answered;
+then what the page had asked for and not yet got when the line ended. So a line
+that asserted while a response was still out names it, and when two runs heard
+the same two answers in opposite orders, [comparing
+them](#compare-readings-of-one-test) lists that order.
+
+A request is its method and path, never its query or its body: those carry the
+application's data, often a token, and the story is a file anyone who reads the
+run can open. The path is written as it is, so a token carried in a path is
+written too. Fonts, images, media and open channels such as a WebSocket are
+left out, since every page has them and no line waits on them. A request is told
+on the line during which the runner heard it, which is the line that sent it or
+a later one, never an earlier one. A redirect is two requests, the first
+answered with its `3xx`.
+
+The runner hears the requests from Playwright, so nothing in the page is
+replaced to see them. In the browser modes of Vitest and Rstest, Storybook and a
+test with no page, no line names its requests.
+
+## When a Suspense boundary falls back and unlocks
+
+With `@variance-authority/react/story` from [React](../packages/react) in the
+suite's setup files, the story tells each time a React `Suspense` boundary
+shows its fallback and each time it unlocks, at the moment it happens. Each
+note lands among the other notes of the line that was running, so the story
+reads in the order things happened:
+
+```text
+test line 13
+suspense CheckoutPage › Suspense shows its fallback
+console.log cart arrived
+suspense CheckoutPage › Suspense unlocks
+test line 15
+```
+
+A boundary has no name of its own, so it is named by the component that wrote
+it — in a production build, which keeps no writer, the one it sits inside.
+Each boundary gets its own notes, and one that falls back again is told again.
+A boundary that never showed its fallback gets no note. Neither does one taken
+off the page while it was showing it. A boundary out of sight, under a hidden
+`Activity`, is told when it comes into sight. The boundaries are read at each commit
+React makes, so a boundary whose fallback is empty is told too, and one that
+falls back and unlocks within one commit is not seen. React announces its
+commits only to a listener there before it loaded, which a setup file is.
+
+A test that times out waiting on data saw its boundary fall back and never
+unlock. When you [compare its readings](#compare-readings-of-one-test) with
+`--compare outcome` against a reading that passed, the boundary's `unlocks`
+note is listed under `only when it passed`. The notes read a document the setup
+file loaded into, as under jsdom and the browser modes of Vitest and Rstest:
+the page a Playwright spec or a Storybook story drives has none.
+
+## What the browser painted, held and moved
+
+In a page Chromium runs, under Playwright, Storybook or the browser modes of
+Vitest and Rstest, the story also says what the browser reported of its
+frames, after the step it followed:
+
+```text
+test line opens
+  first paint
+  largest paint: h1.title
+test line holds
+  handed item='cake'
+  console.log chose cake
+  held a frame (121 ms)
+test line pushes
+  page +1 −0 nodes, 0 attributes, 0 text
+  layout moved 0.25
+```
+
+- **`first paint`** is when the browser first drew the page.
+- **`largest paint: <element>`** is each time a larger element finished
+  drawing, named by its tag and its id or first class. It says `largest paint`
+  alone when the element is gone.
+- **`held a frame (N ms)`** is a frame that took more than 50 ms, placed after
+  the script that held it longest: a handler that blocked the page.
+- **`layout moved <score>`** is a move of content already on the page, scored
+  as the browser scores layout shift. A move right after a click or a key is
+  told too.
+
+The browser reports each of these after the frame ends, so each is placed by
+the time the browser gives, after the step that was running then. Only a
+report the browser delivers after that line's story was already read, at the
+next statement, is told on the next line instead.
+A browser that reports none of these types tells none of them, and one that
+reports some names the rest once, as `unseen here: long-animation-frame`.
+
+These notes are for reading. Their durations, scores and the line they land on
+change between runs of the same code, so `--compare` leaves them out.
+
 ## What a story does not show
 
 - **What an object holds, and values never handed to a function.** A ref says
@@ -627,7 +870,8 @@ Take the `console.log` out before you change the code.
   again, or set a breakpoint at the line the story names.
 - **Other processes.** A story covers the test's own process, or under
   Playwright, Storybook and the browser modes of Vitest and Rstest, the page. Code the test calls in another
-  process, such as a server, is not on it.
+  process, such as a server, is not on it; under Playwright, each line names
+  [the requests it sent](#what-each-line-sent) there.
 - **Some pages.** Under Playwright, a page closed or replaced before its
   statement ended loses what it ran since the statement before. The header says
   so.

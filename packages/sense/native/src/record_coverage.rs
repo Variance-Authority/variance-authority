@@ -16,6 +16,15 @@ use crate::record_layout::LAYOUT;
 /// How many phases a test file holds a word each of: `phaseNames` in `record-layout.json`.
 pub(crate) const PHASES: usize = 5;
 
+/// How many words a test file's start holds: an epoch millisecond, low word first.
+pub(crate) const START: usize = 2;
+
+/// A test file's start, `coverage.no_duration` in both words where its runner gave none.
+pub(crate) type Start = [u32; START];
+
+/// A test file's worker lane, `coverage.no_duration` where its runner gave none.
+pub(crate) type Lane = u32;
+
 /// A test file's phases, `coverage.no_duration` for one its runner did not report.
 pub(crate) type Phases = [u32; PHASES];
 
@@ -31,6 +40,10 @@ pub(crate) struct Coverage {
     pub test_duration: Option<Vec<u32>>,
     /// `PHASES` words a test; `None` for a layout before `tests.phases`.
     pub test_phases: Option<Vec<u32>>,
+    /// `START` words a test; `None` for a layout before `tests.start`.
+    pub test_start: Option<Vec<u32>>,
+    /// One word a test; `None` for a layout before `tests.lane`.
+    pub test_lane: Option<Vec<u32>>,
     pub precondition_name: Vec<u32>,
     pub precondition_digest: Vec<u32>,
     pub module_path: Vec<u32>,
@@ -62,6 +75,8 @@ pub(crate) struct Parts {
     pub before: Option<Vec<u8>>,
     pub last: Option<Vec<u8>>,
     pub eyes: Option<Vec<u8>>,
+    /// How each attempt of a retried case ended (`record_attempts::fold_attempts`).
+    pub attempts: Option<Vec<u8>>,
     pub readings: Option<Vec<u8>>,
     /// The record the run started from (`record_start::base`).
     pub base: Option<Vec<u8>>,
@@ -90,9 +105,35 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
         }
         decoded.take_bytes(name).map(Some)
     };
-    let parts = Parts { index: part("index")?, before: part("before")?, last: part("last")?, eyes: part("eyes")?, readings: part("readings")?, base: part("base")? };
+    let parts = Parts {
+        index: part("index")?,
+        before: part("before")?,
+        last: part("last")?,
+        eyes: part("eyes")?,
+        attempts: part("attempts")?,
+        readings: part("readings")?,
+        base: part("base")?,
+    };
     let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version)?) } else { None };
     Ok(Record { coverage, parts })
+}
+
+/// Decode the coverage columns from an open snapshot, leaving its case parts on disk.
+#[cfg(feature = "standalone-cli")]
+pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<Option<Coverage>, String> {
+    let layout = &LAYOUT.coverage;
+    readable(file.version)?;
+    for column in &file.columns {
+        if !layout.sections.contains(&column.name) && !layout.parts.iter().any(|(_, part)| *part == column.name) {
+            return Err(format!("the record holds a section this build does not know: {}", column.name));
+        }
+    }
+    let names: Vec<_> = layout.sections.iter().map(String::as_str).collect();
+    let selected = file.selected(&names)?;
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    coverage(selected, file.version).map(Some)
 }
 
 /// Refuses a record version this build does not read.
@@ -101,7 +142,7 @@ fn readable(version: u8) -> Result<(), String> {
     if layout.readable(version) {
         return Ok(());
     }
-    Err(format!("unsupported record version: {version}; this build reads versions {}, {}, {}, {} and {}", layout.untimed, layout.uncased, layout.unphased, layout.unkeyed, layout.format))
+    Err(format!("unsupported record version: {version}; this build reads versions {}, {}, {}, {}, {}, {} and {}", layout.untimed, layout.uncased, layout.unphased, layout.unkeyed, layout.unstarted, layout.unlaned, layout.format))
 }
 
 /// The test files a record's coverage holds, read off its header alone: the
@@ -126,7 +167,9 @@ pub(crate) struct Head {
 fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
     let decoded = &mut decoded;
     let timed = version != LAYOUT.coverage.untimed;
-    let keyed = version == LAYOUT.coverage.format;
+    let laned = version == LAYOUT.coverage.format;
+    let started = laned || version == LAYOUT.coverage.unlaned;
+    let keyed = started || version == LAYOUT.coverage.unstarted;
     let phased = keyed || version == LAYOUT.coverage.unkeyed;
     let one = |name: &str, values: Vec<u32>, empty: bool| -> Result<Option<u32>, String> {
         match values.as_slice() {
@@ -145,6 +188,8 @@ fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
         test_preconditions: decoded.take_words("tests.preconditions")?,
         test_duration: if timed { Some(decoded.take_words(&LAYOUT.coverage.duration)?) } else { None },
         test_phases: if phased { Some(decoded.take_words(&LAYOUT.coverage.phases)?) } else { None },
+        test_start: if started { Some(decoded.take_words(&LAYOUT.coverage.start)?) } else { None },
+        test_lane: if laned { Some(decoded.take_words(&LAYOUT.coverage.lane)?) } else { None },
         precondition_name: decoded.take_words("preconditions.name")?,
         precondition_digest: decoded.take_words("preconditions.digest")?,
         module_path: decoded.take_words("modules.path")?,
@@ -262,6 +307,20 @@ impl Coverage {
         held
     }
 
+    /// The start of test `test`; both words `coverage.no_duration` where none was given.
+    pub fn start(&self, test: usize) -> Start {
+        let mut held = [LAYOUT.coverage.no_duration; START];
+        if let Some(start) = &self.test_start {
+            held.copy_from_slice(&start[test * START..(test + 1) * START]);
+        }
+        held
+    }
+
+    /// The worker lane of test `test`; `coverage.no_duration` where none was given.
+    pub fn lane(&self, test: usize) -> Lane {
+        self.test_lane.as_ref().map_or(LAYOUT.coverage.no_duration, |lane| lane[test])
+    }
+
     /// The git blob name id of module `module`'s text, `coverage.no_blob` where none was recorded.
     pub fn blob(&self, module: usize) -> u32 {
         self.module_blob.as_ref().map_or(LAYOUT.coverage.no_blob, |blob| blob[module])
@@ -298,6 +357,12 @@ impl Coverage {
         }
         if let Some(phases) = &self.test_phases {
             rows(&LAYOUT.coverage.phases, phases.len(), tests * PHASES)?;
+        }
+        if let Some(start) = &self.test_start {
+            rows(&LAYOUT.coverage.start, start.len(), tests * START)?;
+        }
+        if let Some(lane) = &self.test_lane {
+            rows(&LAYOUT.coverage.lane, lane.len(), tests)?;
         }
         bounds("tests.preconditions", &self.test_preconditions, preconditions)?;
         rows("preconditions.digest", self.precondition_digest.len(), preconditions)?;

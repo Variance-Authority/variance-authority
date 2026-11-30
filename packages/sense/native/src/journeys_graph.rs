@@ -18,10 +18,11 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
+use crate::chain_lookup::{fold, At};
 use crate::commit_text::{absent, contents, Blob};
 use crate::compact::Layer;
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
-use crate::package_graph::{fold, join_parses, At, Crossing};
+use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes};
 
@@ -229,7 +230,8 @@ impl Graph {
         );
         let by_file: HashMap<&str, usize> = index.iter().enumerate().map(|(at, crossing)| (crossing.file, at)).collect();
         let resolvers = Resolvers::new(tsconfig, None);
-        let absolute = Path::new(root);
+        let absolute = crate::resolve::checkout_root(Path::new(root));
+        let absolute = absolute.as_path();
         let mut graph = Graph {
             files: Vec::new(),
             ids: HashMap::new(),

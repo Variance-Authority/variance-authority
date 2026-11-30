@@ -2,8 +2,9 @@ import { blob, column, NO_OWNER, sections } from './format-layout.js';
 import { type CrossingSetsView } from './crossing-sets-read.js';
 import { CrossingSets, type CrossingSetsPool } from './crossing-sets.js';
 import { codeUnitOrder, intern } from '@variance-authority/core/segment';
-import { linesColumn, type CaseLines, type LinesTable } from './case-lines.js';
+import { linesColumn, type CaseLines, type RowsTable } from './case-lines.js';
 import { saidLaid, type Said } from './case-said.js';
+import { timesColumn, timesFrom, type CaseTime } from './case-times.js';
 import {
   columnWords,
   durationColumn,
@@ -30,10 +31,6 @@ import {
 } from './execution-set-columns.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { LAYOUT } from './record-layout.js';
-import { EMPTY } from './set-translation.js';
-
-/** What `openSetColumns` hands back, for a reader that walks every case of a large record without decoding it. */
-export type { SetColumns, StringTable, TestColumns } from './execution-set-columns.js';
 
 /**
  * A journey-only execution index: every crossing has measured distance zero.
@@ -48,6 +45,9 @@ export type { SetColumns, StringTable, TestColumns } from './execution-set-colum
  * addon's journeys among them — reads as holding none of it.
  */
 export const SET_EXECUTION_FORMAT = LAYOUT.cases.format;
+
+/** The empty set's id: a pool that holds `overwritten` interns it first. */
+const EMPTY = 0;
 
 export interface SetExecutionModule {
   readonly file: string;
@@ -66,7 +66,7 @@ export interface SetExecutionModule {
    * Cases whose crossing of each block is not known, as ids in
    * {@link SetExecutionIndex.sets}, none of them in `called`: the record was
    * cut to a text an edit wrote over the region they were measured at
-   * (`landedThrough` in `region-edit.ts`), so they ran another text there.
+   * (`native/src/case_layer_landing.rs`), so they ran another text there.
    * Absent where no block holds one; the pool's first set, the empty one, is
    * what a module without it holds.
    */
@@ -159,6 +159,7 @@ export function encodeSetExecutionIndex(index: SetExecutionIndex): Buffer {
     testStopped: stoppedColumn(index.tests),
     testDuration: durationColumn(index.tests),
     testLimit: limitColumn(index.tests),
+    testTimes: index.tests.map((test) => test.times),
     testSaid: index.tests.map((test) => test.said),
     moduleFile,
     moduleBlocks,
@@ -187,10 +188,12 @@ function renamed(lines: readonly (CaseLines | undefined)[], order: readonly numb
 }
 
 /** The columns an index is written from: every one {@link SetColumns} reads, none optional but the owner, overwritten and lines columns. */
-export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testSaid' | 'testLines'> {
+export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testTimes' | 'testSaid' | 'testLines'> {
   readonly testStopped: Uint8Array;
   readonly testDuration: Uint32Array;
   readonly testLimit: Uint32Array;
+  /** Each case's statement times; no column where no case was timed. */
+  readonly testTimes?: readonly (readonly CaseTime[] | undefined)[] | undefined;
   /** What each case said; `undefined` where none listened. */
   readonly testSaid: readonly (Said | undefined)[];
   /** Each case's lines, its modules named by their row; no column where no case recorded any. */
@@ -218,6 +221,7 @@ export function writeSetColumns(columns: WrittenSetColumns, pool: CrossingSetsPo
     ...(laid?.read === undefined ? {} : { [READ_SECTION]: column(laid.read) }),
     ...(laid?.misused === undefined ? {} : { [MISUSED_SECTION]: column(laid.misused) }),
     ...linesColumn(columns.testLines ?? []),
+    ...timesColumn(columns.testId.length, (at) => columns.testTimes?.[at]),
     'modules.file': column(columns.moduleFile),
     'modules.blocks': column(columns.moduleBlocks),
     'blocks.kind': column(columns.blockKind),
@@ -241,7 +245,7 @@ export interface OpenedSetExecutionIndex {
   readonly modules: readonly SetExecutionModule[];
   readonly sets: CrossingSetsView;
   /** Each case's lines, absent in an index written without cuts. */
-  readonly lines?: LinesTable;
+  readonly lines?: RowsTable;
 }
 
 /**
@@ -292,33 +296,20 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
 }
 
 /**
- * A journey-only index in the set spelling, whatever built it: the spelling a
- * run is laid over the index beside a snapshot in, so a seam that builds its
- * cases as rows is laid by the same body as one that folds them to sets.
+ * A journey-only index in the set spelling, whatever built it, so a seam that
+ * builds its cases as rows is laid by the same body as one that folds them to
+ * sets. Lossless when every crossing is at distance zero: one run as its module
+ * loaded is the region's load flag, an overwritten one its case in the
+ * overwritten set, and a measured depth is refused rather than flattened.
  *
- * Lossless for an index whose crossings are all at distance zero, which is
- * every index a case journal becomes. A crossing marked as run while its module
- * loaded is the region's load flag here, as the set spelling records it, and
- * names no case. An overwritten crossing is its case in the region's
- * overwritten set. A measured depth has no place in the set spelling, so an
- * index with one is refused rather than flattened.
+ * `owners[at]` names the region around each region of `index.modules[at]` by
+ * position, `0xffffffff` on the root; a module with none leaves its regions in
+ * no function. They travel beside the index, matched by place, because a
+ * position survives neither a foreign producer nor a reshaper's spread.
  */
-export function encodeAsSetExecutionIndex(index: ExecutionIndex): Buffer {
-  return encodeOwnedSetExecutionIndex(index, []);
-}
-
-/**
- * {@link encodeAsSetExecutionIndex}, with the region around each region:
- * `owners[at]` holds those of `index.modules[at]`, as positions among its
- * blocks, and a module past its end names none. An `ExecutionIndex` is a plain
- * object a foreign producer writes and a reshaper spreads, and a position does
- * not survive either, so the owners travel beside it from the cut that
- * recorded them. They are matched by place, not by file: two cuts of one file
- * can reach one run.
- */
-export function encodeOwnedSetExecutionIndex(
+export function encodeAsSetExecutionIndex(
   index: ExecutionIndex,
-  owners: readonly (Uint32Array | undefined)[],
+  owners: readonly (Uint32Array | undefined)[] = [],
   lines?: SetExecutionIndex['lines'],
 ): Buffer {
   const sets = new CrossingSets(index.tests.length);
@@ -431,6 +422,7 @@ export function testAt(columns: TestColumns, at: number, string: (id: number) =>
     ...stoppedFrom(columns.testStopped, at),
     ...durationFrom(columns.testDuration, at),
     ...limitFrom(columns.testLimit, at),
+    ...timesFrom(columns.testTimes, at),
     ...(columns.testSaid?.[at] === undefined ? {} : { said: columns.testSaid[at] }),
   };
 }

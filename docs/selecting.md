@@ -6,8 +6,8 @@ records **which parts each test actually covered**. It selects the tests that
 reached those lines and shows when no test did —
 [what a record shows that no graph can](#what-a-record-shows-that-no-graph-can).
 
-For a Vitest or Jest suite, [run the tests an edit needs](test-an-edit.md) puts
-that selection inside the runner you already call.
+[Run the tests an edit needs](test-an-edit.md) puts that selection inside each of the
+[supported frameworks](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach), or prints it with `variance select`.
 
 Suppose one changed component reaches **two subjects in a 300-subject suite**.
 Selection observes those two when the evidence supports that decision. Every
@@ -186,15 +186,116 @@ finish green: a failed one, and one the run never reached.
 
 `variance carry keep` copies the record a push wrote into a directory that
 `carry save` names, and the host cache saves it under a key only that pull
-request restores, red or green. On the next push `variance carry take` lays
-it over the mainline's record.
+request restores, red or green, with the commits it names that no remote
+holds. On the next push `variance carry take` reads those commits and lays the
+record over the mainline's, re-based on any mainline record published since,
+and writes those bytes back to the directory; a suite whose commits cannot be
+had reads the mainline's record instead, as a first push does. Each other job
+of the run takes the directory the first one handed on, so it reads the same
+record, and stops when it cannot take what that one took:
+
+```bash
+variance carry keep                     # after the tests, red or green
+variance carry take                     # next push, before the tests
+variance carry take "$RUNNER_TEMP/carried"   # another job, over the handed-on directory
+variance carry take "$RUNNER_TEMP/carried" --as-base   # a shard, which selects from it and records only what it runs
+```
+
 [What the next job reads](../packages/cli/README.md#what-the-next-job-reads)
-has the steps, and how the jobs of one run stand on one record.
+has the cache and artifact steps around them.
 
 The carried record decides what runs, never what your change is compared
 with. `take` prints the path of the mainline's cases: the record it set aside,
 or the share's. `variance review --against` that path compares your change's
 cases with the mainline's, not with the last push's.
+
+## A pull request in the merge queue
+
+A merge queue tests a pull request again on top of the mainline it will land
+on. Both sides already passed: the pull request at its tested commit, the
+mainline at its tip. A test file only one side's change reaches ran on that
+side's tree with the other side's change out of its reach, so the queue need
+not run it again. A test file both sides reach is where the two changes meet,
+and it runs:
+
+```bash
+variance select --since origin/main --ran-at "$PR_HEAD_SHA"   # the pull request's last commit, whose checks passed
+```
+
+```text
+one pull request, tested at 3f2a9c1e0b7d, meets the mainline at 8e41d07a5c22, so 2 test files only one side reaches are skipped
+test/cart.test.ts: only the pull request reaches it; `--ran-at` names its tree 3f2a9c1e0b7d as tested
+test/total.test.ts: only the mainline reaches it; `--since` names its tree 8e41d07a5c22 as tested
+```
+
+Nothing checks that either run passed: the skip rests on your word. `--ran-at`
+must name the commit whose run of the suite passed, and `--since` the mainline
+commit the queue merges onto, whose run passed too — never the base of a queue
+that stacks one group on another, which no run tested.
+
+A side reaches a test through the record's lines, and through the imports HEAD
+holds, since the record predates the pull request's own. A lockfile or
+`package.json` change on either side runs every test it reaches, whatever the
+other side did. When the two sides reach no test in common, no test file runs,
+and the report says so.
+
+The pull request's check ran merged with the mainline of its day, which may
+have held a change the mainline has since taken back, so the net change since
+the merge base no longer shows it. A file two or more mainline commits changed
+since the merge base is therefore read as it stood after each of them too, and
+the tests its lines or packages there reach count as the mainline's.
+
+A pull request already up to date with the mainline merges nothing new: the
+merge's tree is the tested commit's tree. When HEAD's clean tree is the tree
+`--ran-at` names, every test file is skipped, and the note names
+the commit that ran them:
+
+```text
+`--ran-at 3f2a9c1e0b7d` skips every test file: HEAD's tree is the tree 3f2a9c1e0b7d ran its selection on
+```
+
+Otherwise the narrowing holds only for a group of one: HEAD's tree must be exactly the
+clean merge of the tested commit onto `--since`, by a merge commit or a squash,
+from one merge base, with nothing changed or added on top of it. Anything else
+— a group of two, a pull request pushed past its tested commit, a merge
+resolved by hand, a criss-cross history, a working tree that differs from HEAD,
+untracked files included — selects as without `--ran-at`. So does a side whose
+change alone selects the whole suite, touches a file the record holds nothing
+about or cannot place, such as a runner config no `before` names, or reaches a
+file whose imports HEAD's graph cannot all read, such as a name built at run
+time or a module the other side deleted; and so does a git or a record that
+cannot answer, or a [source index](source-index.md) that cannot be brought up
+to HEAD, whose graph may lack the import where the two sides meet. So does a
+side that changes a file the merge holds under another path, because the
+other side renamed it. A note names the reason. When
+the selection without `--ran-at` reads no record, or already runs every test
+file, `--ran-at` does nothing, and a note says so. These are among the
+[places selection widens](#where-selection-widens).
+
+A queue that runs its tests through a runner's seam —
+[Vitest's](../packages/sense/README.md#let-the-runner-skip-them),
+[Jest's](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff) or
+[Playwright's](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-not-reach) —
+names the tested commit beside the base, and `variance shards` takes the same flag, so the plan counts the shards
+the narrowed selection needs, none when every file is skipped:
+
+```bash
+VARIANCE_AUTHORITY_SINCE="$BASE_SHA" VARIANCE_AUTHORITY_RAN_AT="$PR_HEAD_SHA" npx vitest run
+variance shards --since "$BASE_SHA" --ran-at "$PR_HEAD_SHA" --collected collected.txt
+```
+
+The same two variables go in front of any runner that
+[reads them itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach).
+
+`VARIANCE_AUTHORITY_RAN_AT` beside an empty `VARIANCE_AUTHORITY_SINCE` is
+refused, as `--ran-at` is without `--since`: the base must be the commit the
+queue merged onto.
+
+A file a test reads at run time without importing it, such as a fixture or a
+snapshot, reaches only the tests a
+[`/// <depends>`](#where-sourcedirs-starts-the-answer) names. Undeclared, a
+change to it on one side reaches no test, and `--ran-at` skips what the other
+side reaches, as the selection without it does.
 
 ## What a change to a module's top level runs
 
@@ -307,8 +408,8 @@ that suite's run, and the run names it declined. A suite can also list globs
 under
 [`ignore`](changes-before-and-beyond.md#what-a-suite-ignores),
 such as a unit suite's stylesheets and images. A changed file that matches
-selects only the tests that declared it, by a precondition or a
-`/// <depends>`, and the run lists it as ignored. Two refusals stand over the
+selects only the tests behind a `/// <depends>` on it, or every test recorded
+when it is a precondition, and the run lists it as ignored. Two refusals stand over the
 record, because it never saw what they are about — a change to a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
 and an install that could not be compared.
@@ -417,16 +518,19 @@ Rstest alike:
 export default withTestSelection(defineConfig({ test: {} }), { mode: 'loads' });
 ```
 
-| `mode` | What each module gets | The record holds | The finest step it answers | Added to the run |
+| `mode` | What each module gets | The record holds | The finest step it answers | Added to a 12.5 s suite, TanStack Query |
 |---|---|---|---|---|
-| `loads` | one line after its text; nothing is parsed | the modules each test file loaded, and no cases | `file-use` | about 3% |
-| `entries` | a probe at the module and at each function body | the functions each case entered | `function-use` | about 7% |
-| `presence`, the default | a probe in every region: function body, branch arm, loop body, handler | the regions each case entered | `region-use` | about 9% |
+| `loads` | one line after its text; nothing is parsed | the modules each test file loaded, and no cases | `file-use` | 5% |
+| `entries` | a probe at the module and at each function body | the functions each case entered | `function-use` | 15% |
+| `presence`, the default | a probe in every region: function body, branch arm, loop body, handler | the regions each case entered | `region-use` | 16% |
 
-The run is this repository's unit suite under Vitest on an Apple M4 Max, each
-arm the mean of two rounds against the same suite run with no recording. On
-it, what `entries` and `presence` add over `loads` lands in Vitest's transform
-and collect phases, where each module is parsed and its probes placed.
+The last column is a short suite. On a suite of about three minutes, `presence`
+adds 6.5%. Almost all of what a mode adds is transform and writing the record,
+and on this short jsdom suite the transform is most of it; inside the tests no
+mode costs anything measurable. Classic coverage adds 34% to the same short
+run. The long suite, the short ones, the method and classic
+coverage beside them are in
+[what recording costs](#what-recording-costs-while-the-suite-runs).
 
 Four more options decide what a case carries besides its regions, and where the
 probes go:
@@ -669,7 +773,22 @@ reads it:
 The line can sit anywhere in the file, and the path is relative to the file.
 TypeScript and your runtime read it as a comment. The scan reads it as a
 `depends` edge, so a change to `schema.graphql` reaches every test that loads
-the module. A directive with no `path` is reported as a gap in that file.
+the module. A directive with no `path` is reported as a gap in that file. A suite
+with `"relations": false` declines the graph, this edge with it, so a file its
+tests read goes in its `before`, or in `preconditions` when every test of the run
+rests on it. A file the suite's `ignore` matches keeps the edge, and `before` does
+not move it.
+
+A test that runs a program in another process names the program's entry the same
+way, because the record sees only the process the test runs in:
+
+```ts
+/// <depends path="../src/bin.ts" />
+```
+
+The declaration covers what the named file loads, at any depth, whatever the
+record holds about those files: a change to a module `bin.ts` imports selects the
+test as surely as a change to `bin.ts` does.
 
 ## A change nothing has been seen rendering
 
@@ -846,8 +965,10 @@ A scan runs before every run that selects, so the number that matters is not the
 first one — it is the one after a one-line edit. Three things arrive already
 known, and each removes a layer:
 
-- **`git` names every file's content without opening one.** A blob's name *is*
-  the hash of its bytes, so `git ls-tree` plus `git status` is the entire walk.
+- **`git` names unchanged tracked contents without opening the files.** A blob's
+  name *is* the hash of its bytes. The scan reads tracked paths and blob ids from Git's
+  index and compares local changes against the same loaded index. Git handles
+  the comparison when its monitor, untracked cache or checkout mode requires it.
 - **A digest names the parse.** The parse cache is keyed by content and by the
   parse settings the file's name selects, so it can never go stale: two files
   with one key had one content read one way, on any machine, in any branch, in
@@ -855,9 +976,9 @@ known, and each removes a layer:
 - **A digest plus resolution configuration and witness directories names the
   whole record, edges and all.** Edges are not a function of bytes alone: they
   also depend on resolver settings and on the directories that could have
-  answered that file's specifiers. A configuration change rebuilds every record;
-  a path appearing, disappearing or moving rebuilds the records watching its
-  directory. An unreadable configuration falls back to the whole path set.
+  answered that file's specifiers. A configuration file is keyed like any other
+  file and rebuilds only its own record; a path appearing, disappearing or
+  moving rebuilds the records watching its directory.
 
 30,500 files and 40,479 edges, one Mac:
 
@@ -890,8 +1011,7 @@ nothing else.
 There is one bounded exception to that invalidation rule. Git-ignored generated
 files are not in the digest map, so one can appear or disappear and shadow a
 resolution without changing the recorded directory membership. Track the file
-when it participates in source resolution, or set `digests: false` to disable
-record reuse for a scan that must observe that generated layout directly.
+when it participates in source resolution.
 
 That is the scan, which reasons about the source. What the *record* costs is a
 separate arithmetic — how large the snapshot is at two hundred thousand modules,
@@ -900,78 +1020,76 @@ and it is in [addressing scale](scale.md).
 
 ## What recording costs while the suite runs
 
-If you have ever turned coverage on in CI you have a number in your head for
-what instrumentation costs, and it is a large one. Check it against this before
-you carry it over, because the two instruments are not paid for in the same way.
+On a suite of about three minutes, recording at the default precision takes the
+whole run to **1.065×**. Variance Authority's own unit suite, 1,236 test files and
+14,020 tests under Vitest, runs in 192.6 s plain and 205.0 s recorded:
 
-Every suite below is public and unmodified apart from the configuration that
-installs the recorder. Every figure is the median of five runs of the whole
-suite, the first discarded as warm-up, with the Vite cache and the record cache
-cleared between runs so no run is paid for by the one before it. Pass and fail
-counts are identical down all three columns. An Apple M4 Max, 64 GB, Node 26.
-
-| | the suite | recording | `--coverage`, V8 |
+| | plain | recorded | ratio |
 |---|---|---|---|
-| [Zod](selection-zod.md) — 398 runs, 5,656 tests | 8.87 s | 9.05 s — **1.02×** | 11.56 s — **1.30×** |
-| [TanStack Query](selection-tanstack-query.md) — 188 files, 4,523 tests | 11.78 s | 12.77 s — **1.08×** | 15.25 s — **1.29×** |
-| [Material UI](https://github.com/mui/material-ui), node scope — 452 files, 7,456 tests | 25.88 s | 26.76 s — **1.03×** | 32.49 s — **1.26×** |
+| the whole run, wall clock | 192.6 s | 205.0 s | **1.065×** |
+| Vitest's `Duration`, up to the last test | 192.2 s | 197.6 s | 1.028× |
+| after the last test, where the record is written | 0.4 s | 7.4 s | |
 
-A ratio of two timed runs is only worth reading if you know what the machine
-does to an untimed one, so the Material UI rounds carry a second unrecorded
-arm. Each round runs the suite plain, recorded, and plain again, and the two
-plain arms are the band everything else is read against: their medians are
-**25.90 s and 25.88 s**, 0.1% apart over five rounds. A 0.9 s recording cost
-stands well outside that. On a suite of nine or twelve seconds it would not —
-which is the reason the largest row is here at all.
+Each figure is the median of three rounds with the order of the arms
+alternating, after two warm-up rounds, on an Apple M4 Max, 64 GB, Node 24, with
+the recorder built from `main` at `3b63b6245`. To reproduce it in a checkout of
+Variance Authority, after `yarn install && yarn build`, time
+`yarn vitest run --config tools/uninstrumented.config.mts`, the same suite with
+the probes taken away, against `yarn vitest run`.
 
-The same suite pinned to two workers, so that it lasts a minute and a half
-rather than half a minute, is the check on whether any of this scales with the
-clock. Median of three rounds, two baseline arms 0.02% apart: **91.56 s**
-plain, **93.69 s** recorded — **1.02×** — and **110.86 s** under `--coverage`
-— **1.21×**. Recording does not grow when the same work is spread over fewer
-cores, because what it charges for is what the tests ran rather than how long
-they took to run. The gap between the two instruments is the figure to carry:
-on that run coverage costs 19.3 s and recording costs 2.1 s.
+Two of recording's costs sit outside the tests: the transform that places the
+probes, and the record written after the last test. The two public suites below
+are short ones, about ten seconds each. On Zod neither shows. On TanStack Query,
+whose jsdom workers transform many modules in a 12.5 s run, the transform is
+most of the difference, and the ratio is higher: 1.16×.
 
-```mermaid
-xychart-beta horizontal
-  accTitle: Seconds each instrument adds to Material UI's suite on two workers
-  x-axis ["recording", "--coverage, V8"]
-  y-axis "seconds added to 91.56" 0 --> 20
-  bar [2.1, 0]
-  bar [0, 19.3]
-  bar [0, 0]
-  bar [0, 0]
-```
+Inside your tests, recording costs nothing you can measure, at any precision.
+Classic coverage — `--coverage` with the V8 provider — adds 37% to the same
+tests on TanStack Query and 12% on Zod. A probe fires only when its code runs,
+so what you pay tracks what your tests ran; the engine's counters are read, and
+a read answers with every script the worker holds.
 
-That is the setting `--coverage` gives you, not a pessimistic one.
-`Profiler.startPreciseCoverage` takes two independent flags — a counter per
-region rather than a bit, and block ranges rather than function entries — and
-Vitest's provider requests both. Node's inspector exposes no cheaper mode;
-the best-effort one is d8's.
+Time spent inside the tests, the sum of every test's own duration:
 
-A probe fires only when its code runs, so what you pay tracks what your tests
-**ran**. The engine's counters are not fired but read, and
-`takePreciseCoverage` answers with every script the isolate has loaded, so what
-you pay tracks what the worker **had open**. For one report at the end of a
-worker that difference never surfaces, which is why native coverage is the right
-tool for the job it was built for.
+| | the suite | `loads`, `file-use` | `entries`, `function-use` | `presence`, `region-use` | classic coverage |
+|---|---|---|---|---|---|
+| [Zod](selection-zod.md) — 398 runs, 5,656 tests | 15.21 s | −4% | −1% | −1% | **+12%** |
+| [TanStack Query](selection-tanstack-query.md) — 188 files, 4,523 tests | 28.15 s | −2% | +2% | +2% | **+37%** |
 
-It surfaces for a selector, because a selector cannot use the read at the end of
-the worker. That read is one union per file — every region some test covered,
-with no record of which test — and a skip list needs the crossing. So the
-counters have to be read after every test, and each of those reads is priced by
-the environment rather than by the test. On the TanStack Query suite, where
-jsdom puts 193 scripts in a worker, the engine hands 144 of them back to every
-one of the 4,494 tests, and the run takes **2.1× to 2.7×** the suite — counters
-alone, with the result discarded rather than mapped, attributed and written. The
-same reading on Zod, which runs in `node` with 52 scripts in a worker, costs
-nothing measurable. One engine, one call, two environments.
+The plain suite's own time in tests moves 6% to 8% from round to round, so
+every recording figure here is noise, and a negative one is not a saving.
 
-You do not have to take either figure. Time your own suite five times with the
-plugin installed and five times with that one line taken out, and compare the
-medians — one configuration with the plugin behind a flag rather than two
-configurations, because two that can drift are one and a coincidence.
+Two costs sit outside the tests, and they are reported apart because neither
+grows with what the tests do:
+
+- **Writing the record**, after the last test reports. On TanStack Query the run
+  exits 0.18 s later at `loads`, 0.44 s at `entries` and 0.55 s at `presence`.
+  On Zod nothing measurable.
+- **Transform**, where Vite parses each module and the recorder places its
+  probes, before a test runs. On TanStack Query it adds 3 s at `loads` and
+  12 s at `entries` and `presence`, summed over the workers that pay it in
+  parallel. On Zod nothing measurable.
+
+The whole run of the two short suites, transform included. On TanStack Query
+the transform is most of what `entries` and `presence` add:
+
+| | the suite | `loads` | `entries` | `presence` | classic coverage |
+|---|---|---|---|---|---|
+| Zod | 8.67 s | 0.95× | 0.97× | 0.99× | **1.36×** |
+| TanStack Query | 12.47 s | 1.05× | 1.15× | 1.16× | **1.34×** |
+
+Both suites are public, run under Vitest, and are unmodified apart from the
+configuration that installs the recorder, with every other option at its
+default, `cadence` included. The recorder is the one built from `main` on 16
+November 2026. Every arm keeps its own Vite cache and record cache warm, as a
+suite runs the second time on your machine: two warm-up rounds, then five
+measured rounds with the order of the arms alternating, and every figure is
+the median of the five. Pass and fail counts are identical across every arm. An
+Apple M4 Max, 64 GB, Node 26.
+
+To check the figure on your own suite, time it five times with the plugin and
+five times with it off, and compare the medians — one configuration with the
+plugin behind a flag rather than two configurations that can drift.
 
 Wall clock is not the only cost, and on a large suite it is not the one to
 watch. The probes add code to every module your tests load, and each worker

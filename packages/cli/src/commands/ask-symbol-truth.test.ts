@@ -72,10 +72,10 @@ describe('variance ask symbol says what is true of a name', () => {
     });
   }
 
-  it('says nothing in the workspace declares an absent name, and that its dependencies were not checked', async () => {
+  it('says nothing in the workspace declares an absent name, and leaves its dependencies unchecked when the lexicon is not published', async () => {
     const root = await indexed(false);
-    // An answer not compared with the checkout leaves the lexicon as it found it.
-    const { code, out, err } = await run(['ask', 'symbol', '--name', 'nowhereWritten', '--just-answer']);
+    const { code, out, err } = await run(['ask', 'symbol', '--name', 'nowhereWritten']);
+    // The lexicon is `variance index`'s to publish; a miss leaves it as it found it.
     expect(lexiconFiles(root).map(existsSync)).toEqual([false, false]);
     expect(code).toBe(EXIT_CLEAN);
     expect(err).toBe('');
@@ -95,16 +95,6 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(out).toContain('No installed dependency publishes it either.');
     expect(out).not.toContain('not known');
     expect(out).not.toContain('Members are read');
-  });
-
-  it('publishes the lexicon the answer for an absent name needs, and says no installed dependency publishes it', async () => {
-    const root = await indexed(false);
-    const { code, out, err } = await run(['ask', 'symbol', '--name', 'nowhereWritten']);
-    expect(lexiconFiles(root).map(existsSync)).toEqual([true, true]);
-    expect(code).toBe(EXIT_CLEAN);
-    expect(err).toBe('');
-    expect(out).toContain('No installed dependency publishes it either.');
-    expect(out).not.toContain('not known');
   });
 
   it('names only the installed package it checked, when asked about one package', async () => {
@@ -327,5 +317,23 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(out).toContain('`Tree.chainsTo`, declared at packages/lib/src/tree.ts:2, is used in');
     expect(out).not.toContain('Tree.Tree');
     expect(out).not.toContain('declares it as a member');
+  });
+
+  // #1008: a named function or class a module hands out whole is declared, and is its module's export.
+  it("answers a function `module.exports =` and a class `export =` hand out as their module's export", async () => {
+    checkout({
+      'packages/lib/src/cadence-babel.cjs': 'const lineStarts = [];\nmodule.exports = function cadenceBabel() {\n  return lineStarts;\n};\n',
+      'packages/lib/src/reader.cts': 'export = class Reader {};\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const declared = [['cadenceBabel', 'packages/lib/src/cadence-babel.cjs:2'], ['Reader', 'packages/lib/src/reader.cts:1']] as const;
+    for (const [name, at] of declared) {
+      for (const tool of ['symbol', 'uses']) {
+        const { code, out } = await run(['ask', tool, '--name', name]);
+        expect(code).toBe(EXIT_CLEAN);
+        expect(out).toContain(`exported, without being published, at ${at}`);
+        expect(out).not.toContain('No file in this workspace declares');
+      }
+    }
   });
 });

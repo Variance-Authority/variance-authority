@@ -3,7 +3,7 @@ name: check
 # This repository's own gate.
 #
 # These jobs run the suite and the repository's own rules, one job per harness.
-# The suite and the cases run in the CI image, the pinned Playwright image with
+# The suite runs in the CI image, the pinned Playwright image with
 # this repository's tools, built from `docker/ci.Dockerfile`, so the chromium
 # slice is recorded, selected and compared like the other two. Until they existed, nothing ran `yarn build`, `yarn check` or `yarn test`
 # anywhere but a laptop, so `tools/boundaries.check.ts` and the
@@ -25,8 +25,8 @@ on:
   # required on `main`, the queue merges a group only when it is green, so two
   # pull requests green on their own bases cannot break what `check` tests
   # together through the queue. A group runs `plan` and the `queue` jobs
-  # alone: lint and the repository's rules in one, and in the others, a slice
-  # or a shard each, as many as `plan` counts the group's change is worth, the
+  # alone: lint and the repository's rules in one, and in the others, a shard
+  # each, as many as `plan` counts the group's change is worth, the
   # tests within two imports of what it changes, `verify:near`'s wave. Every
   # pull request in it already ran its own whole selection, and the push to
   # `main` after it runs every file, so the queue asks only whether the group's
@@ -207,6 +207,19 @@ jobs:
           path: ${{ runner.temp }}/carry-contract
           if-no-files-found: ignore
 
+      # The pytest recorder: `variance python` over a small project, then
+      # `covering` per function. It needs CPython 3.12 and pytest, which the
+      # integration test skips without, so they are installed here and it runs.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: python recorder
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          python -m pip install pytest
+          yarn vitest run --config vitest.integration.config.mts packages/cli/src/commands/python.integration.test.ts
+
       # The native crates' own unit tests, the `#[cfg(test)]` modules under
       # `packages/sense/native`, and one build of the instrumenter crate as a
       # project's Rust pipeline links it, from `node_modules`. `yarn test`
@@ -355,14 +368,16 @@ jobs:
 
       # Tried here once for the run, and its answer handed on: a head that
       # conflicts with the record's commit stays merged with the base tip in
-      # every job, and the others are told which commit this merge made.
-      - uses: ./.github/actions/merge-baseline
+      # every job, and the others are told which commit this merge made. The
+      # CLI is the one built above from the host's merge, the pull request's
+      # own code, as `carry hand` is.
+      - name: merge the head with the record's commit
         id: merge
         if: github.event_name == 'pull_request'
-        with:
-          commit: ${{ steps.read.outputs.commit }}
-          head: ${{ github.event.pull_request.head.sha }}
-          on-conflict: stay
+        shell: bash
+        env:
+          COMMIT: ${{ steps.read.outputs.commit }}
+        run: node packages/cli/dist/bin.js carry merge "$COMMIT" --on-conflict stay --format github >> "$GITHUB_OUTPUT"
 
       - name: hand the read on
         id: hand
@@ -402,27 +417,18 @@ jobs:
           restore-keys: ${{ steps.plan.outputs.pushed-restore-keys }}
 
       # The record names the commits its tests last ran at, the merge commits
-      # of earlier pushes, which no ref holds. This workflow merges with the
-      # record's commit itself, so those merges are on no remote: the `record`
-      # job bundles them beside the records (`tools/bundle-carried.mjs`), and
-      # every job that takes them fetches the bundle before `carry take` fetches
-      # the rest by name. A suite whose commits cannot be had is not handed on, and
-      # reads `main`'s record; checked once here, so every job reads the same.
-      # The bundle is a file, not a suite's directory, and travels with them.
+      # of earlier pushes, which no ref holds. `carry keep` kept the ones no
+      # remote holds beside the records, and `carry take` reads them before it
+      # fetches the rest by name. A suite whose commits cannot be had is left,
+      # reads `main`'s record, and is removed from the directory, which then
+      # names what was taken. A taken record is re-based on the read handed
+      # above and written back, so the directory handed on holds the bytes
+      # `plan` prices; checked once here, so every job reads the same.
       - name: check what the last push ran
         id: taken
         if: steps.plan.outputs.pushed-key != ''
         shell: bash
-        env:
-          PUSHED: ${{ steps.plan.outputs.pushed-path }}
-        run: |
-          node tools/bundle-carried.mjs fetch "$PUSHED"
-          node packages/cli/dist/bin.js carry take --format github >> "$GITHUB_OUTPUT"
-          taken=$(sed -n 's/^taken=//p' "$GITHUB_OUTPUT" | tail -n 1)
-          for dir in "$PUSHED"/*/; do
-            [ -d "$dir" ] || continue
-            case " $taken " in *" $(basename "$dir") "*) ;; *) rm -rf "$dir" ;; esac
-          done
+        run: node packages/cli/dist/bin.js carry take --format github >> "$GITHUB_OUTPUT"
 
       - name: hand the last push on
         id: carry
@@ -451,20 +457,23 @@ jobs:
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
           if-no-files-found: error
           retention-days: 30
 
-      # Keep the same carried/mainline record the suite jobs will read. Prices
-      # and collection are read after the merge, on the suite jobs' own tree.
+      # Lay the record the suite jobs are handed: what the last push ran, taken
+      # above, or else the mainline's. `share` lays every suite the root config
+      # gives to the share. Prices and
+      # collection are read after the merge, on the suite jobs' own tree.
       - name: keep the planning records
         shell: bash
-        run: node tools/keep-base.mjs
+        run: node packages/cli/dist/bin.js share
 
       - name: plan suite jobs
         id: count
         shell: bash
         env:
-          BASELINE_READ: ${{ runner.temp }}/base
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           SETUP: '100'
@@ -472,32 +481,33 @@ jobs:
         run: node tools/plan-suites.mjs
 
   suite:
-    # One slice, or one shard of one, per job, in the CI image `cases` and
-    # `variance.yml` run in: the pinned Playwright image with this repository's
-    # tools, built from `docker/ci.Dockerfile`. The image carries the browser, so the
+    # One shard of one slice per job, `1/1` when one job fits, in the CI image `variance.yml`
+    # runs in: the pinned Playwright image with this repository's tools, built
+    # from `docker/ci.Dockerfile`. The image carries the browser, so the
     # chromium slice runs here like the other two and its record is shared like
     # theirs: a pull request selects its chromium files and compares their
-    # execution with `main`'s. The image decides the raster, and `cases` running
-    # green in it on `main` is what showed the browser suites' numbers survive
-    # the move off the machine that made them.
+    # execution with `main`'s. The image decides the raster: the browser and its
+    # fonts are part of what the `cases/*` files assert, and they run here, in
+    # the unit and chromium slices, and in `queue`, in no job of their own.
     #
-    # `base` compares the recorded wall time of a serial selected run with
-    # a sharded whole run. Cheap selections start one job; broad selections
-    # keep the faster whole-suite parallelism. No job installs merely to skip.
-    # Selected records still layer once; whole shards still record alone and
-    # fold over one shared baseline.
+    # `base` prices the selection from the record a leg selects from, and
+    # shards it to fit the budget. It runs whole only when nothing prices the
+    # selection, or when the selection misses the budget and a sharded whole
+    # run is faster. No job installs merely to skip. A shard reads the record
+    # `base` gave it and writes only what it ran; `record` folds the parts
+    # over that same record.
     #
     # Not `fail-fast`: a red unit shard says nothing about chromium, and a
     # cancelled job reports nothing.
     needs: base
-    name: suite (${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    name: suite (${{ matrix.suite }} ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.base.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:94839b81dd8048b1e5d32474d6822164c684fa13
+      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
       # Chromium's renderers need more shared memory than a container's default.
       options: --ipc=host
 
@@ -515,20 +525,30 @@ jobs:
         with:
           node-version: 24
 
-      # For the reason written at the same step in `cases`.
+      # `actions/checkout` trusts the workspace only in a throwaway HOME it
+      # removes afterwards, and the cases run their own child processes under
+      # the job's HOME. Git refuses a directory it does not trust, and the
+      # cases would then fall back to naming files from their own directory.
       - name: trust the workspace
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # The head merged with the commit the mainline's record was made at, as
       # `base` merged it, so the selection measures the pull request's change
-      # alone. Before the install and the build, which read the sources.
-      - uses: ./.github/actions/merge-baseline
+      # alone. The CLI that merges is the host's merge's, as `base` ran it,
+      # built alone, since the install and the build below read the merge.
+      - name: a CLI to merge with
         if: github.event_name == 'pull_request'
-        with:
-          commit: ${{ needs.base.outputs.baseline }}
-          head: ${{ github.event.pull_request.head.sha }}
-          expect: ${{ needs.base.outputs.checkout }}
+        shell: bash
+        run: corepack enable && yarn install --immutable && yarn tsc --build packages/cli
+
+      - name: merge the head with the record's commit
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          COMMIT: ${{ needs.base.outputs.baseline }}
+          EXPECT: ${{ needs.base.outputs.checkout }}
+        run: node packages/cli/dist/bin.js carry merge "$COMMIT" --expect "$EXPECT"
 
       - name: install
         shell: bash
@@ -538,11 +558,6 @@ jobs:
         with:
           native-key: ${{ needs.base.outputs.native-key }}
           toolchain: ${{ needs.base.outputs.toolchain }}
-
-      # For `docs_grep`'s tests, which are unit tests and fail on CI without
-      # `rg` rather than skip. The other slices load none of them.
-      - uses: ./.github/actions/ripgrep
-        if: matrix.suite == 'unit'
 
       # The subjects the cases' chromium files observe. Without them every case
       # in those files fails on CI, and before it did they skipped: every
@@ -565,10 +580,11 @@ jobs:
         shell: bash
         run: node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
 
-      # What this pull request's last push ran, as `base` checked it, laid as
-      # this checkout's own layer. The step below then keeps it rather than lay
-      # the mainline's, and the selection diffs each test from the commit it
-      # last ran at. A suite `base` handed on and this job cannot take stops it.
+      # What this pull request's last push ran, as `base` checked it, laid with
+      # `--as-base` where the read sits: the shard selects from it, as `plan`
+      # priced, and its own layer stays empty for what it runs. The selection
+      # diffs each test from the commit it last ran at. A suite `base` handed
+      # on and this job cannot take stops `carry take`, and the job with it.
       - uses: actions/download-artifact@v8
         if: needs.base.outputs.carried == 'true'
         with:
@@ -578,119 +594,111 @@ jobs:
       - name: take what the last push ran
         if: needs.base.outputs.carried == 'true'
         shell: bash
-        run: |
-          node tools/bundle-carried.mjs fetch "$RUNNER_TEMP/carried"
-          left=$(node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --format github | sed -n 's/^left=//p')
-          if [ -n "$left" ]; then
-            echo "::error::base took $left from the last push and this job cannot; stopping rather than read another record than the other jobs read."
-            exit 1
-          fi
+        run: node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --as-base
 
-      # The mainline's record of this slice, read by `base` from
-      # `refs/variance/mainline/main` on `origin`, where the `publish` job
-      # leaves it after every push to `main`. `suiteBase` reads it and
-      # `layMainline` lays it, with the runs record its publishing run carried
-      # as a seed, into this checkout's own layer: the restore a cache-carried
-      # suite gets from the Actions cache, and nothing a developer's checkout
-      # does. When the ref is missing or does not read, the line says why and
-      # the slice has no base; nothing older is put in its place. A record
-      # written under other probes than this build records under, as a pull
-      # request that changes the instrumentation sees it, is passed over with a
-      # notice naming both, and the slice has no base either: no run of this
-      # build could be laid over it.
-      #
-      # The case index is a section of the record, and `keepsCases` reads it
-      # off the header. Its presence enables selection.
-      - name: keep the base record
-        id: base
-        shell: bash
-        env:
-          SUITE: ${{ matrix.suite }}
-        run: node tools/keep-base.mjs "$SUITE"
-
-      # A pull request runs its selection when its predicted wall time is no
-      # greater than a sharded whole run's. Otherwise it runs the whole suite:
-      # broad selections keep their parallelism without folding inherited rows.
-      # `VARIANCE_AUTHORITY_SINCE` turns on the selection the slice's
-      # config is wrapped in: it reads the mainline's record the step above
-      # laid, diffs each test from the commit it last ran at, which for a record
-      # the mainline made whole is the commit it was published at, and Vitest
-      # runs the files whose recorded regions the change entered. When the
-      # reading cannot be made, the slice runs whole and the run says why.
+      # A pull request runs its selection, in as many shards as `plan` counts
+      # and one, `1/1`, when one job fits, unless no record prices it or the
+      # selection misses the budget where a sharded whole run is faster; `plan`
+      # says which. Otherwise it runs the whole suite.
+      # `VARIANCE_AUTHORITY_SINCE` turns on the selection the slice's config is
+      # wrapped in: it diffs each test from the commit it last ran at, which for
+      # a record the mainline made whole is the commit it was published at, and
+      # Vitest runs the files whose recorded regions the change entered. When
+      # the reading cannot be made, the shard runs whole and the run says why.
       #
       # The selection runs in two waves, the legs `verify:near` and
       # `verify:far` run on a laptop: the tests within two imports of the
       # change, then the rest. A red near wave ends the step before the far
-      # wave spends minutes saying less. The near wave records over the base,
-      # so the far wave reads the tests it ran as run at this commit.
+      # wave spends minutes saying less. Every wave selects and places from the
+      # record the steps above laid where the read sits, the one `plan` priced,
+      # beneath whatever this shard has already run, and Vitest cuts the
+      # selected files the same way in every leg. A job of one shard is no
+      # exception: were it to select from its own layer, its far wave would
+      # read what the near wave landed at HEAD, and run again every file the
+      # near wave did not. A run under
+      # `--shard` records alone: its own layer starts empty and keeps only what
+      # its waves ran, the far wave landing over the near one, so `record`
+      # folds the parts over that same record, and every file and case no part
+      # ran keeps the row it had. A shard killed before it lands hands nothing
+      # on, and the build fails with it.
       #
       # A push to `main` and a dispatch run every file. That is the gate a
       # selection is a smaller claim than, and on a push it is what the record
       # `main` publishes is cut from: every file observed at `main`'s own
       # commit, so the next pull request selects from rows no older than its
-      # base. A shard of it records into a cache of its own in the runner's
-      # temporary directory, named by `VARIANCE_AUTHORITY_CACHE`, so its record
-      # holds its own run alone and `record` below can fold the shards over the
-      # base. The cache stays out of the checkout: a shard runs on the clean
-      # tree a pull request runs on, and a test that asks git what changed
-      # records the answer a pull request will read. The shard
-      # places its files by the times the mainline's record holds, read from
-      # that cache, so the read `base` handed on is taken there too: every
-      # shard then places by the same record, and none asks the line.
+      # base. Its shards record alone, as a selection's do, and every shard
+      # places its files by the times the same record holds; none asks the
+      # line.
       - name: test
         id: test
         shell: bash
         env:
-          SELECT: ${{ matrix.mode == 'selected' && steps.base.outputs.based == 'true' }}
+          SELECT: ${{ matrix.mode == 'selected' }}
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
         run: |
           if [ "$SELECT" = true ]; then
-            echo "into=slice" >> "$GITHUB_OUTPUT"
             yarn variance index
-            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 yarn "test:$SUITE"
-            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- yarn "test:$SUITE"
-          elif [ -n "$SHARD" ]; then
-            echo "into=shard" >> "$GITHUB_OUTPUT"
-            VARIANCE_AUTHORITY_CACHE="$RUNNER_TEMP/shard-record" node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
-            VARIANCE_AUTHORITY_CACHE="$RUNNER_TEMP/shard-record" yarn "test:$SUITE" --shard "$SHARD"
+            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
+            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=3- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"
           else
-            echo "into=slice" >> "$GITHUB_OUTPUT"
-            yarn "test:$SUITE"
+            yarn "test:$SUITE" --shard "$SHARD"
           fi
 
-      # What this job recorded, for `record` to fold: a shard's own cache, or
-      # the whole slice's record as it stands in this checkout's layer. A red
-      # run still recorded what it ran, and the review is where a reviewer
-      # reads why. A shard job that stopped before the test uploads nothing.
+      # What this job recorded, for `record` to fold: the part the shard ran, as
+      # it stands in this checkout's layer, under the `suites/<suite>/` that
+      # says whose record it is. A red run still recorded what it ran, and the
+      # review is where a reviewer reads why. A job that stopped before the
+      # test uploads nothing, and a shard that selected nothing has nothing to.
       - name: hand the shard on
-        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && steps.test.outputs.into == 'shard' }}
-        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        uses: ./.github/actions/hand-on
         with:
-          name: variance-shard-${{ matrix.suite }}-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/shard-record
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 30
+          suite: ${{ matrix.suite }}
+          index: ${{ strategy.job-index }}
 
-      - name: hand the slice on
-        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && steps.test.outputs.into == 'slice' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: variance-slice-${{ matrix.suite }}
-          path: ${{ steps.base.outputs.record }}
-          include-hidden-files: true
-          retention-days: 30
+      # On a pull request, a unit shard's files again on shared modules:
+      # `yarn test:shared` records nothing, so the part handed on above is what
+      # the waves ran. A test that passes only on module state an earlier file
+      # left goes red here, in the leg that gates the change. A selected leg
+      # asks the same record for every hop at once, placed as its waves placed
+      # them, so the shard runs the files both its waves ran; a leg that ran
+      # every file runs its shard of every file. Its files run in a new order
+      # each time, and the run prints the seed: the same command with
+      # `--sequence.seed=<seed>` orders the same shard again.
+      - name: run the shard on shared modules
+        if: matrix.suite == 'unit' && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SELECT: ${{ matrix.mode == 'selected' }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$SELECT" = true ]; then
+            VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
+          else
+            yarn test:shared --shard "$SHARD"
+          fi
 
   record:
     # The suite's record of this change, made whole again from the jobs that
-    # ran it, and read: every slice's record laid over the mainline's, the
+    # ran it, and read: every shard's record laid over the mainline's, the
     # review of the change, and on a push to `main` the records handed to
     # `publish`. It runs when a suite job failed too, for the reason written
     # at the upload steps above.
     needs: [base, suite]
     if: ${{ !cancelled() && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
+    # `contents: write` is for the badge the review step publishes on a push to
+    # `main`, the way an adopter's job grants it to the action's `badge` input.
+    # A job's permissions cannot depend on its event, so a pull request's run
+    # holds it too; a fork's token is read-only whatever this says, and a
+    # branch of this repository is pushed by somebody who can already write.
+    # The clone keeps no token, as the checkout below says.
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: write
     outputs:
       shared: ${{ steps.carry.outputs.shared-suites }}
       # The artifact's id rather than the step's outcome: an upload with no
@@ -712,19 +720,25 @@ jobs:
           filter: tree:0
           persist-credentials: false
 
-      # The checkout the suite jobs ran, for the reason written at the same
-      # step in `suite`.
-      - uses: ./.github/actions/merge-baseline
-        if: github.event_name == 'pull_request'
-        with:
-          commit: ${{ needs.base.outputs.baseline }}
-          head: ${{ github.event.pull_request.head.sha }}
-          expect: ${{ needs.base.outputs.checkout }}
-
       # Node 24, for the reason written at the same step in `rules`.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      # The checkout the suite jobs ran, made by the same CLI, for the reasons
+      # written at the same steps in `suite`.
+      - name: a CLI to merge with
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: corepack enable && yarn install --immutable && yarn tsc --build packages/cli
+
+      - name: merge the head with the record's commit
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          COMMIT: ${{ needs.base.outputs.baseline }}
+          EXPECT: ${{ needs.base.outputs.checkout }}
+        run: node packages/cli/dist/bin.js carry merge "$COMMIT" --expect "$EXPECT"
 
       - name: install
         shell: bash
@@ -753,7 +767,7 @@ jobs:
       # Each artifact in a directory named after it.
       - uses: actions/download-artifact@v8
         with:
-          pattern: variance-s*-*
+          pattern: variance-shard-*
           path: ${{ runner.temp }}/ran
 
       # The mainline's records as `base` read them, for the reason written at
@@ -767,7 +781,7 @@ jobs:
         shell: bash
         run: node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
 
-      # What the last push ran, taken as the suite jobs took it, so the slices
+      # What the last push ran, taken as the suite jobs took it, so the shards
       # fold over the record they ran from. The review still compares with
       # `main`: the cases the fold replaces are the last push's, so the
       # mainline's cases `take` names, the record it set aside or the share's,
@@ -782,68 +796,24 @@ jobs:
         id: carried
         if: needs.base.outputs.carried == 'true'
         shell: bash
-        run: |
-          node tools/bundle-carried.mjs fetch "$RUNNER_TEMP/carried"
-          moved=$(node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --format github)
-          left=$(printf '%s\n' "$moved" | sed -n 's/^left=//p')
-          if [ -n "$left" ]; then
-            echo "::error::base took $left from the last push and this job cannot; stopping rather than read another record than the other jobs read."
-            exit 1
-          fi
-          printf '%s\n' "$moved" | sed -n 's/^against-unit=/against=/p' >> "$GITHUB_OUTPUT"
+        run: node packages/cli/dist/bin.js carry take "$RUNNER_TEMP/carried" --format github >> "$GITHUB_OUTPUT"
 
-      # Each slice's record, as the suite job that ran it would have left it in
-      # this checkout. The mainline's record is laid first, the one the suite
-      # jobs laid, and passed over as they passed it over when it was written
-      # under other probes than this build records under. A slice that ran
-      # whole in one job handed its record on already layered, and it replaces
-      # the base. A sharded slice's shards are folded
-      # and landed over the base as `variance journeys --suite` lands them, which
-      # is what a sharded suite's fan-in runs anywhere, and only the landing is
-      # printed: nobody reads a whole journal in a log. A slice nothing handed
+      # Each suite's record, made whole from the parts its shards handed on.
+      # `share`, handed every part, lays the mainline's record of each suite
+      # the root config gives to the share, the one the suite jobs read,
+      # passed over as they passed it over, and lands the parts of that suite
+      # over it as `variance journeys --suite` lands shards, printing only the
+      # landing: nobody reads a whole journal in a log. A suite nothing handed
       # on keeps the base, and on a push the publish refuses it as recorded at
-      # another commit. Every slice's record sits under one directory, which is what
-      # the publish job is handed.
-      - name: fold the slices
+      # another commit. A shard that selected nothing hands nothing on, and
+      # when none handed anything the download makes no directory, so it is
+      # made here, empty.
+      - name: fold the shards
         id: records
         shell: bash
-        env:
-          SHARED: ${{ steps.carry.outputs.shared-suites }}
-          RAN: ${{ runner.temp }}/ran
         run: |
-          for suite in $SHARED; do
-            recording=$(SUITE="$suite" node --input-type=module -e "
-              const cli = await import('@variance-authority/cli');
-              const { instrumentationId } = await import('@variance-authority/sense/instrument');
-              const { testCoverageFile } = await import('@variance-authority/sense/test-selection');
-              const suite = process.env.SUITE;
-              const base = await cli.suiteBase(process.cwd(), { suite });
-              const laid = base.from === 'mainline' ? await cli.layMainline(process.cwd(), base.mainline, instrumentationId()) : undefined;
-              if (laid !== undefined && 'passed' in laid) console.error(cli.mainlinePassedOver(laid.passed));
-              process.stdout.write(testCoverageFile(process.cwd(), { suite }));
-            ")
-            records=$(dirname "$(dirname "$recording")")
-            if [ -n "${seen:-}" ] && [ "$seen" != "$records" ]; then
-              echo "::error::The $suite record is kept under $records, not beside the others under $seen, so one artifact cannot hand them all to publish."
-              exit 1
-            fi
-            seen=$records
-            if [ -d "$RAN/variance-slice-$suite" ]; then
-              cp -R "$RAN/variance-slice-$suite/." "$(dirname "$recording")/"
-              echo "$suite: the slice's record, as its job left it."
-            else
-              mapfile -t shards < <(find "$RAN" -path "$RAN/variance-shard-$suite-*" -path "*/suites/$suite/coverage.bin" | sort)
-              if [ "${#shards[@]}" -gt 0 ]; then
-                SUITE="$suite" node --input-type=module -e "
-                  const cli = await import('@variance-authority/cli');
-                  process.stdout.write(await cli.landSuite(process.cwd(), process.argv.slice(1), process.env.SUITE) + '\\n');
-                " "${shards[@]}"
-              else
-                echo "$suite: nothing was handed on, so the base stands."
-              fi
-            fi
-          done
-          echo "dir=${seen:-}" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/ran"
+          node packages/cli/dist/bin.js share "$RUNNER_TEMP/ran"
 
       # What the change did, read from what the suite just recorded: the edits,
       # the changed regions no case covered or only a distant test covered, the
@@ -865,17 +835,13 @@ jobs:
       # it on demand, and the review asks it which tests import each changed file.
       - name: review the change
         id: review
-        shell: bash
-        env:
-          BASE: ${{ steps.carry.outputs.base }}
-          REVIEW: ${{ steps.carry.outputs.review }}
-          AGAINST: ${{ steps.carried.outputs.against }}
-        run: |
-          against=()
-          if [ -n "$AGAINST" ]; then against=(--against "$AGAINST"); fi
-          node packages/cli/dist/bin.js index
-          node packages/cli/dist/bin.js review --since "$BASE" --suite unit --coverage "${against[@]}" \
-            --out "$REVIEW" --format markdown >> "$GITHUB_STEP_SUMMARY"
+        uses: ./.github/actions/variance/review
+        with:
+          command: node packages/cli/dist/bin.js
+          suite: unit
+          against: ${{ steps.carried.outputs.against-unit }}
+          badge: true
+          coverage-page: true
 
       - name: keep the review
         if: ${{ !cancelled() && steps.review.outcome == 'success' }}
@@ -884,32 +850,16 @@ jobs:
           name: variance-review
           path: ${{ steps.carry.outputs.review }}
 
-      # One comment, rewritten on every push, found by the marker the review
-      # writes on its first line. The marker is read from the file rather than
-      # spelled here, so the command stays the one place it is defined. It
-      # adopts nothing: the docket from before markers named a project is the
-      # variance gate's, never the review's.
-      - name: tell the reviewer
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.review.outcome == 'success' }}
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REVIEW: ${{ steps.carry.outputs.review }}
-        run: |
-          body="$REVIEW/review.md"
-          node .github/actions/variance/post-comment.mjs --body-file "$body" --marker "$(head -n 1 "$body")" \
-            --adopt-unkeyed false
-
       # What this push ran, for the pull request's next push to read from: the
       # step `what the last push ran` in `base` says why. A red suite is kept
       # too, since the files it left incomplete are what the next push reruns.
       # Saved only when the copy finished: a part-copied record is not one.
       # A checkout merged with the record's commit is a commit no remote
-      # holds, so it is bundled beside the records, with every commit it
-      # needs that `main` does not have.
+      # holds, so `carry keep` keeps it beside the records, with every commit
+      # it needs that the pull request's base does not have.
       - name: what this push keeps
         id: save
-        if: ${{ !cancelled() && steps.records.outputs.dir != '' }}
+        if: ${{ !cancelled() && steps.records.outcome == 'success' }}
         shell: bash
         run: node packages/cli/dist/bin.js carry save --format github >> "$GITHUB_OUTPUT"
 
@@ -919,9 +869,7 @@ jobs:
         shell: bash
         env:
           PUSHED: ${{ steps.save.outputs.pushed-path }}
-        run: |
-          node packages/cli/dist/bin.js carry keep "$PUSHED"
-          node tools/bundle-carried.mjs bundle "$PUSHED" refs/remotes/origin/main
+        run: node packages/cli/dist/bin.js carry keep "$PUSHED"
 
       - if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         uses: actions/cache/save@v6
@@ -930,16 +878,19 @@ jobs:
           key: ${{ steps.save.outputs.pushed-key }}
 
       # Only a push to `main` hands its records on, to the `publish` job, which
-      # is the one job holding a token that can write to the repository. A red
-      # suite on `main` still hands them on: the next change is reviewed against
-      # what `main` ran, not against an older record that no longer describes it.
+      # writes the record; this job writes only the badge, through the review
+      # step above. It hands on the records the suite jobs handed on, as they
+      # handed them, for the publish to land as this run's record alone.
+      # A red suite on `main` still hands them on: the next change is reviewed
+      # against what `main` ran, not against an older record that no longer
+      # describes it.
       - name: hand the records to publish
         id: hand
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.records.outputs.dir != '' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.records.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: variance-records
-          path: ${{ steps.records.outputs.dir }}
+          path: ${{ runner.temp }}/ran
           include-hidden-files: true
           retention-days: 1
 
@@ -947,10 +898,9 @@ jobs:
     # The record a push to `main` made, published to `refs/variance/mainline/main`
     # on this repository, which is where every pull request and every
     # selected run reads its base from. Its own job because it is the only
-    # one that writes to the repository: `contents: write` is granted here, on
-    # a push to `main`, and to no job a pull request runs. The ref is outside
-    # `refs/heads` and `refs/tags`, so no branch rule and no tag rule governs it,
-    # and nothing that lists branches shows it.
+    # one that writes the record: the review in `record` writes only the badge.
+    # The ref is outside `refs/heads` and `refs/tags`, so no branch rule and no
+    # tag rule governs it, and nothing that lists branches shows it.
     #
     # `github.ref` is asked as well as the event, because `push` also fires for
     # a tag and for every other branch this workflow may one day be given, and
@@ -983,156 +933,116 @@ jobs:
 
       - uses: ./.github/actions/build
 
-      # Where this checkout keeps its records, asked of it rather than taken
-      # from the record job: the directory is a digest of the checkout's path,
-      # and publish checks out at a path of its own.
-      - name: where the records go
-        id: records
-        shell: bash
-        env:
-          SHARED: ${{ needs.record.outputs.shared }}
-        run: |
-          suite=${SHARED%% *}
-          SUITE="$suite" node --input-type=module -e "
-            const { dirname } = await import('node:path');
-            const { testCoverageFile } = await import('@variance-authority/sense/test-selection');
-            process.stdout.write('dir=' + dirname(dirname(testCoverageFile(process.cwd(), { suite: process.env.SUITE }))) + '\\n');
-          " >> "$GITHUB_OUTPUT"
-
       - uses: actions/download-artifact@v8
         with:
           name: variance-records
-          path: ${{ steps.records.outputs.dir }}
+          path: ${{ runner.temp }}/records
 
-      # The test files the runner collects at this commit, asked of the runner:
-      # a test file the suite stopped collecting is carried in the record from
-      # before this commit, and only the runner can say it no longer counts
-      # against a whole run. The publish retires its rows on the same answer.
-      # Each shared suite is asked under its own slice's config, the one its
-      # `test:<suite>` script runs: `unit` under `vitest.config.mts`, every other
-      # under `vitest.<suite>.config.mts`. A
-      # suite whose files cannot be listed is left without a list and the others
-      # are still listed: the publish below refuses that suite alone.
-      - name: what the suite collects
-        shell: bash
-        env:
-          SHARED: ${{ needs.record.outputs.shared }}
-        run: |
-          for suite in $SHARED; do
-            if [ "$suite" = unit ]; then config=vitest.config.mts; else config="vitest.$suite.config.mts"; fi
-            if [ ! -f "$config" ] || ! yarn vitest list --filesOnly --config "$config" > "$RUNNER_TEMP/collected-$suite.txt"; then
-              rm -f "$RUNNER_TEMP/collected-$suite.txt"
-              echo "::error::The files the $suite suite collects were not listed, so its record is not published."
-            fi
-          done
+      # The test files the runner collects at this commit, for the reasons
+      # written in the action.
+      - uses: ./.github/actions/collected
+        with:
+          suites: ${{ needs.record.outputs.shared }}
 
-      # `share --suite` reads the share from the root config, asks the line of
-      # this run (`main`, on a push to it), and refuses a record that was not
-      # recorded at this commit, or whose runs record does not show that every
-      # test file the runner collects ran here. The runs record travels with it,
-      # so a reader knows where each test last ran. What it did goes to the job
-      # summary, and a refusal fails the job: every pull request measures from
-      # this record, so an older one left in place must be seen.
+      # `share --publish`, handed the records the suite jobs handed on, lands
+      # each suite's as `record` folded them, over nothing: the mainline's
+      # record is replaced, not carried forward. It then publishes every suite
+      # the root config gives to the share, on the line of this run (`main`, on
+      # a push to it). It refuses a record that was not recorded at this
+      # commit, or whose runs record does not show that every
+      # test file the runner collects ran here. The runs record travels with
+      # it, so a reader knows where each test last ran. What it did goes to the
+      # job summary. A refusal of one suite does not keep the rest from being
+      # published, and fails the step naming every suite refused: every pull
+      # request measures from this record, so an older one left in place must
+      # be seen.
       #
-      # The token reaches git as `GIT_CONFIG_*` variables for this step alone,
-      # the same header `actions/checkout` would have written to the clone, and
-      # the share's own repository reads it the way it reads the clone's.
-      #
-      # Every shared suite is published, each beside the others: two suites at
-      # one commit leave both `suite-v1` entries on the line. A refusal of one
-      # does not keep the rest from being published, and still fails the step.
+      # The token is this step's alone: `share` reads `GITHUB_TOKEN` when the
+      # clone keeps no header, as `persist-credentials: false` leaves it.
       - name: publish the records
         shell: bash
         env:
-          TOKEN: ${{ github.token }}
-          SHARED: ${{ needs.record.outputs.shared }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          echo "::add-mask::$auth"
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
-          refused=
-          for suite in $SHARED; do
-            if [ ! -f "$RUNNER_TEMP/collected-$suite.txt" ]; then
-              refused="$refused $suite"
-            elif ! node packages/cli/dist/bin.js share --suite "$suite" --publish --collected "$RUNNER_TEMP/collected-$suite.txt" | tee -a "$GITHUB_STEP_SUMMARY"; then
-              refused="$refused $suite"
-            fi
-          done
-          if [ -n "$refused" ]; then
-            echo "::error::Not published:$refused."
-            exit 1
-          fi
+          set -o pipefail
+          node packages/cli/dist/bin.js share --publish "$RUNNER_TEMP/records" --collected "$RUNNER_TEMP/collected" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  cases:
-    # The cases, run. `cases/*` drives real Storybooks, a real Playwright and a
-    # real Rstest, and every file in it that needs a Chromium or a built subject
-    # announces a skip when it has neither, and fails instead on CI. This job and
-    # every chromium leg of `suite` and `queue` build the subjects through
-    # `./.github/actions/case-subjects`.
+  publish-queue:
+    # The merge queue's record of the commit a push to `main` landed, published
+    # as soon as the commit lands, rather than when the whole run below
+    # finishes, a median fourteen minutes later and never when it fails. The
+    # queue tested this exact tree, so what it ran stands at this commit; what
+    # it did not run keeps the stand the mainline's record gave it. The record
+    # is published partial, and the whole run's publish at the same commit
+    # replaces it (`share --publish --from-queue`).
     #
-    # The CI image is the one `variance.yml` observes in, for the same reason:
-    # the browser and its fonts are part of what these cases assert.
-    # Whether the numbers written on a Mac survive this image is what this job
-    # asks. It reports separately from the required `check`: a red result here
-    # is a finding about the image, not a reason to weaken a case.
-    #
-    # The cases' own fixture files stay at zero coverage: they run in child
-    # processes and builds that carry no probe. Running them does not move that
-    # figure, and nothing here claims it does.
-    #
-    # It is the second wave: it starts once `rules` is green. A lint or a
-    # documentation failure is two minutes to find and is the same failure
-    # whatever a browser says, so the five-minute browser job waits for it
-    # rather than spending a runner on a change that is already red. `cases` is
-    # not in `needs` of `check`, so the wait adds nothing to the gate's time.
-    needs: rules
+    # No `needs`: the group's run finished before the push that landed it.
+    # `actions: read` lets `share` find that run and download its shards.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/variance-authority/ci:94839b81dd8048b1e5d32474d6822164c684fa13
-      # See `variance.yml`: Chromium's renderers need more shared memory than a
-      # container's default.
-      options: --ipc=host
+    permissions:
+      contents: write
+      actions: read
 
     steps:
+      # Every commit, for the reasons written at the checkout in `publish`.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: rust
-        shell: bash
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      # `actions/checkout` trusts the workspace only in a throwaway HOME it
-      # removes afterwards, and the cases run their own child processes under
-      # the job's HOME. Git refuses a directory it does not trust, and the
-      # cases would then fall back to naming files from their own directory.
-      # The last line prints the answer they will get.
-      - name: trust the workspace
-        shell: bash
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git -C cases/journey-tracing-case rev-parse --show-cdup
-
       - name: install
         shell: bash
         run: corepack enable && yarn install --immutable
 
-      - uses: ./.github/actions/build
-
-      # The subjects the cases observe, for the reason written in the action.
-      - uses: ./.github/actions/case-subjects
-
-      # The cases' own unit tests, then the ones that launch a browser, each
-      # under its slice's config (`vitest.config.mts` says why they are apart).
-      - name: run the cases
+      # The group's run built the native scanner of this tree in `plan`, and
+      # compiling it again was most of this job's time whenever the crate
+      # moved: four to ten minutes, against seconds to download. The run is
+      # the one `share --from-queue` publishes below, chosen by its rule in
+      # packages/cli/src/commands/from-queue.ts, which cannot run before the
+      # build that compiles it. The build action takes the binary only when
+      # build.mjs's stamp says it is current. No run, or a lookup that fails,
+      # builds as before.
+      - name: the group's run
+        id: group
         shell: bash
-        run: yarn test:unit cases && yarn test:chromium cases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          workflow=${WORKFLOW#"$GITHUB_REPOSITORY/"}
+          workflow=${workflow%%@*}
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=merge_group&per_page=100" \
+            --jq "[.workflow_runs[] | select(.path == \"$workflow\" and .status == \"completed\" and .conclusion == \"success\") | .id] | max // empty") || id=
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/build
+        with:
+          native-run: ${{ steps.group.outputs.id }}
+
+      - name: what to carry
+        id: carry
+        shell: bash
+        run: node packages/cli/dist/bin.js carry restore --format github >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/collected
+        with:
+          suites: ${{ steps.carry.outputs.shared-suites }}
+
+      # The token is this step's alone, for the reason written in `publish`;
+      # `gh` reads it as `GH_TOKEN` to find and download the group's run.
+      - name: publish the merge queue's records
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          node packages/cli/dist/bin.js share --publish --from-queue 'variance-shard-*' --collected "$RUNNER_TEMP/collected" | tee -a "$GITHUB_STEP_SUMMARY"
 
   shared:
     # The unit slice with each worker keeping its modules across files and the
@@ -1140,7 +1050,15 @@ jobs:
     # the isolator README's Vitest config run over this repository. It reports
     # separately from the required `check`: a red result is a finding about the
     # isolator or a file that leaves state in the process, read against the same
-    # file under `suite`, and it waits for `rules` as `cases` does.
+    # file under `suite`. It starts once `rules` is green: a lint or a
+    # documentation failure is two minutes to find, so it does not spend a
+    # runner on a change that is already red, and it is not in `needs` of
+    # `check`, so the wait adds nothing to the gate's time. It runs on `main`
+    # and on a dispatch, not on a pull request: its finding is about the whole
+    # slice in one process, which no change's selection holds. A pull request
+    # runs its unit shards on shared modules in its unit `suite` legs, where a
+    # red gates it.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: rules
     runs-on: ubuntu-24.04
 
@@ -1157,9 +1075,6 @@ jobs:
         run: corepack enable && yarn install --immutable
 
       - uses: ./.github/actions/build
-
-      # The unit slice holds `docs_grep`'s tests, as at the same step in `suite`.
-      - uses: ./.github/actions/ripgrep
 
       - name: run the unit slice on shared modules
         shell: bash
@@ -1178,10 +1093,11 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:94839b81dd8048b1e5d32474d6822164c684fa13
+      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
       options: --ipc=host
     outputs:
       legs: ${{ steps.count.outputs.legs }}
+      ran-at: ${{ steps.count.outputs.ran-at }}
       native-key: ${{ steps.build.outputs.native-key }}
       toolchain: ${{ steps.build.outputs.toolchain }}
 
@@ -1211,12 +1127,15 @@ jobs:
       # `queue` job, as `base` hands its read to `suite`: the line can move
       # while the legs start, and two shards of one slice that read two
       # records cut two different selections, so a file can fall between them.
+      # A miss is handed as the read, for the reasons written at `read the
+      # mainline once` in `base`, and each shard selects from what `take the
+      # base` lays.
       - name: keep the base records
         id: read
         shell: bash
         run: |
           node packages/cli/dist/bin.js carry hand "$RUNNER_TEMP/base"
-          node tools/keep-base.mjs
+          node packages/cli/dist/bin.js share
           echo "dir=$RUNNER_TEMP/base" >> "$GITHUB_OUTPUT"
 
       - name: hand the read on
@@ -1232,7 +1151,9 @@ jobs:
       # Each slice's files listed under its own config, so a test file the
       # group adds is counted. Workers are the slice's from `vitest.config.mts`,
       # and for `unit`, which sets none, Vitest's own: one fewer than the cores.
-      # `--since` is only the fallback: the record's own commit wins.
+      # `--since` is only the fallback: the record's own commit wins. A group
+      # of one also counts with `--ran-at` its merge commit's second parent, the
+      # pull request head whose checks passed, and hands it to every leg.
       - id: count
         name: count the shards
         shell: bash
@@ -1250,6 +1171,8 @@ jobs:
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
           if-no-files-found: error
           retention-days: 30
 
@@ -1264,7 +1187,10 @@ jobs:
     # No `base`: `plan` reads the mainline once and hands its read to every
     # job, which selects from it. The group's commit is `main` with the pull
     # requests laid on it, so the selection is what they changed together
-    # since the record was published. A slice whose record is not read runs
+    # since the record was published. A group of one is narrowed by the pull
+    # request head its checks passed on, `plan`'s `ran-at`: what only that side
+    # reaches already ran, and a group whose tree is that head's runs no test
+    # (`select --ran-at`). A slice whose record is not read runs
     # whole and says why. In the CI image, for the reason written at
     # `suite`: the near wave includes chromium files.
     #
@@ -1272,7 +1198,8 @@ jobs:
     # twelve and a half minutes when the mainline record was a week old and it
     # selected every file. The selection drops what it skips before Vitest cuts
     # the shard, so the shards split what runs, by the record `plan` counted
-    # from. A group records nothing, so no shard's record is folded.
+    # from. Each shard hands on what it ran, which `publish-queue` publishes
+    # once the group's commit lands.
     #
     # Not `fail-fast`, for the reason written at `suite`.
     needs: plan
@@ -1284,7 +1211,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:94839b81dd8048b1e5d32474d6822164c684fa13
+      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
       options: --ipc=host
 
     steps:
@@ -1300,7 +1227,7 @@ jobs:
         with:
           node-version: 24
 
-      # For the reason written at the same step in `cases`.
+      # For the reason written at the same step in `suite`.
       - name: trust the workspace
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -1313,10 +1240,6 @@ jobs:
         with:
           native-key: ${{ needs.plan.outputs.native-key }}
           toolchain: ${{ needs.plan.outputs.toolchain }}
-
-      # The unit part only, for the reason written at the same step in `suite`.
-      - uses: ./.github/actions/ripgrep
-        if: matrix.part == 'unit'
 
       # The chromium part only, for the reason written at the same step in `suite`.
       - uses: ./.github/actions/case-subjects
@@ -1350,23 +1273,29 @@ jobs:
         shell: bash
         run: node packages/cli/dist/bin.js carry receive "$RUNNER_TEMP/base"
 
-      # The slice's mainline record, laid as `suite` lays it.
-      - name: keep the base record
-        if: matrix.part != 'rules'
-        shell: bash
-        env:
-          SUITE: ${{ matrix.part }}
-        run: node tools/keep-base.mjs "$SUITE"
-
       - name: near tests
+        id: near
         if: matrix.part != 'rules'
         shell: bash
         env:
           SUITE: ${{ matrix.part }}
           SHARD: ${{ matrix.shard }}
+          BASE: ${{ github.event.merge_group.base_sha }}
+          RAN_AT: ${{ needs.plan.outputs.ran-at }}
         run: |
           yarn variance index
-          VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 yarn "test:$SUITE" ${SHARD:+--shard "$SHARD"}
+          VARIANCE_AUTHORITY_SINCE="$BASE" VARIANCE_AUTHORITY_RAN_AT="$RAN_AT" VARIANCE_AUTHORITY_AT_DISTANCE=0-2 yarn "test:$SUITE" --shard "$SHARD"
+
+      # What this shard ran, for `publish-queue` to publish once the group's
+      # commit lands on `main`: the part the near wave ran, as `suite` hands its
+      # shard on, under the same name, so the share reads both alike. A shard
+      # that selected nothing has nothing to hand on.
+      - name: hand the shard on
+        if: ${{ !cancelled() && matrix.part != 'rules' && steps.near.outcome != 'skipped' }}
+        uses: ./.github/actions/hand-on
+        with:
+          suite: ${{ matrix.part }}
+          index: ${{ strategy.job-index }}
 
   # A `feat`, `fix` or `perf` pull request carries an idea that passed review
   # before its code was written: its body's first line says `Closes #<n>` or `Part of #<n>`, and the

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { NO_ARGS } from '@variance-authority/mcp/tools';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Help } from '@variance-authority/package/help';
-import { BY_PATH, QUIET, SUBPATHS_ONLY, busier, importOf } from '../__fixtures__/imported-by-path.js';
+import { BY_PATH, QUIET, SUBPATHS_ONLY, busier, importOf, stored } from '../__fixtures__/imported-by-path.js';
+import { publishing } from '../__fixtures__/published-then-written.js';
+import { readWorkspace } from '../read.js';
 import { HELP_TOOLS } from '../tools.js';
 import { entrypoint } from './entrypoint.js';
 import { packages } from './packages.js';
@@ -22,8 +23,34 @@ import { packages } from './packages.js';
  */
 
 describe('docs_packages', () => {
-  it('takes no argument', () => {
-    expect(packages.inputSchema).toEqual(NO_ARGS);
+  it('takes `limit` and `offset`, and nothing else', () => {
+    expect(Object.keys(packages.inputSchema.properties ?? {})).toEqual(['limit', 'offset']);
+    expect(packages.inputSchema.required ?? []).toEqual([]);
+  });
+
+  it('shows 20 rows of a longer list, counts the rest and names the offset of the next page', () => {
+    const owners = Array.from({ length: 25 }, (_, at) => importOf(`@acme/p${String(at).padStart(2, '0')}/src/file`, '@acme/app', `apps/app/src/f${at}.ts`, ['one']));
+    const text = packages.run({ ...BY_PATH, deep: [], byPath: owners }, {});
+
+    expect(text).toMatch(/^25 packages that declare no entry are imported by path, most names first:$/m);
+    expect(text.split('\n').filter((line) => /^ {2}@acme\/p\d\d — /u.test(line))).toHaveLength(20);
+    expect(text).toMatch(/^ {2}@acme\/p19 — .*\n5 more not shown; `offset` 20 shows the next 5\.$/m);
+    expect(text).not.toContain('@acme/p20 —');
+  });
+
+  it('takes `limit` and `offset` alike for every list, and ends each list cut short with its count and the next offset', () => {
+    const first = packages.run(BY_PATH, { limit: 1 });
+    const second = packages.run(BY_PATH, { limit: 1, offset: 1 });
+
+    expect(first).toMatch(/^ {2}@acme\/kit — 2 names from 2 of its files\n1 more not shown; `offset` 1 shows the next 1\.$/m);
+    expect(first).not.toContain('@acme/stamp');
+    expect(second).toMatch(/^Rows 2–2 of 2\.\n {2}@acme\/stamp — 1 name from 1 of its files$/m);
+    expect(second).not.toMatch(/^ {2}@acme\/kit — /m);
+    expect(second).toMatch(/^Published entries, one row per import specifier:\n`offset` 1 is past the last of 1 row\.$/m);
+  });
+
+  it('refuses an offset that is not a whole number, naming it as the surface asked takes it', () => {
+    expect(() => packages.run(BY_PATH, { offset: -1 })).toThrow('`offset` takes a whole number of rows to skip');
   });
 
   it('counts what each package is imported for, one row per package, and lists no import', () => {
@@ -55,7 +82,7 @@ describe('docs_packages', () => {
         {
           subpath: '.',
           source: `packages/${name.slice(6)}/src/index.ts`,
-          entries: [{ name: 'one', kind: 'function' as const, at: `packages/${name.slice(6)}/src/one.ts`, line: 1, usedBy: ['@acme/app'], uses: 1, sites: [], throughDefault: [] }],
+          entries: [{ name: 'one', kind: 'function' as const, at: `packages/${name.slice(6)}/src/one.ts`, declared: 'one', line: 1, usedBy: ['@acme/app'], uses: 1, sites: [], throughDefault: [] }],
           whole: [],
         },
       ],
@@ -111,6 +138,13 @@ describe('docs_packages', () => {
     expect(text).toMatch(/^1 import reaches past a published entrypoint\. .*:\n {2}@acme\/quiet — 1 import$/m);
     expect(text).toMatch(/^ {2}variance ask entrypoint --package @acme\/quiet$/m);
     expect(packages.run(BY_PATH, {})).not.toContain('could not follow');
+  });
+
+  it('pages no list that has no rows, so a heading that counts only packages ends where it is', () => {
+    const text = packages.run({ ...QUIET, packages: QUIET.packages.slice(1), unfollowed: [] }, { offset: 1 });
+
+    expect(text).toMatch(/so none of its names are listed\.\n\n/u);
+    expect(text).not.toContain('of 0 rows');
   });
 
   it('names a package whose entry it could not follow only when imports reach past that entry', () => {
@@ -172,9 +206,15 @@ function followUps(text: string): readonly (readonly [string, Record<string, str
   });
 }
 
-/** Every command the answer with no argument names, and every one their answers name, each asked once. */
-function everyFollowUp(help: Help): readonly (readonly [string, string])[] {
-  const answered: (readonly [string, string])[] = [];
+/**
+ * Every command the answer with no argument names, and every one their answers
+ * name, each asked once, of `help` as a store holds it. `symbol` and `uses` read
+ * the source index of a checkout, so they are answered only where `root` names
+ * one; a store alone holds the question and no answer.
+ */
+function everyFollowUp(written: Help, root?: string): readonly (readonly [string, string | undefined])[] {
+  const help = root === undefined ? stored(written) : written;
+  const answered: (readonly [string, string | undefined])[] = [];
   const asked = new Set<string>();
   let pending = followUps(packages.run(help, {}));
   while (pending.length > 0) {
@@ -185,7 +225,11 @@ function everyFollowUp(help: Help): readonly (readonly [string, string])[] {
       asked.add(question);
       const tool = HELP_TOOLS.find((candidate) => candidate.name === name);
       if (tool === undefined) throw new Error(`${question}: no such tool`);
-      const answer = tool.run(help, input);
+      if (root === undefined && (name === 'docs_symbol' || name === 'docs_uses')) {
+        answered.push([question, undefined]);
+        continue;
+      }
+      const answer = tool.run(help, input, root === undefined ? undefined : { root });
       answered.push([question, answer]);
       next.push(...followUps(answer));
     }
@@ -195,6 +239,10 @@ function everyFollowUp(help: Help): readonly (readonly [string, string])[] {
 }
 
 describe('the narrower questions', () => {
+  const fixture = publishing();
+  beforeEach(fixture.before);
+  afterEach(fixture.after);
+
   it('are each a question the tools answer', () => {
     const answered = everyFollowUp(BY_PATH);
 
@@ -219,19 +267,25 @@ describe('the narrower questions', () => {
     expect(answered.map(([question]) => question)).toContain('docs_entrypoint {"package":"@acme/srv/server"}');
     const routes = answered.find(([question]) => question === 'docs_entrypoint {"package":"@acme/srv/src/routes"}');
     expect(routes?.[1]).toContain('  route — imported by 2 files');
-    const uses = answered.find(([question]) => question === 'docs_uses {"name":"route","package":"@acme/srv/src/routes"}');
-    expect(uses?.[1]).toMatch(/^apps\/app\/src\/admin\.ts:1 — @acme\/app, deep import of @acme\/srv\/src\/routes$/m);
+    expect(answered.map(([question]) => question)).toContain('docs_uses {"name":"route","package":"@acme/srv/src/routes"}');
   });
 
-  it('name an import past an entry so that `uses` finds it, when the entry publishes the same name from another file', () => {
+  it('name an import past an entry so that `uses` finds it, when the entry publishes the same name from another file', async () => {
     // `greet` is published from packages/lib/src/greet.ts. The import past the
     // entry takes a `greet` from another file, and `uses` asked by the package
     // joins only the published one's sites.
-    const shadowed: Help = { ...BY_PATH, deep: [importOf('@acme/lib/src/legacy', '@acme/app', 'apps/app/src/old.ts', ['greet'])], byPath: [] };
+    const root = await fixture.published({
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: './src/index.ts' }),
+      'packages/lib/src/index.ts': "export { greet } from './greet.js';\n",
+      'packages/lib/src/greet.ts': 'export function greet(): string {\n  return "hi";\n}\n',
+      'packages/lib/src/legacy.ts': 'export function greet(): string {\n  return "old";\n}\n',
+      'packages/app/package.json': JSON.stringify({ name: '@acme/app', dependencies: { '@acme/lib': '*' } }),
+      'packages/app/src/old.ts': "import { greet } from '@acme/lib/src/legacy';\nexport const said = greet();\n",
+    });
 
-    const uses = everyFollowUp(shadowed).filter(([question]) => question.startsWith('docs_uses '));
+    const uses = everyFollowUp(await readWorkspace(root), root).filter(([question]) => question.startsWith('docs_uses '));
 
     expect(uses.length).toBeGreaterThan(0);
-    for (const [question, answer] of uses) expect(answer, question).toContain('apps/app/src/old.ts:1');
+    for (const [question, answer] of uses) expect(answer, question).toContain('packages/app/src/old.ts:1');
   });
 });

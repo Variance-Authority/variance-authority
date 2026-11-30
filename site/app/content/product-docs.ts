@@ -11,12 +11,19 @@ import agentQuestions from "../../../docs/agent-questions.md?raw";
 import agents from "../../../docs/agent-workflows.md?raw";
 import agentWorkspaceApi from "../../../docs/agent-workspace-api.md?raw";
 import attribution from "../../../docs/attribution.md?raw";
+import pathFasterCi from "../../../docs/path-faster-ci.md?raw";
+import pathVisualReview from "../../../docs/path-visual-review.md?raw";
+import pathCodeReview from "../../../docs/path-code-review.md?raw";
+import pathLeanSuite from "../../../docs/path-lean-suite.md?raw";
+import pathAgentOrientation from "../../../docs/path-agent-orientation.md?raw";
+import pathTestFailure from "../../../docs/path-test-failure.md?raw";
 import betterTests from "../../../docs/better-tests.md?raw";
 import cache from "../../../docs/cache.md?raw";
 import cases from "../../../docs/cases.md?raw";
 import changelog from "../../../docs/changelog.md?raw";
 import comparison from "../../../docs/comparison.md?raw";
 import compareCoverage from "../../../docs/compare-coverage.md?raw";
+import reviewCoverage from "../../../docs/review-coverage.md?raw";
 import compareVisualReview from "../../../docs/compare-visual-review.md?raw";
 import composeObservation from "../../../docs/compose-observation.md?raw";
 import composition from "../../../docs/composition.md?raw";
@@ -25,6 +32,7 @@ import distill from "../../../docs/distill.md?raw";
 import evidenceField from "../../../docs/evidence-field.md?raw";
 import explainVariance from "../../../docs/explain-variance.md?raw";
 import eyes from "../../../docs/eyes.md?raw";
+import firstPrinciples from "../../../docs/first-principles.md?raw";
 import flakiness from "../../../docs/flakiness.md?raw";
 import flows from "../../../docs/flows.md?raw";
 import framework from "../../../docs/framework.md?raw";
@@ -40,6 +48,18 @@ import information from "../../../docs/information.md?raw";
 import instruments from "../../../docs/instruments.md?raw";
 import journeys from "../../../docs/journeys.md?raw";
 import jvm from "../../../docs/jvm.md?raw";
+import python from "../../../docs/python.md?raw";
+import rust from "../../../docs/rust.md?raw";
+import nodeTest from "../../../docs/node-test.md?raw";
+import jvmReference from "../../../docs/jvm-reference.md?raw";
+import pythonReference from "../../../docs/python-reference.md?raw";
+import rustReference from "../../../docs/rust-reference.md?raw";
+import nodeTestReference from "../../../docs/node-test-reference.md?raw";
+import vitest from "../../../docs/vitest.md?raw";
+import jest from "../../../docs/jest.md?raw";
+import rstest from "../../../docs/rstest.md?raw";
+import playwright from "../../../docs/playwright.md?raw";
+import storybook from "../../../docs/storybook.md?raw";
 import lateContent from "../../../docs/late-content.md?raw";
 import testStories from "../../../docs/test-stories.md?raw";
 import lexicon from "../../../docs/lexicon.md?raw";
@@ -74,9 +94,13 @@ import selectionTanstackQuery from "../../../docs/selection-tanstack-query.md?ra
 import selectionZod from "../../../docs/selection-zod.md?raw";
 import sharding from "../../../docs/sharding.md?raw";
 import sharing from "../../../docs/sharing.md?raw";
+import recordLifecycle from "../../../docs/record-lifecycle.md?raw";
 import sourceIndex from "../../../docs/source-index.md?raw";
+import supportedFrameworks from "../../../docs/supported-frameworks.md?raw";
 import sourceStructures from "../../../docs/source-structures.md?raw";
 import executionRecord from "../../../docs/execution-record.md?raw";
+import trace from "../../../docs/trace.md?raw";
+import view from "../../../docs/view.md?raw";
 import source from "../../../docs/source.md?raw";
 import stabilization from "../../../docs/stabilization.md?raw";
 import start from "../../../docs/start.md?raw";
@@ -119,6 +143,12 @@ const documents = [
   ["adjacent-possible", adjacentPossible, "docs/adjacent-possible.md"],
   ["visual-review-cost", visualReviewCost, "docs/visual-review-cost.md"],
   ["extend-what-you-use", extendWhatYouUse, "docs/extend-what-you-use.md"],
+  ["path-faster-ci", pathFasterCi, "docs/path-faster-ci.md"],
+  ["path-visual-review", pathVisualReview, "docs/path-visual-review.md"],
+  ["path-code-review", pathCodeReview, "docs/path-code-review.md"],
+  ["path-lean-suite", pathLeanSuite, "docs/path-lean-suite.md"],
+  ["path-agent-orientation", pathAgentOrientation, "docs/path-agent-orientation.md"],
+  ["path-test-failure", pathTestFailure, "docs/path-test-failure.md"],
   ["better-tests", betterTests, "docs/better-tests.md"],
   ["own-fewer-tests", ownFewerTests, "docs/own-fewer-tests.md"],
   ["test-level-coverage", testLevelCoverage, "docs/test-level-coverage.md"],
@@ -153,6 +183,7 @@ const documents = [
   ["comparison", comparison, "docs/comparison.md"],
   ["compare-visual-review", compareVisualReview, "docs/compare-visual-review.md"],
   ["compare-coverage", compareCoverage, "docs/compare-coverage.md"],
+  ["review-coverage", reviewCoverage, "docs/review-coverage.md"],
   ["attribution", attribution, "docs/attribution.md"],
   ["ignores", ignores, "docs/ignores.md"],
   ["sensitivity", sensitivity, "docs/sensitivity.md"],
@@ -164,6 +195,7 @@ const documents = [
   ["history", history, "docs/history.md"],
   ["stabilization", stabilization, "docs/stabilization.md"],
   ["late-content", lateContent, "docs/late-content.md"],
+  ["first-principles", firstPrinciples, "docs/first-principles.md"],
   ["flakiness", flakiness, "docs/flakiness.md"],
   ["framework", framework, "docs/framework.md"],
   ["framework-reference", frameworkReference, "docs/framework-reference.md"],
@@ -186,11 +218,26 @@ const documents = [
   ["distill", distill, "docs/distill.md"],
   ["optimize-a-test", optimizeATest, "docs/optimize-a-test.md"],
   ["source-index", sourceIndex, "docs/source-index.md"],
+  ["supported-frameworks", supportedFrameworks, "docs/supported-frameworks.md"],
   ["source-structures", sourceStructures, "docs/source-structures.md"],
   ["execution-record", executionRecord, "docs/execution-record.md"],
+  ["trace", trace, "docs/trace.md"],
+  ["view", view, "docs/view.md"],
   ["observability", observability, "docs/observability.md"],
   ["journeys", journeys, "docs/journeys.md"],
   ["jvm", jvm, "docs/jvm.md"],
+  ["python", python, "docs/python.md"],
+  ["rust", rust, "docs/rust.md"],
+  ["node-test", nodeTest, "docs/node-test.md"],
+  ["jvm-reference", jvmReference, "docs/jvm-reference.md"],
+  ["python-reference", pythonReference, "docs/python-reference.md"],
+  ["rust-reference", rustReference, "docs/rust-reference.md"],
+  ["node-test-reference", nodeTestReference, "docs/node-test-reference.md"],
+  ["vitest", vitest, "docs/vitest.md"],
+  ["jest", jest, "docs/jest.md"],
+  ["rstest", rstest, "docs/rstest.md"],
+  ["playwright", playwright, "docs/playwright.md"],
+  ["storybook", storybook, "docs/storybook.md"],
   ["across-dimensions", acrossDimensions, "docs/across-dimensions.md"],
   ["test-stories", testStories, "docs/test-stories.md"],
   ["locate", locate, "docs/locate.md"],
@@ -213,6 +260,7 @@ const documents = [
   ["performance", performance, "docs/performance.md"],
   ["sharding", sharding, "docs/sharding.md"],
   ["sharing", sharing, "docs/sharing.md"],
+  ["record-lifecycle", recordLifecycle, "docs/record-lifecycle.md"],
   ["cache", cache, "docs/cache.md"],
   ["on-dependencies", onDependencies, "docs/on-dependencies.md"],
   ["on-testing", onTesting, "docs/on-testing.md"],

@@ -156,6 +156,8 @@ export interface NativeCasesEntered {
 
 /** One package's place in the dependency layers of a kept code map. */
 export interface NativeOrientPackageLayer {
+  /** The innermost area whose page lists it; absent for a package only the top page lists. */
+  readonly area?: { readonly id: string; readonly name: string } | null;
   readonly package: string;
   readonly directory: string;
   /** One more than the highest layer among the packages it takes; one that takes nothing is layer 1. */
@@ -226,6 +228,8 @@ export interface NativeDeclaredRoleCheck {
 
 /** Every package's layer from the map kept beside an index. */
 export interface NativeOrientLayers {
+  /** The source-index manifest this map was folded from; absent in an older addon. */
+  readonly indexDigest?: string;
   /** Whether the map was folded from the index as it stands now. */
   readonly current: boolean;
   /** Absent when there was nothing to fold, and `unmade` says why. */
@@ -261,6 +265,8 @@ export interface NativeOrientMapPrepared {
   readonly unmarked: boolean;
   /** No scan's listing was carried to the map, so git listed the checkout again for it. */
   readonly relisted: boolean;
+  /** The map kept beside the index was folded from this index and these manifests, so it was kept as it is and nothing was read or folded. */
+  readonly kept: boolean;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */
@@ -327,8 +333,9 @@ export interface NativeOrientMapListing {
   /**
    * Fold the source index at `index` into the code map, carrying this listing rather than asking git again,
    * resolving under the `tsconfig` the scan did; `null` when there is no index.
+   * `workspaces` is whether the root declares workspaces, which keeps it off the map.
    */
-  prepareOrientMap?(root: string, index: string, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
 }
 
 /** The addon's code-map calls, kept apart from the scanner's other calls. */
@@ -337,9 +344,10 @@ export interface NativeOrientMaps {
    * Fold the source index at `index` into the code map kept beside it, with no
    * scan's listing to carry: git lists the checkout for the map. `scanned` is a
    * scan that ran and git could not list, so none is asked for. `null` when
-   * there is no index. `tsconfig` is the one the scan that built the index resolved under.
+   * there is no index. `workspaces` is whether the root declares workspaces, which
+   * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under.
    */
-  prepareOrientMap?(root: string, index: string, scanned?: boolean | null, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
   /** One page of the code map kept beside the index at `index`, the top one without `area`; `null` when none is kept, or one of a format this reader does not know. */
   orientMapPage?(index: string, area?: string | null): NativeOrientMapAnswer | null;
   orientLayers?(index: string): NativeOrientLayers | null;
@@ -376,8 +384,6 @@ export interface NativeDependencyLexicon {
 /** What the published index records of imports and exports, read by `readHelp`. */
 export interface NativeIndexedUsage {
   exported: { name: string; at: string; by: string; line: number; type: boolean; kind: 'story' | 'test' | 'source'; doc?: string }[];
-  /** Each `export … from`, named or `*`, as a row of its file, its name and where it leads. */
-  forwards: string[];
   /** Imports of a file past every specifier its package declares. */
   deep: NativeByPath[];
   /** Imports of a file of a package that declares no entry. */
@@ -413,25 +419,32 @@ export interface NativeNameUse {
   lines?: number[] | null;
 }
 
-/** Who imports one name out of a set of files, and which files pass it on with `export … from`. */
+/** Who imports each name asked out of the file asked with it, told apart by the group asked. */
 export interface NativeImporters {
-  /** Ordered by the importing file in code units, then by line. */
-  uses: NativeNameUse[];
-  /** Every file that passes the name on, in code-unit order; none of the files asked about. */
-  through: string[];
+  /** Each group asked, in the order asked, with what it would answer alone. */
+  groups: NativeGroup[];
   /** Every line of a file asked about that uses the name it declares, by file in code units, then by line. */
   inFile: NativeInFile[];
+}
+
+/** One file asked who imports a name out of it, and the name it exports it under. */
+export interface NativeAsked {
+  file: string;
+  name: string;
+}
+
+/** What one group asked answers alone. */
+export interface NativeGroup {
+  /** Ordered by the importing file in code units, then by line. */
+  uses: NativeNameUse[];
+  /** Every file that passes one of its names on, in code-unit order; none of the group's own files. */
+  through: string[];
   /**
-   * Every namespace a file passes the name on inside, by file in code units,
-   * then by name: `export * as shout` passes `greet` as `shout.greet`, `name`
-   * `shout` and `members` `['greet']`, the last member the name itself.
+   * Every namespace a file passes one of its names on inside, by file in code
+   * units, then by name: `export * as shout` passes `greet` as `shout.greet`,
+   * `name` `shout` and `members` `['greet']`, the last member the name itself.
    */
   namespaces: NativeNamespace[];
-  /**
-   * Every file, in code-unit order, with an import the index resolved to no
-   * file that could take the name: a use there is not listed.
-   */
-  unresolved: string[];
 }
 
 /** A namespace one file passes a name on inside, under the name it exports it as. */

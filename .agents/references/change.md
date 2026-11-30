@@ -161,7 +161,10 @@ these.
   declaration's docblock 10, a block comment in code 5, a public page's lead 15.
   Blank lines, bare tags and pragmas such as `// compass:` do not count.
   `tools/budgets.check.ts` reads comments with oxc and holds the debt recorded
-  in `tools/budgets.baseline.json`.
+  in `tools/budgets.baseline.json`. An MCP tool definition is held in bytes, as
+  `tools/list` sends it from the built packages: every served tool, and the
+  help and `serve` lists whole, by `DEFINITION_BYTES` in `tools/budgets.mjs`,
+  with no debt.
 - **A breach is a collapse, not a trim.** Write what the task needs while you
   work; the limits are checked once, in `verify:rules`. A surface or file that
   breaches is collapsed in the same change, as a commit of its own before the
@@ -177,6 +180,12 @@ these.
   whether a test *names* the export, not whether the test is about it — and it
   has no budget and no exemption list. A documented export nothing names is
   answered with a test or with a deletion.
+- **A module is reached by `import`.** A reader following imports does not see
+  a `require`, and `variance` reads a `createRequire(import.meta.url)` result
+  only bound to a `const` or called where it is made, so our modules and JSON files are static
+  imports. A load no import can carry — a native addon, the project's own file
+  at a computed path — says why at the site, and the `commonjs-load` idiom in
+  `yarn owners` refuses a new one until `yarn owners --write` records it.
 - **Every answer has an owner.** See [orient](orient.md). Three idioms keep
   being typed again: a SHA-256 digest, a code-unit comparator and a
   write-then-rename. `tools/owners.check.ts` holds their sites per file and

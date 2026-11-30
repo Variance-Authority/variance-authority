@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { updateSourceIndex } from '@variance-authority/sense';
-import { readHelp } from '@variance-authority/package/help';
+import { readHelp } from './walk.js';
 import { refreshDependencyLexicon, queryDependencyLexicon } from './dependency-lexicon.js';
 import { HELP_TOOLS } from './tools.js';
 
@@ -63,11 +63,13 @@ function ask(args: Record<string, unknown>, at = root): string {
   return tool.run(readHelp(at), args, { root: at });
 }
 
-it('records the README beside an unavailable package, and none beside one that ships none', () => {
-  const silent = queryDependencyLexicon(root, 'anything', undefined, true)?.silent ?? [];
-  const readmes = silent.map((one) => [one.package, one.readme?.at, one.readme?.lines]);
-  expect(readmes).toContainEqual(['bare-kit', 'node_modules/bare-kit/README.md', 6]);
-  expect(readmes).toContainEqual(['mute-kit', undefined, undefined]);
+it('records the README beside an unavailable package, and names one that ships none only when it is asked for', () => {
+  const readmes = (packageName?: string) => (queryDependencyLexicon(root, 'anything', undefined, true, packageName)?.silent ?? [])
+    .map((one) => [one.package, one.readme?.at, one.readme?.lines]);
+  expect(readmes()).toContainEqual(['bare-kit', 'node_modules/bare-kit/README.md', 6]);
+  // Unasked, a package with no README has nothing to say about any name: the answer leaves it out.
+  expect(readmes().map(([name]) => name)).not.toContain('mute-kit');
+  expect(readmes('mute-kit')).toContainEqual(['mute-kit', undefined, undefined]);
 });
 
 it('says where the README is when the caller names the package, whether or not it names the symbol', () => {
@@ -132,4 +134,27 @@ it('keeps the README of another installed copy of the same version, whose declar
   expect(text.startsWith('door-kit · wake [function] · door-kit@3.0.0')).toBe(true);
   expect(text).toContain('README: legacy/node_modules/door-kit/README.md');
   expect(text).toContain('legacy/node_modules/door-kit/README.md:3 names `wake`:');
+});
+
+it('keeps a package that declares the name out of the README fallbacks when a limit cuts its declaration', async () => {
+  // `alarm-kit` sorts first, so `--limit 1` shows it alone; `door-kit` still declares `wake`, and its doors that declare nothing are no fallback.
+  const cut = await build(mkdtempSync(join(tmpdir(), 'va-readme-cut-')), {
+    'package.json': JSON.stringify({ name: 'cut', dependencies: { 'alarm-kit': '1.0.0', 'door-kit': '3.0.0' } }),
+    'src/boot.ts': "import { wake } from 'alarm-kit';\nimport { wake as start } from 'door-kit';\nimport 'door-kit/boot';\nwake(); start();\n",
+    'node_modules/alarm-kit/package.json': JSON.stringify({ name: 'alarm-kit', version: '1.0.0', types: './index.d.ts', main: './index.js' }),
+    'node_modules/alarm-kit/index.js': 'exports.wake = () => {};\n',
+    'node_modules/alarm-kit/index.d.ts': 'export declare function wake(): void;\n',
+    'node_modules/door-kit/package.json': JSON.stringify({
+      name: 'door-kit', version: '3.0.0', exports: { '.': { types: './index.d.ts', default: './index.js' }, './boot': './boot.js' },
+    }),
+    'node_modules/door-kit/index.js': 'exports.wake = () => {};\n',
+    'node_modules/door-kit/index.d.ts': 'export declare function wake(): void;\n',
+    'node_modules/door-kit/boot.js': "require('./index.js').wake();\n",
+    'node_modules/door-kit/README.md': '# door-kit\n\nCall `wake` first.\n',
+  });
+  const text = ask({ name: 'wake', limit: 1 }, cut);
+  expect(text.startsWith('alarm-kit · wake [function] · alarm-kit@1.0.0')).toBe(true);
+  expect(text).toContain('1 more match not shown');
+  expect(text).not.toContain('door-kit/boot');
+  expect(text).not.toContain('README');
 });

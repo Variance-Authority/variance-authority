@@ -2,12 +2,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { treeOf } from '@variance-authority/mcp/tools';
-import { readHelp } from '@variance-authority/package/help';
+import { readHelp } from '../walk.js';
 import { declaredDescribedOf, describedWordsNative, sourceIndexPath } from '@variance-authority/sense';
 import { INVENTED_PACKAGES } from '../__fixtures__/invented-packages.js';
 import { inventedWorkspace } from '../__fixtures__/invented-workspace.js';
 import { queryDependencyLexicon, refreshDependencyLexicon } from '../dependency-lexicon.js';
-import { answerSearch, searchIndexOf } from './search.js';
+import { answerSearch } from './search.js';
+import { searchIndexOf } from '../snapshot.js';
 
 /**
  * A job is described in words, not in an identifier. A workspace that declares
@@ -46,14 +47,37 @@ it('reaches react from "state management", answers an undescribed job empty with
 });
 
 it('answers a description with the repository\'s own names first, and the packages that describe it after', async () => {
-  const root = await inventedWorkspace(INVENTED_PACKAGES, ['react'], {
+  const describedPackages = [
+    ...INVENTED_PACKAGES.filter(({ name }) => name === 'react'),
+    ...Array.from({ length: 6 }, (_, index) => ({
+      name: `state-kit-${index}`,
+      description: 'A state management library.',
+      keywords: ['state', 'management'],
+    })),
+  ];
+  const root = await inventedWorkspace(describedPackages, describedPackages.map(({ name }) => name), {
     'src/store.ts': '/** Keeps the state of one key. */\nexport function managedFor(key: string): string {\n  return key;\n}\n',
   });
   const said = answerSearch(searchIndexOf(readHelp(root)), { query: 'state management' }, treeOf([], root), root);
 
   // Neither the phrase nor every word is in the name, so only the words held answer it.
   expect(said).toMatch(/managedFor .*\[holds: management, state\]/);
-  expect(said.indexOf('managedFor')).toBeLessThan(said.indexOf('react @1.0.0'));
+  // The repository answered, so the package that describes it is named on one line after its rows.
+  expect(said).toContain('7 packages describe `state management`');
+  expect(said).toContain('and 2 more. `docs_search` with `query` `state management` and `limit` `20` lists all matching names.');
+  expect(said).not.toContain('react @1.0.0');
+  expect(said.indexOf('managedFor')).toBeLessThan(said.indexOf('7 packages describe `state management`'));
+
+  const narrow = answerSearch(searchIndexOf(readHelp(root)), { query: 'state management', limit: 1 }, treeOf([], root), root);
+  expect(narrow).toContain('7 packages describe `state management`');
+  expect(narrow).toContain('and 6 more. `docs_search` with `query` `state management` and `limit` `20` lists all matching names.');
+  expect(narrow).not.toContain('· dependency in package.json');
+
+  const widened = answerSearch(searchIndexOf(readHelp(root)), { query: 'state management', limit: describedPackages.length }, treeOf([], root), root);
+  const summary = widened.split('\n').find((line) => line.startsWith('7 packages describe')) ?? '';
+  for (const { name } of describedPackages) expect(summary).toContain(name);
+  expect(widened).not.toContain('`docs_search`');
+  expect(widened).not.toContain('· dependency in package.json');
 });
 
 it('answers from a catalogue of the version before, names the described packages it cannot compare, and rebuilds it at refresh', async () => {
@@ -61,7 +85,7 @@ it('answers from a catalogue of the version before, names the described packages
   const catalogue = join(dirname(sourceIndexPath(root)), 'dependency-lexicon.bin');
   const bytes = readFileSync(catalogue);
   const header = bytes.subarray(0, 4 + bytes.readUInt32LE(0));
-  const at = header.indexOf('"version":3');
+  const at = header.indexOf('"version":4');
   expect(at).toBeGreaterThan(-1);
   // Version 1 holds the same columns; only the stems of what a package says were cut another way.
   bytes.write('"version":1', at);
@@ -92,7 +116,7 @@ it('answers described search from a catalogue of version 2, whose stems are this
     return /"version":(\d+)/.exec(bytes.subarray(0, 4 + bytes.readUInt32LE(0)).toString())?.[1] ?? '';
   };
   const bytes = readFileSync(catalogue);
-  const at = bytes.subarray(0, 4 + bytes.readUInt32LE(0)).indexOf('"version":3');
+  const at = bytes.subarray(0, 4 + bytes.readUInt32LE(0)).indexOf('"version":4');
   expect(at).toBeGreaterThan(-1);
   // Version 2 cut its stems as this release does; only its owners were the root's workspaces.
   bytes.write('"version":2', at);
@@ -104,7 +128,7 @@ it('answers described search from a catalogue of version 2, whose stems are this
   expect(queryDependencyLexicon(root, 'state management')).not.toHaveProperty('describedUnread');
 
   await refreshDependencyLexicon(root);
-  expect(version()).toBe('3');
+  expect(version()).toBe('4');
 });
 
 describe('which names the described section holds, and in what order', () => {
@@ -230,8 +254,6 @@ describe('which names the described section holds, and in what order', () => {
     expect(said).toMatch(/^diagram\d+ .*\[holds: mermaid, palette\]/mu);
     expect(said.search(/^diagram\d+ /mu)).toBeGreaterThan(said.search(/^chartPaletteAt0 /mu));
     expect(said).toMatch(/more not shown/u);
-    // Rows that sort before it are not shown, so the heading says why.
-    expect(said).toContain("then the phrase its doc writes; a row for each word these rows hold is shown however it sorts.");
   });
 
   it('reads the phrase of every name level with the last row shown, so the one writing it is shown first', async () => {

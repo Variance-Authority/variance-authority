@@ -45,11 +45,13 @@ import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import { findModules } from '../test-selection/lookup.js';
 import moduleIds from '../test-selection/module-id.cjs';
-import { coordinatesOf } from './region-coordinates.js';
+import { coordinatesOf, drawersOf } from './region-coordinates.js';
 import { NO_LINE } from '../test-selection/written-lines.js';
+import { cutText } from './cut.js';
 import { recordOfStories, storyDirectories } from './directory.js';
 import { foldSteps, type Step } from './fold.js';
 import stories from './format.cjs';
+import { addedTime, extentOf, timeStops, type Extent, type Timing } from './times.js';
 
 /** A declaration a route goes through. */
 export interface Place {
@@ -80,10 +82,12 @@ export interface Arm {
  * to from a callee without calling it again has entered it no times. `said` is
  * what the code said while the case was at the stop — a console line, an
  * announcement, what Eyes saw — in order; a folded stop says every pass's.
+ * `time` is when it ran, where the story was stamped; a folded stop's is its
+ * first pass's, with every pass's leg.
  */
 export type Stop =
-  | { readonly place: Place; readonly entered: number; readonly arms: readonly Arm[]; readonly said?: readonly string[] }
-  | { readonly loaded: readonly string[]; readonly said?: readonly string[] };
+  | { readonly place: Place; readonly entered: number; readonly arms: readonly Arm[]; readonly said?: readonly string[]; readonly time?: Timing }
+  | { readonly loaded: readonly string[]; readonly said?: readonly string[]; readonly time?: Timing };
 
 /** The arms of one declaration on the route that the case never went into. */
 export interface Untaken {
@@ -125,6 +129,8 @@ export interface Route {
    * runner, not the order it ran.
    */
   readonly documents?: number;
+  /** When its steps ran, where it was stamped: only a live head's is. */
+  readonly extent?: Extent;
 }
 
 /** One reading on disk, as a listing names it. */
@@ -196,6 +202,25 @@ export function readRoute(root: string, path: string): Route {
   return drawRoute(root, story, files, regions);
 }
 
+/**
+ * The route of a story that came off the wire rather than off disk: a live
+ * head's, told to a watcher with no record beside it. `regionsOf` names each
+ * row's regions by ordinal, from the module id and the count the story
+ * recorded, or leaves the row unresolved.
+ */
+export function drawToldRoute(
+  bytes: Uint8Array,
+  regionsOf: (id: string, count: number) => readonly Region[] | undefined,
+): Route {
+  const story = stories.decodeStory(bytes);
+  return drawRoute('', story, story.rows.map(([id]) => moduleIds.pathOf(id)), story.rows.map(([id, count]) => regionsOf(id, count)));
+}
+
+/** The module ids a told story went through, so a reader knows which to name before it draws the route. */
+export function toldModules(bytes: Uint8Array): readonly string[] {
+  return stories.decodeStory(bytes).rows.map(([id]) => id);
+}
+
 /** A region as the snapshot holds it, by ordinal. */
 export interface Region {
   readonly kind: BlockKind;
@@ -227,8 +252,10 @@ export function drawRoute(
   // Each declaration stopped at, by key, with the row its regions are in.
   const placed = new Map<string, { place: Place; row: number }>();
 
-  const stopsOf = (visits: Int32Array, notes: readonly (readonly [number, string])[], opening: string[]): Stop[] => {
+  const stopsOf = (visits: Int32Array, notes: readonly (readonly [number, string])[], opening: string[]): { readonly stops: readonly Stop[]; readonly firsts: readonly number[] } => {
     const stops: Stop[] = [];
+    // The visit each stop opened with.
+    const firsts: number[] = [];
     let last = '';
     // The stop being added to, and its arms by path; a stop once left is never reopened.
     let open: { place: Place; entered: number; arms: Arm[] } | undefined;
@@ -256,7 +283,10 @@ export function drawRoute(
         const loading = stops.at(-1);
         if (loading !== undefined && 'loaded' in loading && last === '\0loaded') {
           if (!loading.loaded.includes(file)) (loading.loaded as string[]).push(file);
-        } else stops.push({ loaded: [file] });
+        } else {
+          firsts.push(visited - 1);
+          stops.push({ loaded: [file] });
+        }
         open = undefined;
         last = '\0loaded';
         continue;
@@ -277,6 +307,7 @@ export function drawRoute(
       if (key !== last || open === undefined) {
         open = { place, entered: 0, arms: [] };
         paths = new Map();
+        firsts.push(visited - 1);
         stops.push(open);
       }
       last = key;
@@ -297,14 +328,17 @@ export function drawRoute(
       }
     }
     hear(Infinity);
-    return stops;
+    return { stops, firsts };
   };
   const keyOf = (stop: Stop): string => ('loaded' in stop ? `\0${stop.loaded.join('\0')}` : stop.place.at);
   const opening = { before: [] as string[], route: [] as string[] };
   const pages = new Set((story.parts ?? []).flatMap(([, , , document]) => (document === 0 ? [] : [document]))).size;
   const documents = pages > 1 ? pages : undefined;
-  const before = foldSteps(stopsOf(story.before, heard(story.beforeNotes, story.beforeLines), opening.before), keyOf, added);
-  const route = foldSteps(stopsOf(story.visits, heard(story.notes, story.lines, documents === undefined ? [] : story.parts), opening.route), keyOf, added);
+  const before = foldSteps(stopsOf(story.before, heard(story.beforeNotes, story.beforeLines), opening.before).stops, keyOf, added);
+  const { stops, firsts } = stopsOf(story.visits, heard(story.notes, story.lines, documents === undefined ? [] : story.parts), opening.route);
+  const route = foldSteps(timeStops(stops, firsts, story), keyOf, added);
+
+  const extent = extentOf(story);
 
   const untaken: Untaken[] = [];
   for (const { place, row } of placed.values()) {
@@ -345,6 +379,7 @@ export function drawRoute(
     ...(story.project === undefined ? {} : { project: story.project }),
     ...(story.lost === undefined ? {} : { lost: story.lost }),
     ...(documents === undefined ? {} : { documents }),
+    ...(extent === undefined ? {} : { extent }),
   };
 }
 
@@ -360,7 +395,7 @@ function heard(
   parts: readonly (readonly [number, number, number, number])[] = [],
 ): (readonly [number, string])[] {
   const cuts = [
-    ...lines.map(([at, line, said, hook]) => ({ at, said, text: `${hook === 1 ? 'hook' : 'test'} line ${line}` })),
+    ...lines.map(([at, line, said, hook]) => ({ at, said, text: cutText(line, hook === 1) })),
     ...parts.map(([at, said, , document]) => ({ at, said, text: document === 0 ? 'in the runner' : `in document ${document}` })),
   ].sort((left, right) => left.said - right.said || left.at - right.at);
   const all: (readonly [number, string])[] = [];
@@ -377,13 +412,13 @@ function heard(
 function added(kept: Stop, folded: Stop): Stop {
   const said = [...(kept.said ?? []), ...(folded.said ?? [])];
   const saying = said.length === 0 ? {} : { said };
-  if ('loaded' in kept || 'loaded' in folded) return { ...kept, ...saying };
+  if ('loaded' in kept || 'loaded' in folded) return { ...kept, ...saying, ...addedTime(kept.time, folded.time) };
   const arms = new Map(kept.arms.map((arm) => [arm.path, arm]));
   for (const arm of folded.arms) {
     const known = arms.get(arm.path);
     arms.set(arm.path, known === undefined ? arm : { ...known, times: known.times + arm.times });
   }
-  return { place: kept.place, entered: kept.entered + folded.entered, arms: [...arms.values()], ...saying };
+  return { place: kept.place, entered: kept.entered + folded.entered, arms: [...arms.values()], ...saying, ...addedTime(kept.time, folded.time) };
 }
 
 /**
@@ -420,33 +455,21 @@ export interface Placed {
   readonly at: readonly string[];
 }
 
-/**
- * Each region's declaration, drawn by its own region: a function's `entry`, or
- * the `module` region for the top level — the last of its name at or before
- * it, so two declarations of one name stay two. A region of a name whose own
- * region comes after it, or that the module does not hold, is drawn by the
- * first region it has.
- */
+/** Each region's declaration, as {@link drawersOf} draws it. */
 export function placesOf(file: string, regions: readonly Region[]): Placed {
   const at = coordinatesOf(file, regions);
-  const drawn = (region: Region, ordinal: number): Place => ({
-    file,
-    name: region.name,
-    kind: region.kind,
-    at: at[ordinal]!,
-    ...(region.startLine === undefined ? {} : { startLine: region.startLine, endLine: region.endLine }),
-  });
-  const owned = new Map<string, Place>();
-  const first = new Map<string, Place>();
-  const places = regions.map((region, ordinal) => {
-    if (region.path === 'entry' || region.path === 'module') {
-      const place = drawn(region, ordinal);
-      owned.set(region.name, place);
-      return place;
-    }
-    const place = owned.get(region.name) ?? first.get(region.name) ?? drawn(region, ordinal);
-    if (!first.has(region.name)) first.set(region.name, place);
-    return place;
+  const places: Place[] = [];
+  drawersOf(regions).forEach((drawer, ordinal) => {
+    const region = regions[ordinal]!;
+    places.push(drawer === ordinal
+      ? {
+        file,
+        name: region.name,
+        kind: region.kind,
+        at: at[ordinal]!,
+        ...(region.startLine === undefined ? {} : { startLine: region.startLine, endLine: region.endLine }),
+      }
+      : places[drawer]!);
   });
   return { places, at };
 }

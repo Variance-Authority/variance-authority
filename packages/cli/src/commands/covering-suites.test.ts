@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { formatCoveringAnswer } from './covering-suites.js';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
@@ -283,6 +284,22 @@ describe('several suites that never loaded the file', () => {
     expect(said.startsWith('unit (unit):\n')).toBe(true);
     expect(said.endsWith(`\n${NOT_LOADED('checkout (e2e), stories (visual)')}\n`)).toBe(true);
     expect(said).not.toContain('/cache/coverage.bin');
+  });
+});
+
+describe('a suite whose test files run past one page, beside one that never loaded the file', () => {
+  it('ends the whole answer with the question that asks that suite\'s next page', () => {
+    const tests = Array.from({ length: 12 }, (_, at) => ({ id: `t${String(at)}`, file: `src/t${String(at).padStart(2, '0')}.test.ts`, name: 'charges' }));
+    const said = formatCoveringAnswer({
+      file: 'src/pay.ts',
+      suites: [
+        { suite: 'checkout', kind: 'e2e', refused: 'unloaded', reason: '`src/pay.ts` is not in the index at `/cache/coverage.bin`.' },
+        { suite: 'unit', kind: 'unit', file: 'src/pay.ts', target: { line: 12 }, tests, from: '/cache/unit.bin' },
+      ],
+    }, 'text', Date.now(), undefined, ['--file', 'src/pay.ts', '--line', '12']);
+
+    expect(said.trimEnd().split('\n').at(-1)).toBe('unit (unit): 2 more not shown; the next 2: `variance covering --file src/pay.ts --line 12 --suite unit --offset 10`.');
+    expect(said).toContain(NOT_LOADED('checkout (e2e)'));
   });
 });
 

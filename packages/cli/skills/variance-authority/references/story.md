@@ -6,6 +6,14 @@ counts, in one answer under 5,000 characters. Of the root
 `variance.config.json` it reads only `suites` and `cacheRoot`, to find where
 stories are kept.
 
+Named with `--name` (and `--file`) for a test no story is recorded for, it
+explains the test from the coverage record every run keeps: each line of the
+test's body in the order first reached, its source, its time and share of the
+test, and the functions it was the first to run, by package, with a hook's
+apart. It has no order beyond first visits and no counts. Ask it before you
+record: it answers "what does this line of the test reach" and "which line is
+slow" with no run.
+
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
 test take through this function, why does it pass or fail, does it reach the
@@ -59,7 +67,8 @@ Never record:
   for the tests `covering` names, pass their files and names. Never in CI.
 - **A performance test or a benchmark**, or a test for a question about time. A
   loop that runs thousands of times runs many times slower while recorded, and
-  a story has no times. If a story shows a loop count in the thousands, or
+  a test's story has no times; the test's own line times come from `story --name`
+  with no story recorded. If a story shows a loop count in the thousands, or
   prints that the recording filled up, choose another test.
 - **To find which tests run a line.** That is `covering`, from the record every
   run already keeps.
@@ -69,7 +78,8 @@ Never record:
   are, an object as a ref and its kind, such as `ref5 Object` or
   `ref3 react.memo`, never its contents. A React kind such as `react.memo`
   needs `@variance-authority/react/story` in the suite's setup files; without
-  it, a memo or a context is `Object`. Add a `console.log` of the value in
+  it, a memo or a context is `Object`, and no note says when a `Suspense`
+  boundary fell back or unlocked. Add a `console.log` of the value in
   the code under test, not in the test, and record again, or use a debugger at
   the line it names.
 - **When a stack trace already names the line.** Open that line.
@@ -156,6 +166,29 @@ variance story --name "cart > removes the last item" --around 6          # three
 variance story --name "cart > removes the last item" --whole             # every step, however long
 ```
 
+A test with a document keeps each change it made to the page as a line of its
+own, `dom + div role="dialog" "Confirm" in Dialog at commit 2`, and the steps
+print only the count, `» page +1 −0 nodes, 0 attributes, 0 text`. Ask when
+something appeared or went by what its line holds, a role, an id, a name or a
+text, matched as whole words, so `Item C3` is not `Item C30`:
+
+```bash
+variance story --name "cart > removes the last item" --page 'Item C3'    # one row per change that holds it
+```
+
+```text
+  1 of 2004 changes to the page holds `Item C3`; open a step with --around <step>
+  disappeared  step 6  line 14  − li id="c3" "Item C3"
+```
+
+Each row is appeared, disappeared or changed, with its step, test line and
+the React commit that wrote it when `@variance-authority/react/story` is set
+up. The answer stays one row per match however large the page; past 50 it says
+how many more to narrow. A search that finds nothing says how many changes it
+read, and that it may be incomplete when the page outgrew the story's share.
+What a field holds is never written, nor anything inside a `textarea`, a
+`select` or a `contenteditable` region.
+
 The answer prints a key for its marks. What the key leaves out:
 
 - `✗` is a branch the test ran nowhere, before the test or during it: this test
@@ -176,6 +209,10 @@ The answer prints a key for its marks. What the key leaves out:
   header for every test that goes through it when it loaded with the file. One ref is one object everywhere in
   the run: the same ref at two steps is the same value handed on. Lines
   emitted before the first step are in the header.
+- In a Chromium page, `» first paint`, `» largest paint: h1.title`, `» held a
+  frame (121 ms)` and `» layout moved 0.25` are what the browser reported of
+  its frames, after the step running when it happened; one delivered after
+  that line was read lands on the next line. `--compare` leaves them out.
 - `loaded N files` is modules loaded one inside another. `… steps 1-2 left out`
   is what this part leaves out; ask `--around` a step at its edge to read
   further.
@@ -245,8 +282,15 @@ not show, it names in the header:
 - *ran in N page documents* — the route says where it moves into each. A ref is
   its own document's, and what two documents did within one test line is in the
   order it reached the runner, so `--compare` counts no order between them.
+  A top document that replaced one of the same origin opens on a note naming
+  the navigation: `page navigated <address>`, or `page reloaded <address>`
+  where the browser reports a reload; the address drops its query and
+  fragment. A
+  navigation to another origin carries no tape across, so it is not named.
 
 A story covers the test's own process under Vitest, Jest, Rstest and a runner
 recorded through `@variance-authority/sense/runner`, and the
 page under Playwright, Storybook's collector and Vitest and Rstest browser mode. Code the test calls in another
-process, such as a server, is not on it.
+process, such as a server, is not on it; under Playwright, each line says what it sent there
+(`sent GET /api/price`), each answer with its status, and what was still out at
+its end, by method and path alone.

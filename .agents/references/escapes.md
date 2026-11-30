@@ -3,7 +3,8 @@
 Ideas that passed, or would have passed, an idea review and were later shown
 not to belong. Each is kept as the question that would have stopped it before
 any code was written, with the pull requests it cost where it cost any. The `occam` agent asks
-every one of them in its idea mode. [Refine](refine.md#the-idea-loop) says
+every one of them in its idea mode, and a reviewer an entry names asks it of
+every diff. [Refine](refine.md#the-idea-loop) says
 when an entry is added.
 
 1. **Does a neighbour's tool already own the question?** A language's own
@@ -51,3 +52,18 @@ when an entry is added.
    absorbed only through the record: a red-first gate or a record-drawn map,
    never a second source of truth beside the test, a driver loop or an editor
    canvas.
+14. **Did it happen as told?** A claim that somebody hit the problem names the
+   run or the transcript line where they did; without one, the brief claims no
+   harm and stands on an ask, a reproduction or an unknown it names. A brief built on an agent's list
+   of its own complaints said the agent was misled, and its transcript shows it
+   naming the cause and moving on. #1202, #1205.
+15. **Does a later stage answer again what an earlier one settled, or guess
+   past its verdict?** The index resolves every import; a question that reads
+   configuration again, or guesses which unresolved specifier might be an
+   importer, is a second resolver. The `alignment` reviewer asks it of every
+   diff. #1387.
+16. **Which completion criterion of the linked issue does the diff advance?** A
+   documentation clarification does not implement automatic behavior when the
+   issue explicitly leaves instruction-only solutions out. The fidelity
+   reviewer checks the issue's outcome against the diff before accepting the
+   link. #1774.

@@ -114,9 +114,16 @@ xychart-beta horizontal
   bar [201, 197, 6, 168, 149, 10]
 ```
 
-Recording cost those suites at most 8% of their run time, where V8 coverage on
-the same suites costs 26% to 30%. Over sixty real commits, 57% of Zod's test file
-runs and 93% of TanStack Query's were skipped. A unit
+On a suite of about three minutes, Variance Authority's own unit suite of 1,236
+test files, recording at the default precision takes the whole run to 1.065×,
+the median of three alternating rounds on an Apple M4 Max, Node 24, timing
+`yarn vitest run` against
+`yarn vitest run --config tools/uninstrumented.config.mts`. Zod and TanStack
+Query are short suites of about ten seconds: recording cost them nothing
+measurable and 1.16×, where classic coverage costs 1.36× and 1.34×, and on
+TanStack Query the transform that places the probes is most of the difference.
+Over sixty real
+commits, 57% of Zod's test file runs and 93% of TanStack Query's were skipped. A unit
 test is the cheap case: a visual state costs a navigation and a paint, so each
 one skipped saves more, and your first run with `--since` counts its own skips.
 
@@ -164,7 +171,7 @@ a person then opens the image to find out what that means. Variance Authority
 traces each changed region to the element that painted it, the component that
 rendered it, and the line that wrote it:
 
-> **this region, inside `Toggle`, in `main → region "Todos" → item 2 of 3`,
+> **this region, inside `Toggle`, in `main → region "Todos" → list item 2 of 3`,
 > written at `examples/todomvc/src/ds/components.tsx:107`.**
 
 A reviewer reads that in seconds and knows who to ask.
@@ -217,8 +224,9 @@ them by component across runs. Nothing is ignored automatically at any count.
 
 ### The harness you have stays
 
-Your Playwright specs, Storybook, served routes, jsdom unit tests and Vitest
-browser mode already put the app into the states you care about. Variance
+Your Playwright specs, Storybook, served routes, jsdom unit tests under Vitest,
+Jest or Rstest, Vitest browser mode and Rstest's Playwright fixture already put
+the app into the states you care about. Variance
 Authority takes the state from whichever of them set it up, and your
 `toHaveScreenshot` assertions can keep running while you try it. There is no
 second suite to keep in step with the first. [Add it to what you already

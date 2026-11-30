@@ -1,42 +1,29 @@
 /**
- * `docs_orient` — what the code around some files is.
- *
- * It starts from files somebody already has: the ones a stack trace, a ticket
- * or an editor names, or the ones `docs_search`, `docs_symbol` and `docs_grep`
- * found. Finding them is those tools' job. The first two answer from the index
- * `variance index` publishes and the third runs ripgrep over what one file
- * reaches, so orientation does not scan source text. This answers the graph
- * questions each of those files raises: the package it belongs to, the names
- * that cross that package's edge in both directions, the recorded cases that
- * ran it, the calls those cases took into and out of it, and the commands that
- * ask about one of the names it printed. A file asked as `path:line` narrows the
- * calls to the function holding that line.
- *
- * The package graph and the recorded cases are the addon's, through
- * `@variance-authority/sense`: they read what an earlier `variance index` and
- * an earlier recorded run published, and the calls are the journeys `variance
- * index` walked from that run; nothing here scans or runs anything.
- * A reading that was never published is said to be absent, with the command
- * that publishes it.
- *
- * Asked with no files, it prints the code map instead: the package graph folded
- * into nested areas, one page at a time, which `variance index` prepares beside
- * the source index. The top page is where a reader with nothing in hand starts,
- * and `area` opens one of the areas it lists.
+ * `docs_orient` — what the code around some files is. It starts from files
+ * somebody already has, from a stack trace, a ticket, an editor or
+ * `docs_search`, `docs_symbol` and `docs_grep`, and finds none itself; with no
+ * files it prints the code map `variance index` prepares. Every reading is the
+ * addon's, through `@variance-authority/sense`, from what an earlier `variance
+ * index` and recorded run published; nothing here scans or runs anything.
  */
 
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
+import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
 import { codeMapPage, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
-import { formatCodeMapPage } from './code-map-format.js';
+import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
+import { packWithin } from './orient-budget.js';
+import { budgetAsks } from './orient-budget-read.js';
 import { formatOrientation, type OrientReading } from './orient-format.js';
 
 /** Other packages shown per side, and names shown per package. */
 const LIMITS = { rows: 5, names: 4 } as const;
 /** Case titles shown per file. */
 const TITLES = 3;
+/** Lines of top-level declarations and their members shown per file; the rest are counted. */
+const DECLARED_LINES = 40;
 
 /** The files as they were said, each once, in the order said. */
 export function filesOf(input: Readonly<Record<string, unknown>>): readonly string[] {
@@ -66,19 +53,9 @@ export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
 export const orient: Tool<unknown> = {
   name: 'docs_orient',
   description:
-    'With no files, prints the code map: the packages folded into a dozen or so areas per page, each with its size, ' +
-    'its dependency layers, the packages most imports into it land on and the areas it imports from most; `area` ' +
-    'opens one of those areas by its id. ' +
-    'For files you already have — from a stack trace, a ticket, or docs_search, docs_symbol and docs_grep, ' +
-    'which find them. Says which package each file is in, what that package imports from other packages and ' +
-    'what other packages import from it, as each package\'s share of that side with the names it takes, ' +
-    'each name weighed against all the outside use of the package that exports it, ' +
-    'which external packages the local imports from those files request, ' +
-    'which recorded test cases ran each file or a test file declares, which functions in other files call into it and ' +
-    'which it calls, as the recorded cases were walked over the static call graph, with how each call is known, the package ' +
-    'flows those cases take through it, and the narrower questions to ask next. Reads the source index `variance index` ' +
-    'publishes, the latest recorded run and the journeys `variance index` prepares from it; does not scan source text or ' +
-    'run tests.',
+    'With no files, the code map: packages in areas and dependency layers; `area` opens one. With files you hold, for each: its package, ' +
+    'top-level declarations and members, what crosses its package\'s edges, external packages it requests, recorded tests that ran it, ' +
+    'its callers and callees as they ran, and narrower questions. It finds nothing itself. Reads what `variance index` and the latest run published.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -86,12 +63,19 @@ export const orient: Tool<unknown> = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Paths from the root, as git lists them, each with an optional `:<line>`. Every one is answered, in the order given; ' +
-          'a line narrows the journeys to the function holding it.',
+          'Paths as git lists them, each with an optional `:<line>`: the declarations and the calls of the function it is in.',
       },
       area: {
         type: 'string',
-        description: 'The id of an area on the code map, as a page lists it (`4.1`). Without files or area, the top page.',
+        description: 'An area id, as the code map lists it (`4.1`).',
+      },
+      declarations: {
+        type: 'boolean',
+        description: 'With files: every external dependency declaration, not the first three.',
+      },
+      budget: {
+        type: 'integer',
+        description: 'With `<path>:<line>` files: the text around each line, not the map, within this many tokens.',
       },
     },
     additionalProperties: false,
@@ -106,18 +90,37 @@ export const orient: Tool<unknown> = {
     if (root === undefined) {
       throw new Error('`orient` reads what a checkout published, and this host named no checkout to read');
     }
-    if (said.length === 0) return mapPage(root, area === '' ? undefined : area);
+    const declarations = input['declarations'] === true;
+    if (said.length === 0) {
+      if (input['budget'] !== undefined) throw new Error('`--budget` packs the text around lines given with `--files`, as `<path>:<line>`; a code-map page has no line to pack.');
+      if (declarations) throw new Error('`--declarations` needs `--files`; a code-map page has no external dependency declarations.');
+      return mapPage(root, area === '' ? undefined : area);
+    }
     if (area !== undefined) {
       throw new Error(
         '`orient` reads either the graph around some files or one page of the code map, and was given both; ' +
           'ask with `files` alone, or with `area` alone.',
       );
     }
-    const { packages: around, external } = orientAround(root, files, LIMITS, { rows: 8, names: 3 });
+    const budget = countOf(input, 'budget', 'tokens', spellingOf(invocation));
+    const lines = asks.flatMap((ask) => (ask.line == null ? [] : [{ file: ask.file, line: ask.line }]));
+    if (budget !== undefined) {
+      const unlined = said.filter((_, at) => asks[at]!.line == null);
+      if (unlined.length > 0) throw new Error(`\`--budget\` packs the text around a line, so each file is given as \`<path>:<line>\`, and ${unlined.map((file) => `\`${file}\``).join(', ')} names none`);
+      if (declarations) throw new Error('`--budget` answers with text instead of the map, and `--declarations` widens the map; ask with one of them.');
+      const { lines: held } = orientAround(root, files, LIMITS, { rows: 0, names: 0 }, 0, lines);
+      const journeys = journeysOf(root, asks);
+      const asked = asks.map((ask, at) => ({ said: said[at]!, file: ask.file, line: ask.line! }));
+      return packWithin(budgetAsks(root, asked, held ?? [], journeys.journeys ?? journeys.journeysUnread ?? []), budget);
+    }
+    const { packages: around, external, declarations: declared, lines: held } = orientAround(root, files, LIMITS, { rows: 8, names: 3 }, DECLARED_LINES, lines);
     return formatOrientation({
-      files,
+      asks,
+      declarations,
       around,
-      external,
+      ...(held === undefined ? {} : { lines: held }),
+      ...(declared === undefined ? {} : { declared }),
+      external: { ...external, declarationsQuestion: spellingOf(invocation).question(orient, { files: said, declarations: true }) },
       recorded: recordedCases(root, files, TITLES),
       ...journeysOf(root, asks),
     });
@@ -138,11 +141,11 @@ function mapPage(root: string, area: string | undefined): string {
   const { index, answer } = codeMapPage(root, area);
   const files = 'With files in hand, `files` reads the graph around them.';
   if (answer === undefined) {
-    return `No code map is kept beside the source index at ${index}; \`variance index\` folds one. ${files}`;
+    return `${noCodeMap(index)} ${files}`;
   }
   const { layers, page } = answer;
   if (layers === undefined || layers === null) {
-    return `The source index at ${index} was folded into no code map, because ${answer.unmade ?? 'there is no package to fold'}. ${files}`;
+    return `${unfoldedCodeMap(index, answer.unmade ?? undefined)} ${files}`;
   }
   if (page === undefined || page === null) {
     throw new Error(`the code map has no area \`${area ?? ''}\`; the top page, asked with no \`area\`, lists the areas`);

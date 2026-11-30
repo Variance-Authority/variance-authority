@@ -1,6 +1,6 @@
 # Which tests an edit needs, and which first
 
-When a repository has wrapped its Vitest, Jest, rstest or Playwright runner, a suite run records
+When a repository has wrapped its test runner ([supported frameworks](https://variance-authority.dev/docs/supported-frameworks)), a suite run records
 which test file ran which region of which module. Test selection reads that
 recording back and answers two questions about an edit: **which recorded tests
 it reached**, and **how many imports lie between the edit and each one**. Both
@@ -39,8 +39,8 @@ It is `coverage.bin` in this checkout's directory under
 `suites/<name>/coverage.bin`. Do not compose the path:
 `readableTestCoverage(root, { suite })` from
 `@variance-authority/sense/test-selection` returns the file a reader opens.
-Leave `suite` out when no suites are declared; once any is, the call throws
-without one.
+Leave `suite` out when no suites are declared, or when one is, which it then
+means; with several declared, the call throws without one.
 
 A reader opens the first of these that exists:
 
@@ -115,7 +115,7 @@ other two read, so a pipeline pays for it once.
 
 ```bash
 variance index                                  # write the file graph the others read
-VARIANCE_AUTHORITY_SINCE= vitest run           # skip what the change cannot reach
+VARIANCE_AUTHORITY_SINCE= vitest run           # or jest, playwright test: skip what the change cannot reach
 variance reach --since origin/main              # files a diff reaches over imports alone
 ```
 
@@ -136,7 +136,17 @@ variance reach --since origin/main              # files a diff reaches over impo
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
   instead of the record, and `--diff <patch>|-` hands it the change; `--diff`
-  needs `--execution` and is refused beside `--since`. `--no-git` reads file
+  needs `--execution` and is refused beside `--since`. `--ran-at <commit>`,
+  beside `--since`, names the commit a merge queue's one pull request passed
+  at, and `--since` must name the mainline commit that passed, not a stacked
+  queue base; nothing checks either. A test file only one side of the merge reaches is skipped and named with
+  that side, and a file two or more mainline commits changed since the merge
+  base is read as it stood after each of them, since the check may have run
+  with a line the mainline took back; a HEAD whose clean tree is the tested commit's tree
+  skips every test file; otherwise anything but a HEAD whose tree is that
+  clean merge selects as without it, with a note why. `shards --ran-at` counts
+  from the same selection, and the runner reads `VARIANCE_AUTHORITY_RAN_AT`
+  beside `VARIANCE_AUTHORITY_SINCE`. `--no-git` reads file
   contents from the working tree, not git's object store. `--at-distance <hops>`
   cuts the run to one leg of the selection and skips the selected files outside
   it; `0-2` then `3-` runs every selected file in one of the two. An edited test
@@ -156,14 +166,39 @@ variance reach --since origin/main              # files a diff reaches over impo
   checked and it has no line ranges (a rename, mode or binary change), or when
   the record has no rows for it. A placed test counts toward the furthest hop,
   so it decides which leg is the end leg.
+- **`--format explain` is how far to test.** Read it before you choose a leg:
+  one block per hop count the change travelled, nearest first, each with its
+  test files, their seconds as the record times them, and the `variance
+  select --at-distance` command that runs that block. Each test line
+  names the trail from the changed file. Beside a leg, the hops the leg left
+  are laid out too, marked as left, so their cost shows before you widen. A
+  test no hop placed sits in the
+  block whose leg runs it; with no hops measured, as under a journey file, or
+  under the rung `--local` fell to, the selection is one block and its command
+  carries no leg. A test file the record never saw runs in every block, and
+  under the command itself when no recorded test runs. A
+  block past 0 hops lists, and prices, the nearer tests the last run left
+  unrun, which its command also runs. A selection that runs the whole suite says why
+  and what the record times the suite at, counting the test files it holds
+  no time for; a changed file nothing reaches is
+  named, with where to declare it: `/// <depends>` or `before`. It is no
+  runner's input.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
-  Rust, Java, Kotlin and Swift. It prints a run list, so a reading that cannot
-  produce one exits `2` with an empty stdout rather than print a short list.
-  `--whole-files` walks from each changed file whole, the answer
-  `jest --changedSince` gives, which is how you check what the reading saved.
-  It takes `--format plain|json` and `--no-git`.
-- **`index --wait`** builds the code map, journeys, lexicon and questions before
-  it returns, rather than in a process of their own.
+  Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
+  bundler-only aliases: not a Vue or Svelte single-file component, not the files
+  an Angular component names in `templateUrl` and `styleUrls`, and not an alias
+  declared only in a bundler's configuration, where one declared as `paths` in a
+  `tsconfig` resolves; [the source scan's
+  limits](https://variance-authority.dev/docs/source#limits) say what each
+  leaves out. It prints a run list, so a reading that cannot produce one exits
+  `2` with an empty stdout rather than print a short list. `--whole-files` walks
+  from each changed file whole, the answer `jest --changedSince` gives, which is
+  how you check what the reading saved. It takes `--format plain|json` and
+  `--no-git`.
+- **`index --wait`** returns once the process that builds the code map,
+  journeys, lexicon and questions has finished, and prints its lines and exits
+  as it did. They are built in a process of their own either way, so their
+  memory never adds to the index's.
 
 Which cases ran one line, and what a change did to the cases, is `variance
 covering`, in [covering](covering.md).
@@ -177,15 +212,17 @@ With the runner wrapped and recorded, rerun it after each edit with the
 variable set, nearest tests first:
 
 ```bash
-VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run
+VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run   # or jest, playwright test
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
   run you asked for. `declined:` means the selection could not be read and every
-  file ran; the reason follows it. `selected none of M, so none of them runs`
-  means the edit reached no recorded test: a type or comment edit, or a file no
-  test ran. That run passes under Vitest and Jest, with nothing run. A run that
+  file ran; the reason follows it. `selected none of M, so none of them runs:
+  the change reached none of them` means the edit reached no recorded test: a
+  type or comment edit, or a file no test ran. Ending `N test files are left for
+  a later run` instead, a leg or `VARIANCE_AUTHORITY_LOCAL=1` left them, and
+  the lines below name the run that takes them. That run passes, with nothing run. A run that
   found no test file at all has nothing to select from and fails: check
   `testMatch` and the working directory.
 - **Each run lands.** The next edit is measured from what each test last ran,
@@ -195,6 +232,11 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
   before you call the change done.
 - **Do not put paths on the command line.** The configuration drops the files
   itself; `variance select --format vitest|jest` is deprecated.
+- **Get a smaller answer when the record cannot narrow.** On a laptop, add
+  `VARIANCE_AUTHORITY_LOCAL=1`: in place of every file, only the tests that
+  import a changed file run, and the first line names the doubt. stderr names
+  the test files it left; run once without it before you call the change
+  done. Never set it in CI.
 - **Skip cases, too, under Jest and Vitest.** `VARIANCE_AUTHORITY_GRAIN=case`
   also skips the cases of each selected file that entered none of the changed
   regions; the first stderr line then ends `skipping N cases in K of them`. A

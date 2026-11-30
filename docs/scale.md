@@ -299,8 +299,14 @@ one about the clock:
 - **That a suite under instrumentation crawls.** This one is answered where the
   suites are timed, in
   [what recording costs while the suite runs](selecting.md#what-recording-costs-while-the-suite-runs):
-  1.02× on Zod and 1.08× on TanStack Query, against 1.30× for the same suites
-  under `--coverage`.
+  at the default precision, 1.065× on [Variance Authority](README.md)'s own
+  unit suite of 1,236 test files and about three minutes, the median of three
+  alternating rounds on an Apple M4 Max, Node 24, timing `yarn vitest run`
+  against `yarn vitest run --config tools/uninstrumented.config.mts`. On the
+  short suites of Zod and TanStack Query, about ten seconds each, it is nothing
+  measurable and 1.16×, against 1.36× and 1.34× under classic coverage: on
+  TanStack Query the transform that places the probes is most of the
+  difference.
 
 The figures below come from two recordings:
 
@@ -679,15 +685,15 @@ xychart-beta horizontal
 So the question worth asking before adopting this is not *how big is my
 repository*. It is **how often do my pull requests touch a hub**, and your own
 recording answers it, and three commands get you there. Run your suite once
-with the Vitest or Jest integration installed — that run writes the record —
+with its runner's integration installed — that run writes the record —
 then check out a recent pull request and ask
 [`variance select`](../packages/cli#select-what-your-own-runner-may-skip) what
 it would have skipped:
 
 ```bash
-npx vitest run
+npx vitest run    # or npx jest, npx rstest run, npx playwright test
 git switch <a recent pull-request branch>
-npx variance select --format json
+variance select --format json
 ```
 
 The counts it reports are the skip list that diff would have had.

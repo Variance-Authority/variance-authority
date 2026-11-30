@@ -1,10 +1,11 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { native } from './addon.js';
 import { BadLogPath, openImmutableLog } from './immutable-log.js';
-import { decodeSourceIndex, encodeSourceIndex } from './source-index-format.js';
+import { encodeSourceIndex } from './source-index-format.js';
+import { readSourceIndexSegment } from './source-index-reader.js';
 
 /**
  * Segments written as the addon writes them. With nothing read, a save's layers
@@ -39,21 +40,49 @@ describe('the immutable segment log', () => {
     expect((await openImmutableLog(file)).segments.map(String)).toEqual(['one', 'two']);
   });
 
-  it('keeps the chain up to the first segment that fails its digest', async () => {
+  it('keeps the chain up to the first segment of another length', async () => {
     const file = await path();
     expect(native()!.appendSourceIndex(file, [], false, ['one', 'two', 'three'].map(index))).toBeNull();
     const [, second] = (await openImmutableLog(file)).digests;
     await writeFile(join(`${file}.segments`, `${second!.replace(':', '-')}.bin`), 'changed');
 
     const opened = await openImmutableLog(file);
-    expect(opened.segments.map((segment) => decodeSourceIndex(segment).config)).toEqual(['one']);
+    expect(opened.segments.map((segment) => readSourceIndexSegment(segment).config)).toEqual(['one']);
     expect(opened.dropped).toBe(2);
 
     // A save over the prefix it read replaces what the manifest named past it.
     expect(native()!.appendSourceIndex(file, [...opened.digests], false, [index('four')])).toBeNull();
     const next = await openImmutableLog(file);
-    expect(next.segments.map((segment) => decodeSourceIndex(segment).config)).toEqual(['one', 'four']);
+    expect(next.segments.map((segment) => readSourceIndexSegment(segment).config)).toEqual(['one', 'four']);
     expect(next.dropped).toBe(0);
+  });
+
+  it('reads a segment of the published length without hashing it', async () => {
+    const file = await path();
+    publish(file, 'one', 'two');
+    const [, second] = (await openImmutableLog(file)).digests;
+    await writeFile(join(`${file}.segments`, `${second!.replace(':', '-')}.bin`), 'TWO');
+
+    // The digest names the bytes the writer wrote; carrying them intact between machines is the transport's.
+    const opened = await openImmutableLog(file);
+    expect(opened.segments.map(String)).toEqual(['one', 'TWO']);
+    expect(opened.dropped).toBe(0);
+  });
+
+  it('refuses a segment of the published length whose header names the wrong bytes, without a crash', async () => {
+    const file = await path();
+    expect(native()!.appendSourceIndex(file, [], false, [index('one')])).toBeNull();
+    const [digest] = (await openImmutableLog(file)).digests;
+    const segment = join(`${file}.segments`, `${digest!.replace(':', '-')}.bin`);
+    const bytes = await readFile(segment);
+    const length = bytes.readUInt32LE(0);
+    const header = JSON.parse(bytes.subarray(4, 4 + length).toString().replace(/\0+$/, '')) as { sections: { name: string; offset: number }[] };
+    header.sections.find((section) => section.name === 'index.config')!.offset = 0;
+    Buffer.from(JSON.stringify(header).padEnd(length, '\0')).copy(bytes, 4);
+    await writeFile(segment, bytes);
+
+    const { openIndex } = native() as unknown as { openIndex(index: string): { close(): void } };
+    expect(() => openIndex(file).close()).toThrow();
   });
 
   it('treats a missing segment as the end of the chain', async () => {

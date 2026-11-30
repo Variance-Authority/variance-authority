@@ -55,27 +55,43 @@ repository creates it, so delete it.
 **Is the machine quiet?** Check `uptime` before believing a failure: a load
 average above the core count means the run is contended. A browser
 suite under contention fails in teardown, and the failure moves between runs —
-the exact signature this project exists to tell apart from a real one.
+the exact signature this project exists to tell apart from a real one. Count
+the agents and runs you started before reading it: they are most of the load,
+and a timeout that appears only under them says nothing about the change.
 
 ## The loop between waves
 
-`yarn test:loop` is what the edit loop runs after every edit, before any wave:
+`yarn test:loop` is what the edit loop runs after every edit in JavaScript or
+TypeScript, before any wave. A Rust edit runs `cargo test` instead and no
+`test:loop`: the unit tests run in another realm, the loop would charge every
+test that loads the addon through the crate's `/// <depends>`, and CI runs them.
+
+The loop is
 `oxlint && tsc --build && VARIANCE_AUTHORITY_SINCE=
-VARIANCE_AUTHORITY_AT_DISTANCE=${VARIANCE_AUTHORITY_AT_DISTANCE:-0-1} vitest run
-"$@" && node tools/needs.mjs`. That is the lint `verify:near` starts with, the
-compiler, then the unit tests at distance `0-1` (the tests that entered the
-change and those one import away; `VARIANCE_AUTHORITY_AT_DISTANCE` sets
-another), measured from the text each test last ran over. The compiler and the
-runner are the loop
+VARIANCE_AUTHORITY_BUDGET=${VARIANCE_AUTHORITY_BUDGET:-15} vitest run "$@" &&
+node tools/needs.mjs`. That is the lint `verify:near` starts with, the
+compiler, then the changed files' own tests — a test whose own file, setup or
+configuration changed, or one in the changed file's package that enters it, by
+importing it with no other module it imports doing so too — measured from the text each test last ran over, and cut to 15 s of
+recorded test time. Containment orders the cut: a change to a file is checked
+first by its own tests, shortest first, and the first file that
+would pass the ceiling ends the run. A file the record holds no time for counts
+at the slowest of its package. The seam prints `ran <n> of <m> selected, <t> of
+<T> recorded` and names what it left for CI; the budget only ever adds to the
+skip list, and a selection that declined to narrow is not cut. Widening is the
+caller's decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers in
+the same package, then those in other packages, nearest first, under the same
+budget, and `VARIANCE_AUTHORITY_BUDGET` sets another ceiling. The compiler and
+the runner are the loop
 [`docs/test-an-edit.md`](../../docs/test-an-edit.md#the-loop-an-agent-runs-after-each-edit)
 publishes, with no script of ours in them. Lint adds about 0.15 s, and it stops
 the run before the compiler, as a type error stops it before any test. An edit
 that keeps no test exits 0, and the words tell that exit from a green run:
 `selected none of 1075, so none of them runs` is the verdict, the runner's `No
 test files found` under it is the same answer, and the seam's reading says why. `none (the record was taken over this text)` means the tests
-that entered the edit already ran it, and a test further than one import is left
-for `verify:near`. To see why a file was kept, ask `yarn variance
-select --suite unit --at-distance 0-1`. Integration and chromium tests never
+that entered the edit already ran it, and what the loop left is
+`verify:near`'s and CI's. To see why a file was kept, ask `yarn variance
+select --suite unit`. Integration and chromium tests never
 run in it. A green run ends with the needs list: for each function new on the
 branch in the package sources, the scripts a package ships and `tools/`, with
 five needs or more, the existing functions there that need what it needs.
@@ -90,7 +106,7 @@ Verification runs in waves, nearest and cheapest first, and each wave starts
 only when the one before it is green:
 
 ```bash
-yarn verify:near    # 1. lint, tsc --build, the selection within two imports
+yarn verify:near    # 1. lint, tsc --build, the selection within two imports, 60 s of it across the slices
 yarn verify:rules   # 2. yarn check, once near is green
 ```
 
@@ -103,8 +119,9 @@ The repository checks are minutes and cannot be selected, so they run once the
 change has stopped moving.
 
 **The far wave is CI's.** `yarn verify:far` is the rest of the selection — `0-2`
-and `3-` partition it, so together they run every selected file once, and a test
-file the recording never saw in both. An agent runs near and rules, then opens
+and `3-` partition it, so in CI together they run every selected file once, and
+a test file the recording never saw in both. Locally near runs 60 s of its leg,
+20 s for each of its three slices; CI runs the leg whole. An agent runs near and rules, then opens
 the pull request: a local far run costs many minutes and repeats what CI runs. A
 failure CI reports is reproduced per file, never by re-running the wave.
 
@@ -117,11 +134,12 @@ be sure is the time this loop exists to save.
 config> <file>`, never by re-running the wave. One file re-run under a quiet
 machine says whether it was the change; a wave re-run says it again slower.
 
-**A slice the reading runs whole is not a wave.** Read `yarn variance select
---suite <slice>` first: when it skips nothing, or the runner prints
-`declined:`, the near wave is the whole slice and the distance is never
-consulted. Run the test files you edited by
-path, wave 2, and push — CI runs the whole suite on its own runners.
+**A slice the reading runs whole is not a wave.** When a change moves what a
+slice declares in `before`, the budget cuts near's run of that slice to the
+test files you edited, and its note says the rest is CI's, which runs the whole
+suite on its own runners. Any other reading that prints `declined:` runs whole:
+read `yarn variance select --suite <slice>` first, run the test files you edited
+by path, wave 2, and push.
 
 **The gate is CI's.** `verify` is `yarn lint && yarn check && yarn measure &&
 yarn test`, and the check workflow runs every part of it on the pull request:
@@ -233,8 +251,9 @@ declares `vitest.config.mts` and the local modules it imports, such as
 `tools/page-side.mjs`, and the config names the rest in `preconditions`
 (`tsconfig.base.json`). A change to any of them selects every test. A change
 confined to manifests is read as the install it records, and runs nothing when
-no installed package moved. A fixture a test reads with `fs` is named in
-`preconditions` the same way, or a change to it selects nothing.
+no installed package moved. A fixture a test reads with `fs` is named by a
+`/// <depends path="…" />` in the module that reads it, or a change to it selects
+nothing; in `preconditions` it would select every test.
 
 The whole suite runs only when the reading itself could not be made — an install
 it could not compare, or a snapshot with no whole observation of any file the
@@ -268,7 +287,7 @@ recording has a whole observation.
 
 **The recording is not in git.** It sits in [the cache](../../docs/cache.md),
 under `<cache>/test-selection/`, in a directory keyed by a digest of this
-checkout's absolute path — a worktree's own under `.work/`, layered over the
+checkout's path as seen from the cache — a worktree's own under `.work/`, layered over the
 primary checkout's, which it reads and never writes. Every `yarn test` folds its
 run into it, and that is the whole of the invalidation. Nothing expires and
 nothing is checked for age, so an answer the snapshot gets wrong stays wrong

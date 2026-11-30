@@ -1,35 +1,26 @@
 # Run the tests an edit needs
 
-Set `VARIANCE_AUTHORITY_SINCE` and the Vitest, Jest or Playwright run you already call
-leaves out every test file a recorded run shows never executed the code you
-changed. Nothing goes on the command line and no script sits between you and
-the runner, so the edit-and-test loop you or your coding agent already runs
-stays the same loop, only shorter.
+Set `VARIANCE_AUTHORITY_SINCE` and the test run you already call leaves out
+every test file a recorded run shows never executed the code you changed, or
+`variance select` prints them, per [supported frameworks](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach).
+The edit-and-test loop you or your coding agent runs stays, only shorter.
 
-`vitest --changed` and `jest --onlyChanged` run every test that imports a file
-you changed. Edit one function in a module half the suite imports, and half the
-suite runs. A recorded run knows which of those tests executed that function,
-and only those run. Under Jest and Vitest it can also skip the cases inside a
-file that did not execute it. Each run then updates the record, so your next
-edit is measured from what ran last rather than from your branch point.
+A runner's changed-files mode runs every test that imports a file you changed.
+Edit one function in a module half the suite imports, and half the suite runs.
+A recorded run knows which of those tests executed that function, and only
+those run, and [where the runner can](supported-frameworks.md#skip-the-cases-a-change-did-not-reach) only the cases that did. Each run updates
+the record, so your next edit is measured from what ran last.
 
 Wrap the runner configuration once and run the suite once. That run writes the
 [record](execution-record.md): which test file executed which lines of which
 module, at which commit, kept in [your cache](cache.md) outside the checkout.
-From then on, each edit costs one variable:
-
-```ts
-// vitest.config.ts
-import { defineConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-
-export default withTestSelection(defineConfig({ test: { include: ['src/**/*.test.ts'] } }));
-```
+From then on, each edit costs one variable in front of the command you already
+run:
 
 ```bash
-npx vitest run                            # records which test ran which code
-# ...edit one function body...
 VARIANCE_AUTHORITY_SINCE= npx vitest run
+VARIANCE_AUTHORITY_SINCE= npx jest
+VARIANCE_AUTHORITY_SINCE= npx playwright test
 ```
 
 Before the first test file starts, the run says how many it kept, for example:
@@ -40,34 +31,37 @@ variance-authority: selected 12 of 340
 
 ## Wrap once, then set one variable
 
-Install two packages: [`@variance-authority/sense`](../packages/sense/README.md)
-records the run, and [`@variance-authority/cli`](../packages/cli/README.md)
-reads the selection the wrapped configuration asks for.
+Install [`@variance-authority/sense`](../packages/sense/README.md), which
+records the run, and [`@variance-authority/cli`](../packages/cli/README.md),
+which reads the selection. Playwright records through a third package:
 
 ```bash
 npm install --save-dev @variance-authority/sense @variance-authority/cli
+npm install --save-dev @variance-authority/playwright-test   # Playwright only
 ```
 
-For Jest 30, wrap the configuration with `withTestSelection` from
-`@variance-authority/sense/jest` and run `VARIANCE_AUTHORITY_SINCE= npx jest`.
-[The Jest seam](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff) says
-which parts of a Jest configuration it reads and which you spell out.
+Then wrap the configuration your runner reads with the seam
+[supported frameworks](supported-frameworks.md#record-which-tests-ran-each-line)
+names for it; each seam says which parts of that configuration it reads and
+which you spell out. The same page says which runners
+[read the variable themselves](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach)
+and which take `variance select`'s printed list.
 
-For Playwright, wrap the configuration with `withTestSelection` from
-`@variance-authority/playwright-test` and run `VARIANCE_AUTHORITY_SINCE= npx
-playwright test`. A spec file the selection keeps runs whole.
-[The Playwright seam](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-not-reach)
-says where the files are dropped.
-
-Every wrapped run records, whether the variable is set or not. With it set, the
-runner drops the files the record proves your edit did not reach before it
-starts any of them, and prints one line to stderr first:
+Every wrapped run records, whether the variable is set or not. With it set,
+a runner that reads it drops the files the record proves your edit did not reach before it
+starts any of them, and print one line to stderr first:
 
 - `selected 12 of 340` — twelve test files run.
-- `selected none of 340, so none of them runs` — your edit reached no recorded
-  test.
+- `selected none of 340, so none of them runs: the change reached none of
+  them` — your edit reached no recorded test.
 - `declined:` and a reason — the record could not answer this edit, and every
   file runs.
+
+To check the wrap took, run `variance doctor --config variance.config.json`
+after one run. For each of the
+[`suites`](../packages/cli/README.md#configuration) the repository's root
+`variance.config.json` declares, it names the record a run left and its file. A
+suite it still calls `not recorded yet` was not run through the wrap.
 
 Set and empty, the variable measures each test file from the commit a run last
 finished it at, which the record keeps per test file: a later run that ran only
@@ -78,9 +72,12 @@ select, and neither does Playwright's `--list`. Under Jest,
 `--filter` and `--skipFilter` replace the filter the selection runs in, so
 either one turns the selection off, and stderr says so.
 
-[The runner seam](../packages/sense/README.md#let-the-runner-skip-them) gives
-the details: where the files are dropped, and why `--shard` sees the same list
-in every shard. For Rstest or any other runner,
+Each seam gives the details — where the files are dropped, and why `--shard`
+sees the same list in every shard:
+[Vitest](../packages/sense/README.md#let-the-runner-skip-them),
+[Jest](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff),
+[Rstest](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff) and
+[Playwright](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-not-reach). For any other runner,
 [`variance select`](../packages/cli/README.md#select-what-your-own-runner-may-skip)
 prints the same skip list, one path per line, for your script to subtract.
 
@@ -96,6 +93,10 @@ modules that test executed:
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
+
+The same two variables go in front of any runner that
+[reads them itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach);
+for the rest, `variance select --at-distance 0-2` prints that leg's skip list.
 
 `0-2` runs the tests within two imports of the edit, including a test whose own
 source you changed, which is zero. `3-` runs the rest. Every selected file runs
@@ -119,6 +120,7 @@ them entered the code you changed. Under Jest and Vitest,
 
 ```bash
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_GRAIN=case npx vitest run
+VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_GRAIN=case npx jest
 ```
 
 The skipped cases show as skipped, as `it.skip` would show them, and the stderr
@@ -131,10 +133,10 @@ runs whole when the record cannot say which of its cases your edit reached:
   that edit touched, which records it complete again: over a loop of edits to
   the same code, every other run of the file is cut;
 - you changed the test file itself;
-- the file was selected for a change the record does not split by case: a
-  fixture it declares as a precondition, a file it reads from disk, or a
-  changed file the record holds no lines for, charged to the tests that ran
-  what imports it;
+- the file was selected for a change the record does not split by case:
+  compiler settings it declares as a precondition, a file it reads from disk,
+  or a changed file the record holds no lines for, charged to the tests that
+  ran what imports it;
 - the changed code ran while a module loaded, such as an import at the top of
   the test file, which every case of the file waits on;
 - the record holds the file as running the changed code, but none of its cases
@@ -153,8 +155,9 @@ depend on each other. A case that reads what an earlier case left, such as a
 memoized result or a variable its `describe` shares, is skipped when it entered
 nothing your edit changed, though the value it reads did change. Skipping a
 case that sets up a later one fails the later one instead. Where the cases of
-a file depend on their order, run it at file grain. Playwright and Rstest
-run every selected file whole, and watch mode does not select at either grain.
+a file depend on their order, run it at file grain. Playwright runs every
+selected file whole, Rstest refuses case grain rather than run a kept file
+whole, and watch mode does not select at either grain.
 File grain is the default, and `VARIANCE_AUTHORITY_GRAIN=file` names it.
 
 ## Each run moves the starting point
@@ -197,17 +200,18 @@ in it is a script of ours:
 tsc --build && VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-1 npx vitest run
 ```
 
-Under Jest 30 the same two variables go in front of `npx jest`; under Rstest,
-`variance select` with the same range prints the files your script leaves out. Give your agent that line as the command it runs after each edit, and tell it
-to read the verdict before it makes the next one. Each edit ends one of four
+Under Jest 30, Rstest and Playwright the same two variables go in front of
+`npx jest`, `npx rstest run` or `npx playwright test`. Give your agent that line as the
+command it runs after each edit, and tell it to read the verdict before it
+makes the next one. Each edit ends one of four
 ways:
 
 - **A type error.** The compiler prints it and exits non-zero before any test
   starts.
 - **No test runs.** The run prints `selected none of 340, so none of them
   runs`: no recorded test ran the code you changed, the tests that did already
-  ran the text you have now, or they sit further than one import away. Vitest
-  and Jest then exit 0.
+  ran the text you have now, or they sit further than one import away. The run
+  then exits 0.
   The lines under it say which: a file left for a later leg is counted with the
   setting that runs it, `VARIANCE_AUTHORITY_AT_DISTANCE=2-`.
   Exit 0 here says nothing near the edit failed, not that the change is done.
@@ -224,7 +228,7 @@ reads the same change with nothing run, given the same range, and `--suite` with
 the name of the suite when `variance.config.json` declares suites:
 
 ```bash
-npx variance select --suite unit --at-distance 0-1
+variance select --suite unit --at-distance 0-1
 ```
 
 Its stdout lists every test file it skips, one path per line, so a test missing
@@ -242,8 +246,15 @@ change over, run the same line with `VARIANCE_AUTHORITY_AT_DISTANCE=2-`.
 Every selected file runs in one of `0-1` and `2-`, by the same rules that place
 it in `0-2` or `3-` above.
 
-This repository's own agents run that line after each edit, as
-`yarn test:loop`, with their linter in front of it. [What a selection
+This repository's own agents run a narrower line after each edit, as
+`yarn test:loop`: their linter in front of it, and only the changed files' own
+tests, as many as 15 s of recorded test time holds. A test is a file's own when
+it sits in the file's package and enters it: along the edges it ran, it imports
+the file, and imports no other module that imports it directly; a barrel that
+only re-exports it does not count. A test whose own file, setup or
+configuration changed is its own as well. A test that imports `checkout.ts` and the
+`money.ts` formatter `checkout.ts` uses is `checkout.ts`'s own, and only an
+importer of `money.ts`. [What a selection
 costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
@@ -252,17 +263,20 @@ A pull request selects from the record your main branch saved, so its CI job
 runs the tests the change needs and leaves the rest out. Your main branch runs
 the whole suite and saves the record to the CI cache, and the pull request
 restores it and sets the variable. [The workflow](cache.md#in-ci) is one file,
-and the page lists what a Jest preset, declared suites and a package per
-configuration change in it.
+and the page lists what declared suites and a package per configuration change
+in it.
 
 ## When it runs everything
 
 A new test file runs until a run records it, and every doubt about the record
 prints `declined:` and runs every file;
 [what a skipped test promises](selection-safety.md) lists each doubt, and the
-changed files that keep no test. If a test reads a fixture with `fs`, name it in
-the seam's `preconditions` option, and from the next recording on a change to it
-runs every test that declared it.
+changed files that keep no test. On a laptop, `VARIANCE_AUTHORITY_LOCAL=1` runs
+only the tests that import a changed file, in place of every file, and names the
+doubt and the files it left; it is
+[`--local`](selection-safety.md#ask-for-a-local-answer-with---local). If a test reads a fixture with `fs`, name it in
+the module that reads it, as `/// <depends path="…" />`, and a change to it runs
+the tests that load that module.
 
 ## What a selection costs
 

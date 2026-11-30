@@ -1,6 +1,6 @@
 //! One module's cacheable facts, extracted without letting its AST cross N-API.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Program, Statement};
@@ -20,81 +20,10 @@ use crate::members::{members_and_loads_in, BindingMember, Member};
 use crate::mocks::{mocks_in, Mocks};
 use crate::source_size::{size_of, Size};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Imports = 0,
-    Reexports,
-    Dynamic,
-    Type,
-    Depends,
-}
+pub use crate::read_rows::{Binding, Export, Kind, Request};
+use crate::read_rows::{is_false};
 
-impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Imports, Kind::Reexports, Kind::Dynamic, Kind::Type, Kind::Depends];
-    pub fn code(self) -> u8 {
-        self as u8
-    }
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Imports => "imports",
-            Self::Reexports => "reexports",
-            Self::Dynamic => "dynamic",
-            Self::Type => "type",
-            Self::Depends => "depends",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Binding {
-    pub(crate) imported: String,
-    pub(crate) local: String,
-    #[serde(rename = "type")]
-    pub(crate) type_only: bool,
-    pub(crate) line: u32,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Request {
-    pub value: String,
-    pub kind: Kind,
-    pub(crate) bindings: Vec<Binding>,
-    pub(crate) line: u32,
-    /// An `export … from` group: what it binds it passes on, and takes for no
-    /// use of its own. Every `reexports` request is one, and a `type` one is
-    /// when `export type` writes it, which its kind alone cannot tell from
-    /// `import type`.
-    #[serde(skip_serializing_if = "is_false")]
-    pub(crate) republishes: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Export {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) exported: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) local: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) from: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) imported: Option<String>,
-    #[serde(rename = "type")]
-    pub(crate) type_only: bool,
-    pub(crate) line: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) signature: Option<TextSpan>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) doc: Option<TextSpan>,
-    /// The role tags its doc declares, as `declared_role` bits.
-    #[serde(rename = "roles", skip_serializing_if = "is_zero", serialize_with = "crate::declared_role::serialize")]
-    pub(crate) tags: u8,
-    /// A key of the object `export =` or `module.exports =` hands out.
-    #[serde(skip_serializing_if = "is_false")]
-    pub(crate) assigned: bool,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Read {
     pub requests: Vec<Request>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -144,6 +73,18 @@ impl Lines {
 
     pub(crate) fn at(&self, offset: u32) -> u32 {
         self.0.partition_point(|start| *start <= offset as usize) as u32
+    }
+
+    /// The line a span ends on: the line of its last byte, so a declaration
+    /// ending at a line break ends on the line it closes, and an empty span
+    /// on the line it starts.
+    pub(crate) fn last(&self, span: oxc_span::Span) -> u32 {
+        self.at(span.end.saturating_sub(1).max(span.start))
+    }
+
+    /// The byte each line starts at, the first line first.
+    pub(crate) fn starts(&self) -> &[usize] {
+        &self.0
     }
 }
 
@@ -243,7 +184,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         },
         bindings: group.bindings,
         line: lines.at(group.at),
-        republishes: false,
+        republishes: false, guessed: false, item: false,
     }));
 
     let mut entries: Vec<_> = record
@@ -299,6 +240,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             doc: harvest.doc(entry.statement_span.start),
             assigned: false,
             tags,
+            line_text: None,
         });
 
         let Some(value) = from else { continue };
@@ -344,6 +286,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             doc: harvest.doc(at.start),
             assigned: false,
             tags,
+            line_text: None,
         });
     }
     // An object the module hands out whole exports each key, when it spells them all.
@@ -366,6 +309,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
                 doc,
                 tags,
                 assigned: true,
+                line_text: None,
             });
         }
     }
@@ -378,20 +322,16 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         },
         bindings: group.bindings,
         line: group.line,
-        republishes: true,
+        republishes: true, guessed: false, item: false,
     }));
 
     let mut reasons = Vec::new();
     // One scope tree serves every reader that resolves a name by scope.
     let built = SemanticBuilder::new().build(&parsed.program);
     let scoping = built.semantic.scoping();
-    let (members, binding_members, loads, taken) = members_and_loads_in(&parsed.program, scoping, &lines, &requests);
-    // A binding destructured off a module it holds is that module's value under
-    // a local name, as an import binds one, and declares nothing of its own,
-    // unless the file exports it: the export publishes the binding, and the
-    // binding is what says what it is, as `export const s = lib.shout` does.
-    let published: HashSet<&str> = exports.iter().filter(|it| it.from.is_none()).filter_map(|it| it.local.as_deref().or(it.exported.as_deref())).collect();
-    harvest.symbols.retain(|symbol| published.contains(symbol.name.as_str()) || !taken.contains(&(symbol.name.clone(), symbol.line)));
+    // A name destructured off a module it holds is harvested as a binding, as
+    // any top-level destructure is, so it stays a declaration of that kind.
+    let (members, binding_members, loads) = members_and_loads_in(&parsed.program, scoping, &lines, &requests);
     requests.extend(loads.dynamic);
     reasons.extend((0..loads.unread_dynamic).map(|_| "an `import()` whose specifier is not a literal".to_owned()));
     requests.extend(loads.required);
@@ -432,7 +372,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
         size: Some(size),
         doc: harvest.module_doc,
-    };
+    }.texted(&crate::span_text::Source::new(source, lines.starts()));
     drop(built);
     (read, parsed.program)
 }
@@ -447,14 +387,6 @@ fn unread_statement(statement: &Statement) -> bool {
         _ => return false,
     };
     source.value.as_str().is_none()
-}
-
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
-fn is_zero(value: &u8) -> bool {
-    *value == 0
 }
 
 fn import_name(name: &ImportImportName<'_>) -> String {
@@ -496,3 +428,11 @@ mod binding_members_tests;
 #[cfg(test)]
 #[path = "read_passed_tests.rs"]
 mod passed_tests;
+
+#[cfg(test)]
+#[path = "read_required_tests.rs"]
+mod required_tests;
+
+#[cfg(test)]
+#[path = "read_written_tests.rs"]
+mod written_tests;

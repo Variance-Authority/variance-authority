@@ -43,8 +43,8 @@ function reading(visits: number[], said: [number, string][] = [], stopped = fals
 }
 
 /** {@link reading} of a case that ran in pages: test lines and the realm parts the page story says. */
-function paged(visits: number[], lines: [number, number, number][], parts: [number, number, number, number][]): Loaded {
-  const read = reading(visits);
+function paged(visits: number[], lines: [number, number, number][], parts: [number, number, number, number][], said: [number, string][] = []): Loaded {
+  const read = reading(visits, said);
   return { ...read, story: { ...read.story, lines, parts } };
 }
 
@@ -52,6 +52,14 @@ const passed = (...readings: Loaded[]) => ({ name: 'passed', readings });
 const threw = (...readings: Loaded[]) => ({ name: 'threw', readings });
 
 describe('two sides of a case', () => {
+  it('are the same case when they differ only in when each step ran', () => {
+    const at = (...stamps: number[]): Loaded => {
+      const read = reading([1, 2, 3, 4]);
+      return { ...read, story: { ...read.story, stamps: Float64Array.from(stamps), end: stamps.at(-1)! + 1 } };
+    };
+    expect(compareLoaded(ROOT, [passed(at(1, 2, 3, 4)), threw(at(1, 50, 900, 901))])).toMatchObject({ only: [], orders: [] });
+  });
+
   it('are told apart by an arm one side took on every reading and the other on none', () => {
     const comparison = compareLoaded(ROOT, [
       passed(reading([1, 2, 3, 4]), reading([1, 2, 3, 2, 4])),
@@ -104,6 +112,43 @@ describe('two sides of a case', () => {
 
     expect(comparison.only.map((only) => [only.sides, only.said])).toEqual([[['passed'], ['console.log stock 1']], [['threw'], ['console.log stock 0']]]);
     expect(comparison.unsteady.said).toBe(3);
+  });
+
+  it('are told apart by what a line did to the page, counts and all', () => {
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[1, 'page +2 −0 nodes, 1 attribute, 0 text']]), reading([1, 4], [[1, 'page +2 −0 nodes, 1 attribute, 0 text']])),
+      threw(reading([1, 4], [[1, 'page +1 −0 nodes, 0 attributes, 0 text']], true), reading([1, 4], [], true)),
+    ]);
+
+    expect(comparison.only.map((only) => [only.sides, only.said])).toEqual([[['passed'], ['page +2 −0 nodes, 1 attribute, 0 text']]]);
+    expect(comparison.unsteady.said).toBe(1);
+  });
+
+  it('are told apart by a change to the page that lands a commit later, and not by one every run shares', () => {
+    const main = 'dom + main in App at commit 1';
+    const toast = (commit: number): [number, string] => [1, `dom + div role="status" "Saved" in Toast at commit ${commit}`];
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[1, main], toast(2)]), reading([1, 4], [[1, main], toast(2)])),
+      threw(reading([1, 4], [[1, main], toast(3)], true), reading([1, 4], [[1, main], toast(3)], true)),
+    ]);
+
+    expect(comparison.only.map((only) => [only.sides, only.said])).toEqual([
+      [['passed'], ['dom + div role="status" "Saved" in Toast at commit 2']],
+      [['threw'], ['dom + div role="status" "Saved" in Toast at commit 3']],
+    ]);
+  });
+
+  it('are not told apart by what the browser painted, held or moved, nor by where it said so', () => {
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[0, 'first paint'], [1, 'largest paint: img.hero']]), reading([1, 4], [[2, 'first paint'], [2, 'held a frame (61 ms)']])),
+      threw(reading([1, 4], [[1, 'layout moved 0.12']], true), reading([1, 4], [[1, 'largest paint: h1'], [2, 'layout moved <0.01']], true)),
+    ]);
+
+    expect({ only: comparison.only, orders: comparison.orders, unsteady: comparison.unsteady }).toEqual({
+      only: [],
+      orders: [],
+      unsteady: expect.objectContaining({ said: 0, order: 0 }),
+    });
   });
 
   it('list the lines one side said every time in the order it said them, not by their text', () => {
@@ -296,5 +341,19 @@ describe('sides that are different cases', () => {
       threw(paged([4, 1], [[0, 5, 0]], [[0, 0, 1, 1], [2, 0, 2, 2]]), paged([4, 1], [[0, 5, 0]], [[0, 0, 1, 1], [2, 0, 2, 2]])),
     ]);
     expect(within.orders).toHaveLength(1);
+  });
+
+  it('place a frame\'s work under the line a note the browser reported counts toward', () => {
+    // On the threw side the browser's report came between the two frames' work,
+    // after line 6 began: price ran under line 5 and removeItem under line 6.
+    const plain = paged([4, 1], [[0, 5, 0], [1, 6, 0]], [[0, 0, 2, 2], [1, 0, 1, 1]]);
+    const reported = paged([4, 1], [[0, 5, 0], [1, 6, 1]], [[0, 0, 2, 2], [1, 0, 1, 1]], [[1, 'first paint']]);
+    const sides = (threw: Loaded) => [
+      passed(paged([1, 4], [[0, 5, 0], [1, 6, 0]], [[0, 0, 1, 1], [1, 0, 2, 2]]), paged([1, 4], [[0, 5, 0], [1, 6, 0]], [[0, 0, 1, 1], [1, 0, 2, 2]])),
+      { name: 'threw', readings: [threw, threw] },
+    ];
+
+    expect(compareLoaded(ROOT, sides(reported)).orders).toEqual(compareLoaded(ROOT, sides(plain)).orders);
+    expect(compareLoaded(ROOT, sides(reported)).orders).toHaveLength(1);
   });
 });

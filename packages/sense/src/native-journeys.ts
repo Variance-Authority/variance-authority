@@ -25,6 +25,14 @@ export interface NativeJourneysPrepared {
   readonly commit?: string | null;
 }
 
+/** Where lines of a file stood at a commit, or why git could not say. */
+export interface NativeLinesThen {
+  readonly unplaced?: string | null;
+  /** Whether the file differs from the commit at all. */
+  readonly changed: boolean;
+  readonly lines: readonly (number | null)[];
+}
+
 /** The recording's commit as the caller read it, or why there is none. */
 export interface NativeJourneysCommit {
   readonly commit?: string | null;
@@ -54,6 +62,8 @@ export interface NativeJourneysCall {
   readonly name?: string | null;
   readonly file?: string | null;
   readonly line?: number | null;
+  /** The far end's last line. */
+  readonly end?: number | null;
   /** The asked file's own function the call lands on or leaves from, when the question was the whole file. */
   readonly at?: string | null;
   readonly cases: number;
@@ -189,6 +199,8 @@ export interface NativeJourneyBlock {
 /** One case, numbered by its position in the recording. */
 export interface NativeJourneyCase {
   readonly case: number;
+  /** The id the record names the case by, the one its other sections, Eyes journals among them, are joined on. */
+  readonly id: string;
   readonly file: string;
   readonly name: string;
   /** The regions its journey entered. */
@@ -334,8 +346,8 @@ export interface NativeTestComposition {
   readonly test?: NativeJourneyCase | null;
   /** Regions it entered that more than half the suite entered too. */
   readonly structure: number;
-  /** Other tests whose footprint is exactly its own. */
-  readonly alike: number;
+  /** Other tests whose footprint is exactly its own, in recording order; `blocks` is that footprint. */
+  readonly alike: readonly NativeJourneyCase[];
   /** Smaller tests with nine tenths of their footprint inside it, most shared first. */
   readonly pieces: readonly NativeJourneyPiece[];
   /** Larger tests holding nine tenths of it, smallest first. */
@@ -346,6 +358,54 @@ export interface NativeTestComposition {
   readonly own: readonly NativeJourneyBlock[];
   /** What no piece entered, in modules a piece entered: paths of a piece only it takes. */
   readonly reached: readonly NativeJourneyBlock[];
+}
+
+/** One recorded region of a module a test entered. */
+export interface NativeRanRegion {
+  readonly kind: string;
+  readonly line: number;
+  readonly end: number;
+  /** Whether it holds source text, not code the transform wrote. */
+  readonly source: boolean;
+  /** The name of the function it is written in, when one is recorded. */
+  readonly function?: string | null;
+  /** Whether the test entered it. */
+  readonly entered: boolean;
+  /** Whether more than half the suite entered it, as a composition counts structure. */
+  readonly structure: boolean;
+  /** Whether the test entered the function it is written in, itself for a function; absent when no recorded function holds it. */
+  readonly functionEntered?: boolean | null;
+  /**
+   * How many other tests entered it: none says only this test enters it when
+   * it did, and no test takes it when it did not.
+   */
+  readonly others: number;
+  /** The smallest other journey that entered it; absent when no other test did. `blocks` is its journey size. */
+  readonly smallest?: NativeJourneyCase | null;
+}
+
+/** A module a test entered, with every region recorded in it, in row order. */
+export interface NativeRanModule {
+  readonly file: string;
+  /**
+   * Whether the record names the region around each of its regions. When it
+   * does not, which function holds a region inside one is not known, and
+   * neither is what the test passed by there.
+   */
+  readonly ownersNamed: boolean;
+  readonly regions: readonly NativeRanRegion[];
+}
+
+/** Which regions one test entered, and which it passed by, in every module it entered. */
+export interface NativeTestRan {
+  /** Why the recording cannot answer; every other field is empty then. */
+  readonly notRecorded?: string | null;
+  /** Cases in the recording. */
+  readonly suite: number;
+  /** The test asked about; `blocks` is how many regions it entered. */
+  readonly test?: NativeJourneyCase | null;
+  /** The modules it entered at least one region of, in file order. */
+  readonly modules: readonly NativeRanModule[];
 }
 
 /** The journey calls on a git listing the addon holds, carrying it rather than asking git again. */
@@ -388,4 +448,10 @@ export interface NativeJourneys {
   journeyMap?(recording: string, file: string, terms?: string[] | null, known?: NativeJourneyMapFile | null): NativeJourneyMap;
   /** What the test declared in `file`, chosen by `name` among several, is made of. */
   testComposition?(recording: string, file: string, name?: string | null): NativeTestComposition;
+  /** Which regions the test declared in `file`, chosen by `name` among several, entered, in every module it entered. */
+  testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
+  /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
+  linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
+  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
 }

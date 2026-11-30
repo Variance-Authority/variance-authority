@@ -14,16 +14,21 @@ use serde::Serialize;
 #[path = "dependency_lexicon_catalogue.rs"] mod catalogue;
 #[path = "dependency_lexicon_codec.rs"] mod codec;
 #[path = "dependency_lexicon_entry.rs"] mod entry;
+#[path = "dependency_lexicon_files.rs"] mod files;
+#[path = "dependency_lexicon_finds.rs"] mod finds;
+#[cfg(test)]
+#[path = "dependency_lexicon_finds_tests.rs"]
+mod finds_tests;
 #[path = "dependency_lexicon_sites.rs"] mod sites;
 #[path = "dependency_lexicon_stamps.rs"] mod stamps;
 #[path = "dependency_lexicon_view.rs"] mod view;
 #[path = "dependency_lexicon_wanted.rs"] mod wanted;
 #[path = "dependency_lexicon_query.rs"]
-mod query;
+pub(crate) mod query;
 #[path = "dependency_stack.rs"]
 mod stack;
 #[path = "dependency_described.rs"]
-mod describing;
+pub(crate) mod describing;
 #[path = "dependency_purpose.rs"]
 pub(crate) mod purposes;
 use purposes::Purpose;
@@ -41,12 +46,12 @@ struct Name { name: String, kind: String, at: String, line: u32, signature: Opti
 struct Source { at: String, digest: String }
 /// The `README.md` beside an installed package's manifest: where it is and how long, or why it did not read.
 #[derive(Clone, Serialize)]
-struct Readme {
-    at: String,
+pub(crate) struct Readme {
+    pub(crate) at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    lines: Option<u32>,
+    pub(crate) lines: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    unreadable: Option<String>,
+    pub(crate) unreadable: Option<String>,
 }
 #[derive(Clone)]
 struct Api {
@@ -109,10 +114,10 @@ pub fn refresh_dependency_lexicon(
 /// the chain, and the next refresh reads that increment again.
 enum Wrote { Held, None, Appended(usize, sites::Writer), Rebuilt(Vec<u8>, sites::Writer) }
 
-fn refresh(root: String, index: String, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
+pub(crate) fn refresh(root: String, index: String, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
     let root_path = Path::new(&root);
     // Read before anything else, so a chain that moves during the refresh is never recorded as the one it read.
-    let (chain, working) = crate::index_chain::manifest_digests(&index).map_or((None, 0), |(chain, working)| (Some(chain), working));
+    let (chain, working) = crate::index_chain::manifest_references(&index).map_or((None, 0), |(chain, working)| (Some(chain), working));
     let base = chain.as_ref().map_or(0, |chain| chain.len().saturating_sub(working));
     let held_catalogue = fs::read(&path).ok();
     let held_sites = fs::read(&sites_path).ok();
@@ -120,9 +125,9 @@ fn refresh(root: String, index: String, path: String, sites_path: String, tsconf
         // An older catalogue answers questions, but nothing in it is reused: its owners or its stems were cut another way.
         .filter(|catalogue| catalogue.older().is_none());
     let state = held_sites.as_deref().and_then(State::read);
-    let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(String::as_str)));
+    let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|
-        state.seen.as_ref().is_some_and(|seen| seen.iter().copied().eq(chain[base..].iter().map(String::as_str))));
+        state.seen.as_ref().is_some_and(|seen| seen.iter().copied().eq(chain[base..].iter().map(|reference| reference.digest.as_str()))));
     let held_stamps = catalogue.as_ref().map(Catalogue::stamps).unwrap_or_default();
     let moved = if catalogue.is_some() { stamps::moved(root_path, &held_stamps) } else { Vec::new() };
     let refreshed = |summary: [u32; 4], unchanged: bool, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
@@ -196,7 +201,7 @@ fn refresh(root: String, index: String, path: String, sites_path: String, tsconf
 }
 
 /// The requests file made whole over the chain's base, not yet written.
-fn rebuilt(index: &str, chain: &[String], base: usize, internal: &HashSet<&str>, digest: &str) -> napi::Result<Wrote> {
+fn rebuilt(index: &str, chain: &[crate::index_chain::Reference], base: usize, internal: &HashSet<&str>, digest: &str) -> napi::Result<Wrote> {
     let (bytes, writer) = sites::rebuild(index, chain, base, internal, digest).ok_or_else(|| failed("the source index did not read"))?;
     Ok(Wrote::Rebuilt(bytes, writer))
 }

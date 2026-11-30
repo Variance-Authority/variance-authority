@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/sense-darwin-arm64",
-  "version": "0.25.0",
+  "version": "0.37.0",
   "description": "The prebuilt source scanner @variance-authority/sense loads on macOS arm64.",
   "keywords": [
     "variance-authority",
@@ -32,6 +32,7 @@
     "prepack": "node ../../scripts/verify-native-pack.mjs"
   },
   "files": [
-    "scan.node"
+    "scan.node",
+    "variance.exe"
   ]
 }

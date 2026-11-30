@@ -1,11 +1,21 @@
+import { mkdir, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sourceIndexPath } from '@variance-authority/sense';
 import {
   atDistance,
   type ExecutionNarrowing,
+  kept,
+  placed,
   type TestDistance,
 } from '@variance-authority/sense/test-selection';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { parseArgs } from '../parse.js';
-import { inLeg } from './select-leg.js';
+import { followUpsLogPath, holdFollowUps, releaseFollowUps } from './index-follow-ups.js';
+import { inLeg, parseAtDistance } from './select-leg.js';
+import { suiteOf } from './select-suite.js';
 import { formatSelection, selectionNotes, skippableTests, type SelectInput } from './select.js';
 
 /**
@@ -45,12 +55,27 @@ function read(distances: readonly TestDistance[] = DISTANCES, incomplete?: reado
 
 describe('--at-distance on the command line', () => {
   it('reads a range of hop counts', () => {
-    expect(parseArgs(['select', '--at-distance', '0-2'])).toMatchObject({ atDistance: { from: 0, to: 2 } });
-    expect(parseArgs(['select', '--at-distance', '3-'])).toMatchObject({ atDistance: { from: 3 } });
+    expect(parseAtDistance((parseArgs(['select', '--at-distance', '0-2']) as { atDistance?: string }).atDistance)).toEqual({ from: 0, to: 2 });
+    expect(parseAtDistance('3-')).toMatchObject({ from: 3 });
   });
 
-  it('refuses what is not a range of hop counts', () => {
-    expect(() => parseArgs(['select', '--at-distance', '0-e'])).toThrow(/--at-distance takes hop counts/);
+  it.each([['select'], ['shards', '--setup', '1'], ['coverage'], ['covering', '--file', 'src/total.ts']])('refuses what is not a range of hop counts, for `%s`, before it waits on or reads anything', async (...command) => {
+    const root = await mkdtemp(join(tmpdir(), 'va-at-distance-'));
+    const cwd = process.cwd();
+    const index = sourceIndexPath(root);
+    await mkdir(dirname(index), { recursive: true });
+    // This process is live and never lets the lock go, so a command that waits on it never returns.
+    holdFollowUps(index, { pid: process.pid, log: followUpsLogPath(index) });
+    try {
+      process.chdir(root);
+      let err = '';
+      const code = await main([...command, '--at-distance', '0-e'], { out: () => {}, err: (text) => (err += text) });
+      expect(code).not.toBe(0);
+      expect(err).toContain('--at-distance takes hop counts');
+    } finally {
+      releaseFollowUps(index, process.pid);
+      process.chdir(cwd);
+    }
   });
 });
 
@@ -84,6 +109,13 @@ describe('one leg of the selection', () => {
     expect(selection.left).toEqual([FAR, GHOST]);
     expect(selection.leg).toEqual({ from: 0, to: 2 });
     expect(selection.widened).toBeUndefined();
+  });
+
+  it('hands a seam the tests the leg left, so a headline over none does not say the change reached none', () => {
+    const suite = suiteOf(read(), { from: 0, to: 0 });
+
+    expect([...suite.skip]).toEqual(WHOLE);
+    expect([...(suite.left ?? [])]).toEqual([FAR, GHOST, MID, NEAR]);
   });
 
   it('skips the tests nearer than an open leg, and runs the unplaced with it', () => {
@@ -408,6 +440,53 @@ describe('one leg of the selection', () => {
 
     expect(selection.skip).toEqual([]);
     expect(selection.left).toEqual([]);
+  });
+
+  describe("as the waves of one shard, which read the same record and must not run a file twice", () => {
+    const NEW = 'test/new.test.ts';
+    const discovered = [...WHOLE, NEW, PARTIAL];
+    const waves = (input: SelectInput) =>
+      [{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }].map((leg) => kept(suiteOf(input, { ...leg, partition: true }), discovered));
+
+    it('runs a file the record never saw in the leg that starts at 0 hops alone', () => {
+      const [near, far] = waves(read(DISTANCES, [PARTIAL]));
+
+      expect(near).toEqual([MID, NEAR, NEW]);
+      expect(far).toEqual([FAR, GHOST, PARTIAL]);
+    });
+
+    it('runs every file of a reading that could not narrow in the leg that starts at 0 hops alone', () => {
+      const [near, far] = waves({ at: '/cache/coverage.bin', ground: { kind: 'no-journal' } });
+
+      expect(near).toEqual(discovered);
+      expect(far).toEqual([]);
+    });
+
+    it('runs no nearer test in a later leg, whatever stands before HEAD', () => {
+      const input = read(DISTANCES, [PARTIAL]);
+      const after: SelectInput = input.ground.kind === 'read' ? { ...input, ground: { ...input.ground, unrunAtHead: [GHOST, MID] } } : input;
+      const [near, far] = waves(after);
+
+      expect([...near, ...far].sort()).toEqual([...new Set([...near, ...far])].sort());
+      expect(far).toEqual([FAR, GHOST, PARTIAL]);
+    });
+
+    it('places the same files in every wave it was told the shard runs, so its waves take the one part the plan priced', () => {
+      const input = read(DISTANCES, [PARTIAL]);
+      const placing = { from: 0, to: Number.MAX_SAFE_INTEGER };
+      const [near, far] = [{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }].map((leg) =>
+        placed(suiteOf(input, { ...leg, partition: true, placing }), discovered),
+      );
+
+      expect(near).toEqual(far);
+      expect([...near!].sort()).toEqual(waves(input).flat().sort());
+    });
+
+    it('places a wave alone when the shard was not told which waves it runs, as a plan that priced that wave alone placed it', () => {
+      const input = read(DISTANCES, [PARTIAL]);
+
+      expect(placed(suiteOf(input, { from: 0, to: 2, partition: true }), discovered)).toEqual(waves(input)[0]);
+    });
   });
 
   it('refuses a leg over a journey file, which measures no hops', () => {

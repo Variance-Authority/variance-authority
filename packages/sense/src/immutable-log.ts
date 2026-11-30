@@ -14,16 +14,18 @@
  * that layer into the base before work (`native/src/ready_index.rs`).
  */
 
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { digestBytes, type Digest } from './digest.js';
+import type { Digest } from '@variance-authority/core/format';
 
 const MAGIC = Buffer.from('VAIDXLSM');
 const VERSION = 1;
 const HEADER_BYTES = MAGIC.length + 4;
+/** How many manifests a reader follows while writers keep moving it, before it keeps the prefix it read as `moved`. */
+const MOVED_ATTEMPTS = 8;
 
-interface SegmentReference {
+/** One segment a manifest names: its `v1:` digest, the first half of its bytes' sha256, and its length. */
+export interface SegmentReference {
   readonly digest: Digest;
   readonly length: number;
 }
@@ -48,82 +50,72 @@ export interface ImmutableLog {
    * one that was published, and a reader that answers from it is answering late.
    */
   readonly dropped: number;
+  /**
+   * Whether the manifest moved under every read: `dropped` then counts segments
+   * writers replaced, not damage. Only a manifest that held still while one of
+   * its segments was missing is damaged.
+   */
+  readonly moved: boolean;
+  /**
+   * Segments lost to damage: `dropped`, less those a moved read lost to writers.
+   * What `keep` cuts later, and a moved read that kept nothing, count in full.
+   */
+  readonly damaged: number;
   /** The same chain cut to its first `count` segments, for a caller that rejects one further on. */
   keep(count: number): ImmutableLog;
 }
 
 /**
  * Open the committed chain. Missing state is an empty chain and a malformed
- * manifest throws; a segment that is missing or fails its digest ends the chain
+ * manifest throws; a segment that is missing or of another length ends the chain
  * there, and `dropped` counts what it cost.
  */
 export async function openImmutableLog(path: string): Promise<ImmutableLog> {
   named(path);
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(path);
-  } catch (error) {
-    if (!missing(error)) throw error;
-    return logAt(path, [], [], false, false);
-  }
-
-  if (!bytes.subarray(0, MAGIC.length).equals(MAGIC)) {
-    return logAt(path, [], [bytes], true, true);
-  }
-
-  const references = decodeManifest(bytes);
-  const directory = segmentDirectory(path);
-  const read = await Promise.all(references.map(async (reference) => {
+  for (let attempt = 1; ; attempt += 1) {
+    let bytes: Buffer;
     try {
-      const segment = await readFile(join(directory, fileName(reference.digest)));
-      return segment.length === reference.length && digestBytes(segment) === reference.digest
-        ? segment
-        : undefined;
-    } catch {
-      return undefined;
+      bytes = await readFile(path);
+    } catch (error) {
+      if (!missing(error)) throw error;
+      return logAt(path, [], [], false, false);
     }
-  }));
-  const valid = read.findIndex((segment) => segment === undefined);
-  const count = valid === -1 ? read.length : valid;
-  return logAt(
-    path,
-    references.slice(0, count),
-    read.slice(0, count) as Buffer[],
-    false,
-    true,
-    references.length - count,
-  );
-}
 
-/**
- * The committed segments, read where waiting is not available.
- *
- * A transform hook is the caller: it is handed a module, it must return the
- * transformed text, and there is no point in it at which anything may be
- * awaited. Reading is the half of the log that can answer under that
- * constraint — a base and at most one working layer over it, each file
- * checked against the length and digest the manifest published for it, and none
- * of them held open by a writer.
- */
-export function readImmutableLog(path: string): readonly Buffer[] {
-  named(path);
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(path);
-  } catch (error) {
-    if (!missing(error)) throw error;
-    return [];
+    if (!bytes.subarray(0, MAGIC.length).equals(MAGIC)) {
+      return logAt(path, [], [bytes], true, true);
+    }
+
+    const references = decodeManifest(bytes);
+    const directory = segmentDirectory(path);
+    const read = await Promise.all(references.map(async (reference) => {
+      try {
+        const segment = await readFile(join(directory, fileName(reference.digest)));
+        // The digest names the file, computed by the writer from the bytes it
+        // renamed into place: hashing them again on every open was most of its cost.
+        return segment.length === reference.length ? segment : undefined;
+      } catch {
+        return undefined;
+      }
+    }));
+    const valid = read.findIndex((segment) => segment === undefined);
+    // A writer removes the segments its manifest stopped naming, so a segment
+    // missing under a manifest that has since moved is a read that lost the
+    // race, not a damaged chain.
+    const raced = valid !== -1 && await moved(path, bytes);
+    if (raced && attempt < MOVED_ATTEMPTS) continue;
+    const count = valid === -1 ? read.length : valid;
+    // Nothing left is no answer, late or not.
+    const late = raced && count > 0 ? references.length - count : 0;
+    return logAt(
+      path,
+      references.slice(0, count),
+      read.slice(0, count) as Buffer[],
+      false,
+      true,
+      references.length - count,
+      late,
+    );
   }
-  if (!bytes.subarray(0, MAGIC.length).equals(MAGIC)) return [bytes];
-
-  const directory = segmentDirectory(path);
-  return decodeManifest(bytes).map((reference) => {
-    const segment = readFileSync(join(directory, fileName(reference.digest)));
-    if (segment.length !== reference.length || digestBytes(segment) !== reference.digest) {
-      throw new Error('invalid immutable log segment');
-    }
-    return segment;
-  });
 }
 
 /** No chain at `path`: what a save writes over state that could not be opened. */
@@ -139,6 +131,7 @@ function logAt(
   legacy: boolean,
   committed: boolean,
   dropped = 0,
+  late = 0,
 ): ImmutableLog {
   return {
     path,
@@ -147,8 +140,10 @@ function logAt(
     legacy,
     committed,
     dropped,
+    moved: late > 0,
+    damaged: dropped - late,
     keep: (count) => count >= segments.length
-      ? logAt(path, references, segments, legacy, committed, dropped)
+      ? logAt(path, references, segments, legacy, committed, dropped, late)
       : logAt(
           path,
           references.slice(0, count),
@@ -156,11 +151,17 @@ function logAt(
           legacy,
           committed,
           dropped + segments.length - count,
+          late,
         ),
   };
 }
 
-function decodeManifest(bytes: Buffer): readonly SegmentReference[] {
+/**
+ * The segments a manifest's bytes name, in order. Throws on bytes that are not
+ * a manifest: for a copy of a chain, which carries the manifest as it is and
+ * places the segments it names ({@link segmentPath}).
+ */
+export function decodeManifest(bytes: Buffer): readonly SegmentReference[] {
   if (bytes.length < HEADER_BYTES) throw new Error('invalid immutable log manifest');
   const length = bytes.readUInt32LE(MAGIC.length);
   if (length !== bytes.length - HEADER_BYTES) throw new Error('invalid immutable log manifest');
@@ -215,7 +216,19 @@ function named(path: string): void {
   }
 }
 
-function segmentDirectory(path: string): string { return `${path}.segments`; }
+async function moved(path: string, read: Buffer): Promise<boolean> {
+  try {
+    return !(await readFile(path)).equals(read);
+  } catch (error) {
+    if (!missing(error)) throw error;
+    return true;
+  }
+}
+
+/** Where the chain whose manifest is at `path` keeps the segment `digest`. */
+export function segmentPath(path: string, digest: Digest): string { return join(segmentDirectory(path), fileName(digest)); }
+/** Where the chain whose manifest is at `path` keeps its segments. */
+export function segmentDirectory(path: string): string { return `${path}.segments`; }
 function fileName(digest: Digest): string { return `${digest.replace(':', '-')}.bin`; }
 function missing(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error &&

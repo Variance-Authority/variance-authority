@@ -12,10 +12,34 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ModuleId } from '../instrument/index.js';
 import probeLists from '../instrument/probe-lists.cjs';
 import probeLog from '../instrument/probe-log.cjs';
+import probeSet from '../instrument/probe-set.cjs';
 import caseOwner from './case-owner.cjs';
 import journalFormat from './journal-format.cjs';
 import type { JourneyCollector, JourneyTrace } from './journey.js';
 import { UNATTRIBUTED } from './stitch.js';
+
+/**
+ * Which bucket a probe logs into, for either head: the journey `running` names,
+ * else the process's. What `enter` named comes first in `running` and the trace
+ * after it, so a test's request stays the test's. The last answer is kept:
+ * consecutive probes almost always share a journey, and a string compare is
+ * cheaper than a `Map.get`.
+ */
+export function journeyScope<Bucket extends { readonly closed: boolean }>(
+  running: () => string | undefined,
+  bucketFor: (journey: string) => Bucket,
+): () => Bucket {
+  let lastJourney = UNATTRIBUTED;
+  let lastBucket = bucketFor(UNATTRIBUTED);
+  return () => {
+    const journey = running() ?? UNATTRIBUTED;
+    if (journey !== lastJourney || lastBucket.closed) {
+      lastJourney = journey;
+      lastBucket = bucketFor(journey);
+    }
+    return lastBucket;
+  };
+}
 
 /**
  * How a collector a build installed learns the trace afterwards: the build runs
@@ -67,7 +91,7 @@ export function writeParts(
   const previous = Object.getOwnPropertyDescriptor(globalThis, '__VA__');
   const store = new AsyncLocalStorage<string>();
   const depth = new Map<string, number>();
-  const engine = probeLog.createEngine(true);
+  const engine = probeLog.createEngine(true, probeSet.probeSet);
   type Bucket = ReturnType<typeof engine.open>;
   const buckets = new Map<string, Bucket>();
   const bucketFor = (journey: string): Bucket => {
@@ -82,16 +106,7 @@ export function writeParts(
     }
     return bucket;
   };
-  let lastJourney = UNATTRIBUTED;
-  let lastBucket = bucketFor(UNATTRIBUTED);
-  engine.scope((): Bucket => {
-    const journey = store.getStore() ?? trace?.current() ?? UNATTRIBUTED;
-    if (journey !== lastJourney || lastBucket.closed) {
-      lastJourney = journey;
-      lastBucket = bucketFor(journey);
-    }
-    return lastBucket;
-  });
+  engine.scope(journeyScope(() => store.getStore() ?? trace?.current(), bucketFor));
 
   const common = new Map<ModuleId, Set<number>>();
   const keep = (id: ModuleId, ordinal: number): void => {

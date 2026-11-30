@@ -20,25 +20,25 @@ use super::Api;
 /// A package that says it does what was asked.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Described {
+pub(crate) struct Described {
     package: String,
-    specifier: String,
+    pub(crate) specifier: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    version: Option<String>,
-    manifest: String,
+    pub(crate) version: Option<String>,
+    pub(crate) manifest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    declared_as: Option<String>,
+    pub(crate) declared_as: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    imports: Option<u32>,
+    pub(crate) imports: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    site: Option<String>,
+    pub(crate) site: Option<String>,
     imported: bool,
     /// The question's words the package holds, as the question wrote them.
-    words: Vec<String>,
+    pub(crate) words: Vec<String>,
     /// How many of them the package says about itself rather than through a name.
     said: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
+    pub(crate) description: Option<String>,
 }
 
 /// The question's distinct stems by the rule `cut`, each with the word it was written as.
@@ -48,6 +48,12 @@ fn asked(query: &str, cut: fn(&str) -> Vec<String>) -> BTreeMap<String, String> 
         for stem in cut(word) { asked.entry(stem).or_insert_with(|| word.to_lowercase()); }
     }
     asked
+}
+
+/// The question's distinct stems, each with the first word written for it,
+/// cut as [`described_words`] cuts them: what `classify` asks a path for.
+pub(crate) fn code_words(query: &str) -> BTreeMap<String, String> {
+    asked(query, code_stems)
 }
 
 /// The question's distinct stems as `[stem, word]` pairs, for the repository's
@@ -77,11 +83,20 @@ pub fn word_stems(words: Vec<String>) -> Vec<String> {
     words.iter().map(|word| stem(word)).collect()
 }
 
+/// The stems `query` asks a package's purpose for, and how many of them a package must hold to describe it: the
+/// rule [`described`] keeps a package by. `None` when the question has no word to describe.
+pub(super) fn wanted(query: &str) -> Option<(Vec<String>, usize)> {
+    wanted_of(&asked(query, stems))
+}
+
+fn wanted_of(asked: &BTreeMap<String, String>) -> Option<(Vec<String>, usize)> {
+    (!asked.is_empty()).then(|| (asked.keys().cloned().collect(), asked.len().div_ceil(2)))
+}
+
 /// The packages in `rows` that describe `query`, best first; `None` when the question has no word to describe.
 pub(super) fn described<'a>(query: &str, rows: impl Iterator<Item = (&'a Row<'a>, &'a Api)>, limit: usize) -> Option<(u32, Vec<Described>)> {
     let asked = asked(query, stems);
-    if asked.is_empty() { return None; }
-    let needed = asked.len().div_ceil(2);
+    let (_, needed) = wanted_of(&asked)?;
     let mut best = BTreeMap::<(String, String), Described>::new();
     for (row, api) in rows {
         let Some(purpose) = api.purpose.as_ref() else { continue };

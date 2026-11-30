@@ -19,13 +19,15 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { Digest } from '../digest.js';
+import type { Digest } from '@variance-authority/core/format';
 import { runTexts } from '../text-digests.js';
-import { instrumentationId, type InstrumentMode, type ModuleId } from '../instrument/index.js';
+import { instrumentationId, type InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import { askedForStories } from '../story/directory.js';
 import { CUT_VARIABLE, cutFiles, removeCut } from './case-cut.js';
-import { freshCases } from './case-fold.js';
+import { foldCases, freshCases } from './case-fold.js';
+import { caseAttempts } from './case-attempts.js';
+import { jestAttempts, type JestAttempts } from './jest-attempts.js';
 import { caseDurations, finishedCase } from './case-durations.js';
 import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
@@ -34,16 +36,14 @@ import { jestPhases, reportedDuration, type JestPerfStats } from './reported-tim
 import { journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { laidProbes, landRun } from './commit-runs.js';
+import { configuredWorkers } from './machine.js';
+import { readMachine } from './machine-read.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
-import {
-  crossingsOf,
-  loadedOf,
-  projectPath,
-  type CapturedModule,
-  type ReadJournal,
-} from './instrumented-modules.js';
-import { coverageModule } from './coverage-rows.js';
+import { projectPath, type CapturedModule } from './instrumented-modules.js';
+import { runCrossings, runModuleIds, type RunCrossings, type RunJournal } from './run-crossings.js';
+import { crossedModules } from './coverage-rows.js';
+import type { RunCoverage } from './format.js';
 import { deriveModules } from './captured-modules.js';
 import {
   CASE_DIRECTORY_VARIABLE,
@@ -57,10 +57,11 @@ import {
 import {
   type CoveragePrecondition,
   type CoverageTest,
-  type TestCoverage,
 } from './index.js';
-import { recordsAlone } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
+import { recordsAlone } from './mainline-layer.js';
+import { handedRecord } from './record-location.js';
+import { refuseUnreadable } from './precondition-entries.js';
 
 /**
  * Set beside the case directory to the checkout the record names files against,
@@ -78,8 +79,7 @@ export interface JestRunResults {
     /** The project that ran the file, as its configuration names it: a string or `{ name, color }`. */
     readonly displayName?: unknown;
     /** Each case as Jest reported it: `fullName` is the `currentTestName` the case scope records it by. */
-    readonly testResults: ReadonlyArray<{
-      readonly status: string;
+    readonly testResults: ReadonlyArray<JestAttempts & {
       readonly fullName?: string;
       readonly duration?: number | null;
     }>;
@@ -126,7 +126,7 @@ class JestCoverageReporter {
    */
   readonly #governing = new Map<string, Set<string>>();
 
-  /** Whether this run is one shard of a run that selects nothing — see `recordsAlone`. */
+  /** Whether this run is a part of one whole run — see `recordsAlone`. */
   readonly #alone: boolean;
 
   /**
@@ -139,13 +139,18 @@ class JestCoverageReporter {
   /** When `onRunStart` began this run: see `runTexts`. */
   #startedAt = 0;
 
+  /** The workers Jest ran test files in, as its `maxWorkers` resolved. */
+  readonly #workers: number | undefined;
+
   constructor(
-    globalConfig: { readonly shard?: unknown; readonly testNamePattern?: string } | undefined,
+    globalConfig: { readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
     config: JestReporterConfig,
   ) {
     this.#config = config;
+    this.#workers = configuredWorkers(globalConfig?.maxWorkers);
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
-    this.#alone = recordsAlone(globalConfig?.shard != null, 'selected' in config && config.selected === true);
+    const selected = 'selected' in config && config.selected === true;
+    this.#alone = recordsAlone(globalConfig?.shard != null, selected, 'coverageFile' in config && handedRecord(config.root, config.coverageFile));
   }
 
   onTestFileResult(test: JestTest): void {
@@ -154,7 +159,21 @@ class JestCoverageReporter {
     this.#governing.set(test.path, own);
   }
 
-  onRunStart(): void {
+  /** A refused run reaches no `onRunComplete`, which is what takes the filter's cut off. */
+  #refuseUnreadable(files: readonly string[]): void {
+    try {
+      refuseUnreadable(files);
+    } catch (refusal) {
+      removeCut(process.env[CUT_VARIABLE]);
+      delete process.env[CUT_VARIABLE];
+      throw refusal;
+    }
+  }
+
+  onRunStart(results: { readonly numTotalTestSuites: number }): void {
+    // Jest announces a run after its global setup, so a file that setup writes
+    // passes here, where Vitest and Rstest in Node refuse it. A run with no test file is no run.
+    if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
     this.#startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
     this.#runDirectory = resolve(dirname(recordFile), `.run-${process.pid}-${randomUUID()}`);
@@ -208,25 +227,15 @@ class JestCoverageReporter {
       return;
     }
 
-    const written = await readProjectJournals(runDirectory);
-    const journals = written.map((entry) => entry.journal);
+    const { journals, projects } = await readProjectJournals(runDirectory);
     // A module whose file is gone is left out, and the file that entered it is
     // recorded incomplete: a crossing nobody can place is one this run may not
     // let a later run skip on.
-    const modules = await deriveModules(
-      root,
-      journals.flatMap((journal) => journal.modules.map((entered) => entered.id)),
-      mode,
-    );
+    const modules = await deriveModules(root, runModuleIds(journals, []), mode);
     const selection = this.#config;
     const { coverageFile } = selection;
-
-    const rows = journals.map((journal) => ({
-      testFile: projectPath(root, journal.testFile),
-      modules: journal.modules.filter((entered) => modules.has(entered.id)),
-    }));
-    const observed = crossingsOf(rows);
-    const early = loadedOf(rows);
+    const crossings = runCrossings(journals, [], root, new Map(), modules.keys());
+    const numbered = crossings.numbered(modules);
 
     const governed = results.testResults.map((result) => ({
       result,
@@ -240,36 +249,32 @@ class JestCoverageReporter {
       selection,
       governing,
       texts.digests,
-      journalsOf(written, projectNamed(result.displayName)),
-      modules,
+      journalsOf(crossings.journalsOf(projectPath(root, result.testFilePath)), projects, projectNamed(result.displayName)),
+      crossings,
+      numbered,
     )));
     const commit = await commitOf(root);
-    const current: TestCoverage = {
+    const current: RunCoverage = {
       version: 3,
       instrumentation,
       ...(commit === undefined ? {} : { commit }),
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
-      modules: [...modules]
-        .map(([id, module]) => coverageModule(
-          module,
-          (block) => [...(observed.get(id)?.get(block.ordinal) ?? [])],
-          (block) => [...(early.get(id)?.get(block.ordinal) ?? [])],
-        ))
-        .sort((left, right) => codeUnitOrder(left.file, right.file)),
+      ...crossedModules(modules, crossings),
+      machine: readMachine(this.#workers),
     };
     // In the record, with the coverage, in one write. A run that recorded no
     // case and finished no file has none to lay, and the record's cases stay
     // as they were.
+    const reported = results.testResults.map((result) => ({
+      filepath: result.testFilePath,
+      cases: result.testResults.map((test) => finishedCase(test.fullName ?? '', undefined, test.duration, undefined, jestAttempts(test))),
+    }));
     const cases = caseDirectory === undefined
       ? undefined
-      : await freshCases(caseDirectory, root, modules, {
-          tests,
-          ...(commit === undefined ? {} : { commit }),
-          durations: caseDurations(results.testResults.map((result) => ({
-            filepath: result.testFilePath,
-            cases: result.testResults.map((test) => finishedCase(test.fullName ?? '', undefined, test.duration)),
-          })), root),
-        });
+      : await freshCases(
+          foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
+          { tests, ...(commit === undefined ? {} : { commit }) },
+        );
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than
@@ -279,17 +284,22 @@ class JestCoverageReporter {
       await landRun(coverageFile, current, root, undefined, cases);
       markCheckout(repositoryRoot(root));
     });
-    // A run that finished test files and placed no module at all is a seam that
-    // never engaged — a `transform` the configuration overwrote, an `include`
-    // that matched nothing — and the snapshot it just wrote says every one of
-    // those files may be skipped. Said once, where the run ends. A run the lock
-    // refused wrote no snapshot, and the busy warning is the whole story.
-    if (merged.held) noteAnEmptyRecord(results.testResults.length, modules.size);
+    // A run that finished test files and placed no module at all failed before
+    // any source loaded, imports none, or has no `transform` pattern for it, and the
+    // snapshot it just wrote says every one of those files may be skipped. Said once, where
+    // the run ends. A run the lock refused wrote no snapshot, and the busy warning
+    // is the whole story.
+    if (merged.held) noteAnEmptyRecord(results.testResults.length, modules.size, UNREACHED);
     else noteABusyIndex(coverageFile);
     if (caseDirectory !== undefined) await rm(caseDirectory, { recursive: true, force: true });
     await rm(runDirectory, { recursive: true, force: true });
   }
 }
+
+/** What a Jest run that placed no module has to look at: Jest has no `include` and no plugin. */
+const UNREACHED =
+  'A test file that fails before it imports product source records nothing, so read the failures above. ' +
+  'With no failures, check that a `transform` pattern matches the product source the test files import.';
 
 /** Jest's case statuses in the words `statusesComplete` reads; any other is not an outcome. */
 const jestOutcomes: Readonly<Record<string, string>> = { passed: 'pass', pending: 'skip', todo: 'todo' };
@@ -316,8 +326,11 @@ function coverageTest(
   governing: readonly string[],
   /** Every file's text digest, from `textDigests`, read once for the whole run. */
   digests: ReadonlyMap<string, Digest>,
-  journals: readonly ReadJournal[],
-  modules: ReadonlyMap<ModuleId, CapturedModule>,
+  /** This result's project's journals of the file. */
+  journals: readonly RunJournal[],
+  crossings: RunCrossings,
+  /** The run's modules by number, as {@link RunCrossings.numbered} gives them. */
+  modules: readonly (CapturedModule | undefined)[],
 ): CoverageTest {
   const file = projectPath(config.root, result.testFilePath);
   const preconditions: CoveragePrecondition[] = [];
@@ -340,15 +353,15 @@ function coverageTest(
   let recorded = false;
   const marks: number[] = [];
   for (const journal of journals) {
-    if (projectPath(config.root, journal.testFile) !== file) continue;
     recorded = true;
     if (journal.collected !== undefined) marks.push(journal.collected);
+    if (!journal.placed) placed = false;
     for (const entered of journal.modules) {
-      const module = modules.get(entered.id);
-      if (module === undefined) placed = false;
+      const module = modules[entered];
+      if (module === undefined) throw new Error(`variance-authority lost the source identity for module ${crossings.ids[entered]}`);
       // Only what the instrument could not see inside, as `vitest.ts` says at
       // more length: an instrumented module already carries its own digest.
-      else if (!module.instrumented) {
+      if (!module.instrumented) {
         preconditions.push({ name: module.file, digest: module.sourceDigest });
       }
     }

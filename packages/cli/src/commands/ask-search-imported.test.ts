@@ -1,10 +1,9 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { workspaceSnapshotPath } from '@variance-authority/help';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXIT_CLEAN } from '../exit.js';
+import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
 
 /**
@@ -147,12 +146,14 @@ describe('variance ask search counts the places that import a published name as 
     expect(greetRows(search.out)).toEqual(['@acme/lib · greet [function] imported nowhere — UNDOCUMENTED']);
   });
 
-  it('counts what uses counts when the source index does not read, and says what is left out', async () => {
+  it('counts the imports by published path alone when the source index does not read, which uses refuses, and says what is left out', async () => {
     const root = checkout(FIVE_WITHIN);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     writeFileSync(sourceIndexPath(root), 'not a source index');
 
-    expect(await usesCount('greet')).toBe(1);
+    const uses = await run(['ask', 'uses', '--name', 'greet']);
+    expect(uses.code).toBe(EXIT_OPERATOR);
+    expect(uses.err).toMatch(/^the source index at .* did not read: .+$/m);
     const { code, out } = await run(['ask', 'search', '--query', 'greet']);
     expect(code).toBe(EXIT_CLEAN);
     expect(greetRows(out)).toEqual(['@acme/lib · greet [function] imported in 1 place in 1 package — UNDOCUMENTED']);
@@ -170,37 +171,5 @@ describe('variance ask search counts the places that import a published name as 
 
     const { out } = await run(['ask', 'search', '--query', 'tone']);
     expect(out.split('\n').filter((line) => / · toneQuiet \[/u.test(line))).toEqual(['@acme/lib · toneQuiet [const] no other package imports it by its published path — UNDOCUMENTED']);
-  });
-
-  it('reads no value for a question whose rows include no published name', async () => {
-    const root = checkout();
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-    // A value read at all says it did not open; a question that counts no row never reads it.
-    writeFileSync(workspaceSnapshotPath(sourceIndexPath(root)), 'not a value');
-
-    const { code, out } = await run(['ask', 'search', '--query', 'stamp']);
-    expect(code).toBe(EXIT_CLEAN);
-    expect(out).toMatch(/^stamp /mu);
-    expect(out).not.toMatch(/did not open/u);
-  });
-
-  it('says the value did not open when it counts by published path instead', async () => {
-    const root = checkout(FIVE_WITHIN);
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-    writeFileSync(workspaceSnapshotPath(sourceIndexPath(root)), 'not a value');
-
-    const { code, out } = await run(['ask', 'search', '--query', 'greet']);
-    expect(code).toBe(EXIT_CLEAN);
-    expect(greetRows(out)).toEqual(['@acme/lib · greet [function] 1 import by published path from 1 other package — UNDOCUMENTED']);
-    expect(out).toMatch(/^The published value at .* did not open \(.*\); the published search, with the counts it carries, was read instead\.$/mu);
-  });
-
-  it('says no other package imports a name by its published path when that count is zero', async () => {
-    const root = checkout({ ...FIVE_WITHIN, 'apps/app/src/hello.ts': 'export const hello = 1;\n' });
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-    writeFileSync(workspaceSnapshotPath(sourceIndexPath(root)), 'not a value');
-
-    const { out } = await run(['ask', 'search', '--query', 'greet']);
-    expect(greetRows(out)).toEqual(['@acme/lib · greet [function] no other package imports it by its published path — UNDOCUMENTED']);
   });
 });

@@ -31,6 +31,8 @@ export { JSDOM_PROFILE, CHROMIUM_PROFILE, profileById, tierOfProfile } from './p
 
 export { assetUrl, pageOrigin, withoutOrigin } from './origin.js';
 
+export { navigationNote } from './navigation.js';
+
 export type { Tier } from './tier.js';
 export { tierReaches } from './tier.js';
 
@@ -56,8 +58,6 @@ export {
   hideCaret,
   hideScrollbars,
   hidePresentationalImages,
-  waitForFonts,
-  waitForImages,
   forTier,
   conflicts,
   interventionById,
@@ -69,13 +69,9 @@ export {
   settleRecipe,
   describeRecipe,
 } from './stabilize.js';
-export type {
-  Intervention,
-  Recipe,
-  Trick,
-  ScreenshotOptions,
-  SettleTarget,
-} from './stabilize.js';
+export { waitForFonts, waitForImages } from './waits.js';
+export type { Recipe } from './stabilize.js';
+export type { Intervention, Trick, ScreenshotOptions, SettleTarget } from './intervention.js';
 export type { Step, StepClock, StepTotal } from './steps.js';
 export { stepClock, timeOn, totalsOf } from './steps.js';
 
@@ -110,7 +106,7 @@ export type {
 } from './snapshot.js';
 export { isRenderDocument, isSemanticSnapshot, isSubjectRef } from './shape.js';
 
-export { documentDigest, identityDigest, occupiesPixels, pictured, picture } from './document.js';
+export { blackBoxRefusal, documentDigest, identityDigest, occupiesPixels, pictured, picture } from './document.js';
 export type {
   RenderDocument,
   RenderFrame,

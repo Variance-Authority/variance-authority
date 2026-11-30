@@ -4,13 +4,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodeExecutionIndex, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 
 type Index = Parameters<typeof encodeExecutionIndex>[0];
 
-const SUITES = {
-  suites: { unit: { kind: 'unit' }, stories: { kind: 'visual' }, checkout: { kind: 'e2e' } },
-};
+const SUITES = { suites: { unit: { kind: 'unit' }, stories: { kind: 'visual' }, checkout: { kind: 'e2e' } } };
 
 const UNIT = { id: 'u', file: 'src/pay.test.ts', name: 'charges once', stopped: false };
 const STORY = { id: 's', file: 'src/checkout.stories.tsx', name: 'Primary', stopped: false };
@@ -153,6 +152,18 @@ describe('coverage of a repository that declares suites', () => {
       ['stories', false],
       ['unit', false],
     ]);
+  });
+
+  it('gives a badge no figure when no suite loaded a region, and says why', async () => {
+    const bare = await mkdtemp(join(tmpdir(), 'variance-coverage-badge-'));
+    execFileSync('git', ['init', '--quiet', bare]);
+    await writeFile(join(bare, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+    await record(testCoverageFile(bare, { suite: 'unit' }), { tests: [UNIT], modules: [] });
+
+    const answer = await ask(['coverage', '--root', bare, '--format', 'badge']);
+    await rm(bare, { recursive: true, force: true });
+
+    expect(answer).toMatchObject({ code: 2, out: '', err: expect.stringContaining('no region') });
   });
 
   it('prints a table for a pull request', async () => {

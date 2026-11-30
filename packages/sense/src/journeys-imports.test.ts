@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { journeysAround, prepareJourneys, type JourneysAnswer } from './journeys.js';
+import { journeysAround, prepareJourneys } from './journeys.js';
+import type { NativeJourneysAnswer as JourneysAnswer } from './native-journeys.js';
 import { updateSourceIndex } from './published.js';
 import { withCaseSections } from './test-selection/case-record.js';
 import { CrossingSets } from './test-selection/crossing-sets.js';
@@ -356,6 +357,6 @@ describe('a call placed by what the source says', () => {
     expect(await walk('test/api.test.ts', [
       ...ranGet,
       { file: 'src/run.ts', functions: [{ name: 'run', start: 2, end: 4 }], entered: ['run'] },
-    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, name: 'run' }] });
+    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, end: 4, name: 'run' }] });
   });
 });

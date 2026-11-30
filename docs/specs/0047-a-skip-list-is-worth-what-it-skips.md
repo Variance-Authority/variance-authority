@@ -10,8 +10,8 @@ every published figure is not in the repository and the one that can be rebuilt
 has the wrong shape.
 **Built on:** [0043](0043-a-record-costs-what-the-run-cost.md) (the cost side,
 which is measured), [0046](0046-the-safety-rule-lives-in-one-place.md) (the rule
-a miss rate measures), [0027](0027-a-test-is-selected-by-what-it-executed.md)
-(the overhead criterion whose reading is still unpublished at `:211`).
+a miss rate measures), [0027](0027-a-test-is-selected-by-what-it-executed.md#what-decides-whether-this-ships)
+(the overhead criterion, whose reading is still unpublished).
 
 ## Purpose
 
@@ -112,9 +112,9 @@ answer it.
 
 **7. The overhead criterion has a published reading.**
 [Spec 0027](0027-a-test-is-selected-by-what-it-executed.md) pre-registers `o` —
-instrumented run over uninstrumented run — at 1.35, and the instrument exists:
-`packages/sense/scripts/overhead.mjs`, wired as `yarn overhead`. What is missing
-is the reading. `docs/instruments.md` names no selection instrument and no
+instrumented run over uninstrumented run — at 1.35, and the instrument that read
+it, `yarn overhead`, retired with the JavaScript scanner it instrumented. What is
+missing is the reading. `docs/instruments.md` names no selection instrument and no
 overhead instrument, so the criterion is checked by a script an operator has to
 know to run. A criterion whose reading is not published reads, from outside, as
 a criterion nothing checks.

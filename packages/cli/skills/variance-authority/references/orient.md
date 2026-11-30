@@ -12,8 +12,13 @@ the answer. Run them from the checkout you are asking about.
 | files from a stack trace, a ticket, your editor or a search | `orient --files <path>[:<line>][,...]` |
 | one file, and the words of a task | `journey-map --file <path> --query <words>` |
 | one test, and the question of what only it runs | `test-composition --file <test> --name <words>` |
+| one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
+| one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
+| a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
+| a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
+| tests that declare checks, and the question of which passes skipped theirs | `not-run` |
 
 ## `orient`
 
@@ -21,6 +26,11 @@ With no files it prints the code map: every package in a few areas, each row
 with its size, its dependency layers, the packages the rest of the repository
 imports most from it, and the areas it imports from. The number at the start of
 a row is the id `--area` takes.
+
+A root package is on the map beside the packages nested in it when its manifest
+has a `name`, it holds source, and it declares no workspaces: no entry in
+`workspaces` and none under `packages:` in a `pnpm-workspace.yaml`. A root that
+declares workspaces only holds them.
 
 ```
 $ variance ask orient
@@ -33,12 +43,46 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
-With `--files` it reads no file's text and finds nothing itself; use `search`,
+With `--files` it finds nothing itself, and reads no file's text unless
+`--budget` asks for it; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
-Each file is answered in the order you gave. A `:<line>` after a path narrows
-the call journeys to the function that contains that line. The answer prints its
-own definitions. What you decide from it:
+Each file is answered in the order you gave. A `:<line>` after a path is
+answered from the source index for every file it parsed, whether or not a case
+ran the line. The recording adds the cases: the call journeys narrow to the
+function the line is in. The answer prints its own definitions. What you decide
+from it:
 
+- **`Lines asked about`** names, for each `:<line>`, the declarations whose
+  first and last lines enclose it, outermost first, such as
+  `in class Basket > method total (lines 12–14)`; the lines are the innermost
+  declaration's. Declarations that share the line are side by side, such as
+  `in function a, function b (line 2)`: one is within another only as the parse
+  records it, a member on its container and a function in the function it is
+  written in. A member counts from the line of its name. `at the top level of
+  the module` means no declaration the index records encloses the line, such as
+  a blank line between two functions; a function written inside a top-level
+  block, such as an `if`, is not recorded. Members are read from JavaScript and
+  TypeScript only, so in another language a line in a class or a type, or in no
+  declaration, may be in a member, and the answer says so. `the index holds no
+  parse of its declarations` means the line may be in any declaration. A file
+  changed since `variance index` parsed it is not answered from that parse, as
+  its lines may have moved; `variance index` updates it.
+- **`Declared at the top level`** lists each file's own declarations from the
+  source index, by line: the kind, the name, and `exported` when an export
+  binds it. A class's, an interface's or a type's members follow it, one row
+  per line that declares them; members are read from JavaScript and TypeScript only, and a file in
+  another language says so. A file shows at most 40 declaration and member
+  rows, and one line counts the declarations and member lines it left out; ask
+  `symbol --name <name>` for one of those. A name the file only binds, such as
+  `const { A } = require('./a')`, takes no row unless an export is known to bind it:
+  a `Not listed:` line counts them. `the index kept no exports of it` means an
+  export may bind any of the file's names. `the index holds no parse of its
+  declarations` means the file may declare anything, not that it declares
+  nothing.
+- **External dependency declarations** show the first three entries per
+  listed dependency, followed by the count of the rest. Run the printed
+  `orient --files … --declarations` command for every entry, including
+  development declarations. Import sites and request counts are unchanged.
 - **`not recorded`** means the recording has no row for the file. It is no
   evidence about whether a test runs it. **`recorded, and no case ran it`** is a
   measurement.
@@ -53,6 +97,27 @@ own definitions. What you decide from it:
   ran. `not prepared` means `variance index` must prepare them again from the
   latest recording.
 - **`Narrower questions`** are commands. Run them as printed.
+
+With `--budget <tokens>`, and every file given as `<path>:<line>`, the answer is
+the text to read before an edit at each line, in place of the map. In order, it
+packs the declaration holding the line, its `observed` callers and callees, most
+cases first, and the case whose recorded journey through the line's function is
+the smallest. Each comes as `==> <path>:<start>-<end>` and its lines from the
+checkout. A token is estimated as four characters, and the whole answer counts:
+headings, notes and names included. A declaration larger than the budget is cut
+around the asked line; one whose asked line alone is larger than the budget is
+named with what that line costs, to read apart. A neighbour takes at most a tenth of the budget, or the
+declaration's size when that is larger, and one larger is cut to it. A cut
+heading names the lines left out, so a caller cut short may leave out its call
+site. `Not packed` names each item that did not fit, with its lines and the
+tokens it would cost, and each one given no text, with the reason. A file
+changed since `variance index` parsed it gets no text, and neither does a
+neighbour's or the case's file changed since the recording, as their lines may
+have moved.
+Callers and callees past the journeys' own lists are counted in a note, as
+the map counts them. Names that find no room are counted on a last line. Several lines share one
+budget, and a range already packed is named as `packed above` rather than packed
+again, when the packed lines hold the later line.
 
 ## `journey-map`
 
@@ -75,6 +140,86 @@ inferred from what each test ran: a piece runs the same code, which does not
 establish that it checks the same thing, so a test with neither may still check
 something its pieces do not. It reads execution: a mocked module is entered by
 nobody, so a test that mocks its pieces lists none.
+
+## `test-claims`
+
+One test beside what its name says, in four parts read from one recording.
+`--name` chooses the test as `test-composition` does, and a checkout with
+several suites answers once per suite that recorded it.
+
+- `Claims`: its name, then each step and assertion its Eyes journal recorded,
+  from its last attempt, with `not.` kept on a negated assertion. A run with
+  no Eyes journal is named as not recorded, never as a test with no assertion.
+  A journal the page closed on before the test finished says why it stops.
+- `Ran`: the functions it entered, a row per file, each by the name the
+  record gives it, or by its lines where the record gives none. Functions more than half the suite entered are structure, counted on
+  one line.
+- `Adds`: the tests that entered the same regions, structure aside, its pieces
+  and wholes as `test-composition` defines them, and every region no other test
+  entered.
+- `Passed by`: each region it did not take inside a function it entered — a
+  branch, a case, a loop body, a handler — with the number of other tests that
+  take it and the smallest of them, or `no test takes it`.
+
+Each part lists twelve rows and counts the rest; the steps list forty. Every
+part is execution: a test that takes a branch runs it, which does not establish
+that it checks what the branch does.
+
+## `grep --test`
+
+ripgrep over the files one recorded test entered, in place of a start point
+along the imports. A matching line is charged to recorded regions as `covering
+--line` charges it, and listed under `Ran` when one of them was entered, or when
+none holds it, since it ran as the module loaded. The rest are under `Not
+taken`, each with the outermost region holding it that the test did not enter:
+the branch or function where it went elsewhere. A file edited since the
+recording is read through git's diff against the recorded commit, and a line
+written since is listed apart, since no test in the recording ran it. A file the
+test entered nothing of is not searched, nor a file no recording instruments, so
+a line missing from the answer may still have run there.
+
+## `containment`
+
+How far the commits of a window reached across package boundaries, counted from
+`git log` over the first parents of `HEAD`. Each line is a count over its own
+denominator: the commits that touched one package, the commits that edited a
+test in another package, the same among commits that did and did not edit their
+own tests, and the commits that edited a test in a test-only tree. A commit with
+no parent, from a bot, or with no source in a package is left out, and counted
+by reason.
+`--format json` holds the same figures, with no field that merges them.
+
+The figures say what commits touched together, not what caused it, and nothing
+selects on them. Packages are the ones the workspace lists now that hold source
+now, another package is one the commit changed no source in, and a test-only
+tree is a package or a top folder holding tests and no source. With none listed
+there are no figures.
+
+## `variance layers`: dependencies of entry packages
+
+Use `variance layers` for every repository package, or select exact package
+names with repeatable `--package` flags:
+
+```bash
+variance layers --package @app/spa
+variance layers --package @app/spa --package @app/ssr --package @app/dev-tools
+```
+
+The answer includes each selected package and all its transitive repository
+dependencies, including shared code outside the entry packages' directories.
+Shared dependencies and repeated roots appear once. An unknown or empty name
+is refused. Installed packages are excluded.
+
+The heading names the roots and counts packages and dependency layers. A package
+with no dependencies is in layer 1; each dependent package is one layer above
+its deepest dependency. Packages in a dependency cycle share a layer. These
+are dependency layers, not the recursive areas `orient` groups packages into.
+Selecting roots keeps each package's layer number.
+
+`--root <path>` selects the checkout. `--format text|markdown|json` selects the
+output; JSON adds `scope` with roots, package and layer counts, and the
+`repository` boundary when roots are given. `--against <index>` compares the
+whole repository with a saved base index and cannot be combined with `--package`.
 
 ## `stack`
 
@@ -108,6 +253,8 @@ by time alone.
 Then the test files and test cases that run spent longest in. A file's time is what running it cost: the larger of the duration its
 runner reported and its phases summed, so the environment, setup files and
 import before its first case count, as Vitest's own file duration does not.
+Where the runs named their machines, the files are ranked once per class of
+machine, each under the machine it names, and never compared across two.
 Nothing is timed here. A file or case
 with no reported duration is counted apart and never ranked as fast. `--from`
 keeps the tests declared under the paths you give. `--to` keeps the tests that,
@@ -118,5 +265,59 @@ refused. `--over 3s` keeps the cases that ran at least that long, in both
 rankings, leaves the files out and counts what ran faster; `500ms` and `1.5s`
 read too.
 
+A listed case whose slowest statement held a millisecond or more carries one
+more line:
+`slowest statement <file>:<line>, <time>, <share>% of the case`. The time is
+that statement's on the real clock, summed over a loop's runs, and never a
+hook's. Read that line of the test before the rest of the case. After it,
+`; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 31 nodes added` says what
+surrounded the statement as it ended: the machine's 1-minute load average, the
+test process's resident memory, the machine's free memory and the nodes it added
+to a jsdom or happy-dom page, each named only where it was read. Each is one
+reading of a figure that moves on its own: it says whether the machine or the
+page was under pressure on that run, not that the test is slow or flaky. Vitest, Jest
+and Rstest time a case's statements unless `cadence: false`; a case without times lists on one
+line, and says nothing about where its time went.
+
 For the time each visual subject takes, ask `variance ask costs`, which needs
 the config.
+
+## `retried-tests`
+
+A runner that retries a case reports its last attempt, so a case that failed and
+then passed is a pass in the runner's report. The record keeps every attempt of
+a retried case, and the answer lists the cases whose attempts ended differently
+in the recorded run. It opens with the record it read: whose it is, at which
+commit, and how long ago its latest run landed.
+
+Each case comes with its limit and every attempt: how it ended as the runner
+says it and, where the runner says them, how long it ran, the frame inside the
+checkout and the message. Start from that frame. Jest and Rstest time no single
+attempt, and a limit reads `timedOut` only under Playwright: elsewhere it is
+`failed`, told from a failure by its message where the attempt has one. Jest
+gives an earlier attempt a message only under `logErrorsBeforeRetry`. `ended unreported` is an attempt whose
+worker died first. The retried cases whose attempts all ended the same way are
+counted and not listed.
+
+The answer is about one run. It does not say how often the case fails. A case
+the record holds that the answer lacks was not reported as retried in that run;
+a case the record does not hold, as every case of a file recorded as a whole,
+is unknown. A record that kept no attempts says so: read that as unknown, not
+as no retries. `--limit` lists more cases.
+
+## `not-run`
+
+A case that passed says only that nothing it ran failed. A Playwright test
+declares the check it is there for with the annotation `variance:check` and runs
+it as a step of the same title; the answer names each declared check an attempt
+passed without executing, as `expected check <id> did not execute in case <name>`,
+with the file and line declaring the case and its project. A case named here
+passed without its check: read the branch or the early return
+that skipped the step before trusting the pass.
+
+It counts the checks entered and prints the scope the run covered — projects,
+`grep`, shard — and a case outside it was not asked about. A step skipped with
+`test.step.skip` did not execute. A run stopped before its runner ended it, or
+killed outright, names no check, because the attempts it cut short could not
+reach theirs. A record that kept no checks says so: read that as unknown, not as
+every check executed.

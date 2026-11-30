@@ -1,14 +1,15 @@
 # What a skipped test promises
 
 [Variance Authority](README.md) leaves a test file out of a run only when the
-record of its last run shows it ran none of the code you changed. Every doubt
-about that record — there is none, it holds nothing whole, or the change touched
-what every test rests on — runs more of the suite, up to all of it, and the run
-prints which doubt it was; a record that is there but cannot be reached stops
-the command instead. A changed file that neither the record nor your
-imports connect to any test keeps no test in the run, and the run names it so
-you can declare it. What no record can show is a short list, and the
-whole-suite run on your main branch is where a test it hid fails.
+record of its last run shows it ran none of the code you changed. When the
+record cannot answer — there is none, it holds nothing whole, or git cannot
+compare the install — the first line of output names why. In CI, `variance
+select` then runs every test file; in `yarn test:loop` or `variance select
+--local` it runs only the tests that import a changed file. A record that is
+there but cannot be read stops the command. A changed file that no import
+connects to a test runs no test, and is named so you can add a `/// <depends>`
+for it. The whole-suite run on your main branch is where a test a skip hid
+fails.
 
 ## One edit and its answer
 
@@ -76,14 +77,17 @@ Each changed file gets one `read` line on stderr, with one of these verdicts:
 Stdout carries skip data and nothing else. The explanation is on stderr, or in
 the same JSON document under `--format json`.
 
-## Every doubt about the record runs more
+## Every doubt about the record is named first
 
-When the record cannot answer for the whole diff, the answer skips nothing. The
-first line on stderr then reads `skipping nothing: <why>.`, followed by the
-sentence that says what runs. Through a runner's seam — a config wrapped by
-`withTestSelection` with `VARIANCE_AUTHORITY_SINCE` set, as
-[testing an edit](test-an-edit.md) sets it up — the same doubt is the line
-`variance-authority: declined: <why>`, and every test file runs.
+When the record cannot answer for the whole diff, the first line on stderr names
+the doubt. What runs then depends on where you asked. At a gate — `variance
+select` without `--local`, or a runner's seam with `VARIANCE_AUTHORITY_SINCE`
+set and nothing else, as [testing an edit](test-an-edit.md) sets it up — the
+answer skips nothing: the first line reads `skipping nothing: <why>.`, or
+`variance-authority: declined: <why>` through the seam, and every test file
+runs. On a laptop's edit loop, [`--local`](#ask-for-a-local-answer-with---local)
+runs only the tests that import a changed file, and the table's "What runs"
+column is the gate's.
 
 The output calls the file the record is kept in the *journal*. Each line range in
 it was cut from a module's text at the journal's commit, so a range is checked
@@ -95,11 +99,16 @@ against that text before it is compared with your diff.
 | The record holds no coverage | every test file | `the record at <path> holds no coverage` / `the run that wrote it instrumented no module, so every test file runs` |
 | The record holds no test file whole | every test file | `the journal holds no whole observation of any test file` / `nothing recorded whole, so every test file runs` |
 | git cannot produce the diff | every test file | `cannot read what changed since <ref>` / `no diff, so every test file runs` |
+| git cannot write the working state as a tree | every test file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>` / `no diff, so every test file runs` |
 | The install cannot be compared with the one the record ran over | every test file | the reason the lockfile could not be compared, then `a package bump shows in no covered line, so every test file runs` |
-| The diff moves a file the suite declares in `before` | every test file | `the suite <name> rests on <files> before any test imports it, and this diff moves it` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
+| The diff from the journal's commit moves a file the suite declares in `before`, or its install cannot be compared, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence or the install's reason, then `, so every test file read from the journal's commit <commit> runs` |
+| The install cannot be compared with the one some test files last ran over | those test files | `N test files last ran at <commit>, and <the reason>, so they run` |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
-| Some test files last ran at an earlier commit | those files are read against both texts | `N test files last ran at <commit>, before the journal's commit <commit>, so the K files changed between the two are read from both texts for them` |
+| Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
+| git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
 A package bump is not by itself a doubt. When the lockfile can be compared, the
 files that import a moved package are read as changed whole, and a note names
@@ -117,7 +126,7 @@ look like a clean one:
 When a suite declares nothing in `before`, every run says so:
 
 ```text
-the suite unit declares nothing before reach, so a change to its runner config or the setup it loads is read like any other file; name them in `before` to run the whole suite when they change.
+the suite unit declares nothing before reach, so a change to its runner config or the setup it loads is read like any other file; name them in `before` in variance.config.json to run the whole suite when they change.
 ```
 
 Read that line as a to-do. Until your runner configuration and global setup are
@@ -125,6 +134,48 @@ in `before`, a change to them is judged like any other file, and a file no test
 imports keeps no test in the run.
 [How a change before reach is declared](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 shows the declaration.
+
+## Ask for a local answer with `--local`
+
+Running every test file is the right answer for a gate, and minutes of every
+core on a laptop where you want a verdict after each edit. On a local run, no
+evidence means no test. `variance select --local`, or
+`VARIANCE_AUTHORITY_LOCAL=1` beside `VARIANCE_AUTHORITY_SINCE` for a runner's
+seam, answers the first five doubts in the table with the tests evidence
+reaches, never every test file:
+
+- **The tests that import a changed file.** The
+  [source index](source-index.md) lists the importers of each changed file, and
+  the test files among them run, and no other: one the record holds is on the
+  skip list, and one your runner finds that neither the index nor the record
+  holds does not run either.
+- **Nothing for a file the index does not hold.** A lockfile, a fixture read
+  with `fs`, or prose selects no test file, and stderr names it. A file your
+  tests read without importing it is declared with `/// <depends path="…" />` in
+  the module that reads it, and a change to it then runs the tests that load
+  that module.
+
+A diff that moves a file the suite declares in `before` still runs the whole
+suite: the declaration asks for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`,
+the ceiling of recorded test time an edit loop sets, that run is cut to the test
+files the diff edited: those the record times, shortest first, as many as fit,
+and a new one it does not time yet, which runs outside the ceiling. The rest of
+the suite is left for CI, which runs it whole, and the first note says why.
+
+The change is the diff from `--since`, else from `HEAD`'s merge base with the
+mainline, else from `HEAD`. A `--since` git cannot read is refused, never
+answered from another base, and when no base gives a diff the command exits
+non-zero rather than guess.
+
+The first line names the doubt and how many test files the importers selected.
+The test files it left are on the skip list and named on stderr; `--format
+json` lists them under `fell.left`. A run without
+`--local` reads them from the commit they last ran at, so the next full run runs
+them.
+
+`--local` is never on by default, and CI should not set it: it is for a run
+whose answer you check again before the change merges. The whole run on main
+[catches what it hid](#the-whole-run-on-main-catches-what-a-skip-hid).
 
 ## A file nothing connects to a test keeps none, and is named
 
@@ -141,26 +192,31 @@ it is deliberate: a README, a changeset or a design note would
 otherwise run your whole suite on every edit. The run names every such file:
 
 ```text
-the journal records nothing about 5 changed files, so they keep no test in the run; a file the suite reads without importing it is declared as a precondition.
+the journal records nothing about 5 changed files, so they keep no test in the run; a file read without importing it is named by a `/// <depends>` in the module that reads it.
 read .changeset/mainline-owned-tests.md: unread (the record and the file graph hold nothing about it) — it keeps no test in the run
 ```
 
 If a test does depend on that file — a fixture it reads with `fs`, a schema it
-loads by path — declare the dependency, and from the next recording on a
-change to the file runs every test that declared it:
+loads by path — declare the dependency:
 
-- in the test file, `/// <depends path="…" />`;
-- on the seam, its `preconditions` option, or a
-  [case precondition](case-preconditions.md) recorded where the test arranges
-  its state;
-- in `before`, when every test in the suite rests on it.
+- in the module that reads it, `/// <depends path="…" />`: a change to the file,
+  or to any module it loads, runs the tests that load that module;
+- in `before`, when every test in the suite rests on it;
+- on the seam, its `preconditions` option, when every test of the run rests on
+  it, such as compiler settings: from the next recording on, a change to the
+  file runs every test.
+
+A suite with `"relations": false` declines the graph, so a `/// <depends>` reaches
+none of its tests: there the file goes in `before` or `preconditions`. A file the
+suite's `ignore` matches is the exception: the declaration still selects its
+readers, and `before` does not.
 
 Two settings narrow on purpose, and print a line when they do:
 
 | Setting | What the output says |
 |---|---|
 | `relations: false`: the suite asks the file graph nothing | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
-| `ignore` globs | `the suite ignores N changed files by its \`ignore\`, so only a test that declares one, as a precondition or by a \`/// <depends>\`, runs for them` |
+| `ignore` globs | `the suite ignores N changed files by its \`ignore\`, so only a \`/// <depends>\` on one runs a test for them, or a \`preconditions\` entry, which runs every test of its run` |
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
 
@@ -216,7 +272,13 @@ So a miss costs a late failure, not a silent one: the failing test names the
 file, and the fix is the declaration or the change to the test that the
 earlier sections name. The narrowed
 runs on your branches buy time; the whole run on main is the backstop for the
-short list above.
+short list above, and for what a `--local` run left out when the record could
+not answer. Such misses are real, and measured on this repository: one
+narrowing that read less than the record holds dropped 3 of 2,000 tests a run of
+everything kept, and killing mutants found five selection defects, each of
+which returned a smaller answer with nothing in it looking wrong. A local run
+accepts that kind of miss for a verdict in seconds; a gate does not, and the
+whole run on main is where one fails.
 
 ## How sure you can be of one run
 

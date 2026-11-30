@@ -43,13 +43,6 @@
   },
   {
     "files": [
-      "packages/cli/src/commands/prune-cache.ts",
-      "packages/sense/src/test-selection/prune.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/cli/src/commands/report-html-subjects.ts",
       "packages/mcp/src/presentation.ts"
     ],
@@ -80,20 +73,6 @@
     "files": [
       "packages/cli/src/config-values.ts",
       "packages/sense/src/test-selection/name-grammar.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/cli/src/coverage-args.ts",
-      "packages/cli/src/layers-args.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/cli/src/dispatch.ts",
-      "packages/cli/src/dispatch.ts"
     ],
     "count": 1
   },
@@ -169,20 +148,6 @@
   },
   {
     "files": [
-      "packages/help/src/indexed-surface.ts",
-      "packages/package/src/reach.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/help/src/read.ts",
-      "packages/package/src/help.ts"
-    ],
-    "count": 2
-  },
-  {
-    "files": [
       "packages/history/src/answers.ts",
       "packages/server/src/http-parse.ts"
     ],
@@ -206,13 +171,6 @@
     "files": [
       "packages/mcp/src/tools/composition.ts",
       "packages/mcp/src/tools/recall.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/package/src/help.ts",
-      "packages/package/src/surface.ts"
     ],
     "count": 1
   },
@@ -379,29 +337,8 @@
   },
   {
     "files": [
-      "packages/sense/src/native.ts",
-      "packages/sense/src/record.ts"
-    ],
-    "count": 2
-  },
-  {
-    "files": [
       "packages/sense/src/read.ts",
       "packages/sense/src/test-selection/source-lines.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/record.ts",
-      "packages/sense/src/taint/join.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/source-index-mocks.ts",
-      "packages/sense/src/taint/mocks.ts"
     ],
     "count": 1
   },
@@ -451,27 +388,6 @@
     "files": [
       "packages/sense/src/test-selection/execution-format.ts",
       "packages/sense/src/test-selection/format-view.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/execution-format.ts",
-      "packages/sense/src/test-selection/format.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/execution-set-format.ts",
-      "packages/sense/src/test-selection/held-case-index.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/jest-reporter.ts",
-      "packages/sense/src/test-selection/selection-fold.ts"
     ],
     "count": 1
   },

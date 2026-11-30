@@ -266,6 +266,59 @@ describe('the duration each case carries', () => {
   });
 });
 
+describe('the statement times of a cut case', () => {
+  const paced: ExecutionIndex = {
+    tests: [
+      { id: 'a.test.ts > one', file: 'a.test.ts', name: 'one', duration: 260, times: [{ line: 4, time: 210_000 }, { line: 9, time: 3 }, { line: 5, time: 0 }, { line: 9_000, time: 40_000_000 }] },
+      { id: 'a.test.ts > two', file: 'a.test.ts', name: 'two', duration: 3 },
+    ],
+    modules: [],
+  };
+  const sectionsOf = (bytes: Buffer): string[] => {
+    const header = JSON.parse(bytes.toString('utf8', 4, 4 + bytes.readUInt32LE(0)).replace(/\0+$/u, '')) as { sections: { name: string }[] };
+    return header.sections.map((section) => section.name);
+  };
+
+  it('is kept in either spelling, line by line in the order reached, and an uncut case stays without them, never at zero', () => {
+    for (const bytes of [encodeExecutionIndex(paced), encodeAsSetExecutionIndex(paced)]) {
+      const back = decodeExecutionIndex(bytes);
+      expect(back.tests).toEqual(paced.tests);
+      expect('times' in back.tests[1]!).toBe(false);
+    }
+  });
+
+  it('keeps beside each statement what surrounded it, each figure absent where it was not read and kept where it held still', () => {
+    const around: ExecutionIndex = {
+      tests: [
+        { id: 'a.test.ts > one', file: 'a.test.ts', name: 'one', times: [
+          { line: 4, time: 210_000, load: 16.25, rss: 300, free: 0, added: 30_000 },
+          { line: 9, time: 3, load: 16.25, rss: 300, free: 0, added: 0 },
+          { line: 5, time: 400_000, load: 4.5, rss: 120, free: 2048, added: 7 },
+        ] },
+        { id: 'a.test.ts > two', file: 'a.test.ts', name: 'two', times: [{ line: 3, time: 10, rss: 90, free: 12 }] },
+        { id: 'a.test.ts > three', file: 'a.test.ts', name: 'three', times: [{ line: 3, time: 10 }] },
+      ],
+      modules: [],
+    };
+
+    for (const bytes of [encodeExecutionIndex(around), encodeAsSetExecutionIndex(around)]) {
+      expect(decodeExecutionIndex(bytes).tests).toEqual(around.tests);
+    }
+  });
+
+  it('adds no section to an index none of whose cases was timed, which is how an older record reads', () => {
+    const untimed: ExecutionIndex = { tests: paced.tests.map(({ times: _, ...test }) => test), modules: [] };
+
+    for (const bytes of [encodeExecutionIndex(untimed), encodeAsSetExecutionIndex(untimed)]) {
+      expect(sectionsOf(bytes)).not.toContain('times.blob');
+      expect(decodeExecutionIndex(bytes).tests.map((test) => 'times' in test)).toEqual([false, false]);
+    }
+    for (const bytes of [encodeExecutionIndex(paced), encodeAsSetExecutionIndex(paced)]) {
+      expect(sectionsOf(bytes)).toEqual(expect.arrayContaining(['times.blob', 'times.off']));
+    }
+  });
+});
+
 describe('the limit each case ran under', () => {
   const limited: ExecutionIndex = {
     tests: [
@@ -377,6 +430,21 @@ describe('the preconditions each case named', () => {
     const tests = [
       { id: 'a.test.ts > one', file: 'a.test.ts', name: 'one', limit: 5000 },
       { id: 'a.test.ts > two', file: 'a.test.ts', name: 'two', limit: 6000 },
+    ];
+    const rows = encodeExecutionIndex({ tests, modules: [] });
+    const set = encodeSetExecutionIndex({ tests, modules: [], sets: new CrossingSets(3).pool() });
+
+    expect(() => decodeExecutionIndex(withHeader(rows, short))).toThrow(/not a variance-authority execution index/);
+    expect(() => decodeExecutionIndex(withHeader(set, short))).toThrow(/not a variance-authority execution index/);
+  });
+
+  it('refuses statement times whose offsets do not bound every case, in either spelling', () => {
+    const short = (sections: { name: string; length: number }[]) => {
+      sections.find((section) => section.name === 'times.off')!.length = 8;
+    };
+    const tests = [
+      { id: 'a.test.ts > one', file: 'a.test.ts', name: 'one', times: [{ line: 4, time: 210 }] },
+      { id: 'a.test.ts > two', file: 'a.test.ts', name: 'two' },
     ];
     const rows = encodeExecutionIndex({ tests, modules: [] });
     const set = encodeSetExecutionIndex({ tests, modules: [], sets: new CrossingSets(3).pool() });

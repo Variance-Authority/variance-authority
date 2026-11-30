@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { RETURN_COOKIE } from '@variance-authority/wire';
 import { listen, type Wire } from '@variance-authority/wire/listen';
+import { withoutCollectorImport } from '../collector-import.js';
 import { recordExecution } from '../journal.js';
 import { JOURNEY_COOKIE, journeyReportFrom, stitchJourneys, type JourneyReport } from '../journey.js';
 import { testSelectionProbes } from '../probes.js';
@@ -54,7 +55,7 @@ const unevaluated: Currency = () => Promise.reject(new Error('the module has not
 
 /** Evaluate the transformed module the way a service's loader would. */
 export function evaluate(transformed: string): Currency {
-  new Function(transformed.replace(/\n;import "[^"]+";$/, ''))();
+  new Function(withoutCollectorImport(transformed))();
   return (globalThis as unknown as Record<string, unknown>)['__head_test_currency'] as Currency;
 }
 
@@ -83,6 +84,8 @@ export async function forget(): Promise<void> {
 /** What a head answers to, and everything it has said so far. */
 export interface Driver {
   readonly reports: JourneyReport[];
+  /** Where it listens, which is what a head is told when no request brings an address. */
+  readonly origin: string;
   /** The `Cookie` header a request driven by this journey carries. */
   readonly carrying: (journey: string) => string;
 }
@@ -97,6 +100,7 @@ export async function driver(): Promise<Driver> {
   });
   return {
     reports,
+    origin: wire.origin,
     carrying: (journey) =>
       `theme=dark; ${JOURNEY_COOKIE}=${journey}; ${RETURN_COOKIE}=${wire.addressFor(journey)}`,
   };

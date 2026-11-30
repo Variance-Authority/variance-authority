@@ -69,24 +69,6 @@ const ANIMATED_PAGE = `<!doctype html><html><head><style>
 </main></body></html>`;
 
 /**
- * A web font the page asks for after `load`, served by a route that never answers.
- *
- * After `load` because a font the parser meets holds `load` itself, and the
- * navigation's own timeout then refuses the route. One applied by a script is
- * what a component mounted late looks like, and it reaches `fonts.ready` with
- * the request still open. A second is declared in a sheet the page imports.
- */
-const LATE_FONT_PAGE = `<!doctype html><html><head><style>
-  @import url(/faces.css);
-  @font-face { font-family: Stalled; src: url(/stalled.woff2) format('woff2'); }
-  .mounted p { font-family: Stalled, sans-serif; }
-  .mounted span { font-family: Imported, sans-serif; }
-</style></head><body><main id="app"><p>Hello</p><span>there</span></main>
-<script>addEventListener('load', () => document.body.classList.add('mounted'));</script>
-</body></html>`;
-const FACES = "@font-face { font-family: Imported; src: url(/imported.woff2) format('woff2'); }";
-
-/**
  * The same four-second loop, driven from script and only for a visitor who did
  * not ask for reduced motion — the branch a motion library takes.
  */
@@ -150,8 +132,6 @@ beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
 
   server = createServer((request, response) => {
-    if (request.url?.endsWith('.woff2')) return;
-    if (request.url === '/faces.css') return void response.end(FACES);
     const page =
       request.url === '/motion'
         ? MOTION_PAGE
@@ -161,9 +141,7 @@ beforeAll(async () => {
             ? CLOCK_PAGE
             : request.url === '/focused' || request.url === '/unfocused'
               ? FOCUS_PAGE
-              : request.url === '/late-font'
-                ? LATE_FONT_PAGE
-                : ANIMATED_PAGE;
+              : ANIMATED_PAGE;
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page);
   });
 
@@ -252,13 +230,13 @@ describe.skipIf(!BROWSER_AVAILABLE)('an animation in flight, observed twice', ()
     // that a stationary page stays stationary, and the fix it guards has
     // silently stopped being needed for a reason nobody wrote down.
     expect(first).not.toBe(second);
-  }, 60_000);
+  });
 
   it('holds still under the default collection recipe', async () => {
     const [first, second] = hashesOf(await collectTwice());
 
     expect(first).toBe(second);
-  }, 60_000);
+  });
 
   it('records the recipe in the environment, so the two are not compared', async () => {
     const [held] = await collectTwice();
@@ -275,7 +253,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('an animation in flight, observed twice', ()
     expect(held.snapshot?.environment.semanticDigest).not.toBe(
       untouched.snapshot?.environment.semanticDigest,
     );
-  }, 60_000);
+  });
 
   it('costs what it is worth, per subject, and says so', async () => {
     // The other half of a stabilization claim, and the one nobody publishes.
@@ -349,36 +327,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('an animation in flight, observed twice', ()
     const style = JSON.stringify(held.snapshot?.root ?? {});
     expect(style).not.toContain('animation-play-state');
     expect(style).not.toContain('scroll-behavior');
-  }, 60_000);
-});
-
-describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe leaves waiting', () => {
-  // A throw is as good an answer as a refusal, provided it names the cause. The
-  // collector's own bound is what each case pays, and what it is judged on.
-  // With the wire on, the URL that never answered names it, before the font
-  // trick's own bound would. With it off, the trick names the family and the
-  // source its rule asked for; its 15000ms bound is fixed, so that case pays it.
-  it.each([
-    { wire: 'on', network: undefined, named: [/no answer.*\/stalled\.woff2/, /\/imported\.woff2/] },
-    { wire: 'off', network: false as const, named: [/Stalled from url\(.*\/stalled\.woff2/, /Imported from url\(.*\/imported\.woff2/] },
-  ])('refuses a route whose web font never answers, naming it, with the wire $wire', async ({ network, named }) => {
-    const collector: Collector = await (
-      await routeCollector({ routes: { 'page/late-font': `${base}/late-font` }, roots: ['#app'], ...(network === undefined ? {} : { network }) })
-    )({
-      config: { viewport: { width: 800, height: 600, deviceScaleFactor: 1, colorScheme: 'light' }, fonts: [] },
-      plan: { subjects: [{ subject: { id: 'page/late-font', kind: 'route' } }], notObserved: [], warnings: [] },
-    });
-
-    try {
-      const outcome = await collector
-        .collect({ subject: { id: 'page/late-font', kind: 'route' } })
-        .catch((error: unknown) => ({ ok: false, because: String(error) }));
-
-      for (const cause of named) expect(outcome).toMatchObject({ ok: false, because: expect.stringMatching(cause) });
-    } finally {
-      await collector.close();
-    }
-  }, 60_000);
+  });
 });
 
 /**
@@ -422,7 +371,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
     const [first, second] = hashesOf(await collectTwice(undefined, '/motion'));
 
     expect(first).toBe(second);
-  }, 60_000);
+  });
 
   it('reads `@media (prefers-reduced-motion)` as the browser it emulated answers it', async () => {
     const reading = await collectOnce('/preference');
@@ -434,7 +383,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
       'prefers-reduced-motion': 'reduce',
     });
     expect(JSON.stringify(reading.document)).not.toContain('200px');
-  }, 60_000);
+  });
 
   it('reads the same date on two runs of a page that prints the wall clock', async () => {
     const first = await collectOnce('/clock');
@@ -443,7 +392,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
 
     expect(printed(first)).toBe('2024-06-15T12:00:00.000Z');
     expect(hashesOf([first])[0]).toBe(hashesOf([second])[0]);
-  }, 60_000);
+  });
 
   it('paints the same pixels for the two runs', async () => {
     const renderer = await createPlaywrightRenderer();
@@ -457,13 +406,13 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
     } finally {
       await renderer.close();
     }
-  }, 60_000);
+  });
 
   it('reads the instant a project chose instead', async () => {
     expect(printed(await collectOnce('/clock', { now: '2031-01-02T03:04:05Z' }))).toBe(
       '2031-01-02T03:04:05.000Z',
     );
-  }, 60_000);
+  });
 
   it('reads the real clock when the default list is given without `freeze-clock`', async () => {
     const reading = await collectOnce('/clock', {
@@ -472,7 +421,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
 
     expect(printed(reading)).not.toBe('2024-06-15T12:00:00.000Z');
     expect(new Date(printed(reading)).getFullYear()).toBeGreaterThan(2024);
-  }, 60_000);
+  });
 
   it('refuses an instant with no zone, before a browser opens', async () => {
     const opening = routeCollector({ routes: {}, now: '2031-01-02T03:04' })({
@@ -487,7 +436,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('what the default recipe holds still, and wh
     const [focused, unfocused] = [await collectOnce('/focused'), await collectOnce('/unfocused')];
 
     expect(hashesOf([focused])[0]).toBe(hashesOf([unfocused])[0]);
-  }, 60_000);
+  });
 });
 
 // Column 0, because the describe above is skipped on a machine with no browser

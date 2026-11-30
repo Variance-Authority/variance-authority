@@ -10,25 +10,11 @@
 
 // compass: variance-authority.reach.relations
 
-import { native, nativeRefusal } from './native.js';
+import { native, nativeRefusal } from './addon.js';
 import type { NativeDeclaredRoleCheck, NativeOrientLayers, NativeOrientMapAnswer, NativeOrientMapPrepared, NativeOrientShipped } from './native-orient.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
-
-export type {
-  NativeOrientLayers as PackageLayers,
-  NativeOrientPackageLayer as PackageLayer,
-  NativeOrientMapAnswer as CodeMapAnswer,
-  NativeOrientMapMade as CodeMapMade,
-  NativeOrientMapPage as CodeMapPage,
-  NativeOrientMapPrepared as CodeMapPrepared,
-  NativeOrientMapRow as CodeMapRow,
-  NativeOrientMapShare as CodeMapShare,
-  NativeOrientShipped as ShippedFiles,
-  NativeDeclaredRoleCheck as DeclaredRoleCheck,
-  NativeDeclaredRoleFinding as DeclaredRoleFinding,
-} from './native-orient.js';
 
 function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
@@ -63,9 +49,12 @@ export async function prepareCodeMap(
   const carried = scanned?.listing?.prepareOrientMap?.bind(scanned.listing);
   // A manifest's entry lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
+  // Loaded here: this package is imported by every runner's worker, and only `variance index` folds.
+  const { declaresWorkspaces } = await import('@variance-authority/package');
+  const workspaces = declaresWorkspaces(root);
   const prepared = await (carried !== undefined
-    ? carried(root, index, tsconfig)
-    : entry('prepareOrientMap')(root, index, scanned !== undefined && scanned.listing === undefined ? true : null, tsconfig));
+    ? carried(root, index, workspaces, tsconfig)
+    : entry('prepareOrientMap')(root, index, scanned !== undefined && scanned.listing === undefined ? true : null, workspaces, tsconfig));
   return prepared === null ? { index } : { index, prepared };
 }
 

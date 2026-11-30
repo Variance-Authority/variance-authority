@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { EVALUATING, type ModuleId } from '../instrument/index.js';
-import { native, nativeAvailable } from '../native.js';
-import { foldCaseRun, freshCases, inspectCaseRun } from './case-fold.js';
-import { layCases, lastCaseRunOf } from './case-landing.js';
+import { native } from '../addon.js';
+import { foldCases, freshCases } from './case-fold.js';
+import { layCases } from './case-landing.js';
+import { lastCaseRunOf } from './case-last-run.js';
 import type { CaseSections } from './case-record.js';
 import { AMBIENT, packCase, packFrames } from './cases.js';
 import { rowOf } from './case-said.js';
@@ -19,7 +20,7 @@ import type { ExecutionIndex } from './reverse.js';
 import caseOwner from './case-owner.cjs';
 import preconditions from './case-preconditions.cjs';
 import journalFormat from './journal-format.cjs';
-import { nativeModule } from './jest-journey-artifact.js';
+import { nativeModule } from './native-modules.js';
 
 const temporary: string[] = [];
 
@@ -106,8 +107,7 @@ describe('the bounded case fold', () => {
     await writeFile(resolve(cases, 'worker.vac'), packFrames(frames));
     const modules = new Map<ModuleId, CapturedModule>([['src/branch.ts', captured('src/branch.ts', 'src/branch.ts', 3)]]);
 
-    const run = await inspectCaseRun(cases, '/repo');
-    const folded = await foldCaseRun(run, modules, 64);
+    const folded = await foldCases(cases, '/repo', modules, { budget: 64 });
     const decoded = decodeExecutionIndex(folded.bytes);
 
     expect(decoded.tests.map((test) => test.id)).toEqual([
@@ -121,6 +121,28 @@ describe('the bounded case fold', () => {
     });
     expect(folded.passes).toBe(1);
     expect(folded.crossings).toBe(3);
+  });
+
+  it('names a test file outside the root as `path.relative` does, so its cases join the runner\'s report and its ambient work', async () => {
+    const cases = await directory();
+    const file = '/shared/a.test.ts';
+    await writeFile(resolve(cases, 'worker.vac'), packFrames([
+      journalFormat.encodeJournal(packCase(file, 'pays', '1'), new Map([['src/branch.ts', counters(3, [1])]])),
+      journalFormat.encodeJournal(packCase(file, AMBIENT, AMBIENT), new Map([['src/branch.ts', counters(3, [0])]])),
+    ]));
+    const modules = new Map<ModuleId, CapturedModule>([['src/branch.ts', captured('src/branch.ts', 'src/branch.ts', 3)]]);
+    // The runner's report names the file from the root, `..` and all.
+    const durations = (named: string, name: string) => (named === '../shared/a.test.ts' && name === 'pays' ? 120 : undefined);
+
+    const decoded = decodeExecutionIndex((await foldCases(cases, '/repo', modules, { budget: 64, durations })).bytes);
+
+    expect(decoded.tests.map(({ id, file: named, duration }) => [id, named, duration])).toEqual([
+      ['../shared/a.test.ts > pays', '../shared/a.test.ts', 120],
+    ]);
+    expect(reach(decoded)).toEqual({
+      'src/branch.ts#0': { entered: ['../shared/a.test.ts > pays'] },
+      'src/branch.ts#1': { entered: ['../shared/a.test.ts > pays'] },
+    });
   });
 
   it('names each region\'s owner among the regions it keeps, past one the transform wrote', async () => {
@@ -139,7 +161,7 @@ describe('the bounded case fold', () => {
       blocks: [root!, helper, { ...below!, owner: 1 }, { ...deepest!, owner: 2 }],
     };
 
-    const folded = await foldCaseRun(await inspectCaseRun(cases, '/repo'), new Map([['src/branch.ts', module]]), 64);
+    const folded = await foldCases(cases, '/repo', new Map([['src/branch.ts', module]]), { budget: 64 });
 
     expect(openSetExecutionIndex(folded.bytes)!.modules[0]!.owner).toEqual(Uint32Array.from([NO_OWNER, 0, 1]));
   });
@@ -161,8 +183,7 @@ describe('the bounded case fold', () => {
       ['src/early.ts', captured('src/early.ts', 'src/early.ts', 2)],
     ]);
 
-    const run = await inspectCaseRun(cases, '/repo');
-    const folded = await foldCaseRun(run, modules, 8);
+    const folded = await foldCases(cases, '/repo', modules, { budget: 8 });
     const decoded = decodeExecutionIndex(folded.bytes);
 
     expect(decoded.tests.map((test) => test.id)).toEqual([
@@ -177,7 +198,7 @@ describe('the bounded case fold', () => {
     });
     expect(folded.passes).toBeGreaterThan(1);
 
-    const first = layCases({}, (await freshCases(cases, '/repo', modules, { tests: [] }))!.fresh, '/repo', { tests: [] });
+    const first = await layCases({}, (await freshCases(foldCases(cases, '/repo', modules), { tests: [] }))!.fresh, '/repo', { tests: [] });
     expect(decodeExecutionIndex(first.index!)).toEqual(decoded);
     // The first lay has nothing to lay over: the run is the index and the last
     // run both, and there is no before.
@@ -186,11 +207,11 @@ describe('the bounded case fold', () => {
 
     // The same run again lands over the first, and keeps what it replaced: every
     // case of a file whose cases the journals carry, announced or not.
-    const again = (await freshCases(cases, '/repo', modules, {
+    const again = (await freshCases(foldCases(cases, '/repo', modules), {
       tests: [{ file: 'test/early.test.ts', complete: true }],
       commit: 'abc',
     }))!;
-    const second = layCases(first, again.fresh, '/repo', again.run);
+    const second = await layCases(first, again.fresh, '/repo', again.run);
     expect(decodeExecutionIndex(second.index!)).toEqual(decoded);
     expect(decodeExecutionIndex(second.before!).tests.map((test) => test.id))
       .toEqual(decoded.tests.map((test) => test.id));
@@ -210,10 +231,11 @@ describe('the bounded case fold', () => {
     ]));
     const modules = new Map<ModuleId, CapturedModule>([['src/branch.ts', captured('src/branch.ts', 'src/branch.ts', 3)]]);
 
-    const run = await inspectCaseRun(cases, '/repo');
+    const folded = await foldCases(cases, '/repo', modules, { budget: 64 });
+    const decoded = decodeExecutionIndex(folded.bytes);
 
-    expect(run.tests.map((test) => test.id)).toEqual(['test/eyes.test.ts > crosses', 'test/eyes.test.ts > watches']);
-    expect(run.eyes).toEqual({
+    expect(decoded.tests.map((test) => test.id)).toEqual(['test/eyes.test.ts > crosses', 'test/eyes.test.ts > watches']);
+    expect(folded.eyes).toEqual({
       watched: ['test/eyes.test.ts > crosses', 'test/eyes.test.ts > watches'],
       journals: [
         { case: 'test/eyes.test.ts > crosses', attempt: 1, journal: { steps: ['arrange'] } },
@@ -221,8 +243,7 @@ describe('the bounded case fold', () => {
       ],
     });
     // A journal is no case frame: the fold credits only what the case frame crossed.
-    const folded = await foldCaseRun(run, modules, 64);
-    expect(reach(decodeExecutionIndex(folded.bytes))).toEqual({
+    expect(reach(decoded)).toEqual({
       'src/branch.ts#0': { entered: ['test/eyes.test.ts > crosses'] },
       'src/branch.ts#1': { entered: ['test/eyes.test.ts > crosses'] },
     });
@@ -239,7 +260,7 @@ describe('the bounded case fold', () => {
     ]));
     const modules = new Map<ModuleId, CapturedModule>([['src/pay.ts', captured('src/pay.ts', 'src/pay.ts', 2)]]);
 
-    const folded = decodeExecutionIndex((await foldCaseRun(await inspectCaseRun(cases, '/repo'), modules, 64)).bytes);
+    const folded = decodeExecutionIndex((await foldCases(cases, '/repo', modules, { budget: 64 })).bytes);
 
     expect(folded.tests.map(({ name, limit }) => [name, limit])).toEqual([['bound', 8000], ['free', undefined]]);
   });
@@ -265,7 +286,7 @@ describe('the bounded case fold', () => {
     ]));
     const modules = new Map<ModuleId, CapturedModule>([['src/pay.ts', captured('src/pay.ts', 'src/pay.ts', 2)]]);
 
-    const folded = decodeExecutionIndex((await foldCaseRun(await inspectCaseRun(cases, '/repo'), modules, 64)).bytes);
+    const folded = decodeExecutionIndex((await foldCases(cases, '/repo', modules, { budget: 64 })).bytes);
 
     // A retry's second frame reached nothing, and the case is still one row.
     expect(reach(folded)).toEqual({
@@ -315,8 +336,7 @@ describe('the bounded case fold', () => {
       ]),
     );
 
-    const run = await inspectCaseRun(cases, '/repo');
-    const folded = await foldCaseRun(run, modules, 256 * 1024);
+    const folded = await foldCases(cases, '/repo', modules, { budget: 256 * 1024 });
 
     expect(folded.crossings).toBe(crossingCount);
     expect(folded.passes).toBeGreaterThan(1);
@@ -325,9 +345,9 @@ describe('the bounded case fold', () => {
     expect(folded.bytes.byteLength).toBeLessThan(folded.crossings / 20);
     await writeFile(resolve(cases, 'journeys.bin'), folded.bytes);
     expect((await readFile(resolve(cases, 'journeys.bin'))).byteLength).toBe(folded.bytes.byteLength);
-  }, 30_000);
+  });
 
-  it.runIf(nativeAvailable())('refuses a repeated name numbered onto a case literally named so, as the native fold does', async () => {
+  it('refuses a repeated name numbered onto a case literally named so, as the journey fold does', async () => {
     const cases = await directory();
     const module = branchModule();
     const branch = (name: string, id: string) =>
@@ -335,7 +355,7 @@ describe('the bounded case fold', () => {
     await writeFile(resolve(cases, 'worker.vac'), packFrames([branch('pays', '0'), branch('pays', '1'), branch('pays#1', '2')]));
     const refusal = 'cannot number the cases of test/branch.test.ts: "pays#1" is the name of one case and the number of a repeated "pays". Rename one of them.';
 
-    await expect(inspectCaseRun(cases, '/repo')).rejects.toThrow(refusal);
+    await expect(foldCases(cases, '/repo', new Map([['src/branch.ts', module]]))).rejects.toThrow(refusal);
     expect(() => native()!.foldJourney!(cases, '/repo', [nativeModule(module)], 1)).toThrow(refusal);
   });
 
@@ -354,12 +374,12 @@ describe('the bounded case fold', () => {
       await mkdir(from);
       await writeFile(resolve(from, 'w.vac'), packFrames(Object.entries(calls).map(([file, branch]) =>
         journalFormat.encodeJournal(packCase(resolve(root, 'test', file), 'case', '1'), new Map([['src/x.ts', counters(3, [branch])]])))));
-      const fresh = (await freshCases(from, root, modules, {
+      const fresh = (await freshCases(foldCases(from, root, modules), {
         tests: Object.keys(calls).map((file) => ({ file: `test/${file}`, complete: true })),
         commit,
       }))!;
       // Every invocation records `src/x.ts` from one text, so no edit moves a region between them.
-      sections = layCases(sections, fresh.fresh, root, { ...fresh.run, modules: [{ file: 'src/x.ts', sourceDigest: 'v1:x' }] },
+      sections = await layCases(sections, fresh.fresh, root, { ...fresh.run, modules: [{ file: 'src/x.ts', sourceDigest: 'v1:x' }] },
         undefined, new Map([['src/x.ts', 'v1:x']]));
     };
     const before = async (): Promise<Record<string, number[]>> => {
@@ -413,11 +433,11 @@ describe('the bounded case fold', () => {
       await mkdir(from);
       await writeFile(resolve(from, 'w.vac'), packFrames(Object.entries(calls).map(([file, branch]) =>
         journalFormat.encodeJournal(packCase(resolve(root, 'test', file), 'case', '1'), new Map([['src/x.ts', counters(3, [branch])]])))));
-      const fresh = (await freshCases(from, root, modules, {
+      const fresh = (await freshCases(foldCases(from, root, modules), {
         tests: Object.keys(calls).map((file) => ({ file: `test/${file}`, complete: true })),
         commit,
       }))!;
-      sections = layCases(sections, fresh.fresh, root, fresh.run);
+      sections = await layCases(sections, fresh.fresh, root, fresh.run);
     };
     const last = async () => lastCaseRunOf(sections)!;
 

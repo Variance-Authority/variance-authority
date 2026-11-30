@@ -22,15 +22,20 @@
  */
 
 import { execFile } from 'node:child_process';
-import { readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
+import { copyFile, mkdir, readFile, readdir, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { publishLine } from '@variance-authority/core/share';
+import { instrumentationId } from '@variance-authority/sense/instrument';
 import type { DeclaredSuite } from '@variance-authority/sense/test-selection';
+import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
 import { entryCarriesEyes, suiteEntry, suiteEntryOf } from '../share-entries.js';
 import { descendsOf, lineCellOf, lineOfRun } from '../share-lines.js';
-import { mainlineBase, mainlineMissed, mainlineRead } from './mainline-base.js';
-import { rootShare } from './mainline-selected.js';
+import { landSuite } from './journeys-command.js';
+import { mainlineBase, mainlineMissed, mainlineRead, type MainlineBase } from './mainline-base.js';
+import { recordHeld, rootShare } from './mainline-selected.js';
+import { layMainline, mainlinePassedOver } from './suite-base.js';
+import { sourceIndexEntryOf } from './source-index-share.js';
 import { describePublish, eyesWritten, unkept, type Here, type RunPublish } from './share.js';
 
 /** What `share --suite` was asked to do. */
@@ -43,6 +48,8 @@ export interface SuiteShareOptions {
    * against. A line naming no test in the record changes nothing.
    */
   readonly collected?: string;
+  /** The records are a run of part of the suite, such as the merge queue's: a mainline publishes them marked so. */
+  readonly partial?: boolean;
   /**
    * `github` prints the read as `commit=<sha>` for `$GITHUB_OUTPUT`, empty when
    * the mainline holds no record, and says the read beside it: the commit a
@@ -50,6 +57,13 @@ export interface SuiteShareOptions {
    * the pull request's alone.
    */
   readonly format?: 'text' | 'github';
+  /**
+   * Records this suite's jobs handed on: a sharded or sliced run made one
+   * again, folded over the base before the read is told, or before a
+   * branch's or a `partial` publish writes. A mainline publish of the whole
+   * suite lands them over nothing.
+   */
+  readonly records?: readonly string[];
 }
 
 /**
@@ -64,7 +78,7 @@ export async function publishSuite(
   root: string,
   suite: string,
   here: Here = {},
-  options: Pick<SuiteShareOptions, 'collected'> = {},
+  options: Pick<SuiteShareOptions, 'collected' | 'partial'> = {},
 ): Promise<RunPublish> {
   return (await publishOnLine(root, suite, here, options)).done;
 }
@@ -74,7 +88,7 @@ async function publishOnLine(
   root: string,
   suite: string,
   here: Here,
-  options: Pick<SuiteShareOptions, 'collected'>,
+  options: Pick<SuiteShareOptions, 'collected' | 'partial'>,
 ): Promise<{ readonly done: RunPublish; readonly mainline: boolean }> {
   const env = here.env ?? process.env;
   const selection = await import('@variance-authority/sense/test-selection');
@@ -83,8 +97,7 @@ async function publishOnLine(
   if (declared.carry !== 'share') {
     return off({ none: `the suite "${suite}" is not given to the share; its "carry" in the root config is not "share"` });
   }
-  const share = rootShare(selection.rootConfig(root));
-  const place = { ...(share === undefined ? {} : { share }), cacheRoot: selection.cacheRootFor(root) };
+  const place = await placeOf(root);
   const cell = await lineCellOf(place, { cwd: root });
   if (cell === undefined) return off({ none: 'no share is configured' });
   const run = await lineOfRun(place, env, root);
@@ -100,66 +113,165 @@ async function publishOnLine(
   const entry = await suiteEntryOf(root, suite, at, {
     whole: run.line.kind === 'mainline',
     ...(collected === undefined ? {} : { collected }),
+    ...(options.partial === true ? { partial: true } : {}),
   });
   if (entry === undefined) return on({ none: `this checkout holds no record of "${suite}"` });
   if ('unpublished' in entry) return on({ none: `${suiteEntry(suite)} is left out: ${entry.unpublished}` });
 
   const { retired, ...shared } = entry;
-  const published = await publishLine(cell, run.line, [shared], {
+  // The mainline's source index rides its record, for a checkout another release's index would make read every file.
+  // What fails in the index is said beside the record, which publishes without it.
+  const index = run.line.kind === 'mainline' && place.share?.sourceIndex === true
+    ? await sourceIndexEntryOf(root, at).catch((error: unknown) => ({ unpublished: messageOf(error) }))
+    : undefined;
+  const carried = index !== undefined && 'entry' in index ? index : undefined;
+  const published = await publishLine(cell, run.line, carried === undefined ? [shared] : [shared, carried.entry], {
     descends: run.line.kind === 'mainline' ? await descendsOf(place, run.line.name, root) : async () => undefined,
-    // A suite entry names no image.
+    // A suite entry names no image; the source index's segments are its images.
     image: async (digest) => {
+      if (carried !== undefined) return carried.image(digest);
       throw new Error(`a suite record names no image, and was asked for ${digest}`);
     },
   });
   if ('kind' in published) return on({ line: run.line, miss: published, ...noMainline });
   const eyes = entryCarriesEyes(entry) ? eyesWritten([entry.name], published.written) : {};
   const gone = retired === undefined ? {} : { retired: { [entry.name]: retired } };
-  return on({ line: run.line, published, ...eyes, ...gone, ...noMainline });
+  const left = index !== undefined && 'unpublished' in index ? { unpublished: [`the source index: ${index.unpublished}`] } : {};
+  return on({ line: run.line, published, ...eyes, ...gone, ...left, ...noMainline });
+}
+
+/** Where `root` shares its records: the share in its root config, and the cache it reads them into. */
+async function placeOf(root: string) {
+  const selection = await import('@variance-authority/sense/test-selection');
+  const share = rootShare(selection.rootConfig(root));
+  return { ...(share === undefined ? {} : { share }), cacheRoot: selection.cacheRootFor(root) };
+}
+
+/** What `share` prints for one suite, and the code it exits with. `notes` are said beside `lines` when `lines` are a workflow's output. */
+export interface SuiteShare {
+  readonly lines: readonly string[];
+  readonly notes?: readonly string[];
+  readonly exit: ExitCode;
 }
 
 /**
- * What `variance share --suite <name>` prints, and the code it exits with:
- * what the publish did, or the record the reader's mainline holds and where it
- * is kept. A mainline publish that wrote nothing exits `EXIT_OPERATOR`.
- * `notes` are said beside `lines` when `lines` are a workflow's output.
+ * What `variance share --suite <name>` prints, and the code it exits with: what
+ * the publish did, or the record the reader's mainline holds, laid into this
+ * checkout's own layer with `records` folded over it. A mainline publish that
+ * wrote nothing exits `EXIT_OPERATOR`.
  */
-export async function suiteShare(
-  root: string,
-  options: SuiteShareOptions,
-  here: Here = {},
-): Promise<{ readonly lines: readonly string[]; readonly notes?: readonly string[]; readonly exit: ExitCode }> {
+export async function suiteShare(root: string, options: SuiteShareOptions, here: Here = {}): Promise<SuiteShare> {
   const selection = await import('@variance-authority/sense/test-selection');
   if (options.publish) {
-    const share = rootShare(selection.rootConfig(root));
-    const { done, mainline } = await publishOnLine(root, options.suite, here, options);
-    const lines = describePublish(share === undefined ? {} : { share }, done);
+    const { suite, records } = options;
+    const place = await placeOf(root);
+    const run = records === undefined || options.partial === true ? undefined : await lineOfRun(place, here.env ?? process.env, root);
+    // A mainline's whole run lands over nothing, so its record holds that run alone: earlier runs are git's history,
+    // pinned at their commits. A branch's or the queue's run folds over its base, where the tests it did not run stand.
+    const folded: string[] = [];
+    if (records === undefined) {
+      // nothing handed on to fold
+    } else if (run !== undefined && !('none' in run) && run.line.kind === 'mainline') {
+      folded.push(records.length === 0 ? `${suite}: nothing was handed on.` : (await laidAsLeft(root, suite, records)) ?? (await landSuite(root, records, suite, true)));
+    } else {
+      const { said, notices, landed } = await baseAndFold(root, suite, records, here);
+      folded.push(said, ...notices, ...landed);
+    }
+    const { done, mainline } = await publishOnLine(root, suite, here, options);
+    const lines = [...folded, ...describePublish(place.share === undefined ? {} : { share: place.share }, done)];
     return { lines, exit: (mainline && !('published' in done)) || unkept(done) ? EXIT_OPERATOR : EXIT_CLEAN };
   }
-  const declared = declaredIn(selection.declaredSuites(root), options.suite);
-  // Asked by name, the remote is asked now, whatever was fetched a moment ago.
-  const read = await mainlineBase(root, declared, { ...(here.env === undefined ? {} : { env: here.env }), fetch: 'always' });
-  const said =
-    read === undefined
-      ? `record of "${options.suite}": not given to the share; its "carry" in the root config is not "share".`
-      : `${'miss' in read ? mainlineMissed(read) : mainlineRead(read)}.`;
-  if (options.format !== 'github') return { lines: [said], exit: EXIT_CLEAN };
+  const { read, said, notices, landed } = await baseAndFold(root, options.suite, options.records, here);
+  if (options.format !== 'github') return { lines: [said, ...notices, ...landed], exit: EXIT_CLEAN };
   const commit = read === undefined || 'miss' in read ? '' : read.commit;
-  return { lines: [`commit=${commit}`], notes: [said], exit: EXIT_CLEAN };
+  const based = selection.keepsCases(selection.testCoverageFile(root, { suite: options.suite })) ? ['based=true'] : [];
+  const notes = [said, ...notices.map((line) => `::notice::${line}`), ...landed];
+  return { lines: [`commit=${commit}`, ...based], notes, exit: EXIT_CLEAN };
 }
 
-/** `variance share --suite <name>`, from the directory it was run in: the lines to `out`, and what is said beside them to `err`. */
-export async function runSuiteShare(
-  options: SuiteShareOptions,
-  streams: { readonly out: (text: string) => void; readonly err: (text: string) => void },
-  root: string = process.cwd(),
-  here: Here = {},
-): Promise<ExitCode> {
-  const done = await suiteShare(root, options, here);
-  streams.out(`${done.lines.join('\n')}\n`);
-  if (done.notes !== undefined) streams.err(`${done.notes.join('\n')}\n`);
-  return done.exit;
+/**
+ * The mainline's record of `suite`, laid into this checkout's own layer when
+ * it was read, and `records` folded over the layer: what was read, what it
+ * leaves the suite without, and what the fold landed. A suite's one record
+ * that its job laid over a base is put in place instead (`laidAsLeft`).
+ *
+ * A read this run already handed on, as `carry receive` lays one, stands
+ * without asking the line again; any other is asked now, whatever was fetched
+ * a moment ago. A record written under other probes than this build records
+ * under is passed over, as `layMainline` says why, and the suite has no base.
+ */
+async function baseAndFold(
+  root: string,
+  suite: string,
+  records: readonly string[] | undefined,
+  here: Here,
+): Promise<{ readonly read: MainlineBase | undefined; readonly said: string; readonly notices: readonly string[]; readonly landed: readonly string[] }> {
+  const selection = await import('@variance-authority/sense/test-selection');
+  const declared = declaredIn(selection.declaredSuites(root), suite);
+  const fetch = selection.mainlineHanded(root, suite) ? {} : { fetch: 'always' as const };
+  const read = await mainlineBase(root, declared, { ...(here.env === undefined ? {} : { env: here.env }), ...fetch });
+  const said =
+    read === undefined
+      ? `record of "${suite}": not given to the share; its "carry" in the root config is not "share".`
+      : `${'miss' in read ? mainlineMissed(read) : mainlineRead(read)}.`;
+  const laid = read === undefined || 'miss' in read ? undefined : await layMainline(root, read, instrumentationId());
+  const notices = laid !== undefined && 'passed' in laid ? [`${mainlinePassedOver(laid.passed)}. ${noBase(suite)}`] : [];
+  if (records !== undefined) {
+    const landed = records.length === 0
+      ? `${suite}: nothing was handed on, so the base stands.`
+      : (await laidAsLeft(root, suite, records)) ?? (await landSuite(root, records, suite));
+    return { read, said, notices, landed: [landed] };
+  }
+  const own = selection.testCoverageFile(root, { suite });
+  if (notices.length > 0 || read === undefined || selection.keepsCases(own)) return { read, said, notices, landed: [] };
+  const unbased = laid !== undefined
+    ? `The ${suite} base record was read without its case index, ${uncased(suite)}`
+    : (await recordHeld(own))
+      ? ownUncased(suite, own, !('miss' in read))
+      : `The mainline's ${suite} record was not read. ${noBase(suite)}`;
+  return { read, said, notices: [unbased], landed: [] };
 }
+
+const uncased = (suite: string): string =>
+  `so ${suite} has nothing to select from or compare with: it runs whole, and its coverage is printed without a comparison.`;
+
+/**
+ * A record this checkout already held, which keeps no cases: `layMainline`
+ * lays nothing over it, so when the mainline's was read the line says how to
+ * take that one instead.
+ */
+function ownUncased(suite: string, own: string, offered: boolean): string {
+  const held = `This checkout already holds a record of "${suite}" at ${own}, and it keeps no cases, ${uncased(suite)}`;
+  if (!offered) return held;
+  return `${held} The mainline's record is not laid over a record this checkout holds; to take it instead, delete that file, ` +
+    `which drops what this checkout ran into it, and run \`variance share --suite ${suite}\` again.`;
+}
+
+/**
+ * A suite's one record whose runs record says it was laid over a base, put in
+ * place with every file named for it, as its job left them: a slice's record,
+ * laid over whatever base its job read, the mainline's or the last push's.
+ * Landed again, every test it holds from that base would be listed as run at
+ * its commit, and a part run would publish as a whole one. A shard's runs
+ * record names no base, since it ran in a cache of its own, and it is landed.
+ */
+async function laidAsLeft(root: string, suite: string, records: readonly string[]): Promise<string | undefined> {
+  const [record] = records;
+  if (record === undefined || records.length > 1) return undefined;
+  const selection = await import('@variance-authority/sense/test-selection');
+  if ((await selection.readCommitRuns(record).catch(() => undefined))?.over === undefined) return undefined;
+  const target = selection.testCoverageFile(root, { suite });
+  const [from, to] = [record, target].map((file) => `${basename(file).replace(/\.bin$/u, '')}.`);
+  await mkdir(dirname(target), { recursive: true });
+  await copyFile(record, target);
+  for (const name of await readdir(dirname(record))) {
+    const beside = name !== basename(record) && name.startsWith(from!) && !name.endsWith('.tmp');
+    if (beside) await copyFile(join(dirname(record), name), join(dirname(target), `${to}${name.slice(from!.length)}`));
+  }
+  return `${suite}: its record, laid over a base in its job, as that job left it.`;
+}
+
+const noBase = (suite: string): string => `So ${suite} has no base: it runs whole, and its coverage is printed without a comparison.`;
 
 /** {@link suiteShare}'s lines alone. */
 export async function suiteShareLines(root: string, options: SuiteShareOptions, here: Here = {}): Promise<readonly string[]> {

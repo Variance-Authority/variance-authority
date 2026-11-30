@@ -6,19 +6,22 @@
 //! hundred megabytes on a repository the size of Kibana, and handing those
 //! bytes over as buffers only for them to come straight back would be a round
 //! trip with nothing to add. So the manifest is read here, and each segment is
-//! checked against the length and digest the manifest published for it, in
-//! parallel, because hashing is most of what reading a warm chain costs.
+//! checked against the length the manifest published for it. The digest is not
+//! computed again: it names the file, the writer computed it from the bytes it
+//! renamed into place, and hashing every byte was most of what one question's
+//! open cost.
 //!
 //! The answers are the log's own. A missing manifest is no chain. A file
 //! without the magic is one legacy segment. A malformed manifest is refused,
-//! and a segment that is missing or fails its digest ends the chain there, with
+//! and a segment that is missing or of another length ends the chain there, with
 //! `dropped` counting what that cost.
 
 // compass: variance-authority.reach.source-index
 
 use rayon::prelude::*;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
+
+use crate::compact::Layer;
 
 const MAGIC: &[u8] = b"VAIDXLSM";
 const HEADER_BYTES: usize = MAGIC.len() + 4;
@@ -44,6 +47,10 @@ pub(crate) struct Chain {
     pub segments: Vec<Vec<u8>>,
     /// Segments the manifest names past the first one that could not be used.
     pub dropped: u32,
+    /// Whether the manifest moved under every read: `dropped` then counts
+    /// segments writers replaced, and the prefix is an older whole generation,
+    /// not damage.
+    pub moved: bool,
     /// The manifest as read, when the file is one; a legacy file is its own
     /// single segment.
     manifest: Option<Vec<u8>>,
@@ -56,6 +63,13 @@ pub(crate) struct Chain {
 }
 
 impl Chain {
+    /// Segments lost to damage: a manifest that held still while one it named
+    /// was missing. A read that lost the race to writers lost none, unless it
+    /// kept nothing, which is no answer, late or not.
+    pub(crate) fn damaged(&self) -> u32 {
+        if self.moved && !self.segments.is_empty() { 0 } else { self.dropped }
+    }
+
     /// The bytes published at the chain's path, read once with the segments
     /// they name, so a digest of them describes exactly this chain.
     pub(crate) fn published(&self) -> &[u8] {
@@ -63,32 +77,86 @@ impl Chain {
     }
 }
 
-/// The chain at `path`, or `None` when nothing was ever published there.
+/// How many manifests a reader follows while writers keep moving it, before it
+/// keeps what it read: `MOVED_ATTEMPTS` in `immutable-log.ts`.
+const MOVED_ATTEMPTS: usize = 8;
+
+/// The chain at `path`, or `None` when nothing was ever published there. A
+/// segment missing because a writer published past it is read again from the
+/// manifest that writer left, so only damage costs segments; a read the
+/// manifest moved under on every attempt keeps its prefix as `moved`.
 pub(crate) fn read_chain(path: &str) -> Result<Option<Chain>, String> {
+    follow(|| read_chain_once(path), || match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{path}: {error}")),
+    })
+}
+
+type Layers<'a> = Vec<Layer<'a>>;
+
+self_cell::self_cell!(
+    /// The published segments and the layers that borrow their bytes.
+    pub(crate) struct OpenedChain {
+        owner: Vec<Vec<u8>>,
+        #[covariant]
+        dependent: Layers,
+    }
+);
+
+impl OpenedChain {
+    /// Open the valid prefix of the published chain for one question.
+    pub(crate) fn read(path: &str) -> Result<Option<Self>, String> {
+        let open = |chain: Chain| Self::try_new(chain.segments, |segments| {
+            segments.par_iter().enumerate()
+                .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
+                .collect()
+        });
+        read_chain(path).and_then(|chain| chain.map(open).transpose())
+            .map_err(|error| format!("the source index at {path} did not read: {error}"))
+    }
+
+    pub(crate) fn layers(&self) -> &[Layer<'_>] {
+        self.borrow_dependent()
+    }
+}
+
+/// `read_chain`'s retry, over a reader of the chain and of the manifest's
+/// current bytes.
+fn follow(
+    mut read: impl FnMut() -> Result<Option<Chain>, String>,
+    mut current: impl FnMut() -> Result<Option<Vec<u8>>, String>,
+) -> Result<Option<Chain>, String> {
+    let mut attempt = 1;
+    loop {
+        let Some(mut chain) = read()? else { return Ok(None) };
+        if chain.dropped == 0 || current()?.as_deref() == chain.manifest.as_deref() {
+            return Ok(Some(chain));
+        }
+        if attempt == MOVED_ATTEMPTS {
+            chain.moved = true;
+            return Ok(Some(chain));
+        }
+        attempt += 1;
+    }
+}
+
+fn read_chain_once(path: &str) -> Result<Option<Chain>, String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("{path}: {error}")),
     };
     if !bytes.starts_with(MAGIC) {
-        return Ok(Some(Chain { segments: vec![bytes], dropped: 0, manifest: None, references: Vec::new(), working: 0 }));
+        return Ok(Some(Chain { segments: vec![bytes], dropped: 0, moved: false, manifest: None, references: Vec::new(), working: 0 }));
     }
     let (references, working) = manifest(&bytes).ok_or_else(|| format!("{path}: invalid immutable log manifest"))?;
     let directory = format!("{path}.segments");
-    let read: Vec<Option<Vec<u8>>> = references
-        .par_iter()
-        .map(|reference| {
-            let name = format!("{directory}/{}.bin", reference.digest.replacen(':', "-", 1));
-            let segment = std::fs::read(name).ok()?;
-            let holds = segment.len() as u64 == reference.length
-                && crate::digest::of_sha256(Sha256::digest(&segment).as_slice()) == reference.digest;
-            holds.then_some(segment)
-        })
-        .collect();
+    let read: Vec<Option<Vec<u8>>> = references.par_iter().map(|reference| segment(&directory, reference)).collect();
     let count = read.iter().position(Option::is_none).unwrap_or(read.len());
     let dropped = (references.len() - count) as u32;
     let segments = read.into_iter().take(count).map(Option::unwrap).collect();
-    Ok(Some(Chain { segments, dropped, manifest: Some(bytes), references, working }))
+    Ok(Some(Chain { segments, dropped, moved: false, manifest: Some(bytes), references, working }))
 }
 
 /// `decodeManifest` and `manifestIsValid`: the header's length is the rest of
@@ -107,27 +175,160 @@ fn manifest(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
     (parsed.format == "variance-authority-immutable-log" && parsed.version == 1 && digests).then_some((parsed.segments, working))
 }
 
-/// The digests of the segments the manifest at `path` names, oldest first: the chain's identity, read
+/// The segments the manifest at `path` names, oldest first: their digests are the chain's identity, read
 /// without opening a segment, with how many of the last are the working layer. A missing file, a legacy
 /// single-segment file and a malformed manifest have none, and a refresh that finds none reads the chain.
-pub(crate) fn manifest_digests(path: &str) -> Option<(Vec<String>, usize)> {
-    manifest_digests_of(&std::fs::read(path).ok()?)
+pub(crate) fn manifest_references(path: &str) -> Option<(Vec<Reference>, usize)> {
+    manifest_references_of(&std::fs::read(path).ok()?)
 }
 
-/// `manifest_digests` over manifest bytes a caller already read.
-pub(crate) fn manifest_digests_of(bytes: &[u8]) -> Option<(Vec<String>, usize)> {
+/// `manifest_references` over manifest bytes a caller already read.
+pub(crate) fn manifest_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
     if !bytes.starts_with(MAGIC) { return None; }
-    let (references, working) = manifest(bytes)?;
-    Some((references.into_iter().map(|reference| reference.digest).collect(), working))
+    manifest(bytes)
 }
 
-/// The segments of `chain` past its first `known`, read and checked against the digests they are named by,
-/// for a reader that already holds the first `known`. Content addressing is the check: a segment is its
-/// digest or it is not used, and `None` says one was missing or did not match, so the caller reads it all.
-pub(crate) fn read_tail(path: &str, chain: &[String], known: usize) -> Option<Vec<Vec<u8>>> {
+/// The segments of `chain` past its first `known`, for a reader that already holds the first `known`, each
+/// checked against the length it is named with, as [`read_chain_once`] checks them. `None` says one was
+/// missing or of another length, so the caller reads it all.
+pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option<Vec<Vec<u8>>> {
     let directory = format!("{path}.segments");
-    chain.get(known..)?.par_iter().map(|digest| {
-        let segment = std::fs::read(format!("{directory}/{}.bin", digest.replacen(':', "-", 1))).ok()?;
-        (crate::digest::of_sha256(Sha256::digest(&segment).as_slice()) == *digest).then_some(segment)
-    }).collect()
+    chain.get(known..)?.par_iter().map(|reference| segment(&directory, reference)).collect()
+}
+
+/// The segment `reference` names in `directory`, if it is there at the length the manifest gives. Reading
+/// is what is left of an open once nothing is hashed, half of it on Kibana, so the readers above read
+/// every segment at once.
+fn segment(directory: &str, reference: &Reference) -> Option<Vec<u8>> {
+    let segment = std::fs::read(crate::log::file_name(directory, &reference.digest)).ok()?;
+    (segment.len() as u64 == reference.length).then_some(segment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    fn chain(manifest: &[u8], dropped: u32) -> Chain {
+        Chain { segments: vec![Vec::new()], dropped, moved: false, manifest: Some(manifest.to_vec()), references: Vec::new(), working: 0 }
+    }
+
+    #[test]
+    fn a_manifest_moving_under_every_read_is_late_not_damaged() {
+        let mut generation = 0u8;
+        let read = follow(
+            || { generation += 1; Ok(Some(chain(&[generation], 1))) },
+            || Ok(Some(vec![u8::MAX])),
+        ).unwrap().unwrap();
+        assert_eq!((read.moved, read.dropped, read.damaged()), (true, 1, 0));
+    }
+
+    #[test]
+    fn a_missing_segment_under_a_manifest_that_held_still_is_damage() {
+        let mut reads = 0;
+        let read = follow(|| { reads += 1; Ok(Some(chain(b"m", 1))) }, || Ok(Some(b"m".to_vec()))).unwrap().unwrap();
+        assert_eq!((reads, read.moved, read.damaged()), (1, false, 1));
+    }
+
+    #[test]
+    fn a_read_after_the_manifest_settles_is_whole() {
+        let mut reads = 0u32;
+        let read = follow(
+            || { reads += 1; Ok(Some(chain(b"m", if reads < 3 { 1 } else { 0 }))) },
+            || Ok(Some(b"next".to_vec())),
+        ).unwrap().unwrap();
+        assert_eq!((reads, read.moved, read.damaged()), (3, false, 0));
+    }
+
+    #[test]
+    fn a_republish_of_the_manifest_a_reader_held_is_late_not_damaged() {
+        use crate::log::{written, LogSegment, Over};
+        let directory = std::env::temp_dir().join(format!("va-chain-republish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("index.bin");
+        let path = path.to_str().unwrap();
+        let named = |bytes: &[u8]| LogSegment {
+            digest: crate::digest::of_sha256(Sha256::digest(bytes).as_slice()),
+            length: bytes.len() as i64,
+        };
+        assert!(written(path, Over::Nothing, &[], &[b"a"], &[], 0).unwrap());
+        let held = std::fs::read(path).unwrap();
+        // Writer B replaces segment a, then writer A publishes a again: the
+        // manifest names what the reader held, and a is back where it was.
+        assert!(written(path, Over::Published(&held), &[], &[b"b"], &[named(b"a")], 0).unwrap());
+        let between = std::fs::read(path).unwrap();
+        assert!(written(path, Over::Published(&between), &[], &[b"a"], &[named(b"b")], 0).unwrap());
+        // The reader read the held manifest before B, and found a gone.
+        let mut first = true;
+        let read = follow(
+            || if std::mem::take(&mut first) { Ok(Some(Chain { segments: Vec::new(), ..chain(&held, 1) })) } else { read_chain_once(path) },
+            || Ok(std::fs::read(path).ok()),
+        ).unwrap().unwrap();
+        assert_eq!((read.damaged(), read.segments), (0, vec![b"a".to_vec()]));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A chain of one index segment written as the writer writes it, in a fresh directory.
+    fn published(name: &str) -> (std::path::PathBuf, String, Vec<u8>) {
+        let directory = std::env::temp_dir().join(format!("va-chain-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("index.bin").to_str().unwrap().to_owned();
+        let segment = crate::graph_index::merged(&[], &crate::generation::Delta::of(vec![
+            r#"{"config":"v1:c","directories":[],"records":[],"parses":[]}"#.to_owned(),
+        ]).unwrap());
+        assert!(crate::log::written(&path, crate::log::Over::Nothing, &[], &[&segment], &[], 0).unwrap());
+        (directory, path, segment)
+    }
+
+    fn segment_file(path: &str) -> std::path::PathBuf {
+        let (references, _) = manifest_references(path).unwrap();
+        std::path::PathBuf::from(crate::log::file_name(&format!("{path}.segments"), &references[0].digest))
+    }
+
+    #[test]
+    fn a_segment_of_the_published_length_is_read_without_hashing_it() {
+        let (directory, path, segment) = published("unhashed");
+        let mut changed = segment.clone();
+        *changed.last_mut().unwrap() ^= 1;
+        std::fs::write(segment_file(&path), &changed).unwrap();
+        let (references, _) = manifest_references(&path).unwrap();
+        let read = read_chain_once(&path).unwrap().unwrap();
+        assert_eq!((read.dropped, read.segments), (0, vec![changed.clone()]));
+        assert_eq!(read_tail(&path, &references, 0), Some(vec![changed]));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_segment_of_another_length_ends_the_chain() {
+        let (directory, path, segment) = published("short");
+        std::fs::write(segment_file(&path), &segment[1..]).unwrap();
+        let (references, _) = manifest_references(&path).unwrap();
+        assert_eq!(read_chain_once(&path).unwrap().unwrap().dropped, 1);
+        assert_eq!(read_tail(&path, &references, 0), None);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_segment_whose_header_was_damaged_is_refused_not_a_crash() {
+        let (directory, path, mut segment) = published("damaged");
+        for byte in &mut segment[4..12] {
+            *byte = 0xff;
+        }
+        std::fs::write(segment_file(&path), &segment).unwrap();
+        let read = read_chain_once(&path).unwrap().unwrap();
+        assert!(crate::compact::Layer::open(&read.segments[0]).is_err());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_moved_read_that_kept_nothing_is_damage() {
+        let mut generation = 0u8;
+        let read = follow(
+            || { generation += 1; Ok(Some(Chain { segments: Vec::new(), ..chain(&[generation], 2) })) },
+            || Ok(Some(vec![u8::MAX])),
+        ).unwrap().unwrap();
+        assert_eq!((read.moved, read.damaged()), (true, 2));
+    }
 }

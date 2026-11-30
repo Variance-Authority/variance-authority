@@ -2,25 +2,28 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
 import type { ViteUserConfig as UserConfig } from 'vitest/config';
+import type { Reporter } from 'vitest/node';
 import { probesRegions } from '../instrument/identity.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { captureAfter, placeModule, type Captured, type CapturedAfter, type ComposedMap } from './captured-modules.js';
 import type { UnmappedStep } from './unmapped-transforms.js';
 import { defaultInclude, type ProbePlacement } from './instrumented-modules.js';
-import { writeCut } from './case-cut.js';
+import { writeCut, type CaseCut } from './case-cut.js';
 import { caseRunnerSource, setupSource } from './worker-source.js';
 import { foldRun } from './selection-fold.js';
 import { declareConfig } from './governing-config.js';
-import { selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
+import { refusal, selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
 import { runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
-import { recordFileFor, recordsAlone } from './record-location.js';
+import { handedRecord, recordFileFor } from './record-location.js';
+import { takeReadFor } from './record-base.js';
+import { recordsAlone } from './mainline-layer.js';
 import { testFilesAt } from './test-files.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
 import { askedForStories } from '../story/directory.js';
 import type { SuiteSelection } from './suite-selection.js';
 import { askedSelection, landingTimes } from './selection-environment.js';
-import { seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
+import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
 import { shardArgument } from './shard-placement.js';
 
 export interface TestSelectionOptions {
@@ -34,8 +37,8 @@ export interface TestSelectionOptions {
   readonly coverageFile?: string;
   /**
    * The suite this run is, as the root `variance.config.json` declares it under
-   * `suites`. Required once any suite is declared, and refused beside
-   * `coverageFile`.
+   * `suites`. Required once several are declared, the only one when one is,
+   * and refused beside `coverageFile`.
    */
   readonly suite?: string;
   /** Decide which transformed modules are product source. */
@@ -51,8 +54,10 @@ export interface TestSelectionOptions {
    * Files whose contents are preconditions of every test observation, beside
    * the ones the seam declares on its own: the config file Vite loaded, the
    * local modules it bundled into it, and the configured setup files. Name a
-   * file the runner reads without Vite knowing — compiler settings, a fixture
-   * read with `fs`.
+   * file every test rests on that the runner reads without Vite knowing, such
+   * as compiler settings. A fixture a test reads is a `/// <depends>` instead.
+   * Each entry is the path of one file that exists before the run starts; any
+   * other entry fails the run before any test starts.
    */
   readonly preconditions?: readonly string[];
   /**
@@ -113,6 +118,17 @@ export interface TestSelectionOptions {
    * with that unset every file runs.
    */
   readonly selection?: () => Promise<SuiteSelection>;
+  // TODO: Jest's and Rstest's seams record every run they select; each takes this when a suite of theirs runs a selection twice.
+  /**
+   * Whether the run records what it ran. On by default. Off, the run keeps its
+   * selection and its shard's placement, read from the same record a recorded
+   * run reads, and instruments, writes and lands nothing; a file whose cases the
+   * selection cuts runs whole, since no case runner is installed to cut it. For
+   * a second run of a selection under another configuration, such as one that
+   * shares modules between files, whose record would be a second account of the
+   * same files.
+   */
+  readonly record?: boolean;
 }
 
 /**
@@ -168,91 +184,104 @@ export function withTestSelection(
   // governs, which for the one that describes the run is every test.
   const declared = (options.preconditions ?? []).map((file) => resolve(configRoot, file));
 
-  const suite = options.suite === undefined ? {} : { suite: options.suite };
-  const selection = askedSelection(options.selection, () => coverageFile, { root, from: configRoot, ...suite });
-  const settle = foldRun(run, { coverageFile, shims: [setupId, runnerId] });
-  // Asked of the mode, not of `run.cases`: a page clears that on the run, and
-  // Vitest loads the configuration again for its browser server, in this process.
-  const story = probesRegions(mode) ? askedForStories(coverageFile) : undefined;
-  const reporter = selectionReporter(run, settle, story);
+  // A shard handed a read reads it, beneath what it or its earlier wave ran.
+  // Whether the run is one is Vitest's resolved `shard`, which the sequencer is
+  // made with before anything asks for the selection.
+  const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const own = askedSelection(options.selection, () => coverageFile, request);
+  const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
+  const selection = own && handed && (() => (run.alone ? handed : own)());
   // Ahead of the project's reporters, so the banner the first of them prints
   // names the seed of a shuffled run, as Vitest's own does.
   const reporters = [{ onInit: seedInBanner }, ...(config.test?.reporters === undefined ? ['default'] : array(config.test.reporters))];
+  // A run that records nothing lands nothing, so nothing is folded, probed or written.
+  const recording = options.record !== false;
+  const settle = recording ? foldRun(run, { coverageFile, shims: [setupId, runnerId] }) : undefined;
+  // Asked of the mode, not of `run.cases`: a page clears that on the run, and
+  // Vitest loads the configuration again for its browser server, in this process.
+  const story = recording && probesRegions(mode) ? askedForStories(coverageFile) : undefined;
+  // A landing takes the record the run's selection read; a run that lands
+  // nothing takes it when it ends. Vitest 2 ends a run with `onFinished` alone,
+  // and Vitest 4 with `onTestRunEnd` alone.
+  const forget = () => { takeReadFor(coverageFile); };
+  const ending = settle === undefined ? { onFinished: forget, onTestRunEnd: forget } as Reporter : selectionReporter(run, settle, story);
 
   // A configuration that names projects describes the run rather than a suite:
-  // nothing is transformed under it, and it is the only place a reporter is
-  // read from. The instrumenting plugin and the setup file would sit on a
-  // config that loads no test file; what it carries is its own file, which
-  // governs every project it lists.
-  // `projects` is Vitest 3 and 4's name for it; Vitest 2 called the same idea
-  // `workspace`. Read structurally, because the seam is built against one of
-  // them and run against whichever the project installed.
+  // nothing is transformed under it, it is the only place a reporter is read
+  // from, and it carries its own file, which governs every project it lists.
+  // `projects` is Vitest 3 and 4's name; Vitest 2 called it `workspace`. Read
+  // structurally: the seam runs against whichever the project installed.
   const describesProjects = (config.test as { projects?: unknown } | undefined)?.projects !== undefined;
-  if (describesProjects) {
-    return {
-      ...config,
-      plugins: [...array(config.plugins), {
-        name: 'variance-authority:test-selection-config',
-        configResolved: declareConfig(run, declared, [setupId, runnerId]),
-      } satisfies ConfigPlugin],
-      test: { ...config.test, ...selecting(config, root, configRoot, options, coverageFile, selection, run), reporters: [...reporters, reporter] },
-    };
-  }
-
-  // Under `loads` no region is probed, so no line of a test can be said to
-  // have reached one first: the cut would cost a call per statement for nothing.
-  const cut = options.cadence === false || (!run.cases && story === undefined) ? undefined : testFiles(config, configRoot);
-  const plugins = selectionPlugin(root, setupId, runnerId, globalSetup, run, { include, unprobed }, { capture, after }, mode, declared, settle, cut, options.placement ?? 'after-transforms', story);
   // The realm's engine is decided once, by whichever of the two shims installs
   // it first, so both are handed the same answers.
   const continuations = run.cases && options.continuations === true;
+  const plugins = settle === undefined
+    // The probes plugin reads the command line for the sequencer; a run that probes nothing still needs it read.
+    ? [{
+      name: 'variance-authority:test-selection-command-line',
+      config: (resolved: UserConfig) => readCommandLine(resolved.test?.sequence?.sequencer),
+    }]
+    : describesProjects
+      ? [{
+        name: 'variance-authority:test-selection-config',
+        configResolved: declareConfig(run, declared, [setupId, runnerId]),
+      } satisfies ConfigPlugin]
+      // Under `loads` no region is probed, so no line of a test can be said to
+      // have reached one first: the cut would cost a call per statement for nothing.
+      : selectionPlugin(root, setupId, runnerId, globalSetup, run, { include, unprobed }, { capture, after }, mode, declared, settle,
+        options.cadence === false || (!run.cases && story === undefined) ? undefined : testFiles(config, configRoot),
+        options.placement ?? 'after-transforms', story);
   return {
     ...config,
     plugins: [...array(config.plugins), ...plugins],
     test: {
       ...config.test,
       ...selecting(config, root, configRoot, options, coverageFile, selection, run),
-      // First, so what a setup file of the project's loads is logged into the
-      // file's own bucket: before the shim opens it, a probe in a realm that
-      // already ran a file writes into the idle one, and under a runner of the
-      // project's own finds no root at all.
-      // On disk rather than virtual — see {@link writeSeamModule}.
-      setupFiles: [
-        writeSeamModule(
-          run,
-          setupId,
-          setupSource(run.runDirectory, run.caseDirectory, { continuations, story, root, cases: run.cases }),
-        ),
-        ...setupFiles,
-      ],
-      // Kept for a single-configuration project, where this config is the root
-      // one as well and its reporters are the ones that run.
-      reporters: [...reporters, reporter],
-      // A runner of the project's own is left alone rather than replaced: a case
-      // scope is worth less than a suite that runs. Per-case recording then has
-      // no bracket and records the file as one ambient bucket, which is the
-      // file-level answer it already had.
-      // FIXME: a project with its own runner gets file-level answers without
-      // being told, and a `snapshotSerializers` or `diff` file of its that
-      // imports product source throws at its first probe, because this seam's
-      // runner is what installs the probe root before Vitest loads them; the
-      // case runner could extend the configured class instead.
-      ...(config.test?.runner === undefined
-        ? {
-          runner: writeSeamModule(run, runnerId, caseRunnerSource({
-            ...runnerImports(configRoot, runnerId),
-            finished: run.finishedDirectory,
-            cut: run.cutFile,
-            recording: { continuations, story: story !== undefined },
-          })),
-        }
-        : {}),
+      // Any test file of the run answers for a config that lists projects, and a
+      // reporter refuses for it: Vitest 4 calls no `configureVitest` of such a config.
+      // For a single-configuration project, this config is the root one as well
+      // and its reporters are the ones that run.
+      reporters: [...reporters, ...(settle !== undefined && describesProjects ? [refusal(() => true, () => declared)] : []), ending],
+      ...(settle === undefined || describesProjects ? {} : {
+        // First, so what a setup file of the project's loads is logged into the
+        // file's own bucket: before the shim opens it, a probe in a realm that
+        // already ran a file writes into the idle one, and under a runner of the
+        // project's own finds no root at all.
+        // On disk rather than virtual — see {@link writeSeamModule}.
+        setupFiles: [
+          writeSeamModule(
+            run,
+            setupId,
+            setupSource(run.runDirectory, run.caseDirectory, { continuations, story, root, cases: run.cases }),
+          ),
+          ...setupFiles,
+        ],
+        // A runner of the project's own is left alone rather than replaced: a case
+        // scope is worth less than a suite that runs. Per-case recording then has
+        // no bracket and records the file as one ambient bucket, which is the
+        // file-level answer it already had.
+        // FIXME: a project with its own runner gets file-level answers without
+        // being told, and a `snapshotSerializers` or `diff` file of its that
+        // imports product source throws at its first probe, because this seam's
+        // runner is what installs the probe root before Vitest loads them; the
+        // case runner could extend the configured class instead.
+        ...(config.test?.runner === undefined
+          ? {
+            runner: writeSeamModule(run, runnerId, caseRunnerSource({
+              ...runnerImports(configRoot, runnerId),
+              finished: run.finishedDirectory,
+              cut: run.cutFile,
+              recording: { continuations, story: story !== undefined },
+            })),
+          }
+          : {}),
+      }),
     },
   };
 }
 
 /**
- * The sequencer that drops what the selection skips and places a `--shard` by
+ * The sequencer that drops what the selection skips and places a shard by
  * recorded time. Under `--shard` the run passes with no tests unless the
  * configuration says otherwise: Vitest 4 refuses a run with fewer files than
  * shards before any sequencer places one, and a shard left no file is a
@@ -270,14 +299,16 @@ function selecting(
   const suite = options.suite === undefined ? {} : { suite: options.suite };
   const sequence = config.test?.sequence;
   const own = sequence?.sequencer as unknown as SequencerClass | undefined;
-  const times = landingTimes(coverageFile, { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined });
+  const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
+  const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
     root, configRoot, ...(selection === undefined ? {} : { selection }), times, shuffle: sequence?.shuffle,
-    sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined); },
-    cut: (cases) => {
+    sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
+    // A run that records nothing installs no case runner to read a cut, so it writes none.
+    ...(options.record === false ? {} : { cut: (cases: CaseCut) => {
       for (const [file, names] of cases) run.cut.set(file, names);
       writeCut(run.cutFile, run.cut);
-    },
+    } }),
   });
   type Sequence = NonNullable<NonNullable<UserConfig['test']>['sequence']>;
   const empty = shardArgument(process.argv) !== undefined && config.test?.passWithNoTests === undefined ? { passWithNoTests: true } : {};

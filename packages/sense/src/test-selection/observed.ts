@@ -12,6 +12,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { INSTRUMENTATION_ID, type ModuleId } from '../instrument/index.js';
 import { AMBIENT, type CaseJournal } from './cases.js';
+import type { ObservedAttempt } from './attempts-record.js';
 import type { ObservedEyes } from './eyes-record.js';
 import type { CoveragePrecondition } from './index.js';
 import type { ExecutedModule, ExecutionJournal } from './probes.js';
@@ -54,6 +55,18 @@ export interface ObservedSubject {
    * none, as `duration` is, and summed across sources as it is.
    */
   readonly phases?: FilePhases;
+  /**
+   * When the runner started this owner's tests, in milliseconds since the
+   * epoch, by the runner's own clock. A join keeps the earliest one its
+   * sources carry.
+   */
+  readonly start?: number;
+  /**
+   * The worker lane that ran this owner's tests, counted from 0: the lane of
+   * its earliest attempt. A join keeps the lane of the source with the earliest
+   * start, and the first lane given where none carries a start.
+   */
+  readonly lane?: number;
 }
 
 /**
@@ -104,6 +117,11 @@ export interface ObservedCase {
    * that recorded nothing.
    */
   readonly eyes?: readonly ObservedEyes[];
+  /**
+   * How each attempt this source saw ended, as its runner said it. Absent when
+   * the driver does not hear attempts end, which is not a case that ran once.
+   */
+  readonly attempts?: readonly ObservedAttempt[];
 }
 
 /**
@@ -181,6 +199,8 @@ export function joinObservations(
     instrumentation: string;
     duration?: number;
     phases?: FilePhases;
+    start?: number;
+    lane?: number;
   }
   const byOwner = new Map<string, Held>();
 
@@ -198,6 +218,11 @@ export function joinObservations(
       }
       if (subject.complete === false) held.complete = false;
       if (subject.duration !== undefined) held.duration = (held.duration ?? 0) + subject.duration;
+      if (subject.start !== undefined && (held.start === undefined || subject.start < held.start)) {
+        held.start = subject.start;
+        // The lane travels with the start it was read beside.
+        if (subject.lane !== undefined) held.lane = subject.lane;
+      } else if (subject.lane !== undefined && held.lane === undefined) held.lane = subject.lane;
       // Summed like the duration where two sources timed the owner; a source
       // that timed nothing — a head — leaves the other's phases standing.
       if (subject.phases !== undefined) {
@@ -221,6 +246,8 @@ export function joinObservations(
       complete: held.complete,
       ...(held.duration === undefined ? {} : { duration: held.duration }),
       ...(held.phases === undefined ? {} : { phases: held.phases }),
+      ...(held.start === undefined ? {} : { start: held.start }),
+      ...(held.lane === undefined ? {} : { lane: held.lane }),
       journal: {
         instrumentation: held.instrumentation,
         modules: modulesEntered(held.modules),

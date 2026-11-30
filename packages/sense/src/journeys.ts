@@ -17,8 +17,8 @@
 import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
-import { native, nativeRefusal } from './native.js';
-import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeTestComposition } from './native-journeys.js';
+import { native, nativeRefusal } from './addon.js';
+import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
@@ -28,37 +28,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-export type {
-  NativeForksBetween as ForksBetween,
-  NativeJourneyBlock as JourneyBlock,
-  NativeJourneyCase as JourneyCase,
-  NativeJourneyEnd as JourneyEnd,
-  NativeJourneyFork as JourneyFork,
-  NativeJourneyFunction as JourneyFunction,
-  NativeJourneyMap as JourneyMap,
-  NativeJourneyMapBranch as JourneyMapBranch,
-  NativeJourneyMapFunction as JourneyMapFunction,
-  NativeJourneyMapPlace as JourneyMapPlace,
-  NativeJourneyPath as JourneyPath,
-  NativeJourneyPiece as JourneyPiece,
-  NativeJourneySide as JourneySide,
-  NativePathsThrough as PathsThrough,
-  NativeJourneysAmong as JourneysAmong,
-  NativeJourneysAnswer as JourneysAnswer,
-  NativeJourneysAsk as JourneysAsk,
-  NativeJourneysBlock as JourneysBlock,
-  NativeJourneysCall as JourneysCall,
-  NativeJourneysFile as JourneysFile,
-  NativeJourneysFlow as JourneysFlow,
-  NativeJourneysFlows as JourneysFlows,
-  NativeJourneysPlace as JourneysPlace,
-  NativeJourneysPlaced as JourneysPlaced,
-  NativeJourneysPrepared as JourneysPrepared,
-  NativeJourneysRegion as JourneysRegion,
-  NativeTestComposition as TestComposition,
-} from './native-journeys.js';
-
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -210,6 +180,12 @@ export async function prepareJourneys(
   return prepared;
 }
 
+/** The recording a reader of `suite` opens: with no name, the only one there is. */
+function recordingOf(root: string, suite: string | undefined): ReturnType<typeof recordings>[number] | undefined {
+  const all = recordings(root);
+  return suite === undefined && all.length === 1 ? all[0] : all.find((recorded) => recorded.suite === suite);
+}
+
 /** One suite's answer about the asked files, or why it has none. */
 export interface JourneysAround {
   readonly suite?: string;
@@ -239,9 +215,9 @@ export function journeysAround(root: string, asks: readonly NativeJourneysAsk[])
  */
 export function journeysAmong(root: string, cases: readonly number[], suite?: string): NativeJourneysAmong | undefined {
   const index = sourceIndexPath(root);
-  const found = recordings(root).find((recorded) => recorded.suite === suite);
+  const found = recordingOf(root, suite);
   if (found?.recording === undefined) return undefined;
-  return entry('journeysAmong')(index, found.recording, journeysPath(index, suite), [...cases]);
+  return entry('journeysAmong')(index, found.recording, journeysPath(index, found.suite), [...cases]);
 }
 
 /**
@@ -253,7 +229,7 @@ export function journeysAmong(root: string, cases: readonly number[], suite?: st
  * recorded.
  */
 export function pathsThrough(root: string, at: NativeJourneyEnd, suite?: string): NativePathsThrough | undefined {
-  const found = recordings(root).find((recorded) => recorded.suite === suite);
+  const found = recordingOf(root, suite);
   if (found?.recording === undefined) return undefined;
   return entry('pathsThrough')(found.recording, at.file, at.line);
 }
@@ -265,7 +241,7 @@ export function pathsThrough(root: string, at: NativeJourneyEnd, suite?: string)
  * `undefined` when the suite has nothing recorded.
  */
 export function forksBetween(root: string, a: NativeJourneyEnd, b: NativeJourneyEnd, suite?: string): NativeForksBetween | undefined {
-  const found = recordings(root).find((recorded) => recorded.suite === suite);
+  const found = recordingOf(root, suite);
   if (found?.recording === undefined) return undefined;
   return entry('forksBetween')(found.recording, { ...a }, { ...b });
 }
@@ -289,7 +265,7 @@ export function journeyMap(
   suite?: string,
   listing?: CheckoutListing,
 ): NativeJourneyMap | undefined {
-  const found = recordings(root).find((recorded) => recorded.suite === suite);
+  const found = recordingOf(root, suite);
   if (found?.recording === undefined) return undefined;
   return mapOf(root, file, terms, found.recording, listing).map;
 }
@@ -354,18 +330,79 @@ export interface SuiteTestComposition {
  * system's root.
  */
 export function testCompositions(root: string, file: string, name?: string): readonly SuiteTestComposition[] {
+  return ofTest<NativeTestComposition>(root, file, uncomposed, (recording, path) => entry('testComposition')(recording, path, name ?? null)).map(
+    ({ answer, ...named }) => ({ ...named, composition: answer }),
+  );
+}
+
+/** What one suite's recording says one test ran, or why the suite cannot say. */
+export interface SuiteTestRan {
+  readonly suite?: string;
+  readonly ran: NativeTestRan;
+  /** The recording the suite's answer is read from, for a reader that asks it more of the same run. */
+  readonly recording: string;
+  /** The commit the recording ran at, whose lines its regions are spans of, when it names one. */
+  readonly commit?: string;
+}
+
+/**
+ * Which regions the test declared in `file` entered, and which it passed by,
+ * in every module it entered, asked of every declared suite that has a
+ * recording. `name` chooses among several tests of the file as it does for
+ * {@link testCompositions}. A module the test entered nothing of is left out.
+ */
+export function testsRan(root: string, file: string, name?: string): readonly SuiteTestRan[] {
+  return ofTest<Omit<SuiteTestRan, 'suite'>>(
+    root,
+    file,
+    (notRecorded, recording) => ({ ran: { notRecorded, suite: 0, modules: [] }, recording }),
+    (recording, path) => {
+      const { commit } = commitOf(recording);
+      return { ran: entry('testRan')(recording, path, name ?? null), recording, ...(commit == null ? {} : { commit }) };
+    },
+  ).map(({ answer, ...named }) => ({ ...named, ...answer }));
+}
+
+/**
+ * Where each of `lines` of `file`, as the checkout under `root` has it, stood
+ * at `commit`: `null` for a line written since, which no recording made there
+ * can have run.
+ */
+export function linesThen(root: string, commit: string, file: string, lines: readonly number[]): NativeLinesThen {
+  return entry('linesThen')(root, commit, file, [...lines]);
+}
+
+/**
+ * The lines of the `it` that declares the case `name` in the test file `file`
+ * under `root`, as the checkout has it; `null` when the file does not read or
+ * declares no body for it, as a shared or data-driven suite does not.
+ */
+export function caseBody(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null {
+  return entry('caseBody')(root, file, name) ?? null;
+}
+
+/**
+ * One answer per declared suite that has a recording, about the test file
+ * `file`: read from the recording, or `refuse`d when `file` is outside the
+ * checkout and no recording can hold it.
+ */
+function ofTest<T>(
+  root: string,
+  file: string,
+  refuse: (notRecorded: string, recording: string) => T,
+  read: (recording: string, path: string) => T,
+): readonly { readonly suite?: string; readonly answer: T }[] {
   const asked = checkoutPath(root, file);
   return recordings(root).flatMap(({ suite, recording }) => {
     if (recording === undefined) return [];
     const named = suite === undefined ? {} : { suite };
-    if ('outside' in asked) return [{ ...named, composition: uncomposed(asked.outside) }];
-    return [{ ...named, composition: entry('testComposition')(recording, asked.path, name ?? null) }];
+    return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) }];
   });
 }
 
 /** A composition with nothing in it, for a test the recording cannot hold. */
 function uncomposed(notRecorded: string): NativeTestComposition {
-  return { notRecorded, suite: 0, structure: 0, alike: 0, pieces: [], wholes: [], explained: 0, own: [], reached: [] };
+  return { notRecorded, suite: 0, structure: 0, alike: [], pieces: [], wholes: [], explained: 0, own: [], reached: [] };
 }
 
 /** A map with nothing on it, for a path the recording cannot hold. */

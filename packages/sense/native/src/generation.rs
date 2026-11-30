@@ -10,8 +10,8 @@
 //! compaction's whole generation cross the same way
 //! (`encode_source_index` in `graph_index.rs`), so the layout has one author.
 //!
-//! The reader is `decodeSourceIndex` in `source-index-format.ts`, and a warm
-//! run compares what it decodes against what it rebuilt: a generation laid
+//! The reader is `index_reader.rs`, and a warm run compares what it reads
+//! against what it rebuilt: a generation laid
 //! out differently is one that never answers a warm run.
 
 // compass: variance-authority.reach.source-index
@@ -21,7 +21,7 @@ use serde::Deserialize;
 
 use crate::parse_columns::{ParseColumns, ParseRow};
 use crate::record::Indexed;
-use crate::segment::{encode, u32s, u8s, Collected, Column, Strings};
+use crate::segment::{encode, u32s, u8s, Collected, Column, Strings, NONE};
 
 /// The directory columns: every path and the digest of what it holds, sorted
 /// by path, and every path the generation deletes.
@@ -33,9 +33,8 @@ pub fn directory_columns(directories: &[(String, String)], deleted: &[String], s
     ]
 }
 
-/// A parse key's content digest and the way it was read, which `joinedKey` in
-/// `source-index-format.ts` joins again. A key read the default way has no
-/// second part.
+/// A parse key's content digest and the way it was read, which `joined` in
+/// `compact.rs` joins again. A key read the default way has no second part.
 pub fn key_parts(key: &str) -> (&str, &str) {
     key.split_once('\0').unwrap_or((key, ""))
 }
@@ -129,7 +128,35 @@ impl RecordColumns {
         self.unresolved.push(self.unresolved_value.len() as u32);
     }
 
+    /// The importers of every target, read backwards out of `targets.path`:
+    /// each target path once, ascending by its dictionary id, and the rows of
+    /// the records whose imports resolve to it, ascending. A question walking
+    /// importers reads the rows of the files it reached instead of every
+    /// record's targets.
+    fn reverse(&self) -> [Column; 3] {
+        let mut pairs: Vec<u64> = (0..self.file.len())
+            .flat_map(|row| {
+                let (from, to) = (self.targets[row] as usize, self.targets[row + 1] as usize);
+                self.target_path[from..to].iter().filter(|&&target| target != NONE).map(move |&target| (u64::from(target) << 32) | row as u64)
+            })
+            .collect();
+        pairs.par_sort_unstable();
+        pairs.dedup();
+        let (mut to, mut offsets, mut rows) = (Vec::new(), vec![0u32], Vec::with_capacity(pairs.len()));
+        for pair in pairs {
+            let target = (pair >> 32) as u32;
+            if to.last() != Some(&target) {
+                if !to.is_empty() { offsets.push(rows.len() as u32); }
+                to.push(target);
+            }
+            rows.push(pair as u32);
+        }
+        if !to.is_empty() { offsets.push(rows.len() as u32); }
+        [u32s("targets.reverse-to", to), u32s("targets.reverse", offsets), u32s("targets.reverse-row", rows)]
+    }
+
     pub fn columns(self, deleted: Vec<u32>) -> Vec<Column> {
+        let [reverse_to, reverse, reverse_row] = self.reverse();
         vec![
             u32s("records.file", self.file),
             u32s("records.deleted", deleted),
@@ -148,6 +175,9 @@ impl RecordColumns {
             u8s("records.targets-present", self.targets_present),
             u32s("witnesses.directory", self.witness_directory),
             u32s("targets.path", self.target_path),
+            reverse_to,
+            reverse,
+            reverse_row,
             u32s("edges.to", self.edge_to),
             u32s("edges.kind", self.edge_kind),
             u32s("record-declares.name", self.declare_name),
@@ -178,6 +208,14 @@ pub struct Deleted<'a> {
 
 /// The segment bytes, dictionary first: every string any part names, once.
 pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
+    encode_generation_carrying(generation, Vec::new())
+}
+
+/// The segment bytes with `trailing` written after the generation's own
+/// columns: what `held_listing::carried` makes of the plain segment, in one
+/// encode. Carrying a listing into a segment already encoded copies the whole
+/// segment twice more, and a cold build's segment is the largest there is.
+pub fn encode_generation_carrying<P: ParseRow>(generation: &Generation<P>, trailing: Vec<Column>) -> Vec<u8> {
     let mut values = Collected::default();
     values.extend(generation.config);
     for (path, digest) in generation.directories {
@@ -211,6 +249,7 @@ pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
     ]));
     let deleted_records = deleted.records.iter().map(|file| strings.id(file)).collect();
     columns.extend(RecordColumns::of(generation.records, &strings).columns(deleted_records));
+    columns.extend(trailing);
     encode(columns)
 }
 

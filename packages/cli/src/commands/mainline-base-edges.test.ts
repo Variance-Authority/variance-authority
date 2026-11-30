@@ -8,6 +8,7 @@ import {
   cacheRootFor,
   commitRunsFile,
   declaredSuites,
+  lastFetchedMainline,
   mainlineReadRoot,
   readFetchedMainline,
   testCoverageFile,
@@ -61,7 +62,8 @@ async function laptop(origin: string, ...clone: string[]) {
 
 /** What `dir` last fetched, marked as another job of its run handed it on, as `carry receive` lays it. */
 async function handed(dir: string, readRoot: string): Promise<void> {
-  await writeFetchedMainline(cacheRootFor(dir), 'unit', { ...readFetchedMainline(readRoot)!, handed: true });
+  const { commit } = lastFetchedMainline(dir, 'unit')!;
+  await writeFetchedMainline(cacheRootFor(dir), 'unit', { ...readFetchedMainline(join(readRoot, commit))!, handed: true });
 }
 
 /** A commit pushed to `ci`'s `main`, and none of its records published. */
@@ -172,6 +174,7 @@ describe('a line that gave no record a moment ago', () => {
       // No record fetched before it, so only the note could stop the ask.
       const now = NOW + step;
       await rm(join(readRoot, 'fetched.json'), { force: true });
+      await rm(join(readRoot, first), { recursive: true, force: true });
       await writeFile(join(readRoot, 'missed.json'), note.replace(at(NOW), at(now)));
 
       const read = await base(now);
@@ -196,8 +199,7 @@ describe('a line that gave no record a moment ago', () => {
   });
 });
 
-// Each mainline publish here also keeps its record at its commit: a push and a listing more apiece.
-describe('a record fetched earlier, against this checkout\'s merge base with the mainline', { timeout: 15_000 }, () => {
+describe('a record fetched earlier, against this checkout\'s merge base with the mainline', () => {
   it('stands at the merge base a day later, with the line not asked', async () => {
     const { origin, first } = await gitPublished(home);
     const { base, reach, nowhere } = await laptop(origin);
@@ -355,7 +357,7 @@ describe('a record fetched earlier, against this checkout\'s merge base with the
   });
 });
 
-describe('a record fetched earlier from a share that keeps the latest only', { timeout: 15_000 }, () => {
+describe('a record fetched earlier from a share that keeps the latest only', () => {
   it('stands past the merge base, because the line holds nothing nearer it', async () => {
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
     const { dir: ci, origin } = await published(home);

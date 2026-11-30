@@ -11,6 +11,8 @@ import type {
 } from './reverse.js';
 import { decodeSetExecutionIndex, executionTestsOf } from './execution-set-format.js';
 import { LAYOUT } from './record-layout.js';
+import { checkedRows, invalid, type RowsTable } from './case-lines.js';
+import { TIMES_COLUMN, TIMES_OFFSETS, timesColumn, timesFrom } from './case-times.js';
 import { durationColumn, durationFrom, limitColumn, limitFrom, stoppedColumn, stoppedFrom } from './execution-set-columns.js';
 
 /**
@@ -163,6 +165,7 @@ export function encodeExecutionIndex(index: ExecutionIndex): Buffer {
       'tests.stopped': column(stoppedColumn(index.tests)),
       'tests.duration': column(durationColumn(index.tests)),
       [LAYOUT.cases.limit]: column(limitColumn(index.tests)),
+      ...timesColumn(index.tests.length, (at) => index.tests[at]!.times),
       'modules.file': column(moduleFile),
       'modules.blocks': column(moduleBlocks),
       'blocks.kind': column(blockKind),
@@ -222,8 +225,14 @@ export function isRowSpelledExecutionIndex(bytes: Uint8Array): boolean {
  * settled and what its runner reported it took — without decoding a region.
  */
 export function decodeExecutionTests(bytes: Uint8Array): readonly ExecutionTest[] {
-  return executionTestsOf(recordedCases(bytes), [EXECUTION_FORMAT, UNTIMED_ROWS, UNFLAGGED_ROWS]);
+  let tests = decodedTests.get(bytes);
+  if (tests === undefined) decodedTests.set(bytes, (tests = Object.freeze(executionTestsOf(recordedCases(bytes), [EXECUTION_FORMAT, UNTIMED_ROWS, UNFLAGGED_ROWS]))));
+  return tests;
 }
+
+// A landing asks one index for its cases from the case lay, the last-run
+// section and the runs record in turn; the bytes it wrote do not change after.
+const decodedTests = new WeakMap<Uint8Array, readonly ExecutionTest[]>();
 
 /**
  * Read a column-encoded index back, whole.
@@ -282,6 +291,14 @@ export function decodeExecutionIndex(bytes: Uint8Array): ExecutionIndex {
     return section.rows === undefined ? whole(name) : openBytes(stored(name), section.rows).all();
   };
 
+  function timesTable(count: number): RowsTable {
+    const offsets = words(TIMES_OFFSETS);
+    if (offsets.length !== count + 1) throw invalid();
+    const section = at(TIMES_COLUMN);
+    const blob = section.rows === undefined ? whole(TIMES_COLUMN) : openBlob(stored(TIMES_COLUMN), () => offsets).all();
+    return checkedRows(blob, offsets);
+  }
+
   const stringOffsets = words('strings.off');
   const blobSection = at('strings.blob');
   const blobBytes =
@@ -310,6 +327,8 @@ export function decodeExecutionIndex(bytes: Uint8Array): ExecutionIndex {
   // A file before cases carried a limit names none.
   const testLimit = found.has(LAYOUT.cases.limit) ? words(LAYOUT.cases.limit) : undefined;
   if (testFile.length !== testId.length || testName.length !== testId.length) throw invalid();
+  // Written where a cut case timed its statements; a file without it timed none.
+  const testTimes = found.has(TIMES_COLUMN) ? timesTable(testId.length) : undefined;
   if (testDuration !== undefined && testDuration.length !== testId.length) throw invalid();
   if (testLimit !== undefined && testLimit.length !== testId.length) throw invalid();
   const tests: ExecutionTest[] = [];
@@ -321,6 +340,7 @@ export function decodeExecutionIndex(bytes: Uint8Array): ExecutionIndex {
       ...stoppedFrom(testStopped, at),
       ...durationFrom(testDuration, at),
       ...limitFrom(testLimit, at),
+      ...timesFrom(testTimes, at),
     });
   }
 
@@ -376,9 +396,6 @@ export function decodeExecutionIndex(bytes: Uint8Array): ExecutionIndex {
   return { tests, modules };
 }
 
-function invalid(): Error {
-  return new Error('not a variance-authority execution index');
-}
 
 /**
  * Every string the index names, once. `intern` sorts them and numbers them.
@@ -404,4 +421,3 @@ function dictionary(index: ExecutionIndex): ReadonlySet<string> {
   }
   return held;
 }
-

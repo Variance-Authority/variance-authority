@@ -28,26 +28,21 @@
  * on — into a list of the names that are silent in front of an audience.
  */
 
-export {
-  publishedGeneration,
-  readWorkspace,
-  readWorkspaceForAnswer,
-  readWorkspaceSnapshot,
-  refreshWorkspace,
-  workspaceGeneration,
-  workspaceSnapshotPath,
-} from './read.js';
-export type { AnsweringOptions, ReadingOptions, SnapshotOptions } from './read.js';
-export { publishWorkspaceFromIndex, type FromIndexOptions } from './refresh-native.js';
-export { readNamedTree, type NamedTree } from './names-read.js';
-export { countingShown, type ShownCounting } from './ask.js';
-export { readSearchForAnswer, unopenedLine, type SearchReading, type Unopened, type ValueRead } from './search-read.js';
+export { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';
+export { publishedGeneration, publishedHead, readAgain, readWorkspaceSnapshot, workspaceGeneration, workspaceSnapshotPath } from './snapshot.js';
+export type { AnsweringOptions, ReadingOptions } from './read.js';
+export type { SnapshotOptions } from './snapshot.js';
+export { publishWorkspaceFromIndex, type FromIndexOptions, type IndexPublication } from './refresh-native.js';
+export { generationSourceIndex, readNamedTree, type NamedTree } from './names-read.js';
+export { readSearchForAnswer, unopenedLine, type SearchReading, type Unopened } from './search-read.js';
 export type { SearchIndex } from './search-index.js';
+export type { StoreHead } from './store-layout.js';
 export { serveWorkspace } from './server.js';
 export type { WorkspaceOptions } from './server.js';
 export { wordsOf } from './words.js';
+export { readHelp } from './walk.js';
 export { writePages } from './write.js';
 export type { PagesOptions, Written } from './write.js';
 export { refreshDependencyLexicon } from './dependency-lexicon.js';
-export { caughtUp, foundNothingAnswer, foundNothingFooter, outlived, refusalFooter, snapshotLine, type CaughtUp } from './caught-up.js';
+export { caughtUp, foundNothingAnswer, foundNothingFooter, madeBefore, outlived, refusalFooter, snapshotLine, type CaughtUp } from './caught-up.js';
 export { FoundNothing } from './tools/find.js';

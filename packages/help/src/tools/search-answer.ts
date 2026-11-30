@@ -1,33 +1,42 @@
-import type { Tree } from '@variance-authority/mcp/tools';
+import { candidateFileMap } from './search-map.js';
+import type { FileSet, Tree } from '@variance-authority/mcp/tools';
 import { describedWordsNative, wordStemsNative } from '@variance-authority/sense';
 import type { SearchIndex } from '../search-index.js';
 import { tokensOf } from '../search-index.js';
 import type { Area } from './area.js';
-import { areaOf } from './area.js';
+import { areaLine, areaOf } from './area.js';
 import { looseNames, matchingTerms, rowWithin, termsOfStems } from './loose.js';
 import { carriedThrough, carriesMost } from './carried.js';
 import { countedOf, describedDeclarations, describedNames, describedShown, fileMatch, rowTextOrder, type RowOrder } from './described.js';
 import { declaredKey, looseDeclarations } from './loose-declared.js';
 import { queryDependencyLexicon } from '../dependency-lexicon.js';
-import { aliasMatches, declaredMatches, declaredTold, exactness } from './declared.js';
+import { aliasMatches, declaredMatches, declaredTold, exactness, unreadLine } from './declared.js';
 import { saidFor, type Said } from './held-sentence.js';
-import { membersUnreadOf } from './members.js';
-import { docRows, exported, exportedOrder, first } from './exported-matches.js';
+import { membersUnreadOf, unreadStop } from './members.js';
+import { docRows, exported, exportedOrder, first, type DeclarationLookups } from './exported-matches.js';
 import { counting, type ImportingOf, type InArea, type PublishedMatch } from './published-match.js';
-import type { DescribedMatch, Matches, SearchAnswer, SearchArea, Searched, SearchQuestion } from './search-matches.js';
+import type { DescribedMatch, Matches, SearchAnswer, SearchArea, Searched, SearchQuestion, MatchingFiles } from './search-matches.js';
 import { docsSaying } from './phrase.js';
+import { unreadCaseLines } from './search-rows.js';
+import { recordedTests, suiteCaseNames } from './search-tests.js';
 
-/** Published matches shown before the answer says it stopped. */
-export const CAP = 40;
+/** Published matches shown before the answer says it stopped, when the question says no `limit`. */
+export const CAP = 20;
 
-/** Exported matches shown. Lower, because the section below it is the cheaper half. */
-export const ELSEWHERE_CAP = 25;
+/** Exported matches shown when no `limit` is said; held ones, imports binding the name and test cases too. Lower, because the section below it is the cheaper half; the rest are counted, and a higher `limit` shows them. */
+export const ELSEWHERE_CAP = 10;
 
-/** Loose matches shown. Lowest: these are the ones the caller did not ask for. */
-export const LOOSE_CAP = 15;
+/** Loose matches shown when no `limit` is said: these are the ones the caller did not ask for. */
+export const LOOSE_CAP = 10;
 
 /** Described matches shown: as many as the loose pass, the same kind of guess. */
 export const DESCRIBED_CAP = LOOSE_CAP;
+
+/**
+ * Near matches shown after a question of two words or more answered as written, when no `limit` is said:
+ * the described rows the answer does not show, a few of the repository's own wordings and not a second answer.
+ */
+export const NEAR_CAP = 5;
 
 /** How wrong a word may be and still be looked up: one character, capped in `loose.ts`. */
 const FUZZY = 0.2;
@@ -35,8 +44,8 @@ const FUZZY = 0.2;
 /** One published row, keyed by the columns it sorts on — nothing decoded yet. */
 interface Hit {
   readonly row: number;
+  /** The name id: ids are in code-unit order, so it settles names of equal counts. */
   readonly name: number;
-  readonly rank: number;
   readonly usedBy: number;
   readonly uses: number;
   /**
@@ -93,11 +102,11 @@ function surface(
 function hitOf(index: SearchIndex, row: number, area: Area | undefined, inArea: ReadonlySet<number> | undefined, field?: (row: number, name: number) => number): Hit {
   const scoped = area === undefined || inArea === undefined ? undefined : usedWithin(index, row, area, inArea);
   const name = index.publishedName(row);
-  return { row, name, rank: index.rank(name), usedBy: index.usedBy(row), uses: index.uses(row), field: field?.(row, name) ?? 0, scoped };
+  return { row, name, usedBy: index.usedBy(row), uses: index.uses(row), field: field?.(row, name) ?? 0, scoped };
 }
 
 /**
- * The order {@link surface}'s rows are read in. A rank is a name's own, so {@link rowTextOrder} settles rows of
+ * The order {@link surface}'s rows are read in. A name id is the name's own, so {@link rowTextOrder} settles rows of
  * one name: by the doc's text, then the kind, then the row's path and specifier, never by where the index wrote them.
  */
 const surfaceOrder = (index: SearchIndex) => (a: Hit, b: Hit): number =>
@@ -106,7 +115,7 @@ const surfaceOrder = (index: SearchIndex) => (a: Hit, b: Hit): number =>
   (b.scoped?.imports ?? 0) - (a.scoped?.imports ?? 0) ||
   b.usedBy - a.usedBy ||
   b.uses - a.uses ||
-  a.rank - b.rank ||
+  a.name - b.name ||
   rowTextOrder(index, { kind: 'published', row: a.row }, { kind: 'published', row: b.row });
 
 /**
@@ -198,50 +207,111 @@ function matched(index: SearchIndex, question: SearchQuestion, tree: Tree | unde
   // area only through a row whose file is in it.
   const through = docRows(index, saying.exported.rows, within, byName);
   const rest = exported(index, ascending(named, [...through.keys()]), answered, within, said, through, saying.exported.openings, exact);
-  return { query, said, area, within, named, hits, answered, rest } as const;
+  return { query, said, area, within, named, hits, answered, rest, byDoc: [...through.keys()] } as const;
 }
 
-/**
- * Every file declaring a name the words match, uncapped: the file each matched
- * published name is declared in, without a line the index keeps for it, and
- * each file that exports a matched name, at its line. The loose pass and
- * installed names are not files of this checkout's answer: one is a guess at
- * other words, the other is not in the checkout.
- */
-export function searchedFiles(index: SearchIndex, question: SearchQuestion, tree?: Tree): ReadonlyMap<string, readonly number[]> {
-  const found = matched(index, question, tree);
-  if ('refused' in found) throw new Error(`\`search\` searched nothing: ${found.refused}.`);
-  const files = new Map<string, number[]>();
-  for (const hit of found.hits) {
-    const at = index.publishedAt(hit.row);
-    if (!files.has(at)) files.set(at, []);
+/** Matching facts shared by the uncapped file set and the enriched text view. */
+export interface PreparedSearch {
+  readonly files: () => FileSet;
+  /** The files of `files` the source generation holds a match in; a recorded case rests on the last run, not the generation. */
+  readonly generationFiles: () => ReadonlySet<string>;
+  readonly read: (importingOf?: ImportingOf, declarations?: DeclarationLookups) => Searched;
+}
+
+/** Prepare matching once; importer counts and declaration locations are read only for text. */
+export function preparedSearch(index: SearchIndex, question: SearchQuestion, tree?: Tree, root?: string): PreparedSearch {
+  const visits: ((file: MatchingFile) => void)[] = [];
+  let coverage: Searched = { answer: { query: question.query }, area: undefined };
+  const render = searchedBy(index, question, tree, root, (visit) => visits.push(visit), (found) => { coverage = found; });
+  let membership: FileSet | undefined;
+  const generation = new Set<string>();
+  const files = (): FileSet => {
+      if (membership !== undefined) return membership;
+      const files = new Map<string, { lines: Set<number>; kinds: Set<MatchKind> }>();
+      const file: MatchingFile = (at, line, kind = 'query', recorded = false) => {
+        if (!recorded) generation.add(at);
+        const one = files.get(at) ?? { lines: new Set<number>(), kinds: new Set<MatchKind>() };
+        if (line !== undefined) one.lines.add(line);
+        one.kinds.add(kind);
+        files.set(at, one);
+      };
+      for (const visit of visits) visit(file);
+      return membership = matchingFiles(files, coverage, generation);
+  };
+  return {
+    files,
+    generationFiles: () => { files(); return generation; },
+    read: (importingOf, declarations) => {
+      if (question.map !== undefined && coverage.answer.refused === undefined) return { answer: { query: question.query.toLowerCase(), candidateMap: candidateFileMap(root, files(), question.map, index.generation?.indexDigest) }, area: coverage.area };
+      const count = importingOf === undefined ? undefined : counting(importingOf);
+      const found = render(count?.of, declarations);
+      if (count === undefined) return found;
+      const unread = count.unread();
+      return { ...found, publishing: count.publishing(), ...(unread === undefined ? {} : { answer: { ...found.answer, importsUnread: unread } }) };
+    },
+  };
+}
+
+function matchingFiles(files: ReadonlyMap<string, { lines: Set<number>; kinds: Set<MatchKind> }>, found: Searched, generation: ReadonlySet<string>): FileSet {
+  if (found.answer.refused !== undefined) throw new Error(`\`search\` searched nothing: ${found.answer.refused}.`);
+  const qualifications = new Map<string, string>();
+  for (const [at, { kinds }] of files) {
+    // A file only a recorded case named rests on the last run, which may name a test since renamed or gone.
+    if (!generation.has(at)) { qualifications.set(at, 'a recorded test case, as of the last run'); continue; }
+    if (kinds.size === 1 && kinds.has('query')) continue;
+    const labels = (['query', 'near', 'loose'] as const).filter((kind) => kinds.has(kind)).map((kind) => `${kind} matches`);
+    qualifications.set(at, `${labels.join(' and ')}${kinds.has('query') ? '' : ', not exact'}`);
   }
-  for (const row of found.rest.rows()) {
-    const { at, line } = index.exported(row);
-    const lines = files.get(at) ?? [];
-    if (!lines.includes(line)) lines.push(line);
-    files.set(at, lines.sort((left, right) => left - right));
-  }
-  return files;
+  const members = unreadStop(found.answer.membersUnread ?? []);
+  const unread = [
+    ...unreadLine(found.answer.declared?.unread),
+    ...(members === undefined ? [] : [members]),
+    ...(found.area === undefined || found.area.unresolved.length === 0 ? [] : [areaLine(found.area)]),
+    // A suite that kept no cases has none to find; one whose cases are unknown may hold a matching file.
+    ...unreadCaseLines(found.answer.tests?.unread.filter((suite) => suite.unreadable === true) ?? []),
+  ];
+  return {
+    files: new Map([...files].map(([at, { lines }]) => [at, [...lines].sort((left, right) => left - right)])),
+    ...(qualifications.size === 0 ? {} : { qualifications }),
+    ...(unread.length === 0 ? {} : { unread }),
+  };
+}
+
+type MatchKind = 'query' | 'near' | 'loose';
+type MatchingFile = (at: string, line?: number, kind?: MatchKind, recorded?: boolean) => void;
+
+/** Matched index rows as file coordinates, without decoding hidden signatures or docs. */
+function indexedFiles(index: SearchIndex, published: Iterable<number>, exported: Iterable<number>, file: MatchingFile): void {
+  for (const row of published) file(index.publishedAt(row));
+  for (const row of exported) file(index.exportedAt(row), index.exportedLine(row));
 }
 
 /**
  * The search over an opened index, and the area the text answer names. Each
  * published row shown is counted by `importingOf` when it is given, as `uses`
- * counts that name.
+ * counts that name, and each exported row is shown where `declarations` say it
+ * is declared and entered.
  */
-export function searched(index: SearchIndex, question: SearchQuestion, tree?: Tree, root?: string, importingOf?: ImportingOf, since?: number): Searched {
-  const count = importingOf === undefined ? undefined : counting(importingOf);
-  const found = searchedBy(index, question, tree, root, count?.of, since);
-  if (count === undefined) return found;
-  const unread = count.unread();
-  return { ...found, publishing: count.publishing(), ...(unread === undefined ? {} : { answer: { ...found.answer, importsUnread: unread } }) };
+export function searched(index: SearchIndex, question: SearchQuestion, tree?: Tree, root?: string, importingOf?: ImportingOf, declarations?: DeclarationLookups): Searched {
+  return preparedSearch(index, question, tree, root).read(importingOf, declarations);
 }
 
-function searchedBy(index: SearchIndex, question: SearchQuestion, tree: Tree | undefined, root: string | undefined, importingOf: ImportingOf | undefined, since: number | undefined): Searched {
+function searchedBy(
+  index: SearchIndex,
+  question: SearchQuestion,
+  tree: Tree | undefined,
+  root: string | undefined,
+  filesOf: (visit: (file: MatchingFile) => void) => void,
+  covered: (found: Searched) => void,
+): (importingOf?: ImportingOf, declaredAt?: DeclarationLookups) => Searched {
   const found = matched(index, question, tree);
-  if ('refused' in found) return { answer: { query: found.query, refused: found.refused }, area: found.area };
-  const { query, said, area, within, named, hits, answered, rest } = found;
+  if ('refused' in found) {
+    const answer: SearchAnswer = { query: found.query, refused: found.refused };
+    covered({ answer, area: found.area });
+    return () => ({ answer, area: found.area });
+  }
+  const { query, said, area, within, named, hits, answered, rest, byDoc } = found;
+  filesOf((file) => indexedFiles(index, hits.map((hit) => hit.row), rest.rows(), file));
 
   const counted: SearchArea | undefined =
     area === undefined
@@ -250,45 +320,56 @@ function searchedBy(index: SearchIndex, question: SearchQuestion, tree: Tree | u
   // A dependency is usable where the manifest that owns the location declares it. The closure
   // is what the location reaches, and a package another workspace declares is that workspace's
   // to offer, so ownership is asked of the paths the question started at and not of the closure.
-  const thirdParty = root === undefined ? undefined : queryDependencyLexicon(root, query, area === undefined ? undefined : [...area.from, ...area.to]);
-  const told = declaredTold(root, said, since);
-  const read = declaredMatches(root, question.query, area?.files, ELSEWHERE_CAP, told);
+  const thirdParty = root === undefined ? undefined : queryDependencyLexicon(root, query, area === undefined ? undefined : [...area.from, ...area.to], false, undefined, question.limit);
+  const told = declaredTold(said);
+  const cap = (shown: number): number => question.limit ?? shown;
+  const read = declaredMatches(root, question.query, area?.files, cap(ELSEWHERE_CAP), told, filesOf);
   const declared = read?.declared;
   const aliases = aliasMatches(root, question.query, area?.files);
+  const tests = root === undefined ? undefined : recordedTests(suiteCaseNames(root), question.query, area?.files, cap(ELSEWHERE_CAP), (visit) => filesOf((file) => visit((at, line) => file(at, line, 'query', true))));
+  const membersUnread = root === undefined ? [] : membersUnreadOf(root, question.query, area?.files);
   const others = hits.length > 0 || rest.total > 0 || (declared?.total ?? 0) > 0 || (thirdParty?.total ?? 0) > 0;
   // A row that holds the words adds nothing to an answer; the row that is the question does.
   const inside = read === undefined ? undefined : others ? read.held.slice(0, read.exact) : read.held;
+  filesOf((file) => {
+    for (const one of inside ?? []) file(one.at, one.line);
+    for (const one of aliases ?? []) file(one.at, one.line);
+  });
+  covered({ answer: { query, ...(declared === undefined ? {} : { declared }), membersUnread, ...(tests === undefined ? {} : { tests }) }, area });
 
-  const answer: SearchAnswer = {
+  const answer = (importingOf?: ImportingOf, declaredAt?: DeclarationLookups): SearchAnswer => ({
     query,
     ...(counted === undefined ? {} : { area: counted }),
-    published: published(index, hits, CAP, said, importingOf),
-    exported: { total: rest.total, shown: rest.head(ELSEWHERE_CAP) },
+    published: published(index, hits, cap(CAP), said, importingOf),
+    exported: { total: rest.total, shown: rest.head(cap(ELSEWHERE_CAP), declaredAt) },
     ...(declared === undefined ? {} : { declared }),
-    ...(inside === undefined ? {} : { held: { total: inside.length, shown: inside.slice(0, ELSEWHERE_CAP) } }),
-    ...(aliases === undefined ? {} : { aliases: { total: aliases.length, shown: aliases.slice(0, ELSEWHERE_CAP) } }),
+    ...(inside === undefined ? {} : { held: { total: inside.length, shown: inside.slice(0, cap(ELSEWHERE_CAP)) } }),
+    ...(aliases === undefined ? {} : { aliases: { total: aliases.length, shown: aliases.slice(0, cap(ELSEWHERE_CAP)) } }),
+    ...(tests === undefined ? {} : { tests }),
     ...(thirdParty === undefined ? {} : { thirdParty }),
-  };
+    ...(membersUnread.length === 0 ? {} : { membersUnread }),
+  });
   // Installed packages that describe the words never stand in for this repository's
   // names: only an installed name holding the query as written ends the search.
   // A held row ends it only by being the question: one that holds the words prints
   // beside the readings below, which may hold the name that was meant.
-  if (others || (read?.exact ?? 0) > 0 || (aliases?.length ?? 0) > 0) return { answer, area };
+  const direct = others || (read?.exact ?? 0) > 0 || (aliases?.length ?? 0) > 0;
+  const asked = describedWordsNative(query).map(([, word]) => word);
+  // A question of one word answered as written is a name found: nothing nearer follows it.
+  if (direct && new Set(asked).size < 2) return (importingOf, declaredAt) => ({ answer: answer(importingOf, declaredAt), area });
 
-  // The empty answer read as a description: names holding any of its words,
-  // stemmed by the rule packages are.
+  // The question read as a description: names holding any of its words,
+  // stemmed by the rule packages are. After a direct answer they are its near
+  // matches, the repository's own wording; on an empty one they lead.
   // A name its file keeps to itself is in no row: the source index answers for it.
   const declarations = describedDeclarations(root, query, area?.files) ?? [];
-  const already = new Set([...named, ...answered]);
+  // A name the direct sections reached, by its name or its doc, is not offered again.
+  const already = new Set([...named, ...answered, ...byDoc]);
   const reached = describedNames(index, query, within, already, shownRowOrder(index, area, within), declarations);
   const described = reached === undefined ? undefined : [...reached, ...declarations];
-  // Only what carries most of the question answers it, and a name carrying it is
-  // the described section's, which prints first: the loose pass offers none of
-  // them a second time. What holds less is the loose section's when every word
-  // reaches it there, and otherwise nobody's.
-  const asked = describedWordsNative(query).map(([, word]) => word);
-  // An area narrows what is shown, not what a word weighs: a row carrying the
-  // question everywhere carries it here.
+  // Only what carries most of the question answers it, and the loose pass offers
+  // none of that again; what holds less is loose when every word reaches it. An
+  // area narrows what is shown, not what a word weighs.
   const everyDeclaration = area === undefined ? declarations : describedDeclarations(root, query, undefined) ?? [];
   const everywhere = area === undefined
     ? described
@@ -296,6 +377,37 @@ function searchedBy(index: SearchIndex, question: SearchQuestion, tree: Tree | u
   const carries = carriesMost(asked, (everywhere ?? []).map(countedOf), index.nameCount);
   // Each of a name's rows is asked, not only the row the ranking would show.
   const carried = described?.flatMap((one) => carriedThrough(one, carries) ?? []);
+  const recordCarried = (rows: NonNullable<typeof carried>): void => {
+    filesOf((file) => {
+      const nearFile: MatchingFile = (at, line) => file(at, line, 'near');
+      for (const one of rows) {
+        if ('match' in one) nearFile(one.match.at, one.match.line);
+        else if ('file' in one) nearFile(one.file.at);
+        else for (const { through } of one.picks) {
+          indexedFiles(index, through.kind === 'published' ? [through.row] : [], through.kind === 'exported' ? [through.row] : [], nearFile);
+        }
+      }
+    });
+  };
+  const shownOf = (rows: NonNullable<typeof carried>, most: number, importingOf?: ImportingOf, declaredAt?: DeclarationLookups): readonly DescribedMatch[] => describedShown(index, query, rows, most, described ?? [])
+    .flatMap((one): DescribedMatch[] => {
+      if ('match' in one) return [{ ...told(one.match), words: one.words }];
+      if ('file' in one) return [{ ...fileMatch(one.file, said), words: one.words }];
+      // The row it was weighed through is the row shown.
+      const { through } = one;
+      const row = through.kind === 'published'
+        ? published(index, surface(index, [through.row], area, within), 1, said, importingOf).shown[0]
+        : exported(index, [one.name], new Set(), within, said, new Map([[one.name, new Set([through.row])]])).head(1, declaredAt)[0];
+      return row === undefined ? [] : [{ ...row, words: one.words }];
+    });
+  if (direct) {
+    // A declaration the direct sections already show is not offered again as near.
+    const shownHere = new Set([...(declared?.shown ?? []), ...(inside ?? [])].map(declaredKey));
+    const near = (carried ?? []).filter((one) => !('match' in one && shownHere.has(declaredKey(one.match))));
+    if (near.length === 0) return (importingOf, declaredAt) => ({ answer: answer(importingOf, declaredAt), area });
+    recordCarried(near);
+    return (importingOf, declaredAt) => ({ answer: { ...answer(importingOf, declaredAt), described: { total: near.length, shown: shownOf(near, cap(NEAR_CAP), importingOf, declaredAt) } }, area });
+  }
 
   // The loose pass — names the words reach when they are allowed apart and
   // allowed one character off — runs only on an empty answer. The names the
@@ -306,29 +418,25 @@ function searchedBy(index: SearchIndex, question: SearchQuestion, tree: Tree | u
   const viaDoc = new Map<number, Set<number>>();
   const loose = looseNames(index, query, FUZZY, within, claimed, viaDoc);
   const alsoHits = loose.size === 0 ? [] : surface(index, publishedOf(index, loose), area, within);
-  const alsoFound = published(index, alsoHits, LOOSE_CAP, said, importingOf);
   const alsoRest = exported(index, loose, new Set(alsoHits.map((hit) => hit.name)), within, said, viaDoc);
+  const looseFiles: MatchingFiles = (visit) => filesOf((file) => visit((at, line) => file(at, line, 'loose')));
+  looseFiles((file) => indexedFiles(index, alsoHits.map((hit) => hit.row), alsoRest.rows(), file));
   // A name its file keeps to itself is in no dictionary row: the source index
   // answers for it, by the same rule, after every name that is.
   const describedHere = new Set((carried ?? []).flatMap((one) => ('match' in one ? [declaredKey(one.match)] : [])));
   const kept = looseDeclarations(root, query, FUZZY, area?.files, describedHere) ?? [];
-  const heldRows = described === undefined || carried === undefined ? undefined : describedShown(index, query, carried, DESCRIBED_CAP, described)
-    .flatMap((one): DescribedMatch[] => {
-      if ('match' in one) return [{ ...told(one.match), words: one.words }];
-      if ('file' in one) return [{ ...fileMatch(root, one.file, since, said), words: one.words }];
-      // The row it was weighed through is the row shown.
-      const { through } = one;
-      const row = through.kind === 'published'
-        ? published(index, surface(index, [through.row], area, within), 1, said, importingOf).shown[0]
-        : exported(index, [one.name], new Set(), within, said, new Map([[one.name, new Set([through.row])]])).head(1)[0];
-      return row === undefined ? [] : [{ ...row, words: one.words }];
-    });
-  const reachedNames = [...alsoFound.shown, ...alsoRest.head(LOOSE_CAP - alsoFound.shown.length)];
-  const shown = [...reachedNames, ...kept.slice(0, LOOSE_CAP - reachedNames.length).map(told)];
-  const membersUnread = root === undefined || (inside?.length ?? 0) > 0 ? [] : membersUnreadOf(root, question.query);
-  const loosely: SearchAnswer = { ...answer, ...(membersUnread.length === 0 ? {} : { membersUnread }), loose: { total: alsoFound.total + alsoRest.total + kept.length, shown } };
-  if (carried === undefined || heldRows === undefined) return { answer: loosely, area };
-  return { answer: { ...loosely, described: { total: carried.length, shown: heldRows } }, area };
+  looseFiles((file) => { for (const one of kept) file(one.at, one.line); });
+  recordCarried(carried ?? []);
+  return (importingOf, declaredAt) => {
+    const base = answer(importingOf, declaredAt);
+    const alsoFound = published(index, alsoHits, cap(LOOSE_CAP), said, importingOf);
+    const heldRows = described === undefined || carried === undefined ? undefined : shownOf(carried, cap(DESCRIBED_CAP), importingOf, declaredAt);
+    const reachedNames = [...alsoFound.shown, ...alsoRest.head(cap(LOOSE_CAP) - alsoFound.shown.length, declaredAt)];
+    const shown = [...reachedNames, ...kept.slice(0, cap(LOOSE_CAP) - reachedNames.length).map(told)];
+    const loosely: SearchAnswer = { ...base, loose: { total: alsoFound.total + alsoRest.total + kept.length, shown } };
+    if (carried === undefined || heldRows === undefined) return { answer: loosely, area };
+    return { answer: { ...loosely, described: { total: carried.length, shown: heldRows } }, area };
+  };
 }
 
 /**
@@ -372,6 +480,6 @@ function ascending(left: readonly number[], right: readonly number[]): readonly 
  * counted by `importingOf` when it is given, as `uses` counts that name, and
  * the rows shown are ordered by that count.
  */
-export function searchNames(index: SearchIndex, question: SearchQuestion, tree?: Tree, root?: string, importingOf?: ImportingOf): SearchAnswer {
-  return searched(index, question, tree, root, importingOf).answer;
+export function searchNames(index: SearchIndex, question: SearchQuestion, tree?: Tree, root?: string, importingOf?: ImportingOf, declarations?: DeclarationLookups): SearchAnswer {
+  return searched(index, question, tree, root, importingOf, declarations).answer;
 }

@@ -12,66 +12,37 @@ page from here to manufacture the reading. The distillation loop does rerun a
 test: that is an experiment you run, and its evidence comes back through the
 same read-only commands.
 
+## Questions about the code
+
+`variance ask` answers about the source `variance index` read. These are its
+main questions; pick the one that fits what you hold, each is one command:
+
+| You hold | Ask | Example |
+|---|---|---|
+| A task naming a product label and a version or state value | [the files containing both](references/code-orientation.md#combine-text-clues) | `variance ask intersection 'grep --query "Acme Chat" --from src/' 'grep --query "v7" --from src/'` |
+| Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
+| Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
+| A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
+| A file and line you need to understand | [the enclosing declaration and recorded neighbors within a token budget](references/orient.md#orient) | `variance ask orient --files <file>:<line> --budget 2000` |
+| What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
+| A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
+| A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
+| A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
+| A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
+| A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
+| A file | [what reaches it through imports](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
+| Two files | [the files on import paths between them](references/code-orientation.md) | `variance ask discover --from src/PriceCard.tsx --to src/pricing/price.ts` |
+| Two questions | [the files both answer](references/workspace-intersection.md) | `variance ask intersection 'symbol --name PaymentRetry' 'discover --from src/checkout/'` |
+| A file or directory and text to find only there | [the matching lines](references/workspace-discover.md) | `variance ask discover --path '^src/billing/' --text retryCount` |
+| A string or a pattern | [the source lines that hold it](references/workspace-grep.md) | `variance ask grep --query 'retryCount' --from src/billing/` |
+| A CLI command or CI invocation | [its package script, binary and registration](references/workspace-entrypoint.md#trace-an-executable-command) | `rg -n --fixed-strings 'billing:sync' package.json .github/` |
+| Text nothing in the source imports: YAML, JSON, Markdown, shell, workflows, logs | not `variance`: `rg` or `git grep` | `rg 'retryCount' .github/` |
+
 ## Fill a gap with a run of what it names
 
-An answer gives what the record has and names what it lacks — its gap. Fill a
-gap with what it names: a record fetched from the mainline, or a recorded run of
-the tests it names with the project's own runner. Never fill it by running the
-whole suite again over a record that exists:
-
-- **A suite with no recording** — `covering`'s `unrecorded`. When the refusal
-  names `variance share --suite <name>`, run that: it fetches the mainline's
-  record of a suite the root config gives `"carry": "share"`, with no run.
-  Otherwise wire the suite's producer, as [producers](references/producers.md)
-  says, and record one run of the suite: that first run is the record.
-- **A domain no producer wrote.** Wire the producer, as
-  [producers](references/producers.md) says, then run again the tests whose
-  answer lacked it.
-- **A case, or a test file.** Run that file, filtered to the case by its name
-  with the runner's own filter: `-t` under Vitest, Jest and Rstest, `--grep`
-  under Playwright.
-- **A file the record is older than** — `covering`'s `older`: the commit the
-  record was made at did not hold the file, so the file is new. Run
-  `variance index`, then `variance reach --since <commit>` with the commit the
-  refusal names: it takes every file added since the record at once, with no
-  record needed, and lists the files each one reaches over imports. Run the
-  test files in that list. A ref such as `origin/main` diffs from its merge base
-  with `HEAD`, which can already hold the file.
-- **Lines written since the recording, or recorded over another text since, in
-  a file the record holds** — `covering` answers a line your edit wrote with no
-  case and names it in `written`. A line a case ran over, where a run over
-  another text has landed since, is named in `overwritten`, under any frame:
-  which case ran it is not known. A line the record cannot say a case ran over,
-  since it does not say which text one that crossed the file ran, is named in
-  `unknown`, with `why`. A `stale` frame or a `moved` range is the
-  same gap. Record: the test files the gap names, the ones `variance select`
-  runs for the file, among them every test file the record holds only in part.
-  Run what the gap's `Run with the suite's own runner:` line names, `gap.run`
-  under `--format json`.
-- **A file the suite never loaded** — `covering`'s `Not loaded by`
-  (`unloaded`). The file is in the record's commit, and the recorded run of the
-  suite loaded it by no import at all — static, dynamic, or a setup file's.
-  Running the same tests again records the same thing. A test file added since
-  the recording is the diff's: `variance reach --since <commit>`, with the
-  commit the record was made at, names it when it imports the file. Otherwise
-  the gap is a test that loads the file, which no run fills.
-- **A base the answer cannot compare against** — `undiffed`. The base names a
-  commit this clone lacks or cannot diff from, or names none, or `--since` names
-  a ref that reads as no diff. This gap is the one no run fills: fetch that commit, for example by deepening a shallow
-  clone, or ask without the base.
-
-`reach` and `discover` follow imports. A suite that drives the code from another
-process, such as Playwright over a running app or a built Storybook, has no
-import from a spec to the file, so for a new or an unloaded file the source
-names none of its specs. Run the specs that drive the page, route or story the
-file serves, filtered with `--grep`, against a build that carries
-`testSelectionProbes()`, so the run measures the file.
-
-Inside the edit loop, `VARIANCE_AUTHORITY_SINCE= <runner>` already selects
-what each edit reached, both legs, as [test selection](references/test-selection.md#test-an-edit-in-a-loop)
-says; these bullets fill one answer's gap. A run of the whole suite is the gate
-before a change is done, and it is how the record is brought up to a commit. It
-is not how one answer's gap is filled.
+When an answer names missing recording evidence, follow
+[the gap it names](references/recording-gaps.md). That reference gives the
+bounded run or fetch for each gap.
 
 ## Run the installed binary
 
@@ -84,16 +55,23 @@ CLI's output, and `yarn -s variance` fails before the CLI starts. If the
 package is missing, add it as a devDependency with the project's
 package manager.
 
-`variance ask` with no question prints every question and what each one needs.
-It reads no config and no run, so it is the whole install check.
+Bare `variance ask` prints every question in two lines: what it takes, and the
+first sentence of what it answers. It reads no config and no run, so it is the
+whole install check. A question's whole description is its MCP tool's, at
+`tools/list`. Question arguments such as
+`--query` and `--to` require a question first: `variance ask <question> ...`.
+Without it, the command prints a short diagnostic and exits `2`. Explicit
+`variance ask --help` still prints help.
 
 ## What each command needs
 
 | Command | `variance.config.json` | Other input |
 |---|---|---|
 | `ask` about a run (`summary`, `changes`, `composition`, `locate`, `describe`, …), `ask costs`, `ask decisions`, `ask concerns`, `adjudicate`, `report`, `changelog`, `accept` | required | the report a finished run left; for `costs`, the mainline's published costs unless you name a report; for `decisions` and `concerns`, and `changelog` on a `remote` store, the review deployment, read with the share token |
-| `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `diff --at`) | required, though never read | a watcher's address |
-| `ask` about the source (`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `journey-map`, `test-composition`, `stack`, `slowest-tests`) | none | the checkout |
+| `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `ran`, `diff --at`) | required, though never read | a watcher's address; for `ran`, the checkout the application was built from |
+| `view [--suite <name>] [--since <n>d\|<n>w]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), and a History tab of every mainline record the share keeps in the window, default 14 days; prints its path |
+| `trace [--format otlp] [--suite <name>]` | none | reads the nearest recording and prints a run as OTLP/JSON spans — run, file, phase, case — for any trace viewer; a file whose runner gave no start has no span, and a run with none says so on stderr |
+| `ask` about the source (`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `journey-map`, `test-composition`, `test-claims`, `containment`, `stack`, `slowest-tests`, `retried-tests`, `not-run`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |
@@ -108,8 +86,10 @@ variance.config.json`.
 
 Exit codes: `ask` exits `0` for every answer, including one that describes
 changes. `run`, `report` and `adjudicate` own the verdict and exit `1` when
-something needs review, and `restrictions` exits `1` when a rule is broken.
-`2` is an operator error: a crash, a missing config, a refused question. Do
+something needs review, `restrictions` exits `1` when a rule is broken, and
+`review --fail-on-uncovered` exits `1` when a changed function holds code no
+case ran, and `review --fail-on-lost` when regions the mainline ran no longer
+run. `2` is an operator error: a crash, a missing config, a refused question. Do
 not read a `1` as a crash.
 
 ## Open the reference for the question
@@ -130,10 +110,17 @@ when its condition holds, not before.
 | Where does this one test, or the few I am looking into, go, and in what order? What was each function handed, and where did this object come from? | [story](references/story.md) | |
 | Which tests does this edit need, and which first? What does a distance or a `bearing` mean? | [test selection](references/test-selection.md) | you are writing a suite's `before` or `relations`, the selection came back whole, missed a config file, or a recorded run times out: [selection wiring](references/selection-wiring.md); you need distances, the `because` trail or a diff that is not a ref: [selection API](references/selection-api.md) |
 | What can this test be reduced to? How much of what each test file loads does it use, as percentiles across a suite? | [distill](references/distill.md) | an input file is missing: [producers](references/producers.md) |
-| What does this workspace publish? Where is a name declared, and who imports it? Where are the words of a task, and which packages are they in? | [workspace API](references/workspace-api.md) | you need why a name exists or what it connects to: [what is written about a name](references/written-about-a-name.md) |
-| Where am I in this codebase, what runs here, what can this file import, and which tests are slowest? | [orient](references/orient.md) | |
+| Where should a coding task start? | [code orientation](references/code-orientation.md) | you need a question's complete flags: its link in [the table above](#questions-about-the-code) |
+| Which binary asks a source question, and what does it need before the first one? How literally does an answer read? | [workspace API](references/workspace-api.md) | you need why a name exists or what it connects to: [what is written about a name](references/written-about-a-name.md) |
+| Where am I in this codebase, what runs here, what does this file declare and on which lines, what can it import, and which tests are slowest? | [orient](references/orient.md) | |
 | The client holds an MCP connection, or you are writing its config | [MCP](references/mcp.md) | then the row for the question itself |
 | A Cloudflare tribunal needs setting up, a token, or its Access values; CI says the ingest token is not set | [deploy a tribunal](references/deploy-a-tribunal.md) | |
+
+## Follow a golden path
+
+For an outcome spanning several questions, follow
+[its workflow](references/workflows.md). Each path links its site guide and
+the references for its steps.
 
 ## Rules every answer shares
 
@@ -147,19 +134,48 @@ runtime evidence from repository files.
 the characters you typed, with no synonyms and no model, so `auth` does not find
 a sign-in screen whose component is `CredentialGate`. Ask each likely spelling —
 `login`, `session`, `credential`, `token` — as its own short query, and use the
-vocabulary of the first hit for every question after it.
+vocabulary of the first hit for every question after it. A word under three
+letters has no stem, so the reading of a description only keeps its place: ask
+`session store`, not `session id store`. It still counts as written, so keep it
+when it spells a name or a phrase: `node id` finds `NodeId`.
 
-**`search` lists candidates, not every match.** For every tracked line that
-writes a word, run `git grep -i <word>`.
+**`search` lists candidates, not every matching source line.** Ask
+`grep --query <pattern> --from <path>` for source lines. Text outside the
+source index takes `rg` or `git grep`, as the workspace reference explains.
 
 **Say where you are standing.** On a large repository a common word matches
-everywhere the product uses its own name. `--from <path>` narrows to what that
-path imports, at any depth; `--to <path>` to what imports it. Give both and the
-two areas are combined, not intersected. A path has three widths and no others:
+everywhere the product uses its own name. On `search` and `grep`,
+`--from <path>` narrows to what that path imports, at any depth; `--to <path>`
+to what imports it. Give both and the two areas are combined. `discover`
+intersects its operands instead. A path has three widths and no others:
 `src/a/File.ts` is that file, `src/a/*` is that folder's own files, `src/a/` is
 everything under it at any depth. Write the parent with the file name —
 `Provider.tsx` alone is not unique. A path is a fact about the source tree, so
 ask from a checkout at the revision you are asking about.
+
+**Name the code before you open it.** Ask `search` for meaning, `symbol` for
+a name, or `discover --path <regex> --declares <regex>` for declarations in
+an area. Once an answer names a plausible feature owner, read its named lines
+and imports; these verbs are choices, not a sequence to complete first.
+Find the next responsibility by crossing what you know, with the `discover`
+and `intersection` rows of [the table](#questions-about-the-code);
+`discover --imports` follows re-exports too. Take import names from the source
+you read.
+A historical symptom may be gone:
+establish the current feature's owners before searching for the old predicate.
+A file explicitly named by the task can be read directly. Any other file no
+answer named takes `orient --files <path>` before the read.
+
+**The uses of a name you change are part of the change.** Before you change
+what a name takes, returns or means, or rename it, list the files that import
+it: `uses --name <name> --file <declaring file>`, widened with `--limit` until
+no row is left unshown. Each one is in the diff, or the change names
+it as left alone and says why. For each importer, add `--consumer <path>` to read the lines using its
+binding. A call and a callback passed on by name can rely on different parts
+of the contract. For an inferred receiver or a value passed further, use the
+language service’s find-references. Run the project’s type checker for signature
+compatibility and use `covering --file <importer>` to find tests that exercised
+the consumer when its behavior matters.
 
 **A distance is a hop count.** Every `--at-distance` and every distance range
 is a count of imports: `2`, `0-2` (no more than two), `3-` (three and beyond).

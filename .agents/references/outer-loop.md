@@ -13,7 +13,7 @@ for it. A red `site` is a run that did not happen, a subject it could not
 observe, or an accept the comparison after it did not hold, and that is yours
 like any other red check; one that goes red after you handed over reaches the
 person, and the next cycle picks it up. Its docket is the person's to read, and
-accepting what it found is their label, `variance: accept site`.
+accepting what it found is their tick, in the box it carries.
 
 ## Labels
 
@@ -56,7 +56,8 @@ gh pr checks <n>
 
 CodeRabbit is one of those checks, and an opportunity, never a blocker: its
 check passes when it skipped a push or ran out of reviews, and neither is waited
-for. Read what it found, classify it, and either go round again or hand over.
+for. A skipped check is not a silent one, so read what it said all the same,
+classify it, and either go round again or hand over.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -69,7 +70,7 @@ Before any step here and before reporting a PR's status, run `gh pr view <n>
 A pushed PR that needs `origin/main` merges it and is never rebased: a rebase
 needs a force push, which moves the head a reviewer read out of the branch. A
 draft is never `agent:done`, because a draft is not handed over. `site` is not a
-gate and no agent adds the label that accepts its report, but what the site says
+gate and no agent ticks the box that accepts its report, but what the site says
 is still reviewed: the public pages are the project's face.
 
 ## 6. Validate
@@ -78,20 +79,29 @@ is still reviewed: the public pages are the project's face.
 
 **Every check but `site`, until each has finished**, with the watch above.
 
-**CodeRabbit.** It reviews pull requests here and reports as the `CodeRabbit` check, which
-reads `Review completed` when it reviewed, and something else, such as `Review
-skipped` or `Review rate limited`, when it did not. A review it did not make is
-named in the report, never waited for. The inline comments are where the
-findings are:
+**CodeRabbit.** It reports as the `CodeRabbit` check, and the check says
+whether it reviewed the push, not whether it said anything: a push it skipped
+or was rate limited on still gets a summary comment carrying the pre-merge
+checks `.coderabbit.yaml` declares, and the merge-risk note of any push it
+reviewed. A skip, a rate limit
+or a failed review is named in the report, by the check's own title, never
+waited for. Everything it wrote — the summary comment, each
+review's body with the comments outside the diff and the nitpicks, and each
+inline comment — comes from one command, which posts nothing:
 
 ```bash
-gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments --jq '.[] | select(.user.login == "coderabbitai[bot]") | "\(.path):\(.line)\n\(.body)\n"'
+yarn review:coderabbit <n>
 ```
 
-Its walkthrough also carries the pre-merge checks `.coderabbit.yaml` declares.
-An **Alignment** check that reads failed asks the same questions as the
+Read it whole. It prints each body as CodeRabbit wrote it, less the tips and
+the autofix box it marks as its own. A review or an inline comment that judged
+an older commit says which, and the summary names the commits it reviewed:
+classify an older part against the head, and read again once the check
+finishes. An
+**Alignment** check that reads failed asks the same questions as the
 `alignment` reviewer of the pushed diff. Its finding is classified like a
-comment; one that is real goes back to the inner loop.
+comment; one that is real goes back to the inner loop. The merge-risk note and
+every other finding the summary names are classified the same way.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
 share a model family, and they share its blind spots. Codex reads the open PR
@@ -113,13 +123,17 @@ which fails the script all the same. The model and effort stay as
 not happen, for a missing `codex`, an expired login, a spent quota or a second
 refusal, is named in the report as not made, never waited for.
 
-**What CI says the change does.** `check.yml` posts two comments: a coverage
-report, compared with the unit suite's base record when one was restored, and
-"What this change might do", which names the cases that stood on the changed
-lines. Read them as evidence about your change. A comment describing code you
-did not touch, a base older than your branch point, or tests you expected and it
-does not name, is a finding. Merge `origin/main` and let CI post again; if the comment is
-still wrong, it is a defect in the report, and it gets its own change.
+**What CI says the change does.** `check.yml` posts one comment, "Test
+evidence", from `variance review --coverage`. Each mark in it is acted on as
+[the review on the pull request](../../packages/cli/skills/variance-testing/SKILL.md#the-pull-requests-review-act-on-every-mark)
+says: 🔴 code the change wrote gets a test or is deleted, and is never set
+aside in the body, least of all because nothing reaches it. Its "What this
+change might do" section names the cases that stood on the changed lines: read
+them for behaviour the change moved and no test claims. A comment
+describing code you did not touch, a base older than your branch point, or
+tests you expected and it does not name, is a finding about the report. Merge
+`origin/main` and let CI post again; if the comment is still wrong, it is a
+defect in the report, and it gets its own change.
 
 ## 7. Correct
 

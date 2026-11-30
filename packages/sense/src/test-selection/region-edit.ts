@@ -16,15 +16,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { digestString } from '../digest.js';
-import { addressKey } from './carried-rows.js';
 import { reaches, readEdit, type EditReading } from './edit-readings.js';
-import type { SetExecutionModule } from './execution-set-format.js';
-import { NO_OWNER } from './format-layout.js';
-import { addressedAlike } from './region-landing.js';
 import { keptTexts } from './kept-texts.js';
 import { hunksOf, placeThrough, type HeldLines, type Hunk } from './placed.js';
 import { blobsAt, textAtRecording } from './recorded-text.js';
-import { diffTexts } from './text-diff.js';
+import { diffTextPairs } from './text-diff.js';
 import { NO_LINE } from './written-lines.js';
 
 /** What an edit did to a module: git's `-U0` hunks between the two texts, and how far it reaches what runs. */
@@ -69,7 +65,7 @@ export function editsBetween(
   cacheRoot: string | undefined,
   commits: readonly (string | undefined)[],
   names: TextNames = {},
-): Edits {
+): Edits & { readonly ahead: (asked: Iterable<readonly [file: string, from: string, to: string]>) => void } {
   const kept = keptTexts(root, cacheRoot);
   const atRecording = textAtRecording(root, []);
   const at = [...new Set(commits)].filter((commit) => commit !== undefined);
@@ -107,21 +103,38 @@ export function editsBetween(
     return text;
   };
   const edits = new Map<string, Edit | undefined>();
-  return (file, from, to) => {
+  // Reads the edits not read yet, all their diffs from one git process.
+  const read = (asked: Iterable<readonly [file: string, from: string, to: string]>): void => {
+    const pending = new Map<string, readonly [file: string, before: string, after: string]>();
+    for (const [file, from, to] of asked) {
+      const key = `${file}\0${from}\0${to}`;
+      if (from === to || edits.has(key) || pending.has(key)) continue;
+      const [before, after] = [textOf(file, from), textOf(file, to)];
+      if (before === undefined || after === undefined) edits.set(key, undefined);
+      else pending.set(key, [file, before, after]);
+    }
+    const diffs = diffTextPairs([...pending.values()].map(([, before, after]) => [before, after] as const));
+    let at = 0;
+    for (const [key, [file, before, after]] of pending) {
+      const reading = readEdit(root, file, before, after);
+      edits.set(key, { hunks: hunksOf(diffs[at++]!), ...(reading === undefined ? {} : { reading }) });
+    }
+  };
+  const edit = (file: string, from: string, to: string): Edit | undefined => {
     if (from === to) return NO_EDIT;
     const key = `${file}\0${from}\0${to}`;
-    if (edits.has(key)) return edits.get(key);
-    const [before, after] = [textOf(file, from), textOf(file, to)];
-    const edit = before === undefined || after === undefined ? undefined : editOf(root, file, before, after);
-    edits.set(key, edit);
-    return edit;
+    if (!edits.has(key)) read([[file, from, to]]);
+    return edits.get(key);
   };
-}
-
-/** The edit `file` went through from the text `before` to the text `after`, both in hand. */
-function editOf(root: string, file: string, before: string, after: string): Edit {
-  const reading = readEdit(root, file, before, after);
-  return { hunks: hunksOf(diffTexts(before, after)), ...(reading === undefined ? {} : { reading }) };
+  // Reading ahead only saves the processes: an edit it could not read is read alone when asked, and fails then.
+  const ahead = (asked: Iterable<readonly [file: string, from: string, to: string]>): void => {
+    try {
+      read(asked);
+    } catch {
+      // Left unread.
+    }
+  };
+  return Object.assign(edit, { ahead });
 }
 
 function hashingTo(text: string | undefined, digest: string): string | undefined {
@@ -164,7 +177,8 @@ function landing(edit: Edit, region: Region): Landing {
 
 /**
  * Whether an edit along `edits` changed `region`: {@link landing} folded along
- * the chain, the step {@link landedThrough} carries a region's cases by. Each
+ * the chain, the step the case layering carries a region's cases by
+ * (`native/src/case_layer_landing.rs`). Each
  * edit starts at the text the one before it ends at, and the region is
  * numbered in the first; a region stays or is spared at the lines one edit
  * leaves it at for the next.
@@ -178,94 +192,4 @@ export function regionTouched(region: Region, edits: readonly Edit[]): boolean {
     else if (step.lines !== undefined) lines = step.lines;
   }
   return false;
-}
-
-type Cut = Pick<SetExecutionModule, 'blocks' | 'owner'>;
-
-/** Where the cases a cut of a module held land in a recorded cut of it, region by region. */
-export interface RegionPairing {
-  /** Per recorded region, the held region its cases carry from, or -1. */
-  readonly lands: Int32Array;
-  /**
-   * Per recorded region the edit reached, the held region whose cases would
-   * have landed there, or -1: they ran another text at the region, so whether
-   * they cross it is not known. It is -1 wherever `lands` names a region.
-   */
-  readonly overwrote: Int32Array;
-  /**
-   * The edit could not be read: no held region is known to land anywhere, so
-   * every held case ran another text at every recorded region.
-   */
-  readonly unread: boolean;
-}
-
-/**
- * Where each region of `recorded` takes its cases from in `held`: the held
- * region the edit left alone at its lines, which ran as it did, else the one
- * at its address or what the region around it took, which land only where
- * {@link reaches} says the edit did not reach the region's kind and are
- * overwritten where it did. Without a `change` — a text could not be found —
- * nothing lands, and the pairing says it is `unread`.
- */
-export function landedThrough(held: Cut, recorded: Cut, change: Edit | undefined): RegionPairing {
-  // FIXME: the snapshot's `carried` in record_coverage_recut.rs pairs by the
-  // same rule in Rust; the case index should ask the addon for its landing instead.
-  const lands = new Int32Array(recorded.blocks.length).fill(-1);
-  const overwrote = new Int32Array(recorded.blocks.length).fill(-1);
-  if (change === undefined) return { lands, overwrote, unread: true };
-  // The held regions the edit left alone, at the lines it places them, in order.
-  const seats = new Map<string, number[]>();
-  for (const [at, block] of held.blocks.entries()) {
-    const step = landing(change, block);
-    if (!('stays' in step)) continue;
-    const key = seatOf(block.kind, step.stays.startLine, step.stays.endLine);
-    seats.set(key, [...(seats.get(key) ?? []), at]);
-  }
-  // A recorded region takes the held region of its kind seated at its lines,
-  // the n-th of them when several share the lines.
-  const seated = new Int32Array(recorded.blocks.length).fill(-1);
-  const taken = new Map<string, number>();
-  for (const [at, block] of recorded.blocks.entries()) {
-    const key = seatOf(block.kind, block.startLine, block.endLine);
-    const nth = taken.get(key) ?? 0;
-    taken.set(key, nth + 1);
-    seated[at] = seats.get(key)?.[nth] ?? -1;
-  }
-  const occupied = new Set(seated.filter((from) => from >= 0));
-  const addressed = new Map<string, number>();
-  // The top level is one region in every cut of a module, whatever its branches did.
-  const top = held.blocks.findIndex((block) => block.kind === 'module');
-  const alike = addressedAlike(held, recorded);
-  const heldSeen = new Map<string, number>();
-  for (const [at, block] of held.blocks.entries()) addressed.set(addressKey(`${block.name}\0${block.path}`, heldSeen), at);
-  const seen = new Map<string, number>();
-  // What each recorded region took before the edit's reach was asked. A region
-  // with neither a seat nor an address was written by the edit, or cannot be
-  // told from a sibling, and takes what the region around it took, as the
-  // recut's `decided` does: a superset, never a sibling's cases.
-  const decided = new Int32Array(recorded.blocks.length).fill(-1);
-  for (const [at, block] of recorded.blocks.entries()) {
-    const address = addressKey(`${block.name}\0${block.path}`, seen);
-    if (seated[at]! >= 0) {
-      decided[at] = lands[at] = seated[at]!;
-      continue;
-    }
-    // Unseated, it pairs by address, as `carried` pairs rows: the n-th region
-    // of a name and structural path, of its kind, where both cuts hold the
-    // address as many times and seated every counter it passes through alike
-    // ({@link addressedAlike}), and the held one is not seated.
-    const was = block.kind === 'module' && top >= 0 ? top : alike(block) ? addressed.get(address) : undefined;
-    const owner = recorded.owner?.[at];
-    decided[at] = was !== undefined && !occupied.has(was) && held.blocks[was]!.kind === block.kind
-      ? was
-      : owner === undefined || owner === NO_OWNER ? -1 : decided[owner]!;
-    // Where the edit reached its kind, those cases ran another text there.
-    if (!editReaches(change, block.kind)) lands[at] = decided[at]!;
-    else overwrote[at] = decided[at]!;
-  }
-  return { lands, overwrote, unread: false };
-}
-
-function seatOf(kind: string, startLine: number, endLine: number): string {
-  return `${kind}\0${startLine}\0${endLine}`;
 }

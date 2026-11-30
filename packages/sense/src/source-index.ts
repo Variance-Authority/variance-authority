@@ -13,15 +13,12 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ParseCache, ParseKey, Parsed } from './cache.js';
 import { cacheLayers } from './test-selection/cache-layers.js';
+import { prunable } from './ordered-map.js';
 import { realPath } from './resolve.js';
 import { prune, type RecordCache, type TreeShape } from './reuse.js';
-import {
-  openSourceIndexFile,
-  type EncodedParseLayer,
-  type IndexedRecord,
-  type SourceIndexState,
-} from './source-index-file.js';
-import { decodeSourceIndex } from './source-index-format.js';
+import { openSourceIndexFile, type EncodedParseLayer, type SourceIndexState } from './source-index-file.js';
+import type { IndexedRecord } from './source-index-format.js';
+import { readSourceIndexSegment } from './source-index-reader.js';
 import type { NativeIndexGraph } from './native-index-graph.js';
 
 const nativeParses = new WeakMap<ParseCache, EncodedParseLayer>();
@@ -36,9 +33,9 @@ export interface PersistentSourceIndex {
   readonly state: SourceIndexState;
   /** The format version the unread segment names, when `state` is `other-version`. */
   readonly written?: number;
-  /** Content-keyed facts passed to `scanRelations` as `cache`. */
+  /** Content-keyed facts a scan reads and adds to. */
   readonly cache: ParseCache;
-  /** Tree-keyed resolved records passed to `scanRelations` as `reuse`. */
+  /** Tree-keyed resolved records a scan reuses and adds to. */
   readonly reuse: RecordCache;
   /**
    * Atomically publish the facts this scan used. I/O failure is absorbed and
@@ -65,16 +62,14 @@ export function sourceIndexPath(root: string, cacheRoot?: string): string {
   return resolve(cacheLayers(realPath(resolve(root)), cacheRoot).top, 'source-index.bin');
 }
 
-/**
- * The primary checkout's source index, when `root` is a worktree cut from it.
- *
- * A worktree's own index starts where the primary checkout's last update left
- * off, so its first update reads only what differs between the two checkouts.
- * `undefined` in the primary checkout itself, which has no other layer to start from.
- */
-export function primarySourceIndexPath(root: string, cacheRoot?: string): string | undefined {
-  const layers = cacheLayers(realPath(resolve(root)), cacheRoot);
-  return layers.top === layers.base ? undefined : resolve(layers.base, 'source-index.bin');
+/** What {@link openSourceIndex} reads beside the chain itself. */
+interface SourceIndexReads {
+  /**
+   * The cache's parse stores ([`parse-store.ts`](./parse-store.ts)): a parse
+   * the chain does not hold is kept from the first that does, so a scan handed
+   * the same stores need not read the module.
+   */
+  readonly stores?: readonly string[];
 }
 
 /**
@@ -82,12 +77,13 @@ export function primarySourceIndexPath(root: string, cacheRoot?: string): string
  *
  * A missing or incompatible chain behaves as an empty cache, and an incomplete
  * or corrupt one as the segments before the first bad one. Either can make this
- * scan slower and neither can change the resulting graph.
+ * scan slower and neither can change the resulting graph. A store reads the same way.
  */
-export async function openSourceIndex(path: string): Promise<PersistentSourceIndex> {
+export async function openSourceIndex(path: string, options: SourceIndexReads = {}): Promise<PersistentSourceIndex> {
   const file = await openSourceIndexFile(path);
   const stored = file.stored;
-  const available = new Map(stored.records);
+  const kept = await Promise.all((options.stores ?? []).map(async (store) => (await openSourceIndexFile(store)).stored.parses));
+  const available = prunable(stored.records);
   const held: TreeShape | undefined = stored.config === undefined
     ? undefined
     : { config: stored.config, directories: stored.directories };
@@ -106,13 +102,24 @@ export async function openSourceIndex(path: string): Promise<PersistentSourceInd
   const fromNative = (key: ParseKey): Parsed | undefined => {
     const layer = nativeParses.get(cache);
     if (layer === undefined || !layer.keys.has(key)) return undefined;
-    decodedNative ??= decodeSourceIndex(layer.bytes).parses;
+    decodedNative ??= readSourceIndexSegment(layer.bytes).parses;
     return decodedNative.get(key);
+  };
+
+  // A parse the chain lacks comes from a store, and the chain is written again to hold it.
+  const fromStore = (key: ParseKey): Parsed | undefined => {
+    for (const parses of kept) {
+      const parsed = parses.get(key);
+      if (parsed === undefined) continue;
+      dirty = true;
+      return parsed;
+    }
+    return undefined;
   };
 
   const cache: ParseCache = {
     get(key) {
-      const parsed = parses.get(key) ?? fromNative(key) ?? stored.parses.get(key);
+      const parsed = parses.get(key) ?? fromNative(key) ?? stored.parses.get(key) ?? fromStore(key);
       if (parsed !== undefined) parses.set(key, parsed);
       return parsed;
     },
@@ -127,7 +134,7 @@ export async function openSourceIndex(path: string): Promise<PersistentSourceInd
       parses.set(key, parsed);
     },
     keep(key) {
-      const parsed = fromNative(key) ?? stored.parses.get(key);
+      const parsed = fromNative(key) ?? stored.parses.get(key) ?? fromStore(key);
       if (parsed !== undefined) parses.set(key, parsed);
     },
   };

@@ -105,10 +105,15 @@ over it, so a repository that names its cache keeps one answer for everyone.
 ```
 
 `<repository>` is the first 32 hexadecimal characters of the SHA-256 of the
-checkout's absolute path, with links resolved:
+checkout's path as seen from the cache directory, with the links in both
+resolved. At the default location that path is `../../..` in every checkout,
+so a primary checkout renamed or moved with its cache inside it keeps its
+recording, and a worktree does when its primary checkout is still where it was
+as seen from the worktree: moved together with it, or renamed beside it. In a
+primary checkout the name is:
 
 ```bash
-printf %s "$(pwd -P)" | shasum -a 256 | cut -c1-32
+printf %s ../../.. | shasum -a 256 | cut -c1-32
 ```
 
 The [execution record](execution-record.md) page describes `coverage.bin`, the
@@ -134,11 +139,15 @@ directory.
 
 ## In CI
 
+To comment coverage on each pull request as well, the review action carries its
+own record: [review coverage on every pull request](review-coverage.md).
+
 This workflow runs your whole suite on each push to your main branch and saves
 what it recorded. On a pull request it restores that recording and runs only the
 test files the change needs. [Wrap your runner configuration](test-an-edit.md#wrap-once-then-set-one-variable)
-first, then use this workflow with your own install and test commands in place
-of `npm ci` and `npx vitest run`, and your own main branch in place of `main`:
+first, then use this workflow with your own install command in place of
+`npm ci`, your runner's command — `npx jest` or `npx playwright test` — in place
+of `npx vitest run`, and your own main branch in place of `main`:
 
 ```yaml
 name: tests
@@ -166,7 +175,7 @@ jobs:
             variance-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx variance index
+            npx --no-install variance index
             export VARIANCE_AUTHORITY_SINCE=
           fi
           npx vitest run
@@ -197,29 +206,26 @@ things in the workflow decide that line:
   this directory is inside it.
 - **A pull request builds the source index.** Selection reads the
   [source index](source-index.md), and in CI a run that finds none fails and names
-  the missing step. `npx variance index` builds it after the restore.
+  the missing step. `variance index` builds it after the restore.
 - **Only a pull request sets the variable.** `VARIANCE_AUTHORITY_SINCE` selects
   whenever it is set, even empty, so the shell exports it for a pull request and
   your main branch runs the whole suite.
-- **The checkout path is the same on every run.** `<repository>` is a digest of
-  the absolute path of the checkout. A GitHub-hosted runner keeps that path from
-  run to run. If yours changes it, the run finds no recording and every test file
-  runs.
+- **The cache sits in the same place in the checkout on every run.**
+  `<repository>` is a digest of the checkout's path as seen from the cache
+  directory. At the default location that is the same wherever the runner
+  checks out. With a cache directory outside the checkout, a run that moves one
+  and not the other finds no recording and every test file runs.
 
 With `cacheRoot` set, the path is the one it names. The
 [source index](source-index.md#caching-it-in-ci) page explains why the commit is
 in the key.
 
-Three things in your repository change what you write:
+Two things in your repository change what you write:
 
-- **A Jest preset.** The wrap gives a configuration with no `transform` of its
-  own Jest's default, so `ts-jest` and any other preset's transformer never runs.
-  Copy the preset's `transform` into the object you wrap, as
-  [the Jest seam](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff) shows.
 - **Declared suites.** Once `variance.config.json` declares
   [`suites`](../packages/sense/README.md#where-the-snapshot-lives-and-when-it-is-rebuilt), a wrap that names none
-  stops before the run starts, so name one:
-  `withTestSelection(config, { suite: 'unit' })`. Each suite records on its own
+  records into the only one, and among several stops before the run starts, so
+  name one: `withTestSelection(config, { suite: 'unit' })`. Each suite records on its own
   inside this directory, and the workflow does not change. For a suite that
   declares `"carry": "actions-cache"`,
   [`variance carry`](../packages/cli/README.md#what-the-next-job-reads) can name
@@ -320,7 +326,7 @@ nothing uses it any more, or when it is older than a fixed age:
 
 | What | Removed when | Checked against |
 |---|---|---|
-| `test-selection/<repository>/` | the checkout named in its `checkout.json` is no longer on disk | the file system |
+| `test-selection/<repository>/` | the path in its `checkout.json`, read from the cache directory, is no longer on disk | the file system |
 | `.work/<worktree>/` | `git worktree list` in the primary checkout no longer lists it | git |
 | `.run-<pid>-*/`, and the `.tmp` files a run writes beside a record | it was last written more than an hour ago, and the process that wrote it has exited: no process has that id, or the one that has it started later | the process table |
 | a test story | it was written more than 14 days ago | its modification time |

@@ -5,17 +5,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
-import { readHelp, type Help } from '@variance-authority/package/help';
+import { type Help } from '@variance-authority/package/help';
+import { readHelp } from './walk.js';
+import { restampHelpStore } from '@variance-authority/sense';
 import { taintTable } from '@variance-authority/sense/taint';
-import { workspaceReadStarted } from './snapshot.js';
-import {
-  readWorkspace,
-  readWorkspaceForAnswer,
-  readWorkspaceSnapshot,
-  refreshWorkspace,
-  workspaceGeneration,
-  workspaceSnapshotPath,
-} from './read.js';
+import { publishedHead, readWorkspaceSnapshot, workspaceGeneration, workspaceReadStarted, workspaceSnapshotPath } from './snapshot.js';
+import { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';
 import { HELP } from './tools.js';
 import { search } from './tools/search.js';
 
@@ -170,13 +165,12 @@ describe('reading a workspace through the source index', () => {
       expect(entryNamed(recorded, 'measure')?.doc).toContain('Measures the thing');
       expect(entryNamed(recorded, 'measure')?.doc).not.toContain('Changed later');
       expect(records.length).toBeGreaterThan(0);
-      expect(tree?.files).toEqual(treeOf(records, root).files);
+      expect([...(tree?.files() ?? [])]).toEqual([...treeOf(records, root).files()]);
       expect(workspaceGeneration(recorded)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       const tool = HELP.tools.find((candidate) => candidate.name === 'docs_search')!;
       expect(tool.run(recorded, { query: 'measure' })).toContain('\nSnapshot ');
 
-      const snapshot = await readFile(workspaceSnapshotPath(at), 'utf8');
-      const digest = /"graphDigest":"([^"]+)"/u.exec(snapshot)?.[1];
+      const digest = publishedHead(root, at)?.graphDigest;
       expect(digest).toBeDefined();
       if (digest === undefined) throw new Error('snapshot did not name its graph');
       await writeFile(`${at}.help-tree.${digest}.bin`, new Uint8Array([0]));
@@ -200,13 +194,7 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(
-        snapshot,
-        (await readFile(snapshot, 'utf8')).replace(
-          /"generatedAt":"[^"]+"/u,
-          '"generatedAt":"2000-01-01T00:00:00.000Z"',
-        ),
-      );
+      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
       const values = join(root, 'packages/alpha/src/values.ts');
       await writeFile(values, (await readFile(values, 'utf8')).replace('Measures the thing', 'Changed later'));
 
@@ -241,19 +229,13 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       const first = await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(
-        snapshot,
-        (await readFile(snapshot, 'utf8')).replace(
-          /"generatedAt":"[^"]+"/u,
-          '"generatedAt":"2000-01-01T00:00:00.000Z"',
-        ),
-      );
+      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
 
       const republished = await readWorkspaceForAnswer(root, { index: at, changed: [] });
 
       expect(republished).toEqual(first);
       expect(workspaceGeneration(republished)).not.toBe('2000-01-01T00:00:00.000Z');
-      expect(await readFile(snapshot, 'utf8')).not.toContain('2000-01-01T00:00:00.000Z');
+      expect(publishedHead(root, at)?.generatedAt).toBe(workspaceGeneration(republished));
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }
@@ -350,14 +332,6 @@ describe('reading a workspace through the source index', () => {
 
   it('accepts the caller\'s exact changed-file list without changing the reading', async () => {
     expect(await readWorkspace(WORKSPACE, { index, changed: [] })).toEqual(walked);
-  });
-
-  it('leaves the index alone when asked not to save', async () => {
-    const untouched = join(dirname(index), 'unsaved.bin');
-    expect(sites(await readWorkspace(WORKSPACE, { index: untouched, save: false }))).toEqual(sites(walked));
-    // A second reading against a file nothing wrote is a cold reading, and cold
-    // is the same answer.
-    expect(sites(await readWorkspace(WORKSPACE, { index: untouched, save: false }))).toEqual(sites(walked));
   });
 
   it('joins declarative module loads onto the graph without inventing symbol uses', async () => {

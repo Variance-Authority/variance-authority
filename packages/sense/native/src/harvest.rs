@@ -9,17 +9,25 @@ use serde::Serialize;
 use crate::read::Lines;
 use crate::top_level::top_level;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// Where a declaration's head or doc is written, in UTF-16 units, and the
+/// text written there, as [`crate::span_text`] cuts it from the source the
+/// read held: absent until then, and for a read made without its source.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct TextSpan {
     pub start: u32,
     pub end: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SourceSymbol {
     pub name: String,
     pub kind: &'static str,
     pub line: u32,
+    /// The line its declaration ends on, as the parser spans it.
+    #[serde(rename = "endLine")]
+    pub end_line: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<TextSpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,11 +43,14 @@ pub struct SourceSymbol {
 /// A function another function's body declares, as [`crate::nested`] finds
 /// it: a name its holder alone can call. Kept apart from [`SourceSymbol`], so a
 /// reader of a file's top level never meets one.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NestedSymbol {
     pub name: String,
     pub kind: &'static str,
     pub line: u32,
+    /// The line its declaration ends on, as the parser spans it.
+    #[serde(rename = "endLine")]
+    pub end_line: u32,
     pub signature: TextSpan,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc: Option<TextSpan>,
@@ -50,6 +61,51 @@ pub struct NestedSymbol {
     /// The line the function that holds it starts on.
     #[serde(rename = "holderLine")]
     pub holder_line: u32,
+}
+
+/// Every kind a declaration is harvested with, each with the nodes the grammars
+/// spell it by: `kind_of` in `languages/mod.rs` reads it from the node, and a
+/// parse read back from the index from the word it stored. A kind only the
+/// JavaScript reader gives has no node.
+pub const KINDS: [(&str, &[&str]); 24] = [
+    ("function", &["function_item", "function_definition", "function_declaration"]),
+    ("struct", &["struct_item"]),
+    ("enum", &["enum_item", "enum_declaration"]),
+    ("union", &["union_item"]),
+    ("trait", &["trait_item"]),
+    ("type", &["type_item", "type_alias", "typealias_declaration"]),
+    ("const", &["const_item"]),
+    ("static", &["static_item"]),
+    ("module", &["mod_item"]),
+    ("macro", &["macro_definition"]),
+    ("class", &["class_definition", "class_declaration"]),
+    ("interface", &["interface_declaration"]),
+    ("record", &["record_declaration"]),
+    ("annotation", &["annotation_type_declaration"]),
+    ("object", &["object_declaration"]),
+    ("protocol", &["protocol_declaration"]),
+    ("property", &["property_declaration"]),
+    ("var", &[]),
+    ("let", &[]),
+    ("using", &[]),
+    ("await using", &[]),
+    ("namespace", &[]),
+    ("import", &[]),
+    (BINDING, &[]),
+];
+
+/// The kind of a top-level name a file binds to a value it did not define
+/// there: one destructured out of a value, or a whole module a constant `require` loads.
+pub const BINDING: &str = "binding";
+
+/// Whether a name of this kind only binds a value defined elsewhere, which declares nothing.
+pub(crate) fn is_bound(kind: &str) -> bool {
+    kind == BINDING
+}
+
+/// The word of [`KINDS`] spelled `word`.
+pub fn kind_named(word: &str) -> Option<&'static str> {
+    KINDS.iter().map(|(kind, _)| *kind).find(|kind| *kind == word)
 }
 
 /// Every reach a symbol records, in the order the index stores them, from 1:
@@ -69,12 +125,15 @@ pub fn reach_of(code: u8) -> Option<&'static str> {
     code.checked_sub(1).and_then(|at| REACHES.get(at as usize)).copied()
 }
 
-struct Offsets {
+/// A file's byte offsets as the UTF-16 units a [`TextSpan`] is written in,
+/// built once per file: the one converter every reader spans through. An
+/// ASCII file needs no table; a byte inside a character reads as 0.
+pub(crate) struct Offsets {
     utf16: Option<Vec<u32>>,
 }
 
 impl Offsets {
-    fn new(source: &str) -> Self {
+    pub(crate) fn new(source: &str) -> Self {
         if source.is_ascii() {
             return Self { utf16: None };
         }
@@ -90,7 +149,7 @@ impl Offsets {
         }
     }
 
-    fn at(&self, byte: u32) -> u32 {
+    pub(crate) fn at(&self, byte: u32) -> u32 {
         self.utf16
             .as_ref()
             .and_then(|offsets| offsets.get(byte as usize).copied())
@@ -101,6 +160,7 @@ impl Offsets {
         TextSpan {
             start: self.at(span.start),
             end: self.at(span.end),
+            text: None,
         }
     }
 }
@@ -161,7 +221,7 @@ impl Harvest {
             }
             let doc = offsets.span(Span::new(comment.span.start + 2, comment.span.end - 2));
             if module_doc.is_none() && first.is_none_or(|first| comment.span.end <= first && (banner || subject as u32 != first)) {
-                module_doc = Some(doc);
+                module_doc = Some(doc.clone());
             }
             if !banner {
                 docs.insert(subject as u32, doc);
@@ -183,7 +243,9 @@ impl Harvest {
                     return;
                 }
                 let doc = harvest.doc(bound.statement.start);
-                harvest.push(bound.name.to_owned(), bound.kind, lines.at(bound.statement.start), doc, bound.signature);
+                // A name destructured out of a value, or a module required whole, is bound, not defined, here.
+                let kind = if bound.destructured || bound.required { BINDING } else { bound.kind };
+                harvest.push(bound.name.to_owned(), kind, (lines.at(bound.statement.start), lines.last(bound.statement)), doc, bound.signature);
             });
             harvest.nested = crate::nested::nested(program)
                 .into_iter()
@@ -191,6 +253,7 @@ impl Harvest {
                     doc: harvest.doc(found.statement.start),
                     signature: harvest.span(found.signature),
                     line: lines.at(found.statement.start),
+                    end_line: lines.last(found.statement),
                     holder_line: lines.at(found.holder_at),
                     name: found.name,
                     kind: found.kind,
@@ -206,14 +269,14 @@ impl Harvest {
     }
 
     pub fn doc(&self, at: u32) -> Option<TextSpan> {
-        self.docs.get(&at).copied()
+        self.docs.get(&at).cloned()
     }
 
     fn push(
         &mut self,
         name: String,
         kind: &'static str,
-        line: u32,
+        (line, end_line): (u32, u32),
         doc: Option<TextSpan>,
         signature: Option<Span>,
     ) {
@@ -221,6 +284,7 @@ impl Harvest {
             name,
             kind,
             line,
+            end_line,
             signature: signature.map(|span| self.span(span)),
             doc,
             reach: None,

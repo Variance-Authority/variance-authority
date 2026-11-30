@@ -15,9 +15,16 @@ drawn at the finest level that fits a page and read a part at a time.
 ## Inputs and outputs
 
 In: every probe hit in one realm, in the order it happened, while a run asks for
-stories; which case was open at each hit, and which test line, a hook's marked;
+stories, with the time of each on a live head's clock; which case was open at each hit, and which test line, a hook's marked;
+what each test line changed on the realm's document;
+under Playwright, the requests each test line sent and what came back on it;
+what a package's setup
+file tells the realm's note channel as it happens, without importing sense;
+from a page `@variance-authority/playwright`'s harness opened in Node, what it
+printed, threw and loaded, told to the same note channel;
 from a page, each drain's tape, which the runner names with the case and the
-line it was drained under; and, to name what was visited, the region inventory
+line it was drained under, or, from a page under Vantage, each execution's
+part as `reportPage` names it; and, to name what was visited, the region inventory
 the record beside it holds. Out: one **story** per case,
 written beside the record the run writes; read back, a route of numbered steps —
 declarations with, when steps are drawn, the branches and loops each went
@@ -47,7 +54,8 @@ without one. It is written beside the record, never into it, and nothing that
 selects or compares reads it. Which cases a story is taken for is the runner's
 business; asking for stories takes one for every case the run runs.
 
-It is a map, not a trace. The route is drawn at the grain of a declaration,
+It is a map, not a trace. The stamps of a live head's visits are distances
+between recorded steps, and nothing a comparison reads. The route is drawn at the grain of a declaration,
 because the question is which parts of the system a case goes through and in
 what order; the arms taken inside a declaration and how many times are carried
 on its step, the arms it never went into are carried once for the route, and
@@ -66,33 +74,56 @@ by guess.
 
 - `packages/sense/src/instrument/story-tap.cts` — the root that stands in front
   of the engine, tapes every hit and forwards it
+- `packages/sense/src/instrument/story-listen.cts` — what a realm announces and
+  prints, put on its tap as notes
+- `packages/react/src/story-suspense.ts` — the watch that tells the story each
+  Suspense boundary that shows its fallback or unlocks, as it does, started on
+  the realm's page by `@variance-authority/react/story`
+- `packages/sense/src/instrument/story-frames.cts` — what a browser reports of
+  its frames, placed on the tap by the time it gives
+- `packages/sense/src/test-selection/journey-story.ts` — a live head's tap,
+  which tells each journey's story once and lets it go
 - `packages/sense/src/test-selection/collectors.cts` — where a realm installs
   the tap instead of the engine, and writes each case's story as it settles
 - `packages/sense/src/story/page.ts` — the script that makes a page tape, and
   the assembler that lays one case's page drains end to end as one story
 - `packages/sense/src/story/page-story.ts` — one page drain's tape, as the page
   hands it over
+- `packages/playwright/src/page-story.ts` — tells the note channel what a page
+  the Node harness opened printed, threw and loaded
+- `packages/sense/src/story/page-told.ts` — a page under Vantage, built with
+  the story switch, taping as a live head does and telling each execution's
+  story to `reportPage`
 - `packages/sense/src/test-selection/carried-stories.ts` — the hooks that leave
   a page case's tape on its result's `meta`, and the writer both page runners
   call with the names the result gives the case
 - `packages/playwright-test/src/documents.ts` — the recorder's document drain
   a Playwright case's story rides: every context it opens taped, and drained
   under the spec line each statement is on
+- `packages/playwright-test/src/requests.ts` — what a Playwright case's
+  contexts sent and got back, told at the end of each spec line
 - `packages/sense/src/story/format.cts` — one case's story on disk
+- `packages/sense/src/story/story-bytes.cts` — a story's bytes, written with
+  nothing but the language, so a page writes them as Node does
 - `packages/sense/src/story/directory.ts` — the variable that asks for stories,
   and where they sit beside each record
 - `packages/sense/src/story/read.ts` — a story named through the record beside
   it, drawn as a route
+- `packages/sense/src/story/times.ts` — when each step of a live head's route
+  ran, read off the stamps the head's clock gave
 - `packages/sense/src/story/fold.ts` — tandem repeats folded, so a loop is drawn
   once
 - `packages/cli/src/commands/story.ts` — `variance story`, the route as text or
   JSON
-- `packages/cli/src/commands/story-view.ts` — the numbered route, the overview,
+- `packages/sense/src/story/view.ts` — the numbered route, the overview,
   and the windows through one file or package or around one step
-- `packages/cli/src/commands/story-tree.ts` — a step's arms drawn as the code
+- `packages/sense/src/story/tree.ts` — a step's arms drawn as the code
   nests them, from the region paths
-- `packages/cli/src/commands/story-levels.ts` — the levels a part is drawn at,
+- `packages/sense/src/story/levels.ts` — the levels a part is drawn at,
   the one picked, and the packages passed through
+- `packages/sense/src/story/text.ts` — a route as text, a step a line with its
+  arms and what was handed there; `variance story` and `ask ran --story` both
+  draw by it
 - `packages/cli/src/package-home.ts` — the package a file is in, from the
   nearest manifest
 

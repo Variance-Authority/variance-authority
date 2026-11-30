@@ -11,7 +11,8 @@ import {
   writeTestCoverage,
   type TestCoverage,
 } from '@variance-authority/sense/test-selection';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import type { Coverage } from './coverage.js';
 
 type Index = Parameters<typeof encodeAsSetExecutionIndex>[0];
@@ -180,6 +181,18 @@ describe('coverage against a base, with the records made at a commit before the 
     expect(answer.out.split('\n')[0]).toMatch(
       new RegExp(`^coverage at ${at('rev-parse', 'HEAD').slice(0, 8)}, recorded at ${recorded.slice(0, 8)}, against each suite's base — `, 'u'),
     );
+  });
+});
+
+describe('review with coverage against a base', () => {
+  it('compares the only declared suite with the base when no --suite names it', async () => {
+    const named = await ask(['coverage', '--root', repo, '--suite', 'unit', '--against', base, '--format', 'json']);
+    const answer = await ask(['review', '--root', repo, '--since', 'HEAD', '--coverage', '--against', base, '--format', 'json']);
+
+    expect(answer.code, answer.err).toBe(0);
+    const reading = (JSON.parse(answer.out) as { readonly coverage: readonly Coverage[] }).coverage[0]!.suites[0]!;
+    expect(reading.base).toBeDefined();
+    expect(reading.base).toEqual((JSON.parse(named.out) as Coverage).suites[0]!.base);
   });
 });
 

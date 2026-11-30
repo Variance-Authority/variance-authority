@@ -2,27 +2,22 @@ import { dirname, join, resolve } from 'node:path';
 import type { RunReport } from '@variance-authority/report';
 import { VANTAGE_VARIABLE } from '@variance-authority/vantage';
 import type { VantageReading } from '@variance-authority/vantage/attach';
+import type { Unknown } from '../args.js';
 import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
-import { readClaims } from './adjudicate.js';
-import { inputFor, invocationOf, questionFor, refuseWords, type Question } from './asking.js';
-import { caughtUp, foundNothingAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
-import { discover, grep, intersection, journeyMapTool, orient, search, slowestTests, testCompositionTool, type Help } from '@variance-authority/help/tools';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
+import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
+import { containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
+import { asOneQuestion } from '@variance-authority/sense';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
-import { readTree, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
-import { flagged, type Flagged } from './ask-flagged.js';
+import { cutFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
+import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
 import { questions } from './ask-questions.js';
-import { type Answering, discoverSource, grepSource, intersectionSource, journeyMapSource, orientSource, readChanged, readSource, readTaint, searchSource, slowestSource, testCompositionSource, wholeSource } from './ask-source.js';
-import { readingFor } from './report-source.js';
+import { type Answering, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
 import type { Here } from './share.js';
-import { readVantage } from './watch.js';
-
-export { questions };
-export { costsSubject } from './ask-costs.js';
 
 /**
  * `variance ask` — every answer `variance serve` gives an agent, with no agent
@@ -55,7 +50,7 @@ export { costsSubject } from './ask-costs.js';
  * The checkout is the third. The tools `@variance-authority/help` serves read
  * the source tree under the working directory: what each package publishes,
  * who imports a name, where a thing somebody can only describe is declared.
- * `orient` and `slowest-tests` also read the latest recording. No config has
+ * `orient`, `slowest-tests`, `retried-tests` and `not-run` also read the latest recording. No config has
  * to exist, which is why they answer before one is read. They are here because `locate` is here:
  * a reader with a description and no name should not have to know whether the
  * names live in a report or in the code before they can ask.
@@ -83,11 +78,13 @@ export { costsSubject } from './ask-costs.js';
  * answer here exits `0`; the run's verdict stays where it was decided.
  */
 
-export { ASKED } from './ask-previous.js';
-
 export interface AskRequest extends Crossing {
-  /** The question. Absent asks for the list of them, which is the MCP handshake. */
+  /** The question. Absent lists them only when no question arguments are supplied. */
   readonly question?: string;
+  /** The flags no question takes, each answered past and named beside the answer. */
+  readonly unknown?: readonly Unknown[];
+  /** Where a line about an ignored flag is said, beside the answer. Standard error when absent. */
+  readonly warn?: (line: string) => void;
   readonly subject?: string;
   readonly subjects?: readonly string[];
   readonly component?: string;
@@ -100,14 +97,23 @@ export interface AskRequest extends Crossing {
   /** `--build <id>`: a review build, for the questions about what reviewers decided and flagged. */
   readonly build?: string;
   readonly file?: string;
+  /** The importing file whose binding use lines to read. */
+  readonly consumer?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
+  /** `--declarations`: expand external dependency declarations for `orient --files`. */
+  readonly declarations?: boolean;
+  /** `--budget <tokens>`: the text around each line `orient --files` is asked, packed within this many tokens. */
+  readonly budget?: number;
   /** `--name <name>`, `--package <name>`, `--subpath <subpath>`: what the source questions take. */
   readonly name?: string;
+  /** `--line <file>:<line>`: the line `symbol` orders the declarations by. */
+  readonly line?: string;
   readonly package?: string;
   readonly subpath?: string;
   readonly query?: string;
+  readonly map?: string;
   /** The relation flags: the words naming what the thing sits by. At most one. */
   readonly under?: string;
   readonly above?: string;
@@ -121,20 +127,22 @@ export interface AskRequest extends Crossing {
   readonly from?: string;
   /** `--to <path>`: a path to arrive at. Answers from what reaches it, the other way along the imports. */
   readonly to?: string;
-  /** A newline-delimited authoritative changed-file list for source questions. */
+  /** A newline-delimited changed-file list that asks a source question for a new generation now. */
   readonly changedFile?: string;
   /** An addition-only Sense taint table for declarative module edges. */
   readonly taintFile?: string;
-  /** Use the last published source generation without inspecting the checkout. */
-  readonly justAnswer?: boolean;
+  /** `--story`: when each execution's functions ran and what they were handed, for `ran`. */
+  readonly story?: boolean;
   /** `--over <time>`: only the cases that ran at least that long. */
   readonly over?: string;
+  /** `--after <date>`: the first day `containment` counts, as `YYYY-MM-DD`. */
+  readonly after?: string;
   readonly limit?: number;
   /** Rows a paged question skips. */
   readonly offset?: number;
   /** `--at <address>`: a running watcher, instead of the last report. */
   readonly at?: string;
-  /** `--format json`: the answer as data. Only `search` answers in it. */
+  /** `--format json`: the answer as data. Only `search` and `containment` answer in it. */
   readonly format?: 'json';
   /**
    * The words typed after the question, as typed. A question about a finished
@@ -161,25 +169,20 @@ export interface AskRequest extends Crossing {
 /**
  * What a question about the code takes: every flag `ask` accepts, and nothing
  * about a run. Every flag rather than the seven these tools take, so a
- * `--subject` typed at `search` is refused by name like it is everywhere else,
- * instead of being dropped on the way in and answered around.
+ * `--subject` typed at `search` is named as ignored like it is everywhere else,
+ * instead of being dropped on the way in without a word.
  */
-export type SourceRequest = Flagged & Pick<AskRequest, 'source' | 'changedFile' | 'taintFile' | 'format' | 'reports'> & {
+export type SourceRequest = Flagged &
+  Pick<AskRequest, 'source' | 'changedFile' | 'taintFile' | 'format' | 'reports' | 'unknown' | 'warn'> & {
   readonly question: string;
-  readonly justAnswer?: boolean;
 };
 
 export interface SourceReadOptions {
   readonly changed?: readonly string[];
   readonly taints?: readonly Taint[];
+  /** Read only the published generation: never the checkout, at any age. Every question that names no changed file or taint. */
   readonly justAnswer?: boolean;
   readonly tree?: boolean;
-  /**
-   * Read a generation made now rather than reuse a recent one. Set when a
-   * question was refused from a generation older than it, so the refusal is
-   * given only once the checkout as it is has been read.
-   */
-  readonly current?: boolean;
 }
 
 /** A workspace, read once, and the tree its scan drew — folded only if a question names a path. */
@@ -190,18 +193,22 @@ export interface Sourced {
 
 /** One question, answered from the artifact or the watcher. Never re-runs and never renders. */
 export async function ask(request: AskRequest): Promise<string> {
-  if (request.question === undefined) return questions();
+  if (request.question === undefined) {
+    unasked(request);
+    return questions();
+  }
 
   const question = questionFor(request.question);
   if (question.source !== undefined) return askSource({ ...request, question: request.question });
+  const ignore = ignoring(request);
   if (question.costs !== undefined) {
-    const input = inputFor(question.costs, flagged(request));
+    const input = inputFor(question.costs, flagged(request), ignore, request.unknown);
     if (request.costs === undefined) throw new OperatorError('`costs` needs a config: the times are kept under its project');
     return `${question.costs.run(await request.costs(), input, invocationOf())}\n`;
   }
   if (question.review !== undefined) {
-    const input = inputFor(question.review, flagged(request));
-    refuseWords(question.tool, request.reports);
+    const unknown = wordless(question.tool, request.unknown, request.reports);
+    const input = inputFor(question.review, flagged(request), ignore, unknown);
     if (request.review === undefined) {
       throw new OperatorError(
         `\`${request.question}\` needs a config: it names the deployment and the share token that reads it`,
@@ -214,14 +221,14 @@ export async function ask(request: AskRequest): Promise<string> {
     throw new OperatorError(`\`${flag}\` supplies source identity and can only be used with a source question`);
   }
   if (request.format === 'json') {
-    throw new OperatorError(`\`${request.question}\` answers in text only; \`--format json\` is taken by \`search\``);
+    throw new OperatorError(`\`${request.question}\` answers in text only; \`--format json\` is taken by \`search\` and \`containment\``);
   }
 
   // A question only a watcher answers reads no report, with a watcher or
   // without one, so the word is refused before the missing watcher is.
-  if (question.report === undefined) refuseWords(question.tool, request.reports);
+  const unknown = question.report === undefined ? wordless(question.tool, request.unknown, request.reports) : request.unknown ?? [];
 
-  const input = await inputFrom(question, request);
+  const input = await inputFrom(question, { ...request, unknown }, ignore);
   if (request.at !== undefined && question.live !== undefined) unread(question, request.at, request.reports);
 
   const answer =
@@ -233,8 +240,8 @@ export async function ask(request: AskRequest): Promise<string> {
 }
 
 /**
- * One question about the code, answered from the checkout under the working
- * directory. Its own entrance because `dispatch` reaches it before a config is
+ * One question about the code, answered from the index `variance index`
+ * published for the working directory. Its own entrance because `dispatch` reaches it before a config is
  * read: a repository that has never configured a visual suite still has a
  * source tree, and this is the one set of questions that is about nothing else.
  */
@@ -246,74 +253,46 @@ export async function askSource(request: SourceRequest): Promise<string> {
   // `intersection` is the one source question whose words are its own: each
   // is a whole question, in quotes.
   const crossing = tool.name === intersection.name;
-  if (!crossing) refuseWords(tool, request.reports);
+  const ignore = ignoring(request);
+  const unknown = crossing ? request.unknown : wordless(tool, request.unknown, request.reports);
 
   // Refused before anything is read: a question that has no shape to give
   // would otherwise answer in prose to a caller about to parse it.
-  if (request.format === 'json' && tool.name !== search.name) {
-    throw new OperatorError(`\`${request.question}\` answers in text only; \`--format json\` is taken by \`search\``);
+  if (request.format === 'json' && tool.name !== search.name && tool.name !== containment.name) {
+    throw new OperatorError(`\`${request.question}\` answers in text only; \`--format json\` is taken by \`search\` and \`containment\``);
   }
-  const input = crossing ? intersectionInput(request.reports ?? [], request.limit) : inputFor(tool, flagged(request));
+  if (crossing) for (const { flag, typed } of unknown ?? []) ignored(tool, flag, typed, ignore);
+  const input = crossing
+    ? intersectionInput(request.reports ?? [], request, ignore)
+    : inputFor(tool, flagged(request), ignore, unknown);
   const changed = request.changedFile === undefined ? undefined : await readChanged(request.changedFile);
   const taints = request.taintFile === undefined ? undefined : [await readTaint(request.taintFile)];
-  if (request.justAnswer === true && (changed !== undefined || taints !== undefined)) {
-    throw new OperatorError('`--just-answer` reads the published source generation and cannot be combined with `--changed-file` or `--taint-file`, which request a new generation');
-  }
+  // A question answers from the generation `variance index` published, at any
+  // age and whatever was edited since: the one who edited knows it, and runs
+  // `variance index`. Only a changed-file list or a taint, which ask for a new
+  // generation by name, has one made; no other answer is compared with the checkout.
+  const named = changed !== undefined || taints !== undefined;
   const reading: SourceReadOptions = {
     ...(changed === undefined ? {} : { changed }),
     ...(taints === undefined ? {} : { taints }),
-    ...(request.justAnswer === true ? { justAnswer: true } : {}),
+    ...(named ? {} : { justAnswer: true }),
     ...(tool.wants?.(input) === true ? { tree: true } : {}),
   };
-  const started = Date.now();
-  const read = await sourceAnswering(request, tool, input, reading);
-  // A reading `--just-answer` asked for, or a published search opened at its
-  // age, is not compared with the checkout, and every answer from it says so.
-  // Every other one is the checkout's as it is by the time it refuses.
-  const unseen = request.justAnswer === true || read.unseen === true;
-  const again = (from: Answering): ReturnType<typeof caughtUp<Answering>> =>
-    caughtUp(
-      from.at,
-      started,
-      request.source === undefined ? process.cwd() : undefined,
-      (current) => sourceAnswering(request, tool, input, { ...reading, ...(current ? { current: true } : {}) }),
-      async (subject = from) => (await subject.outlived?.(started, from.help)) === true,
-    );
-  // An answer whose named files changed since its generation is asked again
-  // before it is given; one that could not be, or whose files moved again, says
-  // so in the line that dates it.
-  const looked = !unseen && (await read.outlived?.(started)) === true ? await again(read) : undefined;
-  const answering = looked?.subject ?? read;
+  const answering = await sourceAnswering(request, tool, input, reading);
+  const unseen = !named || answering.unseen === true;
   // A refusal is the answer here, not a crash. Every one of them names what is
   // there instead — the packages, the doors, the name one letter away — and it
   // is thrown because that is the contract the tool shares with the wire, where
   // the protocol layer turns it into `isError`. Printed as a defect with a stack
   // under it, the one useful line is the one a reader cannot find. A name not
-  // found is thrown the same way, so it is read again like a refusal, and is
-  // then printed as the answer it is.
+  // found is thrown the same way, and is printed as the answer it is.
   try {
-    return rendered(request, answering, looked?.unseen ?? unseen);
+    return rendered(request, answering, unseen);
   } catch (refusal) {
-    // A refusal from what the checkout was before the question is not yet a
-    // fact about it: it is read again, unless the look just did, and that answer
-    // stands. A reading not compared with the checkout says so, and why.
-    const caught = unseen ? undefined : (looked ?? (await again(answering)));
-    const dated = refusalFooter(caught, caught?.subject?.at ?? answering.at, unseen);
-    const footer = [dated, unopenedLine(answering.unopened, !unseen)].filter((line) => line !== undefined).join('\n');
-    const said = footer === '' ? '' : `\n\n${footer}`;
-    if (caught?.subject === undefined) {
-      // A name not found is an answer, dated like any other, once nothing newer can be read.
-      const found = foundNothingAnswer(refusal, caught, answering.at, unseen);
-      if (found !== undefined) return foundNothing(found, unopenedLine(answering.unopened, !unseen));
-      throw refused(refusal, said);
-    }
-    try {
-      return rendered(request, caught.subject, caught.unseen ?? false);
-    } catch (still) {
-      const found = foundNothingAnswer(still, caught, caught.subject.at, false);
-      if (found !== undefined) return foundNothing(found, unopenedLine(caught.subject.unopened, true));
-      throw refused(still, said);
-    }
+    const footer = [refusalFooter(answering.at, unseen), unopenedLine(answering.unopened, !unseen)].filter((line) => line !== undefined).join('\n');
+    const found = foundNothingAnswer(refusal, undefined, answering.at, unseen);
+    if (found !== undefined) return foundNothing(found, unopenedLine(answering.unopened, !unseen));
+    throw refused(refusal, footer === '' ? '' : `\n\n${footer}`);
   }
 }
 
@@ -331,28 +310,27 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
   // `search` opens its own published file in place rather than the whole
   // value, which is most of what a large repository's question costs. The
   // answer is the tool's, over the same generation.
+  const rooted = RECORDED.find((one) => one.name === tool.name);
   return request.source !== undefined ? await wholeSource(request.source, tool, input, reading)
     : tool.name === search.name ? await searchSource(process.cwd(), input, reading)
-    : tool.name === grep.name ? await grepSource(process.cwd(), input)
-    : tool.name === discover.name ? await discoverSource(process.cwd(), input)
+    : tool.name === discover.name ? await discoverSource(process.cwd(), input, reading)
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
-    : tool.name === orient.name ? orientSource(process.cwd(), input)
-    : tool.name === slowestTests.name ? slowestSource(process.cwd(), input)
-    : tool.name === journeyMapTool.name ? journeyMapSource(process.cwd(), input)
-    : tool.name === testCompositionTool.name ? testCompositionSource(process.cwd(), input)
+    : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
+    : tool.name === containment.name ? containmentSource(process.cwd(), input)
     : await wholeSource(readSource, tool, input, reading);
 }
 
-function rendered(request: SourceRequest, answering: Answering, unseen: boolean | string): string {
+/** The answer as it is printed, read as one question: the source index is opened once however many readers it asks. */
+function rendered(request: SourceRequest, answering: Answering, unseen: boolean): string {
   const at = answering.at;
   if (request.format === 'json') {
     // The generation is carried as a field rather than a footer line, and is
     // absent when the reading could not say when it was made.
-    const data = answering.data?.();
+    const data = asOneQuestion(() => answering.data?.());
     const unopened = answering.unopened === undefined ? {} : { unopened: answering.unopened };
     return `${JSON.stringify({ ...data, ...(at === undefined ? {} : { generatedAt: at, ...(unseen === false ? {} : { compared: false }) }), ...unopened }, undefined, 2)}\n`;
   }
-  const answer = answering.answer();
+  const answer = asOneQuestion(() => answering.answer());
   const dated = at === undefined ? answer : `${answer}\n${snapshotLine(at, unseen)}`;
   const said = unopenedLine(answering.unopened, unseen === false);
   return `${said === undefined ? dated : `${dated}\n${said}`}\n`;
@@ -375,13 +353,16 @@ async function live(
 ): Promise<string> {
   // The watcher rotates its own previous reading as it hands this one over, so
   // there is nothing to record here and nothing left behind when this exits.
-  const reading = await (request.look ?? readVantage)(at);
+  const reading = await (request.look ?? (await import('./watch.js')).readVantage)(at);
   // `file` is a path, and a terminal, unlike the watcher, has a directory `./x` is read from.
   const file = input['file'];
   const asked = typeof file === 'string' && file !== '' ? { ...input, file: resolve(file) } : input;
+  const root = repositoryRoot(process.cwd());
+  const modules = await cutFor(tool, reading.state, asked, root);
   return tool.run(reading.state, asked, invocationOf({
     ...(reading.previous === undefined ? {} : { previous: reading.previous }),
-    root: repositoryRoot(process.cwd()),
+    ...(modules === undefined ? {} : { modules }),
+    root,
   }));
 }
 
@@ -396,7 +377,7 @@ async function finished(
 
   // Read first: a report fetched from the share keeps its subject beside the
   // fetched copy, never beside `config.report`, where it would outlive nothing.
-  const { report, path, says } = await readingFor(request, input);
+  const { report, path, says } = await (await import('./report-source.js')).readingFor(request, input);
   const asked = join(dirname(path), ASKED);
   const previous = await recorded(asked);
   // A path is a fact about a tree, and this is the one side of the product that
@@ -416,24 +397,15 @@ async function finished(
 }
 
 /**
- * The tree under the working directory, through the run's own scan index.
- *
- * The same index a run's selection scan writes, so a question asked after a run
- * costs a map lookup per unchanged file rather than a parse of the repository.
- *
- * A tree that cannot be read is not fatal here: `scopeOf` refuses a start point
- * it has no tree for, in the sentence a reader can act on, and the questions
- * that name no path are unaffected. What must never happen is the other thing —
- * falling back to the paths the run recorded and answering as though a tree had
- * been read.
+ * The tree `variance index` published for the working directory, as a question
+ * about the source reads it: the checkout is neither scanned nor compared, and
+ * the source index is not written. With nothing published, the refusal names
+ * `variance index` rather than answering as though a tree had been read.
  */
 async function sourceTree(): Promise<Tree | undefined> {
-  const root = process.cwd();
-  try {
-    return await readTree({ root, index: sourceIndexPath(root) });
-  } catch {
-    return undefined;
-  }
+  let tree: Tree | undefined;
+  await readWorkspaceForAnswer(process.cwd(), { justAnswer: true, tree: (drawn) => { tree = drawn; } });
+  return tree;
 }
 
 /**
@@ -447,8 +419,8 @@ async function sourceTree(): Promise<Tree | undefined> {
  */
 function noWatcher(question: Question): OperatorError {
   return new OperatorError(
-    `\`${verbOf(question.tool)}\` is about a suite that is still running, and needs a ` +
-      'watcher to ask. Start one with `variance watch`, start the suite with the ' +
+    `\`${verbOf(question.tool)}\` is about a suite or an application that is still running, and needs a ` +
+      'watcher to ask. Start one with `variance watch`, start what it watches with the ' +
       `\`${VANTAGE_VARIABLE}\` line it prints, then ask again — with \`--at <address>\`, or ` +
       `with \`${VANTAGE_VARIABLE}\` set in this shell too.`,
   );
@@ -473,12 +445,30 @@ function unread(question: Question, at: string, reports: readonly string[] | und
 async function inputFrom(
   question: Question,
   request: AskRequest,
+  ignore: (message: string) => void,
 ): Promise<Readonly<Record<string, unknown>>> {
-  return inputFor(question.tool, {
-    ...flagged(request),
-    // The one argument that is a file rather than a word, read through the same
-    // validation `variance adjudicate` reads it through — an agent that declared
-    // its intent badly is told so once, in one wording.
-    claims: request.claims === undefined ? undefined : await readClaims(request.claims),
-  });
+  return inputFor(
+    question.tool,
+    {
+      ...flagged(request),
+      // The one argument that is a file rather than a word, read through the same
+      // validation `variance adjudicate` reads it through — an agent that declared
+      // its intent badly is told so once, in one wording. Only where the question
+      // takes it: elsewhere it is a flag answered past, and its path is never read.
+      claims: request.claims === undefined || !argumentsOf(question.tool).some((argument) => argument.property === 'claims')
+        ? request.claims
+        : await (await import('./adjudicate.js')).readClaims(request.claims),
+    },
+    ignore,
+    request.unknown,
+  );
+}
+
+/**
+ * Where a question says what it answered without: each line beside the
+ * answer, never in it, so the answer stays what a caller parses.
+ */
+function ignoring(request: Pick<AskRequest, 'warn'>): (message: string) => void {
+  const warn = request.warn ?? ((line: string) => process.stderr.write(`${line}\n`));
+  return (message) => warn(`variance: ${message}`);
 }

@@ -1,8 +1,8 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
-import { readsNames } from './discover.js';
+import { type Holds, readsNames } from './discover-operands.js';
 import { FoundNothing } from './find.js';
-import { limitOf, notShown, spellingOf, verbOf } from '@variance-authority/mcp/tools';
+import { nextPage, pageAt, pageOf, paged, spellingOf, verbOf } from '@variance-authority/mcp/tools';
 
 /**
  * `docs_intersection` — the files every one of several whole questions answers.
@@ -24,8 +24,8 @@ import { limitOf, notShown, spellingOf, verbOf } from '@variance-authority/mcp/t
  *
  * A question about a name nothing declares answers no file, and says so beside
  * itself: no file is then in all of them, and that answer is thrown as a
- * {@link FoundNothing}, as its question's own is, so a surface reading a reused
- * generation asks it again before the empty set is believed.
+ * {@link FoundNothing}, as its question's own is, so every surface says the
+ * empty set as it says a name not found.
  */
 
 /** Files shown when `limit` is not said; every one is counted. */
@@ -73,9 +73,12 @@ function saidQuestions(input: Readonly<Record<string, unknown>>): readonly Quest
   });
 }
 
-/** Whether a question among those crossed reads every file's names, which a host reads with the tree. */
-export function namesWanted(input: Readonly<Record<string, unknown>>): boolean {
-  return saidQuestions(input).some(({ question, input: given }) => question === 'discover' && readsNames(given));
+/**
+ * Whether a question among those crossed reads every file's names, which a host
+ * reads with the tree; `files`, the tree's, as `readsNames` takes them.
+ */
+export function namesWanted(input: Readonly<Record<string, unknown>>, files?: Holds): boolean {
+  return saidQuestions(input).some(({ question, input: given }) => question === 'discover' && readsNames(given, files));
 }
 
 /**
@@ -86,14 +89,67 @@ export function namesWanted(input: Readonly<Record<string, unknown>>): boolean {
 export function intersectionOf<Subject>(operands: readonly Tool<Subject>[]): Tool<Subject> {
   const crossable = (): string => operands.filter((tool) => tool.files !== undefined).map(verbOf).join(', ');
 
+  const evidence = (sets: readonly Crossed[], file: string): string => sets.map((set, at) => {
+    const qualification = set.qualifications?.get(file);
+    return `${at + 1}: ${evidenceOf(set.files.get(file)!)}${qualification === undefined ? '' : ` (${qualification})`}`;
+  }).join(' · ');
+
+  // Both representations read this one calculation; no result outlives a call.
+  const cross = (subject: Subject, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Subject>) => {
+    const spell = spellingOf(invocation);
+    const page = pageOf(input, SHOWN, spell);
+    const spelled = ({ question, input: given }: Question): string => spell.operand(question, given);
+    const questions = questionsOf(input);
+    // Every question is resolved before any is asked, so a misspelled third
+    // question costs nothing to refuse.
+    const asked = questions.map((question, at) => {
+      const operand = [...operands, tool].find((candidate) => verbOf(candidate) === question.question);
+      const which = `question ${at + 1}, \`${spelled(question)}\``;
+      if (operand === undefined) {
+        throw new Error(`${which}: \`${question.question}\` is not a question; the questions that answer a set of files: ${crossable()}`);
+      }
+      if (question.question === 'intersection') {
+        throw new Error(`${which}: \`intersection\` is not crossed inside another; list its questions in this one instead`);
+      }
+      if (operand.files === undefined) {
+        throw new Error(`${which}: \`${question.question}\` answers no set of files; the questions that do: ${crossable()}`);
+      }
+      return { question, which, files: operand.files.bind(operand) };
+    });
+
+    // Every question is asked, so each one that found nothing is named.
+    const sets = asked.map(({ question, which, files }): Crossed => {
+      try {
+        return files(subject, question.input, invocation);
+      } catch (refusal) {
+        if (refusal instanceof FoundNothing) return { files: new Map(), unfound: refusal.message };
+        throw new Error(`${which}: ${refusal instanceof Error ? refusal.message : String(refusal)}`);
+      }
+    });
+
+    // Smallest first, so each step tests the fewest files.
+    const [first, ...rest] = [...sets].sort((left, right) => left.files.size - right.files.size);
+    const common = [...first!.files.keys()].filter((file) => rest.every((set) => set.files.has(file))).sort(codeUnitOrder);
+
+    const lines = questions.map((question, at) => {
+      const set = sets[at]!;
+      const said = [...(set.unfound === undefined ? [] : [set.unfound]), ...(set.unread ?? [])];
+      return `${at + 1}. \`${spelled(question)}\`: ${counted(set.files.size)}${said.length === 0 ? '' : ` — ${said.join('; ')}`}`;
+    });
+    if (common.length === 0 && sets.some((set) => set.unfound !== undefined)) {
+      throw new FoundNothing([...lines, '', 'No file is in all of them.'].join('\n'));
+    }
+
+    return { common, sets, lines, page, spell };
+  };
+
   const tool: Tool<Subject> = {
     name: 'docs_intersection',
     description:
-      'Answer the files every one of two or more questions answers. Each question is one this server ' +
-      'answers alone whose answer is a set of files — `symbol`, `uses`, `search`, `grep`, `discover` — with ' +
-      'its own input, and each is read whole, never capped, so a file past the first page of either still ' +
-      'meets. Each common file says which lines put it in each question, or that the question answered the ' +
-      'whole file.',
+      'The files every one of two or more questions answers. Each question is one this server answers ' +
+      'alone with a set of files — `symbol`, `uses`, `search`, `grep`, `discover` — given its own input and ' +
+      'read whole, never capped. When the sets ' +
+      'are operands docs_discover takes, one docs_discover call is cheaper.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -103,15 +159,16 @@ export function intersectionOf<Subject>(operands: readonly Tool<Subject>[]): Too
           items: {
             type: 'object',
             properties: {
-              question: { type: 'string', description: 'The question, as its tool is named without `docs_`: `symbol`, `discover`.' },
-              input: { type: 'object', description: "That question's input, as it takes it alone." },
+              question: { type: 'string', description: 'The tool, named without `docs_`: `uses`.' },
+              input: { type: 'object', description: 'Its input, as it takes it alone.' },
             },
             required: ['question'],
             additionalProperties: false,
           },
-          description: 'Two or more questions, each a set of files.',
+          description: 'Two or more questions.',
         },
-        limit: { type: 'integer', description: `Files to show. ${SHOWN} when not said; the rest are counted.` },
+        limit: { type: 'integer', description: `Files to show, the rest counted; ${SHOWN} when not said.` },
+        offset: { type: 'integer', minimum: 0, description: 'Rows to skip, 0 when not said; an answer with more names the next.' },
       },
       required: ['questions'],
       additionalProperties: false,
@@ -121,56 +178,25 @@ export function intersectionOf<Subject>(operands: readonly Tool<Subject>[]): Too
       saidQuestions(input).some(({ question, input: given }) =>
         operands.find((candidate) => verbOf(candidate) === question)?.wants?.(given) === true),
 
+    files: (subject, input, invocation) => {
+      const { common, sets } = cross(subject, input, invocation);
+      const unread = sets.flatMap((set, at) => (set.unread ?? []).map((note) => `${at + 1}: ${note}`));
+      return {
+        files: new Map(common.map((file) => [file, [...new Set(sets.flatMap((set) => set.files.get(file)!))].sort((a, b) => a - b)])),
+        qualifications: new Map(common.map((file) => [file, evidence(sets, file)])),
+        ...(unread.length === 0 ? {} : { unread }),
+      };
+    },
+
     run: (subject, input, invocation?: ToolInvocation<Subject>) => {
-      const spell = spellingOf(invocation);
-      const limit = limitOf(input, SHOWN, spell);
-      const spelled = ({ question, input: given }: Question): string => spell.operand(question, given);
-      const questions = questionsOf(input);
-      // Every question is resolved before any is asked, so a misspelled third
-      // question costs nothing to refuse.
-      const asked = questions.map((question, at) => {
-        const operand = [...operands, tool].find((candidate) => verbOf(candidate) === question.question);
-        const which = `question ${at + 1}, \`${spelled(question)}\``;
-        if (operand === undefined) {
-          throw new Error(`${which}: \`${question.question}\` is not a question; the questions that answer a set of files: ${crossable()}`);
-        }
-        if (operand.files === undefined) {
-          throw new Error(`${which}: \`${question.question}\` answers no set of files; the questions that do: ${crossable()}`);
-        }
-        return { question, which, files: operand.files.bind(operand) };
-      });
+      const { common, sets, lines, page, spell } = cross(subject, input, invocation);
+      if (common.length === 0) return [...lines, '', 'No file is in all of them.'].join('\n');
 
-      // Every question is asked, so each one that found nothing is named.
-      const sets = asked.map(({ question, which, files }): Crossed => {
-        try {
-          return files(subject, question.input, invocation);
-        } catch (refusal) {
-          if (refusal instanceof FoundNothing) return { files: new Map(), unfound: refusal.message };
-          throw new Error(`${which}: ${refusal instanceof Error ? refusal.message : String(refusal)}`);
-        }
-      });
-
-      // Smallest first, so each step tests the fewest files.
-      const [first, ...rest] = [...sets].sort((left, right) => left.files.size - right.files.size);
-      const common = [...first!.files.keys()].filter((file) => rest.every((set) => set.files.has(file))).sort(codeUnitOrder);
-
-      const lines = questions.map((question, at) => {
-        const set = sets[at]!;
-        const said = [...(set.unfound === undefined ? [] : [set.unfound]), ...(set.unread ?? [])];
-        return `${at + 1}. \`${spelled(question)}\`: ${counted(set.files.size)}${said.length === 0 ? '' : ` — ${said.join('; ')}`}`;
-      });
-      if (common.length === 0) {
-        const none = [...lines, '', 'No file is in all of them.'].join('\n');
-        if (sets.some((set) => set.unfound !== undefined)) throw new FoundNothing(none);
-        return none;
-      }
-
-      lines.push('', `${counted(common.length)} in all of them.`, '');
-      for (const file of common.slice(0, limit)) {
-        lines.push(`${file} — ${sets.map((set, at) => `${at + 1}: ${evidenceOf(set.files.get(file)!)}`).join(' · ')}`);
-      }
-      if (common.length > limit) lines.push('', notShown(common.length - limit, spell));
-      return lines.join('\n');
+      // The answer first, then the questions it crossed, then one row per file.
+      const rows = paged(common, page).map((file) => `${file} — ${evidence(sets, file)}`);
+      return [`${counted(common.length)} in all of them:`, ...lines, ...pageAt(page, common.length, spell), ...rows, ...nextPage(page, common.length, spell)].join(
+        '\n',
+      );
     },
   };
   return tool;

@@ -43,21 +43,24 @@
 
 // compass: variance-authority.reach
 
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { followRowsIn } from './case-cuts.js';
 import { editsBetween } from './region-edit.js';
-import { casesRan, dropsCasesWithoutAny, layCases, textsIn, unansweredOver, type FreshCases, type ModuleTexts } from './case-landing.js';
+import { dropsCasesWithoutAny, layCases, textsIn, unansweredOver, type FreshCases, type ModuleTexts } from './case-landing.js';
+import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
-import { casesRecordedOver, recordOfCases, withCaseSections } from './case-record.js';
+import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
 import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
+import type { RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './index.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
-import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts } from './kept-texts.js';
+import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
+import type { Machine } from './machine.js';
 import { ownLayerAfter, readOwnLayer, workingTree, writeOwnLayer } from './own-layer.js';
 import { recordBase, takeReadFor } from './record-base.js';
 import { standingAfter } from './standing-after.js';
@@ -163,6 +166,8 @@ export interface StandingEntry {
   readonly first?: string;
   readonly latest?: string;
   readonly runs?: number;
+  /** The class of machine they ran on (`machine.ts`); absent when not known. Read for figures, never for selection. */
+  readonly machine?: Machine;
 }
 
 /** Where the runs recorded into the snapshot at `coverageFile` are listed. */
@@ -198,43 +203,51 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
  */
 export async function landRun(
   coverageFile: string,
-  current: TestCoverage,
+  current: RunCoverage,
   root: string,
   cacheRoot?: string,
   cases?: FreshCases,
+  checks?: Uint8Array,
+  landing?: Promise<LandedTree | undefined>,
 ): Promise<void> {
-  if (laidProbes(current) === undefined) return landUncovered(coverageFile, root, cases);
+  if (laidProbes(current) === undefined) return landUncovered(coverageFile, root, cases, checks);
   if (current.modules.length === 0) {
     // A complete row over no module would say its file reaches nothing. An
     // incomplete one says its file must run, which is true without a module:
     // probes fired where nothing could place them.
     const selecting = current.tests.filter((test) => !test.complete);
     if (selecting.length < current.tests.length) {
-      return landRun(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases);
+      return landRun(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, landing);
     }
   }
   const before = await recordedSnapshot(coverageFile);
   const held = await heldCommitRuns(coverageFile);
-  const previous = casesRecordedOver(coverageFile);
+  // The record's checks are its last run's, and this run's replace them whole.
+  const previous = withoutChecks(casesRecordedOver(coverageFile));
   // The run's modules are named with the text each was cut from, so a module
   // re-cut over the text the index already holds lands its cases as its rows do.
   const texts = cases === undefined && previous.index === undefined ? undefined : recordedTexts(coverageFile);
   // The run's cases are laid over the record's (`case-landing.ts`), over no index
   // only once it finished the snapshot's files. A run that kept none leaves the
-  // record's, or none once it finished a file.
-  const laid = cases === undefined
-    ? (dropsCasesWithoutAny(current) ? {} : previous)
+  // record's, or none once it finished a file. The addon lays them off this
+  // thread while the coverage is layered below; they are awaited where they are due.
+  const laying = cases === undefined
+    ? Promise.resolve(dropsCasesWithoutAny(current) ? {} : previous)
     : unansweredOver(previous, before?.tests, cases.run.tests, root).length > 0
-      ? previous
+      ? Promise.resolve(previous)
       : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit, undefined, cacheRoot);
+  // Handled at once: it may fail while the awaits below are pending, or be left
+  // unawaited by a throw; its own failure is read where it is awaited.
+  laying.catch(() => undefined);
   const over = await recordBytes(coverageFile);
   // What differs from `HEAD` is asked once, for the rows' names and the texts kept.
-  const landed = current.commit === undefined ? undefined : await landedTree(root, cacheRoot);
+  const landed = current.commit === undefined ? undefined : await (landing ?? landedTree(root, cacheRoot));
   const coverage = await layeredOver(coverageFile, over, current, root, cacheRoot, landed);
+  const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
   const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), texts, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
-  const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)) });
+  const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) });
   await writeCoverageBytes(coverageFile, bytes);
   // The snapshot's rows are coordinates in the texts on disk now, and the
   // commit it names holds none of the edited ones. Kept after the write, so a
@@ -250,7 +263,7 @@ export async function landRun(
   // a retried landing, which the next run here repairs and nothing else does.
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
-  await writeCommitRuns(commitRunsFile(coverageFile), commitRunsAfter(before, held, { ...current, laid: ranCases }, installed, ranOver));
+  await writeCommitRuns(commitRunsFile(coverageFile), commitRunsAfter(before, held, { ...current, laid: ranCases, ...(current.machine === undefined ? {} : { machines: () => current.machine }) }, installed, ranOver));
   // The ledger last: it names this run's tests as this checkout's, and a
   // landing that died before it leaves them read as the milestone's, which a
   // re-run here corrects. A record with no ledger was laid before there was
@@ -272,23 +285,44 @@ export async function landRun(
  * for section; a record with none to keep is the cases alone, which a reader
  * answers *unmeasured* for (`RecordWithoutCoverage`); and a run that kept no
  * cases, or ones a record of no index does not take (`unansweredOver`), writes
- * nothing.
+ * nothing but its checks ({@link landChecks}), or drops the record's where it has none.
  *
  * The runs record and the ledger are left as they were: they say where tests
  * stand, and this run measured nothing for a test to stand on.
  */
-async function landUncovered(coverageFile: string, root: string, cases: FreshCases | undefined): Promise<void> {
-  if (cases === undefined) return;
+async function landUncovered(coverageFile: string, root: string, cases: FreshCases | undefined, checks: Uint8Array | undefined): Promise<void> {
+  if (cases === undefined) return landChecks(coverageFile, checks);
   const snapshot = await recordedSnapshot(coverageFile);
-  const previous = casesRecordedOver(coverageFile);
-  if (unansweredOver(previous, snapshot?.tests, cases.run.tests, root).length > 0) return;
+  const previous = withoutChecks(casesRecordedOver(coverageFile));
+  if (unansweredOver(previous, snapshot?.tests, cases.run.tests, root).length > 0) {
+    return landChecks(coverageFile, checks);
+  }
   const stands = snapshot?.commit;
   const over = await recordBytes(coverageFile);
-  const laid = layCases(previous, cases.fresh, root, cases.run, cases.eyes, undefined, stands);
+  const laid = await layCases(previous, cases.fresh, root, cases.run, cases.eyes, undefined, stands);
   const held = coveredRecord(coverageFile, over);
-  const based = { ...laid, base: recordBase(over, cases.run.commit, stands, takeReadFor(coverageFile)) };
+  const based = { ...laid, base: recordBase(over, cases.run.commit, stands, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) };
   if (held !== undefined) return writeCoverageBytes(coverageFile, withCaseSections(held, based));
   return writeCoverageBytes(coverageFile, recordOfCases(based));
+}
+
+/**
+ * Lay `checks` over the record at `coverageFile` and change nothing else in it:
+ * a run that landed no case still says what it was asked and what it entered,
+ * so the run before it never answers for it. A run with no checks drops the
+ * record's, because it declared none missing, and a record that held nothing
+ * else is no record. Where no record stands, the checks are the record; the
+ * caller has laid the checkout's base first.
+ */
+export async function landChecks(coverageFile: string, checks: Uint8Array | undefined): Promise<void> {
+  const over = await recordBytes(coverageFile);
+  if (over === undefined) return checks === undefined ? undefined : writeCoverageBytes(coverageFile, recordOfCases({ checks }));
+  const recorded = casesRecordedOver(coverageFile);
+  if (checks === undefined && recorded.checks === undefined) return;
+  const sections = { ...withoutChecks(recorded), ...(checks === undefined ? {} : { checks }) };
+  const held = coveredRecord(coverageFile, over);
+  if (held === undefined && Object.keys(sections).length === 0) return rm(coverageFile, { force: true });
+  return writeCoverageBytes(coverageFile, held === undefined ? recordOfCases(sections) : withCaseSections(held, sections));
 }
 
 /**
@@ -440,7 +474,7 @@ function recordedTexts(coverageFile: string): ModuleTexts | undefined {
 }
 
 /** The snapshot at `coverageFile` as the runs record reads it, or `undefined` when there is none to read. */
-async function recordedSnapshot(coverageFile: string): Promise<RecordedTests | undefined> {
+export async function recordedSnapshot(coverageFile: string): Promise<RecordedTests | undefined> {
   try {
     return await askCoverageFile(coverageFile, (coverage) => ({
       instrumentation: coverage.instrumentation,

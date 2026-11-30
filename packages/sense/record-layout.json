@@ -13,7 +13,9 @@
   },
   "coverage": {
     "model": 3,
-    "format": 12,
+    "format": 14,
+    "unlaned": 13,
+    "unstarted": 12,
     "unkeyed": 11,
     "unphased": 10,
     "uncased": 9,
@@ -32,6 +34,8 @@
       "tests.preconditions",
       "tests.duration",
       "tests.phases",
+      "tests.start",
+      "tests.lane",
       "preconditions.name",
       "preconditions.digest",
       "modules.path",
@@ -55,6 +59,8 @@
     ],
     "duration": "tests.duration",
     "phases": "tests.phases",
+    "start": "tests.start",
+    "lane": "tests.lane",
     "blob": "modules.blob",
     "phaseNames": [
       "prepare",
@@ -81,12 +87,20 @@
         "eyes"
       ],
       [
+        "attempts",
+        "cases.attempts"
+      ],
+      [
         "base",
         "run.base"
       ],
       [
         "readings",
         "cases.readings"
+      ],
+      [
+        "checks",
+        "run.checks"
       ]
     ],
     "blockKinds": [
@@ -124,9 +138,12 @@
   "cases": {
     "format": 3,
     "loadedSets": 2,
+    "readings": 16,
     "duration": "tests.duration",
     "limit": "tests.limit",
     "lines": "lines.blob",
-    "linesOffsets": "lines.off"
+    "linesOffsets": "lines.off",
+    "times": "times.blob",
+    "timesOffsets": "times.off"
   }
 }

@@ -22,7 +22,7 @@ import type { Env } from '../share-lines.js';
 import { checkoutRead } from './checkout-read.js';
 import { mainlineBase, mainlineMissed, mainlineRead, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { recordHeld } from './mainline-selected.js';
-import { namedSuite, onlySuite, recordedSuite } from './suite-record.js';
+import { namedSuite, recordedSuite } from './suite-record.js';
 
 /** Which record a reader measures from, where it is, and why the others were passed over. */
 export type SuiteBase =
@@ -46,6 +46,8 @@ export interface SuiteBaseOptions {
   readonly env?: Env;
   /** See {@link MainlineAsk.fetch}. Under `'never'` a checkout's own record is not repinned either. */
   readonly fetch?: MainlineAsk['fetch'];
+  /** Pass over this checkout's own record, as one shard of a run does: see sense's `RecordLocationOptions.beneath`. */
+  readonly beneath?: boolean;
 }
 
 /**
@@ -58,7 +60,7 @@ export interface SuiteBaseOptions {
 export async function suiteBase(root: string, options: SuiteBaseOptions = {}): Promise<SuiteBase> {
   const selection = await import('@variance-authority/sense/test-selection');
   const suites = selection.declaredSuites(root);
-  const suite = options.suite ?? onlySuite(suites);
+  const suite = options.suite ?? selection.onlySuite(suites);
   const declared = suites?.find((one) => one.name === suite);
   const named = { ...(suite === undefined ? {} : { suite }), ...(options.cacheRoot === undefined ? {} : { cacheRoot: options.cacheRoot }) };
   // Asked first so a suite the declaration does not carry, or no suite where
@@ -70,7 +72,9 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     ...(options.cacheRoot === undefined ? {} : { cacheRoot: options.cacheRoot }),
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   };
-  if (await recordHeld(own)) {
+  // A shard passes over its own record only where a read was handed to it: see sense's `RecordLocationOptions.beneath`.
+  const beneath = options.beneath === true && selection.mainlineHanded(root, suite, options.cacheRoot);
+  if (!beneath && (await recordHeld(own))) {
     // The milestone under the checkout moves forward when the mainline's
     // newest record is one HEAD contains: see `repinOwnLayer`. A read that
     // fetches nothing can be killed mid-way, so it rewrites nothing either.
@@ -89,7 +93,7 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
   // A miss names the mainline selected, so nothing fetched for another answers,
   // and a share section that does not parse names none, so nothing fetched does.
   const selected = read?.miss.kind === 'unconfigured' ? null : read?.mainline;
-  const nearest = await selection.readableTestCoverage(root, { ...named, selected });
+  const nearest = await selection.readableTestCoverage(root, { ...named, selected, beneath });
   if (nearest !== own && (await recordHeld(nearest))) return { from: 'primary', ...at, file: nearest, ...missed };
   return { from: 'none', ...at, file: own, ...missed };
 }
@@ -129,16 +133,16 @@ export interface FoundRecord {
  * they answer differently and a list alone does not say which.
  */
 export async function recordedOrMainline(
-  request: { readonly root: string; readonly suite?: string },
+  request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean },
   options: Pick<SuiteBaseOptions, 'fetch'> = {},
 ): Promise<FoundRecord> {
-  const { declared } = await namedSuite(request.root, request.suite);
+  const { name, declared } = await namedSuite(request.root, request.suite);
   if (declared?.carry !== 'share') {
-    const { file } = await recordedSuite(request.root, request.suite);
-    return { at: file, held: await recordHeld(file) };
+    const { file, origin } = await recordedSuite(request.root, name, request.beneath === true ? { beneath: true } : {});
+    return { at: file, held: origin !== undefined };
   }
   const suite = declared.name;
-  const base = await suiteBase(request.root, { suite, ...options });
+  const base = await suiteBase(request.root, { suite, ...options, ...(request.beneath === true ? { beneath: true } : {}) });
   if (base.from === 'own') return { at: base.file, held: true, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
   if (base.from === 'mainline') {
     const read = base.mainline;
@@ -148,7 +152,7 @@ export async function recordedOrMainline(
   const mainline = base.missed?.mainline === undefined ? {} : { mainline: base.missed.mainline };
   if (base.from === 'primary') {
     const missed = base.missed === undefined ? {} : { missed: base.missed };
-    return { at: base.file, held: true, source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.file, base.missed) }, ...missed };
+    return { at: base.file, held: true, source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.missed) }, ...missed };
   }
   if (base.missed === undefined) return { at: base.file, held: false };
   return { at: base.file, held: false, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };
@@ -162,9 +166,9 @@ export async function recordedOrMainline(
  * of a runs record the entry did not carry.
  *
  * A seam lays it on its own before a run lands, so a checkout needs this only
- * when something reads the own layer before the first run: CI's
- * `keep the base record` step copies the base aside before the suite layers
- * the change onto it. Nothing is laid over a record the checkout already has.
+ * when something reads the own layer before the first run: `variance share
+ * --suite` lays it so the suite's run selects from it and the shards a CI run
+ * hands on fold over it. Nothing is laid over a record the checkout already has.
  *
  * `instrumentation` is the probes of the run that lands next. A record written
  * under other probes is passed over and returned as such, because that run
@@ -236,6 +240,7 @@ function fetchedOf(record: MainlineRecord): LastFetched {
     mainline: record.mainline,
     commit: record.commit,
     fetched: record.fetched,
+    ...(record.partial === true ? { partial: true } : {}),
     coverage: record.coverage,
     ...(record.runs === undefined ? {} : { runs: record.runs }),
   };

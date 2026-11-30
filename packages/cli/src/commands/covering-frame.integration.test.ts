@@ -10,8 +10,9 @@ import { cacheRootFor, declaredSuites, mainlineReadRoot, testCoverageFile } from
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import { covering, formatCovering } from './covering.js';
-import { writeMissedMainline } from './mainline-base.js';
+import { covering } from './covering.js';
+import { formatCovering } from './covering-text.js';
+import { writeMissedMainline } from './mainline-missed.js';
 
 // A suite recorded through the real Vitest seam, into a cache of its own, so
 // the snapshot beside the index holds the digest the frame is checked against.
@@ -47,7 +48,7 @@ beforeAll(async () => {
     at: new Date().toISOString(),
     miss: { kind: 'unreadable', detail: 'not asked here' },
   });
-}, 60_000);
+});
 
 afterAll(async () => {
   if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
@@ -150,7 +151,7 @@ describe('import hops beside a run of lines or a scope', () => {
     expect(hops?.length).toBeGreaterThan(0);
     expect(hops?.every(([, distance]) => typeof distance === 'number')).toBe(true);
     expect(hops).toEqual(await hopsOf('--line', '1'));
-  }, 60_000);
+  });
 
   it('measures a scope from the file', async () => {
     // Line 1 opens `decide`, so it also lists the file's loaders: the scope lists fewer files, at the same hops.
@@ -162,5 +163,5 @@ describe('import hops beside a run of lines or a scope', () => {
       expect(typeof distance).toBe('number');
       expect(distance).toBe(fromLine.get(file));
     }
-  }, 60_000);
+  });
 });

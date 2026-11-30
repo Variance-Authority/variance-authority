@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatCovering, type Covering } from './covering.js';
+import type { Covering } from './covering.js';
+import { formatCovering } from './covering-text.js';
 
 const RESET = 'packages/ioc/src/reset/reset.test.ts';
 const at = (name: string, extra: { readonly loaded?: true } = {}) =>
@@ -19,6 +20,10 @@ const WHOLE_FILE: Covering = {
 };
 
 describe('an answer with every case named once', () => {
+  it('says a file with no recorded line holds none, and names no file it was read from', () => {
+    expect(formatCovering({ file: 'src/a.ts', from: '/cache/coverage.bin', ranges: [] }, 'text', Date.now()).split('\n')[0]).toBe('No line of src/a.ts is recorded.');
+  });
+
   it('numbers each case once and names every range by those numbers, runs collapsed', () => {
     expect(formatCovering(WHOLE_FILE, 'refs', Date.now())).toBe([
       'packages/ioc/src/reset/index.ts — 5 recorded ranges',
@@ -56,7 +61,7 @@ describe('an answer with every case named once', () => {
       }],
     };
     expect(formatCovering(changed, 'refs', Date.now()).split('\n').slice(0, 5)).toEqual([
-      '1 changed file since origin/main, read from coverage.bin',
+      '1 changed file since origin/main, read from a record that names no commit',
       'packages/ioc/src/reset/index.ts',
       '  1-90 the top level walked: 1-3; carried 1',
       '  59-61 function reset alone: 3',
@@ -94,18 +99,18 @@ describe('an answer with every case named once', () => {
       }],
     };
     expect(formatCovering(changed, 'refs', Date.now()).split('\n').slice(0, 3)).toEqual([
-      '1 changed file since origin/main, read from coverage.bin',
+      '1 changed file since origin/main, read from a record that names no commit',
       file,
       '  6-10 function beta: none; which case ran it not known',
     ]);
   });
 
-  it('keeps the text answer to one file heading, and says a repeated list in one line', () => {
+  it('keeps the text answer to one file heading, and names each test file once', () => {
     const text = formatCovering(WHOLE_FILE, 'text', Date.now());
 
-    expect(text).toContain(`lines 1-5 — walked\n  ${RESET}\n    configure > honours a second driver\n`);
-    expect(text).toContain('line 62 — walked\n  the same 3 named tests as lines 1-5\n');
+    expect(text).toContain(`\n  ${RESET}\n    configure > honours a second driver\n`);
+    expect(text).not.toContain('line 62');
     expect(text).toContain('lines 70-72 — loaded\n  1 case in 1 test file ran it only while their file imported the module\n');
-    expect(text.split(RESET).length - 1).toBe(2);
+    expect(text.split(RESET).length - 1).toBe(1);
   });
 });

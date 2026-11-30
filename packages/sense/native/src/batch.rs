@@ -1,22 +1,31 @@
 //! Batched parse and resolution across the native boundary.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use napi::bindgen_prelude::{Buffer, Uint32Array};
 use napi::Either;
 use napi_derive::napi;
-use rayon::prelude::*;
-use rayon::ThreadPoolBuilder;
 
-use crate::acquire::{read_all, read_git, Answer, Outcome};
+use crate::acquire::{read_all, Answer, Outcome, TreeObjects};
 use crate::emitted::{Emitted, Listing};
-use crate::git::{self, Oid};
+use crate::git::Oid;
+use crate::parse_origin::FromBlob;
 use crate::read::Kind;
+use crate::read_any::{language_of, Language};
+use crate::record::{records_json, RecordOptions, Settled};
 use crate::resolve::{Resolvers, Tsconfig};
+use crate::world::World;
 
-const RESOLVERS: usize = 6;
+#[path = "batch_neighbours.rs"]
+mod neighbours;
+#[path = "batch_walk.rs"]
+mod walk;
+
+pub(crate) use neighbours::{neighbours, texting, Neighbours};
+use walk::{read_held, read_kept, resolve_all};
+pub(crate) use walk::{walk_beyond, Kept, Reached, Walked};
 
 /// What a batch of files said, in columns rather than per-file objects.
 #[napi(object)]
@@ -36,6 +45,8 @@ pub struct ReadBatch {
     pub declined: Buffer,
     pub declare_counts: Uint32Array,
     pub declares: Vec<String>,
+    /// One per request the reader guessed at, as [`ScanBatch::guessed`].
+    pub guessed: Buffer,
 }
 
 /// A read batch with every request resolved before it crosses N-API.
@@ -56,6 +67,12 @@ pub struct ScanBatch {
     pub declares: Vec<String>,
     /// Repository-relative target per request, or empty when unresolved.
     pub targets: Vec<String>,
+    /// Every row's record as a JSON `IndexedRecord[]`, built by `built` in
+    /// `record.rs`, when the caller said what records are settled against.
+    pub records: Option<String>,
+    /// One when the parse came from the cache's parse store rather than from
+    /// the bytes: its row in `parses` is empty, and the store holds it whole.
+    pub kept: Buffer,
 }
 
 pub(crate) struct ScanOptions {
@@ -91,15 +108,20 @@ pub fn read_batch(
     columns(
         read_all(root, files, largest_file, digests, readers, true),
         true,
+        &[],
     )
 }
 
 /// Read, parse, extract and resolve a frontier on one native side.
 ///
-/// `listed` is what a listing the addon does not hold says about the paths
-/// the disk alone declines: the files Git lists under a `build/`. A scan over
-/// a tree the addon built passes nothing here, because that tree resolves
-/// with the whole listing.
+/// `listed` is Git's listing, when the caller holds one the addon does not:
+/// what decides a tracked `build/`, and what every language that resolves over
+/// the tree asks about. Without it those languages ask the disk, walked once
+/// per batch that holds one of their files, entering a repository of its own
+/// only when it is one of `dirs`, or holds one. `records` asks for each row's
+/// record, settled against what it names. `held` is a parse-only segment of the
+/// parses the caller's cache holds: a row whose identity it holds a parse for
+/// is answered from it, without being opened.
 #[napi(catch_unwind)]
 #[allow(dead_code, reason = "called through the generated N-API export")]
 #[allow(clippy::too_many_arguments, reason = "stable positional N-API contract")]
@@ -112,8 +134,16 @@ pub fn scan_batch(
     tsconfig: Option<Either<String, bool>>,
     condition_names: Option<Vec<String>>,
     listed: Option<Vec<String>>,
-) -> ScanBatch {
+    records: Option<RecordOptions>,
+    dirs: Option<Vec<String>>,
+    held: Option<Buffer>,
+) -> napi::Result<ScanBatch> {
+    let opened = crate::parse_store::Opened::answering(None, held.as_deref());
+    let kept = |identity: &str, file: &str| opened.view(identity, &crate::index::way(file))?.read();
     let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
+    let over_tree = |file: &String| !matches!(language_of(file), None | Some(Language::Module | Language::Style));
+    let walked: Option<HashMap<String, u32>> = (listed.is_none() && files.iter().any(over_tree))
+        .then(|| crate::seed::disk_listing(Path::new(&root), dirs.as_deref().unwrap_or_default()).into_iter().zip(0..).collect());
     scan_batch_with_oids(
         ScanOptions {
             root,
@@ -125,17 +155,33 @@ pub fn scan_batch(
             condition_names,
         },
         None,
-        listed.as_ref(),
+        Tree { known: listed.as_ref(), world: listed.as_ref().or(walked.as_ref()), oids: &[] },
         None,
+        &kept,
+        &FromBlob::default(),
+        &TreeObjects::default(),
+        records,
     )
+}
+
+/// What a batch knows of the tree: the listing a module lands against, the one
+/// the other languages ask about, and Git's name for each listed file's content.
+pub(crate) struct Tree<'t> {
+    pub known: Option<&'t HashMap<String, u32>>,
+    pub world: Option<&'t HashMap<String, u32>>,
+    pub oids: &'t [Oid],
 }
 
 pub(crate) fn scan_batch_with_oids(
     options: ScanOptions,
     oids: Option<Vec<Option<Oid>>>,
-    known: Option<&HashMap<String, u32>>,
+    tree: Tree,
     listing: Option<Arc<Listing>>,
-) -> ScanBatch {
+    kept: Kept,
+    from_blob: &FromBlob,
+    store: &TreeObjects,
+    records: Option<RecordOptions>,
+) -> napi::Result<ScanBatch> {
     let ScanOptions {
         root,
         files,
@@ -145,30 +191,56 @@ pub(crate) fn scan_batch_with_oids(
         tsconfig,
         condition_names,
     } = options;
-    let root_path = Path::new(&root);
+    let root_path = crate::resolve::checkout_root(Path::new(&root));
+    let root_path = root_path.as_path();
     let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, listing));
-    let read = match oids {
-        Some(oids) => read_git(
-            root.clone(),
-            files.clone(),
-            oids,
-            largest_file,
-            digests,
-            readers,
-            true,
-        ),
-        None => read_all(
-            root.clone(),
-            files.clone(),
-            largest_file,
-            digests,
-            readers,
-            true,
-        ),
+    let (read, answered) = match oids {
+        Some(oids) => read_kept(&root, store, &files, oids, largest_file, digests, readers, kept, from_blob),
+        None => {
+            let identities = records.as_ref().and_then(|asked| asked.identities.as_deref()).unwrap_or_default();
+            read_held(&root, &files, identities, largest_file, digests, readers, kept)
+        }
     };
-    let targets = resolve_all(root_path, &files, &read, &resolvers, known);
-    let columns = columns(read, true);
-    scan_columns(files, Vec::new(), columns, targets)
+    // A language that reads its neighbours takes the batch's own reads for the
+    // files in it, and reads the rest as the walk does (`batch_walk.rs`): out
+    // of Git when the tree names them, off the disk otherwise.
+    let held: HashMap<&str, usize> = files.iter().enumerate().map(|(index, file)| (file.as_str(), index)).collect();
+    let reading = |missing: &[String]| {
+        let named = missing.iter().map(|file| tree.world.and_then(|at| at.get(file)).and_then(|index| tree.oids.get(*index as usize)).copied()).collect();
+        let (fresh, _) = read_kept(&root, store, missing, named, largest_file, Some(false), Some(readers.unwrap_or(6).max(1)), kept, from_blob);
+        fresh
+    };
+    let parsing = |asked: &[&str]| held_first(asked, &held, &read, &reading);
+    let texting = texting(&root);
+    let world = World::new(tree.world, None).reading(&parsing, &texting);
+    let targets = resolve_all(root_path, &files, &read, &resolvers, &world, tree.known);
+    // A digest the caller names the file by wins; the read's answers the rest.
+    let records = match records {
+        Some(asked) => {
+            let given = asked.identities.unwrap_or_default();
+            let settled = Settled::of(asked.remembering, asked.builtins, asked.code_extensions, asked.directories);
+            let identity = |row: usize| given.get(row).filter(|digest| !digest.is_empty()).unwrap_or(&read[row].1).clone();
+            Some(records_json(&files, &identity, &read, &targets, &settled.settling()))
+        }
+        None => None,
+    };
+    let columns = columns(read, true, &answered);
+    Ok(scan_columns(files, Vec::new(), columns, targets, answered, records))
+}
+
+/// What each of `asked` says: the batch's own read for a file in it, and
+/// `reading`'s, asked once for all the rest, for one that is not — so a file
+/// the batch holds is parsed once, however many neighbours read it.
+fn held_first(asked: &[&str], held: &HashMap<&str, usize>, read: &[Answer], reading: &dyn Fn(&[String]) -> Vec<Answer>) -> Vec<Option<crate::read::Read>> {
+    let missing: Vec<String> = asked.iter().filter(|file| !held.contains_key(**file)).map(|file| (*file).to_owned()).collect();
+    let mut fresh = if missing.is_empty() { Vec::new() } else { reading(&missing) }.into_iter();
+    asked
+        .iter()
+        .map(|file| match held.get(*file) {
+            Some(index) => read[*index].2.parsed().then(|| read[*index].0.clone()),
+            None => fresh.next().and_then(|(read, _, outcome)| outcome.parsed().then_some(read)),
+        })
+        .collect()
 }
 
 /// Follow the complete module closure without crossing N-API per frontier.
@@ -177,163 +249,44 @@ pub(crate) fn scan_graph_with_tree(
     at: &HashMap<String, u32>,
     tree_oids: &[Oid],
     listing: Arc<Listing>,
-) -> ScanBatch {
+    kept: Kept,
+    from_blob: &FromBlob,
+    store: &TreeObjects,
+    records: Option<RecordOptions>,
+) -> napi::Result<ScanBatch> {
     let include_parses = options.include_parses;
-    let Walked { files, identities, read, targets } = walk(options, at, tree_oids, listing);
-    let parse_segment = crate::index::parse_segment(&files, &identities, &read);
-    let columns = columns(read, include_parses);
-    scan_columns(files, parse_segment, columns, targets)
-}
-
-/// What a walk of the module closure read: one row per file, in the order the
-/// waves reached them, with the digest each row is named by and the target of
-/// each request.
-pub(crate) struct Walked {
-    pub files: Vec<String>,
-    /// Git's object name for a file the tree holds, the read digest otherwise.
-    pub identities: Vec<String>,
-    pub read: Vec<Answer>,
-    pub targets: Vec<Vec<String>>,
-}
-
-/// The walk itself, shared by the batch that crosses as columns and the graph
-/// that stays on this side (`graph_index.rs`), so the two cannot reach
-/// different closures.
-pub(crate) fn walk(
-    options: GraphOptions,
-    at: &HashMap<String, u32>,
-    tree_oids: &[Oid],
-    listing: Arc<Listing>,
-) -> Walked {
-    walk_beyond(options, at, tree_oids, listing, &|_| false)
-}
-
-/// `walk`, not entering a target `held` names: the seeds are read whatever
-/// they are, and the files the caller already holds a record for are the
-/// boundary of what a warm update has to open (`source_update.rs`).
-pub(crate) fn walk_beyond(
-    options: GraphOptions,
-    at: &HashMap<String, u32>,
-    tree_oids: &[Oid],
-    listing: Arc<Listing>,
-    held: &dyn Fn(&str) -> bool,
-) -> Walked {
-    let GraphOptions {
-        root,
-        seeds,
-        largest_file,
-        readers,
-        tsconfig,
-        condition_names,
-        include_parses: _,
-    } = options;
-    let root_path = Path::new(&root);
-    let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, Some(listing)));
-    let mut files = Vec::new();
-    let mut read = Vec::new();
-    let mut targets = Vec::new();
-    let mut identities = Vec::new();
-    let mut queue = Vec::new();
-    let mut seen = HashSet::with_capacity(seeds.len() * 2);
-    for file in seeds {
-        if seen.insert(file.clone()) {
-            queue.push(file);
+    let root = options.root.clone();
+    let read_by_world = Neighbours::default();
+    let parsing = neighbours(&root, at, tree_oids, options.largest_file, options.readers, kept, from_blob, store, &read_by_world);
+    let texting = texting(&root);
+    let world = World::new(Some(at), None).reading(&parsing, &texting);
+    let Walked { files, identities, read, targets, kept: answered } =
+        walk_beyond(options, at, tree_oids, listing, &world, &read_by_world, &|_| false, kept, from_blob, store);
+    // A kept row's parse is the store's, whole; the one the walk holds is only
+    // what records need, so it is not published as a parse.
+    let parse_segment = crate::index::parse_segment(&files, &identities, &read, &answered);
+    let records = match records {
+        Some(asked) => {
+            let settled = Settled::of(asked.remembering, asked.builtins, asked.code_extensions, asked.directories);
+            Some(records_json(&files, &|row| identities[row].clone(), &read, &targets, &settled.settling()))
         }
-    }
-    let mut head = 0;
-
-    while head < queue.len() {
-        let wave = queue[head..].to_vec();
-        head = queue.len();
-        let oids: Vec<Option<Oid>> = wave
-            .iter()
-            .map(|file| at.get(file).map(|index| tree_oids[*index as usize]))
-            .collect();
-        let wave_identities = oids
-            .iter()
-            .map(|oid| oid.as_ref().map(git::spell))
-            .collect::<Vec<_>>();
-        // The wave's OIDs already name every tracked file's content, so the blobs
-        // come out of the pack rather than off the disk. `read_git` falls back to
-        // opening the file whenever a blob is missing or unreadable, which is what
-        // answers for the dirty and untracked members of the wave. Declarations
-        // come out of the same parse: `ask symbol` reads them from the rows this
-        // walk publishes, and a walk that left them out answered a checkout of
-        // ten thousand modules as if it declared nothing.
-        // FIXME: every wave's answers, declarations included, are held until the
-        // parse segment is encoded after the walk, so a cold index of 288k paths
-        // peaks near 3.3 GB against a 600 MB read ceiling; encoding each wave as
-        // it is read would bound it.
-        let opened = read_git(
-            root.clone(),
-            wave.clone(),
-            oids,
-            largest_file,
-            Some(true),
-            Some(readers.unwrap_or(6).max(1)),
-            true,
-        );
-        let resolved = resolve_all(root_path, &wave, &opened, &resolvers, Some(at));
-        for target in resolved.iter().flatten() {
-            if is_module(target) && !held(target) && seen.insert(target.clone()) {
-                queue.push(target.clone());
-            }
-        }
-        files.extend(wave);
-        identities.extend(
-            wave_identities
-                .into_iter()
-                .zip(&opened)
-                .map(|(identity, (_, digest, _))| identity.unwrap_or_else(|| digest.clone())),
-        );
-        read.extend(opened);
-        targets.extend(resolved);
-    }
-    Walked { files, identities, read, targets }
-}
-
-fn resolve_all(
-    root: &Path,
-    files: &[String],
-    read: &[Answer],
-    resolvers: &Resolvers,
-    known: Option<&HashMap<String, u32>>,
-) -> Vec<Vec<String>> {
-    let resolving = ThreadPoolBuilder::new()
-        .num_threads(RESOLVERS.min(files.len().max(1)))
-        .build();
-    let work = || {
-        files
-            .par_iter()
-            .zip(read.par_iter())
-            .map(|(file, (held, _, outcome))| {
-                if !outcome.parsed() {
-                    return Vec::new();
-                }
-                let from = root.join(file);
-                held.requests
-                    .iter()
-                    .map(|request| {
-                        resolvers
-                            .resolve(root, &from, &request.value, known)
-                            .unwrap_or_default()
-                    })
-                    .collect()
-            })
-            .collect()
+        None => None,
     };
-    match resolving {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    let columns = columns(read, include_parses, &answered);
+    Ok(scan_columns(files, parse_segment, columns, targets, answered, records))
 }
 
 fn scan_columns(
     files: Vec<String>,
     parse_segment: Vec<u8>,
     columns: ReadBatch,
-    targets: Vec<Vec<String>>,
+    targets: Vec<Reached>,
+    kept: Vec<bool>,
+    records: Option<String>,
 ) -> ScanBatch {
+    // One byte per row, whatever read it: a scan no store answered keeps nothing.
+    let kept: Vec<u8> = (0..files.len()).map(|row| u8::from(kept.get(row).copied().unwrap_or(false))).collect();
+    let first: Vec<String> = targets.into_iter().flat_map(|reached| reached.first).collect();
     ScanBatch {
         files,
         parse_segment: parse_segment.into(),
@@ -347,34 +300,31 @@ fn scan_columns(
         declined: columns.declined,
         declare_counts: columns.declare_counts,
         declares: columns.declares,
-        targets: targets.into_iter().flatten().collect(),
+        targets: first,
+        records,
+        kept: kept.into(),
     }
 }
 
-pub(crate) fn is_module(file: &str) -> bool {
-    matches!(
-        Path::new(file).extension().and_then(|part| part.to_str()),
-        Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs")
-    )
-}
-
-fn columns(read: Vec<Answer>, include_parses: bool) -> ReadBatch {
+/// `kept` names the rows whose parse the store holds whole; none past its end.
+fn columns(read: Vec<Answer>, include_parses: bool, kept: &[bool]) -> ReadBatch {
     let total = read.iter().map(|(held, _, _)| held.requests.len()).sum();
     let mut counts = Vec::with_capacity(read.len());
     let mut unknown = Vec::with_capacity(read.len());
     let mut held_digests = Vec::with_capacity(read.len());
     let mut values = Vec::with_capacity(total);
     let mut kinds = Vec::with_capacity(total);
+    let mut guessed = Vec::with_capacity(total);
     let mut parses = Vec::with_capacity(read.len());
     let mut parsed_flags = Vec::with_capacity(read.len());
     let mut declined = Vec::with_capacity(read.len());
     let mut declare_counts = Vec::with_capacity(read.len());
     let mut declares = Vec::new();
 
-    for (held, digest, outcome) in read {
+    for (row, (held, digest, outcome)) in read.into_iter().enumerate() {
         parsed_flags.push(u8::from(outcome.parsed()));
         declined.push(u8::from(outcome == Outcome::Declined));
-        parses.push(if outcome.parsed() && include_parses {
+        parses.push(if outcome.parsed() && include_parses && !kept.get(row).copied().unwrap_or(false) {
             serde_json::to_string(&held).unwrap_or_default()
         } else {
             String::new()
@@ -387,6 +337,7 @@ fn columns(read: Vec<Answer>, include_parses: bool) -> ReadBatch {
         for request in held.requests {
             values.push(request.value);
             kinds.push(request.kind.code());
+            guessed.push(u8::from(request.guessed));
         }
     }
 
@@ -401,6 +352,7 @@ fn columns(read: Vec<Answer>, include_parses: bool) -> ReadBatch {
         declined: declined.into(),
         declare_counts: Uint32Array::new(declare_counts),
         declares,
+        guessed: guessed.into(),
     }
 }
 
@@ -419,7 +371,28 @@ mod tests {
 
     #[test]
     fn names_kinds_the_way_the_oracle_does() {
-        assert_eq!(kinds(), ["imports", "reexports", "dynamic", "type", "depends"]);
+        assert_eq!(kinds(), ["imports", "reexports", "dynamic", "type", "depends", "asset"]);
+    }
+
+    #[test]
+    fn a_neighbour_the_batch_read_is_not_read_again() {
+        // A Rust `super` reads the `mod` lines of the file above; when that
+        // file is in the batch, its own read answers.
+        let lib = crate::read::Read::default();
+        let read: Vec<Answer> = vec![(lib, String::new(), Outcome::Parsed)];
+        let held = HashMap::from([("src/lib.rs", 0)]);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let reading = |missing: &[String]| {
+            asked.borrow_mut().extend(missing.iter().cloned());
+            missing.iter().map(|_| (crate::read::Read::default(), String::new(), Outcome::Parsed)).collect()
+        };
+        let answered = held_first(&["src/lib.rs", "src/other.rs"], &held, &read, &reading);
+        assert_eq!(answered.iter().filter(|read| read.is_some()).count(), 2);
+        assert_eq!(*asked.borrow(), ["src/other.rs"]);
+        // Every file held: nothing is read.
+        asked.borrow_mut().clear();
+        held_first(&["src/lib.rs"], &held, &read, &reading);
+        assert!(asked.borrow().is_empty());
     }
 
     #[test]

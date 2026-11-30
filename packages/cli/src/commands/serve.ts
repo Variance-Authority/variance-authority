@@ -12,7 +12,7 @@ import {
 } from '@variance-authority/mcp/tools';
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
-import { caughtUp, foundNothingAnswer, outlived, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
+import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
 import { HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import type { Config } from '../config.js';
@@ -53,10 +53,10 @@ import { reportSource } from './report-source.js';
  *
  * Which half is read is decided by the question. A report is a file and is read
  * every request. A source question reads the last published workspace generation
- * while it is less than an hour old; `--just-answer` removes even that expiry,
- * and every answer then says it was not compared with the checkout. A source
+ * until it expires or a newer one is published, as `readAgain` decides; each
+ * `--just-answer` answer says it may miss later changes. A source
  * question a reused generation refuses, or whose named files changed since it,
- * is asked again of one read now, as `caughtUp` decides for `variance ask` too.
+ * is asked again of one read now, as `caughtUp` decides for both servers.
  * Producing a generation remains separate work. Neither half pays for the other.
  */
 
@@ -163,7 +163,8 @@ const bench = (help: Served<Help>): Served<Bench> => ({
     'as suspect and why; both are read with the share token, which never decides.',
 });
 
-const BENCH = bench(HELP);
+/** The set `variance serve` lists: the report tools, costs, review, then the source questions. */
+export const SERVED: Served<Bench> = bench(HELP);
 const UNCOMPARED_BENCH = bench(UNCOMPARED_HELP);
 
 export interface ServeOptions {
@@ -197,10 +198,6 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
   // should not pay for a scan it never uses.
   let report = await readRunReport(path);
   let help: Help | undefined;
-  // FIXME: no names are handed to `discover` here. The reading may come
-  // from the published snapshot, which holds no parses, so its `declares`, and
-  // `imports` of anything but a name out of a repository file, are refused over
-  // MCP and answered by `variance ask`.
   let tree: Tree | undefined;
 
   const readHelp = async (refreshAfterMs?: number): Promise<Help> => {
@@ -221,31 +218,35 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
   return serveTools<Bench>({
     input: process.stdin,
     output: process.stdout,
-    served: options.justAnswer === true ? UNCOMPARED_BENCH : BENCH,
+    served: options.justAnswer === true ? UNCOMPARED_BENCH : SERVED,
     tree: () => tree,
+    // The index the reading opened, so a question that names a name reads the generation it answers from.
+    sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),
     root,
-    // A source question refused from a reused generation, or answered from one
-    // its named files changed since, asked again of one read now. `--just-answer`
-    // reads only what was published, so its answer stands.
+    // A source question answered from a reused generation its named files
+    // changed since, asked again of one read now. A refusal answers from the
+    // generation it was refused from. `--just-answer` reads only what was
+    // published, so its answer stands.
     ...(options.justAnswer === true ? {} : {
-      again: async (asked: string | undefined, refused: Bench, started: number, input: Readonly<Record<string, unknown>>) => {
-        const at = refused.help === undefined ? undefined : workspaceGeneration(refused.help);
+      again: async (asked: string | undefined, subject: Bench, started: number, input: Readonly<Record<string, unknown>>) => {
+        const at = subject.help === undefined ? undefined : workspaceGeneration(subject.help);
         if (asked === undefined || !SOURCE_QUESTIONS.has(asked)) return undefined;
         return caughtUp(
           at,
           started,
-          root,
-          async (current) => (current ? { ...refused, help: await readHelp(0) } : refused),
-          async (read = refused) => read.help !== undefined && await outlived(asked, read.help, input, { root, ...(tree === undefined ? {} : { tree }) }, started, refused.help),
+          async (): Promise<Bench> => ({ ...subject, help: await readHelp(0) }),
+          async (read = subject) => read.help !== undefined && await outlived(asked, read.help, input, { root, ...(tree === undefined ? {} : { tree }) }, started, subject.help),
         );
       },
       outlived: async (asked: string | undefined, input: Readonly<Record<string, unknown>>, bench: Bench, started: number) =>
         bench.help !== undefined && await outlived(asked, bench.help, input, { root, ...(tree === undefined ? {} : { tree }) }, started),
     }),
-    // A source question's name nothing declares is the answer once it has
-    // been read again, said as `variance ask` says it.
-    answered: (thrown: unknown, bench: Bench, again) =>
-      foundNothingAnswer(thrown, again, bench.help === undefined ? undefined : workspaceGeneration(bench.help), options.justAnswer === true),
+    // A source question's name nothing declares is the answer, said as
+    // `variance ask` says it, dated by the generation it was refused from.
+    answered: (thrown: unknown, bench: Bench, again, started) => {
+      const at = bench.help === undefined ? undefined : workspaceGeneration(bench.help);
+      return foundNothingAnswer(thrown, again, at, options.justAnswer === true || (again === undefined && madeBefore(at, started)));
+    },
     // Only the report, and the line it came from. `previous` serves the one
     // tool that compares this request with the last one, and it compares
     // reports; cloning a whole workspace reading on every successful call would
@@ -273,9 +274,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
       }
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
         try {
-          const at = help === undefined ? undefined : workspaceGeneration(help);
-          const stale = at === undefined || Date.now() - Date.parse(at) > 60 * 60 * 1000;
-          if (help === undefined || (options.justAnswer !== true && stale)) await readHelp();
+          if (await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 })) await readHelp();
         } catch (failure) {
           // A workspace mid-edit — a manifest saved half-written, a file being
           // rewritten — must not take the server down. The previous reading is

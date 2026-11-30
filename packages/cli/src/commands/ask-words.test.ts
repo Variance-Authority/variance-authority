@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { VANTAGE_VARIABLE } from '@variance-authority/vantage';
 import { describe, expect, it } from 'vitest';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { EXIT_OPERATOR } from '../exit.js';
+import { parseArgs } from '../parse.js';
 
 /**
- * A word after a question about the code is refused, as a flag it does not
- * take is refused.
+ * A word after a question about the code is refused, where a flag it does not
+ * take is named and answered past: a word is read as a report, and a report
+ * changes what the question means.
  *
  * Every word after the question is a report path, and a question about the
  * checkout reads no report. `ask packages @kbn/does-not-exist` read as a
@@ -28,21 +31,53 @@ async function run(argv: readonly string[]): Promise<{ code: number; out: string
 describe('a word a question about the code does not take', () => {
   it('is refused after a question that takes nothing, naming the word and saying it takes none', async () => {
     for (const word of ['bogus', '@kbn/does-not-exist']) {
-      const { code, out, err } = await run(['ask', 'packages', word]);
+      const { code, out, err } = await run(['ask', 'gaps', word]);
 
       expect(code).toBe(EXIT_OPERATOR);
       expect(out).toBe('');
-      expect(err).toContain(`\`${word}\` is not an argument \`variance ask packages\` takes; it takes none`);
+      expect(err).toContain(`\`${word}\` is not an argument \`variance ask gaps\` takes; it takes none`);
     }
   });
 
-  it('is refused the way the flag is, with the same exit and the same list', async () => {
-    const flag = await run(['ask', 'packages', '--package', '@kbn/does-not-exist']);
-    const word = await run(['ask', 'packages', '@kbn/does-not-exist']);
+  it('is refused where the flag is answered past, each naming what the question takes', async () => {
+    const flag = await run(['ask', 'gaps', '--package', '@kbn/does-not-exist']);
+    const word = await run(['ask', 'gaps', '@kbn/does-not-exist']);
 
-    expect(word.code).toBe(flag.code);
-    expect(flag.err).toContain('`--package` is not an argument `variance ask packages` takes; it takes none.');
-    expect(word.err).toContain('`@kbn/does-not-exist` is not an argument `variance ask packages` takes; it takes none.');
+    // The flag is named and passed over before the checkout is read; with no
+    // index here, what follows is the answer's own failure, not a refusal of it.
+    expect(word.code).toBe(EXIT_OPERATOR);
+    expect(flag.err).not.toContain('takes; it takes none');
+    expect(flag.err).toContain(
+      '`--package` is not an argument `variance ask gaps` takes, so the answer is what it is without it; it takes none.',
+    );
+    expect(word.err).toContain('`@kbn/does-not-exist` is not an argument `variance ask gaps` takes; it takes none.');
+  });
+
+  it('is taken as the value of an unknown flag before it, which is named with it', async () => {
+    const { err } = await run(['ask', 'gaps', '--limt', '5']);
+
+    expect(err).not.toContain('`5` is not an argument');
+    expect(err).toContain('`--limt 5` is not an argument `variance ask gaps` takes, so the answer is what it is without it; it takes none.');
+  });
+
+  it('names `--claims` at a question about the source, and never opens its file', async () => {
+    const { err } = await run(['ask', 'gaps', '--claims', 'missing.json']);
+
+    expect(err).not.toContain('missing.json');
+    expect(err).toContain('`--claims` is not an argument `variance ask gaps` takes, so the answer is what it is without it; it takes none.');
+  });
+
+  it('is not the value of an unknown flag when it asks for help', () => {
+    // The help scan must not hand an unknown flag a value the lexer would not.
+    expect(parseArgs(['ask', 'packages', '--verbose', '--help'])).toEqual({ command: 'help', topic: 'ask' });
+  });
+
+  it('is refused when its question is missing', async () => {
+    const { code, out, err } = await run(['ask', '--verbose']);
+
+    expect(code).toBe(EXIT_OPERATOR);
+    expect(out).toBe('');
+    expect(err).toContain('`variance ask` needs a question before its arguments.');
   });
 
   it('is refused after a flag value that ran on past one word, naming what the question takes', async () => {
@@ -74,11 +109,15 @@ describe('a word a question about a running suite does not take', () => {
     try {
       const word = await run(['ask', 'run-signals', 'bogus', '--config', config]);
       const corrected = await run(['ask', 'run-signals', '--config', config]);
+      const flag = await run(['ask', 'run-signals', '--verbose', '--config', config]);
 
       expect(word.code).toBe(EXIT_OPERATOR);
       expect(word.err).toContain('`bogus` is not an argument `variance ask run-signals` takes; it takes');
       expect(corrected.code).toBe(EXIT_OPERATOR);
       expect(corrected.err).toContain('needs a watcher to ask');
+      // A flag is named, and the question goes on to the watcher it needs.
+      expect(flag.err).toContain('variance: `--verbose` is not an argument `variance ask run-signals` takes');
+      expect(flag.err).toContain('needs a watcher to ask');
     } finally {
       if (exported !== undefined) process.env[VANTAGE_VARIABLE] = exported;
     }

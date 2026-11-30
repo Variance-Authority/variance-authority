@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseArgs } from './bin.js';
-import { ConfigError, parseConfig } from './config.js';
+import { parseArgs } from './parse.js';
+import { shareOutput } from './commands/share-output.js';
+import { parseConfig, type Config } from './config.js';
+import { ConfigError } from './config-values.js';
 
 /**
  * The three places a sharded build is spelled: `--shard` on a run, `workers` in
@@ -48,8 +50,8 @@ describe('share --publish with several reports', () => {
     });
   });
 
-  it('refuses reports on a lookup', () => {
-    expect(() => parseArgs(['share', 'a.json'])).toThrow(/is for `--publish`/);
+  it('refuses reports on a project lookup', async () => {
+    await expect(shareOutput({} as Config, { publish: false, reports: ['a.json'] })).rejects.toThrow(/is for `--publish`/);
   });
 
   it('resolves the config beside them as usual', () => {

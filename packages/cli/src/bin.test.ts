@@ -1,12 +1,13 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BOOLEAN } from './args.js';
-import { USAGE, main, parseArgs } from './bin.js';
+import { main } from './bin.js';
+import { USAGE, flagsFor, helpFor, isCommand } from './usage.js';
+import { parseArgs } from './parse.js';
 import { openRenderer } from './renderer.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError } from './exit.js';
 import { verbOf } from '@variance-authority/mcp/tools';
 import { QUESTIONS, argumentsOf } from './commands/asking.js';
-import { flagsFor, helpFor, isCommand } from './usage.js';
 
 describe('parseArgs', () => {
   it('reads a bare command with the default config path, made absolute', () => {
@@ -34,6 +35,26 @@ describe('parseArgs', () => {
 
     expect(error.message).toContain('`--subject` is not a `variance run` flag');
     expect(error.message).toContain('[--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>]');
+  });
+
+  it('keeps a flag no question takes, and the word after it among the reports, for the question to read as either', () => {
+    // Only the question knows whether it reads reports: `uses` takes `5` as the
+    // flag's value, `summary` reads `report.json` as the report it is.
+    expect(parseArgs(['ask', 'uses', '--name', 'rank', '--limt', '5'])).toMatchObject({
+      question: 'uses',
+      name: 'rank',
+      reports: ['5'],
+      unknown: [{ flag: '--limt', typed: '--limt', next: 0 }],
+    });
+    expect(parseArgs(['ask', 'summary', '--verbose', 'report.json'])).toMatchObject({
+      reports: ['report.json'],
+      unknown: [{ flag: '--verbose', typed: '--verbose', next: 0 }],
+    });
+    // A value given with `=` is the flag's too, and a flag after it is not.
+    expect(parseArgs(['ask', 'uses', '--top=5', '--name', 'rank'])).toMatchObject({ name: 'rank', reports: [], unknown: [{ flag: '--top', typed: '--top=5' }] });
+    expect(parseArgs(['ask', 'uses', '--verbose', '--name', 'rank'])).toMatchObject({ name: 'rank', reports: [], unknown: [{ flag: '--verbose', typed: '--verbose' }] });
+    // Before the question, the next word is the question, never the flag's value.
+    expect(parseArgs(['ask', '--verbose', 'summary'])).toMatchObject({ question: 'summary', unknown: [{ flag: '--verbose', typed: '--verbose' }] });
   });
 
   it('refuses a flag that belongs to another command', () => {
@@ -141,8 +162,15 @@ describe('parseArgs', () => {
       config: resolve('variance.config.json'),
       reports: [],
     });
-    expect(parseArgs(['ask', 'search', '--query', 'button', '--just-answer'])).toMatchObject({ justAnswer: true });
+    // A question always reads the published generation, so only `serve` takes `--just-answer`.
+    // Named and ignored rather than refused: a question reads and writes nothing.
+    expect(parseArgs(['ask', 'search', '--query', 'button', '--just-answer'])).toMatchObject({
+      query: 'button',
+      unknown: [{ flag: '--just-answer', typed: '--just-answer' }],
+    });
     expect(parseArgs(['serve', '--just-answer'])).toMatchObject({ justAnswer: true });
+    // `--story` stands alone: the report path after it is a report, not its value.
+    expect(parseArgs(['ask', 'ran', '--story', 'out/report.json'])).toMatchObject({ story: true, reports: ['out/report.json'] });
   });
 
   it('reads distillation evidence without project configuration', () => {

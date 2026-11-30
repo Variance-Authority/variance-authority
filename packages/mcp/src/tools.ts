@@ -19,6 +19,7 @@ import { decisions } from './tools/decisions.js';
 import { distillTool, observability } from './tools/observability.js';
 import { presentations, type PresentationEvidence } from './tools/presentations.js';
 import { scenarios, type ScenarioEvidence } from './tools/scenarios.js';
+import { ran } from './tools/ran.js';
 import { runSignals } from './tools/run-signals.js';
 import { self } from './tools/self.js';
 import { testSignals } from './tools/test-signals.js';
@@ -103,9 +104,8 @@ import { variations } from './tools/variations.js';
 export type { FileSet, Served, Tool, ToolInvocation } from './tools/tool.js';
 // The tree a start point is resolved against, exported for the hosts that have
 // a repository to read: a tool cannot walk one, so somebody outside has to.
-export { readTree, treeAtWorkspace, treeFromRelations, treeOf, type Chains, type Link, type Tree, type TreeOptions } from './tools/tree.js';
-export { namesOf, type DeclaredName, type FileNames, type ImportedName, type SourceNames } from './tools/names.js';
-export { decodeSourceTree, encodeSourceTree } from './tools/source-tree-format.js';
+export { publishedTreeOf, readTree, treeOf, type Chains, type Link, type Tree, type TreeOptions } from './tools/tree.js';
+export { encodeSourceTree } from './tools/source-tree-format.js';
 // `treeOf` takes these, so a host that builds a tree out of a scan it already
 // ran has to be able to name them. Exporting the function without its argument
 // type left that host reaching into `core` for one word.
@@ -118,6 +118,7 @@ export {
   entryPoints,
   pathsOf,
   refusalFor,
+  saysStartPoint,
   startPointArg,
   START_POINT_SCHEMA,
   type EntryPoints,
@@ -128,15 +129,18 @@ export type { StateDifference };
 // server over another subject writes tools against the same interface, and the
 // first thing any tool does with a model's argument is refuse it or narrow it.
 export { NO_ARGS, stringArg };
+// A host's half of a tool that names regions: the modules it asked for, cut from the checkout.
+export { cutFor } from './tools/cut.js';
+export type { CutModule, CutModules, CutRegion } from './tools/tool.js';
 export { notObservedSentence } from './tools/subject.js';
 // A long part of an answer, capped and counted the same way in every server.
 export { cappedRows } from './tools/capped.js';
 // How many rows a listing shows, read and refused the same way in every server.
-export { limitOf, notShown } from './tools/limit.js';
+export { countOf, limitOf, nextPage, notShown, notShownPast, pageAt, pageOf, paged, type Page, type Rows } from './tools/limit.js';
 // How rare a word is in a population, the one integer every word ranking multiplies by a field weight.
-export { heldWeight, rarity } from './tools/rarity.js';
+export { heldWeight, rarity, saturation } from './tools/rarity.js';
 // How an answer names an input, a tool or a question, on the surface it was asked on.
-export { flagOf, spellingOf, verbOf, type Spelling } from './tools/spelling.js';
+export { flagOf, shellWord, spellingOf, verbOf, type Spelling } from './tools/spelling.js';
 export { conjoined } from './tools/locate-print.js';
 export { diffState };
 
@@ -162,6 +166,7 @@ export const VANTAGE_TOOLS = [
   runSignals,
   waiting,
   testSignals,
+  ran,
   diff as Tool<VantageState>,
 ] as const;
 
@@ -292,6 +297,14 @@ function lift<Subject>(
     description: tool.description,
     inputSchema: tool.inputSchema,
     ...(tool.wants === undefined ? {} : { wants: tool.wants }),
+    ...(tool.cuts === undefined
+      ? {}
+      : {
+          cuts: (subject: ObservabilitySubject, input: Readonly<Record<string, unknown>>) => {
+            const evidence = read(subject);
+            return evidence === undefined ? new Map<string, readonly string[]>() : tool.cuts!(evidence, input);
+          },
+        }),
     run(subject, input, invocation) {
       const evidence = read(subject);
       if (evidence === undefined) {

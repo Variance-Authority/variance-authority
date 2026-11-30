@@ -9,7 +9,8 @@ import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
 import { diffPoint, diffSince, topLevel } from './since.js';
-import type { StatedRegion } from './covering.js';
+import type { ChangingCommit } from '@variance-authority/sense/test-selection';
+import type { Covering, StatedChange, StatedRegion } from './covering.js';
 
 /** A changed region as `--where` lists it, stated, with the cases that stopped, over every case that reached it. */
 export function stated(listed: CoveringRegion, reached: CoveringRegion): StatedRegion {
@@ -78,4 +79,63 @@ async function readFrom(at: string, since: string, root: string): Promise<string
 /** The refusal of a change with no region in it: each suite's reason, when a question reads them all. */
 export function nothingChanged(since: string): OperatorError {
   return new OperatorError(`nothing has changed since \`${since}\`, so there is no region to ask about.`);
+}
+
+/**
+ * A change read from chosen cases' side: the changed files they stood on, each
+ * with only the regions they stood on, then a count of the rest in two kinds.
+ * A file is unreached when the record measured that they did not stand on any
+ * of its change, and unknown when the record cannot say of some of it: it holds
+ * no row of the file, a changed line lies outside every recorded region, or a
+ * changed region ran while its module loaded and no graph names who loaded it.
+ * A listed file counts its own such changes. A region the cases ran only in
+ * the text an edit replaced is a suspect, listed as `overwritten`. A changed
+ * test file that declares the cases is one they stood on.
+ */
+export function stoodOn(changed: readonly StatedChange[], lines: ReadonlyMap<string, readonly LineRange[]>): Pick<Covering, 'changed' | 'unreached'> {
+  const kept: StatedChange[] = [];
+  let files = 0;
+  let unknown = 0;
+  for (const file of changed) {
+    const regions = file.regions.flatMap((region): StatedRegion[] => {
+      if (entered(region)) return [{ ...region, stood: 'entered' }];
+      return (region.overwritten?.length ?? 0) > 0 ? [{ ...region, stood: 'overwritten' }] : [];
+    });
+    const unsaid = file.recorded ? unplaced(file, lines.get(file.file) ?? []) : 0;
+    if (regions.length > 0 || file.cases.length > 0) kept.push({ ...file, regions, ...(unsaid === 0 ? {} : { unknown: unsaid }) });
+    else if (!file.recorded || unsaid > 0) unknown += 1;
+    else files += 1;
+  }
+  return { changed: kept, unreached: { files, unknown } };
+}
+
+/** A case called in, or was carried in while its module loaded. Not `reachOf`'s `loaded`: cut to the chosen cases, a region's load flag is any case's, so only named passengers count. */
+function entered(region: StatedRegion): boolean {
+  return region.tests.length > 0 || (region.passengers?.length ?? 0) > 0;
+}
+
+/** The changes in a recorded file the record cannot say the cases reached: regions with unnamed loaders no case entered, and changed lines outside every recorded region. */
+function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
+  const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
+  const outside = ranges.filter((range) => !file.regions.some((region) => region.startLine <= range.end && range.start <= region.endLine)).length;
+  return loaders + outside;
+}
+
+/** The first-parent line since the change's base, read once per invocation however many suites ask. */
+const lines = new WeakMap<ListedChange, Promise<readonly { readonly commit: string; readonly subject: string; readonly files: readonly string[] }[]>>();
+
+/**
+ * Each listed file with the commits on `HEAD`'s first-parent line since the
+ * change's base that changed it, newest first: git owns the history, so it is
+ * read from git, once, and only when a file is listed.
+ */
+export async function withCommits(listed: ListedChange, root: string, changed: readonly StatedChange[]): Promise<readonly StatedChange[]> {
+  if (changed.length === 0) return changed;
+  const line = lines.get(listed) ?? import('@variance-authority/sense').then(({ firstParentChangesBetween }) => firstParentChangesBetween(root, listed.base, 'HEAD'));
+  lines.set(listed, line);
+  const commits = await line;
+  return changed.map((file) => ({
+    ...file,
+    commits: commits.filter((commit) => commit.files.includes(file.file)).map(({ commit, subject }): ChangingCommit => ({ commit, subject })),
+  }));
 }

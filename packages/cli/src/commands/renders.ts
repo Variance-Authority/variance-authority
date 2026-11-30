@@ -6,9 +6,7 @@ import {
   type RenderCacheSwept,
 } from '@variance-authority/store/durable';
 import type { Config } from '../config.js';
-import { cacheOf } from './resources.js';
-
-export type { RenderCacheSwept };
+import { cacheOf } from './cache-of.js';
 
 /**
  * Where the render cache goes: in the cache, never beside the baselines.

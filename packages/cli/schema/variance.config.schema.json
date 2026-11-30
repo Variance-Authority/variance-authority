@@ -146,8 +146,8 @@
         "required": ["kind"],
         "properties": {
           "kind": {
-            "enum": ["unit", "integration", "e2e", "visual"],
-            "description": "What the suite is for. A Playwright suite may be e2e or visual, and a Vitest browser suite may be unit or visual: the runner does not decide."
+            "enum": ["unit", "integration", "e2e", "visual", "job"],
+            "description": "What the suite is for. A Playwright suite may be e2e or visual, and a Vitest browser suite may be unit or visual: the runner does not decide. A job suite holds what `variance job` recorded, and only `variance job` writes it."
           },
           "carry": {
             "$ref": "#/$defs/carry",
@@ -161,7 +161,7 @@
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "minLength": 1 },
-            "description": "Globs, from the repository root and matching dotfiles, of changed files whose regions, import and asset edges and before select none of this suite's tests; a `!` glob takes a file back out. A test that declares a matching file, as a precondition or through a `/// <depends>`, still runs, and the selection names the file as ignored. A unit suite under jsdom paints nothing, so it can ignore stylesheets and images. Without it, nothing is ignored."
+            "description": "Globs, from the repository root and matching dotfiles, of changed files whose regions, import and asset edges and before select none of this suite's tests; a `!` glob takes a file back out. A test behind a `/// <depends>` on a matching file still runs, as does every test when the file is a precondition, and the selection names the file as ignored. A unit suite under jsdom paints nothing, so it can ignore stylesheets and images. Without it, nothing is ignored."
           },
           "precision": {
             "enum": ["file", "symbol", "file-use", "function-use", "region-use"],
@@ -469,7 +469,8 @@
           "description": "Directory the share is read from and written to, resolved against this file."
         },
         "mainlines": { "$ref": "#/$defs/shareMainlines" },
-        "remote": { "$ref": "#/$defs/shareRemote" }
+        "remote": { "$ref": "#/$defs/shareRemote" },
+        "sourceIndex": { "$ref": "#/$defs/shareSourceIndex" }
       }
     },
     "httpShare": {
@@ -494,7 +495,8 @@
           "enum": ["PUT", "POST"]
         },
         "mainlines": { "$ref": "#/$defs/shareMainlines" },
-        "remote": { "$ref": "#/$defs/shareRemote" }
+        "remote": { "$ref": "#/$defs/shareRemote" },
+        "sourceIndex": { "$ref": "#/$defs/shareSourceIndex" }
       }
     },
     "gitShare": {
@@ -511,7 +513,8 @@
           "description": "The ref prefix the lines sit under, for a repository that already uses `refs/variance/`."
         },
         "mainlines": { "$ref": "#/$defs/shareMainlines" },
-        "remote": { "$ref": "#/$defs/shareRemote" }
+        "remote": { "$ref": "#/$defs/shareRemote" },
+        "sourceIndex": { "$ref": "#/$defs/shareSourceIndex" }
       }
     },
     "shareMainlines": {
@@ -525,6 +528,11 @@
       "minLength": 1,
       "default": "origin",
       "description": "The remote that hosts the mainlines."
+    },
+    "shareSourceIndex": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether a mainline's publish carries the source index beside the record, so a checkout whose index another release of variance wrote fetches the mainline's and reads only the files that differ from it, rather than every file. For a repository whose cold index build takes minutes; one commit's index is about the size of the parsed checkout."
     },
 
     "renderer": {

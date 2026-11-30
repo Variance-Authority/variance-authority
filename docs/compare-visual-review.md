@@ -5,9 +5,10 @@ Argos, Applitools and [Variance Authority](README.md) against each other, and
 their own pages do not agree on which axes decide it. This page sets the six
 side by side on what each captures for a subject, where its pixels are painted,
 who approves a diff, and what that costs in privacy, browser coverage and
-money. [§6](#6-start-beside-the-tool-you-have) is where you install beside the
-tool you already have. For test selection and coverage reporting, [compare
-with the tool you already have](comparison.md).
+money. [§3.1](#31-a-diff-that-names-a-component-and-a-file) is what a failing
+screenshot tells you beyond a red image, and [§6](#6-start-beside-the-tool-you-have)
+is where you install beside the tool you already have. For test selection and
+coverage reporting, [compare with the tool you already have](comparison.md).
 
 **Decide first whether you want to operate it.** There is no hosted service, no
 account, and no per-screenshot bill, and the price of that absent meter is that
@@ -40,10 +41,10 @@ a diff mattered. Both bills are driven by one quantity — how many comparisons
 are shown to a person — and an architecture fixes that quantity long before a
 report does.
 
+## 1. Compare the responsibilities that matter
+
 Vendor documentation is authoritative for vendor behaviour. Verify pricing and
 hosted-service features there before buying; both change independently.
-
-## 1. Compare the responsibilities that matter
 
 | Dimension | `toHaveScreenshot` | Percy | Chromatic | Argos | Applitools | Variance Authority |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -70,9 +71,9 @@ returns the individual tests that executed it, nearest call stack first.
 its own editor tooling; here the index decides which subjects a run skips.
 
 Variance Authority works beside an existing Playwright Test suite, a built or
-served Storybook, served routes or a static directory, Jest or Vitest under
-jsdom, and Vitest browser mode; any other host composes the observation library
-directly. [§6](#6-start-beside-the-tool-you-have) names the package for each, and
+served Storybook, served routes or a static directory, Vitest, Jest or Rstest
+under jsdom, Vitest browser mode, and Rstest with `@rstest/playwright`; any
+other host composes the observation library directly. [§6](#6-start-beside-the-tool-you-have) names the package for each, and
 [how a suite connects](surface.md) covers the material and placement each one
 produces.
 
@@ -227,6 +228,25 @@ recorded during acquisition. With both present, a region can resolve to a
 component and then to `file:line`. Without them, the observation remains a pixel
 result and the missing fields stay absent.
 
+The same report says what was edited and what was only pushed aside. The two
+images are aligned row by row before they are compared, so content inserted
+near the top is counted once, and the rows under it are compared with the rows
+they were rather than turning red. A component is a **cause** when its own
+inputs changed, and **collateral** when only its box moved; the decision
+is made from the components' inputs, not from pixels. Each component lists the
+bands it changed in, and a declared value that changed, from → to, where both
+sides recorded one. In the
+[visual-review example](../examples/visual-review-case/README.md), a notice
+inserted above three cards pushes them 44 pixels down, one button is
+recoloured, and `variance ask describe` answers:
+
+```text
+26,230 pixels differ across 2 strong regions in Notice, ChooseButton, and 3 faint regions, 1 changed in shape and 4 only in colour; 44 pixel rows inserted in 1 place, moving the content under them by up to 44 rows, and the subject resized from 480×288 to 480×332
+```
+
+[Review a visual change](path-visual-review.md#what-a-change-report-gives-you)
+walks through the rest of that report.
+
 React acquisition reads owner information; another framework can emit the same
 public provenance shape through `data-*` metadata. This is an acquisition
 capability, not something a differ can recover from image bytes.
@@ -278,8 +298,8 @@ The resulting adopter surfaces are compositions rather than separate products:
 - Storybook and routes: browser acquisition → environment-dependent document →
   local render or a hosted renderer with equivalent resource access → shared
   observation.
-- Jest or Vitest jsdom: browserless acquisition → portable archive → later CLI
-  process → local or hosted render → shared observation.
+- Vitest, Jest or Rstest jsdom: browserless acquisition → portable archive →
+  later CLI process → local or hosted render → shared observation.
 - Playwright Test deferred: caller locator → environment-dependent document →
   renderer with equivalent resource access → shared observation.
 - Playwright Test in place: caller locator → repeated agreeing screenshots →
@@ -372,12 +392,15 @@ renderer capacity, and the pager on your team. It does not provide a managed
 browser fleet, hosted reviewer accounts, a support SLA, contractual data
 residency, or vendor-operated retention.
 
-**What you are installing.** Every package is MIT-licensed, published to npm
-under the `@variance-authority` scope, and the licence grants use, modification
-and redistribution, including commercially. They share a single version line —
-`0.2.0` across the CLI, the collectors, the Playwright package and the review
-service — so the pieces change together and a half-upgraded install is not a
-state you can arrive in. The repository and these pages are the support.
+**What you are installing.** Every `@variance-authority` package is
+MIT-licensed and published to npm under that scope, and the licence grants use,
+modification and redistribution, including commercially. Their dependencies keep
+their own licences: the CLI installs [`sharp`](native-code.md), which is
+Apache-2.0 and brings a prebuilt libvips under LGPL-3.0-or-later. The packages
+publish together under one version number, so the CLI, the collectors and the
+Playwright package change together. A review service you deploy stays at the
+version you deployed, and `variance push` says which side is older when the
+difference matters. The repository and these pages are the support.
 
 That ownership is also where data placement is decided. Remote rendering and
 storage use operator-supplied endpoints. Portable documents may cross that
@@ -471,9 +494,10 @@ npx playwright install chromium
 ```
 
 Swap the collector for `@variance-authority/route-collector` for served routes or
-a static directory, `@variance-authority/unit-test` for Jest or Vitest under
-jsdom, `@variance-authority/vitest-browser` for Vitest browser mode, or
-`@variance-authority/observe` to compose your own. Playwright's browser binaries
+a static directory, `@variance-authority/unit-test` for Vitest, Jest or Rstest
+under jsdom, `@variance-authority/vitest-browser` for Vitest browser mode,
+`@variance-authority/playwright-test` for Playwright Test or Rstest with
+`@rstest/playwright`, or `@variance-authority/observe` to compose your own. Playwright's browser binaries
 do not arrive with an `npm install`, which is what the second line is for.
 
 [Take one subject through the loop](start.md) runs the first cycle end to end:

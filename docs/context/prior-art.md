@@ -273,6 +273,20 @@ reference.
 to the minimal hunk responsible. It belongs to the *attribute* rung of
 [`instruments.md`](../instruments.md) and there is nothing like it here.
 
+**Chippy** ([atlassian-labs/chippy](https://github.com/atlassian-labs/chippy))
+localizes in the running React app rather than in a test run, production builds
+included: it maps a live element to its component and, outside a minified
+production build, its source line; it finds where
+a render cascade started, records what each commit held, and separates the
+trigger of a slow interaction from the renders that came with it. Its React
+probe reads the renderer root's `memoizedUpdaters`, and that read is the
+precedent the Eyes update initiator took
+([journal 0039](journal/0039-the-updater-had-a-location.md)); its helper,
+extension and page registry were not taken. The line between the two is the
+test: variance answers about tests and the code under them, and render causes,
+commit contents and profiling of the running product are Chippy's, deferred to
+and not rebuilt here.
+
 ## Web UI difference
 
 **XPERT** (Roy Choudhary, Prasad, Orso, ICSE 2013) detects cross-browser
@@ -476,6 +490,40 @@ recorded per case. For us, it means an answer names the facts and the
 questions they open, and a workflow instruction is no substitute for them
 ([spec 0106](../specs/0106-a-need-names-its-next-move.md)).
 
+**CodeScaleBench** (Jarmak, [Why coding agents fail in large
+codebases](https://sourcegraph.com/blog/why-coding-agents-fail-large-codebases),
+Sourcegraph, 2026) scores 1,281 agent runs on tasks in more than 40 large open
+source repositories in nine languages. It compares runs with local tools alone
+(grep, file read, glob) against runs that also had Sourcegraph's keyword search,
+semantic search and find-references. It names five failures and calls them
+"context problems, not intelligence problems": lost in the codebase,
+wrong file or wrong symbol, partial completion, tool thrashing, and context
+overflow. The reported effect of search on reward changes sign with size: −0.080
+below about 400K lines, +0.259 from 400K to 2M. Multi-repository tasks gained
+more F1 than single-repository tasks (+0.209 against +0.085). Runs with search
+cost 30% less and took 38% less time, which the post attributes to no longer
+thrashing. In one case, an agent tracing a feature through the 1.4M lines of Go
+in Kubernetes had nothing after 6,000 s with local tools alone. With search it made 8
+keyword and 6 semantic searches, then one find-references call, and finished in
+89 s. In another, a refactor reached 2 of the 7 files it had to change. One
+finding cuts the other way: more tools sometimes made a run worse, which the
+post puts down to agents not being told when to use each one. The benchmark and
+the post come from the vendor whose tools they test. The post leaves its
+methodology to a [companion post](https://sourcegraph.com/blog/codescalebench-testing-coding-agents-on-large-codebases-and-multi-repo-software-engineering-tasks),
+names no model, and cites nothing for its claim about long contexts.
+
+**What it means here.** `search`, `symbol` and `uses` are the nearest we have
+to its keyword, name and find-references calls; `uses` reads imports, not calls. Its warning applies to them too: a tool the agent is
+not told when to call is the `@codemap` step again. So the skill states an order
+and a completion check, not only a list of commands. The order is to name the
+code before opening it. The check is that the importers `uses` lists for a
+changed name are in the diff or named as left alone. None of the five failures
+is read from what ran, and partial completion is where the record adds most: a
+changed name's `uses` lists the importers, and `covering` names the tests that
+ran each one. Whether `ask` helps an agent is measured the way this post
+measured it, on large public repositories, never on this
+repository.
+
 **Crossing facts about files** is a query language's job, and the field has
 two ends of it. Code search — Sourcegraph's `file:`, `content:` and
 `type:symbol` filters, GitHub code search's `path:` and `symbol:` qualifiers —
@@ -491,6 +539,39 @@ with no `or` and no user-written query. `variance ask intersection` takes the
 same step one level up: its operands are whole questions, each read uncapped,
 which is the composition a query language gives for free and a fixed set of
 questions has to name.
+
+**Grouping a search answer by structure** answers the step before reading:
+which part of the codebase do these words land in? CodeScaleBench's first two
+failures, above, are an agent without that step: a flat list of hits across
+dozens of directories, followed import by import, or the wrong one of them
+picked. The post names the gap as tools to narrow the search space, narrows by
+package and by a hand-written scope, and says nothing of layers. The field has
+three ways to group results:
+
+- **By path or declaration.** IntelliJ IDEA's Find Usages groups usages by
+  module, package, directory and usage type. Sourcegraph's `repo:` and `file:`
+  filters and GitHub's `repo:` and `path:` qualifiers narrow by path, but only
+  to a scope the asker already wrote.
+- **By vertical.** Aggregated web search picks which verticals a query belongs
+  to before it ranks inside one (Arguello, Diaz, Callan & Crespo, *Sources of
+  evidence for vertical selection*, SIGIR 2009).
+- **By cluster.** Scatter/Gather clustered a whole collection by text, and the
+  reader picked clusters to gather and cluster again (Cutting, Karger, Pedersen
+  & Tukey, SIGIR 1992); Hearst & Pedersen (SIGIR 1996) applied it to a query's
+  results. Information foraging (Pirolli & Card, Psychological Review, 1999)
+  names that choice: a reader picks a patch by its scent, then reads inside it.
+
+Conway (*How do committees invent?*, Datamation, 1968) is why a codebase has
+such groups at all: a system's structure follows the organisation that built
+it. The layer is Lakos's levelization ([`on-dependencies.md`](../on-dependencies.md)).
+None of the three ways groups by the import graph, and here the code map
+already computes each area, its dependency layer and its foundation or
+application role (ADR-0082). Placing a search hit on that map would give groups
+that are the same on every run and that no model drew, each area a scope a
+follow-up search can enter; that is what
+[#1652](https://github.com/Variance-Authority/variance-authority/issues/1652)
+proposes. Whether it saves the calls CodeScaleBench counted is measured the
+way it measured them: on large public repositories, never on this one.
 
 ## Architecture that keeps what matters
 

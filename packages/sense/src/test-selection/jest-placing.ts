@@ -20,6 +20,8 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectPath } from './instrumented-modules.js';
+import { jestDependency } from './jest-dependency.js';
+import { warmRecorded } from './jest-prewarm.js';
 import { refuseUnfound } from './jest-selection.js';
 import { shardArgument, shardOf } from './shard-placement.js';
 import type { SuiteTimes } from './suite-selection.js';
@@ -37,42 +39,34 @@ interface Shard {
 
 type SequencerClass = new (options: unknown) => object;
 
-/** Jest's own sequencer, and the packages it is a dependency of, from the outside in. */
+/** Jest's own sequencer, for a configuration that names none. */
 const JEST_SEQUENCER = '@jest/test-sequencer';
-const JEST_CHAIN = ['jest', '@jest/core', 'jest-config'] as const;
-
-/**
- * Where Jest's own sequencer is, for a configuration that names none. Jest
- * resolves it from `jest-config`, its dependency, not from the project: under
- * pnpm or any layout that does not hoist it, the project cannot resolve it, and
- * a run that never asked for `--shard` would fail on a sequencer it never named.
- * So it is looked for from the project, then from each package on Jest's path to it.
- */
-function jestSequencer(rootDir: string): string {
-  let from = resolve(rootDir, 'package.json');
-  for (const next of [...JEST_CHAIN, undefined]) {
-    const require = createRequire(from);
-    try {
-      return require.resolve(JEST_SEQUENCER);
-    } catch (error) {
-      if (next === undefined) throw error;
-      try {
-        from = require.resolve(next);
-      } catch {
-        throw error;
-      }
-    }
-  }
-  throw new Error(`unreachable: ${JEST_SEQUENCER}`);
-}
 
 export interface PlacingOptions {
   /** The checkout the record names its files from. */
   readonly root: string;
   /** The configuration's `rootDir`, which the project's sequencer resolves from. */
   readonly rootDir: string;
-  /** The suite's recorded times, read once, and only by a run under `--shard`. */
+  /**
+   * The suite's record, read at most once: by a run under `--shard` for its
+   * times, and by a selected run's `sort` for what its tests load late.
+   */
   readonly times: () => Promise<SuiteTimes>;
+  /**
+   * Told whether Jest's resolved configuration asks for a shard, from the
+   * command line or from `runCLI`, when Jest makes the sequencer: before any
+   * filter asks for the selection or any shard for the times.
+   */
+  readonly sharded?: (asked: boolean) => void;
+  /**
+   * The files every wave of a selected shard places, by absolute path, from
+   * the filter this sequencer is installed beside: `undefined` when the shard
+   * places what it runs. Absent for a run that selects nothing, which places
+   * what Jest hands it whatever an earlier run in the process left behind.
+   * Present, `sort` also fills Jest's transform cache with what the record
+   * says the selected tests load late.
+   */
+  readonly placing?: () => readonly string[] | undefined;
   readonly say?: (line: string) => void;
   /** The command line the configuration is evaluated under; `process.argv` unless handed. */
   readonly argv?: readonly string[];
@@ -93,6 +87,7 @@ export function placingSequencer(
 ): { testSequencer?: string; passWithNoTests?: boolean } {
   if (config.testSequencer === PLACING_SEQUENCER) return {};
   const say = options.say ?? ((line: string) => process.stderr.write(`${line}\n`));
+  // The project's own sequencer, resolved from its root as Jest resolves it.
   const from = createRequire(resolve(options.rootDir, 'package.json'));
   const spelled = typeof config.testSequencer === 'string' ? config.testSequencer : undefined;
   const path = spelled === undefined
@@ -102,18 +97,26 @@ export function placingSequencer(
   let read: Promise<SuiteTimes> | undefined;
   let told = false;
   const handed = {
+    made: (globalConfig: object) => options.sharded?.((globalConfig as { shard?: unknown }).shard != null),
     sorting: refuseUnfound,
+    ...(options.placing === undefined ? {} : { warming: (tests: readonly unknown[], globalConfig: object) => warmRecorded(
+      tests as Parameters<typeof warmRecorded>[0], globalConfig, { root: options.root, rootDir: options.rootDir, record: () => (read ??= options.times()), say },
+    ) }),
     own: (): SequencerClass => {
-      const at = path === undefined ? jestSequencer(options.rootDir) : from.resolve(path, { paths: [options.rootDir] });
+      const at = path === undefined ? jestDependency(options.rootDir, JEST_SEQUENCER) : from.resolve(path, { paths: [options.rootDir] });
       const module = from(at) as SequencerClass | { default: SequencerClass };
       return (own ??= typeof module === 'function' ? module : module.default);
     },
     shard: async (tests: { path: string }[], shard: Shard): Promise<unknown[]> => {
       const asked = { index: shard.shardIndex, count: shard.shardCount };
-      const part = shardOf(tests.map((test) => projectPath(options.root, test.path)), asked, await (read ??= options.times()));
+      // A wave of one shard places every wave's files, and keeps its own of them.
+      const across = options.placing?.() ?? tests.map((test) => test.path);
+      const part = shardOf(across.map((path) => projectPath(options.root, path)), asked, await (read ??= options.times()));
       if (!told) say(part.line);
       told = true;
-      return part.take.map((at) => tests[at]!);
+      const handed = new Map<string, typeof tests>();
+      for (const test of tests) handed.set(test.path, [...(handed.get(test.path) ?? []), test]);
+      return [...new Set(part.take.map((at) => across[at]!))].flatMap((path) => handed.get(path) ?? []);
     },
   };
   (globalThis as { [HANDED]?: typeof handed })[HANDED] = handed;

@@ -16,7 +16,8 @@ import type {
 } from '@playwright/test';
 import { enterCase } from './case-scope.js';
 import { enterDescribes } from './preconditions.js';
-import { testOf, type ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution.js';
+import { testOf } from './test-coordinate.js';
 
 /** The worker fixture the recorder lives on, for the halves that report to it. */
 export interface RecorderFixture {
@@ -62,6 +63,12 @@ export const varianceCompletedFixtures: Fixtures<
 > = {
   varianceCompleted: [
     async ({ varianceRecorder }, use, testInfo) => {
+      // The clock when this fixture was set up. `TestInfo` has no start of its
+      // own (`startTime` belongs to a reporter's `TestResult`), so this is the
+      // nearest a worker can read: before any `beforeEach` and before the
+      // fixtures the test asked for, and after those Playwright sets up ahead
+      // of an automatic one, so it can trail the runner's own start by their cost.
+      const began = Date.now();
       // Open for every fixture the test asked for, which are set up after this
       // one and torn down before it: Eyes hands its journal over in its own
       // teardown, while the case is still the one running.
@@ -81,12 +88,24 @@ export const varianceCompletedFixtures: Fixtures<
       if (varianceRecorder === undefined) return;
       // Playwright has already set `duration` for the body, its `beforeEach`
       // hooks and the fixtures set up for it; `afterEach` and teardown are not in it.
+      // What the runner folds into one outcome when it retries: this attempt's own.
+      if (testInfo.status !== undefined) {
+        varianceRecorder.ended(varianceRecorder.owner(testInfo), testOf(testInfo), {
+          attempt: testInfo.retry + 1,
+          ended: testInfo.status,
+          duration: Math.round(testInfo.duration),
+          ...(testInfo.error?.message === undefined ? {} : { message: testInfo.error.message }),
+          ...(testInfo.error?.stack === undefined ? {} : { stack: testInfo.error.stack }),
+        });
+      }
       varianceRecorder.mark(
         varianceRecorder.owner(testInfo),
         usableOutcome(testInfo.status),
         testOf(testInfo),
         testInfo.duration,
         testInfo.timeout,
+        began,
+        testInfo.parallelIndex,
       );
     },
     { auto: true },

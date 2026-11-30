@@ -1,7 +1,8 @@
 import type { DurationScope, RecordedCaseDurations, RecordedDurations } from '@variance-authority/sense';
 import { describe, expect, it } from 'vitest';
 import { spellingOf } from '@variance-authority/mcp/tools';
-import { formatSlowest, overOf, scopeOf, slowestTests, spent } from './slowest-tests.js';
+import { overOf, scopeOf, slowestTests } from './slowest-tests.js';
+import { formatSlowest, spent } from './slowest-format.js';
 
 const ANYWHERE = { unrecorded: [] };
 const NO_CASES = { recording: '/cache/coverage.bin', unread: 'nothing is recorded there' };
@@ -116,6 +117,35 @@ describe('the slowest recorded test files, as printed', () => {
       .toBe('Slowest recorded test files, that entered src/a.ts: /r holds no row at src/a.ts, so it cannot say which files entered it.');
   });
 
+  it('ranks the files once for each class of machine they ran on, naming the machine, and counts what it left out once', () => {
+    const answer = printed([{
+      recording: '/cache/coverage.bin',
+      origin: 'own',
+      slowest: [{ file: 'test/b.test.ts', duration: 900 }, { file: 'test/c.test.ts', duration: 300 }],
+      timed: 3,
+      untimed: 1,
+      machines: [
+        { machine: { arch: 'x64', cores: 2, workers: 2 }, slowest: [{ file: 'test/b.test.ts', duration: 900 }], timed: 1 },
+        { slowest: [{ file: 'test/c.test.ts', duration: 300 }, { file: 'test/a.test.ts', duration: 40 }], timed: 2 },
+      ],
+      scope: ANYWHERE,
+      cases: NO_CASES,
+    }]);
+
+    expect(answer.split('\n').slice(2, 11)).toEqual([
+      'Slowest recorded test files, on x64, 2 cores, 2 workers, as their runner timed them:',
+      '  900 ms  test/b.test.ts',
+      '1 of 1 timed file(s) shown.',
+      '',
+      'Slowest recorded test files, on a machine its run did not name, as their runner timed them:',
+      '  300 ms  test/c.test.ts',
+      '   40 ms  test/a.test.ts',
+      '2 of 2 timed file(s) shown; 1 recorded file(s) have no duration.',
+      '',
+    ]);
+    expect(answer.split('\n').at(-1)).toBe('Slowest recorded test cases, on 2 classes of machine together: none read from /cache/coverage.bin, nothing is recorded there.');
+  });
+
   it('prints milliseconds under a second and tenths of a second above', () => {
     expect([0, 999, 1000, 12_345].map(spent)).toEqual(['0 ms', '999 ms', '1.0 s', '12.3 s']);
   });
@@ -217,6 +247,69 @@ describe('how many rows it lists', () => {
     expect(slowestTests.inputSchema['properties']).toHaveProperty('from.type', 'array');
     expect(slowestTests.inputSchema['properties']).toHaveProperty('to.type', 'array');
     expect(slowestTests.inputSchema['properties']).toHaveProperty('over.type', 'string');
+  });
+});
+
+describe('the slowest statement of a listed case', () => {
+  it('is one more line under the case: the file line, its time and its share of the case', () => {
+    const slowest = [
+      { file: 'test/a.test.ts', name: 'waits', duration: 1_400, times: [{ line: 10, time: 40 }, { line: 12, time: 1_204_000 }, { line: 11, time: 3_000 }] },
+      { file: 'test/a.test.ts', name: 'uncut', duration: 250 },
+      { file: 'test/b.test.ts', name: 'stopped', duration: 200, times: [{ line: 7, time: 230_000 }] },
+      { file: 'test/c.test.ts', name: 'even', duration: 4, times: [{ line: 5, time: 1_999 }, { line: 6, time: 1_999 }] },
+      { file: 'test/b.test.ts', name: 'quick', duration: 1, times: [{ line: 3, time: 2 }, { line: 4, time: 999 }] },
+    ];
+
+    const answer = printed([suite(read({ slowest, timed: 5 }))]).split('\n');
+
+    // A case stopped among cases running at once is timed to where its file ended: never more than the whole case.
+    // The slowest is read off every statement's time, the first reached among equals, from a millisecond, its share of the case
+    // as `variance story` gives it: microseconds over the case's, before the time is rounded to print.
+    expect(answer.slice(-10)).toEqual([
+      'Slowest recorded test cases, as their runner timed them:',
+      '   1.4 s  test/a.test.ts  waits',
+      '          slowest statement test/a.test.ts:12, 1.2 s, 86% of the case',
+      '  250 ms  test/a.test.ts  uncut',
+      '  200 ms  test/b.test.ts  stopped',
+      '          slowest statement test/b.test.ts:7, 230 ms, 100% of the case',
+      '    4 ms  test/c.test.ts  even',
+      '          slowest statement test/c.test.ts:5, 2 ms, 50% of the case',
+      '    1 ms  test/b.test.ts  quick',
+      '5 of 5 timed case(s) shown.',
+    ]);
+  });
+
+  it('is under the case in each list that names it, when different cases top the two', () => {
+    const near = { file: 'test/a.test.ts', name: 'near', duration: 900, limit: 1_000, times: [{ line: 4, time: 800_000 }] };
+    const long = { file: 'test/b.test.ts', name: 'long', duration: 3_000, limit: 30_000, times: [{ line: 9, time: 1_500_000 }] };
+    const bare = { file: 'test/c.test.ts', name: 'bare', duration: 500, limit: 1_000 };
+
+    const answer = printed([suite(read({ closest: [near, bare, long], slowest: [long, near, bare], limited: 3, timed: 3 }))]);
+
+    expect(answer.split('\n').slice(2, 9)).toEqual([
+      'Closest to their limit, each as run and limit:',
+      '  900 ms of 1.0 s  test/a.test.ts  near',
+      '                   slowest statement test/a.test.ts:4, 800 ms, 89% of the case',
+      '  500 ms of 1.0 s  test/c.test.ts  bare',
+      '  3.0 s of 30.0 s  test/b.test.ts  long',
+      '                   slowest statement test/b.test.ts:9, 1.5 s, 50% of the case',
+      '3 of 3 limited case(s) shown.',
+    ]);
+    expect(answer).toContain('   3.0 s  test/b.test.ts  long\n          slowest statement test/b.test.ts:9, 1.5 s, 50% of the case');
+  });
+
+  it('says beside it what surrounded the statement as it ended, naming only the figures read', () => {
+    const slowest = [
+      { file: 'test/a.test.ts', name: 'renders', duration: 1_400, times: [{ line: 12, time: 1_204_000, load: 16.25, rss: 300, free: 0, added: 30_000 }] },
+      { file: 'test/b.test.ts', name: 'node', duration: 200, times: [{ line: 7, time: 190_000, rss: 90, free: 2_048 }] },
+    ];
+
+    expect(printed([suite(read({ slowest, timed: 2 }))]).split('\n').slice(-5, -1)).toEqual([
+      '   1.4 s  test/a.test.ts  renders',
+      '          slowest statement test/a.test.ts:12, 1.2 s, 86% of the case; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 30000 nodes added',
+      '  200 ms  test/b.test.ts  node',
+      '          slowest statement test/b.test.ts:7, 190 ms, 95% of the case; as it ended: RSS 90 MiB, 2048 MiB free',
+    ]);
   });
 });
 

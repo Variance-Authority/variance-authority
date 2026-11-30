@@ -230,23 +230,13 @@
     "count": 1
   },
   {
-    "idiom": "code-unit-order",
-    "at": "packages/help/src/read.ts",
-    "count": 1
-  },
-  {
     "idiom": "atomic-write",
     "at": "packages/help/src/snapshot.ts",
-    "count": 3
+    "count": 1
   },
   {
     "idiom": "digest",
     "at": "packages/help/src/snapshot.ts",
-    "count": 1
-  },
-  {
-    "idiom": "code-unit-order",
-    "at": "packages/help/src/tools/grep.ts",
     "count": 1
   },
   {
@@ -257,6 +247,11 @@
   {
     "idiom": "code-unit-order",
     "at": "packages/history/src/flakiness.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/isolator/src/jest-transformer.ts",
     "count": 1
   },
   {
@@ -282,7 +277,7 @@
   {
     "idiom": "code-unit-order",
     "at": "packages/package/src/help.ts",
-    "count": 2
+    "count": 1
   },
   {
     "idiom": "code-unit-order",
@@ -300,14 +295,29 @@
     "count": 1
   },
   {
+    "idiom": "commonjs-load",
+    "at": "packages/playwright-test/src/file-selection.ts",
+    "count": 1
+  },
+  {
     "idiom": "timer",
     "at": "packages/playwright-test/src/in-place.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/playwright-test/src/story.fixture.ts",
     "count": 1
   },
   {
     "idiom": "timer",
     "at": "packages/playwright-test/src/vantage.ts",
     "count": 2
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/playwright-test/src/whole-file-shard.ts",
+    "count": 1
   },
   {
     "idiom": "fresh-page",
@@ -400,6 +410,11 @@
     "count": 1
   },
   {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/addon.ts",
+    "count": 1
+  },
+  {
     "idiom": "timer",
     "at": "packages/sense/src/index-turn.ts",
     "count": 1
@@ -415,8 +430,53 @@
     "count": 1
   },
   {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-cache-directory.ts",
+    "count": 1
+  },
+  {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/jest-journey-artifact.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-placing.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-preset.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-prewarm-worker.cts",
+    "count": 2
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-prewarm.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-runtime.cts",
+    "count": 2
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-selection.ts",
+    "count": 2
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-transform.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-transformer.ts",
     "count": 1
   },
   {
@@ -432,6 +492,11 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/mainline-layer.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/sense/src/test-selection/page.ts",
     "count": 2
   },
   {
@@ -447,6 +512,11 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/stage.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/server/src/backend-sqlite.ts",
     "count": 1
   },
   {
@@ -495,6 +565,11 @@
     "count": 1
   },
   {
+    "idiom": "commonjs-load",
+    "at": "packages/tribunal/src/node/database.ts",
+    "count": 1
+  },
+  {
     "idiom": "digest",
     "at": "packages/tribunal/src/objects.ts",
     "count": 1
@@ -502,6 +577,11 @@
   {
     "idiom": "code-unit-order",
     "at": "packages/tribunal/src/review-read.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/tribunal/src/testing.ts",
     "count": 1
   },
   {
@@ -568,6 +648,41 @@
     "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/spec/euros.spec.mjs",
     "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/arrival.spec.ts",
+    "count": 20
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/broker.spec.ts",
+    "count": 28
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/naive.spec.ts",
+    "count": 4
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/reentry.spec.ts",
+    "count": 11
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/unmoved.spec.ts",
+    "count": 3
+  },
+  {
+    "idiom": "timer",
+    "at": "cases/page-broker-case/src/spec/unmoved.spec.ts",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/page-broker-case/src/spec/whole.spec.ts",
+    "count": 13
   },
   {
     "idiom": "fresh-page",
@@ -645,14 +760,44 @@
     "count": 1
   },
   {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/coverage-page.chromium.test.ts",
+    "count": 2
+  },
+  {
     "idiom": "timer",
     "at": "packages/cli/src/commands/index-command.integration.test.ts",
     "count": 2
   },
   {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/index-wait.integration.test.ts",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/ran-page.chromium.test.ts",
+    "count": 3
+  },
+  {
     "idiom": "fresh-page",
     "at": "packages/cli/src/commands/report-page.chromium.test.ts",
     "count": 2
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/source-index-share.test.ts",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-history.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-page.chromium.test.ts",
+    "count": 3
   },
   {
     "idiom": "timer",
@@ -737,7 +882,7 @@
   {
     "idiom": "fresh-page",
     "at": "packages/playwright/src/harness.chromium.test.ts",
-    "count": 1
+    "count": 2
   },
   {
     "idiom": "fresh-page",
@@ -883,5 +1028,10 @@
     "idiom": "timer",
     "at": "packages/tribunal/src/ui/look.test.tsx",
     "count": 2
+  },
+  {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/scripts/tuned-cost.mjs",
+    "count": 1
   }
 ]

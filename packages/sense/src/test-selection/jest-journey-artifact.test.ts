@@ -4,13 +4,15 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import type { ModuleId } from '../instrument/index.js';
-import { native, nativeAvailable, type NativeJourneyModule } from '../native.js';
+import { native, nativeAvailable } from '../addon.js';
+import type { NativeJourneyModule } from '../native-journey.js';
 import caseOwner from './case-owner.cjs';
 import preconditions from './case-preconditions.cjs';
 import { rowOf } from './case-said.js';
 import { packCase, packFrames } from './cases.js';
 import { decodeExecutionIndex } from './execution-format.js';
-import { nativeModule, stitchJourneyArtifacts } from './jest-journey-artifact.js';
+import { stitchJourneyArtifacts } from './jest-journey-artifact.js';
+import { nativeModule } from './native-modules.js';
 import type { CapturedModule } from './instrumented-modules.js';
 import journalFormat from './journal-format.cjs';
 

@@ -33,8 +33,20 @@ export const NAVIGATION = [
     ],
   },
   {
+    label: "Golden paths",
+    items: [
+      { href: "/docs/path-faster-ci", label: "Make CI faster" },
+      { href: "/docs/path-visual-review", label: "Review a visual change" },
+      { href: "/docs/path-code-review", label: "Review a pull request" },
+      { href: "/docs/path-lean-suite", label: "Keep a test suite lean" },
+      { href: "/docs/path-agent-orientation", label: "Orient a coding agent in a codebase" },
+      { href: "/docs/path-test-failure", label: "Find out why a test failed or hangs" },
+    ],
+  },
+  {
     label: "Theory",
     items: [
+      { href: "/docs/first-principles", label: "First principles", cluster: "Testing and dependencies" },
       { href: "/docs/tests", label: "Tests preserve the paths we care about", cluster: "Testing and dependencies" },
       { href: "/docs/on-testing", label: "On testing", cluster: "Testing and dependencies" },
       { href: "/docs/on-dependencies", label: "On dependencies", cluster: "Testing and dependencies" },
@@ -63,7 +75,22 @@ export const NAVIGATION = [
   {
     label: "Your test suite",
     items: [
+      { href: "/docs/supported-frameworks", label: "Supported frameworks", cluster: "Test coverage and scope" },
+      { href: "/docs/vitest", label: "Vitest", cluster: "Your test runner" },
+      { href: "/docs/jest", label: "Jest", cluster: "Your test runner" },
+      { href: "/docs/rstest", label: "Rstest", cluster: "Your test runner" },
+      { href: "/docs/playwright", label: "Playwright", cluster: "Your test runner" },
+      { href: "/docs/storybook", label: "Storybook", cluster: "Your test runner" },
+      { href: "/docs/node-test", label: "node:test", cluster: "Your test runner" },
+      { href: "/docs/jvm", label: "A JVM on the JUnit Platform", cluster: "Your test runner" },
+      { href: "/docs/python", label: "pytest", cluster: "Your test runner" },
+      { href: "/docs/rust", label: "Cargo", cluster: "Your test runner" },
+      { href: "/docs/node-test-reference", label: "node:test reference", cluster: "Your test runner" },
+      { href: "/docs/jvm-reference", label: "JVM reference", cluster: "Your test runner" },
+      { href: "/docs/python-reference", label: "pytest reference", cluster: "Your test runner" },
+      { href: "/docs/rust-reference", label: "Cargo reference", cluster: "Your test runner" },
       { href: "/docs/better-tests", label: "Make a test suite faster and more reliable", cluster: "Test coverage and scope" },
+      { href: "/docs/review-coverage", label: "Review coverage on every pull request", cluster: "Test coverage and scope" },
       { href: "/docs/own-fewer-tests", label: "Own fewer tests", cluster: "Test coverage and scope" },
       { href: "/docs/test-level-coverage", label: "Test-level coverage", cluster: "Test coverage and scope" },
       { href: "/docs/case-preconditions", label: "Record the state each test ran under", cluster: "Test coverage and scope" },
@@ -74,7 +101,6 @@ export const NAVIGATION = [
       { href: "/docs/sharding", label: "Split a suite across CI jobs", cluster: "Run less of the suite" },
       { href: "/docs/changes-before-and-beyond", label: "Changes before and beyond", cluster: "Run less of the suite", theory: true, description: "Changes before execution begins, and dependencies beyond the code being tested." },
       { href: "/docs/distance", label: "Measure test distance", cluster: "Run less of the suite" },
-      { href: "/docs/jvm", label: "Select Java tests from the methods each one ran", cluster: "Run less of the suite" },
       { href: "/docs/optimize-a-test", label: "Make one test cost less", cluster: "Make one test cost less" },
       { href: "/docs/distill", label: "Distil a test to what it witnesses", cluster: "Make one test cost less" },
     ],
@@ -123,6 +149,7 @@ export const NAVIGATION = [
       { href: "/docs/changelog", label: "Record why a baseline changed", cluster: "Decide and retain" },
       { href: "/docs/history", label: "Find changes that keep returning", cluster: "Decide and retain" },
       { href: "/docs/sharing", label: "Share evidence across systems", cluster: "Decide and retain", description: "Share run reports, execution records, and derived evidence across systems." },
+      { href: "/docs/record-lifecycle", label: "Where each checkout's record comes from", cluster: "Decide and retain" },
       { href: "/docs/cache", label: "Choose where the cache lives", cluster: "Decide and retain" },
       { href: "/docs/replacing", label: "Fit into a screenshot suite", cluster: "Adopt visual review" },
       { href: "/docs/gates", label: "Build gates and execution", cluster: "Adopt visual review" },
@@ -163,6 +190,8 @@ export const NAVIGATION = [
       { href: "/docs/source-structures", label: "Source structures", cluster: "Source and execution records" },
       { href: "/docs/source", label: "Source scan", cluster: "Source and execution records" },
       { href: "/docs/execution-record", label: "Execution record", cluster: "Source and execution records" },
+      { href: "/docs/trace", label: "Trace", cluster: "Source and execution records" },
+      { href: "/docs/view", label: "View", cluster: "Source and execution records" },
       { href: "/docs/how-selection-scales", label: "How the test-to-code map stays small", cluster: "Source and execution records" },
       { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Source and execution records" },
       { href: "/docs/presentation-reference", label: "Presentation evidence", cluster: "UI and runtime evidence" },
@@ -248,7 +277,7 @@ export interface DocumentationIndex {
 
 /** Existing question and integration pages are also top-level browsing entries. */
 const ENTRY_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  '/docs': ['Code exploration', 'Your test suite', 'Investigate a run'],
+  '/docs': ['Golden paths', 'Code exploration', 'Your test suite', 'Investigate a run'],
   '/start': ['Visual review integrations'],
   '/agents': ['Agents'],
 };

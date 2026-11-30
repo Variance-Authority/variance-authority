@@ -107,7 +107,7 @@ describe('variance ask over a private app that reaches into another package', ()
     const { code, out } = await run(['ask', 'uses', '--name', 'roundTax']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('`roundTax` [const] is imported in 1 place, inside @acme/lib, and no entry publishes it; it is exported at packages/lib/src/internal/math.ts:5.');
-    expect(out).toMatch(/^packages\/lib\/src\/internal\/rounded\.ts:1 — @acme\/lib; used on line 2$/m);
+    expect(out).toMatch(/^packages\/lib\/src\/internal\/rounded\.ts:1; used on line 2$/m);
   });
 
   it('answers `uses` for a name exported and not published that nothing imports, saying so', async () => {
@@ -149,11 +149,11 @@ describe('variance ask over a private app that reaches into another package', ()
     );
 
     const uses = await run(['ask', 'uses', '--name', 'roundTax']);
-    // Each declaration is answered with its own imports, never one count for both.
-    expect(uses.out).toMatch(/^`roundTax` \[const\] is exported, without being published, at packages\/kit\/src\/money\/round\.ts:1, and nothing in this workspace imports it;/m);
-    const [, lib] = uses.out.split('`roundTax` is exported, without being published, at packages/lib/src/internal/math.ts:5 as well, which is another declaration.');
-    expect(lib).toMatch(/^Imported in 1 place, inside @acme\/lib\.$/m);
-    expect(lib).toMatch(/^packages\/lib\/src\/internal\/rounded\.ts:1 — @acme\/lib; used on line 2$/m);
+    // Each declaration is counted with its own imports, never one count for both; the one imported leads.
+    expect(uses.out).toMatch(/^`roundTax` \[const\] is imported in 1 place, inside @acme\/lib, and no entry publishes it; it is exported at packages\/lib\/src\/internal\/math\.ts:5\.$/m);
+    expect(uses.out).toMatch(/^ {2}packages\/kit\/src\/money\/round\.ts:1, exported without being published, imported nowhere$/m);
+    const lib = (await run(['ask', 'uses', '--name', 'roundTax', '--file', 'packages/lib/src/internal/math.ts'])).out;
+    expect(lib).toMatch(/^packages\/lib\/src\/internal\/rounded\.ts:1; used on line 2$/m);
   });
 
   const TAXES = 'export const roundTax = (amount: number): number => amount;\nexport const rate = 1;\n';
@@ -215,7 +215,7 @@ describe('variance ask over a private app that reaches into another package', ()
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     writeFileSync(join(root, 'packages/lib/src/internal/math.ts'), 'export function addTax(amount: number): number {\n  return amount;\n}\n\nexport const unrelated = 1;\n');
 
-    const { code, out } = await run(['ask', 'symbol', '--name', 'roundTax', '--just-answer']);
+    const { code, out } = await run(['ask', 'symbol', '--name', 'roundTax']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('exported, without being published, at packages/lib/src/internal/math.ts:5 by @acme/lib');
     expect(out).not.toContain('export const unrelated');
@@ -225,10 +225,10 @@ describe('variance ask over a private app that reaches into another package', ()
     const file = 'packages/lib/src/internal/passes.ts';
     const root = checkout({ [file]: "export { passedOn } from 'not-installed';\n" });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-    expect((await run(['ask', 'symbol', '--name', 'passedOn', '--just-answer'])).out).toContain("export { passedOn } from 'not-installed';");
+    expect((await run(['ask', 'symbol', '--name', 'passedOn'])).out).toContain("export { passedOn } from 'not-installed';");
     writeFileSync(join(root, file), '// passedOn went elsewhere\n');
 
-    const { code, out } = await run(['ask', 'symbol', '--name', 'passedOn', '--just-answer']);
+    const { code, out } = await run(['ask', 'symbol', '--name', 'passedOn']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain(`exported, without being published, at ${file}:1 by @acme/lib`);
     expect(out).not.toContain('went elsewhere');
@@ -246,8 +246,9 @@ describe('variance ask over a private app that reaches into another package', ()
       expect(unwritten.out).toContain('No file in this workspace declares `neverWritten`, at its top level or as a member.');
       expect(unwritten.out).toContain('A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.');
       expect(unwritten.out).not.toContain('See the skill');
-      // Dated with the generation it was read from, as every answer is.
-      expect(unwritten.out).toMatch(/^Snapshot \S+\.$/mu);
+      // Dated with the generation it was read from, as every answer is, which
+      // `variance index` made before the question, so the checkout was not compared with it.
+      expect(unwritten.out).toMatch(/^Snapshot \S+ may miss later changes: run `variance index`\.$/mu);
       // `uses` asks nothing of the installed dependencies; `symbol` says what they publish.
       if (verb === 'uses') expect(unwritten.out).not.toContain('installed dependency');
       else expect(unwritten.out).toContain('installed dependency');

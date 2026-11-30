@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { PageStory } from './page.js';
+import type { PageStory } from './page-story.js';
 
 /** Built, as `format.test.ts` reads it: the format `require`s its neighbours by the names the build gives them. */
 const { pageStories } = (await import('../../dist/story/page.js')) as typeof import('./page.js');
@@ -71,6 +71,41 @@ describe('page stories', () => {
     expect([...story.visits]).toEqual([0 | EVALUATING, 1, 0 | EVALUATING]);
     expect(story.notes).toEqual([[2, 'console.log left']]);
     expect(story.lines).toEqual([[0, 5, 0]]);
+  });
+
+  it('names each navigation on the document it loaded, and a reload where the engine says so', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'page-stories-'));
+    directories.push(directory);
+    const stories = pageStories(directory);
+    const rows = { ids: ['a'], counts: [2], bases: [0] };
+
+    stories.line(subject, 5);
+    // A chain arrives nested: each document carries the one it replaced. The
+    // second loaded the address the first had, by a link and not a reload.
+    const first = drained({ tape: [0], rows, url: 'http://shop.test/checkout' });
+    const second = drained({ tape: [1], rows, url: 'http://shop.test/checkout', before: [first] });
+    stories.add(subject, drained({ tape: [0], rows, url: 'http://shop.test/checkout', reload: true, before: [second] }));
+    stories.write(subject, false);
+
+    expect(written(directory).notes).toEqual([
+      [1, 'page navigated http://shop.test/checkout'],
+      [2, 'page reloaded http://shop.test/checkout'],
+    ]);
+  });
+
+  it('cuts a long address after the reload it says', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'page-stories-'));
+    directories.push(directory);
+    const stories = pageStories(directory);
+    const rows = { ids: ['a'], counts: [2], bases: [0] };
+    const url = `data:text/html,${'x'.repeat(2000)}`;
+
+    stories.add(subject, drained({ tape: [0], rows, url, reload: true, before: [drained({ tape: [0], rows, url })] }));
+    stories.write(subject, false);
+
+    const [[, note]] = written(directory).notes;
+    expect(note).toMatch(/^page reloaded data:text\/html,x+…$/);
+    expect(note.length).toBeLessThan(url.length);
   });
 
   it('says which frame and document each part ran in, and where the runner spoke between them', () => {

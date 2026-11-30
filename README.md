@@ -31,10 +31,10 @@ as the investigation grows.
 | Find where to start in an unfamiliar codebase | [Choose an orientation route](docs/orientation.md): exact text, exported names inside one import neighbourhood, or a captured UI subject you can describe. |
 | Use a library the way this project already does | [Ask what the file can import](docs/tech-stack.md): the packages its workspace declares, the installed signature of a name, and the agent skills a package ships, all read from `node_modules`. |
 | Find out why this test is stuck | [Hold a Playwright test at a line you chose](docs/agent-interrogate.md) and inspect the page and announced work while that exact test is still running. |
-| Run the tests this edit needs | [Set one variable on the Vitest or Jest run you already call](docs/test-an-edit.md) and it leaves out every test file that never executed the code you changed, nearest tests first if you ask. A test with no complete recording always runs. |
+| Run the tests this edit needs | [Set one variable on the test run you already call](docs/test-an-edit.md) and it leaves out, under any of the [supported frameworks](docs/supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach), every test file that never executed the code you changed, nearest tests first if you ask. A test with no complete recording always runs. |
 | Make one test smaller | [Find the modules loaded and components rendered that the test never used](docs/distill.md), try one substitution, and confirm it with the same test. |
 | Understand an interface | [Measure grouping, spacing, alignment, emphasis, and repetition](docs/presentation.md) on the live page, make an edit, and measure again. |
-| Explain what changed | [Keep text, accessibility, layout, styles, and pixels separate](docs/explain-variance.md), then trace a changed region to its component and source location. |
+| Explain what changed | [Keep text, accessibility, layout, styles, and pixels separate](docs/explain-variance.md), see which regions changed shape and which only colour, then trace a changed region to its component and source location, with strong changes named before a faint repaint. |
 | Check whether the work did what you intended | [Compare the intentions declared before an edit](docs/reasoning.md) with its observed effects: what landed, what did not, and what changed outside the declared scope. |
 
 ## Give your coding agent the same evidence
@@ -143,10 +143,14 @@ To drive the whole loop from a config file instead of from inside a test, use
 npm install --save-dev @variance-authority/cli
 ```
 
+The package installs one command, `variance`. Run it through your package
+manager (`yarn variance`, `pnpm exec variance`, or a `package.json` script),
+which finds the installed copy and never fetches another.
+
 ```bash
-npx variance run --config variance.config.json
-npx variance accept --config variance.config.json cart/empty
-npx variance run --config variance.config.json
+variance run --config variance.config.json
+variance accept --config variance.config.json cart/empty
+variance run --config variance.config.json
 ```
 
 The first durable run exits `0` and reports its subjects as `new`. Accept the
@@ -179,15 +183,22 @@ language the tool is written in. JavaScript and TypeScript in every dialect,
 stylesheets, Python, Rust, Java, Kotlin and Swift are read into one graph, and a
 diff that spans several of them is answered in one walk.
 
+Framework file formats and bundler-only aliases are not read yet. Vue and Svelte
+single-file components are not indexed, the template and stylesheet files an
+Angular component names in `templateUrl` and `styleUrls` are not linked to it,
+and an import alias declared only in a bundler's configuration does not resolve
+— one declared as `paths` in a `tsconfig` does. [The source scan's
+limits](docs/source.md#limits) say what each one leaves out.
+
 ```bash
-npx variance reach --since origin/main
+variance reach --since origin/main
 ```
 
 That prints the files the change reaches, one per line, so you can hand them to
 whatever runs them:
 
 ```bash
-npx variance reach --since origin/main | grep '_test\.py$' | xargs pytest
+variance reach --since origin/main | grep '_test\.py$' | xargs pytest
 ```
 
 There is no framework integration behind this and none is implied: the answer is
@@ -224,8 +235,8 @@ only on identities their producers emitted.
 
 ## Where it fits
 
-The [adoption gates](docs/gates.md) state where the tool fits Playwright,
-Storybook, Jest, and Vitest — under jsdom and in browser mode. The
+The [adoption gates](docs/gates.md) state where visual review fits each
+[runner it starts from](docs/supported-frameworks.md#add-visual-review). The
 [product comparison](docs/compare-visual-review.md) states what Percy, Chromatic, Argos,
 and Applitools provide that this project does not.
 
@@ -287,10 +298,14 @@ Two questions meet in this repository — *what did this change look like* and
   graph can](docs/selecting.md#what-a-record-shows-that-no-graph-can) is where a
   record's answer differs from any graph's.
 - [**Nx affected**](https://nx.dev/), [**Turborepo**](https://turborepo.com/),
-  [**Bazel**](https://bazel.build/) — selection at the project or target grain,
-  from dependencies you declare rather than executions anyone observed. Coarse,
-  correct, and orthogonal: they decide which packages to build, and the record
+  [**Bazel**](https://bazel.build/) — selection of whole tasks or targets, from
+  a dependency graph and task inputs or, with Nx's
+  [Ultracache](https://nx.dev/docs/features/ci-features/remote-cache#ultracache-and-affected),
+  from the files a task read in CI. Coarse and orthogonal: they decide which tasks run, and the record
   decides which tests inside one of them had a reason to run.
+  [`variance job`](https://variance-authority.dev/reference/packages/cli#job-record-what-a-build-read) records
+  the files a build read on your own CI, and says whether one of them changed;
+  nothing here orders tasks or restores their outputs yet.
 - [**TraceDecay**](https://github.com/ScriptedAlchemy/tracedecay) — source
   extraction across some sixty languages into one graph. The same appetite for
   reading a whole polyglot repository that

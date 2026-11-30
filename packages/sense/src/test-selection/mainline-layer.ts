@@ -8,10 +8,11 @@
  * a fresh worktree gets the primary checkout's record. A seam never fetches.
  *
  * They meet here. A fetch keeps the record at
- * `<cache>/share/read/<suite>/<commit>/` and names it in `fetched.json`. A
- * record fetched for one mainline answers nothing about another, and only the
- * CLI can say which is selected, so {@link lastFetchedMainline} takes that from
- * a reader that worked it out.
+ * `<cache>/share/read/<suite>/<commit>/`, in the cache every checkout of the
+ * repository shares, and names it in `fetched.json` there. Each reader picks
+ * the kept record its own `HEAD` holds. A record fetched for one mainline
+ * answers nothing about another, and only the CLI can say which is selected,
+ * so {@link lastFetchedMainline} takes that from a reader that worked it out.
  */
 
 // compass: variance-authority.reach
@@ -20,7 +21,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { cacheRootFor, primaryCacheRoot } from './cache-layers.js';
+import { native } from '../addon.js';
+import { cacheRootFor, listWorktrees, primaryCacheRoot, primaryCheckout } from './cache-layers.js';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { commitRunsFile, type CommitRuns } from './commit-runs.js';
 import { caseSectionsOf } from './case-record.js';
@@ -29,11 +31,12 @@ import { openSetExecutionIndex } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { IndexLock } from './index-lock.js';
-import { writeOwnLayer } from './own-layer.js';
+import { pinOf, writeOwnLayer } from './own-layer.js';
 import { repositoryRoot } from './repository-root.js';
-import { declaredSuites } from './suites.js';
+import { whyAbsent } from './native-modules.js';
+import { declaredSuites, onlySuite } from './suites.js';
 
-/** The file a fetch names the mainline's record in, beside the commit directories it keeps. */
+/** The file that names the mainline's record: in its commit's directory for a fetch, beside the directories for a read handed to this checkout. */
 export const FETCHED_MAINLINE = 'fetched.json';
 
 /** What {@link FETCHED_MAINLINE} holds. */
@@ -48,9 +51,13 @@ export interface FetchedMainline {
   readonly base?: string;
   /** Another job of this run read it and handed it on: the run's answer, which no reader in it asks the line past. */
   readonly handed?: true;
+  /** The mainline's entry was marked partial: the run behind it ran part of the suite, and a whole one at the same commit replaces it. */
+  readonly partial?: true;
+  /** The share keeps only its latest record, which runs ahead of a merge base: the newest such fetch answers every checkout. */
+  readonly latest?: true;
 }
 
-/** The mainline's record of one suite, as the last fetch on this machine kept it. */
+/** The mainline's record of one suite, as a fetch on this machine kept it. */
 export interface LastFetched extends FetchedMainline {
   readonly suite: string;
   /** The record: its coverage, and its cases when the publishing run kept them. */
@@ -66,82 +73,157 @@ export function mainlineReadRoot(cacheRoot: string, suite: string): string {
 
 /**
  * Record that the mainline's record of `suite` was fetched into
- * `<readRoot>/<commit>/`. Called by the fetch once every file it keeps is in
- * place, so a seam that reads this finds them.
+ * `<readRoot>/<commit>/`. A fetched record is named in its own directory, which
+ * says what it holds to every reader that picks it; a read a run handed this
+ * checkout is named beside the directories alone, as it is this checkout's,
+ * and the directory may be one every checkout picks from. A fetch into this
+ * checkout's own cache ends a read handed to it; one into another checkout's,
+ * `shared`, leaves that checkout's standing. Called by the fetch once every
+ * file it keeps is in place, so a seam that reads this finds them. Replaced
+ * whole, so no reader meets a half-written one.
  */
-export async function writeFetchedMainline(
-  cacheRoot: string,
-  suite: string,
-  fetched: FetchedMainline,
-): Promise<void> {
-  const file = join(mainlineReadRoot(cacheRoot, suite), FETCHED_MAINLINE);
-  await mkdir(dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}-${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(fetched)}\n`);
-  await rename(temporary, file);
+export async function writeFetchedMainline(cacheRoot: string, suite: string, fetched: FetchedMainline, shared = false): Promise<void> {
+  const readRoot = mainlineReadRoot(cacheRoot, suite);
+  const text = Buffer.from(`${JSON.stringify(fetched)}\n`);
+  if (fetched.handed === true) return place(join(readRoot, FETCHED_MAINLINE), text);
+  await place(join(readRoot, fetched.commit, FETCHED_MAINLINE), text);
+  if (!shared) await rm(join(readRoot, FETCHED_MAINLINE), { force: true });
 }
 
-/** The pointer in one read root, or undefined when there is none or it does not read. */
+/** The pointer in one read root, or in one commit's directory under it, or undefined when there is none or it does not read. */
 export function readFetchedMainline(readRoot: string): FetchedMainline | undefined {
   try {
     const value = JSON.parse(readFileSync(join(readRoot, FETCHED_MAINLINE), 'utf8')) as Partial<FetchedMainline>;
     if (typeof value.mainline !== 'string' || typeof value.commit !== 'string' || typeof value.fetched !== 'string') return undefined;
-    const { mainline, commit, fetched, base, handed } = value;
-    return { mainline, commit, fetched, ...(typeof base === 'string' ? { base } : {}), ...(handed === true ? { handed } : {}) };
+    const { mainline, commit, fetched, base, handed, partial, latest } = value;
+    return {
+      mainline,
+      commit,
+      fetched,
+      ...(typeof base === 'string' ? { base } : {}),
+      ...(handed === true ? { handed } : {}),
+      ...(partial === true ? { partial } : {}),
+      ...(latest === true ? { latest } : {}),
+    };
   } catch {
     return undefined;
   }
 }
 
 /**
- * The newest mainline record of `suite` fetched on this machine, or undefined
- * when the suite is not given to the share or nothing has been fetched.
- *
- * Two caches are asked, this checkout's and a worktree's primary's, or
- * `cacheRoot` alone, the newest winning, unless this checkout's read was handed
- * on, and then it alone is asked. A pointer whose record is not on disk
- * or does not read in this build is passed over, and so is one for another
- * mainline than `selected`. `null` is a selection that could not be read, so
- * none answers; a caller with none to hand in takes the newest. Synchronous, as
- * {@link nearestTestCoverage} cannot wait, and it opens the record, so a reader
- * asks it only once the checkout's own layer has none.
+ * The mainline record of `suite` for `root`'s `HEAD`: the first of
+ * {@link keptMainlines} this build reads. A checkout a run handed its read
+ * takes that read alone. Synchronous, as {@link nearestTestCoverage} cannot
+ * wait.
  */
 export function lastFetchedMainline(root: string, suite: string | undefined, cacheRoot?: string, selected?: string | null): LastFetched | undefined {
   if (selected === null) return undefined;
   const declared = declaredSuites(root);
-  const name = suite ?? (declared?.length === 1 ? declared[0]!.name : undefined);
+  const name = suite ?? onlySuite(declared);
   if (name === undefined || declared?.find((one) => one.name === name)?.carry !== 'share') return undefined;
-  let newest: LastFetched | undefined;
-  for (const cache of fetchCaches(root, cacheRoot, name)) {
-    const readRoot = mainlineReadRoot(cache, name);
-    const pointer = readFetchedMainline(readRoot);
-    // FIXME: a runner seam and a sense reader have no selection, so they take a record fetched for another mainline; moving the selection below the CLI closes it (#962).
-    if (pointer === undefined || (selected !== undefined && pointer.mainline !== selected)) continue;
-    if (newest !== undefined && newest.fetched >= pointer.fetched) continue;
-    const coverage = join(readRoot, pointer.commit, 'coverage.bin');
-    if (!existsSync(coverage)) continue;
-    const runs = commitRunsFile(coverage);
-    const found: LastFetched = {
-      ...pointer,
-      suite: name,
-      coverage,
-      ...(existsSync(runs) ? { runs } : {}),
-    };
-    // One this build does not read, fetched by another version of it, is no
-    // base: every reader passes it over here, rather than each checking again.
-    if (fetchedMainlineReads(found)) newest = found;
+  // FIXME: a runner seam and a sense reader have no selection, so they take a record fetched for another mainline; moving the selection below the CLI closes it (#962).
+  if (mainlineHanded(root, name, cacheRoot)) {
+    const own = mainlineReadRoot(cacheRoot ?? cacheRootFor(repositoryRoot(root)), name);
+    const pointer = readFetchedMainline(own);
+    return pointer !== undefined && (selected === undefined || pointer.mainline === selected) ? fetchedRecord(own, pointer, name) : undefined;
   }
-  return newest;
+  for (const one of keptMainlines(root, name, cacheRoot, selected)) {
+    const found = fetchedRecord(one.readRoot, one.pointer, name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
-function fetchCaches(root: string, cacheRoot: string | undefined, suite: string): readonly string[] {
+/**
+ * The mainline records of `suite` kept for `root`, of `selected` when it is
+ * named, across the shared cache and this checkout's own ({@link fetchStores}),
+ * in the order a reader takes them: the addon's `keptMainlines`, which the
+ * executable's `symbol --line` takes too.
+ */
+function keptMainlines(root: string, name: string, cacheRoot?: string, selected?: string): readonly { readonly readRoot: string; readonly pointer: FetchedMainline }[] {
+  const order = native()?.keptMainlines;
+  if (order === undefined) throw new Error(`the mainline pick requires the Sense native addon: ${whyAbsent('keptMainlines')}`);
+  const readRoots = fetchStores(root, name, cacheRoot).map((cache) => mainlineReadRoot(cache, name));
+  return order(repositoryRoot(root), readRoots, selected ?? null).flatMap(({ readRoot, commit }) => {
+    const pointer = readFetchedMainline(join(readRoot, commit));
+    return pointer === undefined ? [] : [{ readRoot, pointer }];
+  });
+}
+
+/**
+ * The commits of `kept` that `from` contains, nearest first, from the addon's
+ * one walk, which stops at the last of them. `landedAfter` leaves out what was
+ * committed before it; `firstParent` counts only that line, where a mainline
+ * publishes; `first` stops at that many, so a caller reading them one by one
+ * goes on from the parent of the last and walks no further than it reads.
+ * Synchronous, as {@link lastFetchedMainline} cannot wait.
+ */
+export function keptBehind(checkout: string, from: string, kept: ReadonlySet<string>, along: { readonly firstParent?: boolean; readonly landedAfter?: number; readonly first?: number } = {}): readonly string[] {
+  const walk = native()?.keptBehind;
+  if (walk === undefined) throw new Error(`the walk behind a commit requires the Sense native addon: ${whyAbsent('keptBehind')}`);
+  return walk(checkout, from, [...kept], along.firstParent === true, along.landedAfter === undefined ? null : Math.floor(along.landedAfter / 1000), along.first ?? null);
+}
+
+/** The record `pointer` names under `readRoot`, when it is there and reads in this build. */
+function fetchedRecord(readRoot: string, pointer: FetchedMainline, suite: string): LastFetched | undefined {
+  const coverage = join(readRoot, pointer.commit, 'coverage.bin');
+  if (!existsSync(coverage)) return undefined;
+  const runs = commitRunsFile(coverage);
+  const found: LastFetched = { ...pointer, suite, coverage, ...(existsSync(runs) ? { runs } : {}) };
+  // One this build does not read, fetched by another version of it, is no
+  // base: every reader passes it over here, rather than each checking again.
+  return fetchedMainlineReads(found) ? found : undefined;
+}
+
+/**
+ * The caches that hold `suite`'s fetched mainline records for `root`, in the
+ * order a fetch tries to keep one: the one the caller named; this checkout's
+ * own when a run handed it its read, which is that job's alone; else the
+ * primary checkout's, so every checkout of the repository reads what one
+ * fetched, then this checkout's own, for a worktree that may not write its
+ * primary's. A record is keyed by the commit it was published at, so two
+ * checkouts keeping one write the same bytes.
+ */
+export function fetchStores(root: string, suite: string, cacheRoot?: string): readonly string[] {
   if (cacheRoot !== undefined) return [cacheRoot];
   const here = repositoryRoot(root);
   const own = cacheRootFor(here);
-  // A read handed here is this job's, whatever newer record a worktree's primary checkout fetched.
   if (mainlineHanded(root, suite)) return [own];
-  const primary = primaryCacheRoot(here);
-  return primary === own ? [own] : [own, primary];
+  const shared = primaryCacheRoot(here);
+  return shared === own ? [own] : [shared, own];
+}
+
+/**
+ * The commits the checkouts of `root`'s repository read of each shared suite,
+ * each by its own `HEAD`: the records a prune of the shared cache keeps. For
+ * each, every record it ranks up to the first this build reads, so a pick
+ * another build of a sibling reads is kept too. Absent when git cannot list
+ * the checkouts, so a prune takes none of them.
+ */
+export async function pinnedMainlines(root: string): Promise<readonly string[] | undefined> {
+  const checkouts = await listWorktrees(primaryCheckout(repositoryRoot(root)));
+  if (checkouts === undefined) return undefined;
+  const pinned = new Set<string>();
+  for (const checkout of checkouts) {
+    // Each checkout's own suites: a sibling may still carry one this checkout renamed.
+    for (const { name } of (declaredSuites(checkout) ?? []).filter((one) => one.carry === 'share')) {
+      for (const one of keptMainlines(checkout, name)) {
+        pinned.add(one.pointer.commit);
+        if (fetchedRecord(one.readRoot, one.pointer, name) !== undefined) break;
+      }
+    }
+  }
+  return [...pinned];
+}
+
+/**
+ * Whether a run records the files it ran and nothing else, on no base: a shard
+ * of a whole run, or of a selected run handed its read ({@link mainlineHanded}),
+ * which the fan-in folds over that read. A selected shard handed none records
+ * over its base, so its later wave selects from what its earlier one ran.
+ */
+export function recordsAlone(sharded: boolean, selected: boolean, handed: boolean): boolean {
+  return sharded && (!selected || handed);
 }
 
 /**
@@ -197,7 +279,7 @@ export async function layFetchedMainline(record: LastFetched, lock: IndexLock): 
   await place(commitRunsFile(file), runs);
   await place(file, coverage);
   // The ledger names the milestone and no test of this checkout's yet.
-  await writeOwnLayer(file, { pinned: { mainline: record.mainline, commit: record.commit }, ran: [] });
+  await writeOwnLayer(file, { pinned: pinOf(record), ran: [] });
   return true;
 }
 
@@ -249,6 +331,7 @@ function seeded(held: CommitRuns): Uint8Array {
   return Buffer.from(commitRunsText({ ...held, runs: 0 }));
 }
 
+/** `bytes` at `file`, replaced whole so no reader meets a half-written one, or `file` gone when there are none. */
 async function place(file: string, bytes: Uint8Array | undefined): Promise<void> {
   if (bytes === undefined) {
     await rm(file, { force: true });

@@ -7,7 +7,7 @@ import type {
   PlaywrightWorkerArgs,
 } from '@playwright/test';
 import { hashComponents, overlaySourceIndex } from '@variance-authority/core/attribute';
-import { documentDigest } from '@variance-authority/core/format';
+import { blackBoxRefusal, documentDigest } from '@variance-authority/core/format';
 import { normalize } from '@variance-authority/core/rules';
 import type { CaptureArtifact } from '@variance-authority/core';
 import type { SourceIndex } from '@variance-authority/core/attribute';
@@ -32,11 +32,8 @@ import { varianceDocumentFixtures, type VarianceDocumentFixtures } from './docum
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { withEvidence, type Observed } from './evidence.js';
 import { engineOf, promote } from './promote.js';
-import {
-  createExecutionRecorder,
-  type ExecutionRecorder,
-  type ExecutionRecording,
-} from './execution.js';
+import { createExecutionRecorder, type ExecutionRecorder } from './execution.js';
+import type { ExecutionRecording } from './execution-recording.js';
 import {
   varianceEventFixtures,
   type VarianceEventFixtures,
@@ -434,6 +431,8 @@ async function observeAcquired(
     return await withEvidence(runtime, key, observation, async () => candidate);
   }
 
+  const blackBox = blackBoxRefusal(document);
+  if (blackBox !== undefined) throw new Error(blackBox);
   if (renderer === undefined) throw new Error('deferred capture needs a renderer');
   const identity = renderer.identityFor(document);
   const described = await store.describe(key, identity);

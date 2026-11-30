@@ -10,6 +10,12 @@ use std::collections::HashMap;
 
 use crate::record_layout::LAYOUT;
 
+/// A set encoded by [`SetPool::encode`], not yet interned.
+pub struct Encoded {
+    bytes: Vec<u8>,
+    hash: u32,
+}
+
 pub struct SetPool {
     test_count: usize,
     bytes: Vec<u8>,
@@ -43,7 +49,8 @@ impl SetPool {
         Ok(Self { test_count, bytes, offsets, hashes })
     }
 
-    /// The cases in set `id`.
+    /// The cases in set `id`; only tests read a set back, the page and the CLI read it in `case-said-read.ts`.
+    #[cfg(test)]
     pub fn members(&self, id: u32) -> Result<Vec<u32>, String> {
         let (from, to) = (self.offsets.get(id as usize), self.offsets.get(id as usize + 1));
         let (Some(from), Some(to)) = (from, to) else {
@@ -53,8 +60,18 @@ impl SetPool {
     }
 
     pub fn intern(&mut self, members: &[u32]) -> u32 {
-        let encoded = encode_set(members, self.test_count);
-        let hash = hash_of(&encoded);
+        let encoded = self.encode(members);
+        self.intern_encoded(encoded)
+    }
+
+    /// `members` as the pool would lay it, for [`Self::intern_encoded`]: what
+    /// does not touch the pool, so many sets are encoded at once.
+    pub fn encode(&self, members: &[u32]) -> Encoded {
+        let bytes = encode_set(members, self.test_count);
+        Encoded { hash: hash_of(&bytes), bytes }
+    }
+
+    pub fn intern_encoded(&mut self, Encoded { bytes: encoded, hash }: Encoded) -> u32 {
         if let Some(candidates) = self.hashes.get(&hash) {
             for id in candidates {
                 let from = self.offsets[*id as usize] as usize;
@@ -203,6 +220,31 @@ pub(crate) fn decode_set(bytes: &[u8], tests: usize) -> Result<Vec<u32>, String>
             found.extend(first as u32..(first + length) as u32);
         }
         return Ok(found);
+    }
+    Err("journey set has an invalid encoding".to_owned())
+}
+
+/// Whether one stored set over `tests` tests holds `member`, read off its
+/// bytes without laying out its members.
+pub(crate) fn set_holds(bytes: &[u8], tests: usize, member: u32) -> Result<bool, String> {
+    let (&kind, body) = bytes.split_first().ok_or_else(|| "journey set is empty".to_owned())?;
+    let sets = &LAYOUT.sets;
+    let width = sets.width(tests);
+    let number = |bytes: &[u8]| -> u32 {
+        if width == 2 { u32::from(u16::from_le_bytes([bytes[0], bytes[1]])) } else { u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) }
+    };
+    if kind == sets.list && body.len() % width == 0 {
+        return Ok(body.chunks_exact(width).any(|held| number(held) == member));
+    }
+    if kind == sets.bits && body.len() == tests.div_ceil(32) * 4 {
+        let at = member as usize / 32 * 4;
+        return Ok(body.get(at..at + 4).is_some_and(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]) & (1 << (member % 32)) != 0));
+    }
+    if kind == sets.runs && body.len() % (width * 2) == 0 {
+        return Ok(body.chunks_exact(width * 2).any(|run| {
+            let first = u64::from(number(run));
+            (first..first + u64::from(number(&run[width..]))).contains(&u64::from(member))
+        }));
     }
     Err("journey set has an invalid encoding".to_owned())
 }

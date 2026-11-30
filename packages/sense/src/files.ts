@@ -5,7 +5,7 @@
  * exist under the configured roots, which of them are worth reading at all, and
  * what a name implies about the bytes behind it — the language it is read as,
  * the dialect that language's parser is handed, whether its declarations count
- * as components. [`scan.ts`](./scan.ts) asks, and the walk of a tree Git does
+ * as components. `test-support/scan.ts` asks, and the walk of a tree Git does
  * not describe is the addon's (`seed_files` in `native/src/seed.rs`); the answers live here because they
  * are about naming and walking rather than about the graph.
  *
@@ -17,13 +17,10 @@
  */
 
 import { basename, extname, isAbsolute, join } from 'node:path';
-import type { Digest } from './digest.js';
+import type { Digest } from '@variance-authority/core/format';
 import type { ParseKey } from './cache.js';
 import { languageOf, READABLE, type LanguageId } from './language.js';
 import { excludedWhenListed, toRepoPath } from './repo-path.js';
-
-/** The extensions a scan opens: every language some reader claims. */
-export { READABLE } from './language.js';
 
 /** Every Git-visible readable path below the configured roots. */
 export function seedPaths(

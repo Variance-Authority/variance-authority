@@ -14,7 +14,7 @@
  *
  * export default defineConfig(withTestSelection({
  *   projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }],
- * }, { preconditions: ['playwright/fixtures.ts'] }));
+ * }, { preconditions: ['tsconfig.json'] }));
  * ```
  *
  * Every project is given the recording, because a project is a second run of
@@ -27,7 +27,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ExecutionRecording } from './execution.js';
+import type { ExecutionRecording } from './execution-recording.js';
 import {
   askedSelection,
   recordFileFor,

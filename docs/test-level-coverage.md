@@ -10,6 +10,34 @@ watch.
 
 ## What you already believe this costs
 
+On a suite of about three minutes, recording at the default precision takes the
+whole run to **1.065×**: [Variance Authority](README.md)'s own unit suite,
+1,236 test files and 14,020 tests under Vitest, runs in 192.6 s plain and
+205.0 s recorded. Up to the last test the run takes 1.028×; the other 7 s is
+the record written after it.
+Each figure is the median of three alternating rounds after two warm-ups, on an
+Apple M4 Max, Node 24. To reproduce it in a checkout of Variance Authority,
+after `yarn install && yarn build`, time
+`yarn vitest run --config tools/uninstrumented.config.mts` against
+`yarn vitest run`.
+
+Inside your tests, recording costs nothing measurable at any precision; classic
+coverage does not:
+
+| added to the time spent in tests | Zod | TanStack Query |
+|---|---|---|
+| `loads` — the modules each test file loaded | none measured | none measured |
+| `entries` — the functions each case entered | none measured | none measured |
+| `presence`, the default — the regions each case entered | none measured | none measured |
+| classic coverage, `--coverage` with V8 — the union | **+12%** | **+37%** |
+
+Under Vitest, recording places its probes as Vite transforms each
+module and writes the record once the last test reports. On Zod, an 8.7 s run,
+neither shows. TanStack Query is a 12.5 s run whose jsdom workers transform
+many modules, so the transform is most of the difference, and it brings the run
+to 1.05× at `loads` and 1.16× at `presence`, against
+1.34× under classic coverage.
+
 You have turned coverage on in CI, watched the suite get slower, and turned it
 off again. That reflex is right, and it is the first thing to settle rather
 than the last: a relation you record on every run is worth nothing if
@@ -17,70 +45,35 @@ recording it is the reason the suite stops being run.
 
 The promise on the engine side is that coverage is free. V8 already keeps the
 counters, Node exposes them through the inspector, and nothing rewrites your
-code. The measured reality on three public suites, unmodified apart from the
-configuration: Zod's 5,656 tests go from 8.87 s to 11.56 s under
-`--coverage`, TanStack Query's 4,523 from 11.78 s to 15.25 s, and Material
-UI's 7,456 from 25.88 s to 32.49 s. That is **+26% to +30%, on every run**,
-and what it buys is the union — a percentage, and a file that cannot show
-which test covered anything in it.
+code. The measured reality on two public suites, unmodified apart from the
+configuration: Zod's 5,656 tests go from 8.67 s to 11.78 s under classic
+coverage, and TanStack Query's 4,523 from 12.47 s to 16.72 s. That is
+**+36% and +34%, on every run**, and what it buys is the union — a
+percentage, and a file that cannot show which test covered anything in it.
 
-**Thirty percent is not one cost, because a percentage is not a unit.** On a
+**A third is not one cost, because a percentage is not a unit.** On a
 ten-second suite it is three seconds: it slows an agent loop slightly and
 nobody sensibly cares. On a suite of three minutes it is a whole minute
 back per run, and a minute is long enough to be worth spending somewhere
 that returns more than a percentage. On the suite that takes fifteen, you
-never see the 30% at all — sharding hides it, the wall clock stays roughly
-where it was, and the cost moves onto the bill instead. At that end coverage
-is not slower. It is **30% more money, every run, forever**, for a union.
+never see the third at all — sharding hides it, the wall clock stays roughly
+where it was, and the cost moves onto the bill instead. At that end classic
+coverage is not slower. It is **a third more money, every run, forever**, for
+a union.
 
-The same three suites with the recorder installed are 9.05 s, 12.77 s and
-26.76 s: **+2%, +8% and +3%**. The difference is not tuning, it is which way
-the instrument faces. A probe fires only when its code runs, so what you pay
-tracks what your tests *ran*. The engine's counters are not fired but read, and
-the read hands back every script the worker had open, whether a test went near
-it or not.
+A probe fires only when its code runs, so what you pay tracks what your tests
+*ran*. The engine's counters are not fired but read, and the read hands back
+every script the worker had open, whether a test went near it or not.
 
-```mermaid
-xychart-beta horizontal
-  accTitle: Percent each instrument adds to a suite run
-  x-axis ["Zod, recording", "Zod, --coverage", "TanStack Query, recording", "TanStack Query, --coverage", "Material UI, recording", "Material UI, --coverage"]
-  y-axis "% added to the run" 0 --> 35
-  bar [2, 0, 8, 0, 3, 0]
-  bar [0, 30, 0, 29, 0, 26]
-  bar [0, 0, 0, 0, 0, 0]
-  bar [0, 0, 0, 0, 0, 0]
-```
-
-Two of those suites are short enough that you should not believe a percentage
-taken off them, and that objection is why the third is here. Every Material UI
-round runs the suite plain, recorded, and plain again; the two plain arms come
-out **0.1%** apart, so a 0.9 s recording cost is a signal rather than a warm
-disk. Run the same suite on two workers, where it takes a minute and a half
-instead of half a minute, and the two baseline arms land **0.02%** apart:
-**91.56 s** plain against **93.69 s** recorded, and **110.86 s** under
-`--coverage`. Recording does not grow with the clock, and at that length the
-comparison stops being a ratio and becomes a number you can spend — **19.3
-seconds a run for the union, 2.1 seconds for the relation**:
-
-```mermaid
-xychart-beta horizontal
-  accTitle: Seconds each instrument adds to Material UI's suite on two workers
-  x-axis ["recording, the relation", "--coverage, the union"]
-  y-axis "seconds added to 91.56" 0 --> 20
-  bar [2.1, 0]
-  bar [0, 19.3]
-  bar [0, 0]
-  bar [0, 0]
-```
-
-(Medians, warm-up discarded, both caches cleared between runs, on an Apple M4
-Max, 64 GB, Node 26. The full table is in [running less of the
+(Medians of five, each arm's caches warm, two warm-up rounds discarded, on an
+Apple M4 Max, 64 GB, Node 26. The plain suite's own time in tests moves 6% to
+8% from round to round. The seconds and the method are in [running less of the
 suite](selecting.md#what-recording-costs-while-the-suite-runs).)
 
 Per test, the gap stops being a percentage and becomes the reason this axis
 does not exist in your pipeline. Getting it out of the profiler means reading
 the native counters between every test rather than once at the end, and that
-costs 2.1× to 2.7× on a jsdom suite. Nobody pays that in CI, so nobody has the
+costs 2.1× to 2.7× on [a jsdom suite](selection-tanstack-query.md#what-the-recording-run-cost). Nobody pays that in CI, so nobody has the
 relation in CI.
 
 The second cost is the file, and it is the one that quietly decides whether a
@@ -97,17 +90,17 @@ relation spelled two ways measured:
 That is most of the engineering in this feature, and it is what makes the
 answer something a job uploads without thinking about it.
 
-Those timings are the recorder writing the file-level axis; cases add an
-attribution per crossing on top of them.
-
 What it costs *you* is not what it cost us:
 
-- **Plan around +10%, and treat anything under that as luck.** How many
-  regions a test crosses is a property of your code, not of the recorder, and
-  a suite that spends most of its time in one hot module pays differently from
-  one that spends it starting workers.
+- **Our ratios are our suites'.** Under Vitest, a 12.5 s jsdom suite paid
+  1.16× and a three-minute one 1.065×, and Zod nothing measurable: the
+  transform weighs most where many modules meet a short run. How many
+  modules your workers transform and how many regions a test crosses are
+  properties of your code, not of the recorder, and a suite that spends most of
+  its time in one hot module pays differently from one that spends it starting
+  workers.
 - **What those cycles buy is not a percentage.** It is the part worth putting
-  on the other side of the comparison. A run under `--coverage` ends with a
+  on the other side of the comparison. A run under classic coverage ends with a
   number. A run under the recorder ends with a dataset that records which tests
   have been through which lines, and that is the input to running fewer of
   them next time.
@@ -182,6 +175,17 @@ Playwright records which spec statement ran each region of the page. Its
 explains recording across navigation. A case recorded without statement lines
 has no attribution to read; it is not a case whose statements ran nothing.
 
+Under Vitest, Jest and Rstest the same recording times the case's own
+statements on the real clock and keeps every one: each line and how long it
+took in microseconds, with a loop's runs summed and hooks left out. `variance
+ask slowest-tests` prints the slowest under each case it lists, when it held a
+millisecond or more, with its share of the case, so a slow test points at the
+line to read first. Beside each statement the recording keeps what surrounded
+it as it ended: the machine's load and free memory, the test process's resident
+memory, and the nodes it added to a jsdom or happy-dom page. Those figures say
+whether the product, the test or the machine was under pressure on that run.
+Each is one reading, and nothing selects, caches or judges a test by it.
+
 Use those lines to connect the regions in [coverage
 composition](own-fewer-tests.md#connect-the-regions-to-test-statements) to the
 actions of a flow test. To read every visit in order, including repeats, record
@@ -236,17 +240,10 @@ test](distill.md).
 
 ## The process
 
-**Record it once.** The recorder wraps the configuration you already have and
-keeps its plugins, setup files and reporters:
-
-```ts
-import { defineConfig } from 'vitest/config';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-
-export default withTestSelection(
-  defineConfig({ test: { include: ['src/**/*.test.ts'] } }),
-);
-```
+**Record it once.** The recorder for your runner wraps the configuration you
+already have and keeps its plugins, setup files and reporters. [Supported
+frameworks](supported-frameworks.md#record-which-tests-ran-each-line) gives each
+runner's package and wrap.
 
 **Run the suite the way you run it.** No separate coverage pass, no second
 command, and the file-level snapshot the same run writes does not depend on the
@@ -255,9 +252,9 @@ case axis — so whatever reads it in CI does not change.
 **Ask.** From a shell, about a place:
 
 ```bash
-npx variance covering --file src/cart/total.ts --line 14
-npx variance covering --file src/cart/total.ts --function applyDiscount
-npx variance covering --since main
+variance covering --file src/cart/total.ts --line 14
+variance covering --file src/cart/total.ts --function applyDiscount
+variance covering --since main
 ```
 
 **Re-record when the tree moves.** A region is a range of lines in the text the
@@ -265,7 +262,8 @@ suite ran over, so the index's coordinates belong to the commit it was recorded
 at, and the `--since` reading measures from that commit for this reason. For the
 test files it names, `covering` prints whether they ran over your source file as
 it is now, and when that run landed. A test file that ran over another text is
-evidence about that text, not about yours. At +2% to +8% there is no budget
+evidence about that text, not about yours. At 1.065× on a three-minute suite,
+and 1.16× on a 12.5 s one where classic coverage takes 1.34×, there is no budget
 argument against recording on every run, which is the cadence this needs.
 
 **Fold shards, don't fold axes.** A suite split across machines ends with one
@@ -279,7 +277,7 @@ as your code is transformed, so what you pay tracks what your tests *ran*. The
 engine's own coverage is not fired but read, and the read hands back every
 script the worker had open — which is why reading native counters *per test*,
 the only way to get this axis out of the profiler, costs 2.1× to 2.7× on a
-jsdom suite and the probe costs a few percent.
+jsdom suite and the probe costs nothing measurable inside the tests.
 
 **A region is a block, not a line.** What gets an id is a lexical block — a
 function, a branch arm, a loop body, a handler — and what identifies it is its

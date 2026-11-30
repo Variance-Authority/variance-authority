@@ -9,10 +9,11 @@ entered to the subject that caused it
 probes. `fetch('/api/cart')` is still a string: nothing records that a subject
 called an endpoint, nothing resolves an endpoint to the file that served it, and
 nothing follows a call the browser never made.
-**Built on:** [0028](0028-the-instrument.md) (the instrument, and its rule that a
-new realm needs a transport rather than a second instrument),
-[0029](0029-what-a-run-remembers.md) (what may be trusted rather than merely
-read), [0030](0030-a-diff-lands-on-blocks.md) (the diff-to-block mapping this
+**Built on:** [the execution record](../execution-record.md#what-each-host-records) (the instrument),
+[ADR-0100](../context/adr/0100-a-realm-gets-a-transport-not-an-instrument.md)
+(a new JavaScript realm needs a transport rather than a second instrument),
+[ADR-0062](../context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md) (what may be trusted rather than merely
+read), [tracing a diff](../execution-record.md#tracing-a-diff-to-tests) (the diff-to-block mapping this
 feeds), [0035](0035-a-flake-is-what-the-run-did-not-execute.md) (the ladder that
 has no rung for a cause on the other side of a request),
 [ADR-0004](../context/adr/0004-defer-native-acceleration.md) (a cost is a measured
@@ -133,9 +134,9 @@ which did not, a change behind the second hop has to widen exactly as a change
 behind an unwatched origin does.
 
 **6. The head's cost is a number in the harness.**
-`packages/sense/scripts/overhead.mjs` reports against a control band of two
-identical uninstrumented builds, and the journey-keyed factory is not an arm in
-it. A getter over async context costs one context read per probe, plus a
+The overhead harness reported against a control band of two identical
+uninstrumented builds until it retired with the JavaScript scanner it
+instrumented, and the journey-keyed factory was never an arm in it. A getter over async context costs one context read per probe, plus a
 re-resolve wherever two journeys interleave inside one module — a curve
 proportional to real interleaving and flat where there is none.
 [ADR-0004](../context/adr/0004-defer-native-acceleration.md) says that is measured

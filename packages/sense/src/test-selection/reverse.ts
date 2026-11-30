@@ -8,6 +8,7 @@ import { outside, sameCases, stoppedIn } from './stopped.js';
 import { sameUnentered, unenteredOn, type Unentered } from './unentered.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Said } from './case-said.js';
+import type { CaseTime } from './case-times.js';
 import type { ReachRecord } from './range-state.js';
 
 /** One recorded case: who it is, where it is declared, and whether its journey ended. */
@@ -36,6 +37,11 @@ export interface ExecutionTest {
    * be read or the runner sets none, which is not a case that cannot time out.
    */
   readonly limit?: number;
+  /**
+   * Every statement of the case's body as {@link CaseTime} keeps it, in the order the case first
+   * reached them. Absent where the file was not cut, which is not a time of zero.
+   */
+  readonly times?: readonly CaseTime[];
   /** Every item the case said it arranged, unresolved; `[]` is heard-nothing, absent is unheard. */
   readonly said?: Said;
 }
@@ -106,8 +112,6 @@ export interface ExecutionIndex {
   readonly tests: readonly ExecutionTest[];
   readonly modules: readonly ExecutionModule[];
 }
-
-export type { SourceTestTarget } from './source-target.js';
 
 /** One named test that reached requested source, carrying its nearest observation. */
 export interface CoveringTest extends ExecutionTest {

@@ -11,6 +11,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { layAttempts } from './attempts-record.js';
 import { layerCaseIndex, openPrevious } from './case-layer.js';
 import { caseSectionsOf, withCaseSections, type CaseSections } from './case-record.js';
 import { layReadings } from './case-readings.js';
@@ -75,15 +76,16 @@ function withoutTests(coverage: TestCoverage, retired: ReadonlySet<string>): Tes
  */
 function withoutCases(sections: CaseSections, collected: ReadonlySet<string>): CaseSections {
   const nothing = encodeAsSetExecutionIndex({ tests: [], modules: [] });
-  const none = new Set<string>();
+  const among = [...collected];
   const cut = (index: Uint8Array | undefined): Uint8Array | undefined =>
     openPrevious(index) === undefined
       ? index
-      : layerCaseIndex(index, nothing, { ran: none, finished: none, present: (file) => collected.has(file) }).merged;
+      : layerCaseIndex(index, nothing, { ran: [], finished: [], presentAmong: among, before: false }).merged;
   const index = cut(sections.index);
   const before = cut(sections.before);
   const cases = openPrevious(index)?.tests;
   const eyes = cases === undefined ? sections.eyes : layEyes(sections.eyes, undefined, () => cases.map((test) => test.id), []);
+  const attempts = cases === undefined ? sections.attempts : layAttempts(sections.attempts, sections.attempts === undefined ? undefined : [], () => cases.map((test) => test.id), []);
   const readings = cases === undefined ? sections.readings : layReadings(sections.readings, index, index, new Set(cases.map((test) => test.id)));
   return {
     ...(index === undefined ? {} : { index }),
@@ -91,6 +93,7 @@ function withoutCases(sections: CaseSections, collected: ReadonlySet<string>): C
     ...(sections.last === undefined ? {} : { last: sections.last }),
     ...(sections.base === undefined ? {} : { base: sections.base }),
     ...(eyes === undefined ? {} : { eyes }),
+    ...(attempts === undefined ? {} : { attempts }),
     ...(readings === undefined ? {} : { readings }),
   };
 }

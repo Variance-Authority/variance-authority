@@ -1,4 +1,5 @@
 import type { BrowserContext, Frame, Page, TestInfo } from '@playwright/test';
+import { claimPageSource } from '@variance-authority/sense/journal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionRecorder } from './execution.js';
 import { varianceDocumentFixtures } from './documents.js';
@@ -16,14 +17,21 @@ type DocumentsFixture = (
 
 const SPEC = '/repo/tests/shop.spec.ts';
 
+/** The scripts a context was given to run before each of its pages. */
+const installed: string[] = [];
+/** What hears the requests a context sends, for a test to send one itself. */
+const hearing: Array<(request: unknown) => void> = [];
+
 /** A context of one page with one frame, whose events nothing fires. */
 function contextOfOneFrame(navigations = 0): BrowserContext {
   const frame = {} as Frame;
   const page = { frames: () => [frame], mainFrame: () => frame, on: () => page, off: () => page } as unknown as Page;
   const request = { isNavigationRequest: () => true, redirectedFrom: () => null, frame: () => frame };
   const context = {
+    addInitScript: async (script: string) => void installed.push(script),
     pages: () => [page],
     on: (event: string, listener: (request: unknown) => void) => {
+      if (event === 'request') hearing.push(listener);
       if (event === 'request') for (let count = 0; count < navigations; count += 1) queueMicrotask(() => listener(request));
       return context;
     },
@@ -75,9 +83,16 @@ function contextFixture(recorder: ExecutionRecorder, use: (context: BrowserConte
 
 afterEach(() => {
   vi.useRealTimers();
+  installed.length = 0;
+  hearing.length = 0;
 });
 
 describe('the `context` fixture', () => {
+  it('claims every page of the context before it loads, though the run tells no story and names no head', async () => {
+    await contextFixture(recorderCarrying(0), async () => {});
+    expect(installed).toEqual([claimPageSource()]);
+  });
+
   it('ends a teardown whose statement drain the page holds, and marks the case incomplete', async () => {
     vi.useFakeTimers();
     const recorder = recorderHeld();
@@ -130,5 +145,43 @@ describe('the `context` fixture', () => {
     expect({ carried: carried.marked, lost: lost.marked }).toEqual({ carried: [], lost: [false] });
     // The case's story is told the same, so a reader knows what it is missing.
     expect({ carried: carried.lost, lost: lost.lost }).toEqual({ carried: [], lost: ['t1'] });
+  });
+
+  it('says on a line what it sent and what was still out at its end, and on the last what the test ended with out', async () => {
+    const said: string[] = [];
+    const recorder = {
+      ...recorderCarrying(1),
+      cut: (_owner: string, _subject: unknown, line: number) => said.push(`line ${line}`),
+      say: (_owner: string, _subject: unknown, note: string) => said.push(note),
+    } as unknown as ExecutionRecorder;
+    const price = { isNavigationRequest: () => false, method: () => 'GET', url: () => 'http://shop.test/api/price', resourceType: () => 'fetch' };
+    const realm = globalThis as { __VA__?: { c?: (line: number, file: string) => unknown } };
+
+    await contextFixture(recorder, async () => {
+      await realm.__VA__?.c?.(10, SPEC);
+      for (const listener of hearing) listener(price);
+      await realm.__VA__?.c?.(11, SPEC);
+    });
+
+    expect(said).toEqual(['line 10', 'sent GET /api/price', 'still out GET /api/price', 'line 11', 'still out GET /api/price']);
+  });
+
+  it('warns of a client without context instrumentation on the console, not as a line the first test printed', async () => {
+    // A fresh module: the warning is printed once per process, to whichever test sets up first.
+    vi.resetModules();
+    const { varianceDocumentFixtures: fresh } = await import('./documents.js');
+    const [documents] = fresh.varianceDocuments as unknown as [DocumentsFixture];
+    const said: string[] = [];
+    const recorder = { ...recorderCarrying(1), say: (_owner: string, _subject: unknown, note: string) => said.push(note) } as unknown as ExecutionRecorder;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let warned: number;
+    try {
+      await documents({ playwright: {}, varianceRecorder: recorder }, async () => {}, testInfo);
+      warned = warn.mock.calls.length;
+    } finally {
+      warn.mockRestore();
+    }
+
+    expect({ said, warned }).toEqual({ said: [], warned: 1 });
   });
 });

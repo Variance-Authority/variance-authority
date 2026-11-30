@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { workersOf } from './lanes.js';
 import { mergeReports } from './merge.js';
-import type { Collector, Plan } from './run.js';
-import type { Visit } from './collector.js';
+import type { Collector, Plan, Visit } from './collector.js';
 import { collecting, planOf as storiesOf, rendered } from './evidence-fixture.js';
 import { collectorOf, configOf, documentFor, painter, runWith, storeAnswering, whiteBaselineOf } from './run-fixture.js';
 
@@ -432,6 +431,20 @@ describe('--shard', () => {
 
     expect(sharded.written.parts).toMatchObject([{ version: 1, shard: { index: 2, total: 2 }, planned: 4 }]);
     expect(whole.written.parts).toEqual([]);
+  });
+
+  it('writes its part when it owns every file, so the merge counts it as a shard', async () => {
+    const plan = planOf(1, 1);
+    const owner = await runWith(configOf(), workingCollector(plan).collector, storeAnswering(null), {
+      shard: { index: 1, total: 2 },
+    });
+    const idle = await runWith(configOf(), workingCollector(plan).collector, storeAnswering(null), {
+      shard: { index: 2, total: 2 },
+    });
+
+    expect(owner.report.observations).toHaveLength(1);
+    expect(owner.written.parts).toMatchObject([{ shard: { index: 1, total: 2 }, planned: 1 }]);
+    expect(idle.written.parts).toMatchObject([{ shard: { index: 2, total: 2 } }]);
   });
 
   it('balances on the costs it is given, and names their commit', async () => {

@@ -7,15 +7,15 @@
  * reads. A story is a different question — *in what order* — and it is asked of
  * one case at a time, when somebody runs it with `VARIANCE_AUTHORITY_STORY=1`. So
  * it is not a mode of the engine. It is a second root in front of it, and the
- * emitted probe does not change.
+ * emitted header does not change.
  *
  * ## How the probe is made to report every hit
  *
- * The probe's side of the contract is in [`index.ts`](index.ts). It tests a
- * region's gate byte against the passing byte `p`, and skips when both are set.
- * The tap registers every module with a `p` of zero, so no hit is ever skipped
- * and every one reaches `__vaS`. There the probe appends to `L` while `n < l`,
- * and calls the slow write `g` otherwise. The tap's `n` and `l` are zero, so
+ * The probe is [`probe-set.cts`](probe-set.cts). It tests a region's gate byte
+ * against the passing byte `p`, and skips when both are set. The tap makes
+ * every module's probes with a `p` of zero, so no hit is ever skipped and every
+ * one reaches the slow path. There the probe appends to `L` while `n < l`, and
+ * calls the slow write `g` otherwise. The tap's `n` and `l` are zero, so
  * `g` receives every hit: the region's index across the realm, with the
  * evaluating bit. `g` puts it on the tape and hands it to the engine's own `g`,
  * which logs it as a first touch and compacts the repeats away.
@@ -48,8 +48,8 @@
  * route sees the value next to the step that printed it. A note is not a
  * visit: it moves no bucket and the engine never sees it.
  *
- * {@link listen} is how notes arrive. It installs one function under
- * `Symbol.for('variance-authority.story.note')` on the realm's global, which
+ * [`story-listen.cts`](story-listen.cts) is how notes arrive. It installs one
+ * function under `Symbol.for('variance-authority.story.note')` on the realm's global, which
  * `@variance-authority/event` and `@variance-authority/eyes` call when it is
  * there, and it wraps the realm's `console` so that every line the case prints
  * is also a note. The console still prints: the wrapper says the line to the
@@ -82,9 +82,8 @@
  * the two constants before it: see `story/page.ts`.
  */
 
-import util = require('node:util');
-import jestConsole = require('./jest-console.cjs');
 import probeLog = require('./probe-log.cjs');
+import storyParts = require('./story-parts.cjs');
 import type { ModuleId } from './index.js';
 
 type Engine = ReturnType<typeof probeLog.createEngine>;
@@ -105,7 +104,7 @@ interface Tape {
    * bounds them.
    */
   readonly lines: readonly (readonly [at: number, key: string, line: number, said: number, hook?: 1])[];
-  /** Notes past either {@link NOTE_LIMIT}, counted and not kept. */
+  /** Notes past any {@link NOTE_LIMIT}, counted and not kept. */
   readonly unnoted: number;
   /**
    * What each module held when it last ran, by module. A module runs once, when
@@ -128,10 +127,33 @@ interface Tap {
   read(): Tape;
   /** Put `text` on the tape where the realm is now, in the case running now. */
   note(text: string): void;
+  /** Put what a test line changed on its page on the tape as {@link note} does, kept apart so a page never crowds out what the code said. */
+  notePage(text: string): void;
+  /** Have the tape keep when each turn of the realm began, read off `clock`. */
+  stampWith(clock: () => number): void;
+  /** Put `text` after every turn begun and line cut by `time` on that clock; without one, as {@link Tap.note}. */
+  noteAt(time: number, text: string): void;
+  /**
+   * Have `drain` said before each line opens, `opens` true where it is a test
+   * line and false where it is a hook's, and false when a case's body settles:
+   * what it notes then lands on the line that caused it. The last one given is
+   * the one called.
+   */
+  drainWith(drain: (opens: boolean) => void): void;
+  /** Say the running case's body has settled: its last line hears what it changed. */
+  settle(): void;
   /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is. */
   nameIn(scope: object): void;
   /** Start the tape again, keeping what the realm registered and the refs it gave. */
   reset(): void;
+  /**
+   * A live tap's: the part of the tape bucket `key` ran since it was last
+   * taken, as a tape of its own, and let go of. A test's tap answers an empty
+   * tape; its cases are read by {@link Tap.read}.
+   */
+  take(key: string): Tape & { readonly stamps?: Float64Array; readonly end?: number };
+  /** How many visits and notes the tap holds now, of every bucket not yet taken. */
+  holding(): { visits: number; notes: number };
 }
 
 /** How many visits one tape holds before it stops taping. */
@@ -139,7 +161,8 @@ const TAPE_LIMIT = 1 << 24;
 
 /**
  * How many notes one tape keeps of what the code said, and as many again of
- * what its regions were handed; and how many characters of each.
+ * what its regions were handed, of its frames and of what changed on its page;
+ * and how many characters of each.
  */
 const NOTE_LIMIT = 4096;
 const NOTE_LENGTH = 240;
@@ -149,8 +172,14 @@ const NOTE_LENGTH = 240;
  *
  * @param limit How many visits the tape keeps between resets. Past it the tape
  * stops and counts, and the engine goes on recording presence.
+ * @param live Whether the tap is a live head's. A live run shows what its
+ * functions were handed and nothing a module keeps, and it keeps each bucket's
+ * part apart, to be {@link Tap.take | taken} when the bucket's journey is
+ * told: a head that serves for weeks, never idle, holds what is open and
+ * nothing it already told: see [`story-parts.cts`](story-parts.cts). Its limits
+ * then bound each part, `limit` its visits, not uptime.
  */
-function createTap(engine: Engine, limit: number): Tap {
+function createTap(engine: Engine, limit: number, live = false): Tap {
   const inner = engine.root;
   const pass = new Uint8Array(1);
   const empty = new Int32Array(0);
@@ -158,11 +187,12 @@ function createTap(engine: Engine, limit: number): Tap {
   // One entry per row the engine made, in the order it made them, each with
   // the base it gave the row's regions, so the bases ascend. A module that
   // registers again with another count is a new row with a new base, as it is
-  // in the engine; one that registers again unchanged is the row it had.
+  // in the engine; one that registers again unchanged is the row it had, and
+  // the probes the tap made for it, by the row's base.
   const rowIds: ModuleId[] = [];
   const rowCounts: number[] = [];
   const rowBases: number[] = [];
-  const known = new Set<number>();
+  const known = new Map<number, ReturnType<Engine['probes']>>();
 
   let tape = new Int32Array(1 << 12);
   let taped = 0;
@@ -173,10 +203,12 @@ function createTap(engine: Engine, limit: number): Tap {
   let seen = -1;
   let notes: [number, string, string][] = [];
   let unnoted = 0;
-  // How many notes each kind put on the tape: what a region was handed never
-  // crowds out what the code said, however hot the function.
-  let spoken = 0;
-  let handedOver = 0;
+  // How many notes each kind put on the tape: what a region was handed, the
+  // browser reported of its frames, or changed on the page, never crowds out
+  // what the code said.
+  let kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };
+  // Whether one more note of a kind fits its share, counted there if it does and as unnoted if not.
+  const room = (kind: keyof typeof kept): boolean => (kept[kind] < NOTE_LIMIT ? ((kept[kind] += 1), true) : ((unnoted += 1), false));
   // Every test line, and how many notes there were at the last one: a line
   // nothing followed, visit or note, gives way to the next.
   type Line = [at: number, key: string, line: number, said: number, hook?: 1];
@@ -184,6 +216,17 @@ function createTap(engine: Engine, limit: number): Tap {
   const held = new Map<ModuleId, string>();
   // Whether the next write is the module's own probe, which follows `e`.
   let rooting = false;
+  // What has more to say about the line that is ending; see `drainWith`.
+  let drain: ((opens: boolean) => void) | undefined;
+  // Once a clock is given: where each turn began on the tape and when, in
+  // pairs, and when each line was cut; see `noteAt`.
+  let clock: (() => number) | undefined;
+  let turns: number[] = [];
+  let cutAt: number[] = [];
+  let turning = false;
+
+  // Made only when live; a page sent this function's source is sent `storyParts` beside it.
+  const parts = live ? storyParts.createParts(engine, limit, { ids: rowIds, bases: rowBases }) : undefined;
 
   // Every object a region handed over, by identity, for as long as the realm
   // holds it: refs outlive a reset, so a module's bindings, held once when it
@@ -257,8 +300,11 @@ function createTap(engine: Engine, limit: number): Tap {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
     // before it writes: a note said in a case's continuation is the case's.
-    inner.s?.();
-    notes.push([taped, engine.current().key, line]);
+    if (parts !== undefined) parts.note(line);
+    else {
+      inner.s?.();
+      notes.push([taped, engine.current().key, line]);
+    }
     return line;
   };
 
@@ -267,13 +313,12 @@ function createTap(engine: Engine, limit: number): Tap {
     (module: ModuleId) =>
     (region: number, names: string, ...values: unknown[]): void => {
       // Past the limit nothing is read: a hot function pays for a count.
-      if (handedOver >= NOTE_LIMIT) {
-        unnoted += 1;
-        return;
-      }
+      if (parts !== undefined) {
+        const into = parts.here();
+        if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
+      } else if (!room('handed')) return;
       try {
         const said = names.split(',').map((name, index) => `${name}=${shown(values[index])}`);
-        handedOver += 1;
         if (region !== 0) put(`handed ${said.join(', ')}`);
         else held.set(module, put(`holds ${said.join(', ')}`));
       } catch {
@@ -282,6 +327,12 @@ function createTap(engine: Engine, limit: number): Tap {
     };
 
   const record = (entry: number): void => {
+    if (parts !== undefined) return parts.tape(entry);
+    if (!turning && clock !== undefined) {
+      turning = true;
+      turns.push(taped, clock());
+      queueMicrotask(() => (turning = false));
+    }
     const activation = inner.a;
     if (activation !== seen) {
       seen = activation;
@@ -322,13 +373,15 @@ function createTap(engine: Engine, limit: number): Tap {
     },
     r(id: ModuleId, count: number) {
       const registered = inner.r(id, count);
-      if (!known.has(registered.b)) {
-        known.add(registered.b);
+      let probes = known.get(registered.b);
+      if (probes === undefined) {
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id));
+        known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);
         rowBases.push(registered.b);
       }
-      return { f: registered.f, s: registered.s, b: registered.b, p: pass, V: handing(id) };
+      return probes;
     },
     e(): void {
       inner.e();
@@ -352,6 +405,7 @@ function createTap(engine: Engine, limit: number): Tap {
     // A hook's cut says so, as the cut test file marks it.
     // FIXME: under `sequence.hooks: 'parallel'` hooks' lines interleave as they ran.
     c(line: number, _file?: string, hook?: boolean): void {
+      drain?.(hook !== true);
       inner.c(line);
       inner.s?.();
       const key = engine.current().key;
@@ -359,6 +413,7 @@ function createTap(engine: Engine, limit: number): Tap {
       const last = lines[lines.length - 1];
       if (last !== undefined && last[0] === taped && last[1] === key && last[3] === notes.length) lines[lines.length - 1] = cut;
       else lines.push(cut);
+      if (clock !== undefined) cutAt[lines.length - 1] = clock();
     },
   };
 
@@ -369,12 +424,42 @@ function createTap(engine: Engine, limit: number): Tap {
       return { tape, taped, visits, at, keys, notes, lines, unnoted, held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases } };
     },
     note(text: string): void {
-      if (spoken >= NOTE_LIMIT) {
-        unnoted += 1;
+      if (parts !== undefined) {
+        const into = parts.here();
+        if (into !== undefined && parts.room(into, 'spoken')) put(text);
         return;
       }
-      spoken += 1;
+      if (room('spoken')) put(text);
+    },
+    notePage(text: string): void {
+      if (parts !== undefined) return api.note(text);
+      if (room('paged')) put(text);
+    },
+    stampWith(given: () => number): void {
+      clock = given;
+    },
+    noteAt(time: number, text: string): void {
+      if (parts !== undefined || clock === undefined) return api.note(text);
+      if (!room('framed')) return;
       put(text);
+      // The first turn that began after `time` ran after it, and all that follow.
+      let turn = 0;
+      while (turn < turns.length && turns[turn + 1]! <= time) turn += 2;
+      const note = notes.pop()!;
+      note[0] = turn < turns.length ? turns[turn]! : taped;
+      let index = notes.length;
+      while (index > 0 && notes[index - 1]![0] > note[0]) index -= 1;
+      // Nor after what a line cut after `time` said, at its position when no visit came between.
+      for (const [line, cut] of lines.entries()) if (cutAt[line]! > time && cut[3] < index) index = cut[3];
+      if (index < notes.length && notes[index]![0] < note[0]) note[0] = notes[index]![0];
+      notes.splice(index, 0, note);
+      for (const [line, cut] of lines.entries()) if (cut[3] > index || (cut[3] === index && cutAt[line]! > time)) cut[3] += 1;
+    },
+    drainWith(given: (opens: boolean) => void): void {
+      drain = given;
+    },
+    settle(): void {
+      drain?.(false);
     },
     nameIn(scope: object): void {
       namers = scope as { [KIND]?: unknown };
@@ -383,63 +468,26 @@ function createTap(engine: Engine, limit: number): Tap {
       notes = [];
       lines = [];
       unnoted = 0;
-      spoken = 0;
-      handedOver = 0;
+      kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };
       taped = 0;
       visits = 0;
       at = [];
       keys = [];
       seen = -1;
+      turns = [];
+      cutAt = [];
+    },
+    take(key: string): ReturnType<Tap['take']> {
+      const taken = parts?.take(key) ?? { tape: empty, visits: 0, at: [], keys: [], notes: [], unnoted: 0 };
+      return { ...taken, taped: taken.tape.length, lines: [], held: new Map(), rows: { ids: rowIds, counts: rowCounts, bases: rowBases } };
+    },
+    holding() {
+      return parts !== undefined ? parts.holding() : { visits: taped, notes: notes.length };
     },
   };
   Object.defineProperty(root, Symbol.for('variance-authority.test-selection.engine'), { value: engine });
   Object.defineProperty(root, Symbol.for('variance-authority.story.tap'), { value: api });
   return api;
-}
-
-/** Where the realm's story listens for notes; `@variance-authority/event` and `eyes` mirror it. */
-const NOTE = Symbol.for('variance-authority.story.note');
-
-/** The console methods a case prints with; each line is a note, and still printed. */
-const PRINTS = ['log', 'info', 'warn', 'error', 'debug'] as const;
-
-type Channel = (text: string) => void;
-
-/**
- * Have `scope`'s announcements, attention and console lines put on `tap`,
- * and its frameworks name the objects `tap` is handed.
- *
- * The channel is replaced on every call, so a realm that makes a second
- * collector notes onto the tap it uses now. The console is wrapped once: the
- * wrapper looks the channel up when a line is printed, never when it is made.
- */
-function listen(tap: Tap, scope: object): void {
-  const global = scope as { [NOTE]?: Channel; console?: Console };
-  global[NOTE] = (text: string): void => tap.note(String(text));
-  tap.nameIn(scope);
-  const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
-  if (printer === undefined || printer[NOTE] === true) return;
-  Object.defineProperty(printer, NOTE, { value: true });
-  const written = (method: string, text: string): void => {
-    const channel = global[NOTE];
-    if (typeof channel === 'function' && (PRINTS as readonly string[]).includes(method)) channel(`console.${method} ${text}`);
-  };
-  if (jestConsole.noteWrites(printer, written)) return;
-  for (const method of PRINTS) {
-    const original = printer[method] as ((...values: unknown[]) => void) | undefined;
-    if (typeof original !== 'function') continue;
-    printer[method] = function (this: unknown, ...values: unknown[]): void {
-      const channel = global[NOTE];
-      if (typeof channel === 'function') {
-        try {
-          channel(`console.${method} ${util.format(...values)}`);
-        } catch {
-          // A value whose inspection throws is still printed below.
-        }
-      }
-      original.apply(this, values);
-    };
-  }
 }
 
 /** The tap behind a realm's root, when the root is one. */
@@ -448,4 +496,4 @@ function tapOf(root: unknown): Tap | undefined {
   return (root as { [key: symbol]: Tap | undefined })[Symbol.for('variance-authority.story.tap')];
 }
 
-export = { createTap, tapOf, listen, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH };
+export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };

@@ -29,9 +29,9 @@
  *
  * ## The four ways it declines to narrow, each said out loud
  *
- * Skipping nothing is a correct answer and a common one, and it is also what a
- * broken invocation looks like. So every one of them is a sentence on stderr
- * rather than an empty stdout an operator has to interpret:
+ * Skipping nothing is the gate's answer (`--local` falls to importers instead,
+ * `select-local.ts`), and also what a broken invocation looks like. So each is
+ * a sentence on stderr rather than an empty stdout an operator interprets:
  *
  * - **No journal.** The ordinary state of a repository whose suite has never
  *   been recorded. Nothing is skipped, and the path a recording would be at is
@@ -57,8 +57,8 @@
  * it, and a module with no row is answered by the nearest measured files that
  * import it. What is left is a file the suite does not import — prose, a
  * workflow, a fixture read with `fs`, a script it spawns — and for the last two
- * the suite's own declaration is the fix, because only the suite knows it
- * reads them.
+ * a `/// <depends>` in the module that reads them is the fix, because only that
+ * module knows it reads them.
  *
  * Widening on it would put the cost on the wrong commit. Every change that
  * touches a README would run the whole suite, which empties the skip list on
@@ -117,7 +117,12 @@ export type SelectGround =
     }
   | { readonly kind: 'no-journal' }
   | { readonly kind: 'no-coverage' }
-  | { readonly kind: 'no-diff'; readonly from: string }
+  | {
+      readonly kind: 'no-diff';
+      readonly from: string;
+      /** What git said when it could not write the working state as the tree every diff is read to, so no diff was asked. */
+      readonly unwritten?: string;
+    }
   | { readonly kind: 'no-install'; readonly whole: string }
   | {
       readonly kind: 'before';
@@ -219,8 +224,24 @@ export interface TestSelection {
   readonly leg?: { readonly from: number; readonly to?: number };
   /** The selected test files this leg skipped and another leg runs. Present exactly when `leg` is. */
   readonly left?: readonly string[];
+  /**
+   * The only test files this leg runs, present when it is a later wave of one
+   * shard (`Leg.partition`): those the record placed in its range; or under
+   * `--local`, every file a changed file reaches, of which the runner runs
+   * those it discovers. Absent, every file not in `skip`
+   * runs, a file the record never saw included.
+   */
+  readonly only?: readonly string[];
   /** How far the change travelled to each test it entered. Present when a leg cut a narrowed selection. */
   readonly distances?: readonly TestDistance[];
+  /** The test files the run landed at HEAD left unrun: a leg past 0 hops also runs the nearer of them. Present when a leg was cut beside such a run. */
+  readonly unrunAtHead?: readonly string[];
+  /**
+   * Under `--local`, the rung a reading the record could not answer fell to
+   * (the changed files' importers), the reason, the test files that rung
+   * left, which `skip` holds, and the test files it chose. Absent otherwise.
+   */
+  readonly fell?: { readonly rung: 'importers'; readonly from: string; readonly left: readonly string[]; readonly selected: readonly string[] };
 }
 
 /**
@@ -269,7 +290,9 @@ export function skippableTests(input: SelectInput): TestSelection {
   if (input.ground.kind === 'no-diff') {
     return {
       ...base,
-      widened: `cannot read what changed since ${input.ground.from}`,
+      widened: input.ground.unwritten !== undefined
+        ? `git could not write the working state as a tree to read what changed since ${input.ground.from}: ${input.ground.unwritten}`
+        : `cannot read what changed since ${input.ground.from}`,
       because: 'no diff, so every test file runs',
     };
   }

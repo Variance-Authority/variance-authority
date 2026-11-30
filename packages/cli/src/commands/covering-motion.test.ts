@@ -12,7 +12,8 @@ import {
   type ExecutionBlock,
   type ExecutionIndex,
 } from '@variance-authority/sense/test-selection';
-import { covering, formatCovering, type Covering } from './covering.js';
+import { covering, type Covering } from './covering.js';
+import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
 import { motionOfLast, motionOfRuns, motionText, runsWrote } from './covering-motion.js';
 import { indexOutput } from './index-command.js';
@@ -181,7 +182,7 @@ describe('what the last run moved', () => {
     const answer = await covering(parse(['--file', 'src/total.ts', '--cases', 'last', '--execution', execution]));
 
     expect(answer.motion?.moved).toBeUndefined();
-    expect(formatCovering(answer, 'text', Date.now())).toContain('Nothing to compare:');
+    expect(formatCovering(answer, 'text', Date.now())).toContain('Nothing to compare: the run before it holds none of these cases.');
   });
 
   it('refuses cases it retired that name no commit, and says when that happens', async () => {

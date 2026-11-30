@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { treeOf } from '@variance-authority/mcp/tools';
-import { readHelp } from '@variance-authority/package/help';
+import { readHelp } from '../walk.js';
 import { inventedWorkspace } from '../__fixtures__/invented-workspace.js';
 import type { SearchIndex } from '../search-index.js';
 import { searchNames } from './search-answer.js';
-import { searchIndexOf } from './search.js';
+import { searchIndexOf } from '../snapshot.js';
 
 /**
  * Which names `search` puts first, as a fixed set of questions and the names
@@ -142,7 +142,6 @@ describe('the names a question puts first', () => {
 
 describe('the published rows a question shows', () => {
   it('are, named no checkout, every row it shows named one: the checkout adds declared names and other sections, never a published row', () => {
-    // `countingShown` decides whether to open the value from the answer named no checkout.
     const shown = (query: string, checkout?: string): readonly string[] =>
       (searchNames(index, { query }, treeOf([], root), checkout).published?.shown ?? []).map((one) => `${one.name} ${one.at}`);
     const questions = ['instrument', 'probe', 'region', 'Region', 'tally', 'call', 'region placement', 'run time'];

@@ -15,7 +15,7 @@ This page assumes you already have a **collector** — the module that mounts ea
 UI state and signals when it is ready to be captured. The CLI never navigates,
 logs in, or starts your application; that boundary is the collector's. If you do
 not have one, pick the shipped adapter for the harness you already run —
-Storybook, Playwright, served routes, Jest or Vitest — from [the
+Storybook, Playwright, served routes, Vitest, Jest or Rstest — from [the
 first-observation guide](start.md), and come back here for the review loop.
 
 ## Confirm the collector's shape
@@ -304,10 +304,13 @@ Five things take a completed run to `1`:
   subject — a stylesheet served cross-origin and skipped on both sides compares
   clean while the styling was missing from both images.
 
-`--exit-zero-on-changes` turns `1` into `0` on `run` and `report`, for a job
-that reports rather than blocks a merge. It leaves `2` alone, which `|| true`
-does not: a job whose browser never launched observed nothing, and `|| true`
-reports it as passed anyway.
+`--exit-zero-on-changes` turns a change into `0` on `run` and `report`, for a
+job that reports rather than blocks a merge, and says so on stderr. A subject
+the run could not observe, an `error` diagnostic and a report that does not say
+what it skipped still exit `1`: those are holes in what the run says, not
+changes for a reviewer. It leaves `2` alone, which `|| true` does not: a job
+whose browser never launched observed nothing, and `|| true` reports it as
+passed anyway.
 
 ## Go deeper
 

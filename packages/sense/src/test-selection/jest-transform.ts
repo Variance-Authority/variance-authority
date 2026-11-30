@@ -36,15 +36,13 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import {
-  globMatcher,
-  isTestFile,
   jestCacheKey,
   loadTransformer,
-  slashed,
-  type JestTestFiles,
   type JestTransformer as JestShapedTransformer,
   type JestTransformOptions,
+  type TransformerEntry,
 } from './jest-transformer.js';
+import { globMatcher, isTestFile, slashed, type JestTestFiles } from './jest-test-files.js';
 import { cadence, type CutTestFile } from '../instrument/cadence.js';
 import { behindCut, inlineBehindCut } from './cut-map.js';
 import { probeRecipe, type InstrumentMode, type ModuleId } from '../instrument/index.js';
@@ -52,6 +50,7 @@ import { probesRegions } from '../instrument/identity.js';
 import { markModule, markUnplaced, placeModule, planModule } from './captured-modules.js';
 import { defaultInclude, insideRoot, projectPath, type ProbePlacement } from './instrumented-modules.js';
 import { probedAfter } from './jest-after.js';
+import presets from './jest-preset-file.cjs';
 import type { SelectionTransformerConfig } from './jest.js';
 import { namesItsMap, type TransformSourceMap } from './source-lines.js';
 
@@ -97,6 +96,10 @@ export interface JestTransformer extends JestShapedTransformer<JestTransformRequ
   senseRecipe?(mode: InstrumentMode): string;
 }
 
+/** An entry with `<rootDir>` replaced, which Jest does to a transformer's name and to nothing else in the entry. */
+const inProject = (rootDir: string, entry: TransformerEntry): TransformerEntry =>
+  typeof entry === 'string' ? presets.rooted(rootDir, entry) : [presets.rooted(rootDir, entry[0]), entry[1]];
+
 /**
  * Build the transformer Jest will call, wrapping whichever one the configuration
  * named.
@@ -118,13 +121,15 @@ export async function createTransformer(
   const root = resolve(config.root);
   // Jest loads this in a worker before it loads any environment, and loads the
   // environment through it: the worker's root is in place for the environment's probes.
+  // Synchronous, at the path the configuration carries: no `import` is both.
   if (config.runtime !== undefined) {
     (createRequire(import.meta.url)(config.runtime) as { preload(mark: typeof markEnvironmentInput): void })
       .preload(markEnvironmentInput);
   }
+  const rootDir = resolve(config.rootDir ?? root);
   const inner = config.transformer === undefined
     ? undefined
-    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(root, config.transformer);
+    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(rootDir, inProject(rootDir, config.transformer));
   const mode = config.mode ?? 'presence';
   const recipe = probeRecipe(mode);
   // Under `loads` nothing is placed, so a transformer that places probes is not asked to.

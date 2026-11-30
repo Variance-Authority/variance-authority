@@ -8,7 +8,7 @@ import {
   stagingDirectory,
   type ExecutionJournal,
 } from '@variance-authority/sense/journal';
-import { readTestCoverage } from '@variance-authority/sense/test-selection';
+import { readCommitRuns, readTestCoverage } from '@variance-authority/sense/test-selection';
 import type { FullConfig, Suite } from '@playwright/test/reporter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SkippedFiles, fileSelection, selectFiles } from './file-selection.js';
@@ -17,6 +17,9 @@ import { decodeExecutionIndex } from '@variance-authority/sense/test-selection';
 
 const INSTRUMENTATION = 'sense:instrument/presence-v6';
 const SOURCE = ['export function price(amount) {', '  return amount * 2;', '}'].join('\n');
+
+/** A run that collected no case, as Playwright hands one to `onBegin`. */
+const nothing = { allTests: () => [], suites: [] } as unknown as Suite;
 
 async function inRoot(run: (root: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(resolve(tmpdir(), 'variance-playwright-reporter-'));
@@ -45,7 +48,7 @@ describe('the reporter that folds what the workers recorded', () => {
       const cacheRoot = await instrumented(root);
       const reporter = new ExecutionReporter({ root, cacheRoot, coverageFile });
 
-      reporter.onBegin();
+      reporter.onBegin({ projects: [], shard: null } as unknown as FullConfig, nothing);
       const directory = stagingDirectory()!;
       expect(directory).toBeDefined();
 
@@ -77,13 +80,27 @@ describe('the reporter that folds what the workers recorded', () => {
     });
   });
 
+  it('names the machine the run ran on, with the workers Playwright ran it in', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const reporter = new ExecutionReporter({ root, cacheRoot: await instrumented(root), coverageFile });
+
+      reporter.onBegin({ projects: [], shard: null, workers: 3 } as unknown as FullConfig, nothing);
+      await stageExecution(stagingDirectory()!, { subjects: [{ owner: 'tests/checkout.spec.ts', journal: journal(0), complete: true }] });
+      await reporter.onEnd();
+
+      const runs = await readCommitRuns(coverageFile);
+      expect(runs?.landings.map((landing) => landing.machine)).toEqual([expect.objectContaining({ node: process.version, workers: 3 })]);
+    });
+  });
+
   it('writes nothing for a run where no worker recorded anything', async () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const cacheRoot = await instrumented(root);
       const reporter = new ExecutionReporter({ root, cacheRoot, coverageFile });
 
-      reporter.onBegin();
+      reporter.onBegin({ projects: [], shard: null } as unknown as FullConfig, nothing);
       await reporter.onEnd();
 
       await expect(readTestCoverage(coverageFile)).rejects.toThrow();
@@ -107,7 +124,7 @@ describe('the reporter that folds what the workers recorded', () => {
         coverageFile: 'coverage.bin',
       });
 
-      reporter.onBegin();
+      reporter.onBegin({ projects: [], shard: null } as unknown as FullConfig, nothing);
       const directory = stagingDirectory()!;
       expect(directory.startsWith(`${root}/`)).toBe(true);
       const walked: ExecutionJournal = {
@@ -133,8 +150,7 @@ describe('the reporter that folds what the workers recorded', () => {
 });
 
 describe('the verdict on a run that found no tests', () => {
-  const config = { projects: [{ testMatch: '**/*.spec.ts' }] } as unknown as FullConfig;
-  const nothing = { allTests: () => [] } as unknown as Suite;
+  const config = { projects: [{ testMatch: '**/*.spec.ts' }], shard: null } as unknown as FullConfig;
   const noTests = { message: 'Error: No tests found.' };
 
   afterEach(() => {

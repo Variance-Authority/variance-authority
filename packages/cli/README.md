@@ -38,6 +38,12 @@ the second command is for.
 is the other shipped adapter, for served routes, a sitemap or a static build.
 Anything else is a module you write, and step 1 has its shape.
 
+The package installs one command, `variance`. Run it through your package
+manager (`yarn variance`, `pnpm exec variance`, or a `package.json` script),
+which finds the installed copy and never fetches another. A workflow step has no
+package manager in front, so the steps on this page run `npx --no-install
+variance`.
+
 ## Integrate the CLI
 
 ### 1. Write the collector module
@@ -105,6 +111,14 @@ Run this in the same machine or CI image that will execute `variance run`.
 Doctor reports what can be checked locally and labels remote renderer checks as
 not performed, instead of pretending a network endpoint is healthy.
 
+When the root config declares `suites`, doctor ends with each suite: its kind,
+and whether a run has recorded it, read without fetching anything — this
+checkout's own record, the mainline's as last fetched, or the primary
+checkout's, with the file. A suite no run has recorded says what writes its
+first record: its runner's config wrapped by the seam's `withTestSelection`, or
+`variance job --suite <name>` for a `job`. Not recorded yet is the state before
+a first run, so it leaves the exit code alone.
+
 ### 4. Run, review, accept, rerun
 
 ```bash
@@ -146,18 +160,20 @@ ids are the safe default after initial setup.
 ```bash
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
 variance index   [--no-git] [--wait | --follow-ups]
-variance select  [--since <ref>] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--format plain|json|vitest|jest] [--no-git]
-variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
+variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
+variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
-variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--root <path>] [--format text|markdown|json]
-variance layers  [--against <index>] [--root <path>] [--format text|markdown|json]
+variance trace   [--format otlp] [--suite <name>]
+variance view    [--suite <name>] [--since <days>d|<weeks>w]
+variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
-variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
+variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
 variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]
-variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--files <path>[,...]] [--area <id>] [--name <name>] [--package <name>] [--subpath <subpath>] [--query <words>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--just-answer] [--over <time>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
+variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--budget <tokens>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
 variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]
-variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
+variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
 variance watch
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
@@ -167,9 +183,13 @@ variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name
 variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
 variance prune
-variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | --suite <name> [--publish [--collected <file>] | --format text|github] | --purge-older-than <days> [--mainline <branch>]
+variance job     --suite <name> [--complete-on <exit>] -- <command>...
+variance cargo   [--suite <name>] [-- <cargo test argument>...]
+variance python  [--suite <name>] [-- <pytest argument>...]
+variance janus   --since <ref> --file <path>... -- <command>...
+variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
-variance carry   restore | save | take [<dir>] | keep [<dir>] | hand <dir> | receive <dir> [--config <path>] [--format text|github]
+variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
 variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared
 ```
 
@@ -177,9 +197,11 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 |---|---|
 | `run` | produces the **verdict** — the per-subject outcome (`unchanged`, `changed`, `new` or `ignored`) that decides the exit code |
 | `index` | publishes the file graph that `select`, `reach`, `covering` and `run --since` read |
-| `select` | names the test files a foreign runner may skip for this diff, for `vitest`, `jest` or a shell |
+| `select` | names the test files a foreign runner may skip for this diff, for any runner the record holds or a shell |
 | `shards` | prints how many shards a recorded suite is worth, and the `k/n` of each for a CI matrix, from what each shard spends before its first test |
 | `reach` | names every file a diff reaches, in any language it reads, for whatever you pipe it into |
+| `trace` | prints a recorded Playwright run as OTLP spans for any trace viewer; [Trace](https://variance-authority.dev/docs/trace) says where to send them |
+| `view` | writes the whole recording as one HTML page to open from disk: test files, cases, a timeline, modules, regions and every section; [View](https://variance-authority.dev/docs/view) says what each tab shows |
 | `covering` | names the tests that covered one source file, line or function, nearest first with `--hops` |
 | `review` | prints what a change did, after the suite ran it: the edits, the changed code no case covered, the cases added, and what changed outside any import |
 | `report` | re-reads what `run` wrote |
@@ -188,10 +210,11 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `changelog` | reads back why the baselines are what they are |
 | `journeys` | finalizes one runner's journey artifact, stitches artifacts from CI shards, or reads back which regions this run's subjects covered differently |
 | `push` | sends a finished run to a review surface for somebody to decide |
-| `doctor` | prints what this machine can observe, before a run, not after one; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
+| `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
+| `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `collect` | reads the suite index's facts with no baseline, comparison or image, one part per shard; `collect merge` checks the parts are one build and folds them into the index |
-| `share` | prints what the share holds for your mainline, or publishes this run, or every shard of one build, to its line; `--suite <name>` does either for one suite's record alone; `--purge-older-than <days>` removes the records kept by commit that are older |
+| `share` | prints what the share holds for your mainline, or publishes this run, or every shard of one build, to its line; `--suite <name>` does either for one suite, and a repository that configures no project takes the only suite it declares's record alone; `--purge-older-than <days>` removes the records kept by commit that are older |
 | `carry` | prints the paths and cache keys a CI job restores before a run and saves after it, from the config |
 | `watch` | listens to a suite that is still running, so `ask` has something live to ask |
 | `distill` | combines one test's portable Eyes attention and Sense execution evidence into reduction opportunities |
@@ -212,45 +235,32 @@ is kept. It is for a caller that knows; the action passes the person who ticked.
 component and which file, and what that file's package publishes, without
 re-running anything and without a second server.
 
-For source questions, `justAnswer` and its `--just-answer` spelling read the
-last published workspace generation regardless of age. They perform no Git
-status or refresh, refuse when no generation exists, and print when the value
-was produced, saying under an answer or a refusal that the checkout was not
-compared with it; `search --format json` carries `compared: false` instead.
-Without the flag a generation is reused for one hour before the next source
-question refreshes it. A question refused from a reused generation, on `ask`
-or `serve`, is asked again of one made now, with the dependency lexicon built
-when it is missing or behind, before the refusal is given; on `ask` that holds
-under `--changed-file` and `--taint-file` too. So is a `symbol` or `uses`
-whose files changed or went away after the generation, the ones that declare the
-name or pass it on, the entry that publishes it and each row `uses` lists, and `serve`'s
-`docs_search` whose printed files, or the entry and barrels publishing them, did, which a stat of each decides: an answer whose files
-are unchanged reads nothing more. When the checkout cannot be read again, or the read cannot be saved, or a file the answer rests on
-is saved during the read that answers it, the answer or the refusal says it was not compared with the generation,
-and why, and gives what the generation recorded of a file written since, by name and with none of its
-text; when the lexicon cannot be built, it says the installed packages were not compared,
-and why. An injected
-`AskRequest.source` is read again with `current` set, and owns its own lexicon. When no changed files are
-named, `search` is the exception: it reads the published generation, whatever
-its age, and says so on the same line. When nothing is published it reads the
-checkout and publishes the search, unless you passed `--just-answer`, which
-refuses and names that flag. `--changed-file` and `--taint-file` still ask it
-for a new generation by name.
+A source question answers from the workspace generation `variance index` last
+published, whatever its age, and does nothing else: no Git status, no look at
+the files the answer rests on, no index written. So after you edit, run
+`variance index`, then ask. Every answer and refusal prints when the generation
+was produced and says it may miss later changes; `search --format
+json` carries `compared: false` instead. With no generation published, the
+question refuses in one line that names `variance index`. Of a file written
+after the generation's read, an answer gives what the generation recorded: its
+names, and none of its text.
+
+`--changed-file` and `--taint-file` are the exception: they ask for a new
+generation by name, and are the one way a question has the index updated.
+`--changed-file` takes a newline-delimited file of scan-root-relative paths an
+editor, watcher, or CI step already detected as changed. It asks for a new
+generation now, whatever the age of the last, and cannot be combined with
+`--just-answer`. An empty file states that nothing changed and keeps the
+generation as it stands. A list does not narrow the read: the source index finds
+what moved from Git and reads those files again, listed or not. With no
+generation to refresh, the read is whole.
 
 A library host that injects `AskRequest.source` receives `SourceReadOptions`.
-Its `current` field is true when a question was refused from a generation
-older than the question, and asks for one made from the checkout now. Its
-`tree` field is true only when the selected source tool names a `from` or `to`
-path, so the injected reader can avoid loading the graph for every other
-question and return it through `Sourced.tree` only then.
-
-`--changed-file` takes a newline-delimited file of scan-root-relative paths an
-editor, watcher, or CI step already detected as changed. It is producer input:
-an empty file states that nothing changed, it replaces Git status discovery, and
-it cannot be combined with `--just-answer`. A file you listed gives its names at
-the lines it holds now. A file you left off is unchanged for
-that request; the next question without a list looks. With no generation to
-refresh, the read is whole and the list is not used.
+Its `justAnswer` field is true unless the question names a changed file or a
+taint, and asks for the published generation alone. Its `tree` field is true
+only when the selected source tool names a `from` or `to` path, so the injected
+reader can avoid loading the graph for every other question and return it
+through `Sourced.tree` only then.
 
 `--format json` prints `search` as data: the query, the area, and the
 `published`, `exported` and `loose` sections, each with its `total` and the rows
@@ -266,9 +276,12 @@ variance ask                          # the questions, and what each answers
 variance ask summary
 variance ask changes --component Toggle
 variance ask describe --subject story:card
-variance ask search --query viewport    # the code, not the run: no report and no config needed
+variance ask search --query viewport    # the code, and the cases the last run recorded: no report and no config needed
 variance ask costs --from src           # where the suite's time goes under src, from the mainline's published times
 variance ask slowest-tests --over 3s --from src   # the cases under src that ran at least 3 s, closest to their limit first
+variance ask retried-tests              # the cases the runner retried whose attempts ended differently: failed, then passed
+variance ask not-run                    # the checks a test declared and an attempt passed without executing
+variance ask containment --after 2026-01-01    # how far commits since that day reached across package boundaries
 variance ask decisions --subject story:card   # what reviewers decided on it, read with the share token
 variance ask concerns --build ci-42           # what reviewers flagged as suspect on the subjects that build showed, and why
 ```
@@ -308,7 +321,7 @@ the base repository. CI publishes the report when its config sets
 that run was evaluated at, and where that commit is relative to your `HEAD`:
 
 ```text
-report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD; kept at <cache>/report/<digest>/.variance/report.json.
+report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD.
 ```
 
 - **A branch record your `HEAD` does not contain is not yours.** After a
@@ -440,8 +453,9 @@ file, and the answer says so.
 
 Over a whole file, a region no case entered on a line the function around it
 also charges, such as a one-line branch or the line that opens a longer one,
-gets a range of its own and a line saying no case entered it, and whether that
-is unwalked or a hole; `--format json` lists it under the range's `unentered`.
+gets a range of its own, and the answer says once for the file which regions
+no case entered, and whether each is unwalked or a hole; `--format json` lists
+them under the range's `unentered`.
 A narrowed answer and a file edited since the run say the same, at the line the
 region stands on now.
 
@@ -470,18 +484,28 @@ reaches, is said to be one rather than met by each test file:
 native/src/lib.rs is not instrumented: the suite declares it a precondition of every one of the 212 test files these cases come from, so no case is recorded entering any line of it, and a change to it selects all of them.
 ```
 
-Over a whole module that many test files import, each range names the cases
-that ran it and counts the rest, the ones that ran it only while their file
-imported the module:
+Over a whole module, each test file whose cases called into it is named once,
+the most cases first, with how many of its cases called in out of how many the
+record holds for it (`3/5`). The cases that ran it only while their file
+imported the module are counted, not named:
 
 ```text
-src/format/index.ts — 3 recorded ranges, 4 named tests, and 180 more that ran it only while their file imported it
-lines 1-40
-  src/format/index.test.ts
+src/format/index.ts — 3 recorded ranges, 4 named tests in 2 test files, and 180 more that ran it only while their file imported it
+  src/format/index.test.ts — 3/5
     formats a total
-  and 180 cases in 96 test files ran it only while their file imported the module
-…
+    formats a refund
+    rounds half up
+  src/format/currency.test.ts — 1/4
+    formats yen
+lines 41-48 — loaded
+  12 cases in 9 test files ran it only while their file imported the module
 ```
+
+The text shows ten test files and three cases under each, counts the rest, and
+ends with the question that asks the next page, spelled whole with its
+`--offset`, and its `--suite` when several suites answered; `--limit` and
+`--offset` page it as they page every `ask` listing, and `--format json` names
+every case and range.
 
 A record cut under probes this build does not place still answers: what ran,
 and which cases ran it, is read from the record as it holds it, at its own
@@ -500,9 +524,10 @@ base, fetched when this machine does not hold it. No step comes before it, so a
 worktree you cut a minute ago answers from the mainline's record. For a suite
 given to the share, the answer opens with the `record of "<suite>":` line that
 names the record and how far it stands behind your merge base, and carries the
-same as `source` under `--format json`. When the share cannot be reached, the
-record held here answers and the line says why; with none held, the answer names
-what the share said. A suite not given to the share has the nearest record this
+same as `source` under `--format json`. The line names no file: where the record
+is kept on this machine is `from` under `--format json`. When the share cannot be
+reached, the record held here answers and the line says why; with none held, the
+answer names what the share said. A suite not given to the share has the nearest record this
 machine holds, and no such line. `--execution <path>` reads that record and asks
 the share nothing.
 
@@ -623,9 +648,10 @@ does not, and writes zero into every crossing, so a depth column here was a
 constant dressed as a measurement. *How far away is this test* is an import
 count, and it is the two flags above.
 
-Given `--file` alone the answer is per range rather than per test: the recorded
-regions of the file, each with the tests shared by every line in it, which is
-where an unclaimed region shows up as one.
+Given `--file` alone the answer names each test file once and then the ranges
+with something of their own to say, which is where an unclaimed region shows
+up: a range no case called into, a range an edit moved, and a region on a range
+no case entered. `--format json` holds every range with its cases.
 
 Each range, and the answer about one line, also carries the one word an editor
 paints it with:
@@ -658,7 +684,9 @@ variance covering --file src/checkout/total.ts --cases src/checkout/total.test.t
 
 ```text
 Read from the 3 cases of the last run at 8a72c74b1e03, not the whole suite.
-src/checkout/total.ts — 4 recorded ranges, 3 named tests
+src/checkout/total.ts — 4 recorded ranges, 3 named tests in 1 test file
+  src/checkout/total.test.ts — 3/3
+…
 ```
 
 `last` is the run that wrote the index last, which is the run you just made. A
@@ -921,7 +949,7 @@ variance covering --since main
 
 ```text
 2 changed files since main, 5 changed regions: 1 nothing covered, 2 covered by one case.
-Read from <cache>/test-selection/<digest>/coverage.bin, recorded at 8a72c74.
+Read from the record, recorded at 8a72c74.
 
 src/checkout/total.ts
   41-60 function applyDiscount — 3 cases
@@ -973,6 +1001,45 @@ When no listed case covers it, the first line counts it as covered only in
 another text, apart from the regions nothing covered. When the record names no
 commit, the `Read from` line ends `; the record names no commit.` in place of
 `recorded at`.
+
+#### Asking from a failing test
+
+When a test that passed at the last green commit fails now, the question turns
+around: which of the changes since then did this test stand on? `--since` with
+`--cases` answers it. The diff names every file changed since the merge base
+with the ref; the answer lists only the regions the chosen cases reached, each
+file with the commits since the ref that changed it, read from git's
+first-parent history:
+
+```bash
+variance covering --since main --cases src/checkout/total.test.ts
+```
+
+```text
+Read from the 3 cases of src/checkout/total.test.ts, not the whole suite.
+The cases stood on 1 of 3 files changed since main: 1 changed region.
+Read from the record, recorded at 8a72c74.
+
+src/checkout/total.ts
+  changed by 4f1c2a9e0b7d feat: discount by tier
+  41-60 function applyDiscount — 3 cases
+    ...
+1 other file changed since main was not reached by the cases, and the record cannot say whether they reached 1 more.
+```
+
+The summary counts the regions it lists. The closing line counts the rest
+apart: files the record measured the cases did not reach, and files it cannot
+say of — one it holds no row of, such as a new file, one changed outside every
+recorded region, such as a new function, or one whose changed region ran while
+its module loaded with no graph naming who loaded it. A listed file says how
+many of its own changes are of that kind. A region the cases ran only in the
+text an edit replaced is listed as a suspect, marked overwritten and counted
+apart from the regions they entered (`stood` under `--format json`). When the cases stood on
+none of the change, one line says so, and it says no change the record saw
+explains the failure only when the record measured every changed file. A reached file no commit since the ref changed
+is named as changed in the working tree. The commits are the file's, not the
+region's: the record's line numbers are in its own commit's text, which a
+line-range history from the tip would not read.
 
 #### What a change moved
 
@@ -1206,17 +1273,48 @@ its own denominator and baseline; a missing record or baseline is named rather t
 The coverage readings travel in `review.json`, so `--from-run` prints the same
 evidence without reading the laptop’s recordings.
 
-In CI, restore the recording directory your base branch saved to the runner
-cache (the directory [the cache](https://variance-authority.dev/docs/cache) describes), run the
-suite, and review after it:
+In CI the review runs after the suite, over the recording your base branch saved
+to the runner cache (the directory [the cache](https://variance-authority.dev/docs/cache)
+describes). On GitHub, `Variance-Authority/action/review` is that job: it runs
+your command between the carry that restores the mainline's record and the carry
+that saves what it ran, runs `variance index` and `variance review --coverage`
+after it, writes the review to the step summary and to the pull request as one
+comment updated in place, and marks each changed function no case covered on the
+diff.
+[Review coverage on every pull request](https://variance-authority.dev/docs/review-coverage)
+has the whole job:
 
 ```yaml
-- run: yarn test
-- if: ${{ !cancelled() }}
-  run: |
-    npx variance index
-    npx variance review --since "$BASE" --out review --format markdown >> "$GITHUB_STEP_SUMMARY"
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: yarn test
 ```
+
+`--fail-on-uncovered` makes the review a check a project can require. It prints
+and writes the same review, then exits `1` when the count of changed functions
+holding code no case ran is above zero, and names that count on stderr. There is
+no percentage and no threshold. With `--coverage` it reads every suite, and each
+file is judged by the suites that ran it as it stands; without `--coverage` it
+reads the named suite alone. It exits `2` when no suite ran a changed file as it
+stands, since which functions ran is then not known, and when source changed
+outside the record and nothing shows a run of this change. A source file a run of
+this change did not load is not counted, whether its functions are new or edited:
+a run that never loaded a file has no answer about it. It is named on stderr
+instead, and the exit stays `0` if nothing else is counted. A JVM project cannot
+require this check: the agent's rows do not name the text they ran, so a change to
+a recorded file always exits `2`. The action takes it as
+[`fail-on-uncovered`](https://github.com/Variance-Authority/action#requiring-that-a-changes-functions-ran).
+
+`--fail-on-lost` asks the other question a project can require: whether the
+change stopped running what its mainline ran. It reads the comparison `--coverage`
+prints, whether or not `--coverage` is named, and exits `1` when a suite's base
+ran a region no case runs now, naming the count per suite on stderr, or ran a
+file the checkout still holds and the suite no longer loads, naming the file. A
+region deleted with its code is not lost, and one the comparison could not pair over an
+edit is not counted. A suite with no base, or one that could not be read, is said
+on stderr and does not fail: nothing was compared. The action takes it as
+`fail-on-lost`.
 
 The markdown's first line names what it read: the commit reviewed, the commit
 the change starts from, the commit the cases ran at, and the commit of each
@@ -1378,6 +1476,35 @@ known. `--format json` gives the parts as `over.this`, `over.older` and
 `over.notKnown`, beside `run`, which counts what ran in any text. The total
 over the source carries the same split.
 
+`--format badge` prints the share `any suite` leads with as a
+[shields.io endpoint](https://shields.io/badges/endpoint-badge), for a badge
+in your `README.md`:
+
+```json
+{"schemaVersion":1,"label":"regions run","message":"90.3%","color":"blue"}
+```
+
+With no region counted there is no share to print, so it prints nothing and
+exits `2` with the reason. The review action's
+[`badge` input](https://github.com/Variance-Authority/action#publishing-a-badge)
+publishes this file on every push to your default branch.
+
+`--format html` writes the same answer as one page to open in a browser, on a
+desktop or a phone. It opens on what changed since the base: the ratio before
+and after, each suite's regions that started and stopped running, the test
+files whose reach moved and the source files where regions started and
+stopped running, and a line for what no suite loads. Then it shows each suite's regions run, run only at
+load and loaded. With `--packages` it lists every package with its files, the
+packages with the most regions not run first, and with `--fan-in` the test
+files that cover each file, by kind. Folded under them is what each kind of
+test runs alone and what several share, and last, every directory no suite
+loads. The page draws what the flags count and counts
+nothing more, and it refuses `--session`, which it does not draw. It fetches
+nothing, so it opens from an artifact as it is. With
+`coverage-page: 'true'`, the review
+action uploads it as `variance-coverage-<suite>.html` and links it from the
+comment.
+
 With a base, each count is printed at the base and now, beside the parts that
 add up to the change:
 
@@ -1491,23 +1618,40 @@ table:
 files reach, including the other workspaces they import. Each is followed by
 how much of what ran is before reach.
 
-A package at 100% can be run entirely by the tests of the packages that import
-it. Split a component into three files and move two of them to a shared
-package, and the coverage stays where it was while the shared package has no
-test of its own. So `--packages` also counts each package by whose tests ran
-it:
+One coverage figure hides how the code was run. A package at 100% can be run
+entirely by the tests of the packages that import it: split a component into
+three files and move two of them to a shared package, and the coverage stays
+where it was while the shared package has no test of its own. So the next table
+parts each package's coverage over its own regions (the figures are
+illustrative):
 
 ```text
-which package's tests ran each package
-                 ran    own tests  only others'         by
-  packages/cli   8,020  100.0%     0             0.0%
-  packages/help  2,069  88.9%      229           11.1%  packages/cli 229
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+                 regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
+  packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
+  packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
+  all            12,117   83.2%     35.0%       46.4%        1.9%            16.8%    73.7%  35.5%  packages/cli 229
 run only by other packages' tests
   packages/help/src/  229  packages/cli 229
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
 ```
+
+Every share is over the package's own regions, test files left out, and the
+four middle columns part them: *own ≤1 hop* is what a test of the package ran
+from a file that imports the code directly, *own further* what only its tests
+further away, or at a distance the walk did not measure, ran, *consumers only*
+what only other packages' tests ran, and *nothing* what no test ran, a region
+that ran only while its module loaded among it. *Coverage* is the *own* figure
+of the table above, so a region that ran before reach is in it and in no part,
+and a line under the table counts those. Each kind of suite the config declares
+gets a column of what the package's own tests of that kind ran. The hops are
+the import walk `--at-distance` uses: without `relations` in the suites, and
+under `--at-distance`, whose band is already the distance, the two own columns
+are one, and *nothing* reads *not in band*: a region a test outside the band
+ran is in it. With more than one package, `all` adds up every package the run
+covers, a package no test ran among them, though that package gets no row.
 
 A region is the package's own when one of the package's tests ran it, whoever
 else did too. A region that only other packages' tests ran is counted apart,
@@ -1595,6 +1739,44 @@ since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
 
+`--session <name>=<path>` sets a run you made yourself beside the record: V8
+coverage exported from a browser or a Node process on your own machine, with
+the app built as you would ship it. Give it once per run. It reads Playwright's
+`page.coverage.stopJSCoverage()` written as JSON, CDP's
+`Profiler.takePreciseCoverage` result, or a `NODE_V8_COVERAGE` directory, and
+follows each script's source map back to the files the record holds. A page's
+scripts are named by URL, so `--served <dir>` says which directory the server
+served them from:
+
+```bash
+variance coverage --suite e2e --session flow=flow.json --session manual=manual.json --served dist
+```
+
+```text
+sessions
+          functions ran  loaded, not run  ran in another text
+  flow    29             6                0
+  manual  26             9                0
+ran by a session, by no recorded case — 5 functions
+src/main.tsx
+  reduce/filter.arg0    20     manual
+  exportTodos           34–36  manual
+  exportTodos/map.arg0  35     manual
+  Shell/anon#2          46     manual
+  Shell/anon#6          50     manual
+```
+
+A session is read function by function, in the regions the record cut, and is
+never written into the record: no session becomes a case, so `select` and
+`shards` answer as they did. A function whose text in the session differs from
+the checkout's is counted apart, since no case can be counted for it. Every
+script or source a session ran that no function is named from is named with its
+reason: a script no file on this machine answers, one whose file no longer
+holds the text Node ran, a map it could not read, a source outside the checkout
+or in `node_modules`, and a text that could not be parsed. `--format json` lists every
+function of every file a session loaded under `sessions`, with each session's
+verdict and the test files that entered it.
+
 `--format markdown` prints a table for a job summary, and `--format json` prints
 every count. `coverage` exits `0` whenever it could read the records, whatever
 the numbers are: a threshold is a line in your own workflow.
@@ -1623,6 +1805,7 @@ what one that does reports. Start the suite in one shell and ask from another:
 ```bash
 variance ask self --at http://127.0.0.1:54321
 variance ask run-signals --at http://127.0.0.1:54321
+variance ask ran --at http://127.0.0.1:54321
 variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
 ```
 
@@ -1940,9 +2123,14 @@ refused by `accept`. `strict` absorbs nothing.
 
 ### Reporting without gating
 
-`--exit-zero-on-changes` turns exit 1 into exit 0 on `run` and `report`, for a
-job that reports instead of blocking the merge — which is how most of this
-category is actually run.
+`--exit-zero-on-changes` turns a change's exit 1 into exit 0 on `run` and
+`report`, for a job that reports instead of blocking the merge — which is how
+most of this category is actually run. A subject that could not be observed
+still exits 1, and so do an `error` diagnostic and a report that does not say
+what it skipped: each is a hole in what the run says, not a change for a
+reviewer, and a job that reports rather than blocks still has to see it. On
+GitHub Actions the line saying a change was suppressed is a `::warning::`
+annotation, since a passing step no longer carries it to the check.
 
 The reason it is a flag and not a line of shell: `|| true` swallows exit **2** as
 well. A job whose browser never launched observed nothing and therefore found
@@ -2135,7 +2323,7 @@ source index updated: 2215 files, 0 read again, at <cache>/test-selection/<diges
 code map: 71 packages in 16 areas, 2 deep, over 8 dependency layers
 journeys, suite unit: 5718 cases walked; a caller is placed for 216327 of the 253543 functions the cases entered, counted once per case that entered each (85%); 8895 distinct calls, 204 distinct package flows; 2 import specifiers the index did not resolve were resolved by the walk
 dependency lexicon: 213 workspace-dependency pairs, 309 public entrypoints, 213 reused, 167 unavailable, at <cache>/test-selection/<digest>/dependency-lexicon.bin
-questions: published at <cache>/test-selection/<digest>/source-index.bin.help.json
+questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bin
 ```
 
 It scans the whole checkout, rebuilds only the records of files whose bytes
@@ -2157,7 +2345,9 @@ recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
 last two lines are what `variance ask` answers from, and each prints why when it
-could not be written. An index the file system refuses
+could not be written. An unchanged index and unchanged manifests keep the
+questions published last, and their line prints `questions: kept at <time>`
+with the reason. An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
@@ -2168,8 +2358,9 @@ stderr, so no answer comes from a map older than the index. `variance select`
 reads none of them, and waits only while the process brings the index up to
 date and folds its working layer into its base, which it does before the four. A process that ended before it
 finished is not waited on: the next command that reads them makes them itself
-and prints their lines. `--wait` makes them before `index` returns, which is what it
-always does in CI. `--follow-ups` is what the started process runs.
+and prints their lines. `--wait` waits for that process before `index` returns, and
+prints its lines and exits as it did, which is what it always does in CI.
+`--follow-ups` is what the started process runs.
 
 In CI, run it as its own step after you restore the cache. A reader that finds
 nothing published there exits `2` and names the missing step, because an index
@@ -2183,28 +2374,81 @@ is the same one either way. Use it for a partial clone or an object store on a
 network filesystem. `select` and `reach` take the flag for the build they make
 on your machine when nothing is published.
 
+Set `VARIANCE_AUTHORITY_INDEX_STAGES=1` to see where an update's time and memory
+go. Each stage of the update writes one line to stderr — listing, open, walk,
+records, encode and write — with its wall time and the process's peak resident
+memory at its end. Reading, parsing and resolving overlap inside the walk, so
+its line adds the time each took summed over every core. After them, `index`
+is the wall time the walk spent building the indexes Rust, Python, Swift, Java
+and Kotlin resolve through, before it resolved anything:
+
+```
+variance stage walk: 1.644 s, peak 2.13 GB (thread time: read 2.310 s, parse 15.255 s, resolve 12.482 s; wall: index 0.083 s)
+```
+
+The listing's line names its parts, each with its wall time, always in the
+order below, and leaves out a part that did not run:
+
+- `locate` finds the checkout, its root and its index.
+- `held` reads the listing kept from the last update, asks Watchman whether it
+  still stands, and takes Watchman's clock and the stamps of git's inputs for
+  the next one. Each question it asks Watchman waits about a second at most. A
+  watch that has not answered by then is no answer, and git lists.
+- `inventory` reads tracked paths and blob ids from Git's index through
+  git-oxide. `git ls-files`, part of it, asks Git to expand a sparse index or
+  read an index the native reader cannot decode.
+- `worktree` compares local changes against the same loaded index. `git status`
+  asks Git for its changes when a monitor, untracked cache, sparse checkout,
+  submodule or `assume-unchanged` index entry requires Git's comparison. Under a
+  watch, it compares only the files Watchman reports moved since the kept
+  listing, which answers for the rest.
+- `overlay` reads the changes and checks which are files, and `hash-object`,
+  part of it, hashes the files that changed.
+- `merge` puts the changes into the indexed file list and sorts it.
+- `seeds` and `assemble` build the list the update reads.
+
+`inventory` includes `git ls-files`, and `overlay` includes `hash-object`, so
+nested times can add up to more than the line. Work no part names is counted
+only in the line's wall time.
+
+A directory git does not list prints a listing line with no parts. Each stage
+starts its sums from zero, so time spent before it is not counted, but the sums
+belong to the process: a second update running in the same process at the same
+time adds to them.
+
+A stage can print more than once: a directory git does not list prints git's
+listing and then the disk's, and a writer that lost a race opens and walks
+again.
+
 No `variance.config.json` is read.
 
 ### `select`: what your own runner may skip
 
 `variance run --since` narrows the subjects this tool renders. `variance select`
-answers the same journal for a suite this tool does not run — `vitest`, `jest`,
-or any runner a shell script hands paths to — by naming the test files that diff
-cannot reach. A Vitest or Jest config wrapped by `withTestSelection` reads the
-same answer when you set `VARIANCE_AUTHORITY_SINCE`, and the runner drops those
-files itself, with no path on its command line:
+answers the same journal for a suite this tool does not run, under any runner
+that recorded it or that a shell script hands paths to, by naming the test files
+that diff cannot reach. A runner config wrapped by `withTestSelection`, where [the runner
+reads it](https://variance-authority.dev/docs/supported-frameworks#leave-out-the-tests-a-change-did-not-reach), reads the same answer when you set
+`VARIANCE_AUTHORITY_SINCE`, and the runner drops those files itself, with no
+path on its command line:
 
 ```bash
 VARIANCE_AUTHORITY_SINCE= vitest run
 VARIANCE_AUTHORITY_SINCE= jest
+VARIANCE_AUTHORITY_SINCE= playwright test
 variance select              # the same reading, printed
 ```
 
-[The seam's own page](https://variance-authority.dev/reference/packages/sense#let-the-runner-skip-them) says what
-the run prints and when it does not select.
+[Sense](https://variance-authority.dev/reference/packages/sense#let-the-runner-skip-them)
+says what a wrapped run prints and when it does not select, and
+[playwright-test](https://variance-authority.dev/reference/packages/playwright-test#leave-out-the-specs-a-change-did-not-reach)
+says the same for Playwright.
 
-The journal is what [`@variance-authority/sense`](https://variance-authority.dev/reference/packages/sense) wrote the
-last time that suite ran: its seams record Vitest, Jest and Rstest, and
+The journal is what the suite's recorder wrote the last time it ran:
+[`@variance-authority/sense`](https://variance-authority.dev/reference/packages/sense)'s
+seams record Vitest, Jest and Rstest,
+[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test#record-what-each-spec-executed)
+records Playwright, and
 [`@variance-authority/sense/runner`](https://variance-authority.dev/reference/packages/sense#record-a-runner-this-package-has-no-seam-for)
 records any other runner.
 
@@ -2222,7 +2466,7 @@ kept in [the cache](https://variance-authority.dev/docs/cache), never where the 
 stderr names which of the two `select` read:
 
 ```text
-record of "unit": read from mainline main, published at 51ab09e…, 3 commit(s) behind the merge base with this checkout; kept at <cache>/share/read/unit/51ab09e…/coverage.bin.
+record of "unit": read from mainline main, published at 51ab09e…, 3 commit(s) behind the merge base with this checkout.
 ```
 
 Once the suite runs in your checkout, its own recording is read instead. The
@@ -2283,13 +2527,15 @@ that many imports from the change, and adds the rest to the skip list. Run
 `0-2`, then `3-`, and every selected file runs in one of the two:
 
 ```bash
-VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 vitest run
+VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 vitest run   # or jest, playwright test
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- vitest run
 ```
 
 A leg is still a skip list. A selection that declines to narrow skips nothing
 in any leg, and a test new since the recording is on no skip list, so it runs in
-both. A test the change entered by no import it executed has no hop count, and
+both. The passes of one `--shard` run are the exception: a later pass runs only
+what the record placed in its range, so a new file, and every file of a
+selection that declined, runs in the pass that starts at 0 hops alone. A test the change entered by no import it executed has no hop count, and
 runs in the *end leg*: the one leg that holds the furthest hop measured, so
 `0-2` is the end leg when something is placed and nothing past two hops, and
 `3-` then is not. With nothing placed, the end leg is the *open leg*, the one
@@ -2309,6 +2555,20 @@ journal holds no answer: no record of the suite, neither this checkout's nor the
 mainline's, a diff git would not produce, a lockfile that cannot be compared at the diff's base, or a journal
 with no whole observation in it.
 
+`--local` answers each of those with only the test files that import a changed
+file, by the [source index](#index-publish-the-file-graph-once), and never with
+every test file: a changed file the index does not hold selects none, and
+stderr names it. The first line names the doubt; stderr names the test files
+the importers left, which stay on the skip list, and `--format json` carries no
+`widened` and gives them under `fell`, with its `rung`, `importers`, `left`, and
+`only`, the test files that run: a runner's seam runs none outside it.
+A diff that moves what the suite rests on still runs every test file, unless
+`VARIANCE_AUTHORITY_BUDGET` sets a ceiling on the seam: then only the test files
+the diff edited run, the timed ones as many as fit and a new one besides, and
+the rest is left for CI. With no diff from any base `--local` exits non-zero. It is for a laptop's edit loop,
+never a gate, and `VARIANCE_AUTHORITY_LOCAL=1` asks the same of a runner's
+seam.
+
 A changed file the journal records nothing about is not one of those. Prose, a
 workflow, or a fixture your tests read with `fs` keeps no test in the run, and
 stderr names it beside the answer, as `json` does under `unread`:
@@ -2318,13 +2578,13 @@ $ variance select
 skipping 212 of 240 test files recorded whole: none covered a changed line;
 every other test file runs.
 the journal records nothing about 1 changed file (fixtures/cart.json), so it
-keeps no test in the run; a file the suite reads without importing it is
-declared as a precondition.
+keeps no test in the run; a file read without importing it is named by a
+`/// <depends>` in the module that reads it.
 ```
 
-When a test does read that fixture, name it in the `preconditions` option of the
-Vitest recorder in `@variance-authority/sense`: from the next recording on, a
-change to it selects every test it governs.
+When a test does read that fixture, name it in the module that reads it, as
+`/// <depends path="…" />`: a change to it selects the tests that load that
+module. A `preconditions` entry would select every test of the run.
 
 A changed lockfile is compared as an install, from the install the suite ran on
 to the one in your tree. A recording keeps the lockfiles and manifests that
@@ -2376,6 +2636,23 @@ for a journal recorded outside a checkout, which names no commit of its own.
 No `variance.config.json` is read, so a repository that uses this tool for
 nothing else can still ask.
 
+#### Selecting a merge queue's group of one
+
+`--ran-at <commit>` names the commit whose run a pull request passed at, which
+a merge queue merged onto `--since`, the mainline commit whose run passed too;
+nothing checks either run, so name only commits that passed. A test file only one side's change reaches is
+skipped, a file both reach runs, and a lockfile change on either side runs what
+it reaches. Each skip is named with the side that ran it. A HEAD whose clean
+tree is the tree `--ran-at` names skips every test file, since
+that commit's run already ran them there. Otherwise, anything but a HEAD
+whose tree is the clean merge of that one pull request, by a merge commit or a
+squash, selects as without `--ran-at`, with a note saying why.
+`variance shards --ran-at` counts shards from the same selection, and the
+runner reads it from `VARIANCE_AUTHORITY_RAN_AT` beside
+`VARIANCE_AUTHORITY_SINCE`;
+[a pull request in the merge queue](https://variance-authority.dev/docs/selecting#a-pull-request-in-the-merge-queue)
+walks through it.
+
 #### Selecting from a journey file
 
 A journey file from [`journeys finalize` or `journeys stitch`](#finalize-and-stitch-journey-coverage)
@@ -2422,11 +2699,153 @@ test in the run and is named on stderr. The whole reading happens in the native
 addon, so a stitched file with hundreds of millions of crossings is answered in
 milliseconds without expanding it in JavaScript.
 
+### `job`: record what a build read
+
+`variance job` runs a command and records the files it read and wrote, whatever
+language the command and its children are written in. The suite it records is
+one row, so `variance select --suite <name>` selects the whole job from that
+record: a changed file the job read selects it, and a file it only wrote does not.
+
+```json
+{ "suites": { "site-job": { "kind": "job", "relations": false } } }
+```
+
+```bash
+variance job --suite site-job -- yarn install --immutable
+variance job --suite site-job -- yarn build
+variance select --suite site-job
+```
+
+Every `variance job` at one commit adds to the same record, so a job of several
+commands is recorded by wrapping each. Only a suite of kind `job` can be recorded:
+anything else is refused before the command runs, because the row replaces the
+suite's record.
+
+A job is atomic: it runs whole, from nothing, or not at all. Skipping belongs
+before it or to `variance select`, never inside it, so a job keeps no cache of its
+own and no output from an earlier run. Recording the same commit twice then names
+the same files. A step that finds its output current reads nothing, and the record
+comes out short.
+
+The record is of file access, not file use. A file the job opened counts whether
+or not it changed the output, which runs a job too often and never too rarely. What
+it reads through something else is not seen: a tool asking `git`, `watchman` or
+`variance` for an answer opens their stores, not your files. Declare those files
+under `before`.
+
+It needs `strace`, so it records on Linux. On a Mac, start from Docker rather than
+waiting for CI: run the same commands in a Linux container with `strace`, in a
+clean clone of the commit placed at the primary checkout's own path, with that
+checkout's cache directory mounted at its own path and named by `VARIANCE_AUTHORITY_CACHE`. A
+config that names `cacheRoot` wins over the variable, so there the mount goes
+where that `cacheRoot` resolves inside the container. The cache is keyed by the
+checkout's path as seen from the cache directory, so the record lands where the checkout and its worktrees read, and
+`variance select` answers from it at once. The clone builds the commit, not your
+edits, and the record holds what the Linux build read, as CI's does.
+
+Where `strace` is not installed the command still runs and its exit is the job's: a record from another commit stands,
+and one this job wrote at this commit is held incomplete. Where `strace` cannot
+trace the command, or a file it read differs from the commit, the record is held
+incomplete. A job with an
+incomplete record, or none, is selected. So is one whose command failed. A command
+that reports what it found by its exit names that exit with `--complete-on <exit>`:
+the record stays whole, and the exit is still the job's.
+
+Files outside the repository are not selected on, and a file the job has never
+read is not seen: a new page the build would pick up does not select it. Declare
+what the recorder cannot see under the suite's `before`: a server the job leaves
+running, or the workflow that starts it.
+
+### `cargo`: record a Cargo suite
+
+`variance cargo` builds a crate's tests with rustc's coverage counters, runs each
+test alone, and writes the suite's record: one row per file that declares tests,
+one case per test, and the functions each one ran. `variance select` and
+`variance covering` then answer a Rust change as they answer a Node one.
+
+```bash
+variance cargo --suite unit -- --workspace --lib --locked
+variance covering --file src/lib.rs --function add
+```
+
+What follows `--` goes to `cargo test`. It exits `0` when every test passed and
+`101` when a test or the build failed. [Rust tests](https://variance-authority.dev/docs/rust-reference) covers
+the build directory, the regions and the cost.
+
+### `python`: record a pytest suite
+
+`variance python` runs pytest with a recorder that reads CPython's own line
+events, and writes the suite's record: one row per file that declares tests, one
+case per node id, and the functions each one ran. `variance select` and
+`variance covering` then answer a Python change as they answer a Node one. It
+needs CPython 3.12 or newer.
+
+```bash
+variance python --suite unit -- tests/ -q
+variance covering --file pkg/calc.py --function add
+```
+
+What follows `--` goes to `pytest`. It exits `0` when every test passed and `1`
+when one failed. [Python tests](https://variance-authority.dev/docs/python-reference) covers
+what a function is and what is not recorded.
+
+### `janus`: the old tests on the new code
+
+A change that rewrites code and its tests together can pass because the tests
+were rewritten to agree. `variance janus` answers whether the tests as they stood
+before the change still pass on the code after it:
+
+```bash
+variance janus --since origin/main --file src/value.test.js -- <test command>
+```
+
+Each `--file` is rolled back: the command reads its text at the merge base with
+`<ref>`. Every other file is the checkout's. A file the change deleted is served
+at its base text, so a base module that imports it loads; a file the change
+added is hidden, so a lookup, a listing or an open of it finds nothing, as at
+the base. A whole
+commit rolls back this way, its added and deleted files with its edits. A file
+neither side holds is refused, and so is a deleted file whose folder was
+deleted with it.
+
+Nothing is written: no checkout, no copy and no worktree, so the run starts as
+fast as the command does. Two preloads in `NODE_OPTIONS` serve the files through
+`fs` and Node's module loader, in every Node process the command starts: their
+text, their existence, their stats, their place in a folder's listing and how a
+`require` or an `import` of a path resolves to them, past a hidden file to what
+the base would have found. A served file opened for a descriptor read or a
+stream opens at a copy of its base text in the run's temporary folder, removed
+when the run ends. Every other file stays the disk's.
+
+The exit is the command's. A run in which no process read a file it was served,
+deleted or not, cannot have run that file's base, so it fails and names the
+files: a runner reading them below `fs` and the module loader, or a command that
+runs fewer tests than were named. A hidden file has no such proof: only a lookup
+that found it absent shows the run missed it. The run names each file one side
+lacks, and for a hidden one whether any process looked it up; one nobody looked
+up fails nothing, since the base not looking for it is often the point. An open
+is not a read here: Rstest opens a test file it then compiles from the disk.
+
+Jest, Vitest, Playwright Test and `node:test` read test files through Node, and
+run the rolled-back text. Rstest does not yet: it compiles test files through
+Rspack, which reads them itself, so every run under it fails as unread. Jest 30
+and Vitest on Vite 8 resolve imports in Rust, below both preloads: under them a
+deleted module is not found, so the run fails and names it unread, and an added
+one is not hidden from their resolution. A deleted test file runs only under a runner that finds its test files through
+`fs`: `node --test` looks up the files it is given below `fs`, so it does not
+find one.
+
+A runner that caches transformed files by path and modification time can answer
+from the head's cache entry: run it with its cache off.
+
+A failure is a test the change broke or a test the change was right to rewrite;
+the run does not tell them apart.
+
 ### `shards`: how many CI jobs a suite is worth
 
-A Vitest or Jest config wrapped by `withTestSelection` places the files of
-`--shard k/n` by the time each took on the last recorded run, so the shards
-finish close together; [sharding](https://variance-authority.dev/docs/sharding) shows a build that
+A runner config wrapped by `withTestSelection`, under [the runners that
+shard](https://variance-authority.dev/docs/supported-frameworks#split-a-run-across-ci-jobs), places the files of `--shard k/n` by the time each took on the last recorded run, so the
+shards finish close together; [sharding](https://variance-authority.dev/docs/sharding) shows a build that
 does it. `variance shards` says what `n` to start, from the same record and
 what one shard spends before its first test:
 
@@ -2472,7 +2891,8 @@ records fold into the one the next build is placed by, as
 [sharding](https://variance-authority.dev/docs/sharding#start-only-what-the-change-needs) shows.
 The plan reads the record once and hands it to the shards, so they place by one
 record however far your mainline moves, and a shard re-run days later takes
-the files it took:
+the files it took. The example runs Vitest; under Jest the two runner lines are
+`npx jest --listTests` and `npx jest --shard`:
 
 ```yaml
 # a pull_request workflow
@@ -2483,10 +2903,10 @@ plan:
     - id: count
       run: |
         set -o pipefail
-        npx variance carry hand "$RUNNER_TEMP/base"
-        npx variance index
+        npx --no-install variance carry hand "$RUNNER_TEMP/base"
+        npx --no-install variance index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
-        shards=$(npx variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
+        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v7
       with:
@@ -2505,17 +2925,23 @@ test:
       with:
         name: variance-base
         path: ${{ runner.temp }}/base
-    - run: npx variance carry receive "$RUNNER_TEMP/base"
-    - run: npx variance index
+    - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
+    - run: npx --no-install variance index
     - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
 ```
 
 ### `reach`: what a diff reaches, for a pipe
 
 `select` answers a journal about a suite this tool recorded. `reach` answers the
-import graph about a checkout it has never run anything in, and its languages are
-JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It prints the files
-a diff reaches, one per line, and it is meant to be piped:
+import graph about a checkout it has never run anything in, and its languages
+are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It does not
+yet read framework file formats or bundler-only aliases: not a Vue or Svelte
+single-file component, not the files an Angular component names in `templateUrl`
+and `styleUrls`, and not an alias declared only in a bundler's configuration,
+where one declared as `paths` in a `tsconfig` resolves; [the source scan's
+limits](https://variance-authority.dev/docs/source#limits) say what each leaves
+out. It prints the files a diff reaches, one per line, and it is meant to be
+piped:
 
 ```bash
 variance reach --since origin/main | grep '_test\.py$' | xargs pytest
@@ -2645,10 +3071,11 @@ under the commit the shards share:
 variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
 ```
 
-It publishes nothing, and says why, when a report has no part beside it, a
-part cannot be read, a shard is missing or given twice, or an unsharded run is
-named with shards or beside another unsharded run. An unsharded run publishes
-its own index and needs no merge.
+It publishes nothing, and says why, when a report has no part beside it, or an
+unsharded run is named with shards or beside another unsharded run. It exits
+`2` when a part cannot be read, or a shard is missing, given twice or cut two
+ways, and one shard's report named alone is a build with the rest missing. An
+unsharded run publishes its own index and needs no merge.
 
 The lookup is the same one the [suite index](https://variance-authority.dev/docs/sharing#looking-up-mainlines-record)
 uses, and every shard of one build reads the same line, so they place alike. A
@@ -2677,6 +3104,22 @@ The merge refuses shards whose renderer identity, retention, or `--intent`
 (the free-text label recorded for what a run was meant to do) differ, naming
 both files — those were not one run. Two shards observing the same subject
 means the slices overlapped, which only the operator can resolve.
+
+`report` exits `2`, before it merges, when the shards named are not every shard
+of one `--shard` count, and so does every command that reads shards' reports:
+`comment`, `ask`, `adjudicate` and `share --publish`. `report` over one
+shard's report alone exits `2` too, and so does a named report that is not
+there. Each shard's part beside its report names its `k/n`, so
+the count is never typed again: a shard that never uploaded, a shard given
+twice, or shards cut two ways are named in the refusal:
+
+```text
+these reports are not one build: shard 3/3 is missing.
+```
+
+In CI, [`Variance-Authority/action`](https://github.com/Variance-Authority/action)
+does the merge in one step: given the shards' reports as `reports`, it runs
+`report`, posts the `comment` body and publishes with `share --publish`.
 
 What it does accept is the arithmetic nobody wants to do by hand. Each shard
 records every subject outside its slice as `excluded`, so three shards report
@@ -2761,6 +3204,9 @@ a CI job gates on.
 2  operator error
 ```
 
+`variance review` has no verdict of its own and exits `0` or `2`, unless a project
+asks for one with [`--fail-on-uncovered` or `--fail-on-lost`](#review-what-a-change-did-for-the-person-merging-it).
+
 **A verdict and a crash never share a code.** A red build that could mean either
 "a component changed" or "the store did not answer" is a red build nobody
 investigates, and the second case is the one where continuing destroys a
@@ -2773,6 +3219,11 @@ Everything the `bin` does is exported as an ordinary function. A custom host can
 therefore load configuration, select its own collector, renderer and store,
 write the same report, and use the same exit-code contract without spawning the
 executable.
+
+When calling a source question from `QUESTIONS`, pass `invocationOf` the root
+and readers your host supplies. It returns the invocation with the CLI's
+`variance ask` shell, so suggested follow-ups use the same command spelling as
+the executable.
 
 ```ts
 import {
@@ -2856,7 +3307,7 @@ owns its own collector, renderer, storage, or review surface:
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
-- `suiteBase(root, { suite, cacheRoot, env, fetch })` answers which execution record a
+- `suiteBase(root, { suite, cacheRoot, env, fetch, beneath })` answers which execution record a
   runner of your own measures a change from: the checkout's own, else the
   `suite-v1/<suite>` your mainline published to the share, or the one fetched on
   this machine earlier when the remote does not answer, else, in a worktree that
@@ -2874,10 +3325,16 @@ owns its own collector, renderer, storage, or review surface:
   `undefined` for a landing that lays no coverage. `env` stands in for
   `process.env` when the line is read, `cacheRoot` for the cache, and `fetch`
   says whether the remote is asked: `'never'` makes a read that fetches nothing
-  and rewrites no record, `'always'` asks it whatever was fetched. After the shards ran,
-  `landSuite(cwd, shards, suite)` lands their records on `suite`'s record in the
-  checkout, as `variance journeys <shards> --suite` does, and returns what the landing said without the reading, for a CI fan-in
-  that folds the record for the jobs after it.
+  and rewrites no record, `'always'` asks it whatever was fetched. `beneath`
+  passes over the checkout's own record, as one shard of a run does, so a shard
+  measures from the record it was handed, not from what it already ran. After the shards ran,
+  `landSuite(cwd, shards, suite, alone?)` lands their records on `suite`'s record
+  in the checkout, as `variance journeys <shards> --suite` does, and returns what
+  the landing said without the reading; `alone` lands them over nothing, reading
+  no record already there. A CI fan-in does not compose these:
+  `variance share <record>...` lays the mainline's record and lands the records
+  over it, and `share --publish <record>...` publishes the run they make: alone
+  to a mainline, over the mainline's record to a branch.
 - `recordedExecutionFile(root, suite)` names the record `distill` and `review`
   read for a suite, and refuses as `unrecorded` when no run kept
   its cases. A script that reads a record with the sense readers starts here,
@@ -3065,7 +3522,7 @@ The remaining top-level keys:
 | `concurrency` | how many subjects may be rendered and compared at once, split evenly across the worlds and rounded up, so at least one per world |
 | `workers` | how many browser worlds one run collects in; half the machine's logical cores when unset, never more than a `concurrency` you set and never more than there are files. Each world collects one subject at a time; a world that finishes takes the next file from a shared queue, longest file first. A collector without `openWorker` collects in one world, and the run warns when you set `workers`. Set `1` when the server under test cannot take concurrent pages. The report records the worlds it used in `workers` |
 | `intent` | the default `--intent` label |
-| `suites` | each test suite the repository runs, and its kind: `unit`, `integration`, `e2e` or `visual`. Each suite records on its own. Read only from the file at the repository root, as the [execution record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite) page describes |
+| `suites` | each test suite the repository runs, and its kind: `unit`, `integration`, `e2e`, `visual`, or `job` for a build `variance job` records. Each suite records on its own. Read only from the file at the repository root, as the [execution record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite) page describes |
 | `tiers` | line budgets, largest first, that `variance layers` places each package in by how much code it pulls in, and that a `maxTier` rule in a `.relations.json` names. Tier 0 is the first entry and has no limit. Read only from the file at the repository root; see [tiers](https://variance-authority.dev/docs/boundaries#tiers-say-how-much-code-a-package-pulls-in) |
 | `typescript.tsconfig` | which `tsconfig` decides where an import resolves: `"auto"`, the default, reads the config that governs each file; a path from the repository root reads that config and the projects it references; `false` reads none, so no `paths` and no `customConditions`. `variance doctor` names the configs in the repository that add conditions, map `paths` or set `baseUrl`, and suggests `false` only when none does. Read only from the file at the repository root |
 | `alone.limit` | how many changed subjects a run re-collects in isolation to confirm the change reproduces — the same budget `run --flakes` ignores, above |
@@ -3089,7 +3546,7 @@ has the gate. On GitHub Actions that is one step:
 
 ```yaml
 - run: npx playwright install --with-deps chromium
-- run: npx variance run --config variance.config.json
+- run: npx --no-install variance run --config variance.config.json
 ```
 
 `run` exits `0` when nothing needs review, `1` when it found something a person
@@ -3101,7 +3558,11 @@ On GitHub, [`Variance-Authority/action`](https://github.com/Variance-Authority/a
 does the rest of the job around that step: it posts the result to the pull
 request as one comment updated in place, restores and saves what
 [`carry`](#what-the-next-job-reads) names, and accepts when the job sets its
-`accept` input, which the workflow ties to a label. `v1`
+`accept` input, which the workflow ties to a push or a dispatch, or when a
+reviewer ticks the box in the comment. A project with no surface
+to observe uses `Variance-Authority/action/review` instead, which
+[posts the review](#review-what-a-change-did-for-the-person-merging-it) and runs
+no gate. `v1`
 is the major of its inputs and outputs:
 
 ```yaml
@@ -3160,40 +3621,75 @@ each with its own `carry`:
 
 `variance carry restore` and `variance carry save` print what `actions/cache`
 takes: each file's paths, its key and, on a restore, the keys to fall back
-to. With `--format github` the lines are step outputs, so the workflow names
-no path the config already names:
+to. With `--format github` the lines are step outputs, such as `baselines-path`,
+`baselines-key` and `baselines-restore-keys`. `Variance-Authority/action` reads
+them itself: it restores the baselines before its run and saves the ones an
+accept wrote, so the workflow names no path and no key:
 
 ```yaml
-- id: carry
-  run: npx variance carry restore --config variance.config.json --format github >> "$GITHUB_OUTPUT"
-- if: steps.carry.outputs.baselines-key != ''
-  uses: actions/cache/restore@v6
+- uses: Variance-Authority/action@v1
   with:
-    path: ${{ steps.carry.outputs.baselines-path }}
-    key: ${{ steps.carry.outputs.baselines-key }}
-    restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
-- run: npx variance run --config variance.config.json
+    config: variance.config.json
 ```
 
-A suite with `"carry": "share"` gets no key: its record travels through
-[`variance share`](https://variance-authority.dev/docs/sharing). Under
-`--format github` those suites are printed as one line,
-`shared-suites=<name> <name>`, separated by spaces, so a step loops over them
-instead of naming them:
+`carry restore --transform jest` also restores Jest's transform cache for every
+declared suite, where the project resolves Jest's `jest-config`:
+`transform-<suite>-path` is Jest's default `cacheDirectory`, and the key holds
+the suite, the shard `--shard <k>/<n>` names, and the ISO week. A shard keeps its own entry, the
+cache action writes it once, on the week's first green run of that shard, and no
+restore key names an earlier week, so a new week starts from an empty cache.
+Each shard then transforms only the files that changed since that run.
+[`Variance-Authority/action/jest-cache`](https://github.com/Variance-Authority/action#restoring-jests-transform-cache-in-a-shard)
+is that restore, as one step:
 
 ```yaml
-- env:
-    SHARED: ${{ steps.carry.outputs.shared-suites }}
-  run: for suite in $SHARED; do npx variance share --suite "$suite"; done
+- uses: Variance-Authority/action/jest-cache@v1
+  with:
+    suite: unit
+    shard: ${{ matrix.shard }}/3
+- run: npx jest --shard ${{ matrix.shard }}/3
+```
+
+A config that sets its own `cacheDirectory` is not read: Jest writes there,
+nothing is restored to it, and nothing is saved.
+
+A suite with `"carry": "share"` gets no key: its record travels through
+[`variance share`](https://variance-authority.dev/docs/sharing), which lays the
+mainline's record of every such suite into the checkout, or of the one
+`--suite` names. Under `--format github` those suites are printed as one line,
+`shared-suites=<name> <name>`, separated by spaces, for a matrix of suite jobs:
+
+```yaml
+- run: npx --no-install variance share
 ```
 
 `variance share --suite <name> --format github` prints `commit=<sha>`, the
 commit the mainline's record of that suite was made at, and `commit=` when the
-mainline has none; the `record of "<name>":` line goes to stderr. A pull
+mainline has none, and `based=true` when the record it laid keeps its cases, so
+a selection can start from it; the `record of "<name>":` line goes to stderr.
+Without `--suite` each line is keyed by its suite, `commit-<name>=`. A pull
 request merged with that commit, rather than with the base tip, is measured
-from the record alone:
+from the record alone, and `variance carry merge <commit>` makes that merge:
+
+```yaml
+- id: merge
+  if: github.event_name == 'pull_request'
+  env:
+    COMMIT: ${{ steps.record.outputs.commit }}
+  run: npx --no-install variance carry merge "$COMMIT" --on-conflict stay --format github >> "$GITHUB_OUTPUT"
+```
+
+It reads the head from the pull request's event, or from `--head <sha>`, and
+stands the checkout on the head merged into `<commit>`, the same commit in
+every clone. Under `--format github` it prints `merged=true` and
+`checkout=<sha>`, or `merged=false` when `<commit>` is empty or, under
+`--on-conflict stay`, the head conflicts with it. A conflict fails the step
+without `stay`; a merge stopped by anything else always fails it, and every stop
+leaves the checkout where it was. A job that passes `--expect <sha>`, the
+`checkout` another job made, fails when its own merge differs. A checkout with
+changes nobody committed is refused before anything moves.
 [Sharing](https://variance-authority.dev/docs/sharing#a-pull-request-that-runs-the-mainlines-changes-too)
-has the steps.
+has the steps around it.
 
 With a config, `--format github` also prints `project=<segment>`: the config's
 `project` as one path segment that a git ref and an Actions artifact name both
@@ -3229,8 +3725,8 @@ ran, red or green:
 
 ```yaml
 - id: carry
-  run: npx variance carry restore --format github >> "$GITHUB_OUTPUT"
-# … restore the suites' caches, or read the share, as above …
+  run: npx --no-install variance carry restore --format github >> "$GITHUB_OUTPUT"
+# … restore suite-unit-path from suite-unit-key and suite-unit-restore-keys with actions/cache/restore, or read the share when the suite is shared …
 - if: steps.carry.outputs.pushed-key != ''
   uses: actions/cache/restore@v6
   with:
@@ -3239,17 +3735,17 @@ ran, red or green:
     restore-keys: ${{ steps.carry.outputs.pushed-restore-keys }}
 - id: take
   if: steps.carry.outputs.pushed-key != ''
-  run: npx variance carry take --format github >> "$GITHUB_OUTPUT"
-- run: npx variance run --since "${{ steps.carry.outputs.base }}" --suite unit
+  run: npx --no-install variance carry take --format github >> "$GITHUB_OUTPUT"
+- run: npx --no-install variance run --since "${{ steps.carry.outputs.base }}" --suite unit
 - if: ${{ !cancelled() }}
   env:
     AGAINST: ${{ steps.take.outputs.against-unit }}
-  run: npx variance review --since "${{ steps.carry.outputs.base }}" --suite unit ${AGAINST:+--against "$AGAINST"}
+  run: npx --no-install variance review --since "${{ steps.carry.outputs.base }}" --suite unit ${AGAINST:+--against "$AGAINST"}
 - id: keep
   if: ${{ !cancelled() }}
-  run: npx variance carry save --format github >> "$GITHUB_OUTPUT"
+  run: npx --no-install variance carry save --format github >> "$GITHUB_OUTPUT"
 - if: ${{ !cancelled() && steps.keep.outputs.pushed-key != '' }}
-  run: npx variance carry keep
+  run: npx --no-install variance carry keep
 - if: ${{ !cancelled() && steps.keep.outputs.pushed-key != '' }}
   uses: actions/cache/save@v6
   with:
@@ -3258,19 +3754,21 @@ ran, red or green:
 ```
 
 Only selection reads the pushed record. `take` prints the mainline's cases
-for each suite it takes as `against-<suite>`: the record the restore laid,
-set aside under `.variance/against` before `take` replaced it, or, where the
-restore laid none, the cases the share holds. `keep` leaves it there, so the
-review may run before or after `keep`. Pass it to `variance review --against`, so the change's
-cases are compared with the mainline's rather than the last push's. A suite
-neither gave a record prints none, and `take` says so: put the restore before
-`take`.
+as `against-<suite>`: for each declared suite the record the restore laid, set
+aside under `.variance/against`, which ignores itself, before anything replaces it, and for a suite it
+takes where the restore laid none, the cases the share holds. `keep` leaves it there, so the
+review may run before or after `keep`. Pass it to `variance review --against`,
+so the change's cases are compared with the mainline's rather than the last
+push's. A suite it does not take and the restore did not lay prints none: a
+review reads a shared suite from the share, and any other needs the restore
+before `take`.
 
 The record names the commits its tests last ran at: the merge commits of
-earlier pushes, which no branch holds. `take` fetches the ones the clone lacks
-from `origin` by name, each alone in a shallow clone. A workflow that merges a
-pull request itself, rather than checking out GitHub's merge, makes commits no
-remote holds, and fetches them into the clone before `take`. A suite whose
+earlier pushes, which no branch holds. A workflow that merges a pull request
+itself, as `carry merge` does, makes commits no remote holds, so `keep` keeps
+them beside the records in `commits.bundle`, with every commit they need that
+`origin/<base>` does not hold, and `take` reads them from there. It fetches the
+rest from `origin` by name, each alone in a shallow clone. A suite whose
 commits cannot all be had keeps the mainline's record and `take` names it, so
 that push runs as a first push does. So does a suite the last push recorded
 under other probes than this build records under, after an upgrade of
@@ -3278,6 +3776,38 @@ variance: no run here could be laid over it. Both read `.variance/pushed` unless
 name another directory: `variance carry take <dir>`. Under `--format github`,
 `take` prints `taken=<suite> <suite>` and `left=<suite> <suite>`, and `keep`
 prints `kept=<suite> <suite>`; the lines saying why go to stderr.
+
+`take` removes the suites it left from the directory and names the ones it
+took there, in `taken.json`, so one job can take the last push and hand the
+directory to the run's other jobs as an artifact. Each of them runs
+`variance carry take <dir>` over it, and it exits 2 when it cannot take a suite
+the first job took, so no job reads another record than the rest. A shard runs
+`variance carry take <dir> --as-base` after `carry receive` instead: it lays the
+last push where the received read sits, so the shard selects from the record the
+plan read, and its own record holds only what it runs. The bundle
+reads only in a clone that holds `origin/<base>` where `keep` cut it, so check
+out with `fetch-depth: 0`; elsewhere `take` says it did not read and fetches by
+name:
+
+```yaml
+# the job that restored the cache, after `take`, when it took a suite:
+- if: steps.take.outputs.taken != ''
+  uses: actions/upload-artifact@v7
+  with:
+    name: variance-carried
+    path: ${{ steps.carry.outputs.pushed-path }}
+    include-hidden-files: true
+# …and its job exports `carried: ${{ steps.take.outputs.taken != '' }}`.
+# every other job, which `needs` it, before its tests run:
+- if: needs.base.outputs.carried == 'true'
+  uses: actions/download-artifact@v8
+  with:
+    name: variance-carried
+    path: ${{ runner.temp }}/carried
+- id: take
+  if: needs.base.outputs.carried == 'true'
+  run: npx --no-install variance carry take "$RUNNER_TEMP/carried" --format github >> "$GITHUB_OUTPUT"
+```
 
 Jobs of one run read one record, and a re-run of one of them reads it too. The
 share moves while a run goes on: two jobs that each ask it can read two records
@@ -3374,13 +3904,13 @@ Two flags make the body something a reviewer can act on from a phone.
 `--run-url` links the report you published, and `variance report --format html
 --embed-images` makes that report one file a browser opens. `--to-accept` sets
 how accepting works in your repository, because the comment has no way to find
-out whether that is a workflow to dispatch, a label, or `variance accept` on a
-checkout:
+out whether that is a workflow to dispatch, a box to tick, or `variance accept`
+on a checkout:
 
 ```bash
 variance comment --body-file body.md \
   --run-url "$REPORT_URL" \
-  --to-accept 'add the **variance: accept** label to this pull request'
+  --to-accept 'run the **variance** workflow on this branch with **accept** ticked'
 ```
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
@@ -3399,7 +3929,8 @@ image path the report records to it, with every segment percent-encoded, so the
 file `images/story%3Abutton.before.png` is asked for as
 `images/story%253Abutton.before.png`. On GitHub, a commit's `raw` address works,
 `https://github.com/<owner>/<repo>/raw/<sha>`, and the composite action's
-`image-ref-prefix` input publishes one.
+`image-ref-prefix` input publishes one, which `Variance-Authority/action/images`
+deletes when the pull request closes.
 
 ## Integration troubleshooting
 

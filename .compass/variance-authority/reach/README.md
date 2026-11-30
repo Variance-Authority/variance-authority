@@ -16,9 +16,14 @@ the rules that decide when neither may narrow.
 ## Boundary
 
 It observes nothing, paints nothing, compares nothing, issues no **verdict** and
-computes no build graph: another tool's affected-project answer arrives as a
-**seed** rather than as a selection. It does not gate — a **subject** it
+computes no build graph: a **job** is one unit with the files it touched, and
+another tool's affected-project answer arrives as a **seed** rather than as a
+selection. It does not gate — a **subject** it
 excluded is stated by name for [report](../report/README.md) to carry.
+
+Beside `job`'s recorded run, it starts `janus`'s, which rolls named files back to their base
+text under a command on the head's code. It fails that run only when a served file went
+unread: a proof the run saw the base, not a verdict on what the tests found.
 
 ## Technology
 
@@ -36,10 +41,12 @@ an execution inside a service process.
 - `packages/sense/src/test-selection/` — the execution record and its queries
 - `packages/core/src/relate/` — the graph, its traversals, and the closure fold
 - `packages/cli/src/commands/` — `run-select.ts`, `affected.ts`, `reach.ts`,
-  `journey.ts`, `story.ts`, `story-view.ts`, `since.ts`, `changes.ts`,
+  `journey.ts`, `story.ts`, `since.ts`, `changes.ts`,
   `installed.ts`, `index-command.ts`, `source-graph.ts`
 - `packages/sense/src/story/` — the order one case visited, and the route read
   from it
+- `packages/sense/src/janus/` and `packages/cli/src/commands/janus.ts` — a
+  file served at another version, in place, under a command's processes
 
 ## Communicates with
 

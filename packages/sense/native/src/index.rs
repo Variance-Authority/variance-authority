@@ -20,18 +20,22 @@ use crate::segment::{Collected, Strings};
 /// rejects the segment that omits it, and a rejected segment rejects the whole
 /// chain it was committed with — the records of the generation published beside
 /// it included.
+///
+/// A row `kept` names is left out: its parse is the store's, whole, and the
+/// read beside it holds only what a record needs.
 pub fn parse_segment(
     files: &[String],
     digests: &[String],
     reads: &[Answer],
+    kept: &[bool],
 ) -> Vec<u8> {
     let mut rows: Vec<(String, usize)> = files
         .iter()
         .zip(digests)
         .zip(reads)
         .enumerate()
-        .filter(|(_, (_, (_, _, outcome)))| outcome.parsed())
-        .map(|(index, ((file, digest), _))| (format!("{digest}\0{}", way(file)), index))
+        .filter(|(index, (_, (_, _, outcome)))| outcome.parsed() && !kept.get(*index).copied().unwrap_or(false))
+        .map(|(index, ((file, digest), _))| (crate::parse_store::key(digest, &way(file)), index))
         .collect();
     rows.sort_unstable_by(|left, right| order::code_unit(&left.0, &right.0));
     rows.dedup_by(|left, right| left.0 == right.0);
@@ -77,6 +81,7 @@ impl ParseRow for Read {
         values.extend(self.members.iter().map(|member| member.name.as_str()));
         for declared in &self.member_declarations {
             values.insert(&declared.name);
+            values.insert(declared.kind);
             values.insert(&declared.on);
         }
         for used in &self.member_uses {
@@ -100,28 +105,28 @@ impl ParseRow for Read {
                 id(&request.value),
                 id(request.kind.as_str()),
                 request.line,
-                // An oxc read derives nothing: every request is written.
-                0,
+                crate::parse_columns::request_flags(request.guessed, request.item),
                 request.republishes,
                 request.bindings.iter().map(|binding| {
                     (id(&binding.imported), id(&binding.local), binding.type_only, binding.line)
                 }),
             );
         }
-        let span = |span: Option<crate::harvest::TextSpan>| span.map(|span| (span.start, span.end));
+        let span = raw;
         for export in &self.exports {
             into.export(
                 [&export.exported, &export.local, &export.from, &export.imported]
                     .map(|value| strings.optional(value.as_deref())),
                 export.type_only,
                 export.line,
-                span(export.signature),
-                span(export.doc),
+                span(&export.signature),
+                span(&export.doc),
                 export.tags,
+                export.line_text.as_deref(),
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(symbol.kind), symbol.line, span(symbol.signature), span(symbol.doc), crate::harvest::reach_code(symbol.reach));
+            into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
         }
         for name in &self.declares {
             into.declare(id(name));
@@ -131,7 +136,7 @@ impl ParseRow for Read {
             into.member(member.request, id(&member.name), member.line, member.through_default);
         }
         for declared in &self.member_declarations {
-            into.member_declaration(id(&declared.name), declared.line, id(&declared.on), span(declared.doc));
+            into.member_declaration(id(&declared.name), id(declared.kind), (declared.line, declared.end_line), id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
         }
         for used in &self.member_uses {
             into.member_use(id(&used.name), used.line, id(&used.of), id(&used.how));
@@ -141,7 +146,7 @@ impl ParseRow for Read {
         }
         for nested in &self.nested {
             let holder = strings.optional(nested.holder.as_deref());
-            into.nested(id(&nested.name), id(nested.kind), nested.line, span(Some(nested.signature)), span(nested.doc), holder, nested.holder_line);
+            into.nested(id(&nested.name), id(nested.kind), (nested.line, nested.end_line), Some((nested.signature.start, nested.signature.end, nested.signature.text.as_deref())), span(&nested.doc), holder, nested.holder_line);
         }
         for read in &self.binding_members {
             into.binding_member(read.request, id(&read.binding), read.within.iter().map(|name| id(name)), id(&read.name), read.line);
@@ -168,20 +173,31 @@ impl ParseRow for Read {
         self.size
     }
 
-    fn doc(&self) -> crate::parse_columns::Span {
-        self.doc.map(|doc| (doc.start, doc.end))
+    fn doc(&self) -> Option<(u32, u32, Option<&str>)> {
+        raw(&self.doc)
     }
+
+    fn words(&self, item: crate::name_table::Item, at: usize) -> Option<Option<std::borrow::Cow<'_, str>>> {
+        use crate::name_table::Item;
+        let doc = match item {
+            Item::Module => self.doc.as_ref(),
+            Item::Symbol => self.symbols.get(at).and_then(|symbol| symbol.doc.as_ref()),
+            Item::Nested => self.nested.get(at).and_then(|nested| nested.doc.as_ref()),
+            Item::Member => self.member_declarations.get(at).and_then(|member| member.doc.as_ref()),
+        };
+        crate::parse_columns::words_at(doc.map(|doc| doc.text.as_deref()))
+    }
+}
+
+/// A span's ends and the text it holds, as [`ParseRow::doc`] gives them.
+fn raw(span: &Option<crate::harvest::TextSpan>) -> Option<(u32, u32, Option<&str>)> {
+    span.as_ref().map(|span| (span.start, span.end, span.text.as_deref()))
 }
 
 /// What the path says about reading it: `parseWay` and the second half of
 /// `keyFor` in `files.ts`.
 pub(crate) fn way(file: &str) -> String {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let suffix = name
-        .char_indices()
-        .skip(1)
-        .find(|(_, value)| *value == '.')
-        .map_or("", |(at, _)| &name[at..]);
+    let (_, suffix) = crate::path::name_and_suffix(file);
     let declaring = ![".test.", ".spec.", ".stories.", ".d.ts"]
         .iter()
         .any(|part| file.contains(part));

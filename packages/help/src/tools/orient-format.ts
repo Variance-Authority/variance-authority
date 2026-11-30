@@ -8,26 +8,50 @@
  * the addon's, and this only chooses the words and the order.
  *
  * The answer is for an agent at a terminal. It is five parts, each one a
- * narrower reading of the one above it — the files asked about, which packages
- * they belong to and what crosses their edges, which recorded cases ran
- * those files, the calls those cases took into and out of them, and the
- * commands that ask about one name or one file — and a
- * part that could not be read is left out with one line saying why, so an
- * absent part is never mistaken for an empty one.
+ * narrower reading of the one above it — the files asked about, the
+ * declarations each line asked about is in and what each file declares at its
+ * top level, which packages they belong to and what crosses their edges, which
+ * recorded cases ran those files, the calls those cases took into and out of
+ * them, and the commands that ask about one name or one file — and a part that
+ * could not be read is left out with one line saying why, so an absent part is
+ * never mistaken for an empty one.
  */
 
 // compass: variance-authority.report.agent-surface
 
-import type { CasesEntered, ExternalOrientation, JourneysAround, OrientFlows, PackagesAround, RecordedCases } from '@variance-authority/sense';
-import { narrower, plural, shell } from './format.js';
+import { shellWord } from '@variance-authority/mcp/tools';
+import type {
+  CasesEntered,
+  ExternalOrientation,
+  FileDeclarations,
+  JourneysAround,
+  JourneysAsk,
+  LineHeld,
+  OrientFlows,
+  PackagesAround,
+  RecordedCases,
+} from '@variance-authority/sense';
+import { narrower, plural } from './format.js';
+import { formatDeclarations, formatLines } from './orient-declarations-format.js';
 import { formatJourneys } from './orient-journeys-format.js';
 
 /** Everything an orientation answer is made of. */
 export interface OrientReading {
-  /** The files asked about, in the order asked. */
-  readonly files: readonly string[];
+  /** What was asked about, in the order asked: a file, or a line of it. */
+  readonly asks: readonly JourneysAsk[];
+  /** Print every reached declaration entry, rather than the initial three. */
+  readonly declarations?: boolean;
   readonly around: PackagesAround;
-  readonly external?: { readonly index: string; readonly orientation?: ExternalOrientation };
+  /** The declarations each line asked about is in, for a file the index holds; absent when no index is published. */
+  readonly lines?: readonly LineHeld[];
+  /** What each file the index holds declares at its top level; absent when no index is published. */
+  readonly declared?: readonly FileDeclarations[];
+  readonly external?: {
+    readonly index: string;
+    readonly orientation?: ExternalOrientation;
+    /** The complete declaration question, spelled for the caller's CLI or MCP surface. */
+    readonly declarationsQuestion: string;
+  };
   readonly recorded: readonly RecordedCases[];
   /** Each suite's journeys; absent when they were not asked for. */
   readonly journeys?: readonly JourneysAround[];
@@ -37,6 +61,9 @@ export interface OrientReading {
 
 /** Below this many uses in a denominator a percentage says less than the count does, so only the count is printed. */
 export const SHARE_FLOOR = 10;
+
+/** Declaration entries per dependency in the initial reading. */
+const DECLARATIONS_SHOWN = 3;
 
 /** A share with the count it is over, or the bare count when the denominator is under the floor. */
 export function counted(share: number, uses: number, of: number): string {
@@ -53,11 +80,14 @@ export function percent(share: number): string {
 const nameOf = (name: string): string => (name === '*' ? 'the whole module' : name);
 
 function named(reading: OrientReading): readonly string[] {
-  const { files } = reading;
+  // The owners are in the order of the files, each once, that the index was asked about.
+  const files = [...new Set(reading.asks.map((ask) => ask.file))];
   const owners = reading.around.orientation?.owners;
-  const wide = Math.max(...files.map((file) => file.length));
-  const rows = files.map((file, at) => {
-    const owner = owners?.[at];
+  const said = reading.asks.map((ask) => (ask.line == null ? ask.file : `${ask.file}:${ask.line}`));
+  const wide = Math.max(...said.map((spelled) => spelled.length));
+  const rows = reading.asks.map((ask, at) => {
+    const owner = owners?.[files.indexOf(ask.file)];
+    const file = said[at]!;
     if (owner === undefined) return `  ${file}`;
     // Absent is not empty: no package comes back both for a path git does not list and for a file outside every package, so only a package found is named.
     const where = owner.indexed
@@ -97,7 +127,7 @@ function packages(reading: OrientReading): readonly string[] {
   const { around } = reading;
   const orientation = around.orientation;
   if (orientation === undefined) {
-    return [`Packages: no source index is published at ${around.index}. \`variance index\` publishes one.`];
+    return [`Packages: no source index is published. \`variance index\` publishes one.`];
   }
   const state = [
     `${plural(orientation.records, 'file')} indexed`,
@@ -106,7 +136,7 @@ function packages(reading: OrientReading): readonly string[] {
     ...(orientation.dropped > 0 ? [`${plural(orientation.dropped, 'segment')} dropped for a failed digest`] : []),
   ];
   const lines = [
-    `Packages, from the source index at ${around.index} (${state.join('; ')}).`,
+    `Packages, from the source index (${state.join('; ')}).`,
     'Observed in source: a use is one file importing one name from another package. A package\'s share is of the uses on that side; ' +
       'a name\'s share is of every use the package exporting it gets from outside. Each share has its count beside it, ' +
       `and a denominator under ${SHARE_FLOOR} is given as the count alone.`,
@@ -133,9 +163,11 @@ function external(reading: OrientReading): readonly string[] {
   ];
   if (answer.dependencies.length === 0) lines.push('  No external package request was read from this path.');
   for (const dependency of answer.dependencies) {
+    const entries = reading.declarations === true ? dependency.declaredIn : dependency.declaredIn.slice(0, DECLARATIONS_SHOWN);
+    const more = dependency.declaredIn.length - entries.length;
     const declared = dependency.declaredIn.length === 0
       ? 'no reached manifest declares it'
-      : `declared in ${dependency.declaredIn.join(', ')}`;
+      : `declared in ${entries.join(', ')}${more > 0 ? `; ${plural(more, 'more declaration entry', 'more declaration entries')}` : ''}`;
     lines.push(`  ${dependency.package} — ${plural(dependency.files, 'file')}, ${plural(dependency.imports, 'request')}; ${declared}`);
     for (const site of dependency.sites) {
       const names = site.names.map(nameOf).join(', ');
@@ -199,11 +231,11 @@ function cases(reading: OrientReading): readonly string[] {
   for (const suite of reading.recorded) {
     const named = suite.suite === undefined ? 'Recorded cases' : `Recorded cases, suite ${suite.suite}`;
     if ('unread' in suite) {
-      lines.push('', `${named}: none read from ${suite.recording}, ${suite.unread}. A run with \`withTestSelection\` records them.`);
+      lines.push('', `${named}: none read, ${suite.unread}. A run with \`withTestSelection\` records them.`);
       continue;
     }
     const wide = Math.max(...suite.files.map((entered) => entered.file.length));
-    lines.push('', `${named}, from ${suite.recording}:`, ...suite.files.flatMap((entered) => row(entered, wide)));
+    lines.push('', `${named}:`, ...suite.files.flatMap((entered) => row(entered, wide)));
   }
   return lines;
 }
@@ -220,25 +252,29 @@ function namedIn(flows: OrientFlows): { readonly name: string; readonly package?
 /** Commands that ask about one name or one file this answer printed. */
 export function followUps(reading: OrientReading): readonly string[] {
   const commands: string[] = [];
+  const external = reading.external;
+  if (reading.declarations !== true && external?.orientation?.dependencies.some((dependency) => dependency.declaredIn.length > DECLARATIONS_SHOWN)) {
+    commands.push(external.declarationsQuestion);
+  }
   const asked = reading.around.orientation?.packages ?? [];
   // The first name another package uses, from the first asked package anybody uses.
   for (const one of asked) {
     const taken = namedIn(one.taken);
     if (taken === undefined) continue;
-    const flag = ` --package ${shell(one.package)}`;
-    commands.push(`variance ask uses --name ${shell(taken.name)}${flag}`, `variance ask symbol --name ${shell(taken.name)}${flag}`);
+    const flag = ` --package ${shellWord(one.package)}`;
+    commands.push(`variance ask uses --name ${shellWord(taken.name)}${flag}`, `variance ask symbol --name ${shellWord(taken.name)}${flag}`);
     break;
   }
   const takes = asked[0] === undefined ? undefined : namedIn(asked[0].takes);
   if (takes?.package !== undefined) {
-    const command = `variance ask symbol --name ${shell(takes.name)} --package ${shell(takes.package)}`;
+    const command = `variance ask symbol --name ${shellWord(takes.name)} --package ${shellWord(takes.package)}`;
     if (!commands.includes(command)) commands.push(command);
   }
   const ran = reading.recorded
     .flatMap((suite) => ('files' in suite ? suite.files.map((file) => ({ file, suite: suite.suite })) : []))
     .find((entry) => (entry.file.cases ?? 0) > 0 || entry.file.loaded === true);
   if (ran !== undefined) {
-    commands.push(`variance covering --file ${shell(ran.file.file)}${ran.suite === undefined ? '' : ` --suite ${shell(ran.suite)}`}`);
+    commands.push(`variance covering --file ${shellWord(ran.file.file)}${ran.suite === undefined ? '' : ` --suite ${shellWord(ran.suite)}`}`);
   }
   return commands;
 }
@@ -248,6 +284,8 @@ export function formatOrientation(reading: OrientReading): string {
   const asks = followUps(reading);
   return [
     ...named(reading),
+    ...formatLines(reading.lines),
+    ...formatDeclarations(reading.declared),
     '',
     ...packages(reading),
     ...external(reading),

@@ -12,6 +12,7 @@
 import type { Relations } from '@variance-authority/core/relate';
 import type { SuiteSelection } from '@variance-authority/sense/test-selection';
 import { inLeg, type Leg } from './select-leg.js';
+import { fellTo, type LocalAnswer } from './select-local.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';
 
 /** What `selectSuite` is asked: the checkout, the base, the suite and the leg. */
@@ -24,6 +25,12 @@ export interface SuiteRequest {
   readonly suite?: string;
   /** One leg of the selection, by import hops from the change. */
   readonly atDistance?: Leg;
+  /**
+   * The hops of every wave this shard runs, when `beneath`: each wave places
+   * them as one, so the waves together take the part the run's plan priced.
+   * Absent, a wave is placed alone.
+   */
+  readonly placeAtDistance?: { readonly from: number; readonly to: number };
   /** A journey file, or a snapshot by path, to read instead of the recorded one. */
   readonly execution?: string;
   /**
@@ -48,22 +55,65 @@ export interface SuiteRequest {
    * the change (`SuiteSelection.cases`). The file is the grain when absent.
    */
   readonly grain?: 'file' | 'case';
+  /**
+   * A local seam: a reading the record cannot answer runs only the changed
+   * files' importers, by the source index, and names the rest, instead of
+   * running every test file (`select-local.ts`). Asked by name: a gate never
+   * sets it.
+   */
+  readonly local?: boolean;
+  /**
+   * Read the record under this checkout's own, as one shard of a run does: it
+   * selects from the record it was handed, never from what it or an earlier
+   * wave of it ran, so every shard and wave cut the same selection.
+   */
+  readonly beneath?: boolean;
+  /**
+   * The pull request's tested commit, which a merge queue merged onto
+   * `since`: what only one side of the merge reaches is skipped
+   * (`select-tested.ts`). Read only beside `since`.
+   */
+  readonly ranAt?: string;
+  /**
+   * A ceiling, in seconds of recorded test time, that the selection is cut to:
+   * the edit loop's, never a gate's (`select-budget.ts`). Without `atDistance`,
+   * only the changed files' own tests are taken.
+   */
+  readonly budget?: number;
+}
+
+function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> {
+  return { skip: new Set(span.skip), ...(span.only === undefined ? {} : { only: new Set(span.only) }) };
 }
 
 /** The selection, with the whole reading it was cut from, for a caller that prints it. */
 export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
+  /**
+   * The changed files a local seam read a `before` reading from, which runs
+   * the suite whole: a budget takes the edited test files among them
+   * (`select-budget.ts`). Absent off a local seam, and for every other reading.
+   */
+  readonly changed?: readonly string[];
 }
 
-/** The reading, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined): SuiteReading {
-  const reading = inLeg(skippableTests(input), input, atDistance);
+/** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
+export function suiteOf(input: SelectInput, atDistance: Leg | undefined, fell?: LocalAnswer): SuiteReading {
+  const read = skippableTests(input);
+  const base = fell === undefined || read.widened === undefined ? read : fellTo(read, fell);
+  const reading = inLeg(base, input, atDistance);
+  const left = reading.fell?.left ?? reading.left ?? [];
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
   return {
     whole: new Set(whole),
     skip: new Set(reading.skip),
     ...(reading.widened === undefined ? {} : { declined: reading.widened }),
-    notes: reading.notes,
+    ...(left.length === 0 ? {} : { left: new Set(left) }),
+    ...(reading.only === undefined ? {} : { only: new Set(reading.only) }),
+    // The waves the shard was told it runs read one selection, and place it as one.
+    ...(atDistance?.placing === undefined ? {} : { placing: placingOf(inLeg(base, input, { ...atDistance.placing, partition: true })) }),
+    // A fallen reading prints no `declined`, so the seam says why the record could not narrow first.
+    notes: reading.fell === undefined ? reading.notes : [reading.because, ...reading.notes],
     reading,
   };
 }

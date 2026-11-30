@@ -20,24 +20,30 @@ A missing domain is unavailable, never an empty measurement.
 | live watcher | Is this the watcher the suite connected to? | `variance ask self` | `variance_self` |
 | [execution index](execution-record.md) and the [Eyes](eyes.md) journals it keeps | What can this test be distilled to? | `variance distill --test <id> …` | `variance_distill` |
 | current workspace source | What is each package imported for, and which packages are imported past their entry? | `variance ask packages` | `docs_packages` on the workspace API server |
+| a product label and a version or state value | Which source files contain both clues? | `variance ask intersection 'grep --query "<product>" --from <path>' 'grep --query "<version>" --from <path>'` | `docs_intersection` on the workspace API server |
+| any other task text, code names and paths included, or text clues that find no owner | Which words name a package, an entrypoint, an exported or declared name or a file, where on the code map is each, and which question comes next? | `variance ask classify --query <words> [--from <path>]` | `docs_classify` on the workspace API server |
 | current workspace source | What does this package publish, and what do other packages import from it? | `variance ask entrypoint --package <name>` | `docs_entrypoint` on the workspace API server |
 | current workspace source | Where is this symbol already used, and what shows how to call it? | `variance ask uses --name <name>` | `docs_uses` on the workspace API server |
 | current workspace source | What rests on this file or this name through imports, at any depth, and by which chain? | `variance ask discover --to <path>` or `--to <file>#<name>` | `docs_discover` on the workspace API server |
+| current workspace source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
 | current workspace source | What is the name for the thing I can only describe, in the part of the repository I am working in? | `variance ask search --query <word> --from <path>` | `docs_search` on the workspace API server |
 | current workspace source | What are the parts of this repository, and which packages does each one put in front? | `variance ask orient [--area <id>]` | `docs_orient` with no `files` on the workspace API server |
-| current workspace source | Which packages are these files in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
+| current workspace source | What do these files declare and on which lines, which declarations is a line in, which packages are they in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
 | current workspace source | Which third-party packages can this file already use, does the code import them, and which [agent skills](tech-stack.md#read-the-skills-a-package-ships) do they ship? | `variance ask stack --from <path> [--limit <n>] [--offset <n>]` | `docs_stack` on the workspace API server |
+| a recorded test run | Which test has this title, however its file registers it? | `variance ask search --query <words>` | `docs_search` on the workspace API server |
+| a recorded test run | Which lines that write this text did one test run, and in which branch or function did it go elsewhere from the others? | `variance ask grep --query <pattern> --test <file> [--name <words>]` | `docs_grep` with `test` on the workspace API server |
 | a recorded test run | Which test cases are closest to their limit, and which test files and cases did the runner spend longest in, under these tests or in the tests that ran this code? | `variance ask slowest-tests [--from <path>[,...]] [--to <path>[,...]] [--over <time>] [--limit <n>]` | `docs_slowest_tests` on the workspace API server |
+| a recorded test run | Which test cases did the runner retry in the recorded run, and which of them failed on one attempt and passed on another? | `variance ask retried-tests [--limit <n>]` | `docs_retried_tests` on the workspace API server |
+| a recorded test run | Which checks did a test declare and an attempt of it pass without executing? | `variance ask not-run` | `docs_not_run` on the workspace API server |
 
-For [source orientation](orientation.md), ask three questions in this order:
+For [source orientation](orientation.md), choose the first question from the
+table. Once an answer names a plausible owner, read its named lines and follow
+its imports with `discover` or `uses`.
 
-1. **`search`, with a path already supplied by the editor, ticket or stack
-   trace.** The words find candidate names. `--from` keeps candidates used by
-   files reachable from that path, while `--to` keeps candidates used by files
-   that reach it. Those candidates are not every match;
-   `git grep -i <word>` prints every tracked line that writes it.
-2. `symbol`.
-3. `uses`.
+When the editor, ticket or stack trace supplies a path, `search --from` keeps
+candidate names used by files reachable from that path, while `--to` keeps
+candidates used by files that reach it. Those candidates are not every match;
+`git grep -i <word>` prints every tracked line that writes it.
 
 Those relations are resolved module imports, not runtime function calls. A
 member of an interface, a type literal or a class is never imported: `uses`
@@ -58,6 +64,15 @@ JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a
 declaration of the name first, in any of those languages, then each container
 that declares it as a member, with the member's `file:line`, and points to
 `uses`. A dotted name, `Tree.has`, asks for the member `has` of `Tree` alone.
+
+Framework file formats and bundler-only aliases are not read yet: a Vue or
+Svelte single-file component is not indexed, so nothing it declares or imports
+is answered; the files an Angular component names in `templateUrl` and
+`styleUrls` are not linked to it; and an import through an alias declared only
+in a bundler's configuration resolves to no file, where one declared as `paths`
+in a `tsconfig` does. [The source scan's limits](source.md#limits) say what each
+leaves out.
+
 When the workspace also holds Python, Rust, Java, Kotlin or Swift files,
 an answer of `symbol` or `uses` that looked for members ends with a sentence
 that names those languages, whether or not it found one: a member of theirs
@@ -66,9 +81,9 @@ find-references. Use `variance` for
 declarations, imports, the module graph and the recording, and the language's
 type checker for anything that needs a value's type.
 
-`variance ask` with no question lists every report, watcher and source question
-and its arguments. The source questions read the checkout under the working
-directory and need no `variance.config.json`; the same nine are on the
+Bare `variance ask` lists every report, watcher and source question
+and its arguments. The source questions read the index `variance index`
+published for the working directory and need no `variance.config.json`; the same nine are on the
 `variance-authority-help` binary for a workspace that installs nothing else. `variance_observability` inventories the domains supplied to a
 combined MCP connection before an agent asks from one of them. For every
 unavailable domain it also names the producer and integration guide.
@@ -82,7 +97,7 @@ that instrument or reconstruct its output:
 | --- | --- | --- |
 | visual report | `variance run` with a configured report path; see [run an existing collector](start-cli.md) | supply the resulting `RunReport`, not configuration interpreted after the run |
 | full presentation graph | `sensePresentation` from `@variance-authority/presentation/playwright`; see [presentation](presentation.md) | acquire the live subject once and supply its `PresentationReport` |
-| per-test source execution | a Vitest run wrapped with `withTestSelection`, [any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) through `@variance-authority/sense/runner`, or a debugger or editor integration that owns per-test crossings; see [Sense](../packages/sense/README.md#record-which-case-covered-a-region) | supply stable test ids in an `ExecutionIndex`; the per-file test-selection snapshot cannot substitute |
+| per-test source execution | a Vitest, Jest, Rstest or Playwright run wrapped with `withTestSelection`, [any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) through `@variance-authority/sense/runner`, or a debugger or editor integration that owns per-test crossings; see [Sense](../packages/sense/README.md#record-which-case-covered-a-region) | supply stable test ids in an `ExecutionIndex`; the per-file test-selection snapshot cannot substitute |
 | live events | compose `varianceFixtures`, then follow [inspect a live run](agent-live-run.md) | start the watcher before the suite and use the exact address it prints |
 | Eyes attention | compose the RTL or Playwright adapter using the [Eyes integration reference](../packages/eyes/README.md) | author AAA markers, record the run so each case's journal lands in its record under the case's id, and install React observation before `react-dom` loads |
 | scenario AAA | record host-produced snapshots and Acts using the [scenario reference](../packages/scenario/README.md) | archive the semantic executions when they must survive the process |
@@ -121,8 +136,9 @@ reading with the preceding successful one.
 
 A suite in flight has no completed artifact. Its lifecycle and application
 announcements go to `variance watch` or `variance-authority-mcp --watch`.
-`self`, `run-signals`, `test-signals` and `diff` are available through both
-entrances. The connection, address model and lifetime boundary are in
+`self`, `run-signals`, `test-signals`, `ran` and `diff` are available through
+both entrances. `ran` answers about an application used by hand rather than a
+suite: one execution per request, with the regions it ran. The connection, address model and lifetime boundary are in
 [inspect a live run](agent-live-run.md).
 
 `variance_waiting` and `variance_continue` are MCP-only, and answer about a test

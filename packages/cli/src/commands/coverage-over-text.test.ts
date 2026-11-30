@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
 import { commitRunsFile, repositoryLayers, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { digestString } from '@variance-authority/core/format';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { textOver } from './coverage-over-text.js';
 import { ask, atRecord, CART, CART_TEST, checkout, FEE_TEST, json, landed, made, PAY, PAY_FILE, PAY_TEST, REFUNDED, TESTS } from './coverage-over-text.fixture.js';
 
@@ -74,6 +75,16 @@ describe('coverage parts what ran by the text it ran over', () => {
     // The headline is what ran over this text; what ran over any text is labelled as such beside it.
     expect(answer.out).toMatch(/any suite\s+2\s+40\.0%\s+over this text; ran in any text 3 \(60\.0%\): 1 over an older text\n/u);
     expect(answer.out).toMatch(/unit\s+unit\s+2\s+40\.0%\s+.*over this text; ran in any text 3 \(60\.0%\): 1 over an older text/u);
+  });
+
+  it('gives a badge the share the text leads with, what ran over this text, in the endpoint schema shields.io reads', async () => {
+    const { at } = await checkout(atRecord);
+    await writeFile(join(at, PAY_FILE), REFUNDED);
+
+    const answer = await ask('--root', at, '--format', 'badge');
+
+    expect(answer.code).toBe(0);
+    expect(answer.out).toBe('{"schemaVersion":1,"label":"regions run","message":"40.0%","color":"blue"}\n');
   });
 
   it('parts an edit committed after the runs the same way, and names the commit the record was made at', async () => {

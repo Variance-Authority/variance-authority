@@ -18,7 +18,8 @@ import {
   writeFetchedMainline,
   writeTestCoverage,
 } from '@variance-authority/sense/test-selection';
-import { main } from '../bin.fixture.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { readerMainline } from '../share-lines.js';
 import { landSuite } from './journeys-command.js';
 import { landJourneys } from './land.js';
@@ -285,7 +286,7 @@ describe('a read that fetches nothing', () => {
     expect(answer.out + answer.err).not.toContain('test/total.test.ts');
   });
 
-  it('is not read for `--hops` under `--execution`, which names no suite and is refused one', async () => {
+  it('is not read for `--hops` under `--execution`, which is no declared record', async () => {
     const { recorded } = await fetchedForRelease();
 
     const hops = await ask(['covering', '--execution', recorded, '--file', 'src/total.ts', '--line', '1', '--hops']);

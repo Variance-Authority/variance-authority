@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
 import { digestOfSha256, type Digest } from '@variance-authority/core/format';
 
-export type { Digest } from '@variance-authority/core/format';
-
 /**
  * The digests this package takes, from the platform's SHA-256 rather than the
  * portable one.
@@ -31,4 +29,20 @@ export function digestString(input: string): Digest {
 /** Raw bytes' digest — a stored segment, an asset, anything whose identity is its octets. */
 export function digestBytes(bytes: Uint8Array): Digest {
   return digestOfSha256(createHash('sha256').update(bytes).digest('hex'));
+}
+
+/** Raw bytes' whole SHA-256 in hex, which {@link digestBytes} shortens: the name a share gives an image. */
+export function sha256Hex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** The digest of bytes given in pieces, in order: {@link digestBytes} of the pieces joined, with none held whole. */
+export function digestPieces(): { update(piece: Uint8Array): void; digest(): Digest } {
+  const hash = createHash('sha256');
+  return {
+    update: (piece) => {
+      hash.update(piece);
+    },
+    digest: () => digestOfSha256(hash.digest('hex')),
+  };
 }

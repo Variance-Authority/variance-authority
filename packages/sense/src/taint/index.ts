@@ -87,13 +87,11 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { parseSync, rawTransferSupported, type ParserOptions } from 'oxc-parser';
 import type { ParseCache, Parsed } from '../cache.js';
-import type { Digest } from '../digest.js';
+import type { Digest } from '@variance-authority/core/format';
 import { keyFor, parseWay } from '../files.js';
 import { MODULE_EXTENSIONS } from '../read.js';
-import { parsedOnce } from '../record.js';
 import { realPath, resolversFor, type ResolveOptions } from '../resolve.js';
 import { withDeclaredTsconfig } from '../typescript.js';
-import { worldIn } from '../world.js';
 import { rememberDiff, rememberedDiff } from './cache.js';
 import { applied, reach, targetFrom, type Said } from './join.js';
 
@@ -106,7 +104,7 @@ export interface Node {
 }
 
 export { moduleCallsTaint, type ModuleCallsTaintOptions } from './calls.js';
-export { mayMock } from './mocks.js';
+export { mayMock, mockTaint } from './mocks.js';
 export { shadowReach, type ShadowReach } from './reach.js';
 
 /** What one file imports beyond, or short of, what its text says. */
@@ -223,12 +221,7 @@ export async function taintRecords(
   // the scan read or resolved an edge to is one the listing held.
   // FIXME: a tracked `build/` file no record names resolves to nothing, where
   // any other file outside the scanned directories arrives `unknown`.
-  // The Rust resolver reads the `mod` lines off the world's parses, which the scan's cache holds.
-  resolvers.tree = worldIn(
-    records.flatMap((record) => [record.file, ...(record.edges ?? []).map((edge) => edge.to)]),
-    root,
-    (file) => parsedOnce({ root, file, ...(options.cache === undefined ? {} : { cache: options.cache }) }),
-  );
+  resolvers.listed = new Set(records.flatMap((record) => [record.file, ...(record.edges ?? []).map((edge) => edge.to)]));
   const readers = taints.filter((taint) => taint.read !== undefined);
   const scanned = new Set(records.map((record) => record.file));
   const unwalked = new Set<string>();

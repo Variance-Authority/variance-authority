@@ -1,4 +1,5 @@
 import type { NativeRegion } from './native-journey.js';
+import type { NativeRunCrossed } from './native-run-crossings.js';
 
 /** One shard a combine read, in the order the shards were named. */
 export interface NativeCombinedShard {
@@ -33,8 +34,61 @@ export interface NativeCombinedRecord {
   readonly disputed?: { readonly instrumentation: string; readonly files: readonly string[] } | null;
 }
 
+/**
+ * One run's coverage as columns, for `encodeCoverage`: words already the record's, and a region's
+ * crossers named by index into `members`. Each `*Offsets` column, and `testPreconditions` and
+ * `moduleBlocks`, holds one more entry than the rows it splits.
+ */
+export interface NativeCoverageRows {
+  readonly instrumentation: string;
+  readonly commit?: string;
+  readonly testPath: string[];
+  readonly testComplete: Uint8Array;
+  readonly testDuration: Uint32Array;
+  readonly testPhases: Uint32Array;
+  readonly testStart: Uint32Array;
+  readonly testLane: Uint32Array;
+  readonly testPreconditions: Uint32Array;
+  readonly preconditionName: string[];
+  readonly preconditionDigest: string[];
+  readonly modulePath: string[];
+  readonly moduleSource: string[];
+  readonly moduleBlob: (string | null)[];
+  readonly moduleInstrumented: Uint8Array;
+  readonly moduleBlocks: Uint32Array;
+  readonly blockOrdinal: Uint32Array;
+  readonly blockKind: Uint8Array;
+  readonly blockOwner: Uint32Array;
+  /** A region's digest, name and path, as indexes into `blockStrings`. */
+  readonly blockDigest: Uint32Array;
+  readonly blockName: Uint32Array;
+  readonly blockPath: Uint32Array;
+  /** The strings regions name, each once. */
+  readonly blockStrings: string[];
+  readonly blockStart: Uint32Array;
+  readonly blockEnd: Uint32Array;
+  readonly blockSource: Uint8Array;
+  readonly members: string[];
+  readonly calledOffsets: Uint32Array;
+  readonly called: Uint32Array;
+  readonly loadedOffsets: Uint32Array;
+  readonly loaded: Uint32Array;
+  /** A run's crossings, read in place of `members`, `called` and `loaded`, which are then empty. */
+  readonly crossed?: NativeRunCrossed;
+}
+
 /** What the addon answers about records: combining shards, laying one over another, and joining one file's regions. */
 export interface NativeRecords {
+  /**
+   * The coverage record `rows` describe: tests and modules by path, regions by ordinal, preconditions
+   * and crossers sorted and distinct. A test file twice, or a crosser no test row holds, throws.
+   */
+  encodeCoverage?(rows: NativeCoverageRows): Buffer;
+  /**
+   * What each test file of `rows` ran over, as `[file, digest]` in row order: every module some
+   * region of which it crossed or loaded, at its source digest, and its preconditions.
+   */
+  coverageInputs?(rows: NativeCoverageRows): string[][];
   /**
    * Fold shard records into the one record at `output`: coverage, cases and their parts, and nothing else.
    * Shards whose records name two records their runs started from fail as unstable sharding.
@@ -57,6 +111,38 @@ export interface NativeRecords {
       readonly readings?: Readonly<Record<string, 'none' | 'bodies' | 'load'>>;
     },
   ): Buffer | null;
+  /**
+   * The case readings section once a run is laid over the record's, as `layReadings` documents it;
+   * `null` when nothing is left to write. `fresh` absent is no run; `same` the files the run recorded
+   * from the text the landed index holds, and `inputs` each test file's `[file, digest]`.
+   */
+  layReadings?(
+    kept: Buffer | undefined,
+    previous: Buffer | undefined,
+    landed: Buffer | undefined,
+    cases: string[],
+    fresh: Buffer | undefined,
+    announced: string[],
+    same: string[],
+    inputs: [string, string][] | undefined,
+  ): Buffer | null;
+  /**
+   * Every reading `section` keeps of case `id`, newest first, as `readingsOf` documents it; `null`
+   * when it keeps none of the case. A region's value is absent where the case's lines name none.
+   */
+  readingsOfCase?(
+    section: Buffer,
+    index: Buffer | undefined,
+    id: string,
+  ): { count: number; stopped?: boolean; regions: { module: string; name: string; path: string; start: number; end: number; value?: number }[] }[] | null;
+  /**
+   * The regions case `id` crossed as `index` holds its newest run, as `newestRegions` documents it;
+   * `null` when the index holds no such case.
+   */
+  newestRegionsOfCase?(
+    index: Buffer,
+    id: string,
+  ): { module: string; name: string; path: string; start: number; end: number; value?: number }[] | null;
   /**
    * Where each region of `inventories` lands among `table`'s, one file's own cut, by position:
    * at the region of its shape, else at the innermost source region enclosing it; `null` where none does.

@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/sense",
-  "version": "0.25.0",
+  "version": "0.37.0",
   "description": "Which components and tests a source change reaches: test selection and impact analysis from a versioned index of a checkout.",
   "keywords": [
     "variance-authority",
@@ -29,9 +29,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./checkout-path": {
+      "types": "./dist/checkout-path.d.ts",
+      "default": "./dist/checkout-path.js"
+    },
     "./read": {
       "types": "./dist/read.d.ts",
       "default": "./dist/read.js"
+    },
+    "./rarity": {
+      "types": "./dist/rarity.d.ts",
+      "default": "./dist/rarity.js"
     },
     "./lock": {
       "types": "./dist/lock/index.d.ts",
@@ -64,6 +72,14 @@
     "./journey": {
       "types": "./dist/test-selection/journey.d.ts",
       "default": "./dist/test-selection/journey.js"
+    },
+    "./record": {
+      "types": "./dist/test-selection/record-read.d.ts",
+      "default": "./dist/test-selection/record-read.js"
+    },
+    "./page": {
+      "types": "./dist/test-selection/page.d.ts",
+      "default": "./dist/test-selection/page.js"
     },
     "./precondition": {
       "types": "./dist/test-selection/precondition.d.ts",
@@ -109,6 +125,10 @@
       "types": "./dist/test-selection/runner.d.ts",
       "default": "./dist/test-selection/runner.js"
     },
+    "./node-test": {
+      "types": "./dist/test-selection/node-test.d.ts",
+      "default": "./dist/test-selection/node-test.js"
+    },
     "./jest-setup": "./dist/test-selection/jest-setup.cjs",
     "./jest-globals": "./dist/test-selection/jest-globals.cjs",
     "./case-journey": "./dist/test-selection/case-journey.cjs"
@@ -119,19 +139,19 @@
     "dist",
     "!dist/**/*.d.ts.map",
     "!dist/native",
+    "!dist/test-support",
     "mark.svg",
     "native/instrument/Cargo.toml",
     "native/instrument/build.rs",
     "native/instrument/src/*.rs",
+    "python/variance_pytest.py",
     "record-layout.json",
-    "scripts/overhead.mjs",
     "scripts/probe-write.mjs"
   ],
   "scripts": {
     "build": "tsc --build && node native/build.mjs",
     "test:native": "cargo test --manifest-path native/Cargo.toml --workspace --lib --locked && node native/consumer.mjs",
     "storage": "node scripts/storage.mjs",
-    "overhead": "node scripts/overhead.mjs",
     "probe-write": "node scripts/probe-write.mjs",
     "coverage": "node scripts/coverage.mjs",
     "native": "node scripts/native.mjs",
@@ -139,10 +159,12 @@
   },
   "dependencies": {
     "@variance-authority/core": "workspace:^",
+    "@variance-authority/package": "workspace:^",
     "@variance-authority/wire": "workspace:^",
     "oxc-parser": "^0.157.0",
     "oxc-resolver": "^11.24.2",
-    "picomatch": "^4.0.7"
+    "picomatch": "^4.0.7",
+    "tinyglobby": "^0.2.17"
   },
   "optionalDependencies": {
     "@variance-authority/sense-darwin-arm64": "workspace:*",
@@ -192,6 +214,7 @@
     "babel-jest": "^30.5.2",
     "babel-plugin-react-compiler": "^1.0.0",
     "jest": "^30.5.2",
+    "jsdom": "^30.1.3",
     "magic-string": "^1.4.5",
     "vite": "^8.3.5"
   }

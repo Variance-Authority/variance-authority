@@ -4,8 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
 import { readModule } from './read.js';
-import { readStyle } from './style.js';
-import { scanRelations } from './scan.js';
+import { scanRelations } from './test-support/scan.js';
 
 /**
  * Two halves, and only one of them fails loudly.
@@ -153,7 +152,7 @@ describe('reading a module', () => {
       source,
     );
 
-    expect(read.exports?.map(({ signature: _, doc: __, ...published }) => published)).toEqual([
+    expect(read.exports?.map(({ signature: _, doc: __, lineText: ___, ...published }) => published)).toEqual([
       { exported: 'x', local: 'x', type: false, line: 1 },
       // An anonymous default is exported and not locally accessible: what it
       // binds is the slot, the name the harvest gives its declaration.
@@ -177,7 +176,7 @@ describe('reading a module', () => {
 
   it('names the identifier behind `export default name`, imported or declared', () => {
     const published = (source: string) =>
-      readModule('index.ts', source).exports?.map(({ signature: _, doc: __, ...rest }) => rest);
+      readModule('index.ts', source).exports?.map(({ signature: _, doc: __, lineText: ___, ...rest }) => rest);
     const imported = "import OriginalLogger from './logger';\nexport default OriginalLogger;\nexport const logger = OriginalLogger;\n";
 
     // `default` is already the exported name, so a `local` of `default` said
@@ -275,34 +274,6 @@ describe('reading a module', () => {
     ].join('\n'));
 
     expect(read.declares).toEqual(['Button']);
-  });
-});
-
-describe('reading a stylesheet', () => {
-  it('finds every shape a stylesheet names a file in', () => {
-    const read = readStyle(
-      'button.css',
-      [
-        "@import './tokens.css';",
-        '@use "sass:math";',
-        "@forward './mixins';",
-        '.b { background: url(./texture.png); }',
-        '.c { background: url("https://cdn.example/x.png"); }',
-        ".d { composes: base from './base.module.css'; }",
-      ].join('\n'),
-    );
-
-    expect(read.requests.map((request) => request.value)).toEqual([
-      './tokens.css',
-      'sass:math',
-      './mixins',
-      './texture.png',
-      './base.module.css',
-    ]);
-    expect(read.requests.every((request) => request.kind === 'asset')).toBe(true);
-    // A stylesheet request is a whole-file dependency. Nothing here binds a
-    // name, and `composes` names a class rather than an exported binding.
-    expect(read.requests.every((request) => request.bindings.length === 0)).toBe(true);
   });
 });
 

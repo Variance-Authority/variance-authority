@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { EVALUATING, instrument } from './index.js';
 import probeLists from './probe-lists.cjs';
 import probeLog from './probe-log.cjs';
+import probeSet from './probe-set.cjs';
 
 /**
  * The tap as a seam loads it: built, because it `require`s the engine by the
@@ -13,6 +14,7 @@ import probeLog from './probe-log.cjs';
 const storyTap = createRequire(import.meta.url)(
   '../../dist/instrument/story-tap.cjs',
 ) as typeof import('./story-tap.cjs');
+const { listen } = createRequire(import.meta.url)('../../dist/instrument/story-listen.cjs') as typeof import('./story-listen.cjs');
 
 type Engine = ReturnType<typeof probeLog.createEngine>;
 
@@ -49,7 +51,7 @@ function presence(engine: Engine, bucket: ReturnType<Engine['open']>): unknown {
 
 describe('a story tap', () => {
   it('tapes every visit in the order it happened, repeats included', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const { run } = load(tap.root);
@@ -71,7 +73,7 @@ describe('a story tap', () => {
   });
 
   it('marks what ran while the module evaluated', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
 
@@ -88,7 +90,7 @@ describe('a story tap', () => {
   });
 
   it('tapes no visit to the root of a module called into while another evaluates', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('loading'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const context = createContext({ out: [], __VA__: tap.root });
@@ -113,9 +115,9 @@ describe('a story tap', () => {
   });
 
   it('leaves the presence record as it is without the tap', () => {
-    const plain = probeLog.createEngine(false);
+    const plain = probeLog.createEngine(false, probeSet.probeSet);
     const plainCases = [plain.open('a'), plain.open('b')];
-    const tapped = probeLog.createEngine(false);
+    const tapped = probeLog.createEngine(false, probeSet.probeSet);
     const tappedCases = [tapped.open('a'), tapped.open('b')];
     const tap = storyTap.createTap(tapped, storyTap.TAPE_LIMIT);
 
@@ -136,7 +138,7 @@ describe('a story tap', () => {
   });
 
   it('says where each case began', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     const ambient = engine.open('');
     engine.use(ambient);
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
@@ -157,7 +159,7 @@ describe('a story tap', () => {
   });
 
   it('says which case each visit belonged to when the async context decides', async () => {
-    const engine = probeLog.createEngine(true);
+    const engine = probeLog.createEngine(true, probeSet.probeSet);
     const ambient = engine.open('');
     const scopes = new AsyncLocalStorage<ReturnType<Engine['open']>>();
     engine.scope(() => scopes.getStore() ?? ambient);
@@ -176,10 +178,10 @@ describe('a story tap', () => {
   });
 
   it('stops taping at its limit, counts what it missed, and records presence to the end', () => {
-    const plain = probeLog.createEngine(false);
+    const plain = probeLog.createEngine(false, probeSet.probeSet);
     const plainCase = plain.open('case');
     plain.use(plainCase);
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     const bucket = engine.open('case');
     engine.use(bucket);
     const tap = storyTap.createTap(engine, 4);
@@ -196,7 +198,7 @@ describe('a story tap', () => {
   });
 
   it('is found by whoever looks for the engine behind a realm', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
 
     expect(probeLog.engineOf(tap.root)).toBe(engine);
@@ -207,7 +209,7 @@ describe('a story tap', () => {
 
 describe('what a case says on the way', () => {
   it('sits on the tape after the visits before it, in the case it was said in', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const { run } = load(tap.root);
@@ -226,7 +228,7 @@ describe('what a case says on the way', () => {
   });
 
   it('opens what a test line did with the line, the last of the cuts that did nothing', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const { run } = load(tap.root);
@@ -257,8 +259,77 @@ describe('what a case says on the way', () => {
     expect(tap.read().lines).toEqual([[0, 'case', 8, 0, 1]]);
   });
 
+  it('places what is reported late after the last turn that began before it happened', async () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const { run } = load(tap.root);
+    let now = 0;
+    tap.stampWith(() => now);
+    tap.reset();
+
+    now = 10;
+    tap.root.c(3);
+    now = 20;
+    run(0);
+    await Promise.resolve();
+    now = 40;
+    tap.root.c(4);
+    now = 50;
+    run(1);
+    await Promise.resolve();
+    tap.noteAt(30, 'painted between the lines');
+    tap.noteAt(60, 'painted after all of it');
+
+    // Each line where it falls among the notes, as a story reads them.
+    const { lines, notes } = tap.read();
+    const told = [
+      ...lines.map(([, , line, said]) => [said, 0, `line ${line}`] as const),
+      ...notes.map(([, , text], index) => [index, 1, text] as const),
+    ].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , text]) => text);
+    expect(told).toEqual(['line 3', 'handed n=0', 'handed n=0', 'painted between the lines', 'line 4', 'handed n=1', 'handed n=1', 'painted after all of it']);
+  });
+
+  it('places what is reported late under the line it happened in, when no visit came between two lines', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    let now = 0;
+    tap.stampWith(() => now);
+    tap.reset();
+
+    now = 10;
+    tap.root.c(3);
+    tap.note('said under line 3');
+    now = 40;
+    tap.root.c(4);
+    tap.note('said under line 4');
+    tap.noteAt(30, 'painted between the lines');
+
+    const { lines, notes } = tap.read();
+    const told = [
+      ...lines.map(([, , line, said]) => [said, 0, `line ${line}`] as const),
+      ...notes.map(([, , text], index) => [index, 1, text] as const),
+    ].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , text]) => text);
+    expect(told).toEqual(['line 3', 'said under line 3', 'painted between the lines', 'line 4', 'said under line 4']);
+    expect(notes.map(([at]) => at)).toEqual([0, 0, 0]);
+  });
+
+  it('never crowds out what the code said, however often the browser reports a frame', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    tap.stampWith(() => 0);
+    tap.reset();
+    for (let report = 0; report < storyTap.NOTE_LIMIT + 2; report += 1) tap.noteAt(0, 'layout moved 0.10');
+    tap.note('console.error it broke');
+
+    expect(tap.read().notes.at(-1)?.[2]).toBe('console.error it broke');
+    expect(tap.read()).toMatchObject({ unnoted: 2 });
+  });
+
   it('is counted, not kept, past the limit, and starts again with the tape', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     for (let said = 0; said < storyTap.NOTE_LIMIT + 3; said += 1) tap.note(`line ${said}`);
@@ -270,7 +341,7 @@ describe('what a case says on the way', () => {
   });
 
   it('arrives from the console, which still prints it, and from the channel other packages call', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const printed: unknown[][] = [];
@@ -278,8 +349,8 @@ describe('what a case says on the way', () => {
       console: { ...console, log: (...values: unknown[]) => printed.push(values) },
     };
 
-    storyTap.listen(tap, scope);
-    storyTap.listen(tap, scope);
+    listen(tap, scope);
+    listen(tap, scope);
     scope.console.log('stock %d', 0, { sku: 'A1' });
     (scope as unknown as Record<symbol, (text: string) => void>)[Symbol.for('variance-authority.story.note')]!('vae once checkout upsell decided');
 
@@ -303,7 +374,7 @@ function checkout(n) { out.push(total(cart, { tax: n }, label, new Till())); out
 
 /** {@link HANDED} evaluated once against a fresh engine's root, or a tap in front of it. */
 function handed(tapped: boolean) {
-  const engine = probeLog.createEngine(false);
+  const engine = probeLog.createEngine(false, probeSet.probeSet);
   engine.use(engine.open('case'));
   const tap = tapped ? storyTap.createTap(engine, storyTap.TAPE_LIMIT) : undefined;
   const context = createContext({ out: [], __VA__: tap?.root ?? engine.root });
@@ -348,7 +419,7 @@ describe('what a function was handed, and what a module holds', () => {
   });
 
   it('names an object by what its framework calls it, when the framework said so to the realm', () => {
-    const engine = probeLog.createEngine(false);
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const branded = (value: object): string | undefined => {
@@ -359,7 +430,7 @@ describe('what a function was handed, and what a module holds', () => {
       throw new Error('a framework that cannot tell');
     };
     const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [failing, branded] };
-    storyTap.listen(tap, scope);
+    listen(tap, scope);
     const source = "const Theme = { brand: 'ui.theme' };\nconst Plain = { other: 1 };\n";
     runInContext(instrument(source, 'fixture.js')!.code, createContext(scope), { filename: 'fixture.js' });
 

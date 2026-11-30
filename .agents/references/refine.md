@@ -5,6 +5,41 @@ is, whether it should be done at all, and what would make it done.
 
 ## Look around
 
+**What problem we solve.** For a `feat`, `fix` or `perf`, one question, read
+five ways, before anything else here. Each word becomes something a reader
+can open; **What** and **Solve**, which may only open once it is built, are
+otherwise named as unknown with what building it will show. A word that opens
+against the problem stops it; one that cannot open yet does not.
+
+- **What** becomes something that opens to show the problem: an ask quoted, a
+  failing run or a reproduction in the Evidence, and the Impact it carries, or,
+  before it is built, what building it will show. A claim that somebody was hurt
+  opens to where they were.
+- **Which** becomes the particular way we pick. A problem comes in variants and
+  each has several answers: the Change names the one it takes, why that one, and
+  what already answers part of it, here or in a neighbour.
+- **Problem** becomes an issue: one behavioural problem to one issue, with
+  somebody better off once it is closed: the title and the Situation.
+- **We** becomes a block of the architecture chart: the `.compass/` block whose
+  responsibility covers the question, named in Affected before the packages
+  that implement it, since the chart does not follow the package graph. The
+  project is one problem at depth ([what comes first](#what-comes-first)). A
+  neighbour owning the underlying answer leaves an integration with it ours to
+  weigh. When no block of ours is for the question —
+  the "Not ours" table of `.compass/COMPASS.md`, a [position](positions.md) or
+  an [escape](escapes.md) names another owner — the issue is closed, naming
+  that owner.
+- **Solve** becomes a test: the Done when items, taken together, fail today
+  where the Evidence saw the problem — an adopter's project, a CI run, a
+  stranger's first command, not only this repository — and pass only once it is
+  gone; where nothing can show it before it is built, they measure it once the
+  change runs. Each item checks one part; no item has to prove the whole. A Change that only eases the harm says why the rest is not worth
+  solving.
+
+The pattern is Anton Korzunov's
+[What Problem We Solve](https://dev.to/thekashey/what-problem-we-solve-21no),
+after The API Book's chapter on an application's field.
+
 **The ask.** Restate it as one sentence that somebody else could check: what is
 true when the task is done, and which gate says so — a test, a check, a
 measurement, a CI comment. If you cannot write that sentence, the task is not
@@ -92,19 +127,43 @@ section to a heading:
   something a reader can observe, never the mechanism that produces it.
 - **Evidence**: who has the problem, each item something a reader can open —
   the owner's ask quoted, an issue, a failing run, a measurement, a spec in
-  `docs/specs/`. "Users may want", "for completeness" and "it was easy" are not
-  evidence.
-- **Root cause**: why the Perceived happens, and why that does, one link to a
-  line, down to the root. Each link is something a reader can open, as Evidence
-  is, or says it is a guess.
+  `docs/specs/`. Where anything can, at least one item shows the problem outside
+  the code that causes it: an ask quoted, a failing run or a reproduction; one
+  missing is named in the verdict, not bounced. A claim that
+  somebody hit it — misled, blocked, wasting a run — names the run or the
+  transcript's path and line where they did, or is not made. A code line shows
+  the mechanism, not the problem, and belongs in Root cause; an agent's report
+  of its own trouble is a claim, checked against its transcript before it is
+  cited.
+  "Users may want", "for completeness" and "it was easy" are not evidence.
+  When nothing can show the problem before it is built, the section says so
+  and names what building it will show: that is an answer, not a placeholder.
+- **Root cause**: why the Perceived happens, and why that does, down to the
+  root. A link opens where it can — a line, a run — and otherwise says it is a
+  guess; a chain of guesses is a written section.
 - **Affected**: the commands, packages, runners and `.compass/` blocks the
-  scenario crosses.
+  scenario crosses, and the one `.compass/` block whose responsibility owns the
+  answer.
 - **Impact**: who is hurt, how often, what it costs them, and what happens if
-  this is never done, and why each RICE label holds.
+  this is never done, and why each RICE label holds. An estimate is an Impact;
+  the `confidence:` label carries how much of it is known.
 - **Change**: the smallest change that answers it at the root, in the project's
-  concepts. A Change that acts above the root says why it stops there.
-- **Done when**: a checklist, each item a gate that fails on today's code. Each
-  `Then` is one of them.
+  concepts, and the way it picks among the answers, with why. A Change that
+  acts above the root says why it stops there.
+- **Done when**: a checklist of tests or checks that, together, fail on today's
+  code where the Evidence saw the problem and pass only once it is gone. Each
+  `Then` is one of them. Where the problem can only be measured once the change
+  runs, an item names that measurement, taken after the merge, and the pull
+request says `Part of #<n>`, so the issue stays open until it is taken.
+
+**Absence of evidence rejects nothing.** Almost nothing can be measured before
+it is built, and merging is often the only way to learn whether an idea holds.
+An unknown is written as an unknown, with what building will show, and the
+review weighs the idea on what opens: each reason to reject, as the
+[`occam`](../agents/occam.md) reviewer names them, rests on something a reader
+can open that argues against the change. That nothing shows the
+need, the harm or the gain yet is named in the verdict and carried by the
+`confidence:` label, never a rejection.
 
 **The whys come before the Change.** A problem is often the output of something
 that should not stand, and a fix to it keeps that thing alive. Start at the
@@ -130,10 +189,10 @@ of your reasons. It opens every piece of evidence, asks the whys itself before
 it reads yours, weighs the case for nothing against the change, checks the change
 against [`escapes`](escapes.md), and gives one verdict:
 
-- **incomplete** — a section is missing, out of order or holds only a
-  placeholder, or a Change above the root does not say why. Nothing is decided:
-  complete the brief and ask again. It is not a review, and it does not count
-  toward the three below.
+- **incomplete** — a section is missing, out of order or empty, or a Change
+  above the root does not say why. A section that says what is unknown and what
+  building will show is written; a placeholder is not. Nothing is decided: complete
+  the brief and ask again. It is not a review.
 - **build** — put `idea: build` on the issue. Code may start. An edit to the
   issue's body after that needs the review again, and CI enforces it.
 - **yes, but** — a part should not happen. Cut it from the issue. A cut taken
@@ -141,13 +200,19 @@ against [`escapes`](escapes.md), and gives one verdict:
   review is for. Answering the rejection with evidence instead, or changing
   the Change, is reviewed again.
 - **no, because** — close the issue as not planned, with the reason by its
-  name in the closing comment. Closed issues are where a declined idea is
-  found next time.
+  name and the evidence against the change in the closing comment. Closed
+  issues are where a declined idea is found next time.
 
-Three reviews that end without **build** close the issue. Nobody else is asked:
-the loop decides, and a tie goes to the smaller change. A closed issue is
-reopened when new evidence arrives, and the review starts over; the owner may
-reopen one at any time.
+Only **no, because** closes an issue, and only on evidence against the change;
+no count of reviews closes one. Nobody else is asked: the loop decides, and a tie
+goes to the smaller change. A closed issue is reopened when new evidence arrives,
+and the review starts over; the owner may reopen one at any time.
+
+**A change that stands on another is reviewed now.** File it blocked by the one
+it stands on, both sub-issues of one epic, filed when none holds them. Review it
+as if that one had landed as its issue says; one closed as not planned is
+nothing to stand on, and the change is reviewed without it. The blocked-by link
+orders the building; it never holds back a brief, a review or a `build`.
 
 **A verdict is a comment.** Whoever runs the review posts the verdict on the
 issue, with its reason, ending in `<!-- idea-verdict: <name> -->`, where the name
@@ -167,9 +232,8 @@ they wait only for the review; the rest follow "What comes first", by score with
 each rank. An `incomplete` nothing has changed since goes last, because another
 review would say the same. A scheduled task on the owner's machine takes the top
 of that list: it writes the brief an issue lacks, runs the review, posts the
-verdict and follows it through. A `build` on an issue already labelled takes the
-label off and puts it back, since CI reads when it went on. For the three reviews
-above it counts the verdicts since the last reopen, leaving out `incomplete`.
+verdict and follows it through. A `build` on an issue already
+labelled takes the label off and puts it back, since CI reads when it went on.
 
 **The loop learns.** A change that passed this loop and was later shown not to
 belong — closed unmerged, reverted, or rejected by any reviewer, a person or a

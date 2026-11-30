@@ -668,6 +668,18 @@ the reachability trail, which explains it. Cycles are condensed, never broken.
 
 [**Reach**](./DOMAIN.md#reach)
 
+## **Job**
+
+### Meaning
+
+A command, or several at one commit, recorded from under it as one unit: what it
+read is what selects it, what it wrote only is not. A job with no complete record
+runs.
+
+### Bounded context
+
+[**Reach**](./DOMAIN.md#reach)
+
 ## **Seed**
 
 ### Meaning
@@ -705,8 +717,8 @@ to touch.
 
 `beforeReach`, `changedBefore`, `BeforeReach`; `before` at the top of the
 operator's config and beside a suite's kind, `beforeOf` where `select` reads
-them, `restsOf` where it answers, `ScanOptions.before` where those files are
-seeded
+them, `restsOf` where it answers, `sourcesWithin`'s `before` where those files
+are seeded
 
 ## **Journey**
 

@@ -10,6 +10,50 @@ is answered from that record instead of by running the whole suite again to find
 out. The record has several readings, and none of them is the centre the others
 depend on.
 
+## Follow a golden path
+
+Came for an outcome rather than a question? Each path takes it in order, one
+step to a page.
+
+<div class="doc-link-grid doc-link-grid--capabilities">
+<a class="doc-link-card doc-link-card--compact" href="path-faster-ci.md">
+<span>CI</span>
+<strong>Make CI faster</strong>
+<p>Split the suite by time, run the tests a change reached, let the next push run what it changed, and give the edit loop the same answer.</p>
+<em>Shard, select, carry, loop →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="path-visual-review.md">
+<span>Visual review</span>
+<strong>Review a visual change</strong>
+<p>Connect the harness you have, keep comparisons steady, read a change down to its line, explain the rest, and gate the build.</p>
+<em>Connect, attribute, gate →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="path-code-review.md">
+<span>Code review</span>
+<strong>Review a pull request</strong>
+<p>Put what the tests ran beside the diff: the cases under each changed function, the part none ran, what CI's run did, the layering, and what blocks the merge.</p>
+<em>Hand over, read, gate →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="path-lean-suite.md">
+<span>Test suite</span>
+<strong>Keep a test suite lean</strong>
+<p>See which tests cover each line and under what state, then delete, merge or shrink a test on evidence.</p>
+<em>Record, compare, shrink →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="path-agent-orientation.md">
+<span>Agents</span>
+<strong>Orient a coding agent</strong>
+<p>Give an agent a way to ask, where to start, what is installed, how the code is layered, and what a change did.</p>
+<em>Ask, orient, review →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="path-test-failure.md">
+<span>Debugging</span>
+<strong>Find out why a test failed or hangs</strong>
+<p>Read what the run kept, the order the test ran its code in, where it parted from a passing one, and stop it where it stands.</p>
+<em>Read, compare, interrogate →</em>
+</a>
+</div>
+
 ## What do you need to do?
 
 <div class="doc-link-grid doc-link-grid--capabilities">
@@ -40,13 +84,19 @@ depend on.
 <a class="doc-link-card doc-link-card--compact" href="test-an-edit.md">
 <span>Selection</span>
 <strong>Run the tests this edit affects</strong>
-<p>Set one variable and the Vitest or Jest run you already call leaves out every test file that never executed the code you changed.</p>
+<p>Set one variable and the test run you already call leaves out every test file that never executed the code you changed.</p>
 <em>Focus the next run →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="record-lifecycle.md">
+<span>Selection</span>
+<strong>Where each checkout's record comes from</strong>
+<p>See how old the record each laptop, pull request and shard selects from is, what that costs, and which transport keeps it recent: none, your CI cache, or a share.</p>
+<em>Choose how the record travels →</em>
 </a>
 <a class="doc-link-card doc-link-card--compact" href="sharding.md">
 <span>Sharding</span>
 <strong>Split the suite across CI jobs</strong>
-<p>Give each shard of a Vitest or Jest run its files by the time they took last run, so the shards finish together, and start only as many as are worth their setup.</p>
+<p>Give each shard of a test run its files by the time they took last run, so the shards finish together, and start only as many as are worth their setup.</p>
 <em>Split the suite →</em>
 </a>
 <a class="doc-link-card doc-link-card--compact" href="test-level-coverage.md">
@@ -123,7 +173,11 @@ Each path needs different evidence:
   that suite is cheaper to run and less work to keep here than as screenshots.
 - Source discovery needs only a readable TypeScript checkout.
 - Test selection and reduction need an [execution record](execution-record.md), which a
-  Node runner or a [JVM test suite](jvm.md) writes.
+  [Vitest](vitest.md), [Jest](jest.md), [Rstest](rstest.md), [Playwright](playwright.md),
+  [Storybook](storybook.md), [`node:test`](node-test.md), [JVM](jvm.md),
+  [Cargo](rust.md) or [pytest](python.md) suite writes.
+- A [trace](trace.md) of a run needs a Playwright run recorded, and opens in any
+  OpenTelemetry viewer.
 - Live investigation needs a watcher running before the suite starts.
 
 Each guide states the evidence it can read and leaves an unavailable reading
@@ -131,6 +185,8 @@ absent instead of turning it into a result.
 
 ## Understand the model when you need it
 
+[First principles](first-principles.md) argues why understanding must keep up
+with our ability to change software, and what that asks of the tools we build.
 [Tests preserve the paths we care about](tests.md) explains what a passing test
 can and cannot establish. [See what changed](changed.md) explains why Variance
 keeps the beginning, middle, and end of a change available. [The reasoning
