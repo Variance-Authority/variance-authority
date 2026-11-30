@@ -25,6 +25,7 @@
  */
 
 import { realpathSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions } from 'oxc-resolver';
 import { caseFolded, DECLARATION } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
@@ -57,27 +58,18 @@ export const DEFAULT_CONDITIONS = ['source', 'import', 'require', 'default'] as 
 /**
  * The resolvers a scan needs, plus the memo they share.
  *
- * Several because one set of options cannot answer every question: a request
- * that only resolved because `.js` was rewritten to `.ts` has to be re-asked
- * without the rewrite, and a declaration answers only after both found nothing.
+ * When project resolution selects a declaration, runtime lookup tries the
+ * executable entries of the ordinary package.
  */
 export interface Resolvers {
-  /** Modules first, with the `.js` → `.ts` rewrite on, under the default conditions. */
-  readonly modules: ResolverFactory;
-  /**
-   * The module resolver for a request written in `from`: `modules`, or a clone
-   * of it that adds the `customConditions` of the `tsconfig` governing `from`
-   * ([`conditions.ts`](./conditions.ts)). Conditions a caller named are the
-   * answer, and then this is always `modules`.
-   */
+  /** Module resolution without the importing project's compiler options. */
+  readonly runtime: ResolverFactory;
+  /** Package implementation behind a declaration selected by a source entry. */
+  readonly implementations: readonly ResolverFactory[];
+  /** The importing project supplies its paths and custom export conditions. */
   readonly modulesFor: (from: string) => ResolverFactory;
   /** No extension rewriting, for the one request where the rewrite is the bug. */
   readonly exact: ResolverFactory;
-  /**
-   * `modulesFor`, finding declarations only: `.d.ts` is the one extension, and
-   * a nodenext `./context.js` is read as `./context.d.ts`.
-   */
-  readonly declarationsFor: (from: string) => ResolverFactory;
   /** Resolved path → where it landed, memoised for the scan. */
   readonly canonical: Map<string, Landing>;
   /** The root the repository paths in `canonical` were worked out against. */
@@ -179,28 +171,25 @@ export function resolversFor(options: ResolveOptions): Resolvers {
       '.mjs': ['.mts', '.mjs'],
       '.cjs': ['.cts', '.cjs'],
     },
-    ...(tsconfig === false
-      ? {}
-      : { tsconfig: tsconfig === 'auto' ? 'auto' : { configFile: tsconfig, references: 'auto' } }),
     // Real paths, so a workspace symlink lands on the package's own directory
     // and its files are repository files like any other.
     symlinks: true,
     builtinModules: true,
   };
-  const modules = new ResolverFactory(moduleOptions);
-  const declarationOptions: NapiResolveOptions = {
-    ...moduleOptions,
-    extensions: ['.d.ts'],
-    extensionAlias: { '.js': ['.d.ts'], '.mjs': ['.d.mts'], '.cjs': ['.d.cts'] },
+  const runtime = new ResolverFactory(moduleOptions);
+  const configured = tsconfig === false ? undefined : {
+    ...moduleOptions, tsconfig: tsconfig === 'auto' ? 'auto' as const : { configFile: tsconfig, references: 'auto' as const },
   };
-  const declarations = modules.cloneWithOptions(declarationOptions);
+  const modules = configured ? runtime.cloneWithOptions(configured) : runtime;
   const custom = options.conditionNames === undefined && tsconfig !== false ? customConditionsFor(tsconfig) : undefined;
-
+  const executable = defaults.filter((name) => name !== 'source' && name !== 'types');
+  const conventional = executable.filter((name) => DEFAULT_CONDITIONS.some((condition) => condition === name));
+  const alternatives = conventional.length === executable.length ? [executable] : [executable, conventional];
   return {
-    modules,
-    modulesFor: custom ? conditioned(modules, moduleOptions, custom) : () => modules,
-    declarationsFor: custom ? conditioned(declarations, declarationOptions, custom) : () => declarations,
-    exact: modules.cloneWithOptions({ extensionAlias: {} }),
+    runtime,
+    implementations: alternatives.map((conditionNames) => runtime.cloneWithOptions({ ...moduleOptions, conditionNames, mainFields: ['module', 'main'] })),
+    modulesFor: custom && configured ? conditioned(modules, configured, custom) : () => modules,
+    exact: runtime.cloneWithOptions({ extensionAlias: {} }),
     canonical: new Map(),
     against: undefined,
     emitted: emittedFrom(),
@@ -255,6 +244,7 @@ export interface Request {
  */
 export function resolveTo(input: Request): string | undefined {
   const { resolvers, root, from, request } = input;
+  if (DECLARATION.test(from)) return undefined;
 
   // The importing file, not its directory. Under project references the config
   // that governs a file is chosen by matching the file against each referenced
@@ -280,39 +270,28 @@ export function resolveTo(input: Request): string | undefined {
 }
 
 function resolved(resolvers: Resolvers, root: string, from: string, request: string): string | undefined {
-  let elsewhere = false;
-  for (const resolver of [resolvers.modulesFor(from), resolvers.exact]) {
-    const path = found(resolver, from, request);
-    if (path === undefined) continue;
-
+  const project = resolvers.modulesFor(from);
+  const directory = dirname(from);
+  for (const resolver of [project, resolvers.exact]) {
+    let path = found(resolver, from, directory, request, resolver === project && project !== resolvers.runtime);
+    if (path !== undefined && DECLARATION.test(path)) {
+      for (const implementation of [resolvers.runtime, ...resolvers.implementations]) {
+        path = found(implementation, from, directory, request, false);
+        if (path !== undefined && !DECLARATION.test(path)) break;
+      }
+    }
+    if (path === undefined || DECLARATION.test(path)) continue;
     const { disk, file } = landed(resolvers, root, path);
-    if (caseFolded(request, disk)) continue;
-
-    if (file !== undefined) return file;
-    elsewhere = true;
+    if (file !== undefined && !caseFolded(request, disk) && !DECLARATION.test(disk)) return file;
   }
-
-  // A declaration answers last, only where nothing else was found, as the
-  // native resolver has it (`native/src/resolve.rs`): not beside a module, a
-  // stylesheet or `.json`, and not for a request a package or a build answers.
-  // One inside a build's output never answers, so the answer is the same
-  // whether the build ran or not.
-  if (elsewhere) return undefined;
-  const path = found(resolvers.declarationsFor(from), from, request);
-  if (path === undefined || !DECLARATION.test(path) || resolvers.emitted(realPath(path)) !== undefined) return undefined;
-  const { disk, file } = landed(resolvers, root, path);
-  return file === undefined || caseFolded(request, disk) ? undefined : file;
+  return undefined;
 }
 
 /** The path a resolver found, or nothing for a failure or a builtin. */
-function found(resolver: ResolverFactory, from: string, request: string): string | undefined {
+function found(resolver: ResolverFactory, from: string, directory: string, request: string, configured: boolean): string | undefined {
   try {
-    // The importing **file**, not its directory. `tsconfig: 'auto'` means
-    // "find the config by walking up from here", and only the file-taking
-    // entry points do that walk — handed a directory, the resolver silently
-    // behaves as though no `tsconfig` were configured at all, which drops
-    // every `paths` alias in the repository and reports nothing.
-    const result = resolver.resolveFileSync(from, request);
+    // Only the configured resolver may fill OXC's per-importer project cache.
+    const result = configured ? resolver.resolveFileSync(from, request) : resolver.sync(directory, request);
     return result.builtin === undefined ? result.path : undefined;
   } catch {
     return undefined;

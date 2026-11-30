@@ -143,7 +143,7 @@ function oracle(root: string): Record<Request, string> {
  * whether a bundler wrote it or not, so it lands nowhere either way.
  */
 const LANDED: Record<Request, string> = {
-  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: TYPED,
+  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: '',
 };
 
 describe('built output, read as the source it is built from', () => {

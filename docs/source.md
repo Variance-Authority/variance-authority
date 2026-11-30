@@ -135,16 +135,16 @@ to one does not reach the component or the tests that import it.
 stylesheet extension: `./config` finds `src/config.json` when nothing else
 answers, and records the same `asset` edge.
 
-A declaration file is tried last, and only when the request finds no other
-file, inside your repository or outside it. `./context` finds
-`src/context.d.ts` when no module, stylesheet or `.json` file of that name sits
-beside it, and so does `./context.js`, the way `nodenext` writes the request,
-when there is no `context.js`. A package of shared types is connected file to
-file this way. Beside a `.js` the `.js` stays the target. TypeScript checks your
-types against the declaration there, but the `.js` is what a runtime import
-loads, and a change to it has to reach the files that import it. A declaration
-under a build's `outDir` never answers this way, so a request into built output
-resolves the same whether you have built or not.
+Declaration files (`.d.ts`, `.d.mts`, `.d.cts`) can answer a type-only
+request. If `context.d.ts` is the only target,
+`import type { Context } from './context'` records a `type` edge to it.
+`import './context'` has no runtime
+file edge. Every request written inside a declaration file is itself type-only,
+including a re-export written without the `type` keyword.
+
+If a TypeScript mapping points `#dep` at `types/boundary.d.ts` and the package's
+`imports` map points it at `runtime/impl.js`, a value import reaches
+`runtime/impl.js`. An explicit type import reaches `types/boundary.d.ts`.
 
 ## Requests, bindings and published names
 
@@ -259,8 +259,9 @@ read as the file under `rootDir` that TypeScript emits it from:
 and the walk continues through that package's files like any other. The answer
 is the same whether `dist/` exists or not, so you do not build before a scan. A
 file a build left behind after its source was deleted is not a target, and its
-specifier stays under `unresolved`. A declaration file reads the same way:
-`dist/index.d.ts` is `src/index.ts`.
+specifier stays under `unresolved`. For type lookup, an emitted declaration
+such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
+import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
 values `tsc` would use: `extends` is followed, a relative path is relative to the
@@ -276,8 +277,8 @@ does not choose one. A config that sets `noEmit` writes nothing, so it is
 skipped: a package that type-checks with `tsconfig.json` and builds with
 `tsconfig.build.json` is read through the second. A config that sets
 `emitDeclarationOnly` writes declarations and no code, so its `.d.ts` files map
-and the code beside them, which a bundler wrote, is read as it is. The scan
-takes the tree's layout from Git, so a config Git ignores is not read. A
+for type lookup. The scan reads any code a bundler wrote beside them as it is.
+It takes the tree's layout from Git, so a config Git ignores is not read. A
 package under `node_modules` is never read this way, because its source is not
 in your repository.
 

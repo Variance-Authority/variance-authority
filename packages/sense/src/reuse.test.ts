@@ -264,6 +264,31 @@ describe('a scan that remembers the last one', () => {
     expect(built).toContain('src/Clock.tsx');
   });
 
+  it.each([
+    ['src/Clock.tsx', "import 'fixture/dual';", 'runtime/value.js', 'imports'],
+    ['src/theme.scss', "@use 'fixture/sheet';", 'runtime/theme.scss', 'asset'],
+  ] as const)('restores the ordinary target of %s %s when it returns in another directory', async (importer, statement, target, kind) => {
+    const root = await realpath(await repository());
+    await write(root, 'package.json', JSON.stringify({
+      name: 'fixture',
+      exports: { './dual': { source: './types.d.ts', import: './runtime/value.js' }, './sheet': { source: './types.d.ts', import: './runtime/theme.scss' } },
+    }));
+    await write(root, 'types.d.ts', 'export interface Value {}');
+    await write(root, importer, statement);
+    await write(root, 'runtime/marker.js', 'export {};');
+    const implementation = target.endsWith('.scss') ? '.theme {}' : 'export const value = 1;';
+    await write(root, target, implementation);
+    const reuse = memoryRecordCache();
+    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse }))
+      .find((record) => record.file === importer)?.edges;
+    const edge = [{ to: target, kind }];
+    expect(await scan()).toEqual(edge);
+    await unlink(join(root, target));
+    expect(await scan()).toBeUndefined();
+    await write(root, target, implementation);
+    expect(await scan()).toEqual(edge);
+  });
+
   it('re-resolves a file that did not move, when a file it names appears', async () => {
     const root = await repository();
     const reuse = memoryRecordCache();

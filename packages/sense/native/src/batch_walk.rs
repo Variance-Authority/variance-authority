@@ -52,7 +52,7 @@ pub(crate) struct Walked {
 pub(crate) struct Reached {
     pub first: Vec<String>,
     pub more: Vec<(u32, String)>,
-    /// Alias paths from this file's effective module resolver, including misses.
+    /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
 }
 
@@ -339,11 +339,11 @@ pub(super) fn resolve_all(
                                     reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &governing));
                                 }
                             }
-                            resolvers.resolve_style(root, &from, &request.value, known).into_iter().collect()
+                            resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module => {
                             reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, &governing));
-                            resolvers.resolve_from(root, &from, &request.value, known, &governing).into_iter().collect()
+                            resolvers.resolve_from(root, &from, &request.value, known, &governing, request.kind == crate::read::Kind::Type, &mut reached.candidates).into_iter().collect()
                         },
                         _ => world.resolve(language, file, &request.value, request.item),
                     };

@@ -428,13 +428,15 @@ a font or an image), `declared-in` (a component to the file that declares it),
 `depends-on` (a package to a package its install resolved beneath it), and
 `depends` (a module to a file it names in `/// <depends path="…" />`, which it
 reads without importing).
-A request is `type` only when its statement is written `import type` or
-`export type`; `import { type T } from './t'` is a value import, because under
-`verbatimModuleSyntax` it still loads `./t` and the `tsconfig` that decides is
-not in the file. A re-export is `type` only when every statement republishing
-from that specifier is written `export type`. Because a component points at the file that declares it,
-one walk against the arrows from a changed file reaches every importer and every
-component in one pass.
+
+Every request from a declaration file is `type`. In an implementation file,
+`import type` and `export type` mark erased requests. A re-export is `type`
+only when every statement republishing from that specifier uses `export type`.
+`import { type T } from './t'` is a value import because under
+`verbatimModuleSyntax` it still loads `./t`.
+
+Because a component points at the file that declares it, one walk against the
+arrows from a changed file reaches every importer and every component in one pass.
 
 **Files with unrecorded edges.** A bitmask marks the nodes whose edges could not
 all be enumerated, with the reason recorded alongside. No walk reads it; it is

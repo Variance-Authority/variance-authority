@@ -21,10 +21,28 @@ type Resolver = ResolverGeneric<Emitted>;
 
 /// Request → the repository file it lands on, for the files one `tsconfig`
 /// governs in one directory.
-type Answers = DashMap<String, Option<String>>;
+#[derive(Default)]
+struct Answers {
+    runtime: DashMap<String, CachedAnswer>,
+    types: DashMap<String, CachedAnswer>,
+}
 
-/// What every request written in one file resolves under: the module resolver
-/// its `tsconfig` selects, and the answers its neighbours already found.
+#[derive(Clone)]
+enum CachedAnswer {
+    Settled(Option<String>),
+    Missing(Arc<[String]>),
+}
+
+impl CachedAnswer {
+    fn target(&self, candidates: &mut Vec<String>) -> Option<String> {
+        match self {
+            Self::Settled(file) => file.clone(),
+            Self::Missing(paths) => { candidates.extend(paths.iter().cloned()); None }
+        }
+    }
+}
+
+/// One file's runtime or type resolver and the answers its neighbours share.
 pub(crate) struct Governing {
     modules: Arc<Resolver>,
     answers: Arc<Answers>,
@@ -42,9 +60,7 @@ const DECLARATION_SUFFIXES: [&str; 3] = [".d.ts", ".d.mts", ".d.cts"];
 pub(crate) const STYLE_EXTENSIONS: &[&str] = &[".css", ".scss", ".sass", ".less"];
 const DEFAULT_CONDITIONS: [&str; 4] = ["source", "import", "require", "default"];
 
-/// Which `tsconfig` governs resolution, `paths` and `customConditions` both
-/// (`typescript.ts`): the one that owns each file, one config named by path,
-/// or none.
+/// The importing project used for paths and custom conditions, or no project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tsconfig {
     Auto,
@@ -65,6 +81,9 @@ impl Tsconfig {
 }
 
 pub struct Resolvers {
+    /// An executable package entry can sit behind a configured declaration.
+    runtime: Resolver,
+    implementations: Vec<Resolver>,
     modules: Arc<Resolver>,
     exact: Resolver,
     /// The stylesheet resolver: OXC's defaults and the stylesheet extensions,
@@ -136,9 +155,21 @@ impl Resolvers {
             extensions: STYLE_EXTENSIONS.iter().copied().map(str::to_owned).collect(),
             ..ResolveOptions::default()
         });
+        let runtime = modules.clone_with_options(ResolveOptions { tsconfig: None, ..options.clone() });
+        let executable: Vec<_> = options.condition_names.iter().filter(|name| !matches!(name.as_str(), "source" | "types")).cloned().collect();
+        let conventional: Vec<_> = executable.iter().filter(|name| DEFAULT_CONDITIONS.contains(&name.as_str())).cloned().collect();
+        let conventional = (conventional != executable).then_some(conventional);
+        let implementations = std::iter::once(executable).chain(conventional).map(|condition_names| {
+            runtime.clone_with_options(ResolveOptions {
+                main_fields: ["module", "main"].map(str::to_owned).to_vec(),
+                condition_names, ..runtime.options().clone()
+            })
+        }).collect();
         let modules = Arc::new(modules);
         let conditioned = HashMap::from([(options.condition_names.clone(), Arc::clone(&modules))]);
         Self {
+            runtime,
+            implementations,
             modules,
             exact,
             styles,
@@ -153,91 +184,8 @@ impl Resolvers {
         }
     }
 
-    /// The module resolver for a request written in `from`: the default
-    /// conditions plus the `customConditions` of the `tsconfig` that governs
-    /// `from` — the config `oxc_resolver` already picked for its `paths`.
-    fn modules_for(&self, from: &Path) -> Arc<Resolver> {
-        self.governed_by(from).1
-    }
-
-    /// The `tsconfig` that governs `from`, when one is read, and the module
-    /// resolver it selects.
-    fn governed_by(&self, from: &Path) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
-        let found = self.modules.find_tsconfig(from);
-        let Ok(Some(tsconfig)) = found else {
-            return (None, Arc::clone(&self.modules));
-        };
-        let path = tsconfig.path();
-        if !self.governs {
-            return (Some(tsconfig), Arc::clone(&self.modules));
-        }
-        if let Some(found) = self.governed.read().ok().and_then(|held| held.get(path).cloned()) {
-            return (Some(tsconfig), found);
-        }
-        let resolver = match self.emitted.configs.custom_conditions(path) {
-            Some(custom) if !custom.is_empty() => self.with_conditions(custom),
-            _ => Arc::clone(&self.modules),
-        };
-        if let Ok(mut held) = self.governed.write() {
-            held.insert(path.to_owned(), Arc::clone(&resolver));
-        }
-        (Some(tsconfig), resolver)
-    }
-
-    /// What every request written in `from` resolves under, found once per file.
-    pub(crate) fn governing(&self, from: &Path) -> Governing {
-        let (tsconfig, modules) = self.governed_by(from);
-        let directory = from.parent().unwrap_or(from).to_owned();
-        let answers = Arc::clone(&self.answers.entry((tsconfig.as_ref().map(|config| config.path().to_owned()), directory)).or_default());
-        Governing { modules, answers, tsconfig }
-    }
-
-    fn with_conditions(&self, custom: Vec<String>) -> Arc<Resolver> {
-        let mut names = self.options.condition_names.clone();
-        for name in custom {
-            if !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        let Ok(mut held) = self.conditioned.lock() else {
-            return Arc::clone(&self.modules);
-        };
-        Arc::clone(held.entry(names.clone()).or_insert_with(|| {
-            Arc::new(self.modules.clone_with_options(ResolveOptions {
-                condition_names: names,
-                ..self.options.clone()
-            }))
-        }))
-    }
-
-    /// The declaration resolver beside `modules`: its options, with `.d.ts` as
-    /// the only extension and a nodenext `./context.js` read as
-    /// `./context.d.ts`. `clone_with_options` shares the cache.
-    fn declarations_for(&self, modules: &Resolver) -> Arc<Resolver> {
-        let options = modules.options();
-        let build = || {
-            Arc::new(modules.clone_with_options(ResolveOptions {
-                extensions: vec![".d.ts".to_owned()],
-                extension_alias: [(".js", ".d.ts"), (".mjs", ".d.mts"), (".cjs", ".d.cts")]
-                    .map(|(from, to)| (from.to_owned(), vec![to.to_owned()]))
-                    .to_vec(),
-                ..options.clone()
-            }))
-        };
-        if let Some(held) = self.declarations.get(&options.condition_names) {
-            return Arc::clone(&held);
-        }
-        Arc::clone(&self.declarations.entry(options.condition_names.clone()).or_insert_with(build))
-    }
-
-    /// A declaration answers last, and only when nothing else was found: not
-    /// beside a module, a stylesheet or `.json`, and not for a request that a
-    /// package or a build's output answers. TypeScript tries `.d.ts` before
-    /// `.js`, and this parts from it: an edge to the stand-in would leave a
-    /// change to the `.js` a runtime loads reaching nothing, and `EMITTED`
-    /// orders a declaration's sources the same way. A declaration inside a
-    /// build's output never answers here, so the answer is the same whether the
-    /// build ran or not.
+    /// The repository implementation a runtime request reaches, including the
+    /// tracked source of an executable build output.
     pub fn resolve(
         &self,
         root: &Path,
@@ -245,8 +193,9 @@ impl Resolvers {
         written: &str,
         known: Option<&HashMap<String, u32>>,
     ) -> Option<String> {
+        if is_declaration(from) { return None; }
         let request = request_of(written)?;
-        self.answer(root, from, request, known, &self.modules_for(from))
+        self.answer(root, from, request, known, &self.modules_for(from), false, None)
     }
 
     /// [`Self::resolve`] for one of the requests `from` holds, during one walk
@@ -260,15 +209,21 @@ impl Resolvers {
         written: &str,
         known: Option<&HashMap<String, u32>>,
         governing: &OnceLock<Governing>,
+        typed: bool,
+        candidates: &mut Vec<String>,
     ) -> Option<String> {
         let request = request_of(written)?;
         let governing = governing.get_or_init(|| self.governing(from));
-        if let Some(answer) = governing.answers.get(request) {
-            return answer.clone();
+        let answers = if typed { &governing.answers.types } else { &governing.answers.runtime };
+        if let Some(answer) = answers.get(request) {
+            return answer.target(candidates);
         }
-        let answer = self.answer(root, from, request, known, &governing.modules);
-        governing.answers.insert(request.to_owned(), answer.clone());
-        answer
+        let mut missing = Vec::new();
+        let file = self.answer(root, from, request, known, &governing.modules, typed, Some(&mut missing));
+        let answer = if missing.is_empty() { CachedAnswer::Settled(file) } else { CachedAnswer::Missing(missing.into()) };
+        let file = answer.target(candidates);
+        answers.insert(request.to_owned(), answer);
+        file
     }
 
     fn answer(
@@ -278,34 +233,36 @@ impl Resolvers {
         request: &str,
         known: Option<&HashMap<String, u32>>,
         modules: &Arc<Resolver>,
+        typed: bool,
+        candidates: Option<&mut Vec<String>>,
     ) -> Option<String> {
         if let relative::Listed::File(file) = self.listed(root, from, request) {
-            if known.is_some_and(|paths| paths.contains_key(&file))
+            if (typed || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
                 && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
             {
                 return Some(file);
             }
         }
         let mut elsewhere = false;
+        let mut declaration = false;
         for resolver in [modules.as_ref(), &self.exact] {
-            let Ok(answer) = resolver.resolve_file(from, request) else {
-                continue;
-            };
+            let Some(answer) = self.lookup(resolver, from, request, typed, &mut declaration) else { continue };
             match self.land(root, request, answer.path(), known) {
-                Landing::File(file) => return Some(file),
+                Landing::File(file) if typed || !is_declaration(&file) => return Some(file),
                 Landing::Elsewhere => elsewhere = true,
-                Landing::Folded => {}
+                _ => {}
             }
         }
-        if elsewhere {
+        if !typed {
+            if let Some(paths) = candidates.filter(|_| declaration && !crate::specifier::is_relative(request)) {
+                self.missing_runtime(root, from, request, paths);
+            }
             return None;
         }
+        if elsewhere { return None; }
         let answer = self.declarations_for(modules).resolve_file(from, request).ok()?;
         let path = answer.path();
-        let declared = path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-            DECLARATION_SUFFIXES.iter().any(|suffix| name.len() > suffix.len() && name.ends_with(suffix))
-        });
-        if !declared || !matches!(self.emitted.origin(path), Origin::Disk) {
+        if !is_declaration(path) || !matches!(self.emitted.origin(path), Origin::Disk) {
             return None;
         }
         match self.land(root, request, path, known) {
@@ -338,17 +295,32 @@ impl Resolvers {
         to_repo_path(root, &canonical, known).map_or(Landing::Elsewhere, Landing::File)
     }
 
-    /// What the resolver found for a request, manifest included: the answer
-    /// `resolve` reduces to a repository path before it asks for a
-    /// declaration. Its path may name built output that is not on disk, which
-    /// `resolve` reads as its source.
+    /// A declaration chosen by a source condition or main field may sit
+    /// beside an executable package entry. Ask for the implementation under
+    /// the runtime conditions before accepting the declaration-only miss.
+    fn lookup(&self, resolver: &Resolver, from: &Path, request: &str, typed: bool, declaration: &mut bool) -> Option<oxc_resolver::Resolution> {
+        let directory = from.parent()?;
+        // resolve_file caches the governing project (including its absence) per
+        // importer across clones. An ordinary request must never populate that slot.
+        let answer = if resolver.options().tsconfig.is_some() {
+            resolver.resolve_file(from, request)
+        } else {
+            resolver.resolve(directory, request)
+        }.ok()?;
+        if typed || !is_declaration(answer.path()) { return Some(answer); }
+        *declaration = true;
+        std::iter::once(&self.runtime).chain(&self.implementations).filter_map(|resolver| resolver.resolve(directory, request).ok())
+            .find(|answer| !is_declaration(answer.path()))
+    }
+
+    /// The runtime entry and its provider manifest, including installed packages.
     pub fn resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+        if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.modules_for(from);
-        modules
-            .resolve_file(from, request)
-            .or_else(|_| self.exact.resolve_file(from, request))
-            .ok()
+        let answer = [modules.as_ref(), &self.exact].into_iter()
+            .find_map(|resolver| self.lookup(resolver, from, request, false, &mut false));
+        answer
     }
 
     /// The install's declaration answer for a request, including its provider manifest.
@@ -385,6 +357,12 @@ impl Resolvers {
         self.canonical.insert(path.to_owned(), answer.clone());
         answer
     }
+}
+
+pub(crate) fn is_declaration(path: impl AsRef<Path>) -> bool {
+    path.as_ref().file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+        DECLARATION_SUFFIXES.iter().any(|suffix| name.len() > suffix.len() && name.ends_with(suffix))
+    })
 }
 
 /// A specifier as a resolvable request, cut at a build tool's `?` or `#`
@@ -478,6 +456,9 @@ mod tsconfig_tests;
 #[cfg(test)]
 #[path = "resolve_tests.rs"]
 mod tests;
+
+#[path = "resolve_project.rs"]
+mod project;
 
 #[path = "resolve_witness.rs"]
 mod witness;

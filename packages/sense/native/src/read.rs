@@ -353,6 +353,9 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         reasons.push(format!("{count} parse error(s): {}", first.message));
     }
 
+    if source_type.is_typescript_definition() {
+        for request in &mut requests { request.kind = Kind::Type; }
+    }
     let clean = !parsed.fatal_error && parsed.diagnostics.is_empty();
     let size = size_of(source, &parsed.program, source_type.is_typescript(), clean);
     let member_declarations = member_declarations_in(&parsed.program, &lines, &harvest);

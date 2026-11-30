@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { native } from './addon.js';
 import { realPath, resolveTo, resolversFor } from './resolve.js';
 import { scanRelations } from './test-support/scan.js';
 
@@ -17,6 +18,62 @@ import { scanRelations } from './test-support/scan.js';
  * anywhere, which is why the second is tested against a resolver with an empty
  * memo — the only ground truth available.
  */
+
+describe('runtime and compiler requests from the same file', () => {
+  it('uses an executable package alternative to a declaration and keeps configured implementation targets', async () => {
+    const root = realPath(await mkdtemp(join(tmpdir(), 'variance-runtime-imports-')));
+    try {
+      await write(root, 'package.json', JSON.stringify({ name: 'fixture', imports: { '#dep': './runtime/impl.js', '#both': './runtime/impl.js' }, exports: {
+        './dual': { source: './types/boundary.d.mts', import: './runtime/impl.js' },
+        './types': './types/boundary.d.cts',
+      } }));
+      await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: {
+        '#dep': ['./types/boundary.d.ts'], external: ['./types/boundary.d.ts'], only: ['./types/local.ts'], '#both': ['./types/local.ts'],
+      } } }));
+      await write(root, 'node_modules/external/package.json', '{"name":"external","main":"./index.js"}');
+      await write(root, 'node_modules/external/index.js', 'module.exports = 1;');
+      await write(root, 'runtime/impl.js', 'export const value = 1;');
+      await write(root, 'types/boundary.d.ts', "export { value } from './local'; export interface B {}");
+      await write(root, 'types/boundary.d.mts', "export * from './local';");
+      await write(root, 'types/boundary.d.cts', "import './local';");
+      await write(root, 'types/local.ts', 'export const value = 2;');
+      await write(root, 'src/a.ts', "import '#dep'; import 'external'; import 'only'; import type { B } from '#dep'; export type { B };");
+      await write(root, 'src/type-first.ts', "import type { B } from '#dep'; import '#dep'; export type Kept = B;");
+      await write(root, 'src/runtime-first.ts', "import '#dep'; import type { B } from '#dep'; export type Kept = B;");
+      await write(root, 'src/explicit.ts', "import '../types/boundary.d.ts'; export * from '../types/boundary.d.mts'; import('fixture/types');");
+      await write(root, 'src/dual.ts', "export * from 'fixture/dual';");
+      await write(root, 'src/both.ts', "export * from '#both';");
+      await write(root, 'src/reexport-type.ts', "export type { B } from '#dep';");
+      const records = await scanRelations({ root, dirs: ['src', 'types'] });
+      expect.soft(records.find((row) => row.file === 'src/a.ts')?.edges).toEqual([
+        { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' }, { to: 'types/local.ts', kind: 'imports' },
+      ]);
+      for (const file of ['src/type-first.ts', 'src/runtime-first.ts']) {
+        expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([
+          { to: 'runtime/impl.js', kind: 'imports' }, { to: 'types/boundary.d.ts', kind: 'type' },
+        ]);
+      }
+      expect.soft(records.find((row) => row.file === 'src/dual.ts')?.edges).toEqual([{ to: 'runtime/impl.js', kind: 'reexports' }]);
+      expect.soft(records.find((row) => row.file === 'src/explicit.ts')?.edges).toBeUndefined();
+      expect.soft(records.find((row) => row.file === 'src/both.ts')?.edges).toEqual([{ to: 'types/local.ts', kind: 'reexports' }]);
+      expect.soft(records.find((row) => row.file === 'src/reexport-type.ts')?.edges).toEqual([{ to: 'types/boundary.d.ts', kind: 'type' }]);
+      for (const file of ['types/boundary.d.ts', 'types/boundary.d.mts', 'types/boundary.d.cts']) {
+        expect.soft(records.find((row) => row.file === file)?.edges, file).toEqual([{ to: 'types/local.ts', kind: 'type' }]);
+        expect.soft(resolveTo({ root, resolvers: resolversFor({}), from: join(root, file), request: './local' }), file).toBeUndefined();
+        expect.soft(native()!.resolveSources(root, file, ['./local']), file).toEqual(['']);
+      }
+      const resolve = (request: string, tsconfig?: string) =>
+        resolveTo({ resolvers: resolversFor({ tsconfig }), root, from: join(root, 'src/a.ts'), request });
+      expect(['#dep', 'external', 'only', '../types/boundary.d.ts', 'fixture/dual', 'fixture/types'].map((request) => resolve(request)))
+        .toEqual(['runtime/impl.js', undefined, 'types/local.ts', undefined, 'runtime/impl.js', undefined]);
+      const named = join(root, 'tsconfig.json');
+      expect(['#dep', 'external', 'only', '#both'].map((request) => resolve(request, named)))
+        .toEqual(['runtime/impl.js', undefined, 'types/local.ts', 'types/local.ts']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('resolving through a tsconfig nobody named', () => {
   let root: string;

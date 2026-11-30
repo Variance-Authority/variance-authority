@@ -174,6 +174,25 @@ describe('a condition only the tsconfig names', () => {
     expect(await scanned(root, { tsconfig: false }) ?? []).not.toContain(TARGET);
   });
 
+  it('uses explicit runtime conditions in auto mode', async () => {
+    const root = await workspace({ 'tsconfig.json': WITHOUT });
+    const options = { conditionNames: ['@acme/source', 'import'] };
+    expect(await scanned(root, options)).toContain(TARGET);
+    expect(oracle(root, options)).toBe(TARGET);
+  });
+
+  it('finds the executable export when a supplied condition selects a declaration', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({
+        name: '@acme/lib', exports: { '.': { editor: './declarations.d.ts', import: './src/index.ts' } },
+      }),
+      'packages/lib/declarations.d.ts': 'export declare function clamp(n: number): number;',
+    });
+    const options = { conditionNames: ['editor', 'import'] };
+    expect.soft(await scanned(root, options) ?? []).toContain(TARGET);
+    expect(oracle(root, options)).toBe(TARGET);
+  });
+
   it('keeps conditions a caller names as the whole set', async () => {
     const root = await workspace({ 'tsconfig.json': WITH });
     const named = { conditionNames: ['import', 'default'] };

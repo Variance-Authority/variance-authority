@@ -48,7 +48,7 @@ fn alias_candidates_belong_to_the_importers_effective_configuration() {
             let from = root.join(file);
             let governing = OnceLock::new();
             // Misses and shared answer-cache hits retain the same candidates.
-            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &governing), None);
+            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &governing, false, &mut Vec::new()), None);
             let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &governing);
             candidates.sort();
             assert_eq!(candidates, if mode == Tsconfig::Off { vec![] } else { vec!["@app/missing", "src/missing"] });

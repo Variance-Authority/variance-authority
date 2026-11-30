@@ -128,6 +128,14 @@ describe('a static taint table', () => {
     expect(tainted.additions).toEqual(new Map([['src/relay.ts', ['src/panel.ts']]]));
   });
 
+  it('leaves declaration records out of runtime import additions', async () => {
+    const declarations = ['src/only.d.ts', 'src/only.d.mts', 'src/only.d.cts'].map((file) => ({ file }));
+    const taint = taintTable('hand', Object.fromEntries(declarations.map(({ file }) => [file, { '+': ['./api', 'external'] }])));
+    const result = await taintRecords(declarations, [taint], { root });
+    expect(result.records).toEqual(declarations);
+    expect(result.additions.size).toBe(0);
+  });
+
   it('adds an asset under the kind its target gives it', async () => {
     const taint = taintTable('hand', { 'src/relay.ts': { '+': ['./theme.css'] } });
 

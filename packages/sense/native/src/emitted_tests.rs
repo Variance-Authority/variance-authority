@@ -231,7 +231,7 @@ fn configs_naming_one_out_dir_answer_in_turn() {
         let from = root.join("packages/a/src/x.ts");
         ["@s/f", "@s/g", "@s/g/types"].map(|request| Resolvers::new(Tsconfig::Auto, None).resolve(&root, &from, request, None))
     };
-    let expected = [Some("packages/f/src/index.ts".to_owned()), None, Some("packages/g/src/index.ts".to_owned())];
+    let expected = [Some("packages/f/src/index.ts".to_owned()), None, None];
     assert_eq!(answers(), expected, "unbuilt");
     write(&root, &[("packages/g/dist/index.js", "export {};\n")]);
     assert_eq!(answers(), expected, "bundled");

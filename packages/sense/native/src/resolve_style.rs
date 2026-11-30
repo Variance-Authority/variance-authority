@@ -13,17 +13,21 @@ use crate::style::style_requests;
 
 impl Resolvers {
     /// The repository file a stylesheet's specifier names, or nothing.
-    pub fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>) -> Option<String> {
+    pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
         let modules = self.modules_for(from);
         for resolver in [&self.styles, modules.as_ref()] {
             for attempt in &attempts {
-                let Ok(answer) = resolver.resolve_file(from, attempt) else {
+                let mut declaration = false;
+                let Some(answer) = self.lookup(resolver, from, attempt, false, &mut declaration) else {
+                    if declaration && !crate::specifier::is_relative(attempt) {
+                        self.missing_runtime(root, from, attempt, candidates);
+                    }
                     continue;
                 };
                 if let Landing::File(file) = self.land(root, attempt, answer.path(), known) {
-                    return Some(file);
+                    if !super::is_declaration(&file) { return Some(file); }
                 }
             }
         }
@@ -58,8 +62,8 @@ mod tests {
         let root = checkout("import", &[("design/tokens.css", ":root {}"), ("design/button.css", "@import './tokens.css';")]);
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("design/button.css");
-        assert_eq!(resolvers.resolve_style(&root, &from, "./tokens.css", None), Some("design/tokens.css".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./missing.css", None), None);
+        assert_eq!(resolvers.resolve_style(&root, &from, "./tokens.css", None, &mut Vec::new()), Some("design/tokens.css".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./missing.css", None, &mut Vec::new()), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -71,8 +75,8 @@ mod tests {
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("src/c.scss");
         let known = listed(&["src/c.scss", "src/build/_d.scss"]);
-        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", Some(&known)), Some("src/build/_d.scss".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", None), None);
+        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", Some(&known), &mut Vec::new()), Some("src/build/_d.scss".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", None, &mut Vec::new()), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -83,8 +87,8 @@ mod tests {
         let root = checkout("tilde", &[("a/b.scss", ""), ("a/theme.scss", ""), ("a/vars.json", "{}")]);
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("a/b.scss");
-        assert_eq!(resolvers.resolve_style(&root, &from, "~./theme", None), Some("a/theme.scss".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./vars", None), Some("a/vars.json".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "~./theme", None, &mut Vec::new()), Some("a/theme.scss".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./vars", None, &mut Vec::new()), Some("a/vars.json".to_owned()));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

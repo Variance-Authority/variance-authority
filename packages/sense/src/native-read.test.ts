@@ -30,15 +30,20 @@ const available = nativeAvailable();
 const root = resolve(import.meta.dirname, '../../..');
 
 describe('the native scanner over this repository', () => {
-  it.runIf(available)('resolves every repository request the way the oracle does', async () => {
+  it.runIf(available)('resolves every runtime request the way the diff resolver does', async () => {
     const files = await modules();
     const batch = native()!.scanBatch(root, files);
     const resolvers = resolversFor({});
+    const erased = native()!.kinds().indexOf('type');
     const disagreed: unknown[] = [];
     let at = 0;
 
     for (const [index, file] of files.entries()) {
       for (let step = 0; step < batch.counts[index]!; step += 1) {
+        if (batch.kinds[at] === erased) {
+          at += 1;
+          continue;
+        }
         const value = batch.values[at] ?? '';
         const request = requestOf(value);
         const oracle = request === undefined
