@@ -80,7 +80,7 @@ it('answers a description with the repository\'s own names first, and the packag
   expect(widened).not.toContain('· dependency in package.json');
 });
 
-function writeCatalogueVersion(root: string, version: 1 | 2): void {
+function writeCatalogueVersion(root: string, version: 1 | 2 | 7): void {
   const catalogue = join(dirname(sourceIndexPath(root)), 'dependency-lexicon.bin');
   const bytes = readFileSync(catalogue);
   const header = bytes.subarray(4, 4 + bytes.readUInt32LE(0));
@@ -112,17 +112,16 @@ it('answers from a version 1 catalogue, names the described packages it cannot c
   expect(queryDependencyLexicon(root, 'state management')).not.toHaveProperty('describedUnread');
 });
 
-it('answers described search from a catalogue of version 2, whose stems are this release\'s, and rebuilds it once at refresh', async () => {
+it.each([2, 7] as const)('answers described search from a version %i catalogue and rebuilds it once at refresh', async (version) => {
   const root = await inventedWorkspace(INVENTED_PACKAGES, ['react']);
-  // Version 2 cut its stems as this release does; only its owners were the root's workspaces.
-  writeCatalogueVersion(root, 2);
+  writeCatalogueVersion(root, version);
 
   const said = answerSearch(searchIndexOf(readHelp(root)), { query: 'state management' }, treeOf([], root), root);
   expect(said).toContain('1 package describes `state management`');
   expect(said).not.toContain('whose stems this release does not compare');
   expect(queryDependencyLexicon(root, 'state management')).not.toHaveProperty('describedUnread');
 
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
+  expect(await refreshDependencyLexicon(root)).toMatchObject({ unchanged: false, reused: 0 });
   expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
 });
 

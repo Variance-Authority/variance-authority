@@ -207,8 +207,9 @@ impl ResolverImpl {
         references: TsconfigReferences,
         ctx: &mut TsconfigResolveContext,
     ) -> Result<Arc<TsConfig>, ResolveError> {
-        self.cache.get_tsconfig(root, path, |tsconfig| {
-            let directory = self.cache.value(tsconfig.directory());
+        let cache = self.cache.for_tsconfig();
+        cache.get_tsconfig(root, path, |tsconfig| {
+            let directory = cache.value(tsconfig.directory());
             tracing::trace!(tsconfig = ?tsconfig, "load_tsconfig");
 
             if ctx.is_already_extended(tsconfig.path()) {
@@ -248,7 +249,7 @@ impl ResolverImpl {
                 let directory = tsconfig.directory().to_path_buf();
                 for reference in &tsconfig.references {
                     let reference_tsconfig_path = directory.normalize_with(&reference.path);
-                    let referenced_tsconfig = self.cache.get_tsconfig(
+                    let referenced_tsconfig = cache.get_tsconfig(
                         /* root */ true,
                         &reference_tsconfig_path,
                         |reference_tsconfig| {
@@ -258,7 +259,7 @@ impl ResolverImpl {
                                 ));
                             }
                             self.extend_tsconfig(
-                                &self.cache.value(reference_tsconfig.directory()),
+                                &cache.value(reference_tsconfig.directory()),
                                 reference_tsconfig,
                                 ctx,
                             )?;
@@ -433,9 +434,7 @@ impl ResolverImpl {
         .sanitize();
         let alias = crate::alias::compile_alias(&options.alias);
         let fallback = crate::alias::compile_alias(&options.fallback);
-        // Extends-resolution never toggles `yarn_pnp`, so reuse the same cache (and thus the
-        // same underlying filesystem) rather than rebuilding it.
-        Self { options, cache: Arc::clone(&self.cache), alias, fallback }
+        Self { options, cache: Arc::clone(self.cache.for_tsconfig()), alias, fallback }
     }
 
     fn get_extended_tsconfig_path(
@@ -450,12 +449,8 @@ impl ResolverImpl {
             Some(b'.') => return Ok(tsconfig.directory().normalize_with(specifier)),
             _ => {}
         }
-        let record = self.cache.fs().tsconfig_inputs();
         let mut ctx = Ctx::default();
-        if record.is_some() {
-            ctx.init_file_dependencies();
-        }
-        let result = match specifier.as_bytes().first() {
+        match specifier.as_bytes().first() {
             // Node.js subpath imports, e.g. `extends: "#config"`, resolved
             // through the nearest `package.json` `imports` field — the same
             // path the resolver takes for `require("#config")`.
@@ -481,12 +476,6 @@ impl ResolverImpl {
                     }
                     _ => err,
                 }),
-        };
-        if let Some(record) = record {
-            for input in ctx.file_dependencies.iter().chain(&ctx.missing_dependencies).flatten() {
-                record(input);
-            }
         }
-        result
     }
 }

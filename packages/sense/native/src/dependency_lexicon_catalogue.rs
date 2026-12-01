@@ -26,7 +26,8 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 6: an explicit checkout-root path can supply the provider when runtime package resolution misses.
 /// 7: refreshing compares the project selection and the inputs its resolver consulted.
 const PROJECT: u8 = 7;
-const VERSION: u8 = PROJECT;
+/// 8: version 7 could pair a provider with a project input's stamp taken after the resolver read it.
+const VERSION: u8 = 8;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the

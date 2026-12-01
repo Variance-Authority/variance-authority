@@ -126,9 +126,13 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     let base = chain.as_ref().map_or(0, |chain| chain.len().saturating_sub(working));
     let held_catalogue = fs::read(&path).ok();
     let held_sites = fs::read(&sites_path).ok();
-    let catalogue = held_catalogue.as_deref().and_then(|bytes| Catalogue::open(bytes).ok())
+    let (catalogue, project_inputs) = held_catalogue.as_deref().and_then(|bytes| Catalogue::open(bytes).ok())
         // An older catalogue answers questions, but nothing in it is reused: its owners or its stems were cut another way.
-        .filter(|catalogue| catalogue.older().is_none() && stamps::same_project(root_path, &project, catalogue.project));
+        .filter(|catalogue| catalogue.older().is_none())
+        .and_then(|catalogue| {
+            let inputs = stamps::matching_project(root_path, &project, catalogue.project)?;
+            Some((catalogue, inputs))
+        }).unzip();
     let state = held_sites.as_deref().and_then(State::read);
     let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|
@@ -198,7 +202,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref(), tsconfig);
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), tsconfig);
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file)?;
     Ok(refreshed(made.summary, false, appended, rebuilt_whole, reused, Some(unresolved)))

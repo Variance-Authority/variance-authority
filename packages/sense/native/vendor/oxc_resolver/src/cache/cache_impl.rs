@@ -5,7 +5,7 @@ use std::{
     hash::{BuildHasherDefault, Hash, Hasher},
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use dashmap::{DashMap, mapref::entry::Entry};
@@ -25,6 +25,7 @@ use crate::{
 /// Cache implementation used for caching filesystem access.
 pub struct Cache {
     pub(crate) fs: Arc<dyn FileSystem>,
+    project: OnceLock<Option<Arc<Self>>>,
     pub(crate) paths: DashMap<CachedPath, (), BuildHasherDefault<IdentityHasher>>,
     /// Cache for raw/unbuilt tsconfigs (used when extending).
     pub(crate) tsconfigs_raw: DashMap<PathBuf, Arc<TsConfig>, BuildHasherDefault<FxHasher>>,
@@ -46,6 +47,14 @@ impl Cache {
         self.tsconfigs_built.clear();
         self.tsconfigs_failed.clear();
         self.tsconfig_paths.clear();
+        if let Some(Some(project)) = self.project.get() {
+            project.clear();
+        }
+    }
+
+    /// Project lookups must observe their own first reads, including manifest reads for bare extends.
+    pub(crate) fn for_tsconfig(self: &Arc<Self>) -> &Arc<Self> {
+        self.project.get_or_init(|| self.fs.tsconfig_file_system().map(|fs| Arc::new(Self::new(fs)))).as_ref().unwrap_or(self)
     }
 
     /// The underlying filesystem as a trait object.
@@ -308,12 +317,6 @@ impl Cache {
             os_string.push(".json");
             Cow::Owned(PathBuf::from(os_string))
         };
-        if let Some(record) = self.fs.tsconfig_inputs() {
-            if path != tsconfig_path {
-                record(path);
-            }
-            record(&tsconfig_path);
-        }
         let tsconfig_string = self.fs.read_to_string(&tsconfig_path).map_err(|err| {
             if err.kind() == io::ErrorKind::NotFound {
                 ResolveError::TsconfigNotFound(path.to_path_buf())
@@ -387,6 +390,7 @@ impl Cache {
     pub fn new(fs: Arc<dyn FileSystem>) -> Self {
         Self {
             fs,
+            project: OnceLock::new(),
             paths: DashMap::with_hasher(BuildHasherDefault::default()),
             tsconfigs_raw: DashMap::with_hasher(BuildHasherDefault::default()),
             tsconfigs_built: DashMap::with_hasher(BuildHasherDefault::default()),

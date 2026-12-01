@@ -53,7 +53,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use dashmap::DashMap;
-use oxc_resolver::{FileMetadata, FileSystemOs};
+use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs};
 use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 
@@ -128,7 +128,7 @@ type Memo<T> = Arc<DashMap<PathBuf, T, FxBuildHasher>>;
 
 #[derive(Clone, Default)]
 pub struct Emitted {
-    project_inputs: Option<Arc<dyn Fn(&Path) + Send + Sync>>,
+    project_files: Option<Arc<dyn FileSystem>>,
     /// A root path mapping is an explicit filename, even on a disk that folds case.
     exact_root: Option<Arc<Path>>,
     places: Memo<Arc<Place>>,
@@ -144,11 +144,6 @@ pub struct Emitted {
 }
 
 impl Emitted {
-    /// A catalogue retains the project inputs its resolver actually consulted.
-    pub(crate) fn observing_projects(record: impl Fn(&Path) + Send + Sync + 'static) -> Self {
-        Self { project_inputs: Some(Arc::new(record)), ..Self::default() }
-    }
-
     /// A file system that reads which configs a directory holds from git's
     /// listing of `root`, and from the disk where git has none. `root` is the
     /// entry's [`crate::resolve::checkout_root`], the namespace the resolver

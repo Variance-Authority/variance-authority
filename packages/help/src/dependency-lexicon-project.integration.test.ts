@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -7,14 +7,23 @@ import { updateSourceIndex } from '@variance-authority/sense';
 import { queryDependencyLexicon, refreshDependencyLexicon } from './dependency-lexicon.js';
 
 const before = process.env['VARIANCE_AUTHORITY_CACHE'];
+const directories: string[] = [];
+
+function temporary(prefix: string): string {
+  const path = mkdtempSync(join(tmpdir(), prefix));
+  directories.push(path);
+  return path;
+}
+
 afterEach(() => {
   if (before === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
   else process.env['VARIANCE_AUTHORITY_CACHE'] = before;
+  for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
 it('re-reads a declaration re-export when a named project redirects it', async () => {
-  process.env['VARIANCE_AUTHORITY_CACHE'] = mkdtempSync(join(tmpdir(), 'va-reexport-cache-'));
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-reexport-project-')));
+  process.env['VARIANCE_AUTHORITY_CACHE'] = temporary('va-reexport-cache-');
+  const root = realpathSync(temporary('va-reexport-project-'));
   execFileSync('git', ['init', '--quiet', root]);
   const mapped = (name: string) => JSON.stringify({ compilerOptions: { paths: { 'kit-alias': [`./node_modules/kit/${name}.d.ts`] } } });
   put(root, {
@@ -29,9 +38,12 @@ it('re-reads a declaration re-export when a named project redirects it', async (
     'node_modules/kit/beta.d.ts': 'export declare const beta: true;',
   });
   const names = () => queryDependencyLexicon(root, '', undefined, false, 'kit')?.shown.map((row) => row.name);
+  const shared = join(root, 'shared.json');
+  utimesSync(shared, new Date(-2000), new Date(-2000));
   const { path } = await refreshDependencyLexicon(root);
   expect(names()).toEqual(['alpha']);
-  writeFileSync(join(root, 'shared.json'), mapped('beta'));
+  writeFileSync(shared, mapped('beta').padEnd(mapped('alpha').length));
+  utimesSync(shared, new Date(-1000), new Date(-1000));
   await refreshDependencyLexicon(root);
   const refreshed = names();
   rmSync(path);
@@ -49,8 +61,8 @@ function put(root: string, files: Record<string, string>): void {
 }
 
 it.each([false, true])('refreshes the runtime provider when its project changes (source index: %s)', async (indexed) => {
-  process.env['VARIANCE_AUTHORITY_CACHE'] = mkdtempSync(join(tmpdir(), 'va-provider-cache-'));
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-provider-project-')));
+  process.env['VARIANCE_AUTHORITY_CACHE'] = temporary('va-provider-cache-');
+  const root = realpathSync(temporary('va-provider-project-'));
   execFileSync('git', ['init', '--quiet', root]);
   const mapped = (provider: string) => JSON.stringify({ compilerOptions: { paths: { kit: [`./providers/${provider}/entry.js`] } } });
   const configPackage = (target: string) => JSON.stringify({ name: 'project-base', exports: `./${target}.json` });

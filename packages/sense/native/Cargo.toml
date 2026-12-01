@@ -145,6 +145,7 @@ napi-build = "2"
 # symbol it cannot resolve. A feature named here is enabled for the test targets
 # only (resolver 2), so the released binary is built as it was.
 [dev-dependencies]
+tempfile = "3"
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 
 [profile.release]

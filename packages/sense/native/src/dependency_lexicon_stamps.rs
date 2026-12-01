@@ -95,13 +95,14 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
 }
 
 /// A project edit can redirect a re-export inside an otherwise unchanged installed entry.
-/// Check the resolver's view again before carrying either its provider or its names.
-pub(super) fn same_project(root: &Path, selected: &str, stored: &[u8]) -> bool {
-    let Ok((project, inputs)) = serde_json::from_slice::<(String, Vec<(String, String)>)>(stored) else { return false };
-    if project != selected { return false; }
-    if inputs.is_empty() { return true; }
+/// Return the resolver's inputs if they still hold, so the entries carried from it keep their prerequisites.
+pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Option<Vec<(String, String)>> {
+    let (project, inputs) = serde_json::from_slice::<(String, Vec<(String, String)>)>(stored).ok()?;
+    // Two rows for one path retain incompatible readings of it. No single checkout can satisfy both.
+    if project != selected || inputs.windows(2).any(|pair| pair[0].0 == pair[1].0) { return None; }
+    if inputs.is_empty() { return Some(inputs); }
     let emitted = crate::emitted::Emitted::default();
-    inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held)
+    inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
 }
 
 /// The stamped paths whose stamp is no longer the one held.
