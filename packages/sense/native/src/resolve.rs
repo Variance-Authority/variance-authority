@@ -259,12 +259,10 @@ impl Resolvers {
         candidates: Option<&mut Vec<String>>,
         allow_root_paths: &mut bool,
     ) -> Option<String> {
-        if let relative::Listed::File(file) = self.listed(root, from, request) {
-            if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
-                && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
-            {
-                return Some(file);
-            }
+        match self.relative(root, from, request, kind, known) {
+            relative::Relative::File(file) => return Some(file),
+            relative::Relative::Missing => return None,
+            relative::Relative::Unsettled => {}
         }
         if kind == ResolutionKind::Runtime {
             return self.runtime_target(root, from, request, modules, candidates, allow_root_paths, |spelling, answer| {
@@ -374,7 +372,7 @@ impl Resolvers {
         self.canonical_if_present(path).unwrap_or_else(|| path.to_owned())
     }
 
-    fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
+    pub(crate) fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
         if let Some(known) = self.canonical.get(path) {
             return known.clone();
         }

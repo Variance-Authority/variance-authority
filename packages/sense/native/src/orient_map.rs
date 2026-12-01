@@ -311,7 +311,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
                 .collect()
         })
     });
-    let stored = match fold(&read, workspaces) {
+    let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
+    let stored = match folded {
         Ok((made, pages, placed)) => Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: Some(made), unmade: None, pages, placed },
         Err(unmade) => {
             Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: None, unmade: Some(unmade.to_owned()), pages: Vec::new(), placed: Vec::new() }
