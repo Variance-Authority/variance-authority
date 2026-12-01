@@ -259,15 +259,10 @@ impl Resolvers {
         candidates: Option<&mut Vec<String>>,
         allow_root_paths: &mut bool,
     ) -> Option<String> {
-        if let relative::Listed::File(file) = self.listed(root, from, request) {
-            if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
-                && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
-            {
-                return Some(file);
-            }
-        }
-        if self.missing_parent(root, from, request, kind) {
-            return None;
+        match self.relative(root, from, request, kind, known) {
+            relative::Relative::File(file) => return Some(file),
+            relative::Relative::Missing => return None,
+            relative::Relative::Unsettled => {}
         }
         if kind == ResolutionKind::Runtime {
             return self.runtime_target(root, from, request, modules, candidates, allow_root_paths, |spelling, answer| {

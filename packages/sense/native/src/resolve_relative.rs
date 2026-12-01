@@ -12,53 +12,58 @@
 
 // compass: variance-authority.reach.source-scan
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use oxc_resolver::{FileSystem, TsconfigDiscovery};
 
-use super::{ResolutionKind, Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
+use super::{is_declaration, to_repo_path, ResolutionKind, Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
 use crate::emitted::Entry;
 
-/// What the listing settled for a relative request.
-pub(super) enum Listed {
+/// What the scan's filesystem view settles for a relative request.
+pub(super) enum Relative {
     /// The file the module resolver would find, spelled from the root.
     File(String),
-    /// Nothing the listing can answer alone: the resolvers decide.
+    /// An absent parent cannot supply a relative runtime file.
+    Missing,
+    /// Nothing the scan can answer alone: the resolvers decide.
     Unsettled,
 }
 
 impl Resolvers {
-    /// An absent parent cannot supply a relative runtime file. Compiler paths,
-    /// emitted output, parent traversal and unknown metadata stay with OXC.
-    pub(super) fn missing_parent(&self, root: &Path, from: &Path, request: &str, kind: ResolutionKind) -> bool {
-        if kind != ResolutionKind::Runtime || matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_)))
-            || !request.starts_with("./") || request.split(['/', '\\']).any(|part| part == "..")
-        {
-            return false;
+    /// One relative settlement before OXC: a validated listed file, a proven
+    /// absent parent, or a request whose resolver must decide.
+    pub(super) fn relative(&self, root: &Path, from: &Path, request: &str, kind: ResolutionKind, known: Option<&HashMap<String, u32>>) -> Relative {
+        let Some(path) = joined(root, from, request) else { return Relative::Unsettled };
+        let absolute = root.join(&path);
+        let can_list = !path.split('/').any(|part| part == "node_modules");
+        let can_end = kind == ResolutionKind::Runtime && !matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_)))
+            && request.starts_with("./") && !request.split(['/', '\\']).any(|part| part == "..");
+        if (!can_list && !can_end) || self.emitted.emits(&absolute) { return Relative::Unsettled; }
+        if can_list {
+            if let Relative::File(file) = self.listed(&path) {
+                if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
+                    && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
+                {
+                    return Relative::File(file);
+                }
+            }
         }
-        let Some(path) = joined(root, from, request).map(|path| root.join(path)) else { return false };
-        if self.emitted.emits(&path) {
-            return false;
-        }
-        let Some(parent) = path.parent() else { return false };
-        match self.emitted.metadata(parent) {
+        if !can_end { return Relative::Unsettled; }
+        let Some(parent) = absolute.parent() else { return Relative::Unsettled };
+        let absent = match self.emitted.metadata(parent) {
             Ok(metadata) => !metadata.is_dir(),
             Err(error) => matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory),
-        }
+        };
+        if absent { Relative::Missing } else { Relative::Unsettled }
     }
 
     /// The file a relative `request` written in `from` names, read from the
     /// listing in the order the module resolver tries candidates: the
     /// extension a `.js` stands for, the path as written, the path with each
     /// extension, then the directory's `index` with each.
-    pub(super) fn listed(&self, root: &Path, from: &Path, request: &str) -> Listed {
-        let Some(path) = joined(root, from, request) else {
-            return Listed::Unsettled;
-        };
-        if path.split('/').any(|part| part == "node_modules") || self.emitted.emits(&root.join(&path)) {
-            return Listed::Unsettled;
-        }
-        let name = path.rsplit_once('/').map_or(path.as_str(), |(_, name)| name);
+    fn listed(&self, path: &str) -> Relative {
+        let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
         // A name that only starts with a dot, such as `.js`, has no extension.
         let extension = name.rfind('.').filter(|&at| at > 0).map(|at| &name[at..]);
         let aliased = extension.and_then(|extension| EXTENSION_ALIASES.iter().find(|(written, _)| *written == extension));
@@ -70,31 +75,31 @@ impl Resolvers {
             // A written `.js` that is there and none of its aliases is an
             // error the resolver words, and the next resolver may answer.
             if self.emitted.spelled(&path) != Some(Entry::Unlisted) {
-                return Listed::Unsettled;
+                return Relative::Unsettled;
             }
         }
-        let files = std::iter::once(path.clone()).chain(extensions().map(|extension| format!("{path}{extension}")));
+        let files = std::iter::once(path.to_owned()).chain(extensions().map(|extension| format!("{path}{extension}")));
         if let Some(listed) = self.first(files) {
             return listed;
         }
         if self.emitted.spelled(&path) != Some(Entry::Directory) {
-            return Listed::Unsettled;
+            return Relative::Unsettled;
         }
         let inside = |name: &str| if path.is_empty() { name.to_owned() } else { format!("{path}/{name}") };
         if self.emitted.spelled(&inside("package.json")) != Some(Entry::Unlisted) {
-            return Listed::Unsettled;
+            return Relative::Unsettled;
         }
-        self.first(extensions().map(|extension| inside(&format!("index{extension}")))).unwrap_or(Listed::Unsettled)
+        self.first(extensions().map(|extension| inside(&format!("index{extension}")))).unwrap_or(Relative::Unsettled)
     }
 
     /// The first candidate the listing settles: a regular file is the
     /// answer, and a symbolic link stops the walk, since only the disk says
     /// what it names.
-    fn first(&self, candidates: impl Iterator<Item = String>) -> Option<Listed> {
+    fn first(&self, candidates: impl Iterator<Item = String>) -> Option<Relative> {
         for candidate in candidates {
             match self.emitted.spelled(&candidate) {
-                Some(Entry::File) => return Some(Listed::File(candidate)),
-                Some(Entry::Linked) | None => return Some(Listed::Unsettled),
+                Some(Entry::File) => return Some(Relative::File(candidate)),
+                Some(Entry::Linked) | None => return Some(Relative::Unsettled),
                 Some(Entry::Directory | Entry::Unlisted) => {}
             }
         }
@@ -130,9 +135,9 @@ pub(super) fn joined(root: &Path, from: &Path, request: &str) -> Option<String> 
 
 #[cfg(test)]
 mod tests {
-    use super::{joined, Listed};
+    use super::{joined, Relative};
     use crate::emitted::{Emitted, Listing};
-    use crate::resolve::{Resolvers, Tsconfig};
+    use crate::resolve::{ResolutionKind, Resolvers, Tsconfig};
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Arc;
@@ -204,9 +209,9 @@ mod tests {
             ("./missing", None),
         ];
         for (request, settled) in requests {
-            let answer = match listed.listed(&root, &from, request) {
-                Listed::File(file) => Some(file),
-                Listed::Unsettled => None,
+            let answer = match listed.relative(&root, &from, request, ResolutionKind::Runtime, Some(&files)) {
+                Relative::File(file) => Some(file),
+                Relative::Missing | Relative::Unsettled => None,
             };
             assert_eq!(answer.as_deref(), settled, "{request} from the listing");
             if let Some(file) = settled {
