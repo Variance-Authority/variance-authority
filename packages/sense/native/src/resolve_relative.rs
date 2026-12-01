@@ -232,12 +232,22 @@ mod tests {
         std::fs::create_dir_all(root.join("src/Ω")).unwrap();
         std::fs::write(root.join("src/right.ts"), "export {};").unwrap();
         std::fs::write(root.join("src/Ω/café.ts"), "export {};").unwrap();
+        std::fs::write(root.join(".gitignore"), "generated/\n").unwrap();
+        std::fs::create_dir(root.join("generated")).unwrap();
+        std::fs::write(root.join("generated/unlisted.ts"), "export {};").unwrap();
         std::fs::write(root.join("base.json"), r#"{"compilerOptions":{"rootDirs":["missing","src"]}}"#).unwrap();
         std::fs::write(root.join("tsconfig.json"), r#"{"extends":"./base.json","compilerOptions":{"rootDir":"src","outDir":"dist"}}"#).unwrap();
         std::os::unix::fs::symlink("src", root.join("linked")).unwrap();
+        let files = Arc::new(["package.json", "base.json", "tsconfig.json", "src/right.ts", "src/Ω/café.ts"].into_iter().map(str::to_owned).zip(0..).collect());
+        // The scan's listing excludes the ignored generated directory; the
+        // filesystem must still decide a request into that existing directory.
+        let listing = Arc::new(Listing::of(files, Arc::new(vec![true; 5]), &[]));
         for project in [Tsconfig::Auto, Tsconfig::Off, Tsconfig::Named(root.join("tsconfig.json"))] {
             let mapped = matches!(project, Tsconfig::Named(_));
-            let resolver = Resolvers::new(project, None);
+            let resolver = Resolvers::over(project.clone(), None, Emitted::listed(&root, Some(Arc::clone(&listing))));
+            let oracle = Resolvers::over(project, None, Emitted::listed(&root, Some(Arc::clone(&listing))));
+            let from = root.join("from.ts");
+            assert_eq!(oracle.project_for(&from, ResolutionKind::Runtime).1.options().tsconfig.is_some(), mapped);
             for (request, expected) in [
                 ("./absent/deep/nope", None),
                 ("./src/right.ts", Some("src/right.ts")),
@@ -247,10 +257,29 @@ mod tests {
                 ("./src/Ω/café.ts", Some("src/Ω/café.ts")),
                 ("./src/Ω/absent/nope", None),
                 ("./src/../src/right.ts", Some("src/right.ts")),
+                ("./src/RIGHT.ts", None),
+                ("./linked/../src/right.ts", Some("src/right.ts")),
+                ("./linked/../absent/nope", None),
+                ("./generated/unlisted.ts", Some("generated/unlisted.ts")),
                 ("./bad\0dir/nope", None),
             ] {
                 let expected = expected.map(|file| std::fs::canonicalize(root.join(file)).unwrap().strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"));
-                assert_eq!(resolver.resolve(&root, &root.join("from.ts"), request, None), expected, "{request}, named={mapped}");
+                // resolution() enters the shared runtime resolver directly, without
+                // relative(), then land() applies the same source/case boundary.
+                let ordinary = oracle.resolution(&root, &from, request).and_then(|answer| {
+                    match oracle.land(&root, super::super::Spelling::Request(request), answer.path(), None) {
+                        super::super::Landing::File(file) => Some(file),
+                        _ => None,
+                    }
+                });
+                assert_eq!(ordinary, expected, "ordinary resolver: {request}, named={mapped}");
+                assert_eq!(resolver.resolve(&root, &from, request, None), ordinary, "shortcut: {request}, named={mapped}");
+                if matches!(resolver.relative(&root, &from, request, ResolutionKind::Runtime, None), Relative::Missing) {
+                    assert!(ordinary.is_none(), "shortcut must not discard {request}");
+                }
+                if request.contains("/../") {
+                    assert!(matches!(resolver.relative(&root, &from, request, ResolutionKind::Runtime, None), Relative::Unsettled));
+                }
             }
         }
     }
