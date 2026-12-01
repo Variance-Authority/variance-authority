@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -30,15 +30,20 @@ const available = nativeAvailable();
 const root = resolve(import.meta.dirname, '../../..');
 
 describe('the native scanner over this repository', () => {
-  it.runIf(available)('resolves every repository request the way the oracle does', async () => {
+  it.runIf(available)('resolves every runtime request the way the diff resolver does', async () => {
     const files = await modules();
     const batch = native()!.scanBatch(root, files);
     const resolvers = resolversFor({});
+    const erased = native()!.kinds().indexOf('type');
     const disagreed: unknown[] = [];
     let at = 0;
 
     for (const [index, file] of files.entries()) {
       for (let step = 0; step < batch.counts[index]!; step += 1) {
+        if (batch.kinds[at] === erased) {
+          at += 1;
+          continue;
+        }
         const value = batch.values[at] ?? '';
         const request = requestOf(value);
         const oracle = request === undefined
@@ -69,6 +74,38 @@ describe('the native scanner over this repository', () => {
 
     expect(answered.some(({ record }) => record.packages?.some(({ kind }) => kind === 'type'))).toBe(true);
   }, 120_000);
+
+  it.runIf(available)('resolves a type-only local re-export to the declaration file', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'variance-local-reexport-'));
+    const files = {
+      'package.json': JSON.stringify({ imports: { '#dep': './impl.js' } }),
+      'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '#dep': ['./decl.d.ts'] } } }),
+      'impl.js': 'export const value = 1;',
+      'decl.d.ts': 'export declare const value: 1;',
+      'erased.ts': "import type * as API from '#dep'; export type { API };",
+      'barrel.ts': [
+        "import { value } from '#dep';",
+        'export type { value as ValueType };',
+        'export { value };',
+      ].join('\n'),
+    };
+
+    try {
+      await Promise.all(Object.entries(files).map(([file, source]) => writeFile(join(directory, file), source)));
+      const addon = native()!;
+      const kinds = addon.kinds();
+      const batch = addon.scanBatch(directory, ['erased.ts', 'barrel.ts']);
+      expect(batch.targets.map((target, at) => [kinds[batch.kinds[at]!], target])).toEqual([
+        ['type', 'decl.d.ts'],
+        ['type', 'decl.d.ts'],
+        ['imports', 'impl.js'],
+        ['type', 'decl.d.ts'],
+        ['reexports', 'impl.js'],
+      ]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 
   it.runIf(available)('says why a file it declined is not an empty answer', () => {
     const batch = native()!.readBatch(root, ['packages/sense/package.json'], 8);

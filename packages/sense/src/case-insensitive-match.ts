@@ -5,12 +5,15 @@
 
 import { basename } from 'node:path';
 
-/**
- * A declaration file's name: `.d.ts`, `.d.mts` or `.d.cts` after a stem. The
- * stem ends where that suffix begins, so `./Context` finding `context.d.ts` is
- * a fold like any other, and not two names that differ at `.d`.
- */
-export const DECLARATION = /.\.d\.[cm]?ts$/;
+/** Whether TypeScript treats the file itself as a declaration. */
+export function isDeclaration(file: string): boolean {
+  return declarationStart(basename(file)) >= 0;
+}
+
+/** TypeScript checks its standard extensions before the arbitrary `.d.<extension>.ts` form. */
+function declarationStart(name: string): number {
+  return /\.d\.[cm]?ts$/.exec(name)?.index ?? (name.endsWith('.ts') ? name.indexOf('.d.') : -1);
+}
 
 /**
  * Whether a resolution only succeeded because the filesystem ignores case.
@@ -33,7 +36,8 @@ export function caseFolded(request: string, resolved: string): boolean {
 }
 
 function stemOf(name: string): string {
-  if (DECLARATION.test(name)) return name.slice(0, name.lastIndexOf('.d.'));
+  const declaration = declarationStart(name);
+  if (declaration >= 0) return name.slice(0, declaration);
   const dot = name.lastIndexOf('.');
   return dot <= 0 ? name : name.slice(0, dot);
 }

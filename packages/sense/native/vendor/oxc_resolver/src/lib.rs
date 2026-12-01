@@ -864,7 +864,7 @@ impl ResolverImpl {
                         return false;
                     }
                 }
-                Restriction::Fn(f) => {
+                Restriction::Fn(f) | Restriction::AvailablePackageTarget(f) => {
                     if !f(path) {
                         return false;
                     }
@@ -1734,6 +1734,10 @@ impl ResolverImpl {
             Ok(target)
         }
 
+        let blocked = || {
+            ResolveError::PackageTargetBlocked(target_key.to_owned(), package_url.path().join("package.json"))
+        };
+
         // 1. If target is a String, then
         if let Some(target) = target.as_string() {
             // Target string con contain queries or fragments:
@@ -1741,6 +1745,9 @@ impl ResolverImpl {
             let parsed = Specifier::parse(target).map_err(ResolveError::Specifier)?;
             ctx.with_query_fragment(parsed.query, parsed.fragment);
             let target = parsed.path();
+            let check_availability = self.options.restrictions.iter().any(|restriction| {
+                matches!(restriction, Restriction::AvailablePackageTarget(_))
+            });
 
             // 1. If target does not start with "./", then
             if !target.starts_with("./") {
@@ -1758,7 +1765,12 @@ impl ResolverImpl {
                 let target =
                     normalize_string_target(target_key, target, pattern_match, package_url)?;
                 // // 3. Return PACKAGE_RESOLVE(target, packageURL + "/").
-                return self.package_resolve(package_url, &target, tsconfig, ctx);
+                let resolved = self.package_resolve(package_url, &target, tsconfig, ctx);
+                return if check_availability {
+                    self.available_package_target(resolved)
+                } else {
+                    resolved
+                };
             }
 
             // 2. If target split on "/" or "\" contains any "", ".", "..", or "node_modules" segments after the first "." segment, case insensitive and including percent encoded variants, throw an Invalid Package Target error.
@@ -1775,7 +1787,15 @@ impl ResolverImpl {
             }
             // 6. If patternMatch split on "/" or "\" contains any "", ".", "..", or "node_modules" segments, case insensitive and including percent encoded variants, throw an Invalid Module Specifier error.
             // 7. Return the URL resolution of resolvedTarget with every instance of "*" replaced with patternMatch.
-            return Ok(Some(package_url.normalize_with(target.as_ref(), &self.cache)));
+            let path = package_url.normalize_with(target.as_ref(), &self.cache);
+            if check_availability {
+                if !self.check_restrictions(path.path()) {
+                    return Ok(None);
+                }
+                let resolved = self.load_as_file_or_directory(&path, "", tsconfig, ctx);
+                return self.available_package_target(resolved);
+            }
+            return Ok(Some(path));
         }
         // 2. Otherwise, if target is a non-null Object, then
         else if let Some(target) = target.as_map() {
@@ -1810,6 +1830,9 @@ impl ResolverImpl {
         else if let Some(targets) = target.as_array() {
             // 1. If _target.length is zero, return null.
             if targets.is_empty() {
+                if self.options.report_blocked_package_targets {
+                    return Err(blocked());
+                }
                 // Note: return PackagePathNotExported has the same effect as return because there are no matches.
                 return Err(ResolveError::PackagePathNotExported {
                     subpath: pattern_match.unwrap_or(".").to_string(),
@@ -1819,6 +1842,7 @@ impl ResolverImpl {
                 });
             }
             // 2. For each item targetValue in target, do
+            let mut last_refusal = None;
             for (i, target_value) in targets.iter().enumerate() {
                 // 1. Let resolved be the result of PACKAGE_TARGET_RESOLVE( packageURL, targetValue, patternMatch, isImports, conditions), continuing the loop on any Invalid Package Target error.
                 let resolved = self.package_target_resolve(
@@ -1843,17 +1867,31 @@ impl ResolverImpl {
                 }
 
                 // 2. If resolved is undefined, continue the loop.
-                if let Ok(Some(path)) = resolved {
-                    // 3. Return resolved.
-                    return Ok(Some(path));
+                match resolved {
+                    Ok(Some(path)) => return Ok(Some(path)),
+                    // A later target can resolve, but an unmatched condition
+                    // preserves the last invalid or blocked target.
+                    Err(error @ (ResolveError::InvalidPackageTarget(..) | ResolveError::PackageTargetBlocked(..)))
+                        if self.options.report_blocked_package_targets => last_refusal = Some(error),
+                    _ => {}
                 }
             }
-            // 3. Return or throw the last fallback resolution null return or error.
-            // Note: see `i + 1 == targets.len()`
+            return last_refusal.map_or(Ok(None), Err);
         }
-        // 4. Otherwise, if target is null, return null.
-        Ok(None)
-        // 5. Otherwise throw an Invalid Package Target error.
+        // Null and unsupported scalar targets both refuse this package entry.
+        if self.options.report_blocked_package_targets { Err(blocked()) } else { Ok(None) }
+    }
+
+    fn available_package_target(&self, resolved: ResolveResult) -> ResolveResult {
+        match resolved {
+            Ok(Some(file)) if self.check_restrictions(&self.load_realpath(&file)?) => Ok(Some(file)),
+            Ok(_) | Err(
+                ResolveError::NotFound(_)
+                | ResolveError::ExtensionAlias(..)
+                | ResolveError::PackagePathNotExported { .. },
+            ) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     // Returns (module, subpath)

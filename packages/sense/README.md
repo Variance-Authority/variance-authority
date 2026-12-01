@@ -1652,25 +1652,23 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-You need a readable checkout, installed dependencies for bare specifiers, and
-any `tsconfig.json` path mappings the source uses. Resolving a bare specifier is
-the one step that needs them; the pure readers in
-`@variance-authority/sense/read` take source text plus a file id instead and
-never touch a disk. An alias declared only in a bundler's configuration, such
-as webpack's or Vite's `resolve.alias`, is not read, so declare it as `paths`
-in a `tsconfig` too.
+Install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
+text and a file id. An alias declared only in a bundler's configuration, such as
+webpack's or Vite's `resolve.alias`, is not read.
 
 `sourcesWithin(records, root, dirs, before)` takes the directories to seed and,
 in `before`, individual files the run rests on that nothing imports — a
 `vitest.config.ts`, the setup it loads — so the harness and everything below it
 become ordinary nodes; a path the index does not hold is skipped.
 
-A file resolves under `source`, `import`, `require` and `default` plus the
-`customConditions` of the `tsconfig` that governs it, following `extends` the
-way TypeScript does. So a workspace whose packages export source under a
-condition of their own, such as `"@tanstack/custom-condition":
-"./src/index.ts"`, gets edges into that source rather than into built output
-the checkout does not hold. `await tsconfigUse(directory)` lists every config the repository
+By default, a runtime import follows files and package manifests under
+`source`, `import`, `require` and `default`. If a package request finds no target,
+it can use `customConditions` from the checkout's root `tsconfig.json`, including
+inherited conditions. If the package still has no target, a matching `paths`
+entry in that same config can supply a runtime file. Type requests use the
+project that owns the importing file. To give a project's mappings priority,
+name it in `typescript.tsconfig` in the root `variance.config.json`.
+`await tsconfigUse(directory)` lists every config the repository
 holds, the ones that can govern that directory, and which ask for `paths`,
 `baseUrl` or conditions.
 
@@ -1909,6 +1907,15 @@ keyed by file, and a graph built with that table applies it to every walk: a
 change affects a file only when some trail from the change arrives without
 crossing one of its shadows, and what is reached only through such a file goes
 with it. `affectedBy` names the files it left out this way in `shadowed`.
+
+You can apply a taint to existing records on a machine without the native
+addon. A package entry that resolves directly to an implementation still
+adds or shadows that file. The addon can find an executable behind a declaration
+and distinguish a missing package entry from a malformed one. Without it, a
+declaration or failed package lookup leaves an addition in the record’s
+`unresolved` list and a removal creates no shadow. The portable resolver can
+report a later `default` target as a success when the active package condition
+is `null`. In automatic mode the native addon enforces the active condition’s refusal.
 
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty

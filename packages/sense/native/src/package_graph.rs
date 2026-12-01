@@ -374,21 +374,39 @@ pub(crate) struct Passed<'a> {
 /// list, which reads as the whole module.
 pub(crate) fn passed_on<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<Vec<Passed<'a>>> {
     let (text, parses) = (&layer.stored, &layer.parses);
+    Some(passed_exports(layer, row, request)?.map(|export| Passed {
+        imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
+        exported: text.optional(parses.export_exported.at(export)),
+        type_only: parses.export_type[export] == 1,
+    }).collect())
+}
+
+/// The exports carried by this request, including stars that bind no name.
+pub(crate) fn passed_exports<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<impl Iterator<Item = usize> + 'a> {
+    let (text, parses) = (&layer.stored, &layer.parses);
     if parses.exports_present[row] != 1 {
         return None;
     }
-    let value = text.text(parses.request_value.at(request));
-    let passed = parses
+    let value = parses.request_value.at(request);
+    let kind = parses.request_kind.at(request);
+    let erased = text.text(kind) == "type";
+    let split = parses.requests.range(row).any(|other| parses.request_republishes[other] == 1
+        && parses.request_value.at(other) == value && parses.request_kind.at(other) != kind);
+    // A named export belongs to the group whose binding gives it that name.
+    // Bare stars bind no name, and their type flag is the statement keyword.
+    let names = split.then(|| parses.request_bindings.range(request)
+        .map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
+    Some(parses
         .exports
         .range(row)
-        .filter(|&export| text.optional(parses.export_from.at(export)) == Some(value))
-        .map(|export| Passed {
-            imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
-            exported: text.optional(parses.export_exported.at(export)),
-            type_only: parses.export_type[export] == 1,
-        })
-        .collect();
-    Some(passed)
+        .filter(move |&export| parses.export_from.at(export) == value)
+        .filter(move |&export| names.as_ref().is_none_or(|names| {
+            let name = parses.export_exported.at(export);
+            match text.optional(name) {
+                Some(_) => names.contains(&name),
+                None => (parses.export_type[export] == 1) == erased,
+            }
+        })))
 }
 
 /// The names one crossing record takes across a package line, once each per

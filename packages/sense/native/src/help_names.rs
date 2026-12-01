@@ -146,14 +146,13 @@ impl<'a> Walk<'a, '_> {
         })
     }
 
-    /// The file `specifier`, written in `source`, leads to: a bare one to the
-    /// entry opened under it, a relative one to the first request that writes it.
-    fn target_of(&mut self, source: &Parsed<'a>, specifier: &str) -> Option<String> {
+    /// A published package entry supplies its API. Otherwise follow the
+    /// indexed target of the particular name or star being re-exported.
+    fn target_of(&mut self, specifier: &str, target: Option<&str>) -> Option<String> {
         if !specifier.starts_with('.') {
             let (_, key) = crate::help_usage::requested(specifier);
-            return self.entrypoints.get(key.as_str()).map(|&file| file.to_owned());
+            if let Some(&file) = self.entrypoints.get(key.as_str()) { return Some(file.to_owned()); }
         }
-        let target = source.requests().find(|request| request.value == specifier)?.target;
         self.typed(target)
     }
 
@@ -173,12 +172,12 @@ impl<'a> Walk<'a, '_> {
             self.reached.insert(file.to_owned(), Rc::clone(&found));
             return Ok(found);
         };
-        let requests: Vec<RequestRow<'a>> = source.requests().collect();
+        let requests: Vec<RequestRow<'a>> = source.import_requests().collect();
 
         for export in source.exports() {
             let specifier = export.from;
             let resolved = match specifier {
-                Some(specifier) => self.target_of(&source, specifier),
+                Some(specifier) => self.target_of(specifier, export.target),
                 None => None,
             };
             let target = resolved.filter(|resolved| self.holds(resolved));
@@ -257,13 +256,8 @@ impl<'a> Walk<'a, '_> {
                 }
             } else if let Some(target) = target {
                 let specifier = specifier.unwrap_or_default();
-                let linked = requests
-                    .iter()
-                    .find(|request| request.value == specifier && request.kind == "imports")
-                    .and_then(|request| request.bindings.iter().find(|(_, local)| Some(*local) == export.imported))
-                    .map(|&(imported, _)| imported);
                 let names = self.names_at(&target, stack)?;
-                let Some(kinds) = names.get(linked.or(export.imported).unwrap_or("default")) else {
+                let Some(kinds) = names.get(export.imported.unwrap_or("default")) else {
                     return Err(format!("{file} re-exports `{name}` from `{specifier}`, which does not publish it"));
                 };
                 for kind in kinds {

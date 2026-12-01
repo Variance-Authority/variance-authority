@@ -29,6 +29,7 @@ async function workspace(): Promise<string> {
     'package.json': JSON.stringify({ name: 'fixture', private: true, workspaces: ['packages/*'] }),
     'index.ts': "export * from './packages/kit/index.js';\n",
     // A bare `kit` resolves the way Kibana's `@kbn/*` do: through `paths`.
+    'variance.config.json': JSON.stringify({ typescript: { tsconfig: 'tsconfig.json' } }),
     'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { kit: ['packages/kit/index.ts'], 'kit/*': ['packages/kit/*'] } } }),
     'packages/kit/package.json': JSON.stringify({ name: 'kit' }),
     'packages/kit/src/chat/api.ts': '\n\nexport type ChatReplyShape = { text: string };\n',

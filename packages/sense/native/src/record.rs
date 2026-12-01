@@ -186,6 +186,8 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
 
     let mut reasons: Vec<String> = unknown.map(str::to_owned).into_iter().collect();
     if !holes.is_empty() {
+        let mut seen = HashSet::new();
+        holes.retain(|specifier| seen.insert(*specifier));
         reasons.push(format!("{} relative specifier(s) that resolve to nothing: {}", holes.len(), holes.join(", ")));
     }
     let settled = dedupe(edges);

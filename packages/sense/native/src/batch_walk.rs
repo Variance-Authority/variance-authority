@@ -16,7 +16,7 @@ use crate::emitted::{Emitted, Listing};
 use crate::git::{self, Oid};
 use crate::parse_origin::FromBlob;
 use crate::read_any::{language_of, Language};
-use crate::resolve::Resolvers;
+use crate::resolve::{ResolutionKind, Resolvers};
 use crate::world::World;
 
 use super::neighbours::Neighbours;
@@ -52,7 +52,7 @@ pub(crate) struct Walked {
 pub(crate) struct Reached {
     pub first: Vec<String>,
     pub more: Vec<(u32, String)>,
-    /// Alias paths from this file's effective module resolver, including misses.
+    /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
 }
 
@@ -330,20 +330,22 @@ pub(super) fn resolve_all(
                 }
                 let from = root.join(file);
                 let language = language_of(file).unwrap_or(Language::Module);
-                let governing = std::sync::OnceLock::new();
+                let runtime = ResolutionKind::Runtime.for_file();
+                let compiler = ResolutionKind::Type.for_file();
                 for (index, request) in held.requests.iter().enumerate() {
                     let landed: Vec<String> = match language {
                         Language::Style => {
                             if let Some(value) = crate::specifier::request_of(&request.value) {
                                 for attempt in crate::style::style_requests(value) {
-                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &governing));
+                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &runtime));
                                 }
                             }
-                            resolvers.resolve_style(root, &from, &request.value, known).into_iter().collect()
+                            resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module => {
-                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, &governing));
-                            resolvers.resolve_from(root, &from, &request.value, known, &governing).into_iter().collect()
+                            let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
+                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, requests));
+                            resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
                         },
                         _ => world.resolve(language, file, &request.value, request.item),
                     };
@@ -405,7 +407,7 @@ mod tests {
         let real = base.join("real");
         let files = [
             ("tsconfig.json", r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "@app/*": ["src/*"] } } }"#),
-            ("src/a.ts", "import './b';\nimport '@app/missing';\n"),
+            ("src/a.ts", "import './b';\nimport type { Missing } from '@app/missing';\n"),
             ("src/b.ts", "export {};\n"),
         ];
         for (file, text) in files {

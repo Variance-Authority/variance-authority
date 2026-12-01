@@ -76,7 +76,8 @@ type Read = (String, Vec<String>, Vec<(String, bool, String, Arc<Api>, bool)>);
 
 /// The catalogue, how many of its entries were carried, and how many resolved to no entrypoint.
 pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, internal: Vec<String>, sites: Option<&State>,
-    prior: Option<&Catalogue>, tsconfig: Tsconfig) -> (Made, u32, u32) {
+    prior: Option<(&Catalogue, Vec<(String, String)>)>, tsconfig: Tsconfig) -> (Made, u32, u32) {
+    let (prior, prior_inputs) = prior.unzip();
     let wanted = wanted::of(&owners, sites);
     // The last catalogue's reading of each (owner manifest, specifier).
     let prior_owners = prior.map(Catalogue::owners).unwrap_or_default();
@@ -91,11 +92,12 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     }
     let owner_rows: HashMap<&str, u32> = owners.iter().enumerate().map(|(at, owner)| (owner.manifest.as_str(), at as u32)).collect();
     let owner_of = |manifest: &str| &owners[owner_rows[manifest] as usize];
-    let resolver = Resolvers::new(tsconfig, Some(vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]));
+    let (emitted, projects) = crate::emitted::Emitted::observing_projects(root);
+    let resolver = Resolvers::over(tsconfig, Some(vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]), emitted);
     let importer_of = |manifest: &str| root.join(&owner_of(manifest).directory).join("__variance_dependency__.ts");
     let resolve = |manifest: &str, package: &str| {
         let importer = importer_of(manifest);
-        resolver.resolution(&importer, package).or_else(|| resolver.declaration_resolution(&importer, package))
+        resolver.resolution(root, &importer, package).or_else(|| resolver.declaration_resolution(&importer, package))
     };
     let pairs: Vec<_> = wanted.iter().collect();
     let keys: Vec<String> = pairs.par_iter().map(|((manifest, package), _)| wanted::install_key(manifest, resolve(manifest, package).as_ref())).collect();
@@ -164,6 +166,11 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     let apis: Vec<&Api> = entries.values().map(|(api, _)| api.as_ref()).collect();
     let stamps = stamps::of(root, &apis, &owners, &manifests);
     let reused = entries.values().filter(|(_, reused)| *reused).count() as u32;
+    // A carried entry was read under the previous project's inputs, even if this resolver sees a later edit.
+    let mut project_inputs = prior_inputs.filter(|_| reused > 0).unwrap_or_default();
+    project_inputs.extend(projects.iter().map(|path| (relative(root, path.key()), path.value().clone())));
+    project_inputs.sort_unstable_by(|a, b| crate::order::code_unit(&a.0, &b.0).then_with(|| crate::order::code_unit(&a.1, &b.1)));
+    project_inputs.dedup();
     let unresolved = apis.iter().filter(|api| api.entrypoint.is_none()).count() as u32;
     let issues = made_pairs.iter().map(|pair| pair.issues.len()).sum::<usize>() as u32;
     let summary = [made_pairs.len() as u32, entries.len() as u32, apis.iter().filter(|api| api.entrypoint.is_some()).count() as u32,
@@ -171,7 +178,7 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
     let made = Made {
         entries: entries.iter().map(|(id, (api, _))| (id.clone(), encoded(api))).collect(),
         finds: finds::Made::of(apis.iter().copied().map(Some)),
-        owners, manifests, internal, pairs: made_pairs, installs: made_installs, stamps, summary,
+        owners, manifests, internal, pairs: made_pairs, installs: made_installs, stamps, project_inputs, summary,
     };
     (made, reused, unresolved)
 }
@@ -179,6 +186,88 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, inte
 #[cfg(test)]
 mod tests {
     use super::by_install;
+
+    #[test]
+    fn carried_names_keep_the_project_inputs_from_both_readings() {
+        use super::{made, stamps, wanted, Catalogue, Tsconfig};
+        use std::fs;
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(directory.path()).unwrap();
+        fs::create_dir_all(root.join("node_modules/kit")).unwrap();
+        let mapped = |name| format!(r#"{{"compilerOptions":{{"paths":{{"kit-alias":["./node_modules/kit/{name}.d.ts"]}}}}}}"#);
+        for (path, text) in [
+            ("package.json", r#"{"name":"consumer","dependencies":{"kit":"1"}}"#),
+            ("named.json", r#"{"extends":"./shared.json"}"#),
+            ("node_modules/kit/package.json", r#"{"name":"kit","version":"1","main":"index.js","types":"entry.d.ts"}"#),
+            ("node_modules/kit/index.js", "export {};"),
+            ("node_modules/kit/entry.d.ts", "export * from 'kit-alias';"),
+            ("node_modules/kit/alpha.d.ts", "export declare const alpha: true;"),
+            ("node_modules/kit/beta.d.ts", "export declare const beta: true;"),
+        ] { fs::write(root.join(path), text).unwrap(); }
+        let shared = root.join("shared.json");
+        fs::write(&shared, mapped("alpha")).unwrap();
+        let build = |previous| {
+            let manifests = vec!["package.json".to_owned()];
+            let (owners, internal) = wanted::owners(&root, &manifests);
+            made(&root, owners, manifests, internal, None, previous, Tsconfig::Named(root.join("named.json")))
+        };
+        let project = "file:named.json";
+        let (first, _, _) = build(None);
+        let bytes = first.encode(project);
+        let catalogue = Catalogue::open(&bytes).unwrap();
+        let inputs = stamps::matching_project(&root, project, catalogue.project).unwrap();
+        let (stable, reused, _) = build(Some((&catalogue, inputs.clone())));
+        assert_eq!(reused, 1);
+        assert_eq!(stable.project_inputs, first.project_inputs);
+
+        let stamp = || ("shared.json".to_owned(), crate::emitted::Emitted::default().project_stamp(&root, &shared));
+        let before = stamp();
+        fs::write(&shared, mapped("beta")).unwrap();
+        let after = stamp();
+        let (mixed, reused, _) = build(Some((&catalogue, inputs)));
+        assert_eq!(reused, 1);
+        assert_ne!(before, after);
+        assert!(mixed.project_inputs.contains(&before));
+        assert!(mixed.project_inputs.contains(&after));
+        let bytes = mixed.encode(project);
+        assert!(stamps::matching_project(&root, project, Catalogue::open(&bytes).unwrap().project).is_none());
+    }
+
+    #[test]
+    fn project_stamps_describe_the_inputs_the_resolver_read() {
+        use std::{fs, path::Path};
+        use crate::emitted::Emitted;
+        use oxc_resolver::{ResolveOptions, ResolverGeneric};
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(directory.path()).unwrap();
+        fs::create_dir_all(root.join("node_modules/base")).unwrap();
+        let named = root.join("named.json");
+        let manifest = root.join("node_modules/base/package.json");
+        let shared = root.join("node_modules/base/shared.json");
+        let previous = root.join("node_modules/base/previous.json");
+        fs::write(&named, r#"{"extends":"base"}"#).unwrap();
+        fs::write(&previous, "{}").unwrap();
+        fs::write(&manifest, r#"{"name":"base","exports":"./previous.json"}"#).unwrap();
+
+        let (emitted, inputs) = Emitted::observing_projects(&root);
+        let resolver = ResolverGeneric::new_with_file_system(emitted, ResolveOptions::default());
+        assert_eq!(resolver.resolve(&root, "base").unwrap().path(), previous);
+
+        fs::write(&manifest, r#"{"name":"base","exports":"./shared.json"}"#).unwrap();
+        fs::write(&shared, r#"{"compilerOptions":{"strict":true}}"#).unwrap();
+        let view = Emitted::default();
+        let before = |path: &Path| view.project_stamp(&root, path);
+        let expected = [before(&manifest), before(&shared)];
+        let project = resolver.resolve_tsconfig(&named).unwrap();
+        fs::write(&manifest, r#"{"name":"base","exports":"./another.json"}"#).unwrap();
+        fs::write(&shared, "{}").unwrap();
+        let actual = [&manifest, &shared].map(|path| inputs.get(path).map(|row| row.value().clone()));
+
+        assert_eq!(project.compiler_options.strict, Some(true));
+        assert_eq!(actual, expected.map(Some));
+    }
 
     #[test]
     fn an_installs_pairs_are_read_together_wherever_its_owners_sort() {

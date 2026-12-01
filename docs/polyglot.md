@@ -1,17 +1,16 @@
 # How different languages are handled
 
-[Variance Authority](README.md) is built for React frontends, and that is what
-most of these pages are about. That does not mean it only reads JavaScript.
-Its own checkout is TypeScript over a Rust scanner, so the first repository it
-could not read in full was its own — and it now reads JavaScript and TypeScript
-in every dialect, stylesheets, Python, Rust, Java, Kotlin and Swift. One reader
-per language writing into one graph with one kind of node is what **polyglot**
-means here, and a diff that spans several of them is answered in one walk.
+When a change touches a React component and a Python pricing rule, you can
+ask which files it reaches and send each test to its own runner.
+[Variance Authority](README.md) reads imports in JavaScript, TypeScript,
+stylesheets, Python, Rust, Java, Kotlin and Swift into one graph.
 
-You do not need a subject, a baseline or a configuration file to use that half.
-Ask what a diff reaches and pipe the answer at whatever runs your tests. The
-commit below touched a React component and a Python pricing rule together,
-which is the case this page is about:
+## Run the tests a mixed-language change reaches
+
+`variance reach` compares your working tree with the merge base of `HEAD` and
+the Git ref you give `--since`. You can run it before configuring Variance
+Authority or recording any tests. Here the change touches the component and
+the pricing rule.
 
 ```bash
 variance reach --since origin/main
@@ -33,11 +32,8 @@ variance reach --since origin/main | grep '\.test\.tsx$' | xargs -r vitest run
 variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
 ```
 
-The list names every file the change can reach, one per line, with the changed
-files among them except those whose edit changes nothing that runs.
-`--format json` returns the same answer with what was left out of it beside it. No project configuration is read, and `--since` has no default:
-the command is called from a repository whose tests something else runs, and
-guessing a ref there would be guessing what a build is about to skip.
+The list includes the changed files when their edits can change what runs.
+Use `--format json` to see which files the walk left out.
 
 ## Walked from what the edit changed
 
@@ -159,11 +155,12 @@ a new type. What differs between languages is how much the syntax tells you.
 `.mjs` and `.cts` share a reader and a resolver, so a dialect is not a port.
 The syntax says almost everything, and the work is in resolution instead:
 
-- **A `tsconfig.json` is found per file** rather than once per repository, which
-  is what a workspace of many packages needs, and its `paths` apply where it
-  applies.
-- **Export conditions are read in order, source before built output**, so a
-  package that publishes both is read as its source rather than its `dist`.
+- **By default, runtime imports follow files and package manifests first.**
+  On a package miss, the native scan can use a matching `paths` entry from the
+  root `tsconfig.json`. Naming a project gives its mappings priority. Type
+  imports use the project that owns the file.
+- **Packages can export source directly.** A matching `source` condition can
+  lead the scan to a workspace package's source.
 - **Built output is read as the source it is emitted from.** When a workspace
   package's `tsconfig` names both `outDir` and `rootDir` and emits code, a
   resolution that lands under `outDir` is the file under `rootDir`, whether or
@@ -181,7 +178,7 @@ Svelte single-file component is not indexed, so what it imports is not in the
 graph. The template and stylesheet files an Angular component names in
 `templateUrl` and `styleUrls` are not linked to it. An import alias declared
 only in a bundler's configuration, such as webpack's or Vite's `resolve.alias`,
-does not resolve; the same alias declared as `paths` in a `tsconfig` does. [The
+does not resolve. [The
 source scan](source.md#limits) says what each one leaves out.
 
 **Stylesheets.** A second language rather than a dialect of the first, because

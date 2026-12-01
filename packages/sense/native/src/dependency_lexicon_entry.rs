@@ -167,7 +167,7 @@ impl Reader<'_> {
     }
 }
 pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Resolvers, files: &Files, previous: Option<&Api>) -> (Api, bool) {
-    let runtime_resolution = resolver.resolution(importer, specifier);
+    let runtime_resolution = resolver.resolution(root, importer, specifier);
     let declaration_resolution = resolver.declaration_resolution(importer, specifier);
     let runtime = runtime_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));
     let declarations = declaration_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));

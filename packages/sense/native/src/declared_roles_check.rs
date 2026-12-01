@@ -133,6 +133,7 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
         return facts;
     }
     let first = parses.requests.at(row) as usize;
+    let has_exports = parses.exports_present[row] == 1;
     let mut imported_as: HashMap<&str, (&str, &str)> = HashMap::new();
     let mut reexported_from: HashMap<&str, &str> = HashMap::new();
     for request in parses.requests.range(row) {
@@ -170,11 +171,11 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
                 facts.uses.push(Use { target, name, local: name, line: parses.member_line.at(member) });
             }
         }
-        if kind == "reexports" && parses.request_bindings.range(request).is_empty() {
+        if !has_exports && kind == "reexports" && parses.request_bindings.range(request).is_empty() {
             facts.uses.push(Use { target, name: None, local: None, line });
         }
     }
-    if parses.exports_present[row] != 1 {
+    if !has_exports {
         return facts;
     }
     for export in parses.exports.range(row) {
@@ -195,6 +196,9 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
                 continue;
             }
             if let Some(&target) = reexported_from.get(from) {
+                if exported.is_none() && imported.is_none() {
+                    facts.uses.push(Use { target, name: None, local: None, line });
+                }
                 facts.passes.push(Passes { target, imported, exported });
             }
         } else if let (Some(exported), Some(local)) = (exported, text.optional(parses.export_local.at(export))) {

@@ -69,8 +69,8 @@ Framework file formats and bundler-only aliases are not read yet: a Vue or
 Svelte single-file component is not indexed, so nothing it declares or imports
 is answered; the files an Angular component names in `templateUrl` and
 `styleUrls` are not linked to it; and an import through an alias declared only
-in a bundler's configuration resolves to no file, where one declared as `paths`
-in a `tsconfig` does. [The source scan's limits](source.md#limits) say what each
+in a bundler's configuration resolves to no file.
+[The source scan's limits](source.md#limits) say what each
 leaves out.
 
 When the workspace also holds Python, Rust, Java, Kotlin or Swift files,

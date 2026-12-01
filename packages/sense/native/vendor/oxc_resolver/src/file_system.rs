@@ -1,4 +1,3 @@
-#[cfg(feature = "yarn_pnp")]
 use std::sync::Arc;
 use std::{
     cfg_select, fs, io,
@@ -12,6 +11,11 @@ use crate::ResolveError;
 
 /// File System abstraction used for `ResolverGeneric`
 pub trait FileSystem: Send + Sync {
+    /// A filesystem that records the probes used to locate and load TypeScript project inputs.
+    fn tsconfig_file_system(&self) -> Option<Arc<dyn FileSystem>> {
+        None
+    }
+
     #[cfg(feature = "yarn_pnp")]
     fn new(yarn_pnp: bool) -> Self
     where

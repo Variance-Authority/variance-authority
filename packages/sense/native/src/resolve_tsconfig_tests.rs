@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Resolvers, Tsconfig};
+use super::{ResolutionKind, Resolvers, Tsconfig};
 
 #[test]
 fn a_tsconfig_that_fails_to_load_governs_no_request_from_its_first() {
@@ -27,7 +27,6 @@ fn a_tsconfig_that_fails_to_load_governs_no_request_from_its_first() {
 
 #[test]
 fn alias_candidates_belong_to_the_importers_effective_configuration() {
-    use std::sync::OnceLock;
     let root = std::env::temp_dir().join(format!("sense-scoped-aliases-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let write = |file: &str, text: &str| {
@@ -46,20 +45,20 @@ fn alias_candidates_belong_to_the_importers_effective_configuration() {
         let resolvers = Resolvers::new(mode.clone(), Some(vec!["import".into()]));
         for file in ["src/a.ts", "src/b.ts"] {
             let from = root.join(file);
-            let governing = OnceLock::new();
+            let requests = ResolutionKind::Type.for_file();
             // Misses and shared answer-cache hits retain the same candidates.
-            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &governing), None);
-            let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &governing);
+            assert_eq!(resolvers.resolve_from(&root, &from, "@app/missing", None, &requests, &mut Vec::new()), None);
+            let mut candidates = resolvers.alias_candidates(&root, &from, "@app/missing", &requests);
             candidates.sort();
             assert_eq!(candidates, if mode == Tsconfig::Off { vec![] } else { vec!["@app/missing", "src/missing"] });
-            let mut deep = resolvers.alias_candidates(&root, &from, "@app/deep/x", &governing);
+            let mut deep = resolvers.alias_candidates(&root, &from, "@app/deep/x", &requests);
             deep.sort();
             assert_eq!(deep, if mode == Tsconfig::Off { vec![] } else { vec!["@app/deep/x", "special/x"] });
-            let mut parent = resolvers.alias_candidates(&root, &from, "@app/../x", &governing);
+            let mut parent = resolvers.alias_candidates(&root, &from, "@app/../x", &requests);
             parent.sort();
             assert_eq!(parent, if mode == Tsconfig::Off { vec![] } else { vec!["x"] });
-            assert!(resolvers.alias_candidates(&root, &from, "./relative", &governing).is_empty());
-            assert!(resolvers.alias_candidates(&root, &from, "node:fs", &governing).is_empty());
+            assert!(resolvers.alias_candidates(&root, &from, "./relative", &requests).is_empty());
+            assert!(resolvers.alias_candidates(&root, &from, "node:fs", &requests).is_empty());
         }
     }
     let _ = std::fs::remove_dir_all(&root);
