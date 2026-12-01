@@ -1,7 +1,4 @@
-//! Where a package's shipped code starts, read from a checkout of four
-//! packages whose every source file a test of their own also imports.
-
-use std::collections::HashSet;
+//! Manifest entries and the source files their closures retain.
 use std::path::PathBuf;
 
 use crate::compact::Layer;
@@ -52,11 +49,15 @@ const FILES: &[(&str, &str, &[&str])] = &[
     // A package inside a test's fixtures offers its file to the test, not to a consumer.
     ("packages/runner/src/__fixtures__/pkg/package.json", r#"{"name": "@t/fixture", "main": "./index.ts"}"#, &[]),
     ("packages/runner/src/__fixtures__/pkg/index.ts", "export const make = 1;\n", &[]),
+    ("packages/shadow/package.json", r#"{"name":"@t/shadow","exports":{"./*":"./src/*/unit.js"}}"#, &[]),
+    ("packages/shadow/src/orphan.ts", "import './x/unit.js';\n", &["packages/shadow/src/x/unit.ts"]),
+    ("packages/shadow/src/x/unit.js", "export const make = 1;\n", &[]),
+    ("packages/shadow/src/x/unit.ts", "export const make = 1;\n", &[]),
 ];
 
 fn publish(index: &str) {
     let (mut records, mut parses) = (Vec::new(), Vec::new());
-    for (at, (file, _, targets)) in FILES.iter().enumerate().filter(|(_, (file, _, _))| file.ends_with(".ts")) {
+    for (at, (file, _, targets)) in FILES.iter().enumerate().filter(|(_, (file, _, _))| file.ends_with(".ts") || file.ends_with(".js")) {
         let digest = format!("d{at}");
         let quoted: Vec<String> = targets.iter().map(|target| format!("\"{target}\"")).collect();
         records.push(format!(
@@ -77,6 +78,10 @@ fn publish(index: &str) {
 }
 
 fn folded(name: &str) -> (Fixture, Read) {
+    folded_marked(name, &[])
+}
+
+fn folded_marked(name: &str, marks: &[&str]) -> (Fixture, Read) {
     let root = std::env::temp_dir().join(format!("sense-orient-entries-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text, _) in FILES {
@@ -90,7 +95,9 @@ fn folded(name: &str) -> (Fixture, Read) {
     let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
     let mut paths: Vec<String> = FILES.iter().map(|(path, _, _)| (*path).to_owned()).collect();
     paths.sort_by(|a, b| crate::order::code_unit(a, b));
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
+    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), || {
+        marks.iter().map(|path| (*path).to_owned()).collect()
+    });
     (Fixture(root), read)
 }
 
@@ -144,6 +151,30 @@ fn a_subpath_pattern_offers_every_file_a_substitution_reaches() {
     // The closure starts at the one index and loads its helper; the file nothing loads is left out of it.
     assert_eq!(package(&read, "@t/patterned"), (2, 2, false, shipped.map(str::to_owned).to_vec()));
     assert_eq!(package(&read, "@t/emitted"), (1, 1, false, vec!["packages/emitted/src/a/b.ts".to_owned()]));
+}
+
+#[test]
+fn generated_entries_keep_filtered_positions_extension_precedence_and_fallback_roots() {
+    let marked = [
+        "packages/bare/src/index.ts",
+        "packages/built/src/index.ts",
+        "packages/emitted/src/a/b.ts",
+        "packages/patterned/src/Foo/helper.ts",
+        "packages/shadow/src/x/unit.ts",
+    ];
+    let (_root, read) = folded_marked("generated", &marked);
+    for name in ["@t/bare", "@t/built", "@t/emitted"] {
+        assert_eq!(package(&read, name), (0, 0, true, Vec::new()), "{name}");
+    }
+    let patterned = ["packages/patterned/src/Foo/index.ts", "packages/patterned/src/orphan.ts"];
+    assert_eq!(package(&read, "@t/patterned"), (1, 1, false, patterned.map(str::to_owned).to_vec()));
+    let shadow = ["packages/shadow/src/orphan.ts", "packages/shadow/src/x/unit.js"];
+    assert_eq!(package(&read, "@t/shadow"), (2, 2, true, shadow.map(str::to_owned).to_vec()));
+    for name in ["@t/patterned", "@t/shadow"] {
+        let at = read.packages.iter().position(|package| package.name == name).unwrap();
+        assert_eq!(read.closures[at].unsized_files, 1, "{name}");
+    }
+    assert!(read.shipped.iter().all(|path| !marked.contains(&path.as_str())));
 }
 
 #[test]

@@ -2,4 +2,4 @@
 "@variance-authority/sense": patch
 ---
 
-`variance index` spends less time resolving wildcard package entries by stopping relative runtime lookups whose parent directory is absent.
+`variance index` builds code maps faster by stopping relative runtime lookups below absent parent directories and overlapping independent preparation and cleanup work.
