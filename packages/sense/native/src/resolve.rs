@@ -377,7 +377,7 @@ impl Resolvers {
         self.canonical_if_present(path).unwrap_or_else(|| path.to_owned())
     }
 
-    fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
+    pub(crate) fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
         if let Some(known) = self.canonical.get(path) {
             return known.clone();
         }

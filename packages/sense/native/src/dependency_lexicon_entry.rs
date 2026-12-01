@@ -161,7 +161,7 @@ impl Reader<'_> {
 
     fn target(&mut self, from: &Path, specifier: &str) -> Option<PathBuf> {
         let answer = self.resolver.declaration_resolution(from, specifier)?;
-        if !boundary::permits(self.package.as_deref(), answer.package_json().map(|manifest| manifest.path()), answer.path(), specifier) { return None; }
+        if !boundary::permits(self.resolver, self.package.as_deref(), answer.package_json().map(|manifest| manifest.path()), answer.path(), specifier) { return None; }
         if let Some(manifest) = answer.package_json() { self.sources.insert(manifest.path().to_owned()); }
         Some(answer.path().to_owned())
     }
@@ -266,4 +266,42 @@ mod tests {
         }
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    #[cfg(unix)]
+    fn declaration_walk_keeps_physical_boundaries_and_new_refreshes_see_retargeted_links() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(directory.path()).unwrap();
+        let kit = root.join("node_modules/kit");
+        for (file, text) in [
+            ("package.json", r#"{"name":"consumer"}"#),
+            ("node_modules/kit/package.json", r#"{"name":"kit","version":"1","types":"index.d.ts","main":"index.js"}"#),
+            ("node_modules/kit/index.js", "export {};"),
+            ("node_modules/kit/index.d.ts", "export * from './inside'; export * from './outside'; export * from './node_modules/nested'; export * from './missing';"),
+            ("node_modules/kit/allowed.d.ts", "export declare const inside: true;"),
+            ("node_modules/kit/changed.d.ts", "export declare const changed: true;"),
+            ("node_modules/kit/node_modules/nested.d.ts", "export declare const nested: true;"),
+            ("node_modules/away/package.json", r#"{"name":"away","version":"1"}"#),
+            ("node_modules/away/away.d.ts", "export declare const escaped: true;"),
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        std::os::unix::fs::symlink("allowed.d.ts", kit.join("inside.d.ts")).unwrap();
+        std::os::unix::fs::symlink("../away/away.d.ts", kit.join("outside.d.ts")).unwrap();
+        let read = || {
+            let resolver = Resolvers::new(Tsconfig::Auto, None);
+            let (value, reused) = api(&root, &root.join("app.ts"), "kit", &resolver, &super::Files::default(), None);
+            assert!(!reused);
+            value
+        };
+        let first = read();
+        assert_eq!(first.names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), ["inside"]);
+        assert!(first.sources.unwrap().iter().all(|source| !source.at.contains("/away/") && !source.at.contains("/node_modules/nested")));
+        std::fs::remove_file(kit.join("inside.d.ts")).unwrap();
+        std::os::unix::fs::symlink("changed.d.ts", kit.join("inside.d.ts")).unwrap();
+        assert_eq!(read().names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), ["changed"]);
+    }
+
 }
