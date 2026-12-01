@@ -1,17 +1,16 @@
 # How different languages are handled
 
-[Variance Authority](README.md) is built for React frontends, and that is what
-most of these pages are about. That does not mean it only reads JavaScript.
-Its own checkout is TypeScript over a Rust scanner, so the first repository it
-could not read in full was its own — and it now reads JavaScript and TypeScript
-in every dialect, stylesheets, Python, Rust, Java, Kotlin and Swift. One reader
-per language writing into one graph with one kind of node is what **polyglot**
-means here, and a diff that spans several of them is answered in one walk.
+When a change touches a React component and a Python pricing rule, you can
+ask which files it reaches and send each test to its own runner.
+[Variance Authority](README.md) reads imports in JavaScript, TypeScript,
+stylesheets, Python, Rust, Java, Kotlin and Swift into one graph.
 
-You do not need a subject, a baseline or a configuration file to use that half.
-Ask what a diff reaches and pipe the answer at whatever runs your tests. The
-commit below touched a React component and a Python pricing rule together,
-which is the case this page is about:
+## Run the tests a mixed-language change reaches
+
+`variance reach` compares your working tree with the merge base of `HEAD` and
+the Git ref you give `--since`. You can run it before configuring Variance
+Authority or recording any tests. Here the change touches the component and
+the pricing rule.
 
 ```bash
 variance reach --since origin/main
@@ -33,12 +32,8 @@ variance reach --since origin/main | grep '\.test\.tsx$' | xargs -r vitest run
 variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
 ```
 
-The list names every file the change can reach, one per line, with the changed
-files among them except those whose edit changes nothing that runs.
-`--format json` returns the same answer with what was left out of it beside it.
-`--since` takes an explicit ref:
-the command is called from a repository whose tests something else runs, and
-guessing a ref there would be guessing what a build is about to skip.
+The list includes the changed files when their edits can change what runs.
+Use `--format json` to see which files the walk left out.
 
 ## Walked from what the edit changed
 
