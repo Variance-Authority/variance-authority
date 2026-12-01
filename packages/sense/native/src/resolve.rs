@@ -266,6 +266,9 @@ impl Resolvers {
                 return Some(file);
             }
         }
+        if self.missing_parent(root, from, request, kind) {
+            return None;
+        }
         if kind == ResolutionKind::Runtime {
             return self.runtime_target(root, from, request, modules, candidates, allow_root_paths, |spelling, answer| {
                 match self.land(root, spelling, answer.path(), known) {

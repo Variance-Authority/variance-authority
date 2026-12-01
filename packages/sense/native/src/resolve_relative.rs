@@ -1,12 +1,12 @@
-//! A relative request answered from git's listing, before any resolver runs.
+//! Relative requests settled by the scan's filesystem view before OXC expands candidates.
 //!
 //! Most requests a walk resolves name a file beside the one they are written
 //! in. The module resolver finds it by asking for every candidate in turn, and
 //! each ask builds a cached path, walks it and allocates; the listing holds
 //! every candidate already, so the same order of candidates costs a hash
-//! lookup each. Whatever the listing cannot settle alone — built output, a
-//! directory with a `package.json`, a request no listed candidate answers — is
-//! the resolver's, as before. A candidate git does not list is passed over: an
+//! lookup each. A definitively absent parent can end a runtime lookup too;
+//! built output, compiler mappings and uncertain metadata need the resolver.
+//! A candidate git does not list is passed over: an
 //! ignored file earlier in the order than a listed one is not the answer here,
 //! where the resolver, reading the disk, would take it.
 
@@ -14,7 +14,9 @@
 
 use std::path::Path;
 
-use super::{Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
+use oxc_resolver::{FileSystem, TsconfigDiscovery};
+
+use super::{ResolutionKind, Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
 use crate::emitted::Entry;
 
 /// What the listing settled for a relative request.
@@ -26,6 +28,25 @@ pub(super) enum Listed {
 }
 
 impl Resolvers {
+    /// An absent parent cannot supply a relative runtime file. Compiler paths,
+    /// emitted output, parent traversal and unknown metadata stay with OXC.
+    pub(super) fn missing_parent(&self, root: &Path, from: &Path, request: &str, kind: ResolutionKind) -> bool {
+        if kind != ResolutionKind::Runtime || matches!(self.options.tsconfig, Some(TsconfigDiscovery::Manual(_)))
+            || !request.starts_with("./") || request.split(['/', '\\']).any(|part| part == "..")
+        {
+            return false;
+        }
+        let Some(path) = joined(root, from, request).map(|path| root.join(path)) else { return false };
+        if self.emitted.emits(&path) {
+            return false;
+        }
+        let Some(parent) = path.parent() else { return false };
+        match self.emitted.metadata(parent) {
+            Ok(metadata) => !metadata.is_dir(),
+            Err(error) => matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory),
+        }
+    }
+
     /// The file a relative `request` written in `from` names, read from the
     /// listing in the order the module resolver tries candidates: the
     /// extension a `.js` stands for, the path as written, the path with each
@@ -194,5 +215,38 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn relative_requests_keep_emitted_project_linked_and_unicode_targets() {
+        use crate::resolve::Tsconfig;
+        let directory = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(directory.path()).unwrap();
+        std::fs::write(root.join("package.json"), r#"{"name":"relative-targets"}"#).unwrap();
+        std::fs::create_dir_all(root.join("src/Ω")).unwrap();
+        std::fs::write(root.join("src/right.ts"), "export {};").unwrap();
+        std::fs::write(root.join("src/Ω/café.ts"), "export {};").unwrap();
+        std::fs::write(root.join("base.json"), r#"{"compilerOptions":{"rootDirs":["missing","src"]}}"#).unwrap();
+        std::fs::write(root.join("tsconfig.json"), r#"{"extends":"./base.json","compilerOptions":{"rootDir":"src","outDir":"dist"}}"#).unwrap();
+        std::os::unix::fs::symlink("src", root.join("linked")).unwrap();
+        for project in [Tsconfig::Auto, Tsconfig::Off, Tsconfig::Named(root.join("tsconfig.json"))] {
+            let mapped = matches!(project, Tsconfig::Named(_));
+            let resolver = Resolvers::new(project, None);
+            for (request, expected) in [
+                ("./absent/deep/nope", None),
+                ("./src/right.ts", Some("src/right.ts")),
+                ("./dist/right.js", Some("src/right.ts")),
+                ("./missing/right.ts", mapped.then_some("src/right.ts")),
+                ("./linked/right.ts", Some("src/right.ts")),
+                ("./src/Ω/café.ts", Some("src/Ω/café.ts")),
+                ("./src/Ω/absent/nope", None),
+                ("./src/../src/right.ts", Some("src/right.ts")),
+                ("./bad\0dir/nope", None),
+            ] {
+                let expected = expected.map(|file| std::fs::canonicalize(root.join(file)).unwrap().strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"));
+                assert_eq!(resolver.resolve(&root, &root.join("from.ts"), request, None), expected, "{request}, named={mapped}");
+            }
+        }
     }
 }
