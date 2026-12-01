@@ -7,23 +7,15 @@ import { updateSourceIndex } from '@variance-authority/sense';
 import { queryDependencyLexicon, refreshDependencyLexicon } from './dependency-lexicon.js';
 
 const before = process.env['VARIANCE_AUTHORITY_CACHE'];
-const directories: string[] = [];
-
-function temporary(prefix: string): string {
-  const path = mkdtempSync(join(tmpdir(), prefix));
-  directories.push(path);
-  return path;
-}
 
 afterEach(() => {
   if (before === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
   else process.env['VARIANCE_AUTHORITY_CACHE'] = before;
-  for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
 it('re-reads a declaration re-export when a named project redirects it', async () => {
-  process.env['VARIANCE_AUTHORITY_CACHE'] = temporary('va-reexport-cache-');
-  const root = realpathSync(temporary('va-reexport-project-'));
+  process.env['VARIANCE_AUTHORITY_CACHE'] = mkdtempSync(join(tmpdir(), 'va-reexport-cache-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-reexport-project-')));
   execFileSync('git', ['init', '--quiet', root]);
   const mapped = (name: string) => JSON.stringify({ compilerOptions: { paths: { 'kit-alias': [`./node_modules/kit/${name}.d.ts`] } } });
   put(root, {
@@ -61,8 +53,8 @@ function put(root: string, files: Record<string, string>): void {
 }
 
 it.each([false, true])('refreshes the runtime provider when its project changes (source index: %s)', async (indexed) => {
-  process.env['VARIANCE_AUTHORITY_CACHE'] = temporary('va-provider-cache-');
-  const root = realpathSync(temporary('va-provider-project-'));
+  process.env['VARIANCE_AUTHORITY_CACHE'] = mkdtempSync(join(tmpdir(), 'va-provider-cache-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-provider-project-')));
   execFileSync('git', ['init', '--quiet', root]);
   const mapped = (provider: string) => JSON.stringify({ compilerOptions: { paths: { kit: [`./providers/${provider}/entry.js`] } } });
   const configPackage = (target: string) => JSON.stringify({ name: 'project-base', exports: `./${target}.json` });
