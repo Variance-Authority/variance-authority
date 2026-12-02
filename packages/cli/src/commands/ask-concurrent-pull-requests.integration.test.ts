@@ -215,6 +215,7 @@ describe('variance ask concurrent, with pull requests', () => {
     const bin = join(home, 'git-only');
     mkdirSync(bin);
     symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     vi.stubEnv('PATH', bin);
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
@@ -235,6 +236,7 @@ describe('variance ask concurrent, with pull requests', () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     gh("echo 'not json'");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` answered with something that is not its JSON.');
   });

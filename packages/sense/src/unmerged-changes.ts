@@ -1,7 +1,8 @@
 /**
  * What other unmerged work on this machine and in open pull requests changed,
- * set beside the change in this checkout: the files both touched, and the lines
- * both touched, in the numbers of this checkout's merge base with the mainline.
+ * set beside the change in this checkout, or beside the files and lines an
+ * asker names before it edits them: the files both touched, and the lines both
+ * touched, in the numbers of this checkout's merge base with the mainline.
  *
  * Git owns every answer. Each change is its diff from its own merge base with
  * the mainline, a worktree's read to its files on disk, so uncommitted work
@@ -20,9 +21,9 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
-import { changedLines, type LineRange } from './test-selection/diff-lines.js';
+import { changedLines, gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
-import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
+import { changeInRecord, hunksByFile, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
 import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
@@ -49,11 +50,20 @@ interface ReadChange extends ChangeRead {
   readonly head: string;
 }
 
+/** A file an asker plans to change, and the lines of it, as its checkout holds them, when it names some. */
+export interface PlannedPlace {
+  readonly file: string;
+  readonly lines?: LineRange;
+}
+
 /** The answer: what the asked change is, and every other change that shares something with it. */
 export interface UnmergedChanges {
   readonly mainline: string;
   readonly base: string;
+  /** The files compared: those named when the asker named some, and this checkout's changed files when it did not. */
   readonly files: number;
+  /** Whether the asked side is the files the asker named or this checkout's diff. */
+  readonly asked: 'named' | 'diff';
   readonly sharing: readonly Sharing[];
   /** Other changes read that share nothing with the asked one. */
   readonly apart: number;
@@ -150,6 +160,36 @@ function commitChange(root: string, head: string, mainline: string): ReadChange 
 
 const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.lines.keys());
 
+/** The same change read the other way: from the checkout's files back to its base. */
+const inverse = (hunks: readonly Hunk[]): readonly Hunk[] =>
+  hunks.map(({ oldStart, oldCount, newStart, newCount }) => ({ oldStart: newStart, oldCount: newCount, newStart: oldStart, newCount: oldCount }));
+
+/**
+ * Named lines, read as the checkout holds them, in its base's numbers: carried
+ * back through the checkout's own change to the file. Lines the change only
+ * inserted stand after the base line they follow, beside the lines it kept. A file named with no lines
+ * compares by name alone.
+ */
+function plannedAt(planned: readonly PlannedPlace[], mine: ReadChange): ReadonlyMap<string, readonly LineRange[]> {
+  const out = new Map<string, LineRange[]>();
+  for (const { file, lines } of planned) {
+    const ranges = out.get(file) ?? [];
+    out.set(file, ranges);
+    if (lines === undefined) continue;
+    const back = inverse(mine.hunks.get(file) ?? []);
+    const placed = placeThrough(back, { startLine: lines.start, endLine: lines.end });
+    if (placed !== undefined) ranges.push({ start: placed.lines.startLine, end: placed.lines.endLine });
+    ranges.push(...written(back, lines));
+  }
+  return out;
+}
+
+/** Where in the base a change inserted the lines of `range`: after the line its insertion follows. */
+function written(back: readonly Hunk[], range: LineRange): readonly LineRange[] {
+  return back.filter((hunk) => hunk.newCount === 0 && hunk.oldStart <= range.end && hunk.oldStart + hunk.oldCount - 1 >= range.start)
+    .map((hunk) => gapAfter(hunk.newStart));
+}
+
 /**
  * The other change's lines in `base`'s numbers: its own when it stands on
  * `base`, carried there when it does not. Every file it lists stays, as
@@ -226,16 +266,21 @@ export function holdsCommit(root: string, commit: string): boolean {
 
 /**
  * Every other worktree of the repository at `root`, and every pull request in
- * `pullRequests`, set beside the change in the checkout at `root`. A pull
- * request whose head is a worktree's is that worktree's change, seen twice; one
- * whose head is this checkout's is this change. `mainline` is a ref git reads,
- * such as `refs/remotes/origin/HEAD`.
+ * `pullRequests`, set beside the change in the checkout at `root`, or beside
+ * the `planned` places when any are named. A pull request whose head is a
+ * worktree's is that worktree's change, seen twice; one whose head is this
+ * checkout's is this change. `mainline` is a ref git reads, such as
+ * `refs/remotes/origin/HEAD`. With nothing named and nothing changed there is
+ * nothing to compare, and no other change, nor the pull requests, is read.
  */
-export function unmergedChanges(root: string, mainline: string, pullRequests: readonly ListedPullRequest[] = []): UnmergedChanges {
+export function unmergedChanges(root: string, mainline: string, pullRequests: () => readonly ListedPullRequest[], planned: readonly PlannedPlace[] = []): UnmergedChanges {
   const here = real(git(root, ['rev-parse', '--show-toplevel']).trim());
   const head = git(here, ['rev-parse', 'HEAD']).trim();
-  const mine = worktreeChange(here, head, mainline);
-  if (mine === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
+  const changed = worktreeChange(here, head, mainline);
+  if (changed === undefined) throw new Error(`\`${mainline}\` and this checkout's HEAD share no history`);
+  const asked = planned.length > 0 ? 'named' : 'diff';
+  const mine = asked === 'named' ? { ...changed, lines: plannedAt(planned, changed) } : changed;
+  if (filesOf(mine).size === 0) return { mainline, base: mine.base, files: 0, asked, sharing: [], apart: 0, unread: [], filesCut: [], otherBase: [] };
 
   const trees = worktreesOf(here);
   const ownBranch = trees.find((tree) => real(tree.path) === here)?.branch;
@@ -265,7 +310,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
   }
   const commits = new Map<string, Candidate['read']>();
-  for (const pull of pullRequests) {
+  for (const pull of pullRequests()) {
     // A pull request is a worktree's change when, from this repository, it is on that worktree's branch, pushed then or earlier,
     // and otherwise when it points at that worktree's commit: worktrees cut at one commit differ by their edits, and the branch tells them apart.
     const sameRepository = pull.crossRepository !== true;
@@ -302,5 +347,5 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     if (shared.length === 0) apart += 1;
     else sharing.push(...together(shared));
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut, otherBase };
+  return { mainline, base: mine.base, files: filesOf(mine).size, asked, sharing, apart, unread, filesCut, otherBase };
 }
