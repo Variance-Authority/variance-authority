@@ -249,7 +249,7 @@ describe('variance ask concurrent, with pull requests', () => {
   it('names the pull requests as not read, and says `gh` failed, when `gh` refuses its login on a GitHub host', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    gh("case \"$*\" in \"auth status --active --hostname github.com\") exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
+    gh("case \"$*\" in \"auth token --hostname github.com\") echo gho_stub; exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
@@ -304,7 +304,7 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 
-  it('reads the pull requests of the active account, though another account on the host fails its check', async () => {
+  it('reads the pull requests of a host `gh` stores a token for, though `gh auth status` fails there', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
@@ -312,7 +312,11 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
-    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('auth status --active --hostname github.com');
+    expect(out).not.toContain('holds no login');
+    expect(out).not.toContain('gho_stub');
+    const asks = readFileSync(join(home, 'gh-asked'), 'utf8');
+    expect(asks).toContain('auth token --hostname github.com');
+    expect(asks).not.toContain('auth status');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {

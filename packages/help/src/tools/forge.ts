@@ -49,10 +49,11 @@ interface Adapter {
   readonly read: (root: string, remote: Remote) => ForgeRead;
 }
 
-/** What a CLI printed, or how it failed: `missing` when it is not installed. */
-function ran(cli: string, args: readonly string[], root: string): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
+/** What a CLI printed, or how it failed: `missing` when it is not installed. With `discard`, what it printed is never read, and `out` is empty. */
+function ran(cli: string, args: readonly string[], root: string, discard = false): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
   try {
-    return { out: execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
+    const out = execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', discard ? 'ignore' : 'pipe', 'pipe'] }) as string | null;
+    return { out: out ?? '' };
   } catch (error) {
     if ((error as { code?: unknown }).code === 'ENOENT') return { missing: true };
     const { status, stderr } = error as { status?: unknown; stderr?: unknown };
@@ -66,15 +67,16 @@ const exit = (failed: { readonly status?: number } | { readonly missing: true })
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
 
 /**
- * `gh` owns a host whose active account it holds a login for (`gh auth status
- * --active --hostname`: an expired account beside it does not count), and
- * lists the open pull requests of the mainline's remote there, by `--repo`, so
- * another repository's pull requests — another remote's, or the one `GH_REPO`
- * names — are never taken for the mainline's.
+ * `gh` owns a host it stores a token for (`gh auth token --hostname`, the active
+ * account's, read offline and never printed), so a token the forge refuses or a
+ * network that fails is `gh pr list` failing, not a host `gh` holds no login
+ * for. It lists the open pull requests of the mainline's remote there, by
+ * `--repo`, so another repository's pull requests — another remote's, or the
+ * one `GH_REPO` names — are never taken for the mainline's.
  */
 const github: Adapter = {
   read: (root, remote) => {
-    const login = ran('gh', ['auth', 'status', '--active', '--hostname', remote.host], root);
+    const login = ran('gh', ['auth', 'token', '--hostname', remote.host], root, true);
     if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
     if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
