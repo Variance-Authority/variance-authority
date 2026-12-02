@@ -4,7 +4,9 @@
 //! is looked up in all of them. A `use` inside an inline module or a block
 //! binds its name over that scope. A use is recorded by name alone, so an
 //! import of a name one of the file's items has is not recorded: its lines
-//! would be read as the item's.
+//! would be read as the item's. Nor is a name `use`s bind to two paths in two
+//! scopes, as `use a::run` at the top and `use b::run` in `mod tests` do: each
+//! import's lines would be read as the other's.
 //!
 //! No resolver runs, so scope is walked by hand, as the language writes it: a
 //! function's and a closure's parameters, a `let` from the statement after it,
@@ -22,9 +24,11 @@
 //! `super::f` from an inline module use `f`, and `other::f` uses nothing here.
 //!
 //! A macro's arguments are tokens, not a tree: an identifier in them is a use
-//! when it names an item and is not a field after `.` or a path's tail after
-//! `::`. A `let` inside a macro binds nothing here, and a name formatted in a
-//! string, `"{name}"`, is no use.
+//! when it names an item or an import and is not a field after `.` or a path's
+//! tail after `::`. A `let` inside a macro binds nothing here, and a name
+//! formatted in a string, `"{name}"`, is no use. An attribute is not read:
+//! `#[test]` names the built-in even where the file imports a function `test`,
+//! and an import's kind cannot be seen.
 
 // compass: variance-authority.reach.relations
 
@@ -50,6 +54,9 @@ enum Space {
 /// lookup allocates nothing.
 type Names = [HashSet<String>; 3];
 
+/// Each name a `use` binds that no item has, with the scope and the path of every `use` binding it.
+type Taken = HashMap<String, HashSet<(usize, Vec<String>)>>;
+
 /// One scope: what it binds, what it imports, and, for an inline module, how
 /// many modules deep it sits.
 #[derive(Default)]
@@ -71,6 +78,7 @@ struct Walker<'a> {
     imports: HashSet<String>,
     /// The items a pattern names rather than binds: a `const` and a unit or tuple struct.
     patterned: HashSet<String>,
+    taken: Taken,
     frames: Vec<Frame>,
     seen: HashSet<(String, u32)>,
     /// The cursors [`Children`] walks with, one per level of the walk in progress.
@@ -82,14 +90,16 @@ struct Walker<'a> {
 pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     let root = tree.root_node();
     let mut items = Names::default();
-    let mut imports = HashSet::new();
+    let mut top = Vec::new();
     let mut patterned = HashSet::new();
     let mut spare = Vec::new();
     let mut children = Children::of(root, &mut spare);
     for (child, _) in children.by_ref().filter(|(child, _)| child.is_named()) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
-            imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
+            for (path, local, glob) in used(argument, source, &[]) {
+                top.extend(binding(&path, local, glob).map(|name| (name, path)));
+            }
             continue;
         }
         for (space, name) in item_names(child, source) {
@@ -103,16 +113,33 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     // A use is recorded by name alone, and the file's own lines of an item
     // are every line of its name: an import an item shares a name with, as
     // `mod order;` does `use crate::order::order;`, would be read as the item's.
-    imports.retain(|name| !items.iter().any(|names| names.contains(name)));
+    let mut taken = Taken::new();
+    for (name, path) in top.into_iter().filter(|(name, _)| !items.iter().any(|names| names.contains(name))) {
+        taken.entry(name).or_default().insert((root.id(), path));
+    }
+    let imports: HashSet<String> = taken.keys().cloned().collect();
     if items.iter().all(HashSet::is_empty) && imports.is_empty() {
         return Vec::new();
     }
 
-    let mut walker = Walker { source, items, imports, patterned, frames: vec![Frame::default()], seen: HashSet::new(), spare };
+    let mut walker = Walker { source, items, imports, patterned, taken, frames: vec![Frame::default()], seen: HashSet::new(), spare };
     walker.each(root, |walker, child, _| walker.node(child));
-    let mut found: Vec<OwnUse> = walker.seen.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
+    let clashing = clashing(&walker.taken);
+    let mut found: Vec<OwnUse> =
+        walker.seen.into_iter().filter(|(name, _)| !clashing.contains(name)).map(|(name, line)| OwnUse { name, line }).collect();
     found.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
     found
+}
+
+/// The names `use`s bind to two paths in two scopes. Two paths in one scope
+/// are one under each `cfg`, and one path in two scopes is the same import.
+fn clashing(taken: &Taken) -> HashSet<String> {
+    let spread = |uses: &HashSet<(usize, Vec<String>)>| {
+        let scopes: HashSet<_> = uses.iter().map(|(scope, _)| scope).collect();
+        let paths: HashSet<_> = uses.iter().map(|(_, path)| path).collect();
+        scopes.len() > 1 && paths.len() > 1
+    };
+    taken.iter().filter(|(_, uses)| spread(uses)).map(|(name, _)| name.clone()).collect()
 }
 
 /// The names an item binds where it is written, each in its namespace.
@@ -261,7 +288,11 @@ impl<'a> Walker<'a> {
                         for space in [Space::Value, Space::Type, Space::Macro] {
                             self.bind(space, name.clone());
                         }
-                    } else if let Some(frame) = self.frames.last_mut() {
+                        continue;
+                    }
+                    let scope = node.parent().map_or(0, |scope| scope.id());
+                    self.taken.entry(name.clone()).or_default().insert((scope, path));
+                    if let Some(frame) = self.frames.last_mut() {
                         frame.imported.insert(name.clone(), name);
                     }
                 }

@@ -3,9 +3,12 @@
 //!
 //! A generic parameter binds a type or a `const`, a function parameter binds
 //! its pattern, and a pattern binds its plain names, except one that names a
-//! `const` or a unit struct, which it uses. A macro's arguments are tokens: an
-//! identifier among them is a use unless it is a field after `.`, a path's tail
-//! after `::` or a key before `:`.
+//! `const`, a unit struct or a variant, which it uses. The file's own are
+//! known; an import's kind is not, so an imported name is read by Rust's
+//! naming: a `const`, a struct and a variant start upper case, and a
+//! function, which no pattern names, lower case. A macro's arguments are
+//! tokens: an identifier among them is a use unless it is a field after `.`, a
+//! path's tail after `::` or a key before `:`.
 
 // compass: variance-authority.reach.relations
 
@@ -57,16 +60,14 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// A pattern binds its plain names, except one that names a `const` or a
-    /// unit struct, which it uses; the path a struct or tuple pattern is
-    /// written with is a use too.
+    /// A pattern binds its plain names, except one that names a `const`, a
+    /// unit struct or a variant, which it uses; the path a struct or tuple
+    /// pattern is written with is a use too.
     pub(super) fn pattern(&mut self, node: Node<'a>) {
         match node.rust_kind() {
             "identifier" => {
-                // FIXME: a name a `use` imports is bound here, though it may name a `const`
-                // or a unit struct, so `LIMIT =>` after `use a::LIMIT;` records no use.
                 let name = self.text(node);
-                if self.patterned.contains(name) {
+                if self.patterned.contains(name) || (!self.item(name) && name.starts_with(char::is_uppercase)) {
                     if let Some(item) = self.resolve(name, &[Space::Value]) {
                         return self.found(item, node);
                     }

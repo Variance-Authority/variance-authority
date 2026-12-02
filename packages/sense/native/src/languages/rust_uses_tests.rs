@@ -132,8 +132,9 @@ fn a_use_binds_its_alias_or_its_last_segment_and_a_glob_or_an_underscore_binds_n
         "use crate::git::{self, Oid};\n",
         "use crate::all::*;\n",
         "use crate::traits::Read as _;\n",
-        "fn open(id: Oid) -> git::Repo { Repo::open(id) }\n",
+        "fn open(id: Oid) -> git::Repo { all::Repo::open(id) }\n",
     ));
+    // `all` on line 4 names the module the glob reads, which the glob does not bind.
     assert_eq!(found, vec![one("Oid", 4), one("git", 4)]);
 }
 
@@ -179,4 +180,49 @@ fn an_import_of_a_name_an_item_of_the_file_has_is_not_recorded_as_a_use_of_that_
 fn a_const_in_a_pattern_is_a_use_and_a_binding_of_another_name_is_not() {
     let found = uses("const LIMIT: u32 = 3;\nfn f(x: u32) -> bool { match x { LIMIT => true, other => other > LIMIT } }\n");
     assert_eq!(found, vec![one("LIMIT", 2)]);
+}
+
+#[test]
+fn a_name_two_uses_bind_to_different_paths_in_different_scopes_is_not_recorded() {
+    let found = uses(concat!(
+        "use crate::p::run;\n",
+        "use crate::a::read;\n",
+        "use crate::a::write;\n",
+        "#[cfg(unix)]\n",
+        "use crate::unix::open;\n",
+        "#[cfg(windows)]\n",
+        "use crate::windows::open;\n",
+        "fn f() { run(); read(); write(); open(); }\n",
+        "mod m {\n",
+        "    use crate::q::run;\n",
+        "    use crate::a::read;\n",
+        "    fn g() { run(); read(); }\n",
+        "}\n",
+        "mod x { use crate::p::Y; fn h() -> Y { Y } }\n",
+        "mod z { use crate::q::Y; fn i() -> Y { Y } }\n",
+        "fn j() { use crate::b::write; write(); }\n",
+    ));
+    // `run`, `write` and `Y` each name two imports: rows keyed by name would
+    // read each one's lines as the other's. Two `open`s in one scope are one
+    // under each `cfg`, and `read` is the same import twice.
+    assert_eq!(found, vec![one("open", 8), one("read", 8), one("read", 12)]);
+}
+
+#[test]
+fn an_imported_name_in_a_pattern_is_a_use_when_it_starts_upper_case_and_a_binding_when_not() {
+    let found = uses(concat!(
+        "use crate::limits::LIMIT;\n",
+        "use crate::run::handler;\n",
+        "use std::cmp::Ordering::{self, Less};\n",
+        "fn f(n: u32, o: Ordering) -> u32 {\n",
+        "    let m = match n {\n",
+        "        LIMIT => 0,\n",
+        "        handler => handler,\n",
+        "    };\n",
+        "    match o { Less => m, _ => LIMIT }\n",
+        "}\n",
+    ));
+    // A `const`, a unit struct and a variant are written upper case, and a
+    // function, which a pattern cannot name, lower case.
+    assert_eq!(found, vec![one("Ordering", 4), one("LIMIT", 6), one("LIMIT", 9), one("Less", 9)]);
 }

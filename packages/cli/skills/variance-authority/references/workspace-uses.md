@@ -32,8 +32,16 @@ apps/app/src/hello.ts:1 — @acme/app; used on line 2
 In a Rust file these lines are found by scope. The name a `use` binds, its
 alias or the last segment of its path, is listed in a function body, a
 closure, a macro argument and a type, and in an inline module that imports it
-with its own `use` or with `use super::*`. A parameter or a local of the same
-name is another name and is not listed.
+with its own `use` or with `use super::*`. A bare pattern lists it when the
+name starts upper case, as a `const`, a unit struct and a variant are written;
+a lower-case one binds a local. A parameter or a local of the same name is
+another name and is not listed. Inside a macro's arguments a closure parameter
+or a `let` is not read, so the name there is listed, and a name formatted in a
+string, `"{name}"`, is not. An attribute is not read either, so a name used
+only as `#[napi]` or in a `derive` list has no indexed local use. When two
+`use`s bind one name to different paths in different scopes, neither lists a
+line, and `--consumer` says the import has no indexed local use. When one of
+the file's items has the name too, the import lists the item's lines.
 
 To see how one importer uses the binding, pass its exact workspace path:
 `variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
