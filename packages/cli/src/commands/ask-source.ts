@@ -8,7 +8,6 @@ import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { mainlineRef } from '../share-lines.js';
 import { invocationOf } from './asking.js';
-import { landedRecords } from './landed-record.js';
 import { selectMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
 
@@ -172,6 +171,8 @@ export async function landedSource(root: string, input: Readonly<Record<string, 
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to read: the share section does not parse: ${selected.unconfigured}`);
   const mainline = selected.named === undefined ? undefined : mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name);
   const read = landedOf(root, input, mainline);
+  // The record's half reads `covering`'s modules, which no other question loads.
+  const { landedRecords } = await import('./landed-record.js');
   const records = await landedRecords(root, read);
   return { answer: () => formatLanded(read, records), at: undefined };
 }
