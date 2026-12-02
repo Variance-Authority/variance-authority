@@ -1,3 +1,5 @@
+// compass: variance-authority.report.agent-surface
+
 //! The grep filter experiment's filters, matchers and measures. Run by hand:
 //! `GREP_EXPERIMENT=<root> cargo test --release grep_experiment -- --ignored --nocapture`.
 
@@ -10,7 +12,7 @@ use rayon::prelude::*;
 
 use super::{corpus, fold, holds, words_of, File, Query};
 
-/// Two probe positions for one key, from one mixed hash (as `grep_signature.rs`).
+/// Two probe positions for one key, from one mixed hash (the protocol's `tri8` hash).
 fn probes(key: u64, bits: usize) -> [usize; 2] {
     let mut hash = key.wrapping_add(0x9e37_79b9_7f4a_7c15);
     hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -153,15 +155,24 @@ fn rg_pattern(query: &Query) -> String {
     format!("(?i){}", query.words.iter().zip(&query.edits).map(|(w, &e)| word(w, e)).collect::<Vec<_>>().join(".*?"))
 }
 
+/// The files `grep-searcher` finds a line of with the generated pattern, as `ask grep`'s engine reads them.
 fn rg_files(files: &[File], query: &Query) -> Vec<bool> {
-    let regex = regex::bytes::Regex::new(&rg_pattern(query)).expect("pattern");
-    files.par_iter().map(|f| f.text.split(|&b| b == b'\n').any(|line| regex.is_match(line))).collect()
+    use grep_regex::RegexMatcher;
+    use grep_searcher::{sinks::UTF8, SearcherBuilder};
+    let matcher = RegexMatcher::new_line_matcher(&rg_pattern(query)).expect("pattern");
+    files.par_iter().map(|f| {
+        let mut found = false;
+        let mut searcher = SearcherBuilder::new().line_number(false).build();
+        let _ = searcher.search_slice(&matcher, &f.text, UTF8(|_, _| { found = true; Ok(false) }));
+        found
+    }).collect()
 }
 
 fn frizbee_files(files: &[File], query: &Query) -> Vec<bool> {
     use neo_frizbee::{Config, Matcher};
     files.par_iter().map(|f| {
-        let lines: Vec<&str> = f.text.split(|&b| b == b'\n').filter_map(|l| std::str::from_utf8(l).ok()).filter(|l| l.len() <= 1024).collect();
+        let owned: Vec<String> = f.text.split(|&b| b == b'\n').map(|l| String::from_utf8_lossy(l).into_owned()).collect();
+        let lines: Vec<&str> = owned.iter().map(String::as_str).collect();
         let mut matcher = Matcher::from_query(&query.text, &Config::default());
         !matcher.match_list(&lines).is_empty()
     }).collect()
@@ -182,6 +193,8 @@ fn grep_experiment() {
     let threads = rayon::current_num_threads();
     let head = std::process::Command::new("git").arg("-C").arg(root).args(["rev-parse", "HEAD"]).output().unwrap();
     let load = std::process::Command::new("uptime").output().unwrap();
+    let harness = std::process::Command::new("git").args(["rev-parse", "HEAD"]).output().unwrap();
+    println!("harness {}", String::from_utf8_lossy(&harness.stdout).trim());
     println!("corpus {} at {} on {threads} threads; {}", root.display(), String::from_utf8_lossy(&head.stdout).trim(), String::from_utf8_lossy(&load.stdout).trim());
     let (files, dirs) = corpus(root);
     let text: usize = files.iter().map(|f| f.text.len()).sum();
@@ -211,21 +224,48 @@ fn grep_experiment() {
         }
     }
     if only.as_ref().is_none_or(|o| o.split(',').any(|m| m == "matchers")) {
+        let load = std::process::Command::new("uptime").output().unwrap();
+        println!("matchers start; {}", String::from_utf8_lossy(&load.stdout).trim());
         let lines: usize = files.iter().map(|f| f.text.split(|&b| b == b'\n').count()).sum();
         println!("lines {lines}");
         for (query, truth) in queries.iter().zip(&truth) {
-            let s = Instant::now();
-            let rg = rg_files(&files, query);
-            let rg_ms = ms(s.elapsed());
-            let s = Instant::now();
-            let fz = frizbee_files(&files, query);
-            let fz_ms = ms(s.elapsed());
-            let s = Instant::now();
-            let _: Vec<bool> = files.par_iter().map(|f| holds(&fold(&f.text), query)).collect();
-            let folded_ms = ms(s.elapsed());
+            let timed = |run: &dyn Fn() -> Vec<bool>| -> (Vec<bool>, f64) {
+                let mut got = Vec::new();
+                let time = median((0..3).map(|_| { let s = Instant::now(); got = run(); s.elapsed() }).collect());
+                (got, ms(time))
+            };
+            let (rg, rg_ms) = timed(&|| rg_files(&files, query));
+            let (fz, fz_ms) = timed(&|| frizbee_files(&files, query));
+            let (_, folded_ms) = timed(&|| files.par_iter().map(|f| holds(&fold(&f.text), query)).collect());
             let (rg_missed, rg_extra) = compare("rg", &rg, truth);
             let (fz_missed, fz_extra) = compare("frizbee", &fz, truth);
             println!("matcher\t{}\t{}\tfolded_ms {folded_ms:.0}\trg_ms {rg_ms:.0}\trg_missed {rg_missed}\trg_extra {rg_extra}\tfrizbee_ms {fz_ms:.0}\tfrizbee_missed {fz_missed}\tfrizbee_extra {fz_extra}", query.form, query.text);
+        }
+    }
+}
+
+/// Levenshtein distance from `word` to the nearest substring of `text`, by the full table.
+fn nearest(word: &[u8], text: &[u8]) -> usize {
+    let mut row: Vec<usize> = vec![0; text.len() + 1];
+    for (i, &w) in word.iter().enumerate() {
+        let mut next = vec![i + 1; text.len() + 1];
+        for (j, &t) in text.iter().enumerate() {
+            next[j + 1] = (row[j + 1] + 1).min(next[j] + 1).min(row[j] + usize::from(w != t));
+        }
+        row = next;
+    }
+    row.into_iter().min().unwrap()
+}
+
+#[test]
+fn first_end_finds_a_word_exactly_when_the_full_table_does() {
+    let mut stream = super::Stream(0xab1e);
+    for _ in 0..2000 {
+        let pick = |stream: &mut super::Stream, n: usize| -> Vec<u8> { (0..n).map(|_| b"abcd"[(stream.next() % 4) as usize]).collect() };
+        let word = { let n = 2 + (stream.next() % 9) as usize; pick(&mut stream, n) };
+        let text = { let n = (stream.next() % 30) as usize; pick(&mut stream, n) };
+        for edits in [0, 1] {
+            assert_eq!(super::first_end(&word, &text, edits).is_some(), nearest(&word, &text) <= edits, "{word:?} in {text:?} at {edits}");
         }
     }
 }

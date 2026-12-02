@@ -148,4 +148,12 @@ it agrees with `folded` on every ground-truth file and is faster per byte.
 
 ## Amendments
 
-None yet.
+None to the method. Two notes written after the runs:
+
+- `grep_signature.rs`, named in the `tri8` row, was removed after the runs.
+  Every trigram filter was measured through the harness's own Bloom filter,
+  with the same hash and sizing.
+- The first run's `rg` matcher used the `regex` crate rather than
+  `grep-regex`/`grep-searcher`, as the Matchers table names. It was
+  corrected, and the matchers alone were run again. The journal reports the
+  corrected run.
