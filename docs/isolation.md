@@ -1,13 +1,12 @@
-# The isolator: module state, one value per session
+# The isolator: module state, one value per test
 
 A module-level variable outlives the test that changed it, so a suite passes in
-the order it was written and fails in another. The usual cures load every module
-again for each test file, or ask each module for a reset handler that somebody
-has to write. The isolator, `@variance-authority/isolator`, does neither: at
-build time it moves each module's mutable state into a frame that keeps one set
-of values per *session*. A module loads once, and every test, request or story
+the order it was written and fails in another. The isolator,
+`@variance-authority/isolator`, rewrites each module at build time so that its
+mutable state has one value per test. A module still loads once; each test
 reads its own copy, starting from what the module held when it finished
-loading. It is experimental: what the frame costs a hot path is not measured.
+loading. You add it as a plugin, or a transformer, to the runner you have. It
+is experimental: what the rewrite costs a hot path is not measured.
 
 ## A counter that remembers the test before
 
@@ -21,7 +20,7 @@ export const next = () => {
 };
 ```
 
-Two tests each expect a fresh counter to count `1`. Run in one file, the second
+Two tests in one file each expect a fresh counter to count `1`. The second
 reads what the first left:
 
 ```text
@@ -29,72 +28,93 @@ reads what the first left:
 AssertionError: expected 2 to be 1 // Object.is equality
 ```
 
-Add the isolator's Vitest plugin to the config, with ioc's reset driver in the
-setup file as the reference shows, and both pass. The test file and `counter.js` are the same; what the build hands the
-runner is not.
-
-## Load once, give each session its own values
-
-Loading every module again for each test file, as Vitest's `isolate: true` or a
-fresh worker does, resets everything and pays for it in every file. Calling
-`vi.resetModules()` resets more often and splits a singleton two modules shared
-into two objects. A reset handler per variable, through
+Add the plugin, and a setup file that tells the isolator where one test ends
+and the next begins. That signal comes from
 [`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc),
-is exact and cheap, and stops working in a codebase with hundreds of variables
-nobody is going to annotate.
+the package whose reset hooks the isolator writes for you:
 
-The isolator writes those handlers for you. Every place that reads a rewritten
-variable reads it from the frame, and the frame answers with the current
-session's value. The environment says what a session is:
+```js
+// vitest.config.js
+import { isolator } from '@variance-authority/isolator/vite';
+import { defineConfig } from 'vitest/config';
 
-- in a test run, each test, through ioc's reset driver;
-- in Node, `isolated(fn)`, carried through every `await`;
-- in React Server Components, the request;
-- in a browser or a Storybook page, the run since the last `nextSession()`.
+export default defineConfig({ plugins: [isolator()], test: { setupFiles: ['./reset.setup.js'] } });
+```
 
-## A session starts where the module finished loading
+```js
+// reset.setup.js
+import { configureResetHandler } from '@variance-authority/ioc/reset/setup';
+import { afterEach, beforeEach } from 'vitest';
 
-What a module does as it loads belongs to every session: a `let` reassigned, a
-handler pushed, a `Map` filled. A test starts from that, plus what its own file
-wrote while it was collected and in its `beforeAll` hooks, as it would in a
-worker of its own. What the test and its `beforeEach` write is gone before the
-next test. Test files are not rewritten, so a test file's own `let` still
-carries what a `beforeAll` set.
+configureResetHandler(beforeEach, afterEach);
+```
 
-## Only what a session can change moves
+The test file and `counter.js` are unchanged:
+
+```text
+ ✓ src/counter.test.js > the first call counts one 1ms
+ ✓ src/counter.test.js > a fresh counter counts one too 0ms
+```
+
+## Why not load the modules again
+
+Vitest's `isolate: true`, like a fresh worker per file, loads every module
+again for each test file: everything resets, and every file pays for the load.
+Calling `vi.resetModules()` between tests loads them again per test, and splits
+a singleton two modules shared into two objects. A reset hook per variable,
+written with ioc, is exact and cheap, and nobody writes hundreds of them.
+
+The isolator writes those hooks at build time. Each rewritten variable is read
+through a small object per module that holds one set of values for each test,
+so nothing loads again and nothing is annotated by hand. Outside tests the same
+rewrite gives each request in Node or React Server Components, or each story in
+Storybook, its own values;
+[the reference](../packages/isolator/README.md#where-the-session-comes-from)
+lists them.
+
+## Where a test starts
+
+- What a module does as it loads is every test's: a `let` reassigned, a `Map`
+  filled.
+- What the test file writes as it is collected and in `beforeAll` is every
+  test's in that file, as in a worker of its own.
+- What a test and its `beforeEach` write is gone before the next test.
+- Test files are not rewritten, so a test file's own `let` still carries what a
+  `beforeAll` set.
+
+## What it leaves shared, and says so
 
 A `let` the module writes, and a declaration holding an object, an array or a
-new `Map` or `Set`, move into the frame. A function, a class and anything
-exported keep the bindings they always had, so a component or a handler is the
-one every caller saw.
+new `Map` or `Set`, are rewritten. A function, a class and anything exported
+keep the bindings they always had, so a component or a handler is the one every
+caller saw.
 
-What it cannot rewrite safely it leaves shared, and says so as a build warning,
-the line it left and why:
+What it cannot rewrite safely it leaves shared, and names in a build warning:
 
 ```text
 isolator: src/mode.ts:1 `mode` stays shared: an exported `let` is read by its importers as a live binding, which no getter can stand in for
 ```
 
-An exported `let`, an object handed to another module as this one loads, and an
-instance of a class are left this way. A declaration marked `@isolator-ignore`,
-and a module its package lists in `sideEffects`, stay shared on purpose: a
-connection pool or a registry is meant to be one.
+The same goes for an object handed to another module as this one loads, since
+that module holds the original, and for an instance of a class, which a test's
+copy cannot be made of. Two kinds are shared on purpose: a declaration marked
+`@isolator-ignore`, and a module its package lists in `sideEffects`, the field
+bundlers already read to keep a module that does something as it loads, such as
+a registry or a connection pool.
 
-## State no module owns
+## What it does not catch
 
-`process.env`, a property a test puts on `globalThis`, a timer still pending
-and a listener left on `document` live outside any module. Each has a function
-that isolates it per session from the call on: `isolateEnv`, `isolateGlobals`,
-`isolateTimers` and `isolateListeners`. They are opt-in, called once from setup.
+- `process.env`, a property added to `globalThis`, a pending timer and a
+  listener left on `document` live in no module. `isolateEnv`,
+  `isolateGlobals`, `isolateTimers` and `isolateListeners`, called once from
+  setup, give each test its own.
+- A package under `node_modules` is never rewritten.
+- A value a call built, such as `memoize(fn)`, stays as built when nothing
+  writes it again; its module resets it with an ioc hook.
+- A promise or a microtask queued at the end of a test still runs in the next.
 
-## What stays outside
-
-A package under `node_modules` is never rewritten, and neither is a value a
-call built, such as `memoize(fn)`, when nothing writes it again; its module
-says how to reset it with ioc. A promise or a microtask queued at the end of a
-test still runs in the next. For what is left, a second reading names the
-writer instead of resetting it:
-[test order and shared state](flakiness.md#test-order-and-shared-state).
+For a leak that is left, [test order and shared state](flakiness.md#test-order-and-shared-state)
+finds the test that wrote it instead of resetting it.
 
 [`@variance-authority/isolator`](../packages/isolator/README.md) is the
 reference: Jest, Vitest, Storybook, Rspack and webpack setup, every entry point,
