@@ -48,21 +48,31 @@ export const gh = (body: string): void => stub('gh', body);
 export const glab = (body: string): void => stub('glab', body);
 
 /**
- * A `glab` logged in to `host` alone, whose API lists `requests` as open merge
- * requests and each one's `paths` as its diffs. Every call's arguments are
+ * A `glab` logged in to `host` alone, whose GraphQL API lists `requests` as the
+ * project's open merge requests, each with its `paths` as its diff stats and
+ * `fileCount` (as many as its paths unless given) as the files it changes, from
+ * this project unless `sourceProjectId` names a fork. Every call's arguments are
  * appended to `glab-asked` in the home.
  */
-export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[] }[]): void {
-  writeFileSync(join(home, 'mrs.json'), JSON.stringify(requests.map(({ paths: _, ...request }) => request)));
-  for (const { iid, paths } of requests) writeFileSync(join(home, `diffs-${String(iid)}.json`), JSON.stringify(paths.map((path) => ({ old_path: path, new_path: path }))));
+export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[]; readonly fileCount?: number; readonly sourceProjectId?: number }[]): void {
+  const nodes = requests.map((request) => ({
+    iid: String(request.iid),
+    diffHeadSha: request.sha,
+    sourceBranch: request.source_branch,
+    targetBranch: request.target_branch,
+    sourceProjectId: request.sourceProjectId ?? 1,
+    targetProjectId: 1,
+    diffStats: request.paths.map((path) => ({ path })),
+    diffStatsSummary: { fileCount: request.fileCount ?? request.paths.length },
+  }));
+  writeFileSync(join(home, 'mrs.json'), JSON.stringify({ data: { project: { mergeRequests: { nodes } } } }));
   glab([
     `echo "$*" >> '${join(home, 'glab-asked')}'`,
     'case "$*" in',
     `  "auth status --hostname ${host}") exit 0 ;;`,
     '  "auth status "*) exit 1 ;;',
     '  "config get host") echo gitlab.com ;;',
-    `  *"/diffs"*) iid=$(echo "$*" | sed 's|.*merge_requests/\\([0-9]*\\)/diffs.*|\\1|'); cat '${home}'/diffs-$iid.json ;;`,
-    `  *merge_requests*) cat '${join(home, 'mrs.json')}' ;;`,
+    `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
     '  *) exit 1 ;;',
     'esac',
   ].join('\n'));

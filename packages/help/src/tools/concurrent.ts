@@ -15,7 +15,7 @@
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type ListedPullRequest, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { FILES_LISTED, GITHUB, mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
+import { GITHUB, mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
@@ -136,7 +136,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
     ...filesOnly,
     ...read.otherBase.map(({ number, base }) => `${words.sigil}${String(number)}: \`${words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
-    ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
+    ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` ${words.cut}, so it may share more than this says.`),
     ...(read.proposalsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.proposalsUnread}.`]),
     ...(read.proposalsNone === undefined ? [] : [`No open proposals to read: ${read.proposalsNone}.`]),
     ...(read.proposalsUnowned === undefined ? [] : [`Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),

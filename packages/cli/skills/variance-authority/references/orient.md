@@ -260,7 +260,9 @@ no token and adds no setting. The host is that of the remote the mainline
 tracks — its fetch URL, or its push URL when it fetches from this machine — with
 an HTTPS port kept, and only that remote's proposals are read. `glab` reads it
 when it names the host as its own (gitlab.com unless set) or is logged in to it,
-listing up to 100 open merge requests and each one's diffs, named `!<n>`.
+in one GraphQL query for up to 100 open merge requests, named `!<n>`, that asks
+only for each one's number, branches, head and paths. A merge request whose
+paths GitLab lists fewer of than it changes is named as possibly sharing more.
 Otherwise `gh` reads it when its active account is logged in to the host, up to
 200 open pull requests; `GH_REPO` does not change the repository read. When the CLI
 that owns the host fails, the worktrees still answer and its proposals are named

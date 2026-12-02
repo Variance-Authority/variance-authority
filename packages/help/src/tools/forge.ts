@@ -16,8 +16,8 @@ import type { ListedPullRequest } from '@variance-authority/sense';
 /** How long a forge's CLI may take before it is stopped and the proposals are named as not read: a stalled network answers nothing. */
 const CLI_TIMEOUT_MS = 30_000;
 
-/** As many files of one proposal as are read: `gh pr list` asks for the first 100, and one page of GitLab's diffs is as many; a list this long may miss some. */
-export const FILES_LISTED = 100;
+/** As many files of one pull request as `gh pr list` gives: a list this long may miss some. */
+const FILES_LISTED = 100;
 
 /** How a forge's proposals are named in the answer, and how many of them one read lists. */
 export interface ForgeWords {
@@ -29,6 +29,8 @@ export interface ForgeWords {
   readonly sigil: string;
   /** As many as are read; a list this long says more may be open. */
   readonly limit: number;
+  /** How a proposal whose files are cut is said to be cut, after the CLI's name. */
+  readonly cut: string;
 }
 
 /** The host and project path of a remote's URL. */
@@ -61,7 +63,7 @@ function ran(cli: string, args: readonly string[], root: string): { readonly out
 const exit = (failed: { readonly status?: number } | { readonly missing: true }): string => ('status' in failed && failed.status !== undefined ? ` (exit ${String(failed.status)})` : '');
 
 /** How `gh` names its proposals. */
-export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };
+export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
 
 /**
  * `gh` owns a host whose active account it holds a login for (`gh auth status
@@ -86,12 +88,33 @@ const github: Adapter = {
   },
 };
 
-const GITLAB: ForgeWords = { cli: 'glab', noun: 'merge request', sigil: '!', limit: 100 };
+const GITLAB: ForgeWords = { cli: 'glab', noun: 'merge request', sigil: '!', limit: 100, cut: 'lists fewer of its files than it changes' };
+
+/**
+ * One GraphQL query for the open merge requests of a project and the paths each
+ * changes: only the fields the answer carries, never a title, a description or
+ * a patch. GraphQL gives at most 100 nodes a page.
+ */
+const MERGE_REQUESTS = `query($path: ID!) { project(fullPath: $path) { mergeRequests(state: opened, first: ${String(GITLAB.limit)}) { nodes { iid diffHeadSha sourceBranch targetBranch sourceProjectId targetProjectId diffStats { path } diffStatsSummary { fileCount } } } } }`;
+
+/** A merge request as `MERGE_REQUESTS` selects it; `diffStatsSummary` is null when GitLab could not count its files. */
+interface MergeRequestNode {
+  readonly iid: string;
+  readonly diffHeadSha: string | null;
+  readonly sourceBranch: string;
+  readonly targetBranch: string;
+  readonly sourceProjectId: number | null;
+  readonly targetProjectId: number;
+  readonly diffStats: readonly { readonly path: string }[] | null;
+  readonly diffStatsSummary: { readonly fileCount: number } | null;
+}
 
 /**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
  * unless set) and every host it is logged in to. It reads the open merge
- * requests of the mainline's remote, then each one's diffs for its paths.
+ * requests of the mainline's remote and their paths in one GraphQL query. A
+ * merge request whose diff stats name fewer paths than it changes files, or
+ * that GitLab could not count, is cut.
  */
 const gitlab: Adapter = {
   read: (root, remote) => {
@@ -100,34 +123,29 @@ const gitlab: Adapter = {
     if (!('out' in own && own.out.trim() === remote.host) && !('out' in ran('glab', ['auth', 'status', '--hostname', remote.host], root))) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
-    const api = (endpoint: string): { readonly rows: readonly Record<string, unknown>[] } | { readonly why: string } => {
-      const answered = ran('glab', ['api', '--hostname', remote.host, endpoint], root);
-      if (!('out' in answered)) return { why: `\`glab api\` failed${exit(answered)}` };
-      try {
-        const rows = JSON.parse(answered.out) as unknown;
-        if (Array.isArray(rows)) return { rows: rows as Record<string, unknown>[] };
-      } catch { /* named below */ }
-      return { why: '`glab api` answered with something that is not its JSON' };
+    const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
+    if (!('out' in answered)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` failed${exit(answered)}` };
+    let nodes: unknown;
+    try {
+      nodes = (JSON.parse(answered.out) as { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null } }).data?.project?.mergeRequests?.nodes;
+    } catch { /* named below */ }
+    if (!Array.isArray(nodes)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` answered without the open merge requests of ${remote.path}` };
+    return {
+      kind: 'read',
+      words: GITLAB,
+      listed: (nodes as readonly MergeRequestNode[]).map((node) => {
+        const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
+        return {
+          number: Number(node.iid),
+          head: node.diffHeadSha ?? '',
+          branch: node.sourceBranch,
+          base: node.targetBranch,
+          ...(node.sourceProjectId !== node.targetProjectId ? { crossRepository: true } : {}),
+          ...(files.length < (node.diffStatsSummary?.fileCount ?? Infinity) ? { filesCut: true } : {}),
+          files,
+        };
+      }),
     };
-    const project = `projects/${encodeURIComponent(remote.path)}/merge_requests`;
-    const open = api(`${project}?state=opened&per_page=${String(GITLAB.limit)}`);
-    if ('why' in open) return { kind: 'unread', words: GITLAB, why: open.why };
-    const listed: ListedPullRequest[] = [];
-    for (const row of open.rows) {
-      const diffs = api(`${project}/${String(row['iid'])}/diffs?per_page=${String(FILES_LISTED)}`);
-      if ('why' in diffs) return { kind: 'unread', words: GITLAB, why: diffs.why };
-      const files = [...new Set(diffs.rows.flatMap((diff) => [diff['old_path'], diff['new_path']].filter((path): path is string => typeof path === 'string')))];
-      listed.push({
-        number: Number(row['iid']),
-        head: String(row['sha']),
-        branch: String(row['source_branch']),
-        ...(typeof row['target_branch'] === 'string' ? { base: row['target_branch'] } : {}),
-        ...(row['source_project_id'] !== undefined && row['source_project_id'] !== row['target_project_id'] ? { crossRepository: true } : {}),
-        ...(diffs.rows.length >= FILES_LISTED ? { filesCut: true } : {}),
-        files,
-      });
-    }
-    return { kind: 'read', words: GITLAB, listed };
   },
 };
 

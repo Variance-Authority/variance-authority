@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asked, edit, gh, glab, home, mergeRequests, primary, worktree } from './ask-concurrent.fixture.js';
@@ -21,7 +21,12 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(out).not.toContain('!8 (apart)');
     expect(out).toContain('!7: its head is not in this clone, so only its files were compared.');
     expect(out).not.toContain('not read');
-    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.example projects/acme%2Fapp/merge_requests?state=opened');
+    const asks = readFileSync(join(home, 'glab-asked'), 'utf8');
+    expect(asks).toContain('api graphql --hostname gitlab.example -f query=');
+    expect(asks).toContain(' -f path=acme/app\n');
+    expect(asks).not.toContain('merge_requests');
+    expect(asks).not.toContain('/diffs');
+    expect(asks).not.toMatch(/\btitle\b|\bdescription\b/u);
   });
 
   it('reads the merge requests of the host `glab` names as its own, without a login there', async () => {
@@ -32,7 +37,8 @@ describe('variance ask concurrent, with merge requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('merge request !3 (theirs)\n  same file: src/a.ts');
-    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.com projects/acme%2Fgroup%2Fapp/merge_requests?state=opened');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api graphql --hostname gitlab.com -f query=');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain(' -f path=acme/group/app\n');
   });
 
   it('keeps the port of an HTTPS remote in the host `glab` is asked about', async () => {
@@ -43,7 +49,7 @@ describe('variance ask concurrent, with merge requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
-    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.example.com:8443 projects/acme%2Fapp/merge_requests?state=opened');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api graphql --hostname gitlab.example.com:8443 -f query=');
   });
 
   it('answers the worktrees and names the merge requests as not read when `glab` owns the host and its API fails', async () => {
@@ -59,17 +65,47 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(out).toContain('Open merge requests were not read: `glab api` failed (exit 1).');
   });
 
-  it('names the merge requests as not read when `glab` lists them and fails to give one\'s diffs', async () => {
+  it('says a merge request may share more when `glab` lists fewer of its files than it changes', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    mergeRequests('gitlab.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
-    rmSync(join(home, 'diffs-4.json'));
+    mergeRequests('gitlab.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/c.ts'], fileCount: 3 }]);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).not.toContain('merge request !4');
-    expect(out).toContain('Open merge requests were not read: `glab api` failed (exit 1).');
-    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('projects/acme%2Fapp/merge_requests/4/diffs');
+    expect(out).toContain('!4: `glab` lists fewer of its files than it changes, so it may share more than this says.');
+    expect(out).not.toContain('not read');
+  });
+
+  it("does not take a fork's merge request on this checkout's branch name for this change", async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    mergeRequests('gitlab.example', [{ iid: 12, sha: 'f'.repeat(40), source_branch: 'mine', target_branch: 'main', paths: ['src/a.ts'], sourceProjectId: 2 }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !12 (mine)');
+    expect(out).toContain('  same file: src/a.ts');
+  });
+
+  it('says a merge request may share more when GitLab gives neither its head, its paths nor its file count', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    const nodes = [{ iid: '4', diffHeadSha: null, sourceBranch: 'theirs', targetBranch: 'main', sourceProjectId: 1, targetProjectId: 1, diffStats: null, diffStatsSummary: null }];
+    glab(`case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('!4: `glab` lists fewer of its files than it changes, so it may share more than this says.');
+    expect(out).not.toContain('not read');
+  });
+
+  it('names the merge requests as not read when `glab api` finds no such project', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api "*) echo \'{"data":{"project":null}}\' ;; *) exit 1 ;; esac');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');
   });
 
   it('names the merge requests as not read when `glab api` answers with something that is not its JSON', async () => {
@@ -78,6 +114,6 @@ describe('variance ask concurrent, with merge requests', () => {
     glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api "*) echo "<html>502 Bad Gateway</html>" ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
-    expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered with something that is not its JSON.');
+    expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');
   });
 });
