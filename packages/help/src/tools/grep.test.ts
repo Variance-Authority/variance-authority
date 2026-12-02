@@ -400,6 +400,18 @@ describe('grep of a start point that answers nothing', () => {
     expect(said({ query: 'needle', from: 'src/nope.ts', ...page })).toMatch(/^refused: `grep` ran nothing: .+ everything under it\.$/u);
   });
 
+  it.each([
+    ['two start points are said', { from: ['fold/a/start.ts', 'fold/a/other.ts'] }],
+    ['a page is said', { from: 'fold/a/start.ts', limit: 5 }],
+  ])('reads no name folded where %s and a folder around holds it as written', (_, start) => {
+    write('fold/a/start.ts', 'const s = tidyUpBasketz;\n');
+    write('fold/a/other.ts', 'const o = 1;\n');
+    write('fold/b/sib.ts', 'export function tidyUpBaskets() {}\n');
+    const records = [reads('fold/a/start.ts'), reads('fold/a/other.ts'), reads('fold/b/sib.ts')];
+    const text = grep.run(undefined, { query: 'tidyUpBaskets', ...start }, { tree: treeOf(records, root) });
+    expect(text).toMatch(/\n\nNothing in those files matches `tidyUpBaskets`\.$/u);
+  });
+
   it('refuses a missing path as missing under a broken pattern', () => {
     expect(said({ query: '(', from: 'src/nope.ts' })).toBe(alone({ query: '(', from: 'src/nope.ts' }));
   });

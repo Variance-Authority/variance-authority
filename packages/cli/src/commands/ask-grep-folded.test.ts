@@ -93,6 +93,21 @@ describe('variance ask grep for a name no line holds as written', () => {
     expect(out).not.toContain('folded');
   });
 
+  it.each([
+    ['a limit', ['--from', 'src/fb3', '--limit', '5']],
+    ['an offset', ['--from', 'src/fb3', '--offset', '0']],
+    ['a limit on the files that reach it', ['--to', 'src/fb3', '--limit', '5']],
+  ])('under %s, reads no name folded while a folder around the start holds it as written', async (_, where) => {
+    checkout({ 'src/fb3/start.ts': 'export const s = tidyUpBasketz;\n', 'src/fb3sib/sib.ts': 'export function tidyUpBaskets() {}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'grep', '--query', 'tidyUpBaskets', ...where]);
+
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('Nothing in those files matches `tidyUpBaskets`.');
+    expect(out).not.toContain('folded');
+  });
+
   it('says the area held nothing when no line holds the name folded either', async () => {
     checkout(BODY);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

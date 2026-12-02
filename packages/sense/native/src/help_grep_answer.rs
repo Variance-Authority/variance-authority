@@ -153,16 +153,29 @@ struct Found<'a> {
 
 /// The answer of the area asked about, and where it holds nothing and no page
 /// was said, that of the nearest folder around it with a match. A name no line
-/// of the area or of any folder around it holds as written is read again
-/// folded, the area first and the folders after, in the same order.
+/// of the area or of any folder around any start point holds as written is
+/// read again folded, the area first and, where the walk is shown, the folders
+/// after, in the same order. A page or a second start point hides the walk's
+/// rows, never its check: where a folder holds the name as written, the area
+/// answers as it reads as written alone.
 pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: Surface) -> Result<String, String> {
     let Asked { query, from, to, said } = asked;
     let root = roots.workspace.to_str().ok_or("the workspace's path is not UTF-8")?;
     let against = from.is_empty();
-    let folders = match (from.as_slice(), to.as_slice()) {
-        ([only], []) | ([], [only]) if said.limit.is_none() && said.offset.is_none() => around(only, root),
-        _ => Vec::new(),
-    };
+    let shown = matches!((from.as_slice(), to.as_slice()), ([_], []) | ([], [_])) && said.limit.is_none() && said.offset.is_none();
+    let folded = Folded::of(query);
+    // The folders around every start point, each walked the way its start point reads.
+    let mut folders: Vec<(String, bool)> = Vec::new();
+    if shown || folded.is_some() {
+        let starts = from.iter().map(|start| (start, false)).chain(to.iter().map(|start| (start, true)));
+        for (start, against) in starts {
+            for folder in around(start, root) {
+                if !folders.iter().any(|(seen, way)| *seen == folder && *way == against) {
+                    folders.push((folder, against));
+                }
+            }
+        }
+    }
     let asked = from.first().or(to.first()).cloned().unwrap_or_default();
     // One reader for the question, so git's store is opened once whatever it reads.
     let reader = Reader::new(roots.graph, STORE_CROSSOVER);
@@ -189,18 +202,21 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
     let held = |found: &Found| !found.hits.file.is_empty();
     // Every folder around the start is read as written before any is read folded, each resolved once for both.
     let mut areas = Vec::new();
-    for folder in &folders {
+    for (folder, against) in &folders {
         let one = vec![folder.clone()];
-        let (from, to) = if against { (Vec::new(), one) } else { (one, Vec::new()) };
+        let (from, to) = if *against { (Vec::new(), one) } else { (one, Vec::new()) };
         // A folder the tree holds no file under is passed over, and the one around it is looked in.
         let Ok(area) = resolve(tree, root, from, to) else { continue };
         // Only a missing path meets a broken pattern here first, and it is refused as missing.
         if let Some(found) = search(&reader, query, &area, None).ok().filter(held) {
-            return elsewhere(folder, found);
+            // A walk not shown still says the name is written around the start: nothing is read folded.
+            return if shown { elsewhere(folder, found) } else { first };
         }
-        areas.push((folder, area));
+        if shown {
+            areas.push((folder, area));
+        }
     }
-    let Some(folded) = Folded::of(query) else { return first };
+    let Some(folded) = folded else { return first };
     if let Ok(area) = &start {
         let found = search(&reader, query, area, Some(&folded))?;
         if held(&found) {
