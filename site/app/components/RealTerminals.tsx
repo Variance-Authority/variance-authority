@@ -18,7 +18,7 @@ const pillars: Pillar[] = [
     without:
       "grep “discount”, open every hit, and settle on the file that looks most likely.",
     answer:
-      "The exported name, where it is declared and what its doc comment says, and the recorded test that names the same word.",
+      "The exported names, where each is declared and what its doc comment says, and the recorded test that names the same word.",
     output: orientation,
     href: "/docs/orientation",
   },
@@ -31,7 +31,7 @@ const pillars: Pillar[] = [
     answer:
       "Every region the edit touched, and each test case the last run recorded running it.",
     output: change,
-    href: "/docs/test-an-edit",
+    href: "/docs/test-level-coverage",
   },
   {
     key: "execution",
@@ -40,18 +40,18 @@ const pillars: Pillar[] = [
     without:
       "Add logging, re-run, read two stack traces side by side and reason backwards.",
     answer:
-      "The branches the passing runs took and the failing runs did not, read from recorded runs of the same test.",
+      "What each side ran that the other did not, read from recorded runs of the same test.",
     output: execution,
-    href: "/docs/understand-execution",
+    href: "/docs/test-stories#compare-readings-of-one-test",
   },
   {
     key: "review",
     label: "Review",
-    question: "One component changed. What did the screen do?",
+    question: "You changed a pricing page. What drew each difference?",
     without:
       "A pixel diff that says something moved, and a reviewer who works out what drew it.",
     answer:
-      "Each changed region named as a cause or collateral, down to the component and source line that drew it.",
+      "Each changed region named cause or collateral, with the component and source line that drew it.",
     output: reviewAnswer,
     href: "/docs/attribution",
   },
@@ -62,9 +62,9 @@ const pillars: Pillar[] = [
     without:
       "Find out at merge time, from a conflict, after both agents finished.",
     answer:
-      "Every other worktree and open pull request whose change meets yours, by file and by line.",
+      "Every other worktree whose change meets yours, by file and by line.",
     output: coordination,
-    href: "/docs/agent-workspace-api",
+    href: "/reference/packages/cli",
   },
 ];
 
@@ -84,10 +84,10 @@ export default function RealTerminals() {
         label="real output"
         title="Ask the question. Get an answer, not a guess."
       >
-        A coding agent edits in seconds, then spends minutes guessing what the
-        edit touched. Variance answers from what the source declares and what
-        the tests executed. Every terminal below is unedited output of the
-        command shown, run against a small checkout example.
+        Each checkout terminal below is the command's own output against a small
+        shop example, with machine paths printed relative to the shop. The
+        review terminal is the visual-review example's answer about a pricing
+        page.
       </SectionHead>
 
       <div className="mt-12">
@@ -95,7 +95,8 @@ export default function RealTerminals() {
       </div>
 
       <p className="mt-6 max-w-3xl font-mono text-xs leading-6 text-quiet">
-        Regenerate the checkout terminals yourself:{" "}
+        Regenerate the checkout terminals after{" "}
+        <code className="text-ivory">yarn install &amp;&amp; yarn build</code>:{" "}
         <code className="text-ivory">
           yarn workspace @variance-authority/example-checkout-case generate
         </code>{" "}

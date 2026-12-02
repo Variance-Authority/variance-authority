@@ -34,8 +34,7 @@ export default function Hero() {
           <p className="leading-7 text-quiet sm:text-lg sm:leading-8">
             Where does this belong? Which tests does the edit reach? Why
             does it fail today when it passed yesterday? Who else is in this
-            file right now? Variance answers from what your source declares
-            and what your tests executed, so you and your coding agent act on
+            file right now? Variance answers from what your source declares, what your tests executed and what your checkouts change, so you and your coding agent act on
             evidence instead of the likeliest-looking file.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">

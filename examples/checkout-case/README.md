@@ -8,7 +8,7 @@ output as the command printed it.
 ## What it produces
 
 `generate` rebuilds a throwaway git repository under `.work/` from [`shop/`](shop),
-gives it a short dated mainline history, records one Vitest run, and writes one
+gives it a short dated mainline history, records one Vitest run and four story recordings, and writes one
 file per question to [`artifacts/`](artifacts), all of which are committed:
 
 | Artifact | Command | The question |
@@ -19,9 +19,9 @@ file per question to [`artifacts/`](artifacts), all of which are committed:
 | [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent` | Is another worktree editing the same code? |
 
 The one rewrite is a path: an absolute path into `.work/` names the machine
-that ran it, so it is printed relative to the shop. Two lines carry the time of
-the run and change on every run: the snapshot time under `orientation.txt` and
-the age of the run in `change.txt`. Any other difference from a fresh run means
+that ran it, so it is printed relative to the shop. Three lines carry the time of
+the run and change on every run: the snapshot time in `orientation.txt` and
+the age of the run on two lines of `change.txt`. Any other difference from a fresh run means
 the product changed.
 
 ## Run it
@@ -37,7 +37,7 @@ case and returns each terminal; `generate` writes them. The shop's own tests run
 only inside that repository, never in this one's suite.
 
 The integration test in [`src/`](src) runs the case again and checks that every
-committed artifact is what the commands print today, apart from the two
+committed artifact is what the commands print today, apart from the three
 time-bearing lines:
 
 ```bash

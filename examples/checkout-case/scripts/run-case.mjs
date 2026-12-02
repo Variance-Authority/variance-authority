@@ -1,3 +1,13 @@
+/// <depends path="../shop/checkout/apply-coupon.test.ts" />
+/// <depends path="../shop/checkout/cart.test.ts" />
+/// <depends path="../shop/checkout/cart.ts" />
+/// <depends path="../shop/checkout/checkout.ts" />
+/// <depends path="../shop/pricing/apply-discount.ts" />
+/// <depends path="../shop/pricing/coupons.ts" />
+/// <depends path="../shop/pricing/policy.test.ts" />
+/// <depends path="../shop/pricing/policy.ts" />
+/// <depends path="../shop/receipt/receipt.test.ts" />
+/// <depends path="../shop/receipt/receipt.ts" />
 // Runs the checkout case and returns each landing-page terminal: it builds a
 // throwaway git repository under .work/ from shop/, gives it a short mainline
 // history, records one Vitest run through the selection seam, and asks the
@@ -28,7 +38,7 @@ const run = (cmd, args, { cwd = shop, env = {}, date, allowFail = false } = {}) 
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...outer, ...dated, ...env, FORCE_COLOR: '0', NO_COLOR: '1' },
+      env: { ...outer, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...dated, ...env, FORCE_COLOR: '0', NO_COLOR: '1' },
     });
   } catch (error) {
     if (!allowFail) throw error;

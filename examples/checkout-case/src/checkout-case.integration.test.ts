@@ -1,3 +1,8 @@
+/// <depends path="../../../packages/cli/src/bin.ts" />
+/// <depends path="../artifacts/change.txt" />
+/// <depends path="../artifacts/coordination.txt" />
+/// <depends path="../artifacts/execution.txt" />
+/// <depends path="../artifacts/orientation.txt" />
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
