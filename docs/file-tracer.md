@@ -1,0 +1,58 @@
+# The file tracer: a build's inputs are what it read
+
+A test runs through a module loader that can record what it executed. A build
+runs through no test host, and its compilers may not be JavaScript at all, so
+nothing records what it used. Tools that skip builds ask you to declare each
+task's inputs instead, and a declaration drifts from what the task does.
+`variance job` records the inputs instead: it runs a command under a file
+tracer, and the files that command and every process it starts read are the
+job's inputs.
+
+```bash
+variance job --suite site-job -- yarn build
+variance select --suite site-job
+```
+
+## The operating system sees the whole job
+
+The tracer is `strace`, below every language: Node, Rust, Python and a shell
+script are recorded the same way, and so are the processes they start. A job of
+several commands is recorded by wrapping each, into one record. It records on
+Linux, where `strace` runs.
+
+## A file it read selects the job, a file it wrote does not
+
+`variance select` selects the job when a file it read changed. A file it only
+wrote is its output, and a change to it says nothing about its inputs.
+
+## Access errs towards running
+
+The record is of file access, not file use. A file the job opened counts
+whether or not it shaped the output, so the job runs too often and never too
+rarely. For the same reason every doubt runs the job: a missing record, one
+held incomplete, and a command that failed.
+
+## A job runs whole or not at all
+
+A step that finds its output current reads nothing, and its record comes out
+short. So a job keeps no cache and no output of its own between runs: skipping
+belongs to `variance select`, before the job starts, never inside it.
+
+## What a tracer cannot see
+
+A tool that asks `git`, `watchman` or `variance` for an answer reads their
+stores, not your files. Files outside the repository are not selected on, and a
+file the job has never read is not seen. Declare those under the suite's
+`before`, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+shows.
+
+## Next to declared inputs
+
+Nx and Turborepo decide which tasks a change reaches from the inputs you
+declare. Nx's Ultracache records a task's reads too, on Nx Cloud's agents and
+for Nx tasks; `variance job` records any command, wherever it runs. It does not
+restore a skipped job's outputs or order jobs, so those still need a build tool.
+
+[`job` in the CLI reference](../packages/cli/README.md#job-record-what-a-build-read)
+covers the suite config, recording from a Mac through Docker, and
+`--complete-on`.
