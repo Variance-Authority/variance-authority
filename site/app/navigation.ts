@@ -94,6 +94,7 @@ export const NAVIGATION = [
       { href: "/docs/own-fewer-tests", label: "Own fewer tests", cluster: "Test coverage and scope" },
       { href: "/docs/test-level-coverage", label: "Test-level coverage", cluster: "Test coverage and scope" },
       { href: "/docs/case-preconditions", label: "Record the state each test ran under", cluster: "Test coverage and scope" },
+      { href: "/docs/old-tests-new-code", label: "Run the old tests on the new code", cluster: "Test coverage and scope" },
       { href: "/docs/run-relevant-work", label: "Run relevant work", cluster: "Run less of the suite" },
       { href: "/docs/test-an-edit", label: "Run the tests an edit needs", cluster: "Run less of the suite" },
       { href: "/docs/selecting", label: "How test selection works", cluster: "Run less of the suite" },
@@ -192,7 +193,6 @@ export const NAVIGATION = [
       { href: "/docs/execution-record", label: "Execution record", cluster: "Source and execution records" },
       { href: "/docs/trace", label: "Trace", cluster: "Source and execution records" },
       { href: "/docs/view", label: "View", cluster: "Source and execution records" },
-      { href: "/docs/advanced-tools", label: "Advanced tools", cluster: "Source and execution records" },
       { href: "/docs/how-selection-scales", label: "How the test-to-code map stays small", cluster: "Source and execution records" },
       { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Source and execution records" },
       { href: "/docs/presentation-reference", label: "Presentation evidence", cluster: "UI and runtime evidence" },
@@ -206,6 +206,7 @@ export const NAVIGATION = [
       { href: "/docs/performance", label: "Repository scanning performance", cluster: "System and package contracts" },
       { href: "/docs/native-code", label: "Native code", cluster: "System and package contracts" },
       { href: "/reference/packages", label: "Package reference", cluster: "System and package contracts" },
+      { href: "/docs/advanced-tools", label: "Advanced tools", cluster: "System and package contracts" },
     ],
   },
 ] as const satisfies readonly NavigationSection[];
