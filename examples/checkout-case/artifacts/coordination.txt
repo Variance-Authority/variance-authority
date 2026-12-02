@@ -1,0 +1,8 @@
+$ variance ask concurrent
+This change: 1 file changed since 40f68a171ed9, its merge base with refs/remotes/origin/main.
+Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.
+
+worktree ../shop-coupons (coupons)
+  same file: src/pricing/apply-discount.ts
+
+Open pull requests were not read: `gh pr list` failed (exit 1).

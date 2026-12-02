@@ -1,0 +1,33 @@
+# Checkout example
+
+This directory is the executable source of the terminals on the landing page.
+A small shop prices a cart, applies a coupon under a pricing policy and prints
+a receipt; each terminal is a `variance` command asked about that shop, and its
+output as the command printed it.
+
+## What it produces
+
+`generate` rebuilds a throwaway git repository under `.work/` from [`src/`](src),
+gives it a short dated mainline history, records one Vitest run, and writes one
+file per question to [`artifacts/`](artifacts), all of which are committed:
+
+| Artifact | Command | The question |
+| --- | --- | --- |
+| [`orientation.txt`](artifacts/orientation.txt) | `variance ask search --query discount` | Where does discount logic live? |
+| [`change.txt`](artifacts/change.txt) | `variance covering --since HEAD` | Which tests does an edit to `applyDiscount` reach? |
+| [`execution.txt`](artifacts/execution.txt) | `variance story --name <test> --compare outcome` | The coupon test passed, then failed after a coupon's minimum moved: what ran differently? |
+| [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent` | Is another worktree editing the same code? |
+
+The one rewrite is a path: an absolute path into `.work/` names the machine
+that ran it, so it is printed relative to the shop. Anything else that differs
+from a fresh run means the product changed.
+
+## Run it
+
+From the repository root, after `yarn install && yarn build`:
+
+```bash
+yarn workspace @variance-authority/example-checkout-case generate
+```
+
+It takes a few seconds and needs no network.

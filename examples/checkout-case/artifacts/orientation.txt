@@ -1,0 +1,12 @@
+$ variance ask search --query discount
+2 exported matches for `discount` (not published):
+
+Discounted — shop · src/pricing/apply-discount.ts:4
+applyDiscount — shop · src/pricing/apply-discount.ts:12 — Applies a coupon code to a subtotal under a pricing policy.
+
+1 recorded test case holds every word, as the last run wrote it:
+
+a receipt without a coupon prints no discount line [test] — src/receipt/receipt.test.ts
+
+Next: `variance ask orient --files src/pricing/apply-discount.ts`
+Snapshot 2026-12-02T10:52:12.225Z may miss later changes: run `variance index`.

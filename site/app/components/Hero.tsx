@@ -20,10 +20,10 @@ export default function Hero() {
           developer tools for you and your coding agent
         </p>
         <h1 className="max-w-4xl text-4xl font-bold leading-[1.06] tracking-tight text-ivory sm:text-6xl lg:text-[4.25rem]">
-          <span className="block">Understand the code.</span>
-          <span className="block">Investigate the behavior.</span>
+          <span className="block">Your agent edits in seconds.</span>
+          <span className="block">Then it guesses what it touched.</span>
           <span className="block bg-gradient-to-br from-orange to-fold bg-clip-text text-transparent">
-            Check the work.
+            Stop the guessing.
           </span>
         </h1>
       </div>
@@ -32,18 +32,18 @@ export default function Hero() {
       <div className="mt-10 grid items-start gap-10 lg:mt-12 lg:grid-cols-[1fr_1.06fr] lg:gap-12 [&>*]:min-w-0">
         <div className="rise" style={{ animationDelay: "0.1s" }}>
           <p className="leading-7 text-quiet sm:text-lg sm:leading-8">
-            An edit can take seconds. Understanding where it belongs and what
-            it did takes investigation. Variance gives you and your coding
-            agent tools to find the relevant source, inspect an execution, and
-            follow a change into the interface. Use one answer to decide what
-            to do next.
+            Where does this belong? Which tests does the edit reach? Why
+            does it fail today when it passed yesterday? Who else is in this
+            file right now? Variance answers from what your source declares
+            and what your tests executed, so you and your coding agent act on
+            evidence instead of the likeliest-looking file.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <a
-              href="#questions"
+              href="#proof"
               className="rounded-lg bg-gradient-to-t from-fold to-orange px-5 py-2.5 text-sm font-semibold text-deep shadow-lg shadow-orange/25 ring-1 ring-inset ring-white/20 transition-transform hover:-translate-y-0.5"
             >
-              See what you can do
+              See the real answers
             </a>
             <a
               href="#agents"
