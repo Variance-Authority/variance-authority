@@ -41,8 +41,7 @@ export const grep: Tool<unknown> = {
     properties: {
       query: {
         type: 'string',
-        description:
-          'A ripgrep regular expression, passed unchanged. A name — letters, digits, `_`, `-` and spaces — that no line holds as written is matched again folded, case and punctuation aside, and a word of five letters or more one letter off.',
+        description: 'A ripgrep regular expression, passed unchanged; a name it misses is retried folded.',
       },
       from: START_POINT_SCHEMA.from,
       to: START_POINT_SCHEMA.to,
