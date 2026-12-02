@@ -65,7 +65,8 @@ hundreds of them.
 The isolator writes the equivalent at build time: each rewritten variable is
 read through its module's frame, so nothing loads again between tests and
 nothing is annotated by hand. Where the runner can keep modules loaded across
-files, as Vitest does with `isolate: false`, they load once per worker.
+files, as Vitest does with `isolate: false`, they load once per worker; the
+README says which files still need a worker of their own.
 
 ## Where a test starts
 
@@ -73,7 +74,8 @@ files, as Vitest does with `isolate: false`, they load once per worker.
   a `Map` filled.
 - What the test file writes as it is collected, in `beforeAll` and in
   `afterAll` is shared by every test in that file, as in a worker of its own.
-- What a test and its `beforeEach` write is gone before the next test.
+- What a test, its `beforeEach` and its `afterEach` write is gone before the
+  next test.
 - Test files are not rewritten, so a test file's own `let` carries whatever
   last wrote it, from a `beforeAll` or from the test before.
 
