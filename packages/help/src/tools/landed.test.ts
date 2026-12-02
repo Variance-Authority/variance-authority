@@ -98,12 +98,12 @@ describe('formatLanded', () => {
     ]);
   });
 
-  it('says partial, and why, when a later commit rewrote a commit\'s lines unevenly', () => {
+  it('says partial, and why, when a later commit rewrote lines beside a commit\'s own', () => {
     const out = formatLanded({ ...read, unpaired: [{ file: 'src/a.ts', commit: older }] });
 
     expect(out.split('\n').slice(0, 2)).toEqual([
       'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
-      '  a later commit rewrote lines bbbbbbbbbb wrote in src/a.ts and added or removed lines beside them, so which line it replaced is not known.',
+      '  a later commit rewrote lines beside ones bbbbbbbbbb wrote in src/a.ts, so which line it replaced is not known.',
     ]);
   });
 

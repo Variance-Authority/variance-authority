@@ -150,6 +150,19 @@ describe('landedChanges', () => {
     expect(landed.unpaired).toEqual([{ file: 'src/a.ts', commit: inserted }]);
   });
 
+  it('names the pairing it cannot read when a later hunk of as many lines rewrote a commit\'s line and its neighbour', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const first = commit('2026-11-02', 'first', rewrite(root, 'src/a.ts', 10, 10, 'first'));
+    // Two old lines and two new: equal counts do not say line 11 is not the rewrite of line 10.
+    const both = commit('2026-11-03', 'both', rewrite(root, 'src/a.ts', 10, 11, 'both'));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 10, end: 11, commits: [both, first] }]);
+    expect(landed.unpaired).toEqual([{ file: 'src/a.ts', commit: first }]);
+  });
+
   it('places lines a commit only removed after the checkout line they stood below, and leaves them unplaced once a later commit changed their neighbours', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));

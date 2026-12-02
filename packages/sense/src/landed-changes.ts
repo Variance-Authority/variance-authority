@@ -32,7 +32,7 @@ export interface LandedCut {
   readonly commit: string;
 }
 
-/** A file whose lines a commit wrote were since rewritten by one hunk of more lines or fewer: the diff does not pair them, so the commit keeps that hunk whole. */
+/** A file where a later hunk rewrote lines beside a commit's own: the diff does not pair them, so the commit keeps that hunk whole, lines it never wrote with it. */
 export interface LandedUnpaired {
   readonly file: string;
   readonly commit: string;
@@ -64,15 +64,20 @@ export interface LandedChanges {
   readonly shallow: boolean;
   /** The window's commits the checkout does not hold, newest first: the lines they wrote are carried onto a tree without them, so their numbers are not sure. */
   readonly unheld: readonly string[];
-  /** Each commit, newest first, whose lines a later hunk rewrote unevenly: they are credited with that hunk whole, since git does not pair its lines. */
+  /** Each commit, newest first, credited with a later hunk whole that rewrote more than its own lines, since git does not pair a hunk's lines. */
   readonly unpaired: readonly LandedUnpaired[];
   /** Every run of lines a commit of the window removed, newest commit first: it wrote no line, so it gives no region. */
   readonly removals: readonly LandedRemoval[];
 }
 
-/** A hunk that both removed and wrote lines, but not as many of each: `-U0` does not say which old line each new one replaced. */
-function uneven(hunk: Hunk): boolean {
-  return hunk.oldCount > 0 && hunk.newCount > 0 && hunk.oldCount !== hunk.newCount;
+/** Whether a later hunk replaced only lines the commit wrote, one for one: then the checkout lines its credit gives are the commit's own. */
+function pairs(later: Hunk, own: readonly Hunk[]): boolean {
+  if (later.oldCount === 0) return true;
+  if (later.oldCount !== later.newCount) return false;
+  for (let line = later.newStart; line < later.newStart + later.newCount; line++) {
+    if (!own.some((hunk) => line >= hunk.newStart && line < hunk.newStart + hunk.newCount)) return false;
+  }
+  return true;
 }
 
 /** Where a hunk that only removed lines stood in the checkout, carried line by line as a written line is; a later hunk at its gap leaves it unplaced. */
@@ -117,7 +122,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
       if (!absent.has(file)) removals.push(...hunks.filter((hunk) => hunk.newCount === 0).map((hunk) => removalAt(file, one.commit, hunk, standing.get(file) ?? [])));
     }
     for (const [file, hunks] of written.hunks) {
-      if (!absent.has(file) && (standing.get(file) ?? []).some((later) => uneven(later) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
+      if (!absent.has(file) && (standing.get(file) ?? []).some((later) => !pairs(later, hunks) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
     }
     for (const [file, ranges] of changeInRecord(stands, written)) {
       if (!absent.has(file)) for (const range of ranges) if (range.added === undefined) spans.push({ file, range, commit: one.commit });

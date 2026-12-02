@@ -281,7 +281,7 @@ says why. The `docs_landed` tool reads no record, and says so.
 The answer is `complete`, or `partial` with the reason: a file the window moved
 in from another path, whose history before the move is not read; a checkout
 that does not hold a commit of the window, whose lines it cannot number surely; a
-later commit that rewrote a commit's lines into more lines or fewer, so which line
+later commit that rewrote lines beside a commit's own in one hunk, so which line
 replaced which is not known; lines a commit deleted where a later commit changed
 the lines around them, so whether they stood inside the asked lines is not known,
 and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
