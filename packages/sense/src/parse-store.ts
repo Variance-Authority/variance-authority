@@ -17,7 +17,7 @@ import type { ParseCache, Parsed } from './cache.js';
 import { READABLE } from './language.js';
 import type { NativeBuilt, NativeGitTree } from './native.js';
 import { readSourceIndexSegment } from './source-index-reader.js';
-import { cacheRootFor, directoriesIn, primaryCacheRoot, workDirectory } from './test-selection/cache-layers.js';
+import { directoriesIn, workDirectory } from './test-selection/cache-layers.js';
 import { repositoryRoot } from './test-selection/repository-root.js';
 
 /** A day: longer than any update takes between adding to the store and publishing the root that names what it added. */
@@ -30,16 +30,15 @@ export function parseStorePath(cacheRoot: string): string {
 
 /**
  * The stores an update of `root` reads: its own cache's first, which it adds
- * to, then the primary checkout's when that cache is another one. None where
+ * to, then the primary checkout's when that cache is another one. The addon
+ * names them (`native/src/checkout_layers.rs`), as it does for `ask grep`,
+ * which reads the signatures beside them. None without the addon, or where
  * git rewrites the bytes of a file the store parses.
  */
 export async function parseStoresFor(root: string): Promise<readonly string[] | undefined> {
-  // The top, not `root`: only it holds the `.git` that names a worktree's primary.
-  const repository = repositoryRoot(root);
-  if (await rewritesParsed(repository)) return undefined;
-  const own = cacheRootFor(repository);
-  const primary = primaryCacheRoot(repository);
-  return primary === own ? [parseStorePath(own)] : [parseStorePath(own), parseStorePath(primary)];
+  const scanner = addon();
+  if (scanner === undefined || (await rewritesParsed(repositoryRoot(root)))) return undefined;
+  return scanner.parseStorePaths(root) ?? undefined;
 }
 
 /**

@@ -7,6 +7,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use napi_derive::napi;
 use serde_json::Value;
 
 /// A checkout's own cache layer over its primary checkout's.
@@ -17,6 +18,8 @@ pub(crate) struct Layers {
     #[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
     pub(crate) primary: PathBuf,
     pub(crate) primary_cache: PathBuf,
+    /// The top of the checkout `root` is in: the directory holding its `.git`.
+    checkout: PathBuf,
 }
 
 impl Layers {
@@ -38,16 +41,19 @@ impl Layers {
         } else {
             layer(&cache)?.join(".work").join(checkout_key(root, &cache).ok_or_else(|| unspelled(&cache))?)
         };
-        Ok(Self { top, base, cache, primary, primary_cache })
+        Ok(Self { top, base, cache, primary, primary_cache, checkout: checkout.to_owned() })
     }
 
     /// Where this checkout's parse stores lie: its own cache's, then its
-    /// primary checkout's.
+    /// primary checkout's. The primary is the one the checkout's top names, so
+    /// a root below a worktree's top reads the store its primary checkout fills.
     pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
         let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
         let mut stores = vec![store(&self.cache)?];
-        if self.primary_cache != self.cache {
-            stores.push(store(&self.primary_cache)?);
+        let primary = primary_checkout(&self.checkout);
+        let primary_cache = if primary == self.checkout { self.cache.clone() } else { cache_found(&primary).ok()? };
+        if primary_cache != self.cache {
+            stores.push(store(&primary_cache)?);
         }
         Some(stores)
     }
@@ -56,6 +62,14 @@ impl Layers {
     pub(crate) fn at(root: &Path) -> Option<Self> {
         Self::found(root).ok()
     }
+}
+
+/// The parse stores of the checkout `root` is in, its own cache's first, then
+/// its primary checkout's; `null` where its layers cannot be found. An update
+/// in JavaScript asks it, so the stores it fills are the ones `ask grep` reads.
+#[napi(js_name = "parseStorePaths")]
+pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
+    Layers::found(Path::new(&root)).ok()?.parse_store_paths()
 }
 
 fn unspelled(cache: &Path) -> String {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { keyFor, parseWay } from './files.js';
+import { parseStoresFor } from './parse-store.js';
 import { updateSourceIndex } from './published.js';
 import { realPath } from './resolve.js';
 import { openSourceIndexFile } from './source-index-file.js';
@@ -101,6 +102,20 @@ describe('the checkouts a parse store answers', () => {
     expect(part.parsed).toBe(0);
     // Only the parses are shared: the directory's own index stays in the worktree.
     expect(sourceIndexPath(join(second, 'packages/a')).startsWith(`${second}/`)).toBe(true);
+  });
+
+  // The addon names the stores, so the update in JavaScript fills the ones `ask grep` reads the signatures beside.
+  it("names its primary checkout's store for a directory of a worktree, as the addon's reader does", async () => {
+    delete process.env[CACHE_VARIABLE];
+    const root = await checkout('left');
+    await updateSourceIndex(root);
+    const second = join(await temporary('variance-parse-store-worktree-'), 'second');
+    git(root, 'worktree', 'add', '--quiet', second);
+    const below = join(second, 'packages/a');
+
+    expect((await updateSourceIndex(below)).parsed).toBe(0);
+    const store = (at: string) => join(at, 'node_modules/.cache/variance-authority/test-selection/.parses/parses.bin');
+    expect(await parseStoresFor(below)).toEqual([store(second), store(root)]);
   });
 
   it("takes no parse of another checkout's bytes that a clean filter makes the same blob", async () => {

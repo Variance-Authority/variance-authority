@@ -7,7 +7,7 @@ use super::{Read, Reader};
 use crate::git::parse_oid;
 use crate::git_fixture::{git, repository, settle};
 use crate::grep_fold::Folded;
-use crate::grep_signatures::{self, signature};
+use crate::grep_signatures::{self, beside, signature};
 
 /// Each hit as `file:line:text`, with `~` after the line for one matched an
 /// edit off; and what the reading read, the store opened whatever the count.
@@ -88,6 +88,38 @@ fn a_checkout_ident_may_rewrite_is_read_whatever_its_blob_signature_says() {
 
     assert_eq!(read.ruled_out, 0, "no blob is its file's bytes where `ident` may have rewritten them");
     assert_eq!(found, [format!("src/a.ts:1:// $Id: {} $", blob.trim())]);
+}
+
+#[test]
+fn a_reading_from_below_a_linked_worktrees_top_rules_files_out_on_its_primary_checkouts_signatures() {
+    // Each checkout names its own cache, as the default inside each checkout does.
+    let primary = repository("help-grep-signed-worktree", &[
+        ("variance.config.json", b"{ \"cacheRoot\": \".cache\" }\n"),
+        ("src/body.ts", b"export function profilePage(id) {\n  LoadUser(id);\n}\n"),
+        ("src/other.ts", b"export const saveOrder = 1;\n"),
+    ]);
+    let worktree = primary.with_extension("second");
+    let _ = std::fs::remove_dir_all(&worktree);
+    git(&primary, &["worktree", "add", "--quiet", worktree.to_str().unwrap()]);
+    settle(&worktree);
+    git(&worktree, &["update-index", "--refresh"]);
+    // The primary checkout's index signed both files beside its parses; the worktree's took its parses and signed nothing.
+    let parses = primary.join(".cache/test-selection/.parses/parses.bin");
+    let signatures = beside(parses.to_str().unwrap()).unwrap();
+    let rows: Vec<_> = ["src/body.ts", "src/other.ts"]
+        .iter()
+        .map(|file| {
+            let oid = parse_oid(git(&primary, &["rev-parse", &format!("HEAD:{file}")]).as_bytes()).unwrap();
+            (oid, signature(git(&primary, &["cat-file", "blob", &format!("HEAD:{file}")]).as_bytes()))
+        })
+        .collect();
+    grep_signatures::add(&signatures, rows.iter().map(|(blob, words)| (*blob, words.as_slice())).collect());
+
+    let below = worktree.join("src");
+    let found = Reader::new(&below, 0).folded(&Folded::of("loaduser").expect("a name"), &["body.ts".to_owned(), "other.ts".to_owned()]);
+
+    assert_eq!(found.read, Read { stored: 1, disk: 0, ruled_out: 1 }, "the file the primary checkout's signature rules out is not read");
+    assert_eq!(found.lines.text, ["  LoadUser(id);"]);
 }
 
 /// Every tracked JavaScript and TypeScript file of the checkout at `root`.
