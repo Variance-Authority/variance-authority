@@ -1,21 +1,7 @@
 /**
  * What landed on an area over a window: the mainline's first-parent commits
  * that touched its files, and the lines each wrote, carried into the numbers
- * this checkout holds them in.
- *
- * Git owns every answer, and nothing is stored. One `git log` names the
- * commits, and each kept commit is read in two diffs limited to the area's
- * files: what it wrote, from its first parent, and how its tree stands from
- * the checkout's, through which `changeInRecord` carries those lines into
- * today's numbers. A hunk that only removed lines wrote none, and a file the checkout no longer holds keeps none. A line a later edit replaced is carried to the lines that
- * replaced it; where that edit replaced more lines or fewer, the diff does
- * not pair them, so the commit is credited with the edit's lines whole and
- * named as unpaired. A line deleted since has nowhere to go. Renames are not
- * followed, so a file the window added under a path another file left holds
- * no history before it: that commit is named as the cut, read from one more
- * diff of that commit alone, whole, since the path it left is outside the area.
- * The checkout carries only the lines of commits it holds, so one more log
- * names the window's commits it does not.
+ * this checkout holds them in. Git owns every answer, and nothing is stored.
  */
 
 // compass: variance-authority.reach
@@ -34,14 +20,19 @@ export interface LandedRegion {
   readonly commits: readonly string[];
 }
 
-/** A file of the area a commit in the window added where another file left: what came before is under the other name. */
+/**
+ * A file of the area a commit in the window added where another file left:
+ * what came before is under the other name. Renames are not followed, so the
+ * cut is read from one more diff of that commit alone, whole, since the path
+ * it left is outside the area.
+ */
 export interface LandedCut {
   readonly file: string;
   readonly from: string;
   readonly commit: string;
 }
 
-/** A file whose lines a commit wrote were since rewritten by one hunk of more lines or fewer, so which of them each new line replaced is not known. */
+/** A file whose lines a commit wrote were since rewritten by one hunk of more lines or fewer: the diff does not pair them, so the commit keeps that hunk whole. */
 export interface LandedUnpaired {
   readonly file: string;
   readonly commit: string;
@@ -79,7 +70,11 @@ const LITERAL = '--literal-pathspecs';
 /**
  * The commits on `mainline`'s first-parent line since `after` that touched
  * `paths`, files or folders from `root`, and every line they wrote that the
- * checkout still holds.
+ * checkout still holds. Each commit is read in two diffs limited to the
+ * area's files, what it wrote and how its tree stands from the checkout's,
+ * and `changeInRecord` carries the first through the second into today's
+ * numbers: a line a later edit replaced goes to the lines that replaced it,
+ * and a line deleted since has nowhere to go.
  */
 export function landedChanges(root: string, mainline: string, after: string, paths: readonly string[]): LandedChanges {
   const tip = git(root, ['rev-parse', '--verify', '--end-of-options', `${mainline}^{commit}`]).trim();
