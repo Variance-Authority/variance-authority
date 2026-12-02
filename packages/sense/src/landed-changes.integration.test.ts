@@ -81,6 +81,22 @@ describe('landedChanges', () => {
     expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 9, end: 9, commits: [wrote] }]);
   });
 
+  it('credits a commit that deleted lines in one place and wrote in another, in one file, with the lines it wrote alone', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const mixed = commit('2026-11-02', 'mixed', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines[11] = 'wrote';
+      lines.splice(2, 2);
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([mixed]);
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 10, end: 10, commits: [mixed] }]);
+  });
+
   it('reads a merge as one commit, compared with its first parent, and leaves the side branch\'s own commits out', () => {
     const { root, commit, git } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));

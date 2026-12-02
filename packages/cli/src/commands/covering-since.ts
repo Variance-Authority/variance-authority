@@ -4,7 +4,7 @@
  * coordinates, and each changed region stated over every case that reached it.
  */
 
-import { changedLines, changeInRecord, hunksByFile, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
+import { changeInRecord, changeReadOf, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
@@ -30,8 +30,6 @@ export interface ListedChange extends ChangeRead {
   readonly inRecords: Map<string, Promise<ReadonlyMap<string, readonly LineRange[]>>>;
 }
 
-const readChange = (diff: string): ChangeRead => ({ lines: changedLines(diff), hunks: hunksByFile(diff) });
-
 /**
  * The change since `since`'s merge base. A ref that does not read is one
  * refusal, before any record is read: every suite would give it the same way.
@@ -47,7 +45,7 @@ export async function listedChange(since: string, root: string): Promise<ListedC
       { kind: 'undiffed' },
     );
   }
-  return { base, ...readChange(diff), inRecords: new Map() };
+  return { base, ...changeReadOf(diff), inRecords: new Map() };
 }
 
 /**

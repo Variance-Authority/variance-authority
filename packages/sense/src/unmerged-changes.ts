@@ -19,9 +19,9 @@
 import { realpathSync } from 'node:fs';
 import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
-import { changedLines, type LineRange } from './test-selection/diff-lines.js';
+import { type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
-import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
+import { changeInRecord, changeReadOf, type ChangeRead } from './test-selection/placed.js';
 import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
@@ -126,7 +126,7 @@ function worktreeChange(path: string, head: string, mainline: string): ReadChang
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
   const diff = [git(path, toFiles(base)), ...untracked.map((file) => added(path, file))].join('\n');
-  return { base, at: path, head, untracked, lines: changedLines(diff), hunks: hunksByFile(diff) };
+  return { base, at: path, head, untracked, ...changeReadOf(diff) };
 }
 
 /** A commit's change from its merge base, or `undefined` when this clone does not hold the commit. */
@@ -134,7 +134,7 @@ function commitChange(root: string, head: string, mainline: string): ReadChange 
   const base = mergeBase(root, head, mainline);
   if (base === undefined) return undefined;
   const diff = git(root, toCommit(base, head));
-  return { base, head, lines: changedLines(diff), hunks: hunksByFile(diff) };
+  return { base, head, ...changeReadOf(diff) };
 }
 
 const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.lines.keys());

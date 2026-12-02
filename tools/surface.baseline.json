@@ -3583,6 +3583,7 @@
         "changeOfDiff": "function",
         "changeOfFiles": "function",
         "changeOfPaths": "function",
+        "changeReadOf": "function",
         "changedLines": "function",
         "collectedRecord": "function",
         "combineRecords": "function",
@@ -3816,7 +3817,8 @@
         "writeCoverageBytes": "function",
         "writeFetchedMainline": "function",
         "writeTestCoverage": "function",
-        "writesBase": "function"
+        "writesBase": "function",
+        "writtenOf": "function"
       },
       "./cache-root": {
         "cacheRootFor": "function"

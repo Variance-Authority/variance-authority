@@ -153,6 +153,33 @@ export interface ChangeRead {
   readonly hunks: ReadonlyMap<string, readonly Hunk[]>;
 }
 
+/** A `-U0` diff read as a {@link ChangeRead}: its changed lines and its hunks, per file. */
+export function changeReadOf(diff: string): ChangeRead {
+  return { lines: changedLines(diff), hunks: hunksByFile(diff) };
+}
+
+/**
+ * The part of a change that wrote lines. A hunk that only removed lines wrote
+ * none, so it goes, and the lines it charged go with it; a file left with no
+ * hunk goes whole. Read whole, the gap such a hunk opens is charged to its
+ * neighbours, which would credit them with lines nobody wrote there. `-U0` hunks' old sides are disjoint, so a line lies in at
+ * most one hunk, and `lines` and `hunks` stay one reading of the same hunks.
+ */
+export function writtenOf(change: ChangeRead): ChangeRead {
+  const lines = new Map<string, readonly LineRange[]>();
+  const hunks = new Map<string, readonly Hunk[]>();
+  for (const [file, all] of change.hunks) {
+    const wrote = all.filter((hunk) => hunk.newCount > 0);
+    if (wrote.length === 0) continue;
+    const cut = all.filter((hunk) => hunk.newCount === 0);
+    const removedOnly = (range: LineRange): boolean =>
+      cut.some((hunk) => range.start >= hunk.oldStart && range.end <= hunk.oldStart + hunk.oldCount - 1);
+    hunks.set(file, wrote);
+    lines.set(file, (change.lines.get(file) ?? []).filter((range) => !removedOnly(range)));
+  }
+  return { lines, hunks };
+}
+
 /** A hunk, with the lines `changedLines` charged to it alone. */
 interface ChargedHunk {
   readonly hunk: Hunk;
