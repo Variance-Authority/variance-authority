@@ -48,8 +48,9 @@ system and module loader sees the new text, and its green would claim
 something false. So Janus counts which served files a process actually read,
 and fails, even when the command passed, if one was never read. That failure
 is not a test's: it starts `Not the base's run` and names each unread file.
-The serving goes through Node, so Janus runs JavaScript and TypeScript test
-runners.
+Jest, Vitest, Playwright Test and `node:test` read test files through Node,
+and run the old text. Rstest is the runner it waits for: it compiles test files
+through Rspack, which reads them itself, so every Rstest run fails as unread.
 
 ## Next to mutation testing
 

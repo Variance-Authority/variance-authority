@@ -2728,17 +2728,8 @@ commands is recorded by wrapping each. Only a suite of kind `job` can be recorde
 anything else is refused before the command runs, because the row replaces the
 suite's record.
 
-A job is atomic: it runs whole, from nothing, or not at all. Skipping belongs
-before it or to `variance select`, never inside it, so a job keeps no cache of its
-own and no output from an earlier run. Recording the same commit twice then names
-the same files. A step that finds its output current reads nothing, and the record
-comes out short.
-
-The record is of file access, not file use. A file the job opened counts whether
-or not it changed the output, which runs a job too often and never too rarely. What
-it reads through something else is not seen: a tool asking `git`, `watchman` or
-`variance` for an answer opens their stores, not your files. Declare those files
-under `before`.
+[The file tracer](https://variance-authority.dev/docs/file-tracer) explains what
+the record holds, why a job runs whole, and what it cannot see.
 
 It needs `strace`, so it records on Linux. On a Mac, start from Docker rather than
 waiting for CI: run the same commands in a Linux container with `strace`, in a
@@ -2757,11 +2748,6 @@ incomplete. A job with an
 incomplete record, or none, is selected. So is one whose command failed. A command
 that reports what it found by its exit names that exit with `--complete-on <exit>`:
 the record stays whole, and the exit is still the job's.
-
-Files outside the repository are not selected on, and a file the job has never
-read is not seen: a new page the build would pick up does not select it. Declare
-what the recorder cannot see under the suite's `before`: a server the job leaves
-running, or the workflow that starts it.
 
 ### `cargo`: record a Cargo suite
 
@@ -2798,9 +2784,9 @@ what a function is and what is not recorded.
 
 ### `janus`: the old tests on the new code
 
-A change that rewrites code and its tests together can pass because the tests
-were rewritten to agree. `variance janus` answers whether the tests as they stood
-before the change still pass on the code after it:
+`variance janus` runs the tests as they stood before a change on the code after
+it. [Janus](https://variance-authority.dev/docs/janus) explains why, and why a
+run of it can be trusted; this section is its reference:
 
 ```bash
 variance janus --since origin/main --file src/value.test.js -- <test command>
@@ -2815,8 +2801,7 @@ commit rolls back this way, its added and deleted files with its edits. A file
 neither side holds is refused, and so is a deleted file whose folder was
 deleted with it.
 
-Nothing is written: no checkout, no copy and no worktree, so the run starts as
-fast as the command does. Two preloads in `NODE_OPTIONS` serve the files through
+Two preloads in `NODE_OPTIONS` serve the files through
 `fs` and Node's module loader, in every Node process the command starts: their
 text, their existence, their stats, their place in a folder's listing and how a
 `require` or an `import` of a path resolves to them, past a hidden file to what

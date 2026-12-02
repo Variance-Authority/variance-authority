@@ -54,7 +54,8 @@ it.
 A tool that asks `git`, `watchman` or `variance` for an answer reads their
 stores, not your files. Files outside the repository are not selected on, and a
 file the job has never read is not seen. Declare those under the suite's
-`before`, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+`before`, with what a job leaves running, such as a server, or the workflow
+that starts it, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 shows.
 
 ## Next to declared inputs
