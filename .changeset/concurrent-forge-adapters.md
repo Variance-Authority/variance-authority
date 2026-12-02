@@ -8,3 +8,5 @@
 When no CLI here reads the host — each is not installed or holds no login for it — the answer names the host and says its open proposals are not read, with each CLI's reason, where it used to say `gh pr list` failed or `gh` is not installed. A checkout whose mainline's remote is on this machine says `No open proposals to read: the mainline is on no remote whose URL names a host.`, even when another remote is on a forge.
 
 In `concurrentOf`'s answer (`@variance-authority/help`), `pullRequestsUnread`, `pullRequestsNone` and `pullRequestsCapped` are renamed `proposalsUnread`, `proposalsNone` and `proposalsCapped`, beside the new `proposalsUnowned` and `forge`.
+
+`@variance-authority/help` exports `remoteOf`, the host and project path of a remote URL as git reads it, and `variance review` links into a GitHub repository by it, so an `ssh://` remote that names port 22 is linked too.
