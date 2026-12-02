@@ -1563,6 +1563,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "neo_frizbee"
+version = "0.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb0dd0e69b342eaddb657120a21a56f3e887ddc505fac780cf430dbbbb3aed26"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "nodejs-built-in-modules"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2219,6 +2228,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "neo_frizbee",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
