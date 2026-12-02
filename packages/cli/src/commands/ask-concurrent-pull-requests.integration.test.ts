@@ -202,7 +202,18 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no adapter owns that host (`glab` holds no login for it and does not name it as its host; `gh` knows no GitHub host among the remotes).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` knows no GitHub host among the remotes).');
+  });
+
+  it('names the host and says its open proposals are not read when `gh` holds no login and `glab` does not own it, and that nothing failed', async () => {
+    const root = primary('git@forge.example:acme/app.git');
+    const mine = worktree(root, 'mine');
+    gh("echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('failed');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login).');
   });
 
   it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
@@ -263,7 +274,7 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(await asked(mine)).toContain('pull request #8 (elsewhere)\n  same lines: src/a.ts 7');
   });
 
-  it('names the host as owned by no adapter, and says why, when neither `glab` nor `gh` is installed', async () => {
+  it('names the pull requests as not read when `gh` is not installed', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     const bin = join(home, 'git-only');
@@ -272,7 +283,7 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     vi.stubEnv('PATH', bin);
 
-    expect(await asked(mine)).toContain('Open proposals on github.com are not read: no adapter owns that host (`glab` is not installed; `gh` is not installed).');
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
   });
 
   it("does not take a fork's pull request on this checkout's branch name for this change", async () => {

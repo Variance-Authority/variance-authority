@@ -35,7 +35,7 @@ export interface Concurrent extends UnmergedChanges {
   readonly pullRequestsUnread?: string;
   /** Why none can be open, when no remote names a host: there was nothing to read, and nothing failed. */
   readonly pullRequestsNone?: string;
-  /** The mainline remote's host, when no adapter owns it, and each adapter's reason. Nothing failed. */
+  /** The mainline remote's host, when no CLI here reads it, and each one's reason. Nothing failed. */
   readonly proposalsUnowned?: { readonly host?: string; readonly why: readonly string[] };
   /** True when the CLI listed as many as were asked for, so more may be open. */
   readonly pullRequestsCapped?: boolean;
@@ -147,7 +147,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
     ...(read.pullRequestsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.pullRequestsUnread}.`]),
     ...(read.pullRequestsNone === undefined ? [] : [`No open pull requests to read: ${read.pullRequestsNone}.`]),
-    ...(read.proposalsUnowned === undefined ? [] : [`Open proposals ${read.proposalsUnowned.host === undefined ? 'of this checkout' : `on ${read.proposalsUnowned.host}`} are not read: no adapter owns that host (${read.proposalsUnowned.why.join('; ')}).`]),
+    ...(read.proposalsUnowned === undefined ? [] : [read.proposalsUnowned.host === undefined ? `Open proposals of this checkout are not read (${read.proposalsUnowned.why.join('; ')}).` : `Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),
     ...(read.pullRequestsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');

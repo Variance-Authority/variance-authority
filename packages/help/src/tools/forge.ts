@@ -66,16 +66,25 @@ const exit = (failed: { readonly status?: number }): string => (failed.status ==
  */
 const NO_GITHUB_HOST = 'point to a known GitHub host';
 
+/** What `gh` says when it holds no login at all, before it looks at a remote: it can read no host, so it owns none. */
+const NO_GITHUB_LOGIN = 'gh auth login';
+
 /** How `gh` names its proposals, and the words of an answer no forge read. */
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };
 
-/** `gh pr list` picks the repository from the remotes itself, Enterprise hosts it is logged in to among them, and refuses when none is GitHub. */
+/**
+ * `gh pr list` picks the repository from the remotes itself, Enterprise hosts
+ * it is logged in to among them, and refuses when none is GitHub or it holds no
+ * login. It is asked last, so a `gh` that is not installed is named as the
+ * reason the proposals were not read, as it was before any other forge was.
+ */
 const github: Adapter = {
   read: (root) => {
     const listed = ran('gh', ['pr', 'list', '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
-    if ('missing' in listed) return { kind: 'declined', why: '`gh` is not installed' };
+    if ('missing' in listed) return { kind: 'unread', words: GITHUB, why: '`gh` is not installed' };
     if ('stderr' in listed) {
       if (listed.stderr.includes(NO_GITHUB_HOST)) return { kind: 'declined', why: '`gh` knows no GitHub host among the remotes' };
+      if (listed.stderr.includes(NO_GITHUB_LOGIN)) return { kind: 'declined', why: '`gh` holds no login' };
       return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     }
     try {
