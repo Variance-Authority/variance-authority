@@ -157,6 +157,11 @@ impl<'r> Reader<'r> {
     }
 
     /// The signatures beside the parse stores of the root's cache, opened once.
+    /// They are read where an update's rewrite check would refuse the parses
+    /// too: a signature is of a blob's bytes, a reading asks one only where the
+    /// store proves the checkout is the blob (`Store::open` refuses a filter or
+    /// an encoding, `verbatim` an `ident`), and the fold drops the `\r` an
+    /// `autocrlf` adds.
     fn signatures(&self) -> Option<&Signatures> {
         let paths = self.signed_at.get_or_init(|| {
             let parses = Layers::found(self.root).ok().and_then(|layers| layers.parse_store_paths()).unwrap_or_default();
