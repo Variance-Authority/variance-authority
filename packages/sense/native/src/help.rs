@@ -15,6 +15,8 @@ pub(crate) mod help_declared;
 pub(crate) mod help_declared_candidates;
 #[path = "help_grep.rs"]
 pub(crate) mod help_grep;
+#[path = "grep_signature.rs"]
+pub(crate) mod grep_signature;
 #[path = "help_grep_answer.rs"]
 pub(crate) mod help_grep_answer;
 #[path = "help_grep_collapse.rs"]
