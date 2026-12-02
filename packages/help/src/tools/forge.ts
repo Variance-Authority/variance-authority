@@ -63,14 +63,16 @@ function ran(cli: string, args: readonly string[], root: string, env: NodeJS.Pro
 const exit = (failed: { readonly status?: number } | { readonly missing: true }): string => ('status' in failed && failed.status !== undefined ? ` (exit ${String(failed.status)})` : '');
 
 /**
- * Whether `cli` stores a token, read offline by `args`: a command that prints
+ * Whether `cli` holds a token, read offline by `args`: a command that prints
  * the token it holds and prints nothing, or fails, when it holds none —
  * `gh auth token` exits 1, `glab config get token` exits 0 with nothing. The
  * token is only tested for being there: it is neither kept, returned nor
- * printed. `missing` when the CLI is not installed. It runs in `env`.
+ * printed. `missing` when the CLI is not installed. It runs without
+ * `variables`, the ones `cli` reads a token from, so what it answers is the
+ * token it stores; with none left out, a token from the environment counts.
  */
-function storesToken(cli: string, args: readonly string[], root: string, env: NodeJS.ProcessEnv = process.env): boolean | 'missing' {
-  const token = ran(cli, args, root, env);
+function holdsToken(cli: string, args: readonly string[], root: string, variables: readonly string[]): boolean | 'missing' {
+  const token = ran(cli, args, root, Object.fromEntries(Object.entries(process.env).filter(([name]) => !variables.includes(name))));
   if ('missing' in token) return 'missing';
   return 'out' in token && token.out.trim() !== '';
 }
@@ -79,18 +81,31 @@ function storesToken(cli: string, args: readonly string[], root: string, env: No
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
 
 /**
- * `gh` owns a host it stores a token for (`gh auth token --hostname`, the active
- * account's, read offline and never printed), so a token the forge refuses or a
- * network that fails is `gh pr list` failing, not a host `gh` holds no login
- * for. It lists the open pull requests of the mainline's remote there, by
- * `--repo`, so another repository's pull requests — another remote's, or the
- * one `GH_REPO` names — are never taken for the mainline's.
+ * The variables `gh` reads a token from (`gh help environment`):
+ * `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` for any host but
+ * github.com, so `gh auth token --hostname` answers them for a GitLab as well.
+ */
+const GITHUB_TOKEN_VARIABLES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
+
+/**
+ * `gh` owns a host it stores a token for outside its environment
+ * (`gh auth token --hostname`, the active account's), and its own host —
+ * `GH_HOST`, or github.com — when it holds a token there with its environment,
+ * both read offline and never printed. So a token meant for one forge is never
+ * sent to another, and a token the forge refuses or a network that fails is
+ * `gh pr list` failing, not a host `gh` holds no login for. It lists the open
+ * pull requests of the mainline's remote there, by `--repo`, with its whole
+ * environment, so another repository's pull requests — another remote's, or
+ * the one `GH_REPO` names — are never taken for the mainline's.
  */
 const github: Adapter = {
   read: (root, remote) => {
-    const stored = storesToken('gh', ['auth', 'token', '--hostname', remote.host], root);
+    const asked = ['auth', 'token', '--hostname', remote.host];
+    const stored = holdsToken('gh', asked, root, GITHUB_TOKEN_VARIABLES);
     if (stored === 'missing') return { kind: 'declined', why: '`gh` is not installed' };
-    if (!stored) return { kind: 'declined', why: '`gh` holds no login for it' };
+    if (!stored && !(remote.host === (process.env['GH_HOST'] || 'github.com') && holdsToken('gh', asked, root, []) === true)) {
+      return { kind: 'declined', why: '`gh` holds no login for it' };
+    }
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
     if (!('out' in listed)) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {
@@ -162,7 +177,7 @@ const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && storesToken('glab', ['config', 'get', 'token', '--host', remote.host], root, Object.fromEntries(Object.entries(process.env).filter(([name]) => !GITLAB_TOKEN_VARIABLES.includes(name)))) !== true) {
+    if (!('out' in own && own.out.trim() === remote.host) && holdsToken('glab', ['config', 'get', 'token', '--host', remote.host], root, GITLAB_TOKEN_VARIABLES) !== true) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);

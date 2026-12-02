@@ -293,6 +293,50 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).not.toContain('not read');
   });
 
+  /** A `gh` storing no token, which answers `auth token` for any host from `variable` as `gh` does, and lists one pull request. */
+  function ghFromEnvironment(variable: string): void {
+    writeFileSync(join(home, 'prs.json'), JSON.stringify([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]));
+    gh([
+      `echo "$*" >> '${join(home, 'gh-asked')}'`,
+      'case "$*" in',
+      `  "auth token --hostname "*) [ -n "$${variable}" ] && echo "$${variable}" || exit 1 ;;`,
+      `  "pr list "*) cat '${join(home, 'prs.json')}' ;;`,
+      '  *) exit 1 ;;',
+      'esac',
+    ].join('\n'));
+  }
+
+  it.each(['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])('does not send `%s` to a host `glab` declines, and names it as read by no CLI here', async (variable) => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghp_env');
+    ghFromEnvironment(variable);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).not.toContain('pr list');
+  });
+
+  it.each([
+    ['GH_TOKEN', 'github.com', undefined],
+    ['GITHUB_TOKEN', 'github.com', undefined],
+    ['GH_ENTERPRISE_TOKEN', 'ghe.example', 'ghe.example'],
+    ['GITHUB_ENTERPRISE_TOKEN', 'ghe.example', 'ghe.example'],
+  ])('reads the pull requests of `gh`\'s own host with a token from `%s` alone', async (variable, host, named) => {
+    const root = primary(`https://${host}/acme/app.git`);
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghp_env');
+    if (named !== undefined) vi.stubEnv('GH_HOST', named);
+    ghFromEnvironment(variable);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('not read');
+    expect(out).not.toContain('ghp_env');
+  });
+
   it('asks `gh` for the mainline\'s remote, whatever repository `GH_REPO` names', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');

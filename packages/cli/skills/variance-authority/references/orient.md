@@ -264,8 +264,10 @@ a token for it outside its environment,
 in one GraphQL query for up to 100 open merge requests, named `!<n>`, that asks
 only for each one's number, branches, head and paths. A merge request whose
 paths GitLab lists fewer of than it changes is named as possibly sharing more.
-Otherwise `gh` reads it when it stores a token for the host, up to
-200 open pull requests; `GH_REPO` does not change the repository read. When the CLI
+Otherwise `gh` reads it when it stores a token for the host outside its
+environment, or the host is its own (`GH_HOST`, or github.com) and it holds a
+token there, as `GH_TOKEN` gives one, up to 200 open pull requests — so
+`GH_ENTERPRISE_TOKEN` is never sent to a GitLab; `GH_REPO` does not change the repository read. When the CLI
 that owns the host fails, the worktrees still answer and its proposals are named
 as not read. When no CLI here reads the host — each is not installed or holds no
 login for it — the answer names the host and says its open proposals are not
