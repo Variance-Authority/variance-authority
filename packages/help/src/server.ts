@@ -6,7 +6,7 @@ import { caughtUp, foundNothingAnswer, madeBefore, outlived } from './caught-up.
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
-import { containment, HELP, UNCOMPARED_HELP } from './tools.js';
+import { concurrent, containment, HELP, UNCOMPARED_HELP } from './tools.js';
 
 /**
  * The transport, and one decision that could not go anywhere else.
@@ -116,7 +116,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     // checkout's server out of heap.
     remember: (help: Help) => help,
     subject: async (asked) => {
-      if (asked === containment.name) return NOTHING_READ;
+      if (asked === containment.name || asked === concurrent.name) return NOTHING_READ;
       try {
         if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
       } catch (failure) {

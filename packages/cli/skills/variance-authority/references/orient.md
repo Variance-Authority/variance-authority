@@ -15,6 +15,7 @@ the answer. Run them from the checkout you are asking about.
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| a change in progress, and the question of which other unmerged work touches it | `concurrent` |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -216,6 +217,34 @@ selects on them. Packages are the ones the workspace lists now that hold source
 now, another package is one the commit changed no source in, and a test-only
 tree is a package or a top folder holding tests and no source. With none listed
 there are no figures.
+
+## `concurrent`
+
+Which other unmerged work touches what the checkout's change touches: every
+other git worktree of the repository, committed and uncommitted, and every open
+pull request `gh` lists. Each change is its diff from its merge base with the
+mainline `covering --since` measures from — the share's, else the remote's head
+branch; the `docs_concurrent` tool, which cannot select one, always uses the
+remote's head branch and names it — with untracked files read as additions. A
+change that is both a worktree and a pull request is matched by branch for a
+pull request from this repository, else by head commit, and each place is read
+on its own: the worktree with its uncommitted edits, the pull request on its own
+commit. Places that share the same are listed once together; where they differ,
+each is listed with what it shares, so work the worktree has undone still counts
+for the pull request. For each it names the lines both changed or changed next to each
+other, as git's merge conflicts on, in the numbers of this change's merge base;
+and apart from them the files both changed. The changes that share nothing are
+counted, not listed.
+
+Sharing a line is where two changes meet, not a conflict, and sharing nothing
+is a finding within what was read. A pull request whose head this clone does not
+hold is compared by its files only, and says so; such a comparison also says
+when `gh` listed as many files as it gives, 100, or listed them against another
+branch than the mainline. Without a merge base, or with an index git cannot
+read, a worktree is named as not read. With no `gh`, or none signed
+in, the worktrees still answer and the pull requests are named as not read.
+Nothing is written: no index is refreshed, and no pull request's title or body
+is read.
 
 ## `variance layers`: dependencies of entry packages
 

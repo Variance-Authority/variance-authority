@@ -1,0 +1,241 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
+
+/** `variance ask concurrent` over the open pull requests a stub `gh` lists, beside the worktrees. */
+
+describe('variance ask concurrent, with pull requests', () => {
+  it('lists a change that is a worktree and a pull request once, with both places', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(theirs, 'theirs: five');
+    const head = git(['rev-parse', 'HEAD'], theirs).trim();
+    pullRequests([{ number: 7, headRefOid: head, headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs), pull request #7`);
+    expect(out.split(`worktree ${theirs}`)).toHaveLength(2);
+    expect(out).not.toMatch(/^pull request #7/mu);
+  });
+
+  it('compares a pull request on its own commit when its worktree has undone it', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(theirs, 'theirs: five');
+    pullRequests([{ number: 7, headRefOid: git(['rev-parse', 'HEAD'], theirs).trim(), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 5;'); // undone, uncommitted: the pull request still changes it
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #7 (theirs)\n  same lines: src/a.ts 5');
+    expect(out).not.toContain(`worktree ${theirs}`);
+  });
+
+  it('names the worktree alone when only its uncommitted edits share, not the pull request it pushed', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/b.ts', 9, 'export const line9 = 900;');
+    commit(theirs, 'theirs: nine');
+    pullRequests([{ number: 7, headRefOid: git(['rev-parse', 'HEAD'], theirs).trim(), headRefName: 'theirs', files: [{ path: 'src/b.ts' }] }]);
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;'); // uncommitted, not in the pull request
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 5`);
+    expect(out).not.toContain('pull request #7');
+  });
+
+  it('says a pull request listed with as many files as `gh` gives may share more', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const files = Array.from({ length: 100 }, (_, at) => ({ path: `docs/${String(at)}.md` }));
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'big', files }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('#9: `gh` lists only its first 100 files, so it may share more than this says.');
+  });
+
+  it('says a pull request into another branch than the mainline lists its files against that branch', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'fix', baseRefName: 'release', files: [{ path: 'src/c.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('#9: `gh` lists its files against `release`, not the mainline, so what it shares may differ from this.');
+  });
+
+  it('knows a pull request by its branch before its commit, when worktrees share the commit', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const two = worktree(root, 'two');
+    edit(two, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(two, 'two: five');
+    const one = worktree(root, 'one', 'two'); // on two's commit
+    edit(one, 'src/c.ts', 5, 'export const line5 = 5000;');
+    pullRequests([{ number: 5, headRefOid: git(['rev-parse', 'HEAD'], two).trim(), headRefName: 'two', files: [] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    commit(mine, 'mine: five');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${two} (two), pull request #5 (two)\n  same lines: src/a.ts 5`);
+    expect(out).toContain(`worktree ${one} (one)\n  same lines: src/a.ts 5`);
+  });
+
+  it('compares each of the pull requests that share a head by its own files', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([
+      { number: 7, headRefOid: 'f'.repeat(40), headRefName: 'seven', files: [{ path: 'src/c.ts' }] },
+      { number: 8, headRefOid: 'f'.repeat(40), headRefName: 'eight', files: [{ path: 'src/b.ts' }] },
+      { number: 9, headRefOid: 'f'.repeat(40), headRefName: 'nine', baseRefName: 'release', files: [{ path: 'src/a.ts' }] },
+    ]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (nine)\n  same file: src/a.ts');
+    expect(out).not.toContain('#7 (seven)');
+    expect(out).not.toContain('#8 (eight)');
+    expect(out).toContain('#9: `gh` lists its files against `release`');
+  });
+
+  it('knows a pull request by its branch when the worktree has committed past its pushed head', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    commit(mine, 'mine: pushed');
+    const minePushed = git(['rev-parse', 'HEAD'], mine).trim();
+    edit(mine, 'src/a.ts', 6, 'export const line6 = 60;');
+    commit(mine, 'mine: after the push');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(theirs, 'theirs: pushed');
+    const theirsPushed = git(['rev-parse', 'HEAD'], theirs).trim();
+    edit(theirs, 'src/a.ts', 7, 'export const line7 = 700;');
+    commit(theirs, 'theirs: after the push');
+    pullRequests([
+      { number: 3, headRefOid: minePushed, headRefName: 'mine', files: [{ path: 'src/a.ts' }] },
+      { number: 4, headRefOid: theirsPushed, headRefName: 'theirs', files: [{ path: 'src/a.ts' }] },
+    ]);
+
+    const out = await asked(mine);
+    expect(out).not.toContain('#3');
+    expect(out).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 5-7`);
+    expect(out).toContain('pull request #4 (theirs)\n  same lines: src/a.ts 5-6');
+    expect(out.match(/pull request #4/gu)).toHaveLength(1);
+    expect(out).not.toContain('shares nothing');
+  });
+
+  it('compares a pull request whose head this clone does not hold by its files alone, and says so', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'elsewhere', baseRefName: 'main', files: [{ path: 'src/a.ts' }, { path: 'src/c.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (elsewhere)');
+    expect(out).toContain('  same file: src/a.ts');
+    expect(out).toContain('#9: its head is not in this clone, so only its files were compared.');
+    expect(out).not.toContain('not the mainline');
+  });
+
+  it('compares a pull request git cannot place against the mainline by its files, and says why', async () => {
+    const root = primary();
+    const apart = worktree(root, 'apart');
+    git(['checkout', '--quiet', '--orphan', 'unrelated'], apart);
+    commit(apart, 'no shared history');
+    const head = git(['rev-parse', 'HEAD'], apart).trim();
+    git(['worktree', 'remove', '--force', apart], root);
+    pullRequests([{ number: 11, headRefOid: head, headRefName: 'unrelated', files: [{ path: 'src/a.ts' }] }]);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #11 (unrelated)');
+    expect(out).toContain('  same file: src/a.ts');
+    expect(out).toContain('#11: git could not read its lines, so only its files were compared.');
+  });
+
+  it('answers the worktrees and names the pull requests as not read when `gh` fails', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
+  });
+
+  it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
+    const root = primary();
+    const elsewhere = worktree(root, 'elsewhere');
+    edit(elsewhere, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(elsewhere, 'elsewhere: five');
+    const head = git(['rev-parse', 'HEAD'], elsewhere).trim();
+    git(['worktree', 'remove', elsewhere], root);
+    pullRequests([{ number: 8, headRefOid: head, headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }] }]);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #8 (elsewhere)');
+    expect(out).toContain('  same lines: src/a.ts 5');
+    expect(out).not.toContain('only its files were compared');
+  });
+
+  it('carries the lines of a pull request held as a commit alone to this change\'s base, when the mainline moved between them', async () => {
+    const root = primary();
+    const elsewhere = worktree(root, 'elsewhere');
+    edit(elsewhere, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(elsewhere, 'elsewhere: five');
+    const head = git(['rev-parse', 'HEAD'], elsewhere).trim();
+    git(['worktree', 'remove', elsewhere], root);
+    write(root, 'src/a.ts', lines(2, 100) + lines(20));
+    commit(root, 'the mainline adds two lines above');
+    publish(root);
+    pullRequests([{ number: 8, headRefOid: head, headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }] }]);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 7, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #8 (elsewhere)\n  same lines: src/a.ts 7');
+  });
+
+  it('names the pull requests as not read when `gh` is not installed', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const bin = join(home, 'git-only');
+    mkdirSync(bin);
+    symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+    vi.stubEnv('PATH', bin);
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
+  });
+
+  it("does not take a fork's pull request on this checkout's branch name for this change", async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    pullRequests([{ number: 12, headRefOid: 'f'.repeat(40), headRefName: 'mine', isCrossRepository: true, files: [{ path: 'src/a.ts' }] }]);
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #12 (mine)');
+    expect(out).toContain('  same file: src/a.ts');
+  });
+
+  it('names the pull requests as not read when `gh` answers with something that is not its JSON', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    gh("echo 'not json'");
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` answered with something that is not its JSON.');
+  });
+});

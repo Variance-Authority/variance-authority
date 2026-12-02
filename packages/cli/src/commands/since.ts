@@ -17,6 +17,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve } from 'node:path';
+import { DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -128,7 +129,7 @@ export async function diffSince(
     // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
     // path, so no test under it, or that entered a file inside it, is charged.
     const diffed = (async () =>
-      (await run('git', [...PLAIN, 'diff', ...NO_DECORATION, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
+      (await run('git', [...GIT_PLAIN, 'diff', ...DIFF_UNDECORATED, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
         cwd: repository,
         maxBuffer: 64 * 1024 * 1024,
         ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
@@ -164,18 +165,6 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
 
-/**
- * Configuration a diff is read under, whatever the operator's own says.
- *
- * `core.quotePath` writes a path with a byte outside ASCII as a C string, and
- * a reader given `"src/caf\303\251.ts"` matches it against nothing; a prefix
- * other than `a/` and `b/` — `diff.noprefix`, `diff.mnemonicPrefix` — is one
- * the hunk reader does not strip; `diff.external` replaces the output with a
- * tool's. Each turns every changed file into one the selector cannot read,
- * which widens the run and never says why.
- */
-const PLAIN = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
-const NO_DECORATION = ['--no-color', '--no-ext-diff'];
 const REVERSED = ['-R', '--src-prefix=b/', '--dst-prefix=a/'];
 
 /** How many untracked files are diffed at once, each by a process of its own. */
@@ -190,7 +179,7 @@ const tops = new Map<string, Promise<string | undefined>>();
 
 /** Files a diff from `base` to the working tree names, one per record. */
 async function changedFiles(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...PLAIN, 'diff', '--name-only', '-z', base], {
+  const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--name-only', '-z', base], {
     cwd: repository,
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -203,7 +192,7 @@ async function changedFiles(run: Run, repository: string, base: string): Promise
  * the edit that imports it arrive together, and only the edit would show.
  */
 async function untrackedFiles(run: Run, repository: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
+  const { stdout } = await run('git', [...GIT_PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
     cwd: repository,
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -218,15 +207,15 @@ async function changedAndNew(run: Run, repository: string, base: string): Promis
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
 async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
   try {
-    const { stdout } = await run('git', [...PLAIN, 'diff', '--no-index', ...NO_DECORATION, ...side, '--', '/dev/null', file], {
+    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file, side)], {
       cwd: repository,
       maxBuffer: 64 * 1024 * 1024,
     });
     return stdout;
   } catch (error) {
-    const failed = error as { readonly code?: unknown; readonly stdout?: unknown };
-    if (failed.code === 1 && typeof failed.stdout === 'string') return failed.stdout;
-    throw error;
+    const shown = newFileShown(error);
+    if (shown === undefined) throw error;
+    return shown;
   }
 }
 

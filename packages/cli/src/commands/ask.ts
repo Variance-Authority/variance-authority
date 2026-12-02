@@ -7,7 +7,7 @@ import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
 import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
-import { containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
+import { concurrent, containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
 import { asOneQuestion } from '@variance-authority/sense';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
@@ -16,7 +16,7 @@ import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
 import { questions } from './ask-questions.js';
-import { type Answering, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
+import { type Answering, concurrentSource, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
 import type { Here } from './share.js';
 
 /**
@@ -317,6 +317,7 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
     : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
     : tool.name === containment.name ? containmentSource(process.cwd(), input)
+    : tool.name === concurrent.name ? await concurrentSource(process.cwd())
     : await wholeSource(readSource, tool, input, reading);
 }
 

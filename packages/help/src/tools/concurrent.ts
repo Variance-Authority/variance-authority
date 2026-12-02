@@ -1,0 +1,137 @@
+/**
+ * `docs_concurrent` — which other unmerged work touches what this checkout's
+ * change touches: the other worktrees of the repository, and the open pull
+ * requests `gh` lists, each named once with what it shares.
+ *
+ * It reads and stops there. Sharing a file or a line is a place two changes
+ * meet, not a conflict, and sharing nothing is a finding within what was read,
+ * not independence. A pull request's title and body are never read: of another
+ * author's pull request only its number, branch name and paths reach the answer.
+ */
+
+// compass: variance-authority.report.agent-surface
+
+import { execFileSync } from 'node:child_process';
+import type { Tool } from '@variance-authority/mcp/tools';
+import { unmergedChanges, type ListedPullRequest, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
+import { operatorError } from '../operator.js';
+import { plural } from './format.js';
+
+/**
+ * The mainline when the caller selected none: the branch the remote names as
+ * its head, as a fetch leaves it — what the CLI's selection answers for a
+ * checkout with no share configured. The CLI hands its own selection in.
+ */
+export const MAINLINE = 'refs/remotes/origin/HEAD';
+
+/** How long `gh` may take before it is stopped and the pull requests are named as not read: a stalled network answers nothing. */
+const GH_TIMEOUT_MS = 30_000;
+
+/** As many open pull requests as are read; a list this long says more may be open. */
+const PULL_REQUESTS_READ = 200;
+
+/** As many files of one pull request as `gh pr list` gives: its query asks for the first 100, so a list this long may miss some. */
+const FILES_LISTED = 100;
+
+/** The answer, and what of it could not be read. */
+export interface Concurrent extends UnmergedChanges {
+  /** Why the open pull requests were not read, when they were not. */
+  readonly pullRequestsUnread?: string;
+  /** True when `gh` listed as many as were asked for, so more may be open. */
+  readonly pullRequestsCapped?: boolean;
+}
+
+/** Open pull requests from `gh`, or why there are none to read. */
+export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } {
+  let out: string;
+  try {
+    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], {
+      timeout: GH_TIMEOUT_MS,
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: Infinity,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (code === 'ENOENT') return { unread: '`gh` is not installed' };
+    const status = (error as { status?: unknown }).status;
+    return { unread: `\`gh pr list\` failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}` };
+  }
+  try {
+    const rows = JSON.parse(out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
+    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
+  } catch {
+    return { unread: '`gh pr list` answered with something that is not its JSON' };
+  }
+}
+
+/** What the checkout at `root` shares with every other unmerged change, measured from `mainline`. */
+export function concurrentOf(root: string, mainline: string = MAINLINE): Concurrent {
+  const pulls = openPullRequests(root);
+  try {
+    const read = unmergedChanges(root, mainline, 'listed' in pulls ? pulls.listed : []);
+    if ('unread' in pulls) return { ...read, pullRequestsUnread: pulls.unread };
+    return pulls.listed.length >= PULL_REQUESTS_READ ? { ...read, pullRequestsCapped: true } : read;
+  } catch (error) {
+    throw operatorError(
+      `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
+        'Fetch, and set it with `git remote set-head origin --auto` if the clone has none.',
+      { cause: error },
+    );
+  }
+}
+
+function placeOf(place: UnmergedPlace): string {
+  return place.kind === 'worktree'
+    ? `worktree ${place.path}${place.branch === undefined ? '' : ` (${place.branch})`}`
+    : `pull request #${String(place.number)} (${place.branch})`;
+}
+
+const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
+  ranges.map(({ start, end }) => (start === end ? String(start) : `${String(start)}-${String(end)}`)).join(', ');
+
+function shared(one: Sharing): readonly string[] {
+  // Two places of one change: the pull request is the second, so a worktree leads.
+  const places = [...one.places].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'worktree' ? -1 : 1));
+  return [
+    places.map(placeOf).join(', '),
+    ...[...one.lines].map(([file, ranges]) => `  same lines: ${file} ${spans(ranges)}`),
+    ...(one.files.length === 0 ? [] : [`  same file: ${one.files.join(', ')}`]),
+  ];
+}
+
+/** The answer as a person reads it. */
+export function formatConcurrent(read: Concurrent): string {
+  const why = { 'head-not-held': 'its head is not in this clone', 'lines-unread': 'git could not read its lines' } as const;
+  const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
+    place.kind === 'pull-request' ? [`#${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
+  return [
+    `This change: ${plural(read.files, 'file')} changed since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
+    'Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.',
+    '',
+    ...(read.sharing.length === 0 ? ['No other unmerged change touches what this one does.'] : read.sharing.flatMap((one) => [...shared(one), ''])),
+    ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with this one.`]),
+    ...filesOnly,
+    ...read.otherBase.map(({ number, base }) => `#${String(number)}: \`gh\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
+    ...read.filesCut.map((number) => `#${String(number)}: \`gh\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
+    ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
+    ...(read.pullRequestsCapped === true ? [`Only the first ${String(PULL_REQUESTS_READ)} open pull requests were read; more may be open.`] : []),
+    ...read.unread.map((path) => `Worktree ${path} could not be read.`),
+  ].join('\n').replace(/\n+$/u, '');
+}
+
+/** Typed over nothing, like `docs_containment`: the checkout is the one the host names on the call. */
+export const concurrent: Tool<unknown> = {
+  name: 'docs_concurrent',
+  description:
+    'Which other worktrees and open pull requests change what this checkout changes, each once, ' +
+    'with the lines and files both changed. Reads git and `gh`; writes nothing.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+
+  run: (_subject, _input, invocation) => {
+    const root = invocation?.root;
+    if (root === undefined) throw new Error('`docs_concurrent` reads the worktrees of a checkout, and this host named none');
+    return formatConcurrent(concurrentOf(root));
+  },
+};
