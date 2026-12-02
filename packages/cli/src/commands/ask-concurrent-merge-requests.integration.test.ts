@@ -128,6 +128,21 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(out).not.toContain('not read');
   });
 
+  it.each([
+    ['errors beside its data', { data: { project: { mergeRequests: { nodes: [] } } }, errors: [{ message: '  diffStats timed out.  ' }] }, 'Open merge requests were not read: `glab api` answered with errors: diffStats timed out.'],
+    ['a merge request it gave as null', { data: { project: { mergeRequests: { nodes: [null] } } } }, 'Open merge requests were not read: `glab api` answered with a merge request it did not give whole.'],
+    ['a path it gave as null', { data: { project: { mergeRequests: { nodes: [{ iid: '4', diffHeadSha: 'f'.repeat(40), sourceBranch: 'theirs', targetBranch: 'main', sourceProjectId: 1, targetProjectId: 1, diffStats: [null], diffStatsSummary: { fileCount: 1 } }] } } } }, 'Open merge requests were not read: `glab api` answered with a merge request it did not give whole.'],
+  ])('names the merge requests as not read, and not the mainline, when `glab api` answers with %s', async (_, answer, said) => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api graphql "*) echo '${JSON.stringify(answer)}' ;; *) exit 1 ;; esac`);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(said);
+    expect(out).not.toContain('could not be read');
+  });
+
   it('names the merge requests as not read when `glab api` finds no such project', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');

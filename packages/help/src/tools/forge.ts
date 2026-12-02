@@ -123,6 +123,22 @@ interface MergeRequestNode {
   readonly diffStatsSummary: { readonly fileCount: number } | null;
 }
 
+/** Whether `value` is a merge request as `MERGE_REQUESTS` selects it, every field of the type it is declared with. */
+function isMergeRequestNode(value: unknown): value is MergeRequestNode {
+  if (typeof value !== 'object' || value === null) return false;
+  const node = value as Record<string, unknown>;
+  const stats = node['diffStats'];
+  const summary = node['diffStatsSummary'];
+  return typeof node['iid'] === 'string'
+    && (node['diffHeadSha'] === null || typeof node['diffHeadSha'] === 'string')
+    && typeof node['sourceBranch'] === 'string'
+    && typeof node['targetBranch'] === 'string'
+    && (node['sourceProjectId'] === null || typeof node['sourceProjectId'] === 'number')
+    && typeof node['targetProjectId'] === 'number'
+    && (stats === null || (Array.isArray(stats) && stats.every((stat: unknown) => typeof (stat as { path?: unknown } | null)?.path === 'string')))
+    && (summary === null || typeof (summary as { fileCount?: unknown }).fileCount === 'number');
+}
+
 /**
  * The variables `glab` reads a token from for any host (its schema's `token`
  * key). They are left out of the environment its stored token is read in, so a
@@ -151,15 +167,22 @@ const gitlab: Adapter = {
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
     if (!('out' in answered)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` failed${exit(answered)}` };
-    let nodes: unknown;
+    let answer: { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null }; errors?: unknown } | undefined;
     try {
-      nodes = (JSON.parse(answered.out) as { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null } }).data?.project?.mergeRequests?.nodes;
+      answer = JSON.parse(answered.out) as typeof answer;
     } catch { /* named below */ }
+    const errors: unknown = answer?.errors;
+    if (Array.isArray(errors) && errors.length > 0) {
+      const first: unknown = (errors[0] as { message?: unknown } | null)?.message;
+      return { kind: 'unread', words: GITLAB, why: `\`glab api\` answered with errors${typeof first === 'string' ? `: ${first.trim().replace(/\.+$/u, '')}` : ''}` };
+    }
+    const nodes: unknown = answer?.data?.project?.mergeRequests?.nodes;
     if (!Array.isArray(nodes)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` answered without the open merge requests of ${remote.path}` };
+    if (!nodes.every(isMergeRequestNode)) return { kind: 'unread', words: GITLAB, why: '`glab api` answered with a merge request it did not give whole' };
     return {
       kind: 'read',
       words: GITLAB,
-      listed: (nodes as readonly MergeRequestNode[]).map((node) => {
+      listed: nodes.map((node) => {
         const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
         return {
           number: Number(node.iid),
