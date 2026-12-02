@@ -7,8 +7,8 @@ import SectionHead from "./SectionHead";
 import TerminalTabs, { type Pillar } from "./TerminalTabs";
 import { GITHUB } from "../links";
 
-/** The answer's headline and its components: the part a reviewer reads first. */
-const reviewHead = `$ variance ask describe --subject pricing-plans\n${review.split("\n\n").slice(0, 2).join("\n\n")}\n`;
+/** The visual-review example commits the answer without the command that printed it. */
+const reviewAnswer = `$ variance ask describe --subject pricing-plans\n${review}`;
 
 const pillars: Pillar[] = [
   {
@@ -52,7 +52,7 @@ const pillars: Pillar[] = [
       "A pixel diff that says something moved, and a reviewer who works out what drew it.",
     answer:
       "Each changed region named as a cause or collateral, down to the component and source line that drew it.",
-    output: reviewHead,
+    output: reviewAnswer,
     href: "/docs/attribution",
   },
   {
@@ -69,9 +69,9 @@ const pillars: Pillar[] = [
 ];
 
 /**
- * Five questions an agent asks about one small shop, each answered by the
- * command it would run. The terminals are not written for the page: each is
- * the committed output of the example's generator.
+ * Five questions an agent asks about a small shop and a pricing page, each
+ * answered by the command it would run. The terminals are not written for the
+ * page: each is the committed output of an example's generator.
  */
 export default function RealTerminals() {
   return (

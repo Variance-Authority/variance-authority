@@ -19,8 +19,10 @@ file per question to [`artifacts/`](artifacts), all of which are committed:
 | [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent` | Is another worktree editing the same code? |
 
 The one rewrite is a path: an absolute path into `.work/` names the machine
-that ran it, so it is printed relative to the shop. Anything else that differs
-from a fresh run means the product changed.
+that ran it, so it is printed relative to the shop. Two lines carry the time of
+the run and change on every run: the snapshot time under `orientation.txt` and
+the age of the run in `change.txt`. Any other difference from a fresh run means
+the product changed.
 
 ## Run it
 
