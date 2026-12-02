@@ -65,11 +65,11 @@ function hosted(url: string): boolean {
   return colon > 0 && (slash === -1 || colon < slash);
 }
 
-/** The fetch URL of each remote of the checkout at `root`, as git rewrites it. */
+/** The fetch and push URLs of each remote of the checkout at `root`, as git rewrites them: `gh` names a repository by either. */
 function remoteUrls(root: string): readonly string[] {
   return execFileSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').flatMap((row) => {
-    const fetched = /^\S+\t(.+) \(fetch\)$/u.exec(row);
-    return fetched?.[1] === undefined ? [] : [fetched[1]];
+    const url = /^\S+\t(.+) \((?:fetch|push)\)$/u.exec(row);
+    return url?.[1] === undefined ? [] : [url[1]];
   });
 }
 
