@@ -66,8 +66,8 @@ const exit = (failed: { readonly status?: number }): string => (failed.status ==
  */
 const NO_GITHUB_HOST = 'point to a known GitHub host';
 
-/** What `gh` says when it holds no login at all, before it looks at a remote: it can read no host, so it owns none. */
-const NO_GITHUB_LOGIN = 'gh auth login';
+/** What `gh` says when it holds no login at all, before it looks at a remote: it can read no host, so it owns none. A token a host refused is a failure, and its hint names `gh auth login` too, so only this opening is matched. */
+const NO_GITHUB_LOGIN = 'To get started with GitHub CLI';
 
 /** How `gh` names its proposals, and the words of an answer no forge read. */
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };

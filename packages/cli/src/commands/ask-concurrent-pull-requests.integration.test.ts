@@ -216,6 +216,15 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login).');
   });
 
+  it('names the pull requests as not read, and says `gh` failed, when `gh` refuses its login on a GitHub host', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    gh("printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
+  });
+
   it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
     const root = primary(join(home, 'origin.git'));
     git(['remote', 'set-url', '--push', 'origin', 'https://github.com/acme/app.git'], root);
