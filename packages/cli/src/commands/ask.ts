@@ -135,7 +135,7 @@ export interface AskRequest extends Crossing {
   readonly story?: boolean;
   /** `--over <time>`: only the cases that ran at least that long. */
   readonly over?: string;
-  /** `--after <date>`: the first day `containment` counts, as `YYYY-MM-DD`. */
+  /** `--after <date>|<span>`: the first day `containment` and `landed` count, a date as `YYYY-MM-DD` or a span back from today such as `1w`. */
   readonly after?: string;
   readonly limit?: number;
   /** Rows a paged question skips. */

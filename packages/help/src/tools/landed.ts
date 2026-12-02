@@ -10,15 +10,14 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { spanOf } from '@variance-authority/core/span';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { landedChanges, orientAround, type LandedChanges, type LandedRegion } from '@variance-authority/sense';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
 import { selectedMainline } from './concurrent.js';
-import { dateOf, twoWeeksBefore } from './containment.js';
 import { filesOf } from './orient.js';
 import { formatLanded } from './landed-format.js';
+import { windowStart } from './window.js';
 
 /** An area as asked: files or folders from the root — a package is its folder — and the lines of one file when a run was named. */
 export interface LandedArea {
@@ -45,36 +44,6 @@ export interface Landed extends LandedChanges {
 
 /** Lines of declarations read per file: enough for the top level of a long module. */
 const DECLARED_LINES = 400;
-
-/**
- * `1d`, `2w`, `1m`: that many days, weeks or calendar months before `now`, read
- * by `spanOf` as `view --since` is. A month back from a day its target month
- * lacks is that month's last day: March 31 less a month is February's end, not
- * the days past it rolled into March.
- */
-function spanBefore(said: string, now: Date): string | undefined {
-  const span = spanOf(said);
-  if (span === undefined) return undefined;
-  const { count, unit } = span;
-  if (unit !== 'm') {
-    const then = new Date(now);
-    then.setUTCDate(then.getUTCDate() - count * (unit === 'w' ? 7 : 1));
-    return then.toISOString().slice(0, 10);
-  }
-  const month = now.getUTCFullYear() * 12 + now.getUTCMonth() - count;
-  const last = new Date(Date.UTC(Math.floor(month / 12), (month % 12) + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(Math.floor(month / 12), month % 12, Math.min(now.getUTCDate(), last))).toISOString().slice(0, 10);
-}
-
-/** The first day of the window: a date, a span back from today, or two weeks when none is said. */
-export function windowStart(said: unknown, now: Date): string {
-  if (typeof said !== 'string') return twoWeeksBefore(now);
-  return spanBefore(said, now) ?? (/^\d/u.test(said) && !/^\d+[a-z]+$/u.test(said) ? dateOf(said) : refuseWindow(said));
-}
-
-function refuseWindow(said: string): never {
-  throw operatorError(`\`--after\` takes a date as YYYY-MM-DD, or a span back from today such as \`1d\`, \`1w\` or \`1m\`, not \`${said}\``);
-}
 
 /** The area `input` names: `files`, files or folders, or the lines of one file as `<path>:<a>-<b>`. */
 export function areaOf(input: Readonly<Record<string, unknown>>): LandedArea {
@@ -158,7 +127,7 @@ export const landed: Tool<unknown> = {
     type: 'object',
     properties: {
       files: { type: 'array', items: { type: 'string' }, description: 'Files or folders, or one `<path>:<a>-<b>`.' },
-      after: { type: 'string', description: 'Optional. YYYY-MM-DD, or 1d, 1w, 1m back; two weeks when not said.' },
+      after: { type: 'string', description: 'Optional. The first day counted, YYYY-MM-DD, or a span back from today such as 1d, 1w or 1m; two weeks ago when not said.' },
     },
     required: ['files'],
     additionalProperties: false,

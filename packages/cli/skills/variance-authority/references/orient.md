@@ -14,9 +14,9 @@ the answer. Run them from the checkout you are asking about.
 | one test, and the question of what only it runs | `test-composition --file <test> --name <words>` |
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
-| a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a change in progress, and the question of which other unmerged work touches it | `concurrent` |
-| an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after 1w` for another window than two weeks |
+| an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -205,7 +205,9 @@ a line missing from the answer may still have run there.
 ## `containment`
 
 How far the commits of a window reached across package boundaries, counted from
-`git log` over the first parents of `HEAD`. Each line is a count over its own
+`git log` over the first parents of `HEAD`. The window is `--after`, read as
+`landed` reads it: a date, or `1d`, `1w`, `1m` back from today, two weeks when
+not said. Each line is a count over its own
 denominator: the commits that touched one package, the commits that edited a
 test in another package, the same among commits that did and did not edit their
 own tests, and the commits that edited a test in a test-only tree. A commit with

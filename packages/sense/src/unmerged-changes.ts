@@ -17,7 +17,7 @@
 // compass: variance-authority.reach
 
 import { realpathSync } from 'node:fs';
-import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
+import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
@@ -68,14 +68,12 @@ export interface UnmergedChanges {
  * Plumbing, not `git diff`: the porcelain writes the index it refreshed against
  * the working tree whatever `GIT_OPTIONAL_LOCKS` says, and `diff-index` reads
  * the files without writing anything. A file whose stat alone moved is no change.
+ * From `base` to the working tree of the checkout git runs in.
  */
-const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '-U0'];
-
-/** From `base` to the working tree of the checkout git runs in. */
-const toFiles = (base: string): readonly string[] => ['diff-index', ...SHOWN, base];
+const toFiles = (base: string): readonly string[] => ['diff-index', ...DIFF_LINES, base];
 
 /** From `base` to the commit `head`. */
-const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...SHOWN, base, head];
+const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...DIFF_LINES, base, head];
 
 function real(path: string): string {
   try {

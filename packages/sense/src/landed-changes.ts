@@ -8,7 +8,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
-import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
+import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { diffPath, type LineRange } from './test-selection/diff-lines.js';
 import { changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
 
@@ -62,7 +62,8 @@ function uneven(hunk: Hunk): boolean {
   return hunk.oldCount > 0 && hunk.newCount > 0 && hunk.oldCount !== hunk.newCount;
 }
 
-const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '--relative', '-U0'];
+/** Paths from the root the diff runs in, as the area names them. */
+const SHOWN = [...DIFF_LINES, '--relative'];
 
 /** A path asked or listed is the file it spells: `a[1].ts` is never a pattern that also names `a1.ts`. */
 const LITERAL = '--literal-pathspecs';

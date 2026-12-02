@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { windowStart, type Landed } from './landed.js';
+import type { Landed } from './landed.js';
 import { formatLanded } from './landed-format.js';
+import { windowStart } from './window.js';
 
 const now = new Date('2026-12-02T10:00:00Z');
 const [newer, older] = ['a'.repeat(40), 'b'.repeat(40)];
