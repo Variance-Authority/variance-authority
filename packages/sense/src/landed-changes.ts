@@ -9,7 +9,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_LINES, gitRead as git } from './git-plain.js';
-import { diffPath, type LineRange } from './test-selection/diff-lines.js';
+import { binaryPaths, diffPath, type LineRange } from './test-selection/diff-lines.js';
 import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
@@ -157,14 +157,9 @@ function added(diff: string): readonly string[] {
   return [...diff.matchAll(/^--- \/dev\/null\n\+\+\+ (.+)$/gmu)].flatMap((match) => diffPath(match[1]!) ?? []);
 }
 
-/**
- * The files a diff reads as binary on either side, and which sides hold them:
- * git prints each as one line and no hunk, so none of their lines are placed.
- * `/dev/null` stands for the side without the file, under either prefix, since `-R` swaps them.
- */
-function binaryIn(diff: string): readonly { readonly file: string; readonly before: boolean; readonly after: boolean }[] {
-  const line = /^Binary files (?:[ab]\/(?<both>.+) and [ab]\/\k<both>|\/dev\/null and [ab]\/(?<added>.+)|[ab]\/(?<gone>.+) and \/dev\/null) differ$/gmu;
-  return [...diff.matchAll(line)].map(({ groups }) => ({ file: (groups!.both ?? groups!.added ?? groups!.gone)!, before: groups!.added === undefined, after: groups!.gone === undefined }));
+/** The files a diff reads as binary on either side, and which sides hold them: git prints each as one line and no hunk, so none of their lines are placed. */
+function binaryIn(diff: string): readonly NonNullable<ReturnType<typeof binaryPaths>>[] {
+  return diff.split('\n').flatMap((line) => binaryPaths(line) ?? []);
 }
 
 /** Of the files `commit` added, those git reads as moved from another path. */

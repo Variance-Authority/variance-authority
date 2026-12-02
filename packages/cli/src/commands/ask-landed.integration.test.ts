@@ -81,6 +81,21 @@ describe('variance ask landed', () => {
     expect(ask('src/c.bin')).toMatch(/^ {2}git reads src\/c\.bin as binary, /mu);
   });
 
+  it('as `docs_landed`, says partial and names a binary file whose name git quotes, a tab or a double quote in it', () => {
+    on('2026-10-01');
+    const root = primary();
+    write(root, 'src/tab\there.bin', 'new\0binary\n');
+    write(root, 'src/quote"here.bin', 'new\0binary\n');
+    dated(root, 'binary', '2026-11-20');
+    publish(root);
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+
+    expect(ask('src/tab\there.bin')).toMatch(/^src\/tab\there\.bin: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
+    expect(ask('src/tab\there.bin')).toMatch(/^ {2}git reads src\/tab\there\.bin as binary, /mu);
+    expect(ask('src/quote"here.bin')).toMatch(/^src\/quote"here\.bin: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
+    expect(ask('src/quote"here.bin')).toMatch(/^ {2}git reads src\/quote"here\.bin as binary, /mu);
+  });
+
   it('as `docs_landed`, says a window nothing landed in is complete, says it joined no record, and names the question over a month', () => {
     on('2026-10-01');
     const root = primary();

@@ -215,6 +215,28 @@ function gitPaths(rest: string): readonly string[] {
   return left === right ? [left] : [left, right];
 }
 
+/**
+ * The file a `Binary files X and Y differ` line names, and whether each side
+ * holds it: `/dev/null` stands for the side without it. A path git quoted is
+ * read as `diffPath` reads one; an unquoted pair names one file twice, so it
+ * splits at its middle, whatever ` and ` the name holds.
+ */
+export function binaryPaths(line: string): { readonly file: string; readonly before: boolean; readonly after: boolean } | undefined {
+  const [head, tail, gone] = ['Binary files ', ' differ', '/dev/null'];
+  if (!line.startsWith(head) || !line.endsWith(tail)) return undefined;
+  const rest = line.slice(head.length, -tail.length);
+  let left: string | undefined;
+  let right: string | undefined;
+  if (rest.startsWith('"')) {
+    const [one, after] = quoted(rest);
+    [left, right] = [one.slice(2), diffPath(after.slice(' and '.length))];
+  } else if (rest.startsWith(`${gone} and `)) right = diffPath(rest.slice(`${gone} and `.length));
+  else if (rest.endsWith(` and ${gone}`)) left = diffPath(rest.slice(0, -` and ${gone}`.length));
+  else left = right = rest.slice(2, (rest.length - ' and '.length) / 2);
+  const file = left ?? right;
+  return file === undefined ? undefined : { file, before: left !== undefined, after: right !== undefined };
+}
+
 export function diffPath(value: string): string | undefined {
   const path = value.startsWith('"') ? quoted(value)[0] : value.split('\t')[0];
   if (path === undefined || path === '/dev/null') return undefined;
