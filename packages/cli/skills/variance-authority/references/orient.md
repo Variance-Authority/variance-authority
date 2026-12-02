@@ -222,11 +222,14 @@ there are no figures.
 
 Which other unmerged work touches what the checkout's change touches: every
 other git worktree of the repository, committed and uncommitted, and every open
-pull request `gh` lists. Each change is its diff from its merge base with
-`refs/remotes/origin/HEAD`; a change that is both a worktree and a pull request
-is listed once with both places. For each it names the same lines, in the
-numbers of this change's merge base, and apart from them the same files; the
-changes that share nothing are counted, not listed.
+pull request `gh` lists. Each change is its diff from its merge base with the
+mainline `covering --since` measures from — the share's, else the remote's head
+branch — with untracked files read as additions. A change that is both a
+worktree and a pull request is listed once with both places, matched by head
+commit or by branch. For each it names the same lines, in the numbers of this
+change's merge base; a file either changed whole, such as a binary, as a whole
+file; and the remaining files both changed. The changes that share nothing are
+counted, not listed.
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not

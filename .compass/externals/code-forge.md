@@ -34,7 +34,9 @@ through a GitHub App and asks whether they can write to the repository.
 
 One thing comes back: a person's edit of that comment. A tick in its box arrives
 as an event outside the change's run, so the forge is asked who may accept, keeps
-their name in the comment for one attempt, and reruns the job. Nothing else crosses.
+their name in the comment for one attempt, and reruns the job. And `variance ask
+concurrent` lists the open pull requests through `gh` — each one's number, head
+commit, branch and changed paths, never its title or body. Nothing else crosses.
 
 ## Their chart
 

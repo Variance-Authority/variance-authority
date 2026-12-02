@@ -17,6 +17,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve } from 'node:path';
+import { DIFF_UNDECORATED, GIT_PLAIN } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -164,18 +165,8 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
 
-/**
- * Configuration a diff is read under, whatever the operator's own says.
- *
- * `core.quotePath` writes a path with a byte outside ASCII as a C string, and
- * a reader given `"src/caf\303\251.ts"` matches it against nothing; a prefix
- * other than `a/` and `b/` — `diff.noprefix`, `diff.mnemonicPrefix` — is one
- * the hunk reader does not strip; `diff.external` replaces the output with a
- * tool's. Each turns every changed file into one the selector cannot read,
- * which widens the run and never says why.
- */
-const PLAIN = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
-const NO_DECORATION = ['--no-color', '--no-ext-diff'];
+const PLAIN = GIT_PLAIN;
+const NO_DECORATION = DIFF_UNDECORATED;
 const REVERSED = ['-R', '--src-prefix=b/', '--dst-prefix=a/'];
 
 /** How many untracked files are diffed at once, each by a process of its own. */

@@ -6,7 +6,9 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
+import { remoteOf } from '../share-lines.js';
 import { invocationOf } from './asking.js';
+import { selectMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
 
 /**
@@ -154,8 +156,10 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
   return { answer: () => formatContainment(figures), data: () => figures, at: undefined };
 }
 
-/** `concurrent` reads git and `gh`, so it has no generation to date it by. */
-export function concurrentSource(root: string): Answering {
-  const read = concurrentOf(root);
+/** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
+export async function concurrentSource(root: string): Promise<Answering> {
+  const selected = await selectMainline(root);
+  const mainline = 'unconfigured' in selected || selected.named === undefined ? undefined : `refs/remotes/${remoteOf(selected.share === undefined ? undefined : { share: selected.share })}/${selected.named.name}`;
+  const read = concurrentOf(root, mainline);
   return { answer: () => formatConcurrent(read), at: undefined };
 }

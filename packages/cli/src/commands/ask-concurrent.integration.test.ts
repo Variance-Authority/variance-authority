@@ -268,6 +268,45 @@ describe('variance ask concurrent', () => {
     expect(out).not.toContain('only its files were compared');
   });
 
+  it('charges an untracked file every line, as `covering --since` reads it', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    write(mine, 'src/new.ts', lines(3));
+    write(theirs, 'src/new.ts', lines(5));
+
+    expect(await asked(mine)).toContain('  same lines: src/new.ts 1-3');
+  });
+
+  it('names a binary file both changed whole, since every line of it meets', async () => {
+    const root = primary();
+    writeFileSync(join(root, 'logo.bin'), Buffer.from([0, 1, 2, 3]));
+    commit(root, 'a binary');
+    publish(root);
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    writeFileSync(join(mine, 'logo.bin'), Buffer.from([0, 9, 9, 9]));
+    writeFileSync(join(theirs, 'logo.bin'), Buffer.from([0, 8, 8, 8]));
+
+    const out = await asked(mine);
+    expect(out).toContain('  whole file: logo.bin');
+    expect(out).not.toContain('same file: logo.bin');
+  });
+
+  it('measures from the mainline the share names, not the remote head', async () => {
+    const root = primary();
+    git(['update-ref', 'refs/remotes/origin/release', 'HEAD'], root);
+    // The remote head moves on; the configured mainline does not.
+    edit(root, 'src/a.ts', 5, 'export const line5 = 5000;');
+    commit(root, 'main moves');
+    publish(root);
+    const mine = worktree(root, 'mine', 'refs/remotes/origin/release');
+    writeFileSync(join(mine, 'variance.config.json'), JSON.stringify({ share: { kind: 'git', mainlines: ['release'] } }));
+    const release = git(['rev-parse', 'refs/remotes/origin/release'], root).trim();
+
+    expect(await asked(mine)).toContain(`since ${release.slice(0, 12)}, its merge base with refs/remotes/origin/release.`);
+  });
+
   it('says nothing else touches the change when no other change does', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');

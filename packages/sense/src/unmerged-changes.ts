@@ -8,14 +8,18 @@
  * counts. Another change's lines are carried to this change's base through
  * `changeInRecord`, the reading `covering --since` places a change in a
  * record's numbers with: two branches cut at different points of the mainline
- * still meet on the line the mainline moved. Nothing here writes: every git
- * call runs with `GIT_OPTIONAL_LOCKS=0`, so no index is refreshed in passing.
+ * still meet on the line the mainline moved. A change is read as `covering
+ * --since` reads it: under the same configuration, and an untracked file as the
+ * addition it is, every line charged. Nothing here writes: every git call runs
+ * with `GIT_OPTIONAL_LOCKS=0`, so no index is refreshed in passing.
  */
 
 // compass: variance-authority.reach
 
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
 import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
 
@@ -38,8 +42,6 @@ interface ReadChange extends ChangeRead {
   /** Read in the worktree at this path, or at the commit `head` when absent. */
   readonly at?: string;
   readonly head: string;
-  /** Files with no line to compare: untracked ones, or every file of a pull request whose head this clone does not hold. */
-  readonly whole: readonly string[];
 }
 
 /** Why a pull request was compared by the files its host lists. */
@@ -50,6 +52,8 @@ export interface Sharing {
   readonly places: readonly UnmergedPlace[];
   /** Files both changed where no line is known to be changed by both, in code-unit order. */
   readonly files: readonly string[];
+  /** Files both changed where either change is charged whole — a binary file, a mode change — so every line meets. */
+  readonly whole: readonly string[];
   /** Files both changed on a common line, with those lines in the asked change's base numbers. */
   readonly lines: ReadonlyMap<string, readonly LineRange[]>;
   /** Present when only the files of this change could be compared: its head is not in this clone, or git could not read its lines. */
@@ -68,11 +72,10 @@ export interface UnmergedChanges {
   readonly unread: readonly string[];
 }
 
-const PLAIN = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
-const DIFF = ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0'];
+const DIFF = ['diff', ...DIFF_UNDECORATED, '--no-renames', '-U0'];
 
 function git(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...PLAIN, ...args], {
+  return execFileSync('git', [...GIT_PLAIN, ...args], {
     cwd: at,
     encoding: 'utf8',
     maxBuffer: Infinity,
@@ -109,14 +112,28 @@ function mergeBase(at: string, head: string, mainline: string): string | undefin
   }
 }
 
-/** A worktree's change: its diff from its merge base to its files on disk, and the untracked files beside it whole. */
+/**
+ * An untracked file as the addition it is, every line charged, as `diffSince`
+ * shows it; a binary or empty one has no line and is charged whole.
+ */
+function added(path: string, file: string): readonly LineRange[] {
+  const text = readFileSync(join(path, file));
+  if (text.length === 0 || text.subarray(0, 8000).includes(0)) return [];
+  const count = text.toString('utf8').split('\n').length - (text.at(-1) === 0x0a ? 1 : 0);
+  return [{ start: 1, end: count }];
+}
+
+/** A worktree's change: its diff from its merge base to its files on disk, untracked files included. */
 function worktreeChange(path: string, head: string, mainline: string): ReadChange | undefined {
   const base = mergeBase(path, head, mainline);
   if (base === undefined) return undefined;
   const diff = git(path, [...DIFF, base]);
+  const lines = new Map(changedLines(diff));
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
-  const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
-  return { base, at: path, head, lines: changedLines(diff), hunks: hunksByFile(diff), whole: untracked };
+  for (const file of git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0')) {
+    if (file !== '') lines.set(file, added(path, file));
+  }
+  return { base, at: path, head, lines, hunks: hunksByFile(diff) };
 }
 
 /** A commit's change from its merge base, or `undefined` when this clone does not hold the commit. */
@@ -124,12 +141,16 @@ function commitChange(root: string, head: string, mainline: string): ReadChange 
   const base = mergeBase(root, head, mainline);
   if (base === undefined) return undefined;
   const diff = git(root, [...DIFF, base, head]);
-  return { base, head, lines: changedLines(diff), hunks: hunksByFile(diff), whole: [] };
+  return { base, head, lines: changedLines(diff), hunks: hunksByFile(diff) };
 }
 
-const filesOf = (change: ReadChange): ReadonlySet<string> => new Set([...change.lines.keys(), ...change.whole]);
+const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.lines.keys());
 
-/** The other change's lines in `base`'s numbers: its own when it stands on `base`, carried there when it does not. */
+/**
+ * The other change's lines in `base`'s numbers: its own when it stands on
+ * `base`, carried there when it does not. A file it added, or one git could
+ * not carry, is absent: it has no line in `base` to meet.
+ */
 function linesAt(root: string, other: ReadChange, base: string): ReadonlyMap<string, readonly LineRange[]> {
   if (other.base === base) return other.lines;
   // The diff from `base` to the other change's tree, read where that tree is.
@@ -137,7 +158,7 @@ function linesAt(root: string, other: ReadChange, base: string): ReadonlyMap<str
   return changeInRecord(diff, other);
 }
 
-/** Where two lists of ranges meet, merged and in order. An empty list is a file named whole, which meets no line. */
+/** Where two lists of ranges meet, merged and in order. */
 function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): readonly LineRange[] {
   const met = mine.flatMap((one) => theirs.flatMap((other) => {
     const start = Math.max(one.start, other.start);
@@ -153,39 +174,44 @@ function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): read
   return merged;
 }
 
-function sharingOf(root: string, mine: ReadChange, places: readonly UnmergedPlace[], read: Candidate['read'], listed: readonly string[]): Sharing | undefined {
-  let other = 'change' in read ? read.change : undefined;
-  let filesOnly = 'filesOnly' in read ? read.filesOnly : undefined;
-  let carried: ReadonlyMap<string, readonly LineRange[]> | undefined;
-  if (other !== undefined) {
-    try {
-      carried = linesAt(root, other, mine.base);
-    } catch {
-      // Only a pull request's commit can fail here; its host's file list stands in.
-      other = undefined;
-      filesOnly = 'lines-unread';
-    }
-  }
-  const own = filesOf(mine);
-  const theirs = other === undefined ? new Set(listed) : filesOf(other);
-  const both = [...own].filter((file) => theirs.has(file)).sort();
+/**
+ * What `mine` and another change share, given the other's files and, when they
+ * were read, its lines in `mine`'s base numbers. A file either change charges
+ * whole meets every line; a file with no lines to compare is shared by name.
+ */
+function sharingOf(mine: ReadChange, places: readonly UnmergedPlace[], theirs: ReadonlySet<string>, carried: ReadonlyMap<string, readonly LineRange[]> | undefined, filesOnly: FilesOnly | undefined): Sharing | undefined {
+  const both = [...filesOf(mine)].filter((file) => theirs.has(file)).sort();
   if (both.length === 0) return undefined;
   const lines = new Map<string, readonly LineRange[]>();
+  const whole: string[] = [];
+  const files: string[] = [];
   for (const file of both) {
-    const met = meeting(mine.lines.get(file) ?? [], carried?.get(file) ?? []);
-    if (met.length > 0) lines.set(file, met);
+    const own = mine.lines.get(file)!;
+    const other = carried?.get(file);
+    if (other !== undefined && (own.length === 0 || other.length === 0)) whole.push(file);
+    else {
+      const met = other === undefined ? [] : meeting(own, other);
+      if (met.length > 0) lines.set(file, met);
+      else files.push(file);
+    }
   }
-  return {
-    places,
-    files: both.filter((file) => !lines.has(file)),
-    lines,
-    ...(filesOnly === undefined ? {} : { filesOnly }),
-  };
+  return { places, files, whole, lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
+}
+
+/** The other change's files, and its lines carried to `mine`'s base, or the host's file list and why it stands in. */
+function readAgainst(root: string, mine: ReadChange, read: Candidate['read'], listed: readonly string[]): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]>; readonly filesOnly?: FilesOnly } {
+  if ('filesOnly' in read) return { theirs: new Set(listed), filesOnly: read.filesOnly };
+  try {
+    return { theirs: filesOf(read.change), carried: linesAt(root, read.change, mine.base) };
+  } catch {
+    // Only a pull request's commit can fail here; its host's file list stands in.
+    return { theirs: new Set(listed), filesOnly: 'lines-unread' };
+  }
 }
 
 /** A pull request's commit read, or why only its listed files can be. */
 function pullChange(root: string, head: string, mainline: string): Candidate['read'] {
-  if (!holds(root, head)) return { filesOnly: 'head-not-held' };
+  if (!holdsCommit(root, head)) return { filesOnly: 'head-not-held' };
   try {
     const change = commitChange(root, head, mainline);
     return change === undefined ? { filesOnly: 'lines-unread' } : { change };
@@ -200,7 +226,8 @@ interface Candidate {
   readonly listed: readonly string[];
 }
 
-function holds(root: string, commit: string): boolean {
+/** Whether the clone at `root` holds `commit`. */
+export function holdsCommit(root: string, commit: string): boolean {
   try {
     git(root, ['cat-file', '-e', `${commit}^{commit}`]);
     return true;
@@ -264,7 +291,8 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
   let apart = 0;
   for (const { places, read, listed } of byHead.values()) {
     if ('change' in read && filesOf(read.change).size === 0) continue;
-    const shared = sharingOf(here, mine, places, read, listed);
+    const against = readAgainst(here, mine, read, listed);
+    const shared = sharingOf(mine, places, against.theirs, against.carried, against.filesOnly);
     if (shared === undefined) apart += 1;
     else sharing.push(shared);
   }

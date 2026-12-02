@@ -1,0 +1,15 @@
+// compass: variance-authority.reach
+/**
+ * Configuration a diff is read under, whatever the operator's own says.
+ *
+ * `core.quotePath` writes a path with a byte outside ASCII as a C string, and
+ * a reader given `"src/caf\303\251.ts"` matches it against nothing; a prefix
+ * other than `a/` and `b/` — `diff.noprefix`, `diff.mnemonicPrefix` — is one
+ * the hunk reader does not strip; `diff.external` replaces the output with a
+ * tool's. Each turns every changed file into one the selector cannot read,
+ * which widens the run and never says why.
+ */
+export const GIT_PLAIN: readonly string[] = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
+
+/** A diff with no colour and no external tool's rewriting: the text the hunk reader parses. */
+export const DIFF_UNDECORATED: readonly string[] = ['--no-color', '--no-ext-diff'];

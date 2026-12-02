@@ -368,7 +368,8 @@ export async function mergeBase(config: Pick<Config, 'share'>, mainline: string,
   return base === undefined || base === '' ? undefined : base;
 }
 
-function remoteOf(config: Pick<Config, 'share'> | undefined): string {
+/** The remote whose tracking refs hold the mainlines: `share.remote`, or `origin`. */
+export function remoteOf(config: Pick<Config, 'share'> | undefined): string {
   return config?.share?.remote ?? 'origin';
 }
 

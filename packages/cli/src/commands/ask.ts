@@ -317,7 +317,7 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
     : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
     : tool.name === containment.name ? containmentSource(process.cwd(), input)
-    : tool.name === concurrent.name ? concurrentSource(process.cwd())
+    : tool.name === concurrent.name ? await concurrentSource(process.cwd())
     : await wholeSource(readSource, tool, input, reading);
 }
 

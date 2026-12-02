@@ -9,7 +9,7 @@
  * another author wrote reaches the answer.
  */
 
-// compass: variance-authority.reach
+// compass: variance-authority.report.agent-surface
 
 import { execFileSync } from 'node:child_process';
 import type { Tool } from '@variance-authority/mcp/tools';
@@ -17,20 +17,29 @@ import { unmergedChanges, type ListedPullRequest, type Sharing, type UnmergedCha
 import { operatorError } from '../operator.js';
 import { plural } from './format.js';
 
-/** The mainline every change is measured from: the branch the remote names as its head, as a fetch leaves it. */
+/**
+ * The mainline when the caller selected none: the branch the remote names as
+ * its head, as a fetch leaves it — what the CLI's selection answers for a
+ * checkout with no share configured. The CLI hands its own selection in.
+ */
 export const MAINLINE = 'refs/remotes/origin/HEAD';
+
+/** As many open pull requests as are read; a list this long says more may be open. */
+const PULL_REQUESTS_READ = 200;
 
 /** The answer, and what of it could not be read. */
 export interface Concurrent extends UnmergedChanges {
   /** Why the open pull requests were not read, when they were not. */
   readonly pullRequestsUnread?: string;
+  /** True when `gh` listed as many as were asked for, so more may be open. */
+  readonly pullRequestsCapped?: boolean;
 }
 
 /** Open pull requests from `gh`, or why there are none to read. */
 export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } {
   let out: string;
   try {
-    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,headRefOid,headRefName,files'], {
+    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,files'], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: Infinity,
@@ -50,15 +59,16 @@ export function openPullRequests(root: string): { readonly listed: readonly List
   }
 }
 
-/** What the checkout at `root` shares with every other unmerged change. */
-export function concurrentOf(root: string): Concurrent {
+/** What the checkout at `root` shares with every other unmerged change, measured from `mainline`. */
+export function concurrentOf(root: string, mainline: string = MAINLINE): Concurrent {
   const pulls = openPullRequests(root);
   try {
-    const read = unmergedChanges(root, MAINLINE, 'listed' in pulls ? pulls.listed : []);
-    return 'unread' in pulls ? { ...read, pullRequestsUnread: pulls.unread } : read;
+    const read = unmergedChanges(root, mainline, 'listed' in pulls ? pulls.listed : []);
+    if ('unread' in pulls) return { ...read, pullRequestsUnread: pulls.unread };
+    return pulls.listed.length >= PULL_REQUESTS_READ ? { ...read, pullRequestsCapped: true } : read;
   } catch (error) {
     throw operatorError(
-      `The mainline \`${MAINLINE}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
+      `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
         'Fetch, and set it with `git remote set-head origin --auto` if the clone has none.',
       { cause: error },
     );
@@ -80,6 +90,7 @@ function shared(one: Sharing): readonly string[] {
   return [
     places.map(placeOf).join(', '),
     ...[...one.lines].map(([file, ranges]) => `  same lines: ${file} ${spans(ranges)}`),
+    ...(one.whole.length === 0 ? [] : [`  whole file: ${one.whole.join(', ')}`]),
     ...(one.files.length === 0 ? [] : [`  same file: ${one.files.join(', ')}`]),
   ];
 }
@@ -97,6 +108,7 @@ export function formatConcurrent(read: Concurrent): string {
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with this one.`]),
     ...filesOnly,
     ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
+    ...(read.pullRequestsCapped === true ? [`Only the first ${String(PULL_REQUESTS_READ)} open pull requests were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
 }

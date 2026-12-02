@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { namedCommits } from '@variance-authority/sense/test-selection';
+import { holdsCommit } from '@variance-authority/sense';
 
 /** The file beside the records that holds the commits no remote holds. */
 export const BUNDLE = 'commits.bundle';
@@ -40,8 +41,6 @@ export const succeeds = (root: string, ...args: string[]): boolean => {
   }
 };
 
-/** Whether the clone at `root` holds `commit`. */
-export const holds = (root: string, commit: string): boolean => succeeds(root, 'cat-file', '-e', `${commit}^{commit}`);
 
 /**
  * Write `<dir>/commits.bundle` holding every commit the records under `dir`
@@ -56,7 +55,7 @@ export async function keepCommits(root: string, dir: string, mainline: string | 
     for (const commit of (await namedCommits(join(dir, suite.name, 'coverage.bin'))) ?? []) named.add(commit);
   }
   // A commit this clone lacks cannot be kept: `take` leaves the suites standing on it.
-  const held = [...named].filter((commit) => holds(root, commit));
+  const held = [...named].filter((commit) => holdsCommit(root, commit));
   await rm(join(dir, BUNDLE), { force: true });
   if (held.length === 0) return { bundled: [] };
   if (mainline === undefined) return { bundled: [], unbundled: 'no mainline is named, so nothing marks which commits every clone holds' };
