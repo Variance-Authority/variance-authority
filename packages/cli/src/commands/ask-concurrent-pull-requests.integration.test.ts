@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
+import { asked, commit, edit, gh, git, glab, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
 
 /** `variance ask concurrent` over the open pull requests a stub `gh` lists, beside the worktrees. */
 
@@ -278,6 +278,19 @@ describe('variance ask concurrent, with pull requests', () => {
     const out = await asked(mine);
     expect(out).not.toContain('pull request #9');
     expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
+  });
+
+  it.each(['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'])('reads the pull requests of a GitHub mainline through `gh`, though `%s` gives `glab` a token for any host', async (variable) => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'glpat_env');
+    glab(`case "$*" in "config get token --host "*) [ -n "$${variable}" ] && echo "$${variable}" ;; "config get host") echo gitlab.com ;; *) exit 1 ;; esac`);
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('not read');
   });
 
   it('asks `gh` for the mainline\'s remote, whatever repository `GH_REPO` names', async () => {

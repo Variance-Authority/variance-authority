@@ -72,7 +72,7 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
     `  "config get token --host ${host}") echo glpat_stub ;;`,
     '  "config get token "*) ;;',
     '  "auth "*) exit 1 ;;',
-    '  "config get host") echo gitlab.com ;;',
+    '  "config get host") echo "${GITLAB_HOST:-gitlab.com}" ;;',
     `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
     '  *) exit 1 ;;',
     'esac',

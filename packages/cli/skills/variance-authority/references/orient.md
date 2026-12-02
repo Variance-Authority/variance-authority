@@ -259,7 +259,8 @@ The forge is read through its own CLI, which holds the login; variance stores
 no token and adds no setting. The host is that of the remote the mainline
 tracks — its fetch URL, or its push URL when it fetches from this machine — with
 an HTTPS port kept, and only that remote's proposals are read. `glab` reads it
-when it names the host as its own (gitlab.com unless set) or stores a token for it,
+when it names the host as its own (gitlab.com unless set, or `GITLAB_HOST`) or stores
+a token for it outside its environment,
 in one GraphQL query for up to 100 open merge requests, named `!<n>`, that asks
 only for each one's number, branches, head and paths. A merge request whose
 paths GitLab lists fewer of than it changes is named as possibly sharing more.

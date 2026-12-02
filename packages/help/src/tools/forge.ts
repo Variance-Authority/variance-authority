@@ -49,10 +49,10 @@ interface Adapter {
   readonly read: (root: string, remote: Remote) => ForgeRead;
 }
 
-/** What a CLI printed, or how it failed: `missing` when it is not installed. */
-function ran(cli: string, args: readonly string[], root: string): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
+/** What a CLI run in `env` printed, or how it failed: `missing` when it is not installed. */
+function ran(cli: string, args: readonly string[], root: string, env: NodeJS.ProcessEnv = process.env): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
   try {
-    return { out: execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
+    return { out: execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, env, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (error) {
     if ((error as { code?: unknown }).code === 'ENOENT') return { missing: true };
     const { status, stderr } = error as { status?: unknown; stderr?: unknown };
@@ -67,10 +67,10 @@ const exit = (failed: { readonly status?: number } | { readonly missing: true })
  * the token it holds and prints nothing, or fails, when it holds none —
  * `gh auth token` exits 1, `glab config get token` exits 0 with nothing. The
  * token is only tested for being there: it is neither kept, returned nor
- * printed. `missing` when the CLI is not installed.
+ * printed. `missing` when the CLI is not installed. It runs in `env`.
  */
-function storesToken(cli: string, args: readonly string[], root: string): boolean | 'missing' {
-  const token = ran(cli, args, root);
+function storesToken(cli: string, args: readonly string[], root: string, env: NodeJS.ProcessEnv = process.env): boolean | 'missing' {
+  const token = ran(cli, args, root, env);
   if ('missing' in token) return 'missing';
   return 'out' in token && token.out.trim() !== '';
 }
@@ -124,19 +124,29 @@ interface MergeRequestNode {
 }
 
 /**
+ * The variables `glab` reads a token from for any host (its schema's `token`
+ * key). They are left out of the environment its stored token is read in, so a
+ * token meant for one GitLab never makes `glab` own another host — github.com
+ * among them; a host such a token is for is named by `GITLAB_HOST`, which
+ * `glab config get host` still reads.
+ */
+const GITLAB_TOKEN_VARIABLES = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'];
+
+/**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
- * unless set) and every host it stores a token for, both read offline, so a
- * token the forge refuses or a network that fails is `glab api` failing, not a
- * host `glab` holds no login for. It reads the open merge requests of the
- * mainline's remote and their paths in one GraphQL query. A merge request whose
- * diff stats name fewer paths than it changes files, or that GitLab could not
- * count, is cut.
+ * unless set, or `GITLAB_HOST`) and every host it stores a token for outside
+ * its environment, both read offline, so a token the forge refuses or a
+ * network that fails is `glab api` failing, not a host `glab` holds no login
+ * for. It reads the open merge requests of the mainline's remote and their
+ * paths in one GraphQL query, with its whole environment. A merge request
+ * whose diff stats name fewer paths than it changes files, or that GitLab
+ * could not count, is cut.
  */
 const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && storesToken('glab', ['config', 'get', 'token', '--host', remote.host], root) !== true) {
+    if (!('out' in own && own.out.trim() === remote.host) && storesToken('glab', ['config', 'get', 'token', '--host', remote.host], root, Object.fromEntries(Object.entries(process.env).filter(([name]) => !GITLAB_TOKEN_VARIABLES.includes(name)))) !== true) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { asked, edit, gh, glab, home, mergeRequests, primary, worktree } from './ask-concurrent.fixture.js';
 
 /** `variance ask concurrent` over the open merge requests a stub `glab` lists, when the mainline's remote is on a GitLab host. */
@@ -43,6 +43,19 @@ describe('variance ask concurrent, with merge requests', () => {
     const asks = readFileSync(join(home, 'glab-asked'), 'utf8');
     expect(asks).toContain('config get token --host gitlab.example\n');
     expect(asks).not.toContain('auth status');
+  });
+
+  it('reads the merge requests of the host `GITLAB_HOST` names, with a token from the environment alone', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GITLAB_HOST', 'gitlab.example');
+    vi.stubEnv('GITLAB_TOKEN', 'glpat_env');
+    mergeRequests('nowhere.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
+    expect(out).not.toContain('glpat_env');
   });
 
   it('reads the merge requests of the host `glab` names as its own, without a login there', async () => {
