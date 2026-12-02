@@ -12,7 +12,12 @@ The protocol, the query set and the decision rule were committed in
 `35de56d5c` before any run, in
 [`grep_experiment.md`](../../../packages/sense/native/src/grep_experiment.md).
 The harness is in `grep_experiment.rs` and `grep_experiment_run.rs`, an
-ignored test run by hand. There were no amendments.
+ignored test run by hand. The filter runs used the code committed as
+`8095199ef`: it was built before the runs and committed unchanged while
+they ran. Review then found that the `rg` matcher used the `regex` crate,
+where the protocol names `grep-searcher`. The matchers were run again on
+`872a39d08`, and their table below comes from that run. The protocol's
+notes record both points.
 
 ## Setup
 
@@ -37,8 +42,17 @@ The ground truth is a scan of every file with the folded matcher: each
 line's identifiers lowercased and run together, every query word found in
 order, one edit allowed for a word of 5 letters or more in the edit forms.
 
-The runs used an M4 Max with 16 threads. Timings are medians of three warm
-runs. The load average stayed under the core count.
+The runs used an M4 Max with 16 threads. The filter, end-to-end, matcher
+and 16-thread build timings are medians of three warm runs. The one-thread
+build time is a single run.
+
+The one-minute load average was under the core count when each corpus
+started. Kibana started while the five- and fifteen-minute averages were
+still ~17 from earlier work, and load during the runs was not sampled.
+
+The filter asks each word for its distinct trigrams minus three per edit.
+The protocol writes this as `m − 2 − 3k`. Counting distinct grams is the
+safe reading: a word that repeats a gram holds fewer distinct grams.
 
 ## Results
 
@@ -70,6 +84,12 @@ The index shares on the two smaller corpora:
 material-ui's files are small. A per-file filter has a floor of one 64-bit
 word, and the fixed 512 bytes outweighs most of these files.
 
+`tri-dir` narrows the smaller corpora little:
+
+- on this repository it passes a median of ~77% of files, ~56 ms against
+  ~75 ms;
+- on material-ui it passes ~58%, ~390 ms against ~1 s.
+
 Building any filter over every Kibana file took ~0.4–0.75 s on 16 threads
 and ~5–7 s on one, folding included. Querying the filters took about 1 ms
 for the per-file models and ~2 ms per directory.
@@ -90,7 +110,8 @@ is read on Kibana alone or on every corpus. **By the frozen rule,
 
 The rule weighed bytes only after a coarse time bar. On Kibana, `tri4`
 reads ~14 times faster than `tri-dir` (~25 ms against ~355 ms) for ~1.2
-times the bytes. That trade-off is a finding for the next round, which
+times the bytes, and it narrows the small corpora far better. That
+trade-off is a finding for the next round, which
 needs a rule fixed before it runs. It does not override this round's rule.
 
 ## What the forms say about query expansion
@@ -105,10 +126,26 @@ to the query expansion piece of the epic, not to the filter.
 
 ## The matchers
 
-| Matcher | Files it missed against `folded` | Files it added | Time against `folded` on Kibana |
-|---|---|---|---|
-| `rg`, a generated pattern | in 85 of 212 queries | 0 | ~1.3× slower |
-| `frizbee` (fff's matcher) | in 85 of 212 queries | ~2.4M across queries | ~2.4× slower |
+Each matcher read every file and was compared with `folded`, on `b5e255841`.
+"Slower" compares a matcher's time with `folded`'s on the same query. The
+median is over queries; the sum is over all 212.
+
+| Corpus | Matcher | Queries where it missed files | Files it added | Time against `folded`: median, sum |
+|---|---|---|---|---|
+| this repository | `rg` | 116 | 0 | ~1.7×, ~1.6× |
+| this repository | `frizbee` | 44 | ~360k | ~0.6×, ~0.8× |
+| material-ui | `rg` | 26 | 0 | ~18×, ~14× |
+| material-ui | `frizbee` | 41 | ~330k | ~1.3×, ~7.8× |
+| Kibana | `rg` | 85 | 0 | ~4.2×, ~3.3× |
+| Kibana | `frizbee` | 54 | ~2.5M | ~1.0×, ~3.2× |
+
+`rg` is built as `ask grep` builds it. The first grep-searcher harness
+matched nothing, and a one-line test now pins it.
+
+`frizbee` misses only edit forms and phrases: its default typo budget is
+not one edit. It misses no `exact` query once lines are passed whole and
+lossily decoded. The first run dropped lines over 1 KB and lines that were
+not UTF-8, which cost it four files on an exact query.
 
 `rg`'s misses are one kind. The folded matcher joins neighbouring
 identifiers on a line, so `sliceloc` reaches `slice.loc` and `slice(loc)`.
