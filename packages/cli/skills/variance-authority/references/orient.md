@@ -15,6 +15,7 @@ the answer. Run them from the checkout you are asking about.
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| files you plan to change, or a change in progress, and the question of which other unmerged work touches them | `concurrent` |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -43,19 +44,43 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
-With `--files` it reads no file's text and finds nothing itself; use `search`,
+With `--files` it finds nothing itself; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
-Each file is answered in the order you gave. A `:<line>` after a path narrows
-the call journeys to the function that contains that line. The answer prints its
-own definitions. What you decide from it:
+When every path includes `:<line>`, the answer contains source text within
+2,000 tokens by default, as described below. File-only and mixed requests
+return the structural map; `--declarations` explicitly requests that map with
+every external dependency declaration. Each file is answered in the order you
+gave. In a structural map, a `:<line>` after a path is
+answered from the source index for every file it parsed, whether or not a case
+ran the line. The recording adds the cases: the call journeys narrow to the
+function the line is in. The answer prints its own definitions. What you decide
+from it:
 
+- **`Lines asked about`** names, for each `:<line>`, the declarations whose
+  first and last lines enclose it, outermost first, such as
+  `in class Basket > method total (lines 12–14)`; the lines are the innermost
+  declaration's. Declarations that share the line are side by side, such as
+  `in function a, function b (line 2)`: one is within another only as the parse
+  records it, a member on its container and a function in the function it is
+  written in. A member counts from the line of its name. `at the top level of
+  the module` means no declaration the index records encloses the line, such as
+  a blank line between two functions; a function written inside a top-level
+  block, such as an `if`, is not recorded. Members are read from JavaScript and
+  TypeScript only, so in another language a line in a class or a type, or in no
+  declaration, may be in a member, and the answer says so. `the index holds no
+  parse of its declarations` means the line may be in any declaration. A file
+  changed since `variance index` parsed it is not answered from that parse, as
+  its lines may have moved; `variance index` updates it.
 - **`Declared at the top level`** lists each file's own declarations from the
   source index, by line: the kind, the name, and `exported` when an export
   binds it. A class's, an interface's or a type's members follow it, one row
   per line that declares them; members are read from JavaScript and TypeScript only, and a file in
   another language says so. A file shows at most 40 declaration and member
   rows, and one line counts the declarations and member lines it left out; ask
-  `symbol --name <name>` for one of those. `the index holds no parse of its
+  `symbol --name <name>` for one of those. A name the file only binds, such as
+  `const { A } = require('./a')`, takes no row unless an export is known to bind it:
+  a `Not listed:` line counts them. `the index kept no exports of it` means an
+  export may bind any of the file's names. `the index holds no parse of its
   declarations` means the file may declare anything, not that it declares
   nothing.
 - **External dependency declarations** show the first three entries per
@@ -76,6 +101,46 @@ own definitions. What you decide from it:
   ran. `not prepared` means `variance index` must prepare them again from the
   latest recording.
 - **`Narrower questions`** are commands. Run them as printed.
+
+With every file given as `<path>:<line>`, and no `--declarations`, the answer
+contains the text to read before an edit at each line. The default budget is
+2,000 tokens for the whole answer. `--budget <tokens>` overrides that limit;
+`--budget=none` removes the output limit and the per-neighbour cap. The same
+source is selected in all three cases. In order, it
+packs the declaration holding the line, its same-file condition constants,
+its `observed` callers and callees, most cases first, and the case whose recorded
+journey through the line's function is the smallest. Each comes as
+`==> <path>:<start>-<end>` and its lines from the
+checkout. A token is estimated as four characters, and the whole answer counts:
+headings, notes and names included. A declaration larger than the budget is cut
+around the asked line; one whose asked line alone is larger than the budget is
+named with what that line costs, to read apart. With a numeric budget, a neighbour takes at most a tenth of the budget, or the
+declaration's size when that is larger, and one larger is cut to it. A cut
+heading names the lines left out, so a caller cut short may leave out its call
+site. `Not packed` names each item that did not fit, with its lines and the
+tokens it would cost, and each one given no text, with the reason. A file
+changed since `variance index` parsed it gets no text, and neither does a
+neighbour's or the case's file changed since the recording, as their lines may
+have moved.
+Callers and callees past the journeys' own lists are counted in a note, as
+the map counts them. Names that find no room are counted on a last line. Several
+lines share one budget. Their declarations are packed first, then condition
+definitions and recorded neighbours. A range already packed is named as
+`packed above` when its packed lines hold a later asked line.
+
+For JavaScript and TypeScript, condition constants are bound by lexical scope,
+so parameters and local names shadow module declarations. Constant aliases,
+destructuring defaults and computed keys carry their own dependencies. These
+are source initializers; runtime values, object mutations and initializer
+effects need separate evidence. Imports and other values without a readable
+same-file constant remain named as unresolved. After 64 distinct bindings,
+the answer counts the stopped bindings and leaves their descendants unknown.
+Definitions use the budget remaining after the asked declaration, before the
+recorded neighbours' per-item limit applies. Cuts and omissions are named by
+the same packing rules. An unavailable condition reader leaves the declaration
+available and qualifies the missing continuation. `--budget=none` preserves
+these qualifications and the 64-binding traversal bound; it removes output
+cuts, not the scope of the source query.
 
 ## `journey-map`
 
@@ -153,6 +218,46 @@ now, another package is one the commit changed no source in, and a test-only
 tree is a package or a top folder holding tests and no source. With none listed
 there are no figures.
 
+## `concurrent`
+
+Which other unmerged work touches the files you plan to change, or what the
+checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
+pull request `gh` lists. Each change is its diff from its merge base with the
+mainline `covering --since` measures from — the share's, else the remote's head
+branch; the `docs_concurrent` tool, which cannot select one, always uses the
+remote's head branch and names it — with untracked files read as additions. A
+change that is both a worktree and a pull request is matched by branch for a
+pull request from this repository, else by head commit, and each place is read
+on its own: the worktree with its uncommitted edits, the pull request on its own
+commit. Places that share the same are listed once together; where they differ,
+each is listed with what it shares, so work the worktree has undone still counts
+for the pull request. For each it names the lines both changed or changed next to each
+other, as git's merge conflicts on, in the numbers of this change's merge base;
+and apart from them the files both changed. The changes that share nothing are
+counted, not listed.
+
+Ask before you edit with `--files <path>[:<first>-<last>],...` — git paths
+from the top level, lines as the checkout holds them, `:<line>` for one line.
+The named places replace the checkout's diff as the change compared, and each
+named line is carried back to the merge base through the checkout's own edits.
+A file named without lines is compared by file alone. With nothing named and
+nothing changed there is nothing to compare: the answer says so and how to name
+files, and reads no other change.
+
+```bash
+variance ask concurrent --files <path>:<first>-<last>,<path>
+```
+
+Sharing a line is where two changes meet, not a conflict, and sharing nothing
+is a finding within what was read. A pull request whose head this clone does not
+hold is compared by its files only, and says so; such a comparison also says
+when `gh` listed as many files as it gives, 100, or listed them against another
+branch than the mainline. Without a merge base, or with an index git cannot
+read, a worktree is named as not read. With no `gh`, or none signed
+in, the worktrees still answer and the pull requests are named as not read.
+Nothing is written: no index is refreshed, and no pull request's title or body
+is read.
+
 ## `variance layers`: dependencies of entry packages
 
 Use `variance layers` for every repository package, or select exact package
@@ -211,6 +316,8 @@ by time alone.
 Then the test files and test cases that run spent longest in. A file's time is what running it cost: the larger of the duration its
 runner reported and its phases summed, so the environment, setup files and
 import before its first case count, as Vitest's own file duration does not.
+Where the runs named their machines, the files are ranked once per class of
+machine, each under the machine it names, and never compared across two.
 Nothing is timed here. A file or case
 with no reported duration is counted apart and never ranked as fast. `--from`
 keeps the tests declared under the paths you give. `--to` keeps the tests that,
@@ -225,7 +332,13 @@ A listed case whose slowest statement held a millisecond or more carries one
 more line:
 `slowest statement <file>:<line>, <time>, <share>% of the case`. The time is
 that statement's on the real clock, summed over a loop's runs, and never a
-hook's. Read that line of the test before the rest of the case. Vitest, Jest
+hook's. Read that line of the test before the rest of the case. After it,
+`; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 31 nodes added` says what
+surrounded the statement as it ended: the machine's 1-minute load average, the
+test process's resident memory, the machine's free memory and the nodes it added
+to a jsdom or happy-dom page, each named only where it was read. Each is one
+reading of a figure that moves on its own: it says whether the machine or the
+page was under pressure on that run, not that the test is slow or flaky. Vitest, Jest
 and Rstest time a case's statements unless `cadence: false`; a case without times lists on one
 line, and says nothing about where its time went.
 

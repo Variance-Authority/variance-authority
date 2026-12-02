@@ -1,21 +1,22 @@
+import { formatCandidateMap } from './search-map-format.js';
 import type { FileSet, Spelling, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
-import { limitOf, notShownPast, START_POINT_SCHEMA, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
+import { limitOf, notShownPast, pageOf, START_POINT_SCHEMA, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import type { SearchIndex } from '../search-index.js';
-import { searchIndexOf } from '../snapshot.js';
 import { areaLine } from './area.js';
 import { describedLine, thirdLine, thirdScope } from './third-party.js';
 import type { Matches, Searched, SearchQuestion } from './search-matches.js';
 import { aliasLine, declaredLine, heldLine, unreadLine } from './declared.js';
 import { casesUnder, describedRow, exportedLine, isPublished, matchLine, publishedLine, testLine } from './search-rows.js';
 import { unreadStop } from './members.js';
-import { CAP, ELSEWHERE_CAP, LOOSE_CAP, NEAR_CAP, searched, searchedFiles } from './search-answer.js';
-import { type ImportingOf, importingOf } from './published-match.js';
-import { declarationLookupsOf } from './declaration-key.js';
+import { CAP, ELSEWHERE_CAP, LOOSE_CAP, NEAR_CAP, searched } from './search-answer.js';
+import { LEXICON_INSTALLED_CAP } from '../dependency-lexicon.js';
+import type { ImportingOf } from './published-match.js';
 import type { DeclarationLookups } from './exported-matches.js';
-import { named } from './format.js';
+import { NAMED, named } from './format.js';
 import { orient } from './orient.js';
 import { symbol } from './symbol.js';
+import { searchReading, renderedFiles } from './search-reading.js';
 
 /**
  * `docs_search` — the name for a thing somebody can only describe.
@@ -123,9 +124,10 @@ import { symbol } from './symbol.js';
  * `limit` that is no whole number of rows is refused as `spell` names it.
  */
 export function searchQuestionOf(input: Readonly<Record<string, unknown>>, spell: Spelling = spellingOf(undefined)): SearchQuestion {
-  const question = { query: stringArg(input, 'query'), from: startPointArg(input, 'from'), to: startPointArg(input, 'to') };
+  const question = { query: stringArg(input, 'query'), from: startPointArg(input, 'from'), to: startPointArg(input, 'to'), ...(input['map'] === undefined ? {} : { map: stringArg(input, 'map') }) };
   // Absent rather than a default, so a question that says none asks, caches and answers as it did before `limit`.
-  return input['limit'] === undefined ? question : { ...question, limit: limitOf(input, 0, spell) };
+  const paging = input['map'] === undefined || input['offset'] === undefined ? question : { ...question, offset: pageOf(input, 1, spell).offset };
+  return input['limit'] === undefined ? paging : { ...paging, limit: limitOf(input, 0, spell) };
 }
 
 /** The search over an opened index — what `docs_search` answers, without the Help value; `spell` names `limit` in its cuts. */
@@ -167,6 +169,11 @@ function inFull(asked: SearchQuestion, total: number, spell: Spelling): string {
 /** What a search says of what it found, to `asked`. */
 function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string | undefined, spell: Spelling): string {
   const { query } = answer;
+  if (answer.candidateMap !== undefined) {
+    const where = { query: asked.query, ...(asked.from === undefined ? {} : { from: asked.from }), ...(asked.to === undefined ? {} : { to: asked.to }) };
+    const page = asked.limit === undefined ? { offset: asked.offset ?? 0 } : { offset: asked.offset ?? 0, limit: asked.limit };
+    return formatCandidateMap(answer.candidateMap, (map, offset) => spell.question(search, { ...where, map, ...(asked.limit === undefined ? {} : { limit: asked.limit }), ...(offset === undefined ? {} : { offset }) }), page, spell);
+  }
   if (area?.refused !== undefined) return areaLine(area);
 
   const found = answer.published ?? { total: 0, shown: [] };
@@ -250,7 +257,8 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
   // Below the exports, since none of these is a name its file hands out.
   const place = area === undefined ? 'somewhere in the repository' : 'in that area';
   const declared = answer.declared ?? { total: 0, shown: [], unread: [] };
-  const unread = unreadLine(declared.unread).map((line) => `\n${line}`);
+  const stop = unreadStop(answer.membersUnread ?? []);
+  const unread = [...unreadLine(declared.unread), ...(stop === undefined ? [] : [stop])].map((line) => `\n${line}`);
   const inside = answer.held ?? { total: 0, shown: [] };
   const insideSection = section(`${inside.total} ${inside.total === 1 ? 'name is' : 'names are'} held by a container or a function ${place}:`, inside, heldLine, spell);
   const aliases = answer.aliases ?? { total: 0, shown: [] };
@@ -280,7 +288,7 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
     // with is read only for the words, so a file may still write the phrase.
     const reach = area === undefined ? 'in this repository' : 'in reach of that start point';
     const read = answer.declared === undefined
-      ? `No export ${reach}, nor the doc of one, writes \`${query}\`; no source index was read, so a name no file exports is not known`
+      ? `No export ${reach}, nor the doc of one, writes \`${query}\`; ${unreadLine(undefined).join(' ')}`
       : `No export, top-level declaration or member of a class, an interface or a type ${reach}, nor the doc of one, nor a function inside a function, writes \`${query}\``;
     // A miss of the text is not a miss of the code: with names to offer, the line
     // says only that the text was not written. Inside an area the text may be
@@ -293,8 +301,7 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
         : area === undefined
         ? `${read}. \`packages\` lists every entrypoint; \`entrypoint\` lists what one opens.`
         : `${read}. That is a fact about the area, not about the word — ask again without \`from\`/\`to\` to search the whole workspace.`;
-    const stop = unreadStop(answer.membersUnread ?? []);
-    return [...where, nowhere, ...(stop === undefined ? [] : ['', stop]), ...declaredSection, ...own, ...thirdSection, ...describedSection, ...missing, ...next].join('\n');
+    return [...where, nowhere, ...declaredSection, ...own, ...thirdSection, ...describedSection, ...missing, ...next].join('\n');
   }
 
   // A capped list that does not say it was capped reads as the whole answer,
@@ -349,64 +356,31 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
 export const search: Tool<Help> = {
   name: 'docs_search',
   description:
-    'Find candidate names, not every match; `git grep -i <word>` prints every tracked line that writes a word. ' +
-    'A name matches when its name or documentation contains a string, case-insensitive, or when its words ' +
-    'start with or share the stem of every word you typed. Published names come first, a name holding ' +
-    'your words before a doc opening with them before a doc saying them later, then by the other packages ' +
-    'that import them by a published path; the names on the page are then ordered by the packages, then the places, ' +
-    'that import them, each labelled with those places and packages as docs_uses counts them, and carrying the import specifier it ' +
-    'is published from so it can be passed straight to docs_symbol. Names the repository exports ' +
-    'but does not publish follow, with the file and line that exports them, then names a file ' +
-    'declares at its top level without exporting, by their names or their documentation, with the file and line that declare them, then members and ' +
-    'functions inside a function under what holds them, the recorded test cases whose names hold every word, as each suite\'s last run wrote them, so a case added since is not among them and one removed since still is, and the imports that bind the name as a local one. Installed third-party ' +
-    'names appear separately when the third-party API catalogue is published, followed by the installed ' +
-    'packages that describe your words — in their own description, keywords and README headings, or in ' +
-    'the words of their names — so a job reaches a package by what it does; when the repository answers, both stay on compact lines. `limit` controls how many identities each line names, five by default, and a wider-limit command appears only when names remain. Near matches follow, ' +
-    'headed as near, not exact: this repository\'s own names and files holding most of your words, the rarer ' +
-    'counting for more, read by stem, before any installed package, a file by its name and the doc it opens with, best ' +
-    'first by the words held, then by the words in the name, then by how much of your phrase its doc writes, ' +
-    `each labelled with the words it holds. After a question of two words or more answered as written, at most ${NEAR_CAP} ` +
-    'of them follow the answer, so you learn the repository\'s own wording; when nothing holds the question ' +
-    'as written they lead, and names that match loosely — your words apart, or within a ' +
-    'character of the ones written, exported or kept to their file — follow them. Neither is mixed into the sections above. An answer holding a row of this repository ends with `Next:` and the question to ask, spelled as you ask, about its first declaration, or on its first recorded case when no declaration answered. On a large ' +
-    'repository a substring alone matches everywhere a product says its own name, so say where ' +
-    'you are standing. Carry a path the editor, ticket or stack trace already supplied: `from` ' +
-    'answers with published names imported by the files that path reaches; `to` does the same ' +
-    'for files that reach a known dependency. Both traverse the resolved module graph at any ' +
-    'depth. Internal exports are filtered by their declaring file; third-party names are limited ' +
-    'to packages available to workspaces in that closure. An empty ' +
-    'answer is a fact about the area. Names match the words you typed and nothing else — no ' +
-    'synonyms, no model — so a repository that calls sign-in `CredentialGate` is not reached by ' +
-    '`auth`. Supplying the likely vocabulary is your half: when a query matches nothing, ask again ' +
-    'with another candidate word rather than a longer description of the same idea. A word under three ' +
-    'letters has no stem, so the reading of a description only keeps its place: ask `session store`, ' +
-    'not `session id store`. It still counts as written, so keep it when it spells a name or a phrase: ' +
-    '`node id` finds `NodeId`.',
+    'Find candidate names by words, for a name you do not know. A name matches when its name ' +
+    'or documentation contains your text, case-insensitive, or its words share the stem of every word ' +
+    'you typed. Words only, no synonyms: `auth` does ' +
+    'not find `CredentialGate`, so when nothing matches, ask another candidate word, not a longer ' +
+    'phrase. A word under three letters has no stem but still counts as written: `node id` finds ' +
+    '`NodeId`. On a large repository give `from` or `to`; an empty answer there is a fact about that ' +
+    'area. A list holds candidates, not every match: `git grep -i <word>` prints every line.',
   inputSchema: {
     type: 'object',
     properties: {
       query: {
         type: 'string',
-        description:
-          'Substring to look for in names and docs, or a few words of what the name does. A name is ' +
-          'matched by the words you type, never by their synonyms, so `auth` finds nothing in a ' +
-          'repository that writes `login`, `session` or `credential`. Ask each candidate as its own query.',
+        description: 'A substring, or a few words of what the name does. Ask each candidate word as its own query.',
       },
-      from: {
-        ...START_POINT_SCHEMA.from,
-        description:
-          `${START_POINT_SCHEMA.from.description} These are the names in reach of where you ` +
-          'are working: pass the file you are editing, or the folder of the feature.',
-      },
+      map: { type: 'string', description: '`root` or a printed drill: files by area and layer; `limit` groups a page.' },
+      offset: { type: 'integer', description: 'Groups to skip.' },
+      from: START_POINT_SCHEMA.from,
       to: {
         ...START_POINT_SCHEMA.to,
         description:
-          `${START_POINT_SCHEMA.to.description} This is the direction that finds dependent files ` +
-          'when the dependency is what you have: `to` the helper, `query` the word you expect around it.',
+          `${START_POINT_SCHEMA.to.description} For dependents of what you hold: \`to\` the helper, \`query\` a word around it.`,
       },
       limit: {
         type: 'integer',
-        description: `Rows to show in each list of the answer. Each list's own cap when not said: ${CAP} published, 20 installed, ${ELSEWHERE_CAP} of each other kind, ${LOOSE_CAP} loose or described, ${NEAR_CAP} near after a direct answer; the rest are counted.`,
+        description: `Optional. Rows per list, the rest counted. When not said: ${CAP} published, ${NEAR_CAP} near, ${LOOSE_CAP} loose, ${ELSEWHERE_CAP} of each other own kind; installed and describing packages ${NAMED} beside own rows, ${LEXICON_INSTALLED_CAP} with none.`,
       },
     },
     required: ['query'],
@@ -418,27 +392,13 @@ export const search: Tool<Help> = {
   wants: saysStartPoint,
 
   run: (help, input, invocation) =>
-    spoken(searchedOnce(help, input, invocation), searchQuestionOf(input, spellingOf(invocation)), invocation?.root, spellingOf(invocation)),
+    spoken(searchReading(help, searchQuestionOf(input, spellingOf(invocation)), invocation).read(), searchQuestionOf(input, spellingOf(invocation)), invocation?.root, spellingOf(invocation)),
 
   // The file set is the files that matched, every file exporting a name, and
   // walks no declaration: one outside an area is the row's to name, not the set's.
   files: (help, input, invocation): FileSet =>
-    searchedFiles(searchIndexOf(help), searchQuestionOf(input, spellingOf(invocation)), invocation?.tree, invocation?.root),
+    searchReading(help, searchQuestionOf(input, spellingOf(invocation)), invocation).membership(),
 };
-
-/** The last search of each generation, and what it was asked. */
-const lastSearched = new WeakMap<Help, { readonly asked: string; readonly tree: Tree | undefined; readonly found: Searched }>();
-
-/** One search for an answer and the look at its files, which asks the same of the same generation just after it. */
-function searchedOnce(help: Help, input: Readonly<Record<string, unknown>>, invocation: ToolInvocation<Help> | undefined): Searched {
-  const question = searchQuestionOf(input, spellingOf(invocation));
-  const asked = JSON.stringify([question, invocation?.root]);
-  const last = lastSearched.get(help);
-  if (last?.asked === asked && last.tree === invocation?.tree) return last.found;
-  const found = searched(searchIndexOf(help), question, invocation?.tree, invocation?.root, importingOf(help, invocation?.root), declarationLookupsOf(help, invocation?.root));
-  lastSearched.set(help, { asked, tree: invocation?.tree, found });
-  return found;
-}
 
 /**
  * The files of the rows `run` prints, and the entries and barrels that make a
@@ -449,7 +409,5 @@ function searchedOnce(help: Help, input: Readonly<Record<string, unknown>>, invo
  * so a test file gone since then says nothing about the generation's age.
  */
 export function printedFiles(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): ReadonlySet<string> {
-  const { answer, publishing = [] } = searchedOnce(help, input, invocation);
-  const sections: readonly (Matches<{ readonly at: string }> | undefined)[] = [answer.published, answer.exported, answer.declared, answer.held, answer.aliases, answer.loose, answer.described];
-  return new Set([...sections.flatMap((section) => section?.shown.map((row) => row.at) ?? []), ...publishing]);
+  return renderedFiles(help, searchQuestionOf(input, spellingOf(invocation)), invocation);
 }

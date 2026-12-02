@@ -20,6 +20,7 @@ mod acquire;
 mod append_index;
 mod assigned_object;
 mod batch;
+mod condition_definitions;
 mod case_charge;
 mod case_fold;
 mod case_id;
@@ -34,6 +35,11 @@ mod case_said;
 mod case_said_napi;
 mod case_shard;
 mod case_times;
+#[cfg(feature = "standalone-cli")]
+pub mod cli;
+#[cfg(feature = "standalone-cli")]
+mod covering_answer;
+mod checkout_layers;
 mod commit_text;
 mod compact;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -122,6 +128,7 @@ mod listing;
 mod loads;
 mod log;
 mod louvain;
+mod mainline_kept;
 mod members;
 mod mocks;
 mod module_moved;
@@ -160,6 +167,9 @@ mod read_rows;
 mod span_text;
 mod ready_index;
 mod record;
+mod recordings;
+#[cfg(feature = "standalone-cli")]
+mod record_case_names;
 mod record_combine;
 mod record_coverage;
 mod record_coverage_address;
@@ -197,6 +207,10 @@ mod specifier;
 mod stored;
 mod style;
 mod text_cut;
+#[cfg(feature = "grammars")]
+mod python_coverage;
+#[cfg(feature = "grammars")]
+mod python_cut;
 #[cfg(feature = "grammars")]
 mod rust_cut;
 #[cfg(feature = "grammars")]

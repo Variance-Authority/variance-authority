@@ -201,8 +201,11 @@ than pushing the file from a workflow step; the action's README shows the job's
 `contents: write` and the README line.
 
 `variance coverage --packages --fan-in --format html` writes the whole answer
-as one self-contained page: suites, kinds, every package with its files and the
-test files that cover each, and every directory no suite loads. The format
+as one self-contained page that reads on a phone: what changed since the base
+first (the ratio before and after, the regions each suite started and stopped
+running, the test files and source files that moved), then suites, every
+package with its files and the test files that cover each, kinds, and every
+directory no suite loads. The format
 counts nothing the flags do not ask for, and refuses `--session`, which it does
 not draw. Point a person at it; read
 `--format json` yourself.
@@ -323,7 +326,9 @@ src/pay.ts is the text the other test file named here ran over, in a run that la
   its cases entered or hold as a precondition, and under `--since` each changed
   file its cases are named for, entered or hold as a precondition. A file its
   runs never loaded says nothing of the text they ran over. The groups that ran
-  over your text share one line; a group that ran over another text, or whose
+  over your text share one line; under `--since`, a group that ran over a
+  changed file's text at the diff's base says so, with its time, never that
+  it ran over another text; a group that ran over another text, or whose
   text is not known, is named. A file the group's commit lacks is said not to
   have existed where it ran; a commit or text this clone lacks leaves it not
   known. Every file a group read and its verdict is said.
@@ -358,8 +363,10 @@ cases of its one test file when that file is said part by part), `landed`
 case is named, else each that does not say which cases it laid),
 `files` (the asked files they are compared on, when fewer than all), `text`
 (`held` when they ran over your text of every file they are compared on,
-`other` when they ran over another text of some, or over none), `other` naming
-the files they ran another text of, `absent` those that did not exist where
+`other` when they ran over another text of some, or over none, and under
+`--since` `base` when they ran over no other text and the diff's base text of
+some), `other` naming the files they ran another text of, `base` those whose
+text at the diff's base they ran over, `absent` those that did not exist where
 they ran, `held` those whose text is yours when not every one is, `region` (`same`,
 `changed`, `gone` or `{ "unknown": <why> }`), `unknown` for why the rest's text
 is not known, and `assumed: true` with `ran.assumed` saying how. `ran.unheld`
@@ -393,6 +400,23 @@ nothing changed behind the ref, no record is fetched: each suite gives that as
 its reason at exit 0, and `--suite`, or a repository with no suites declared, is
 refused at exit 2. A ref that does not read as a diff is one `undiffed` refusal at
 exit 2.
+
+Asked from a failing test, `--since <ref> --cases <test file>` lists only the
+changed regions those cases reached, each file with the commits since the ref
+that changed it (first-parent, from git), and counts the rest in one closing
+line, or `unreached` under `--format json`: `files` the record measured they did
+not reach, and `unknown` it cannot say of (no row, a changed line outside every
+recorded region, or a region that ran while its module loaded with no graph
+naming who loaded it). A listed file carries its own `unknown` count. A region
+the cases ran only in the text an edit replaced is a suspect, listed with
+`stood: 'overwritten'` apart from `stood: 'entered'`, and counted apart. The summary counts what
+it lists. When they reached none of the change, one line says so, and it says no
+change the record saw explains the failure only while `unknown` is 0. A reached
+file no commit changed is named as changed in the working tree.
+
+```bash
+variance covering --since main --cases src/checkout/total.test.ts
+```
 
 A review agent reads the same answer with `--format refs`, and adds the base
 branch's case index to see what the change did in files the diff does not name:

@@ -17,8 +17,7 @@ Svelte single-file component is not parsed, so nothing it declares or imports is
 answered: search it with `rg` too. The files an Angular component names in
 `templateUrl` and `styleUrls` are not linked to it, and an import through an
 alias declared only in a bundler's configuration, such as webpack's or Vite's
-`resolve.alias`, resolves to no file, where one declared as `paths` in a
-`tsconfig` does. [The source scan's
+`resolve.alias`, resolves to no file. [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
 out.
 
@@ -36,7 +35,7 @@ variance ask intersection 'grep --query "Acme Chat" --from src/' 'grep --query "
 Use the task's wording. Single-quote each whole question and double-quote its
 text clue, as above, so the shell preserves regex escapes. For example,
 `'grep --query "Cost \$5" --from src/'` matches the literal text `Cost $5`.
-If the pair finds no owner, use the task-word `classify` question. An
+If the pair finds no owner, give the task's text to `classify`. An
 intersection identifies candidate files, not the feature's whole implementation.
 Read the named owner, then use its import relationships for the remaining roles; an example or mock need not contain both text clues.
 
@@ -74,6 +73,25 @@ variance ask discover --to src/pricing/price.ts --path '^src/checkout/' --limit 
 Read the returned source to establish how it uses the value. An empty
 intersection does not rule out a runtime consumer: dependency injection can
 leave no corresponding import path.
+
+## Trace a behavior across files
+
+For “does this feature add this flag?”, identify the feature before requiring
+the flag to match. The property being checked may be absent from the correct
+owner. Use names and relationships from that owner for the next question.
+
+Read the value's producer, its transformations and its consumer through the
+actual argument, callback, prop or registration binding. A call that supplies
+no separate flag field may still pass a URL that already contains it. Check
+conditions that change the answer: configuration scope, defaults, omitted versus
+false values, or whether the target remains mounted until its consumer runs.
+
+Answer with the connected source explanation and name any unproved link. For a
+requested change, identify the implementation, registration or configuration
+surfaces the source shows it would need; finding a rule's implementation does
+not establish that the rule is enabled. Once the source answers the requested
+behavior, finish that answer. An unobserved runtime effect is a limit to state,
+with the observation that would distinguish the remaining explanations.
 
 ## Choose directory membership or import reach
 

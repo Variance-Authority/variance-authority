@@ -180,7 +180,11 @@ statements on the real clock and keeps every one: each line and how long it
 took in microseconds, with a loop's runs summed and hooks left out. `variance
 ask slowest-tests` prints the slowest under each case it lists, when it held a
 millisecond or more, with its share of the case, so a slow test points at the
-line to read first.
+line to read first. Beside each statement the recording keeps what surrounded
+it as it ended: the machine's load and free memory, the test process's resident
+memory, and the nodes it added to a jsdom or happy-dom page. Those figures say
+whether the product, the test or the machine was under pressure on that run.
+Each is one reading, and nothing selects, caches or judges a test by it.
 
 Use those lines to connect the regions in [coverage
 composition](own-fewer-tests.md#connect-the-regions-to-test-statements) to the
@@ -257,8 +261,8 @@ variance covering --since main
 suite ran over, so the index's coordinates belong to the commit it was recorded
 at, and the `--since` reading measures from that commit for this reason. For the
 test files it names, `covering` prints whether they ran over your source file as
-it is now, and when that run landed. A test file that ran over another text is
-evidence about that text, not about yours. At 1.065× on a three-minute suite,
+it is now, as it is at the diff's base, or as another text, and when that run
+landed. Only a run over the file as it is now is evidence about your change. At 1.065× on a three-minute suite,
 and 1.16× on a 12.5 s one where classic coverage takes 1.34×, there is no budget
 argument against recording on every run, which is the cadence this needs.
 

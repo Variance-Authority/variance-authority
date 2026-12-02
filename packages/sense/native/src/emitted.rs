@@ -53,7 +53,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use dashmap::DashMap;
-use oxc_resolver::{FileMetadata, FileSystemOs};
+use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs};
 use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 
@@ -128,6 +128,9 @@ type Memo<T> = Arc<DashMap<PathBuf, T, FxBuildHasher>>;
 
 #[derive(Clone, Default)]
 pub struct Emitted {
+    project_files: Option<Arc<dyn FileSystem>>,
+    /// A root path mapping is an explicit filename, even on a disk that folds case.
+    exact_root: Option<Arc<Path>>,
     places: Memo<Arc<Place>>,
     /// One cell per directory, so resolvers asking at once read it once.
     declared: Memo<Arc<OnceLock<Arc<[Arc<Layout>]>>>>,
@@ -148,6 +151,10 @@ impl Emitted {
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
         Self { listed, ..Self::default() }
+    }
+
+    pub(crate) fn exact_names(&self, root: &Path) -> Self {
+        Self { exact_root: Some(Arc::from(root)), ..self.clone() }
     }
 
     pub fn origin(&self, path: &Path) -> Origin {
@@ -206,6 +213,16 @@ impl Emitted {
         self.layout(path).is_some()
     }
 
+    /// Where a missing output probe can appear as source. All extensions tried
+    /// by `origin` for one output share this counterpart's parent directory.
+    pub(crate) fn visit_source_mirrors(&self, path: &Path, mut visit: impl FnMut(&Path)) {
+        let Some(layout) = self.layout(path) else { return };
+        let Ok(rest) = path.strip_prefix(&layout.out) else { return };
+        for mirror in &layout.sources {
+            visit(&mirror.root.join(rest));
+        }
+    }
+
     /// The layout a path lies in: the deepest `outDir` above it.
     fn layout(&self, path: &Path) -> Option<Arc<Layout>> {
         self.place(path.parent()?).layout(path.file_name()?)
@@ -262,6 +279,14 @@ impl Emitted {
     /// Only a path under a listed root is answered: elsewhere, and on a disk
     /// that may ignore case, the path is looked at.
     fn absent(&self, path: &Path) -> bool {
+        if let Some(root) = &self.exact_root {
+            // Check each component by its own directory entry before following
+            // any symlink. A missing component can still be emitted from source.
+            return path.ancestors().take_while(|part| *part != root.as_ref()).any(|part| {
+                let (Some(parent), Some(name)) = (part.parent(), part.file_name()) else { return false };
+                self.directory_names_match(parent, |names| !names.exact.contains(name))
+            });
+        }
         let Some((root, _)) = &self.listed else { return false };
         let (Some(directory), Some(name)) = (path.parent(), path.file_name()) else {
             return false;
@@ -269,9 +294,13 @@ impl Emitted {
         if !directory.starts_with(root) {
             return false;
         }
+        self.directory_names_match(directory, |names| !names.may_hold(name))
+    }
+
+    fn directory_names_match(&self, directory: &Path, matches: impl FnOnce(&Names) -> bool) -> bool {
         let known = self.entries.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.entries.entry(directory.to_owned()).or_default()));
-        cell.get_or_init(|| Names::of(directory)).as_ref().is_some_and(|names| !names.may_hold(name))
+        cell.get_or_init(|| Names::of(directory)).as_deref().is_some_and(matches)
     }
 
     /// Whether git vouches the path is a regular file.
@@ -438,6 +467,7 @@ impl Names {
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
+pub(crate) use file_system::file_metadata_stamp;
 use file_system::{listed, not_found};
 
 #[cfg(all(test, unix))]

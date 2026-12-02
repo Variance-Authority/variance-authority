@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { relative } from 'node:path';
-import type { Tree } from '@variance-authority/mcp/tools';
+import { spellingOf, type Tree } from '@variance-authority/mcp/tools';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
 import { foundNothingAnswer, refusalFooter, snapshotLine } from './caught-up.js';
 import { readWorkspaceForAnswer } from './read.js';
 import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
+import { concurrent, concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { intersection, namesWanted, RECORDED } from './tools.js';
@@ -164,7 +165,7 @@ if (asking(verb) && verb !== undefined) {
         const read = await readSearchForAnswer(root, reading);
         const { index, help, unopened } = read;
         const importing = importingOf(help, root);
-        return { answer: () => (format === 'json' ? askSearchJson : askSearch)(index, ownArgs, () => tree, true, unopened, importing), at: index.generation?.generatedAt };
+        return { answer: () => (format === 'json' ? askSearchJson : askSearch)(index, ownArgs, () => tree, true, unopened, importing, root), at: index.generation?.generatedAt };
       }
       if (tool === discover) {
         const { at, ...named } = await readNamedTree(root);
@@ -182,6 +183,10 @@ if (asking(verb) && verb !== undefined) {
       if (tool === containment) {
         const figures = containmentOf(root, inputFrom(tool, ownArgs));
         return { answer: () => (format === 'json' ? JSON.stringify(figures, undefined, 2) : formatContainment(figures)), at: undefined };
+      }
+      if (tool === concurrent) {
+        const read = concurrentOf(root, undefined, plannedIn(inputFrom(tool, ownArgs)));
+        return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
       }
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
       const help = await readWorkspaceForAnswer(root, reading);

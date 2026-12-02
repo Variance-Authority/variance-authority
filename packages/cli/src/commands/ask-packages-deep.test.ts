@@ -149,10 +149,10 @@ describe('variance ask over a private app that reaches into another package', ()
     );
 
     const uses = await run(['ask', 'uses', '--name', 'roundTax']);
-    // Each declaration is answered with its own imports, never one count for both.
-    expect(uses.out).toMatch(/^`roundTax` \[const\] is exported, without being published, at packages\/kit\/src\/money\/round\.ts:1, and nothing in this workspace imports it;/m);
-    const [, lib] = uses.out.split('`roundTax` is exported, without being published, at packages/lib/src/internal/math.ts:5 as well, which is another declaration.');
-    expect(lib).toMatch(/^Imported in 1 place, inside @acme\/lib\.$/m);
+    // Each declaration is counted with its own imports, never one count for both; the one imported leads.
+    expect(uses.out).toMatch(/^`roundTax` \[const\] is imported in 1 place, inside @acme\/lib, and no entry publishes it; it is exported at packages\/lib\/src\/internal\/math\.ts:5\.$/m);
+    expect(uses.out).toMatch(/^ {2}packages\/kit\/src\/money\/round\.ts:1, exported without being published, imported nowhere$/m);
+    const lib = (await run(['ask', 'uses', '--name', 'roundTax', '--file', 'packages/lib/src/internal/math.ts'])).out;
     expect(lib).toMatch(/^packages\/lib\/src\/internal\/rounded\.ts:1; used on line 2$/m);
   });
 
@@ -248,7 +248,7 @@ describe('variance ask over a private app that reaches into another package', ()
       expect(unwritten.out).not.toContain('See the skill');
       // Dated with the generation it was read from, as every answer is, which
       // `variance index` made before the question, so the checkout was not compared with it.
-      expect(unwritten.out).toMatch(/^Snapshot \S+, not compared with the checkout: run `variance index` if files changed since\.$/mu);
+      expect(unwritten.out).toMatch(/^Snapshot \S+ may miss later changes: run `variance index`\.$/mu);
       // `uses` asks nothing of the installed dependencies; `symbol` says what they publish.
       if (verb === 'uses') expect(unwritten.out).not.toContain('installed dependency');
       else expect(unwritten.out).toContain('installed dependency');

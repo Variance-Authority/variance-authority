@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
+import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { withCaseSections } from './test-selection/case-record.js';
@@ -124,7 +124,7 @@ describe('the journeys prepared beside the index', () => {
     expect(file?.blocks.map((block) => block.name)).toEqual(['get', 'put']);
     expect(file?.callers).toEqual([expect.objectContaining({ at: 'get', cases: 1 })]);
     expect(line?.focus?.name).toBe('put');
-    expect(line?.focus?.callers).toEqual([expect.objectContaining({ name: 'get', file: 'src/api.ts', line: 1, cases: 1 })]);
+    expect(line?.focus?.callers).toEqual([expect.objectContaining({ name: 'get', file: 'src/api.ts', line: 1, end: 3, cases: 1 })]);
 
     // A recording made again after the walk is not answered from the walk.
     record(recording(1));
@@ -158,6 +158,14 @@ describe('the journeys prepared beside the index', () => {
     writeFileSync(at, bytes);
     const [prepared] = await prepareJourneys(root);
     expect(prepared).toEqual({ out: journeysPath(sourceIndexPath(root)), failed: expect.stringMatching(/^the recording at \S+coverage\.bin does not read \(.+\)$/) });
+  });
+});
+
+describe('the body that declares a case', () => {
+  it('is the lines of its `it` in the checkout, and absent for a case the file declares no body for', () => {
+    expect(caseBody(root, 'test/api.test.ts', 'gets')).toEqual({ line: 2, end: 2 });
+    expect(caseBody(root, 'test/api.test.ts', 'missing') ?? undefined).toBeUndefined();
+    expect(caseBody(root, 'test/absent.test.ts', 'gets') ?? undefined).toBeUndefined();
   });
 });
 

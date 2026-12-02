@@ -283,9 +283,15 @@ The comparison can also answer in three other ways:
   one order. The difference is in a value nothing prints, or in code that is not
   recorded, such as a dependency. Print the value you suspect with a
   `console.log` in the code under test, not in the test, and record again.
+  After a `left out of the comparison` line it reads `in the files compared`:
+  a file left out may still hold the difference.
 - **With one reading in a group**, the comparison cannot distinguish what the
   group does from what that one run happened to do, and it prints that under its
   first line. Record the test again. The runs you made earlier still count.
+- **`left out of the comparison`** names each file the runs ran at a text
+  whose regions the record cannot name, beside another text of it, most often
+  one you edited between the runs. Nothing in that file is listed, because no
+  function or branch of that text can be matched to one of the other.
 
 What the browser said of its frames, the [paint, layout and long-frame
 notes](#what-the-browser-painted-held-and-moved), is left out of every
@@ -498,8 +504,9 @@ large.
 - **Not to find which tests run a line.** That question does not need the order.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
-  times runs many times slower while it is recorded, and a story has counts,
-  not times. Use a profiler for time.
+  times runs many times slower while it is recorded, and a test's story has
+  counts, not times. Use a profiler for time. The story of a request to a running
+  application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
 ## Record one

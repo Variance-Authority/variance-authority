@@ -18,6 +18,8 @@ import { execFileSync } from 'node:child_process';
 export interface CommitChange {
   readonly commit: string;
   readonly author: string;
+  /** Its subject line, as `git log` prints `%s`. */
+  readonly subject: string;
   /** Whether it has a parent. A root, or a shallow clone's oldest, diffs as the whole tree. */
   readonly compared: boolean;
   readonly files: readonly string[];
@@ -33,7 +35,7 @@ export interface CommitChanges {
 const FIELD = '\u0001';
 
 /** A commit's token, whole: a path may hold the character, and only a NUL ends one. */
-const HEADER = new RegExp(`^${FIELD}([0-9a-f]{40,64})${FIELD}([^${FIELD}]*)${FIELD}([0-9a-f ]*)${FIELD}$`, 'u');
+const HEADER = new RegExp(`^${FIELD}([0-9a-f]{40,64})${FIELD}([^${FIELD}]*)${FIELD}([0-9a-f ]*)${FIELD}([^${FIELD}]*)${FIELD}$`, 'u');
 
 function git(root: string, args: readonly string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -45,7 +47,7 @@ function commitsIn(log: string): readonly CommitChange[] {
   for (const token of log.split('\0')) {
     const header = HEADER.exec(token);
     if (header !== null) {
-      commits.push({ commit: header[1]!, author: header[2]!, compared: header[3] !== '', files: [] });
+      commits.push({ commit: header[1]!, author: header[2]!, subject: header[4]!, compared: header[3] !== '', files: [] });
     } else if (token !== '') {
       const { files } = commits.at(-1)!;
       files.push(files.length === 0 ? token.replace(/^\n/u, '') : token);
@@ -58,7 +60,7 @@ function commitsIn(log: string): readonly CommitChange[] {
 function lineOf(root: string, ...revisions: readonly string[]): readonly CommitChange[] {
   return commitsIn(git(root, [
     'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
-    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}`, ...revisions, '--',
+    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--',
   ]));
 }
 

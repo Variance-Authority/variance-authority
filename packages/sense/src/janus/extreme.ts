@@ -117,7 +117,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
     const stdio: StdioOptions = ['ignore', 2, 2];
     const unbrokenOptions = { env: { [CACHE_VARIABLE]: scratch }, stdio };
     const begun = performance.now();
-    const unbrokenRun = await servedRun({}, command, cwd, { ...unbrokenOptions, deadline: UNBROKEN_DEADLINE });
+    const unbrokenRun = await servedRun({}, new Set(), command, cwd, { ...unbrokenOptions, deadline: UNBROKEN_DEADLINE });
     if (unbrokenRun === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (unbrokenRun.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
     if (unbrokenRun.exit !== 0) return { refused: `the command fails with nothing broken (exit ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
@@ -165,7 +165,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
       if (tried.has(block)) continue;
       tried.add(block);
       const now = { ...region, line: broken.line, end: broken.endLine };
-      const served = await servedRun({ [cut.path]: broken.text }, command, cwd, options);
+      const served = await servedRun({ [cut.path]: broken.text }, new Set(), command, cwd, options);
       if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });

@@ -77,7 +77,12 @@ one misspelling would then name a file nobody wrote in every report on the scan,
 and read there as a scan that had failed.
 
 It decides where a specifier points and never what counts as one; that is
-settled from syntax alone. A specifier that resolves nowhere is still a fact
+settled from syntax alone. A runtime file edge needs an implementation. If the
+configured target is a TypeScript declaration, ordinary package resolution can
+still supply that implementation. A declaration can answer a type request, and
+every request written inside it is a type dependency.
+
+A specifier that resolves nowhere is still a fact
 worth keeping, and *binds nothing* has several causes that must stay apart: a
 bare specifier is recorded as a package edge whether or not anything is
 installed under that name, since whether a package is present here decides

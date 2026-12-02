@@ -85,16 +85,18 @@ export function section(lines: string[], ...block: readonly string[]): void {
   lines.push(...(lines.length > 0 ? [''] : []), ...block);
 }
 
+/** Where a recording tool's answer comes from, said by each in the same words. */
+export const RECORDING = 'Reads the recording a test run with test selection published';
+
 /** `count` and the noun, singular at one. */
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
-/** An argument a shell passes through unchanged, quoted only when it would not be. */
-export function shell(value: string): string {
-  return /^[\w@./:=+-]+$/u.test(value) ? value : `'${value.replace(/'/gu, `'\\''`)}'`;
-}
+/** The lines a block or a declaration spans, as `line 4` or `lines 3–9`. */
+export const linesOf = (span: { readonly line: number; readonly end: number }): string =>
+  span.line === span.end ? `line ${span.line}` : `lines ${span.line}–${span.end}`;
 
 /** The default number of names on the one line that stands for a list the repository's own answer outranks. */
-const NAMED = 5;
+export const NAMED = 5;
 
 /** A compact list: the requested names (five by default), the number omitted, and `whole` when it can show what the line omits. */
 export function named(head: string, names: readonly string[], total: number, whole: string, limit = NAMED): readonly string[] {

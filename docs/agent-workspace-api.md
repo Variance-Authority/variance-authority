@@ -59,7 +59,7 @@ and does nothing else: it does not read the checkout, look at what changed, or
 write the index. So after you edit, run `variance index`, then ask. Until you
 do, a function written since is reported missing, and a name you moved is given
 at the line it held. Every answer's last line names when the index was made and
-says the checkout was not compared with it.
+says it may miss later changes.
 
 Your agent can now run any `variance ask` question, and one step is left:
 [point it at them](#point-an-agent-at-it). A client that reaches tools only
@@ -104,12 +104,13 @@ npx @modelcontextprotocol/inspector@1 --cli --config .mcp.json --server workspac
 
 Version 2 of the Inspector needs Node 22.19, so this line stays on version 1, which
 runs on every Node these packages do. It prints a notice that version 1 is
-deprecated, then the answer, which lists these nineteen:
+deprecated, then the answer, which lists these twenty:
 
 ```text
 docs_packages docs_classify docs_entrypoint docs_symbol docs_uses docs_search docs_grep
 docs_discover docs_intersection docs_orient docs_slowest_tests docs_retried_tests docs_not_run
-docs_journey_map docs_test_composition docs_test_claims docs_containment docs_stack docs_gaps
+docs_journey_map docs_test_composition docs_test_claims docs_containment docs_concurrent
+docs_stack docs_gaps
 ```
 
 Then start the client, approve the server if it asks, and have your agent call
@@ -128,10 +129,12 @@ manager runs a local binary:
 
 Ask before you grep: `variance ask uses --name <name>` lists who imports a
 name, `ask symbol --name <name>` prints what it is and where it is declared, and
-`ask search --query <words>` finds a name by what it does. They answer from the
-code its index parses; YAML, JSON, Markdown and shell are `rg`'s, run beside
-them, and an empty answer says nothing about a file they did not search. The
-`variance-authority` skill lists what the index parses, and has the rest.
+`ask search --query <words>` finds a name by what it does. `ask classify --query
+'<the task text>'` lists the files and names a task's words spell, with what
+those files declare. They answer from the code its index parses; YAML, JSON,
+Markdown and shell are `rg`'s, run beside them, and an empty answer says nothing
+about a file they did not search. The `variance-authority` skill lists what the
+index parses, and has the rest.
 ```
 
 The skill is `variance-authority`. It ships in `@variance-authority/cli` at
@@ -159,7 +162,7 @@ search, indexed source search and observed-subject search.
 | You need | Start with |
 | --- | --- |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg` or `git grep`, beside `variance` rather than after it; it needs no index, and an empty `variance` answer says nothing about a file `variance` did not search. |
-| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. |
+| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. Past 20 matching lines, with no `limit` or `offset` said, it answers with the first 10, then the folders and files they are all in, at most 10 rows, the line count of each, a row for what is left of a folder past its own rows, and, where one start point was given and `ask discover` reads it and the pattern as `grep` does, the question that lists the files of the first row that is not such a rest. One start point that is not found or reaches no match, with no `limit` or `offset` said, is answered from the nearest folder around it that has one. |
 | An exact string in committed source | `git grep <tree>`; a named tree searches Git objects and deliberately leaves working-tree edits out. |
 | A name you can only describe, its exact signature, or the code that imports it | The workspace index; those answers depend on declarations, exports, resolved imports, and the area named by `from` or `to`. |
 | Nothing in hand, and the repository unknown | `ask orient`, or `docs_orient` over MCP; it prints the code map, the repository's packages in areas, and `--area`, `area` over MCP, opens one area. |
@@ -246,8 +249,8 @@ Framework file formats and bundler-only aliases are not read yet: a Vue or
 Svelte single-file component is not indexed, so nothing it declares or imports
 is answered; the files an Angular component names in `templateUrl` and
 `styleUrls` are not linked to it; and an import through an alias declared only
-in a bundler's configuration resolves to no file, where one declared as `paths`
-in a `tsconfig` does. [The source scan's limits](source.md#limits) say what each
+in a bundler's configuration resolves to no file.
+[The source scan's limits](source.md#limits) say what each
 leaves out.
 
 `ask search` finds a
@@ -365,8 +368,8 @@ A question on `variance ask` answers from the generation `variance index` last
 published, whatever its age, and does nothing else: it reads no Git status,
 looks at no file the answer rests on, and writes no index. The one who edited a
 file knows it did, so the workflow is: edit, run `variance index`, then ask.
-Every answer names the time its generation was made and says the checkout was
-not compared with it; as JSON, `search` carries `compared: false` beside
+Every answer names the time its generation was made and says it may miss later
+changes; as JSON, `search` carries `compared: false` beside
 `generatedAt`. A function you wrote since, or a package you installed since, is
 reported missing until you run `variance index`. Of a file written after the
 generation's read, the answer gives what the generation recorded, a declaration
@@ -382,15 +385,15 @@ one held. A found `symbol` or `uses`, a `grep`, and a `docs_search`, is asked
 again of a generation made from the checkout as it is when a file it rests on
 changed or went away after the generation: the rows `docs_search` prints with
 the entry and each barrel that publish them, for `grep` every file of the area
-it searched, and for the other two the files that declare the name or pass it
-on and the entry that publishes it, with each row `uses` lists. An edit anywhere
+it was asked about, and for the other two the files that declare the name or pass it
+on and the entry that publishes it, with each row `uses` lists. The folder a `grep`
+answers from where that area holds no match is not among them. An edit anywhere
 else waits for the hour. The look is a stat of each file. When the checkout
 cannot be read again, or the new read cannot be saved, or a file the answer
 rests on is saved during the read that answers it, the answer or the refusal
-names the generation time, says the checkout was not compared with it, and says
-why. Start the server with `--just-answer` when the caller owns freshness: it
-then answers from the last published generation and nothing else, as `variance
-ask` does.
+names the generation time, says it may miss later changes, and says why. Start
+the server with `--just-answer` when the caller owns freshness: it then answers
+from the last published generation and nothing else, as `variance ask` does.
 
 When an editor, watcher, or orchestrator produces a generation and already has
 the changed paths, write their scan-root-relative paths to a newline-delimited
@@ -442,19 +445,24 @@ when the package declares no entry, or past the entry it declares, a deep
 import. A package whose declared entry the reading could not follow to a source
 file, such as a build output the checkout does not hold, opens no names, and
 the imports that name that entry are counted apart from the deep ones. Either
-row goes to `docs_entrypoint` as `package`, exactly as printed.
+row goes to `docs_entrypoint` as `package`, exactly as printed. Each block
+shows 20 rows; `limit` and `offset` page every block alike, and a block cut
+short ends with how many rows it left and the `offset` of the next page.
 
-Holding a request in words rather than a name, call `docs_classify` with it as
-`query` instead. It says which of its words are, whole, a package, an
-entrypoint or an exported name, and then which identifier-shaped words left —
-`ModuleLoader`, `child_process` — are a name `docs_symbol` finds declared or a
-file's name before its first dot in the published source index, each with its area and layer on the code map,
-and then the question each one takes next, written as the `variance ask`
-command whatever the caller: `symbol` (`docs_symbol`) for an exported or
-declared name, none for a file, which is already the answer,
-`entrypoint` (`docs_entrypoint`) for a published package or entrypoint, and
-`orient --area` (`docs_orient`) for a package that publishes nothing, or no
-question when the map placed it in no area. When words remain unrecognized or
+Holding a request in words, whether or not it spells code names and paths, call
+`docs_classify` with it as `query` instead. It says which of its words are,
+whole, a package, an entrypoint or an exported name, and then which
+identifier-shaped words left — `ModuleLoader`, `child_process` — are a name
+`docs_symbol` finds declared or a file's name before its first dot in the
+published source index, and which paths and file names written with an
+extension — `lib/loader.js`, `run_main.js` — are a file in it; a path that names
+nothing is read as the words in it. Each is listed with its
+area and layer on the code map, and then the question each one takes next,
+written as the `variance ask` command whatever the caller: `symbol`
+(`docs_symbol`) for an exported or declared name, none for a file, which is
+already the answer, `entrypoint` (`docs_entrypoint`) for a published package or
+entrypoint, and `orient --area` (`docs_orient`) for a package that publishes
+nothing, or no question when the map placed it in no area. When words remain unrecognized or
 `from` or `to` is supplied, it also ranks the areas of the tree the request's
 words point to, best first — a directory of at
 most 500 indexed files, scored by the words its path, its files' names and the
@@ -541,7 +549,11 @@ are all `pub` is not declared on its own: the file exports the outermost of
 them, and you ask for that module by name. `docs_symbol` gives its kind, the
 file and line that declare it, its signature, what is written above it, and who
 can reach it under the file's language, after any export of the same name in
-another file. A name
+another file. A name a file does not export and only binds, by destructuring
+it out of a value or with `const x = require('m')`, is not declared there:
+`docs_symbol` lists the file after every declaration as one that binds it, and
+when nothing else answers the name, says first that no file declares it. `docs_uses` lists it as a use, not as
+another declaration. A name
 in a JavaScript or TypeScript module, a Swift `private` or `fileprivate` one
 and a Kotlin `private` one are that file's alone: no other file can import
 them. Another Python module can still import the name by spelling it. A Rust
@@ -619,7 +631,15 @@ imports. A module your code hands to a function the same file declares, as
 `count(lib)` with `function count(held)`, is followed into that function, and
 what it reads off the parameter is what the line reads, not a type-only read,
 whatever the parameter's type says. A parameter the function writes to is not
-followed. A module that goes on
+followed. A variable the file writes again holds, where a name is read off it,
+each module a write that may reach that line put there: after
+`let m = await import('./a')` and `if (offline) m = await import('./b')`,
+`m.foo()` reads `foo` off both, and after `m = stub()` it reads off neither. A
+write inside a loop, a `switch`, a label or a `try` only adds its module, since
+a jump or a throw may leave from above a later write. A write inside a function
+may run at any time, so its module stays held from that write on, and a read
+inside a function or a type query reads each module the variable was given
+above it. A module that goes on
 whole anywhere else — to a call the file does not declare, a property or a
 return — may read any name it exports, because what the receiver reads is out
 of the file's sight. It is listed as a site that may

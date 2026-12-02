@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wordsOf } from '@variance-authority/help';
+import * as sense from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
@@ -148,6 +150,38 @@ function unpackaged(): string {
 }
 
 describe('variance ask classify', () => {
+  it('prints an executable continuation retaining original reach and ranked directory membership', async () => {
+    const root = families();
+    writeFileSync(join(root, 'packages/shop/shop-0/src/isolated.ts'), 'export function shopUnreached() {}\n');
+    expect((await run(['index', '--wait'])).code).toBe(EXIT_CLEAN);
+    const broad = await run(['ask', 'search', '--query', 'shop', '--from', 'packages/shop/shop-4/src/index.ts']);
+    expect(broad.code).toBe(EXIT_CLEAN);
+    expect(broad.out).toContain('packages/shop/shop-4/src/index.ts');
+    const area = await run(['ask', 'search', '--query', 'shop', '--from', 'packages/shop/shop-0/src/']);
+    expect(area.code).toBe(EXIT_CLEAN);
+    expect(area.out).toContain('packages/shop/shop-0/src/isolated.ts');
+    // The rank is supplied, not asserted: this case exercises the handoff of
+    // a nonroot area, which a tiny indexed workspace normally groups at root.
+    const ranked = vi.spyOn(sense, 'classifiedAreas').mockReturnValue({
+      areas: [{ path: 'packages/shop/shop-0/src', files: 1, words: ['shop'], score: 1, declares: true }], reached: 5, unresolved: 0,
+    });
+    let classified;
+    try {
+      classified = await run(['ask', 'classify', '--query', 'shop', '--from', 'packages/shop/shop-4/src/index.ts']);
+    } finally {
+      ranked.mockRestore();
+    }
+    expect(classified.code).toBe(EXIT_CLEAN);
+    const next = classified.out.split('\n').find((line) => line.startsWith('  variance ask intersection '));
+    expect(next).toBeDefined();
+    const answer = await run(wordsOf(next!).slice(1));
+    expect(answer.code, answer.err).toBe(EXIT_CLEAN);
+    expect(answer.out).toContain('1 file in all of them:');
+    expect(answer.out).toMatch(/^packages\/shop\/shop-0\/src\/index.ts — /m);
+    expect(answer.out).not.toMatch(/^packages\/shop\/shop-0\/src\/isolated.ts — /m);
+    expect(answer.out).not.toMatch(/^packages\/shop\/shop-4\/src\/index.ts — /m);
+  });
+
   it.each(['alpha', 'beta'])('counts a merged type and value name once regardless of export visibility (%s)', async (privateArea) => {
     const root = declarationAreas({ privateArea, merged: true });
     expect((await run(['index', '--wait'])).code).toBe(EXIT_CLEAN);
@@ -395,6 +429,21 @@ describe('variance ask classify', () => {
     expect(asked.out).toMatch(/^child_process — file lib\/child_process\.js · in no package$/m);
     expect(asked.out).not.toContain('variance ask orient --files');
     expect(asked.out).toContain('They answer the words that name them, not the rest of the request: a file beside them joins only when it declares a name the request uses, never for sharing their folder.\n  lib/child_process.js — spawn (exported)\n');
+  });
+
+  it('names the file a path or a name with its extension spells, with what it declares, and no other', async () => {
+    const root = unpackaged();
+    writeFileSync(join(root, 'checkout.js'), 'export function atRoot() {}\n');
+    writeFileSync(join(root, 'lib/cart.mjs'), "import './checkout.js';\n");
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const asked = await run(['ask', 'classify', '--query', 'fix lib/loader.js and checkout.js, not lib/missing.js or b/loader.js']);
+
+    expect(asked.code).toBe(EXIT_CLEAN);
+    expect(asked.out).toMatch(/^lib\/loader\.js — file lib\/loader\.js · in no package$/m);
+    expect(asked.out).toMatch(/^checkout\.js — file checkout\.js · in no package\n +— file lib\/checkout\.js · in no package$/m);
+    expect(asked.out).toMatch(/^Not entities: fix and not lib\/missing\.js or b\/loader\.js$/m);
+    expect(asked.out).toContain('  lib/loader.js — ModuleLoader (exported)\n  checkout.js — atRoot (exported)\n  lib/checkout.js — checkoutPath (exported)\n');
   });
 
   it('keeps a plain word that is only part of a declared name plain', async () => {

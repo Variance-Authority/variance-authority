@@ -14,6 +14,7 @@
  */
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
+import type { ConditionDefinitions } from './condition-definitions.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -26,9 +27,10 @@ import type {
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
   NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles,
 } from './native-journey.js';
-import type { FileDeclarations } from './orient.js';
+import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
+import type { NativeMainlineKept } from './native-mainline-kept.js';
 import type { NativePaths } from './package-owner.js';
 import type { NativeSourceIndexes } from './native-source-index.js';
 import type { NativeDistill } from './native-distill.js';
@@ -140,7 +142,9 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeSourceIndexes, NativePaths {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
+  /** Same-file const source dependencies of conditions in the given line range. */
+  conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
    * `instrument()`'s walk and splice, or `null` for a source that does not
    * parse. With a `module`, the header reporting under it is in the text.
@@ -168,6 +172,13 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * the whole of such a file no counted function lies in.
    */
   rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): ({ id: string; ordinals: Uint32Array }[] | null)[];
+  /**
+   * For each test, the lines of each Python file under `root` it ran, charged to
+   * the functions around them: a module id and the ordinals of the Python
+   * reader's blocks. A test that ran any function of a file is charged the
+   * file's root too (`native/src/python_coverage.rs`).
+   */
+  pythonCoverage(cases: { file: string; lines: Uint32Array }[][], root: string): { id: string; ordinals: Uint32Array }[][];
   gitTree(root: string): NativeGitTree | null;
   gitTreeFor(root: string, dirs: string[]): NativeGitTree | null;
   /** The tree an update of the index at `index` is made against (`native/src/change_tree.rs`). */
@@ -254,7 +265,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
    * `listed` names the files the caller's graph holds under a tracked `build/` ([`repo-path.ts`](./repo-path.ts)); `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
    */
-  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false): string[];
+  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false, conditionNames?: string[]): string[];
   /** Of these files, those whose nearest `package.json` declares that loading them does something. */
   declaredEffects?(root: string, files: string[]): string[];
   /** Every module id a run's cases and parts name, for the caller to cut again with `deriveModules`. */
@@ -313,7 +324,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   ): NativeJourneySelection;
   /** The packages `files` belong to and the names crossing their edges, read off the source index at `index`; `null` when none was published. */
   orientPackages?(root: string, index: string, files: string[], rows: number, names: number): NativeOrientation | null;
-  /** Both of the above from one read of the chain and one listing of the tree; `null` when no index is published. */
+  /** Both of the above from one read of the chain and one listing of the tree, with what each asked file declares and the declarations each asked line is in; `null` when no index is published. */
   orientAround?(
     root: string,
     index: string,
@@ -323,7 +334,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
     externalRows: number,
     externalSites: number,
     declarationLines: number,
-  ): { packages: NativeOrientation; external: NativeExternalOrientation; declarations: FileDeclarations[] } | null;
+    lines: AskedLine[],
+  ): { packages: NativeOrientation; external: NativeExternalOrientation; declarations: FileDeclarations[]; lines: LineHeld[] } | null;
   /** Indexed external requests from `files`; `null` when no index is published. */
   externalDependencies?(root: string, index: string, files: string[], rows: number, sites: number): NativeExternalOrientation | null;
   /** For each of `files`, the cases in the journey file at `file` that ran it. */

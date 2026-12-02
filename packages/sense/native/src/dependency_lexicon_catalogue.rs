@@ -22,7 +22,12 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 2: a purpose holds stems cut to a fixed point, so a catalogue of one-pass stems is read again.
 /// 3: an owner is every tracked manifest, not only a member the root's `workspaces` list, so a catalogue whose owners
 /// were cut by `workspaces` is made again.
-const VERSION: u8 = 4;
+/// 5: runtime provider identity uses package resolution independently of TypeScript declarations.
+/// 6: an explicit checkout-root path can supply the provider when runtime package resolution misses.
+/// 7: refreshing compares the project selection and the inputs its resolver consulted.
+const PROJECT: u8 = 7;
+/// 8: version 7 could pair a provider with a project input's stamp taken after the resolver read it.
+const VERSION: u8 = 8;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the
@@ -45,6 +50,7 @@ pub(super) struct Made {
     pub installs: Vec<MadeInstall>,
     pub entries: Vec<(String, Vec<u8>)>,
     pub stamps: Vec<(String, String)>,
+    pub project_inputs: Vec<(String, String)>,
     /// The tables a question finds its entries by, made from the readings `entries` encodes.
     pub finds: finds::Made,
     /// Packages, entrypoints, the entries that resolved to one, and what was unavailable.
@@ -60,8 +66,12 @@ fn offsets<T>(groups: &[T], length: impl Fn(&T) -> usize) -> Vec<u32> {
 }
 
 impl Made {
-    pub fn encode(&self) -> Vec<u8> {
-        encode_as(FORMAT, VERSION, self.columns(true))
+    pub fn encode(&self, project: &str) -> Vec<u8> {
+        let mut columns = self.columns(true);
+        // Kept apart from the query dictionary, so a resolver probe never renumbers a published name.
+        let inputs = serde_json::to_vec(&(project, &self.project_inputs)).expect("project inputs are strings");
+        columns.push(u8s("project", inputs));
+        encode_as(FORMAT, VERSION, columns)
     }
 
     /// Every column, the finds tables only when `finds`.
@@ -129,6 +139,7 @@ impl Made {
 
 /// A catalogue read in place.
 pub(super) struct Catalogue<'a> {
+    pub project: &'a [u8],
     stored: Stored<'a>,
     written: u8,
     owners: [U32s<'a>; 4],
@@ -157,6 +168,7 @@ impl<'a> Catalogue<'a> {
         let entry_rows = stored.u32s("entries.id")?.len();
         let blob = stored.u8s("blob")?;
         let catalogue = Catalogue {
+            project: if written >= PROJECT { stored.u8s("project")? } else { &[] },
             owners: [stored.u32s("owners.manifest")?, stored.u32s("owners.directory")?, stored.u32s("owners.name")?,
                 stored.offsets("owners.kinds", owner_rows, kinds.len())?],
             kinds: (kinds, stored.u8s("kinds.kind")?),

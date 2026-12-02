@@ -27,7 +27,7 @@ import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { staleAnswer } from './covering-stale.js';
 import { placeRanges, type placementFor, type CoveringRange } from './covering-frame.js';
-import { changeSince, stated } from './covering-since.js';
+import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
 import type { Graph } from './gap-selection.js';
@@ -68,13 +68,17 @@ export async function ask(
     const held = at === undefined ? undefined : existingAt(request.root, at, unrecorded);
     if (held !== undefined && 'unread' in held) throw unreadCommit(unrecorded[0]!, from, at!, held.unread);
     const absent = held === undefined ? new Set<string>() : new Set(unrecorded.filter((path) => !held.has(path)));
+    const every = answer.map((file, place) => ({
+      ...file,
+      ...(absent.has(file.file) ? { absentAt: at! } : {}),
+      regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
+    }));
+    // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
+    const stood = request.cases === undefined ? { changed: every } : stoodOn(every, changed);
     return {
       since: request.since,
-      changed: answer.map((file, place) => ({
-        ...file,
-        ...(absent.has(file.file) ? { absentAt: at! } : {}),
-        regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
-      })),
+      ...stood,
+      ...(request.cases === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
       ...(at === undefined ? {} : { at }),
       from,
     };

@@ -7,7 +7,6 @@ import * as sense from '@variance-authority/sense';
 import { HELP_TOOLS } from '../tools.js';
 import { classify } from './classify.js';
 import { classifyWords, formatClassified, formatNamedFiles, identifier, namedFiles, placedAreas, unshownFiles, type CodeMapPlaces, type Named } from './classify-words.js';
-import * as symbol from './symbol.js';
 
 /**
  * `docs_classify`: which words of the asker's own sentence are, whole, a
@@ -65,7 +64,6 @@ describe('docs_classify', () => {
       declared: [{ name: 'ModuleLoader', at: 'lib/ModuleLoader.ts', line: 3 }],
     });
     const liveFiles = vi.spyOn(sense, 'filesNamed').mockImplementation(() => { throw new Error('live Git is forbidden'); });
-    const liveSymbol = vi.spyOn(symbol, 'declaredInCheckout').mockImplementation(() => { throw new Error('live symbol metadata is forbidden'); });
     vi.spyOn(sense, 'declarationsOf').mockReturnValue([]);
 
     const text = classify.run(HELP, { query: 'ModuleLoader' }, { root: '/unused', sourceIndex: { index: '/scoped/source-index.bin', within: 'app' } });
@@ -74,7 +72,6 @@ describe('docs_classify', () => {
     expect(text).toContain('ModuleLoader — declared lib/ModuleLoader.ts:3');
     expect(text).toContain('file lib/ModuleLoader.ts');
     expect(liveFiles).not.toHaveBeenCalled();
-    expect(liveSymbol).not.toHaveBeenCalled();
   });
 
   it.each(['checkoutPath', 'sense/test-selection'])('answers a fully recognized unscoped query without requesting area ranking (%s)', (query) => {
@@ -260,11 +257,13 @@ describe('docs_classify', () => {
     expect(text).toContain("variance ask search --query 'task manager' --from x-pack/plugins/task_manager/");
   });
 
-  it('keeps the start point the asker said over the best area, whose directory holds files that start point never reached', () => {
+  it('crosses the start point with the best area, whose directory holds files that start point never reached', () => {
     const areas = [{ path: 'x-pack/plugins/task_manager/server', files: 3, words: ['manager', 'task'], score: 800, declares: true }];
     const text = formatClassified(classifyWords('task manager claiming', HELP, MAPPED), PLACED, areas, { from: ['x-pack/plugins/alerting/'] });
 
-    expect(text).toMatch(/variance ask search --query 'manager task' --from x-pack\/plugins\/alerting\/$/);
+    expect(text).toContain('variance ask intersection ');
+    expect(text).toContain('--from x-pack/plugins/alerting/');
+    expect(text).toContain('^x-pack/plugins/task_manager/server/');
     expect(text).not.toContain('--from x-pack/plugins/task_manager/server');
   });
 
@@ -310,11 +309,11 @@ describe('docs_classify', () => {
     });
     const declaration = (name: string, line: number, kind = 'function', exported = false) => ({ name, kind, line, exported, members: [] });
     const orient = vi.spyOn(sense, 'declarationsOf').mockReturnValue([
-        { file: 'lib/loader.js', read: true, more: 0, moreMembers: 0, declarations: [
+        { file: 'lib/loader.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [
           declaration('helper', 1), declaration('CACHE', 2, 'const', true), declaration('ModuleLoader', 3, 'class', true),
           ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name, at) => declaration(name, 10 + at)),
         ] },
-        { file: 'lib/run_main.js', read: true, more: 0, moreMembers: 0, declarations: [declaration('runEntryPointWithESMLoader', 5, 'function', true)] },
+        { file: 'lib/run_main.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [declaration('runEntryPointWithESMLoader', 5, 'function', true)] },
     ]);
 
     const text = classify.run(HELP, { query: 'ModuleLoader run_main' }, { root: '/unused' });
@@ -334,8 +333,8 @@ describe('docs_classify', () => {
       named: [], declared: [{ name: 'ModuleLoader', at: 'lib/loader.js', line: 3 }],
     });
     const read = vi.spyOn(sense, 'declarationsOf').mockReturnValue([
-      { file: 'app/packages/sense/src/checkoutPath.ts', read: true, more: 0, moreMembers: 0, declarations: [{ name: 'checkoutPath', kind: 'function', line: 1, exported: true, members: [] }] },
-      { file: 'app/lib/loader.js', read: true, more: 0, moreMembers: 0, declarations: [{ name: 'ModuleLoader', kind: 'class', line: 3, exported: true, members: [] }] },
+      { file: 'app/packages/sense/src/checkoutPath.ts', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [{ name: 'checkoutPath', kind: 'function', line: 1, exported: true, members: [] }] },
+      { file: 'app/lib/loader.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [{ name: 'ModuleLoader', kind: 'class', line: 3, exported: true, members: [] }] },
     ]);
 
     const text = classify.run(HELP, { query: 'checkoutPath ModuleLoader' }, { root: '/unused', sourceIndex: { index: '/scoped/source-index.bin', within: 'app' } });
@@ -350,9 +349,9 @@ describe('docs_classify', () => {
 
   it('gives a named file it can list nothing of a row that says why', () => {
     const text = formatNamedFiles(['lib/unread.js', 'lib/consts.js', 'lib/bare.js', 'lib/new_thing.js'], [
-      { file: 'lib/unread.js', read: false, more: 0, moreMembers: 0, declarations: [] },
-      { file: 'lib/consts.js', read: true, more: 3, moreMembers: 0, declarations: [{ name: 'A', kind: 'const', line: 1, exported: true, members: [] }] },
-      { file: 'lib/bare.js', read: true, more: 0, moreMembers: 0, declarations: [{ name: 'run', kind: 'function', line: 1, exported: null, members: [] }] },
+      { file: 'lib/unread.js', read: false, more: 0, moreMembers: 0, bound: 0, exportsKept: true, declarations: [] },
+      { file: 'lib/consts.js', read: true, more: 3, moreMembers: 0, bound: 0, exportsKept: true, declarations: [{ name: 'A', kind: 'const', line: 1, exported: true, members: [] }] },
+      { file: 'lib/bare.js', read: true, more: 0, moreMembers: 0, bound: 0, exportsKept: false, declarations: [{ name: 'run', kind: 'function', line: 1, exported: null, members: [] }] },
     ] as unknown as Parameters<typeof formatNamedFiles>[0]);
 
     expect(text.split('\n').slice(3)).toEqual([

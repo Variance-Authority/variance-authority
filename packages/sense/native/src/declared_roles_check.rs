@@ -26,7 +26,7 @@ use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::chain_lookup::fold;
+use crate::chain_lookup::live_records;
 use crate::compact::Layer;
 use crate::declared_role::{PRODUCTION, TEST_ONLY};
 use crate::index_chain::read_chain;
@@ -133,6 +133,7 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
         return facts;
     }
     let first = parses.requests.at(row) as usize;
+    let has_exports = parses.exports_present[row] == 1;
     let mut imported_as: HashMap<&str, (&str, &str)> = HashMap::new();
     let mut reexported_from: HashMap<&str, &str> = HashMap::new();
     for request in parses.requests.range(row) {
@@ -170,11 +171,11 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
                 facts.uses.push(Use { target, name, local: name, line: parses.member_line.at(member) });
             }
         }
-        if kind == "reexports" && parses.request_bindings.range(request).is_empty() {
+        if !has_exports && kind == "reexports" && parses.request_bindings.range(request).is_empty() {
             facts.uses.push(Use { target, name: None, local: None, line });
         }
     }
-    if parses.exports_present[row] != 1 {
+    if !has_exports {
         return facts;
     }
     for export in parses.exports.range(row) {
@@ -195,6 +196,9 @@ fn facts<'a>(layers: &'a [Layer], crossing: &Crossing<'a>) -> Facts<'a> {
                 continue;
             }
             if let Some(&target) = reexported_from.get(from) {
+                if exported.is_none() && imported.is_none() {
+                    facts.uses.push(Use { target, name: None, local: None, line });
+                }
                 facts.passes.push(Passes { target, imported, exported });
             }
         } else if let (Some(exported), Some(local)) = (exported, text.optional(parses.export_local.at(export))) {
@@ -217,8 +221,7 @@ struct Declared<'a> {
 /// How many exports declare a role, and what contradicts them. Without a
 /// current `shipped` list only a doc contradicting itself is found.
 pub(crate) fn check(layers: &[Layer], shipped: Option<&HashSet<&str>>) -> (u32, Vec<DeclaredRoleFinding>) {
-    let folded = fold(layers);
-    let mut crossings: Vec<Crossing> = folded
+    let mut crossings: Vec<Crossing> = live_records(layers)
         .into_iter()
         .map(|(path, at)| Crossing { file: path, owner: NO_OWNER, others: Vec::new(), at, parse: None })
         .collect();

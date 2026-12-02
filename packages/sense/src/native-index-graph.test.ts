@@ -37,12 +37,12 @@ const available = nativeAvailable();
 const root = resolve(import.meta.dirname, '../../..');
 
 describe('a cold closure held by the addon', () => {
-  it.runIf(available)('stores only the importing configuration’s alias witnesses under default settings', async () => {
+  it.runIf(available)('stores only the type import’s governing alias witnesses under default settings', async () => {
     const directory = await realpath(await mkdtemp(join(tmpdir(), 'variance-governing-witness-')));
     try {
       await mkdir(join(directory, 'src'));
       await writeFile(join(directory, 'tsconfig.json'), '{ "compilerOptions": { "paths": { "@app/*": ["src/*"] } } }');
-      await writeFile(join(directory, 'src/app.ts'), 'import "@app/button";\n');
+      await writeFile(join(directory, 'src/app.ts'), 'export type { Button } from "@app/button";\n');
       await writeFile(join(directory, 'src/button.ts'), 'export const button = 1;\n');
       for (let index = 0; index < 32; index += 1) {
         const path = join(directory, `unrelated-${index}`);
@@ -61,7 +61,7 @@ describe('a cold closure held by the addon', () => {
       const path = join(directory, 'index.bin');
       expect(held.publish(path, [])).toBeNull();
       const indexed = (await openSourceIndexFile(path)).stored.records.get('src/app.ts');
-      expect(indexed?.record.edges).toEqual([{ to: 'src/button.ts', kind: 'imports' }]);
+      expect(indexed?.record.edges).toEqual([{ to: 'src/button.ts', kind: 'type' }]);
       expect(indexed?.witnesses).toEqual(['src']);
     } finally {
       await rm(directory, { recursive: true, force: true });

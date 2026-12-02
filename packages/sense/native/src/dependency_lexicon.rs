@@ -24,7 +24,7 @@ mod finds_tests;
 #[path = "dependency_lexicon_view.rs"] mod view;
 #[path = "dependency_lexicon_wanted.rs"] mod wanted;
 #[path = "dependency_lexicon_query.rs"]
-mod query;
+pub(crate) mod query;
 #[path = "dependency_stack.rs"]
 mod stack;
 #[path = "dependency_described.rs"]
@@ -46,12 +46,12 @@ struct Name { name: String, kind: String, at: String, line: u32, signature: Opti
 struct Source { at: String, digest: String }
 /// The `README.md` beside an installed package's manifest: where it is and how long, or why it did not read.
 #[derive(Clone, Serialize)]
-struct Readme {
-    at: String,
+pub(crate) struct Readme {
+    pub(crate) at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    lines: Option<u32>,
+    pub(crate) lines: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    unreadable: Option<String>,
+    pub(crate) unreadable: Option<String>,
 }
 #[derive(Clone)]
 struct Api {
@@ -114,16 +114,25 @@ pub fn refresh_dependency_lexicon(
 /// the chain, and the next refresh reads that increment again.
 enum Wrote { Held, None, Appended(usize, sites::Writer), Rebuilt(Vec<u8>, sites::Writer) }
 
-fn refresh(root: String, index: String, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
+pub(crate) fn refresh(root: String, index: String, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
     let root_path = Path::new(&root);
+    let project = match &tsconfig {
+        crate::resolve::Tsconfig::Auto => "auto".to_owned(),
+        crate::resolve::Tsconfig::Off => "off".to_owned(),
+        crate::resolve::Tsconfig::Named(path) => format!("file:{}", relative(root_path, path)),
+    };
     // Read before anything else, so a chain that moves during the refresh is never recorded as the one it read.
     let (chain, working) = crate::index_chain::manifest_references(&index).map_or((None, 0), |(chain, working)| (Some(chain), working));
     let base = chain.as_ref().map_or(0, |chain| chain.len().saturating_sub(working));
     let held_catalogue = fs::read(&path).ok();
     let held_sites = fs::read(&sites_path).ok();
-    let catalogue = held_catalogue.as_deref().and_then(|bytes| Catalogue::open(bytes).ok())
+    let (catalogue, project_inputs) = held_catalogue.as_deref().and_then(|bytes| Catalogue::open(bytes).ok())
         // An older catalogue answers questions, but nothing in it is reused: its owners or its stems were cut another way.
-        .filter(|catalogue| catalogue.older().is_none());
+        .filter(|catalogue| catalogue.older().is_none())
+        .and_then(|catalogue| {
+            let inputs = stamps::matching_project(root_path, &project, catalogue.project)?;
+            Some((catalogue, inputs))
+        }).unzip();
     let state = held_sites.as_deref().and_then(State::read);
     let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|
@@ -146,8 +155,7 @@ fn refresh(root: String, index: String, path: String, sites_path: String, tsconf
     let kept = catalogue.as_ref().filter(|catalogue| !manifest_moved && catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str)));
     let (owners, internal): (Vec<Owner>, Vec<String>) = match kept {
         Some(catalogue) => (catalogue.owners(), catalogue.internal().into_iter().map(str::to_owned).collect()),
-        None => (wanted::owners(root_path, &listed),
-            crate::package_owners::owners(&root, &listed).packages.into_iter().map(|package| package.name).collect()),
+        None => wanted::owners(root_path, &listed),
     };
     let internal_names: HashSet<&str> = internal.iter().map(String::as_str).collect();
     let digest = sites::internal_digest(&internal_names.iter().copied().collect::<Vec<_>>());
@@ -194,8 +202,8 @@ fn refresh(root: String, index: String, path: String, sites_path: String, tsconf
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref(), tsconfig);
-    sites::publish(Path::new(&path), &made.encode()).map_err(failed)?;
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), tsconfig);
+    sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file)?;
     Ok(refreshed(made.summary, false, appended, rebuilt_whole, reused, Some(unresolved)))
 }
@@ -212,5 +220,51 @@ fn written(wrote: &Wrote, file: &Path) -> napi::Result<()> {
         Wrote::Appended(end, writer) => sites::append(file, *end, writer.bytes()).map_err(failed),
         Wrote::Rebuilt(bytes, _) => sites::publish(file, bytes).map_err(failed),
         Wrote::Held | Wrote::None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod manifest_tests {
+    use super::{refresh, Catalogue};
+    use crate::resolve::Tsconfig;
+    use std::fs;
+
+    #[test]
+    fn published_owners_and_internal_names_keep_their_own_manifest_rules_and_order() {
+        let root = std::env::temp_dir().join(format!("sense-lexicon-owner-names-{}", std::process::id()));
+        let root = root.to_str().unwrap();
+        let file = |at: &str| std::path::Path::new(root).join(at);
+        for (at, text) in [
+            ("package.json", r#"{"name":"root"}"#),
+            ("a/package.json", r#"{"name":"shared"}"#),
+            ("a/nested/package.json", r#"{"name":"shared"}"#),
+            ("array/package.json", r#"["positional",null,null,null,null,null,null,null,null]"#),
+            ("broken/package.json", "{"),
+            ("duplicate/package.json", r#"{"name":"first","name":"last"}"#),
+            ("empty/package.json", r#"{"name":""}"#),
+            ("missing/package.json", "{}"),
+            ("number/package.json", r#"{"name":7,"dependencies":{"thing":"1"},"devDependencies":{"thing":"2"}}"#),
+            ("unreadable/package.json", "{}"),
+        ] {
+            let path = file(at);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        crate::git::git(root, &["init", "-q"], None).unwrap();
+        crate::git::git(root, &["add", "."], None).unwrap();
+        fs::remove_file(file("unreadable/package.json")).unwrap();
+        let path = |at: &str| file(at).to_str().unwrap().to_owned();
+        refresh(root.to_owned(), path("index"), path("catalogue"), path("sites"), Tsconfig::Off).unwrap();
+        let bytes = fs::read(file("catalogue")).unwrap();
+        let catalogue = Catalogue::open(&bytes).unwrap();
+        let owners = catalogue.owners();
+        let fields: Vec<_> = owners.iter().map(|owner| (owner.directory.as_str(), owner.name.as_str())).collect();
+        assert_eq!(fields, [
+            ("a/nested", "shared"), ("a", "shared"), ("array", ""), ("duplicate", "last"),
+            ("empty", ""), ("missing", ""), ("number", ""), ("", "root"),
+        ]);
+        assert_eq!(owners[6].kinds.get("thing"), Some(&"dependency"));
+        assert_eq!(catalogue.internal(), ["root", "shared", "shared", "positional", ""]);
+        fs::remove_dir_all(root).unwrap();
     }
 }

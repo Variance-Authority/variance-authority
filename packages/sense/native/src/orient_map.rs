@@ -228,6 +228,11 @@ pub(crate) fn carried(tree: &GitTree, root: &str, index: &str) -> napi::Result<O
     prepare(root, index, Some(Listed::from(tree)), false, false, Tsconfig::Auto)
 }
 
+#[cfg(feature = "standalone-cli")]
+pub(crate) fn prepare_listed(tree: &GitTree, root: &str, index: &str, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
+    prepare(root, index, Some(Listed::from(tree)), false, workspaces, tsconfig)
+}
+
 #[napi]
 impl GitTree {
     /// Fold the index at `index` into the code map, carrying this listing of
@@ -306,7 +311,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
                 .collect()
         })
     });
-    let stored = match fold(&read, workspaces) {
+    let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
+    let stored = match folded {
         Ok((made, pages, placed)) => Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: Some(made), unmade: None, pages, placed },
         Err(unmade) => {
             Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: None, unmade: Some(unmade.to_owned()), pages: Vec::new(), placed: Vec::new() }

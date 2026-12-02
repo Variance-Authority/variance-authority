@@ -1,27 +1,14 @@
 # Source scan reference
 
-The **source scan** is what stands behind a report that names a component your
-change did not obviously touch. It reads your checkout without executing any of
-it, and everything that decides what work a change can affect walks what it
-wrote.
+The **source scan** records where a file's imports lead without executing the
+checkout. If a package maps `#dep` to `runtime/impl.js` and TypeScript maps
+it to `types/boundary.d.ts`, `import '#dep'` reaches the implementation and
+`import type { T } from '#dep'` reaches the declaration. When a package lookup misses, a [root path
+mapping](#resolution) can supply the implementation.
 
-The scan turns a checkout into one stable record per file: resolved outgoing
-edges, component declarations, content identity, and any reason the edge list is
-incomplete. A run walks those records to decide which components, tests and
-**subjects** — a subject is one named UI state you asked for and can ask for
-again, such as `cart/empty` — a change can reach, so the run covers the affected
-work rather than the whole suite.
-
-Read this page when you are calling the scan from your own tooling, or when a
-report named a component you expected it to miss, or missed one you expected it
-to name. It defines what the scan reads, how to interpret its records, what
-makes an answer reusable, and where the answer stops.
-
-Selection is a separate decision. The scan can establish that a change reaches
-a component; it does not decide which subjects or tests may be skipped.
-[`selecting.md`](selecting.md) owns that user-facing consequence, while
-[`execution-record.md`](execution-record.md) owns the coverage data showing which
-regions a test actually covered.
+Use the [file records](#file-records) to inspect a missing dependency or
+component. [Test selection](selecting.md) uses these records alongside
+[coverage data](execution-record.md) showing which code each test ran.
 
 ## Install and call
 
@@ -91,18 +78,16 @@ options say what is read and where it is stored:
 | `packs` | `true` | `false` reads each file's bytes from the working tree; Git still lists the tree. |
 | `progress` | absent | Told each step as it starts and ends. |
 
-Resolution uses the `typescript.tsconfig` that `variance.config.json` names, or
-else nearest-config `tsconfig` discovery per importing file, and the
-export conditions `source, import, require, default`, in that order. A file
-larger than one mebibyte is not parsed.
+By default, runtime imports follow files and package manifests first. The
+checkout's root `tsconfig.json` can supply a missing package target through
+an explicit [path mapping](#resolution). A file larger than one mebibyte is not parsed.
 
 `sourcesWithin(records, root, dirs)` narrows a whole-checkout read to what
 `dirs` hold and reach, the same walk an index seeded from `dirs` makes, so one
 index answers every scope.
 
-The prerequisites are a readable checkout, installed dependencies for bare
-specifier resolution, any path mappings the source relies on, and the native
-addon.
+The scan needs a readable checkout and the native addon. Install dependencies
+to follow bare imports through `node_modules`.
 
 ### Extensions
 
@@ -135,34 +120,32 @@ to one does not reach the component or the tests that import it.
 stylesheet extension: `./config` finds `src/config.json` when nothing else
 answers, and records the same `asset` edge.
 
-A declaration file is tried last, and only when the request finds no other
-file, inside your repository or outside it. `./context` finds
-`src/context.d.ts` when no module, stylesheet or `.json` file of that name sits
-beside it, and so does `./context.js`, the way `nodenext` writes the request,
-when there is no `context.js`. A package of shared types is connected file to
-file this way. Beside a `.js` the `.js` stays the target. TypeScript checks your
-types against the declaration there, but the `.js` is what a runtime import
-loads, and a change to it has to reach the files that import it. A declaration
-under a build's `outDir` never answers this way, so a request into built output
-resolves the same whether you have built or not.
+Declaration files can answer a type-only request. TypeScript recognizes
+`.d.ts`, `.d.mts`, `.d.cts` and declarations for arbitrary extensions such as
+`button.d.css.ts`. If `context.d.ts` is the only target,
+`import type { Context } from './context'` records a `type` edge to it.
+`import './context'` has no runtime
+file edge. Every request written inside a declaration file is itself type-only,
+including a re-export written without the `type` keyword.
 
 ## Requests, bindings and published names
 
-A **request** is one import, re-export, literal `import()`, or literal
-`require()` and keeps its specifier exactly as written. A **binding** is one name
-that request brings into the file, including whether the binding is type-only.
-They are separate because neither statement-level edges nor name-level edges
-can represent both facts without loss.
-
-For example, this syntax produces one request for `./ui` and two bindings:
+A **request** gives the specifier as written and the kind of dependency to
+resolve. A **binding** gives one name the file imports or re-exports, its alias
+and whether it is type-only. One statement can ask for two different files.
 
 ```ts
 import { Card, type Props } from './ui';
 ```
 
-`Card` survives compilation; `Props` does not. Keeping both on one request also
-means a barrel republishing fifty names still contributes one file edge rather
-than fifty copies of the same edge.
+The `imports` request binds `Card` at the runtime target of `./ui`. A `type`
+request for `./ui` binds `Props` at the target the importing file's TypeScript
+project selects. Re-exports group names the same way, so a barrel that
+re-exports fifty values from one module makes one runtime request.
+
+With only inline type names, an import or re-export can still load the module
+under `verbatimModuleSyntax`. Its runtime request binds no names. A statement
+written `import type` or `export type` makes only the `type` request.
 
 Module reading covers static imports, re-exports, literal dynamic imports and
 literal `require()` calls. It also keeps published names. `export * from './ui'`
@@ -195,29 +178,35 @@ Three resolution modes keep unlike requests apart:
 | Style | Stylesheet extensions only, so a stylesheet request cannot resolve to a module. |
 | Exact | No extension rewriting, used when accepting a rewritten target would hide a mismatch. |
 
-Sass partials are tried as a second spelling. `tsconfig: "auto"` resolves each
-request under the project governing its importing file, which matters when two
-files in one directory belong to solution-style projects whose path mappings
-disagree.
+Sass partials are tried as a second spelling. With `typescript.tsconfig` set
+to `"auto"`, the default, a runtime import keeps the file or installed package
+it resolves to. If a package request has no target, the scan retries with the
+`customConditions` from the checkout's root `tsconfig.json`, including those
+inherited through `extends`. If the package still has no target, the scan tries
+a matching `paths` entry from that same root project and records the mapped
+file as its inferred runtime target. A package that explicitly blocks the
+subpath keeps it blocked. Type imports and requests inside declarations use
+the project that owns the importing file.
 
-`paths` from that configuration are honoured. With
+For example, this root `tsconfig.json` maps `@/` to `src/`.
 
 ```json
 { "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } } }
 ```
 
-`import { Button } from '@/components/Button'` records an ordinary `imports`
-edge to `src/components/Button.tsx`. Discovery walks up from the importing file,
-so an alias table declared once at the repository root and inherited through
-`extends` in each package needs nothing configured on the scan.
+When the package lookup misses, `import { Button } from '@/components/Button'`
+reaches `src/components/Button.tsx`. Automatic lookup requires a matching
+`paths` entry. If your harness gives another project's mappings priority, set
+`typescript.tsconfig` to that project, such as `tsconfig.app.json`. The named
+project and its references supply `paths`, `baseUrl` and `customConditions`.
+Setting `typescript.tsconfig` to `false` disables project mappings and custom
+conditions for both kinds of import.
 
 An alias declared only in a bundler's configuration, such as webpack's or
 Vite's `resolve.alias`, is not read. Its specifier — `~/lib/api`,
 `helpers/format` — is spelled like a package name, so it stays under
 `unresolved` as a package request and the importing file is not marked unknown:
 an edit to the aliased file does not reach that importer, and nothing says so.
-Declare the same alias as `paths` in the `tsconfig` that governs the importer,
-and the request records an `imports` edge like the one above.
 
 Every accepted target is canonicalized to the spelling on disk. A case-only
 match is rejected on a case-insensitive filesystem, preventing a graph that
@@ -259,8 +248,9 @@ read as the file under `rootDir` that TypeScript emits it from:
 and the walk continues through that package's files like any other. The answer
 is the same whether `dist/` exists or not, so you do not build before a scan. A
 file a build left behind after its source was deleted is not a target, and its
-specifier stays under `unresolved`. A declaration file reads the same way:
-`dist/index.d.ts` is `src/index.ts`.
+specifier stays under `unresolved`. For type lookup, an emitted declaration
+such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
+import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
 values `tsc` would use: `extends` is followed, a relative path is relative to the
@@ -276,8 +266,8 @@ does not choose one. A config that sets `noEmit` writes nothing, so it is
 skipped: a package that type-checks with `tsconfig.json` and builds with
 `tsconfig.build.json` is read through the second. A config that sets
 `emitDeclarationOnly` writes declarations and no code, so its `.d.ts` files map
-and the code beside them, which a bundler wrote, is read as it is. The scan
-takes the tree's layout from Git, so a config Git ignores is not read. A
+for type lookup. The scan reads any code a bundler wrote beside them as it is.
+It takes the tree's layout from Git, so a config Git ignores is not read. A
 package under `node_modules` is never read this way, because its source is not
 in your repository.
 
@@ -300,8 +290,8 @@ Four arrangements give that edge back, and one is enough.
 **A `tsconfig` that names both directories**, as above, in a config that emits
 code. It needs nothing from the package manifest.
 
-**A `source` export condition.** `source` leads the default `conditionNames`,
-ahead of `import`, `require` and `default`:
+**A `source` export condition.** The default conditions include `source`,
+`import`, `require` and `default`. The manifest can put `source` first:
 
 ```json
 {
@@ -316,11 +306,17 @@ continues through that package's files like any other.
 **A top-level `source` field**, for a package with no `exports`. The main fields
 are read as `source`, `module`, `main`.
 
-**A `tsconfig` path mapping**, which needs nothing from the package manifest:
+**A project with a `paths` mapping** can give source priority over an installed
+package's `dist` target. If your harness uses this mapping, name the project in
+[`typescript.tsconfig`](#resolution), including when it is the root `tsconfig.json`.
+For example, a workspace can map its package names to source directories.
 
 ```json
 { "compilerOptions": { "baseUrl": ".", "paths": { "@scope/*": ["packages/*/src"] } } }
 ```
+
+In automatic mode the same mapping in the checkout's root `tsconfig.json` can
+supply the source file when the package lookup itself misses.
 
 When none of the four is available—a vendored package, or a manifest you do not
 own—the relationship stays outside the scan, and a workspace tool supplies it at
@@ -442,8 +438,9 @@ Files with `unknown` edges are retained as nodes with the edges that were read,
 and `affectedBy` walks them like any other. It seeds the changed files and
 nothing else. The result distinguishes files and components the change
 affects, changed paths missing from the graph, and the breadth-first trail
-explaining each arrival. Selection decides what to do with
-those facts; the graph does not rule a subject out by itself.
+explaining each arrival. Selection uses these relationships and the execution
+record to decide which tests or subjects to run. A subject is a named UI state
+you can request again, such as `cart/empty`.
 
 ## Content and resolution reuse
 
@@ -524,8 +521,8 @@ record then names the wrong target. Track the file.
 
 **Package edges are conditional.** Built output that the package's `tsconfig`
 maps to a source file, a `source` export condition, a `source` main field or a
-path mapping keeps a workspace edge inside the repository. Built output that
-none of them maps does not, and the workspace tool's affected-project answer
+matching root path mapping can keep a workspace edge inside the repository.
+Built output that none of them maps does not, and the workspace tool's affected-project answer
 supplies that boundary at project granularity. Under an excluded directory such
 unmapped output produces no edge, and under one that is not, such as `lib/`, the
 edge lands on the build. See [Workspace packages](#workspace-packages).

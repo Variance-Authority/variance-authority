@@ -7,7 +7,7 @@ import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
 import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
-import { containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
+import { concurrent, containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
 import { asOneQuestion } from '@variance-authority/sense';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
@@ -16,7 +16,7 @@ import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
 import { questions } from './ask-questions.js';
-import { type Answering, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
+import { type Answering, concurrentSource, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
 import type { Here } from './share.js';
 
 /**
@@ -97,11 +97,15 @@ export interface AskRequest extends Crossing {
   /** `--build <id>`: a review build, for the questions about what reviewers decided and flagged. */
   readonly build?: string;
   readonly file?: string;
+  /** The importing file whose binding use lines to read. */
+  readonly consumer?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
   /** `--declarations`: expand external dependency declarations for `orient --files`. */
   readonly declarations?: boolean;
+  /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
+  readonly budget?: number | 'none';
   /** `--name <name>`, `--package <name>`, `--subpath <subpath>`: what the source questions take. */
   readonly name?: string;
   /** `--line <file>:<line>`: the line `symbol` orders the declarations by. */
@@ -109,6 +113,7 @@ export interface AskRequest extends Crossing {
   readonly package?: string;
   readonly subpath?: string;
   readonly query?: string;
+  readonly map?: string;
   /** The relation flags: the words naming what the thing sits by. At most one. */
   readonly under?: string;
   readonly above?: string;
@@ -126,7 +131,7 @@ export interface AskRequest extends Crossing {
   readonly changedFile?: string;
   /** An addition-only Sense taint table for declarative module edges. */
   readonly taintFile?: string;
-  /** `--story`: what each execution's functions were handed, for `ran`. */
+  /** `--story`: when each execution's functions ran and what they were handed, for `ran`. */
   readonly story?: boolean;
   /** `--over <time>`: only the cases that ran at least that long. */
   readonly over?: string;
@@ -265,7 +270,7 @@ export async function askSource(request: SourceRequest): Promise<string> {
   // A question answers from the generation `variance index` published, at any
   // age and whatever was edited since: the one who edited knows it, and runs
   // `variance index`. Only a changed-file list or a taint, which ask for a new
-  // generation by name, has one made; every other answer says it was not compared.
+  // generation by name, has one made; no other answer is compared with the checkout.
   const named = changed !== undefined || taints !== undefined;
   const reading: SourceReadOptions = {
     ...(changed === undefined ? {} : { changed }),
@@ -312,6 +317,7 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
     : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
     : tool.name === containment.name ? containmentSource(process.cwd(), input)
+    : tool.name === concurrent.name ? await concurrentSource(process.cwd(), input)
     : await wholeSource(readSource, tool, input, reading);
 }
 

@@ -3,7 +3,8 @@
 ## Responsibility
 
 Decides which **subjects** a change could have moved, on the shape of source at
-rest and on what an execution was witnessed to enter.
+rest and on what an execution was witnessed to enter; and names the other
+unmerged changes that touch the same files and lines.
 
 ## Logical role
 

@@ -20,12 +20,15 @@ main questions; pick the one that fits what you hold, each is one command:
 | You hold | Ask | Example |
 |---|---|---|
 | A task naming a product label and a version or state value | [the files containing both](references/code-orientation.md#combine-text-clues) | `variance ask intersection 'grep --query "Acme Chat" --from src/' 'grep --query "v7" --from src/'` |
-| Other task words, with no code name | [which name a package, an entrypoint, an export, a declared name or a file, and which question comes next](references/workspace-classify.md) | `variance ask classify --query "checkout payment retry"` |
+| Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
+| A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
+| Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
+| A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
 | A file | [what reaches it through imports](references/workspace-discover.md) | `variance ask discover --to src/billing/invoice.ts` |
@@ -33,6 +36,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | Two questions | [the files both answer](references/workspace-intersection.md) | `variance ask intersection 'symbol --name PaymentRetry' 'discover --from src/checkout/'` |
 | A file or directory and text to find only there | [the matching lines](references/workspace-discover.md) | `variance ask discover --path '^src/billing/' --text retryCount` |
 | A string or a pattern | [the source lines that hold it](references/workspace-grep.md) | `variance ask grep --query 'retryCount' --from src/billing/` |
+| A CLI command or CI invocation | [its package script, binary and registration](references/workspace-entrypoint.md#trace-an-executable-command) | `rg -n --fixed-strings 'billing:sync' package.json .github/` |
 | Text nothing in the source imports: YAML, JSON, Markdown, shell, workflows, logs | not `variance`: `rg` or `git grep` | `rg 'retryCount' .github/` |
 
 ## Fill a gap with a run of what it names
@@ -52,8 +56,10 @@ CLI's output, and `yarn -s variance` fails before the CLI starts. If the
 package is missing, add it as a devDependency with the project's
 package manager.
 
-Bare `variance ask` prints every question and what each one needs. It reads no
-config and no run, so it is the whole install check. Question arguments such as
+Bare `variance ask` prints every question in two lines: what it takes, and the
+first sentence of what it answers. It reads no config and no run, so it is the
+whole install check. A question's whole description is its MCP tool's, at
+`tools/list`. Question arguments such as
 `--query` and `--to` require a question first: `variance ask <question> ...`.
 Without it, the command prints a short diagnostic and exits `2`. Explicit
 `variance ask --help` still prints help.
@@ -64,7 +70,10 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 |---|---|---|
 | `ask` about a run (`summary`, `changes`, `composition`, `locate`, `describe`, …), `ask costs`, `ask decisions`, `ask concerns`, `adjudicate`, `report`, `changelog`, `accept` | required | the report a finished run left; for `costs`, the mainline's published costs unless you name a report; for `decisions` and `concerns`, and `changelog` on a `remote` store, the review deployment, read with the share token |
 | `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `ran`, `diff --at`) | required, though never read | a watcher's address; for `ran`, the checkout the application was built from |
+| `view [--suite <name>] [--since <n>d\|<n>w]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), and a History tab of every mainline record the share keeps in the window, default 14 days; prints its path |
+| `trace [--format otlp] [--suite <name>]` | none | reads the nearest recording and prints a run as OTLP/JSON spans — run, file, phase, case — for any trace viewer; a file whose runner gave no start has no span, and a run with none says so on stderr |
 | `ask` about the source (`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `journey-map`, `test-composition`, `test-claims`, `containment`, `stack`, `slowest-tests`, `retried-tests`, `not-run`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)) |
+| `ask concurrent` | none | git and, when it is installed and signed in, `gh`: the other worktrees of the checkout and the open pull requests ([orient](references/orient.md#concurrent)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |
@@ -163,14 +172,12 @@ answer named takes `orient --files <path>` before the read.
 what a name takes, returns or means, or rename it, list the files that import
 it: `uses --name <name> --file <declaring file>`, widened with `--limit` until
 no row is left unshown. Each one is in the diff, or the change names
-it as left alone and says why. A change that reaches some of those files and
-not the others looks finished and leaves them disagreeing. A compiler catches
-an importer a changed signature breaks; a changed meaning compiles, so
-`covering --file <importer>` names the tests to run for each. `uses` reads
-imports, through re-exports, but not `require` calls, a namespace passed on
-whole, or a call through a qualified path. For those, and for a call the type
-checker has to infer, use the language's find-references on the declaration
-`uses` names.
+it as left alone and says why. For each importer, add `--consumer <path>` to read the lines using its
+binding. A call and a callback passed on by name can rely on different parts
+of the contract. For an inferred receiver or a value passed further, use the
+language service’s find-references. Run the project’s type checker for signature
+compatibility and use `covering --file <importer>` to find tests that exercised
+the consumer when its behavior matters.
 
 **A distance is a hop count.** Every `--at-distance` and every distance range
 is a count of imports: `2`, `0-2` (no more than two), `3-` (three and beyond).

@@ -11,6 +11,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+use napi_derive::napi;
+
 use crate::journeys_graph::Graph;
 use crate::journeys_parse::{Export, Parsed};
 
@@ -143,6 +145,25 @@ fn test_roots(parsed: &Parsed, name: &str, path: Option<&[&str]>) -> Option<Foun
     Some(Found { body, hooks, scopes })
 }
 
+/// The lines of a case's `it`, as `case_body` reads them from the checkout.
+#[napi(object)]
+pub struct CaseBody {
+    pub line: u32,
+    pub end: u32,
+}
+
+/// The lines of the `it` that declares the case `name` in the test file
+/// `file` under `root`, as the checkout has it; absent when the file does not
+/// read or declares no body for it, as a shared or data-driven suite does not.
+#[napi(catch_unwind)]
+pub fn case_body(root: String, file: String, name: String) -> Option<CaseBody> {
+    let text = std::fs::read_to_string(std::path::Path::new(&root).join(&file)).ok()?;
+    let parsed = crate::journeys_parse::parse(&file, &text)?;
+    let found = test_roots(&parsed, &name, None)?;
+    let body = &parsed.fns[found.body as usize];
+    Some(CaseBody { line: body.line, end: body.end_line })
+}
+
 /// Files up to three imports or re-exports out of a test file that register
 /// test bodies of their own: shared suites.
 fn helper_files(graph: &Graph, file: u32) -> Vec<u32> {
@@ -252,5 +273,18 @@ mod tests {
         assert_eq!(found.scopes, [1]);
         assert_eq!(found.hooks, [0, 2]);
         assert!(test_roots(&parsed, "suite > missing", None).is_none());
+    }
+
+    #[test]
+    fn a_case_body_is_read_from_the_checkout_by_its_title() {
+        let root = std::env::temp_dir().join(format!("sense-case-body-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.test.ts"), "describe('suite', () => {\n  it('works', () => {\n    run();\n  });\n});\n").unwrap();
+        let at = root.to_string_lossy().into_owned();
+        let body = case_body(at.clone(), "a.test.ts".into(), "suite > works".into()).unwrap();
+        assert_eq!((body.line, body.end), (2, 4));
+        assert!(case_body(at.clone(), "a.test.ts".into(), "suite > missing".into()).is_none());
+        assert!(case_body(at, "absent.test.ts".into(), "works".into()).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

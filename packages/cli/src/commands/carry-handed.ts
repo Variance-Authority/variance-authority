@@ -30,7 +30,8 @@ import {
 import type { ParsedCarry } from '../carry-args.js';
 import { OperatorError, type ExitCode } from '../exit.js';
 import { printMoved } from './carry-pushed.js';
-import { mainlineBase, mainlineMissed, mainlineRead, readMissedMainline, standOnHanded, writeMissedMainline, type MainlineAsk } from './mainline-base.js';
+import { mainlineBase, mainlineMissed, mainlineRead, standOnHanded, type MainlineAsk } from './mainline-base.js';
+import { MISSED, readMissedMainline, writeMissedMainline } from './mainline-missed.js';
 
 /** What `hand` writes first, naming the suites it holds a read of. */
 const HANDED_MANIFEST = 'handed.json';
@@ -84,7 +85,8 @@ export async function handBase(root: string, dir: string, ask: MainlineAsk = {})
       // A worktree reads its primary checkout's fetch, so the record says where it lies.
       const from = dirname(dirname(base.coverage));
       await mkdir(to, { recursive: true });
-      await cp(join(from, FETCHED_MAINLINE), join(to, FETCHED_MAINLINE));
+      // A fetch names its record in the record's directory, and a read handed this checkout beside the directories.
+      await cp(base.handed === true ? join(from, FETCHED_MAINLINE) : join(from, base.commit, FETCHED_MAINLINE), join(to, FETCHED_MAINLINE));
       await cp(join(from, base.commit), join(to, base.commit), { recursive: true });
       commits.add(base.commit);
     }
@@ -135,7 +137,8 @@ export async function receiveBase(root: string, dir: string): Promise<BaseReceiv
     }
     laid.push(suite);
     const readRoot = mainlineReadRoot(cacheRoot, suite);
-    await rm(readRoot, { recursive: true, force: true });
+    // Only what this read replaces: the primary checkout's cache holds the records its worktrees read.
+    await Promise.all([FETCHED_MAINLINE, MISSED, ...(pointer === undefined ? [] : [pointer.commit])].map((name) => rm(join(readRoot, name), { recursive: true, force: true })));
     await cp(from, readRoot, { recursive: true });
     if (pointer !== undefined) {
       await standOnHanded(

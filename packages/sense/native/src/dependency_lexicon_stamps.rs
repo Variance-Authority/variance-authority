@@ -13,7 +13,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 
 use rayon::prelude::*;
 
@@ -22,8 +21,7 @@ use super::{Api, Owner};
 /// The stamp the file system reports for `path`, or `absent`.
 pub(super) fn stamp(path: &Path) -> String {
     let Ok(meta) = fs::metadata(path) else { return "absent".to_owned() };
-    let nanos = meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_nanos());
-    format!("{nanos}:{}", meta.len())
+    crate::emitted::file_metadata_stamp(&meta)
 }
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
@@ -94,6 +92,17 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
     let mut paths: Vec<String> = paths.into_iter().collect();
     paths.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
     paths.into_par_iter().map(|at| { let held = stamp(&root.join(&at)); (at, held) }).collect()
+}
+
+/// A project edit can redirect a re-export inside an otherwise unchanged installed entry.
+/// Return the resolver's inputs if they still hold, so the entries carried from it keep their prerequisites.
+pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Option<Vec<(String, String)>> {
+    let (project, inputs) = serde_json::from_slice::<(String, Vec<(String, String)>)>(stored).ok()?;
+    // Two rows for one path retain incompatible readings of it. No single checkout can satisfy both.
+    if project != selected || inputs.windows(2).any(|pair| pair[0].0 == pair[1].0) { return None; }
+    if inputs.is_empty() { return Some(inputs); }
+    let emitted = crate::emitted::Emitted::default();
+    inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
 }
 
 /// The stamped paths whose stamp is no longer the one held.

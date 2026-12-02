@@ -12,6 +12,8 @@ import { parseSelectArgs, type ParsedSelect } from './select-args.js';
 import { parseShardsArgs, type ParsedShards } from './shards-args.js';
 import { parseIndexArgs, type ParsedIndex } from './index-args.js';
 import { parseReachArgs, type ParsedReach } from './reach-args.js';
+import { parseTraceArgs, type ParsedTrace } from './trace-args.js';
+import { parseViewArgs, type ParsedView } from './view-args.js';
 import { parseReviewArgs, type ParsedReview } from './review-args.js';
 import { parseCoverageArgs, type ParsedCoverage } from './coverage-args.js';
 import { parseLayersArgs, type ParsedLayers } from './layers-args.js';
@@ -22,9 +24,10 @@ import { parseJanusArgs, type ParsedJanus } from './janus-args.js';
 import { parseProvesArgs, type ParsedProves } from './proves-args.js';
 import { parseJobArgs, type ParsedJob } from './job-args.js';
 import { parseCargoArgs, type ParsedCargo } from './cargo-args.js';
+import { parsePythonArgs, type ParsedPython } from './python-args.js';
 import { parseCollectArgs, type ParsedCollect } from './collect-args.js';
 import { parsePushArgs, type ParsedPush } from './push-args.js';
-import { parseAskArgs, type ParsedAsk } from './ask-args.js';
+import { PATTERNED, parseAskArgs, type ParsedAsk } from './ask-args.js';
 import { parseCommentArgs, type ParsedComment } from './comment-args.js';
 import { parseShard, type Shard } from './shard-args.js';
 import { parseJourneysArgs, type ParsedJourneys } from './journeys-args.js';
@@ -120,7 +123,7 @@ export type Parsed =
       readonly reports: readonly string[];
     }
   | ParsedAsk
-  | ParsedDistill | ParsedStory | ParsedCovering | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedJanus | ParsedProves
+  | ParsedDistill | ParsedStory | ParsedCovering | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves
   | {
       readonly command: 'accept';
       readonly config: string;
@@ -217,7 +220,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   // `ask` keeps an unknown flag and names it beside the answer: a question reads
   // and writes nothing, so refusing costs a round trip and buys nothing, where
   // `run --subject` would run the whole suite and report success.
-  const flags = readFlags(argv.slice(1), first, flagsFor(first), synopsisFor(first), first === 'ask' ? 'keep' : 'refuse');
+  const flags = readFlags(argv.slice(1), first, flagsFor(first), synopsisFor(first), first === 'ask' ? 'keep' : 'refuse', first === 'ask' ? PATTERNED : undefined);
   const config = resolve(flags.values.get('--config') ?? DEFAULT_CONFIG);
 
   switch (first) {
@@ -295,11 +298,14 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'select': return parseSelectArgs(flags);
     case 'shards': return parseShardsArgs(flags);
     case 'reach': return parseReachArgs(flags);
+    case 'trace': return parseTraceArgs(flags);
+    case 'view': return parseViewArgs(flags);
     case 'share': return parseShareArgs(flags, config);
     case 'collect': return parseCollectArgs(flags, config);
     case 'carry': return parseCarryArgs(flags);
     case 'job': return parseJobArgs(flags);
     case 'cargo': return parseCargoArgs(flags);
+    case 'python': return parsePythonArgs(flags);
     case 'janus': return parseJanusArgs(flags);
     case 'proves': return parseProvesArgs(flags);
 

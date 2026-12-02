@@ -15,10 +15,13 @@ import {
   PHASE_NAMES,
   durationWord,
   kindId,
+  laneWord,
+  startWords,
 } from './format-layout.js';
 import { native, nativeRefusal } from '../addon.js';
 import type { NativeCoverageRows } from '../native-record.js';
 import type { NativeRunCrossed } from '../native-run-crossings.js';
+import type { Machine } from './machine.js';
 import { openTestCoverage } from './format-view.js';
 import { stringTable } from './native-modules.js';
 import { NO_LINE, writtenLines } from './written-lines.js';
@@ -54,9 +57,11 @@ export function encodeTestCoverage(coverage: RunCoverage): Buffer {
  * Coverage as a run holds it before it is written: a region's crossers either
  * named in its `testFiles` and `loadedBy`, or, with `crossed`, left in the
  * columns the run's fold answered, which the addon reads in their place — every
- * region's `testFiles` is then empty and none has `loadedBy`.
+ * region's `testFiles` is then empty and none has `loadedBy`. `machine` is the
+ * one its seam read (`readMachine`), which the runs record names and the
+ * snapshot does not hold.
  */
-export type RunCoverage = TestCoverage & { readonly crossed?: NativeRunCrossed };
+export type RunCoverage = TestCoverage & { readonly crossed?: NativeRunCrossed; readonly machine?: Machine };
 
 /** `coverage` as the columns the addon reads it from. */
 export function coverageRows(coverage: RunCoverage): NativeCoverageRows {
@@ -125,6 +130,8 @@ export function coverageRows(coverage: RunCoverage): NativeCoverageRows {
     testComplete: Uint8Array.from(tests, (test) => test.complete ? 1 : 0),
     testDuration: Uint32Array.from(tests, (test) => durationWord(test.duration)),
     testPhases: phaseWords(tests.map((test) => test.phases)),
+    testStart: Uint32Array.from(tests.flatMap((test) => startWords(test.start))),
+    testLane: Uint32Array.from(tests, (test) => laneWord(test.lane)),
     testPreconditions,
     preconditionName,
     preconditionDigest,
@@ -175,6 +182,20 @@ export function phasesAt(words: Uint32Array | undefined, test: number): { readon
   return reported ? { phases } : {};
 }
 
+/** The start test `test` holds in a `tests.start` column, as a field to spread: absent where none was given. */
+export function startAt(words: Uint32Array | undefined, test: number): { readonly start?: number } {
+  if (words === undefined) return {};
+  const low = words[test * 2] ?? NO_DURATION;
+  const high = words[test * 2 + 1] ?? NO_DURATION;
+  return high === NO_DURATION ? {} : { start: high * 2 ** 32 + low };
+}
+
+/** The lane test `test` holds in a `tests.lane` column, as a field to spread: absent where none was given. */
+export function laneAt(words: Uint32Array | undefined, test: number): { readonly lane?: number } {
+  const lane = words?.[test] ?? NO_DURATION;
+  return lane === NO_DURATION ? {} : { lane };
+}
+
 /** Decode the snapshot for callers that explicitly ask for the logical model. */
 export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
   const view = openTestCoverage(bytes);
@@ -203,6 +224,8 @@ export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
   const testPreconditions = view.testPreconditions.all();
   const testDuration = view.testDuration?.all();
   const testPhases = view.testPhases?.all();
+  const testStart = view.testStart?.all();
+  const testLane = view.testLane?.all();
   const preconditionName = view.preconditionName.all();
   const preconditionDigest = view.preconditionDigest.all();
   const tests: CoverageTest[] = [];
@@ -221,6 +244,8 @@ export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
       preconditions,
       ...(duration === NO_DURATION ? {} : { duration }),
       ...phasesAt(testPhases, test),
+      ...startAt(testStart, test),
+      ...laneAt(testLane, test),
     });
   }
   const modulePath = view.modulePath.all();

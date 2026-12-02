@@ -20,6 +20,8 @@ export const COMMANDS = [
   'select',
   'shards',
   'reach',
+  'trace',
+  'view',
   'covering',
   'coverage',
   'layers',
@@ -40,6 +42,7 @@ export const COMMANDS = [
   'prune',
   'job',
   'cargo',
+  'python',
   'janus',
   'proves',
   'share',
@@ -72,6 +75,8 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   select: ['--since', '--ran-at', '--execution', '--diff', '--suite', '--at-distance', '--local', '--format', '--no-git'],
   shards: ['--setup', '--budget', '--max', '--workers', '--since', '--ran-at', '--collected', '--at-distance', '--suite', '--unrecorded', '--format'],
   reach: ['--since', '--format', '--whole-files', '--no-git'],
+  trace: ['--format', '--suite'],
+  view: ['--suite', '--since'],
   covering: [
     '--file',
     '--line',
@@ -104,14 +109,17 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--state',
     '--build',
     '--file',
+    '--consumer',
     '--files',
     '--area',
     '--declarations',
+    '--budget',
     '--name',
     '--line',
     '--package',
     '--subpath',
     '--query',
+    '--map',
     '--under',
     '--above',
     '--inside',
@@ -157,6 +165,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   prune: [],
   job: ['--suite', '--complete-on'],
   cargo: ['--suite'],
+  python: ['--suite'],
   janus: ['--since', '--file'],
   proves: ['--file', '--name'],
   share: ['--mainline', '--publish', '--suite', '--collected', '--from-queue', '--format', '--purge-older-than'],
@@ -172,13 +181,15 @@ export const USAGE = [
   'variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]',
   'variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]',
   'variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]',
+  'variance trace   [--format otlp] [--suite <name>]',
+  'variance view    [--suite <name>] [--since <days>d|<weeks>w]',
   'variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]',
   'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]',
   'variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]',
   'variance restrictions [--root <path>] [--format text|json]',
   'variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]',
   'variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]',
-  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
+  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
   'variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]',
   'variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]',
   'variance watch',
@@ -192,6 +203,7 @@ export const USAGE = [
   'variance prune',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
   'variance cargo   [--suite <name>] [-- <cargo test argument>...]',
+  'variance python  [--suite <name>] [-- <pytest argument>...]',
   'variance janus   --since <ref> --file <path>... -- <command>...',
   'variance proves  --file <path> [--name <name>] -- <command>...',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
@@ -211,7 +223,7 @@ export const USAGE = [
  * the repository root, as `prune`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'prune', 'job', 'cargo', 'janus', 'proves', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'job', 'cargo', 'python', 'janus', 'proves', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)

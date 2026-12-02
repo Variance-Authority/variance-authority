@@ -621,15 +621,13 @@ wherever a barrel sits under a generated directory. Kibana's worst directory is
 `src/platform/packages/shared`. Its root `tsconfig.base.json` maps 222 package
 names straight onto directories inside it, `@kbn/i18n` onto
 `src/platform/packages/shared/kbn-i18n` among them, and a `kbn-i18n.ts` added
-beside that directory would be what `@kbn/i18n` resolves to. So every record
-that imports one of those packages watches the directory, 35% of the index.
+beside that directory can change which file the mapping selects. In this
+measurement, records watching that directory made up 35% of the index.
 
-One repository shape removes the per-directory bound for one config's patterns:
-a `tsconfig` the scan cannot read, because it or a base it `extends` is not
-valid JSON. A bare specifier only it maps is then bounded only by the directory
-its answer sits in; every other config's patterns still bound their own. That costs
-nothing — no run turns cold — but an import through a pattern keeps its answer
-until the importing file is edited. [A `tsconfig` the scan cannot
+For imports using project mappings, one repository shape removes the
+per-directory bound for a project's patterns. If its `tsconfig` or a base it
+`extends` is unreadable, a package name mapped only there can miss a newly
+added target until the importing file is edited. [A `tsconfig` the scan cannot
 follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists the cases.
 
 ### Where the third of a second is

@@ -14,7 +14,7 @@ use napi_derive::napi;
 
 use crate::dependency_lexicon::describing::code_words;
 use crate::help_declared::private_words;
-use crate::chain_lookup::fold;
+use crate::chain_lookup::{fold, live_records};
 use crate::help_publish::{open_index, opened_chain};
 use crate::help_store::{FORMAT, NONE, VERSION};
 use crate::source_query::{reached_by, SourceWalk};
@@ -64,9 +64,8 @@ pub struct ClassifiedAreas {
 pub(crate) struct DeclaredWords {
     /// For each of the request's stems, the files declaring a name that holds it, and how many such names each declares.
     pub(crate) holding: BTreeMap<String, HashMap<String, u64>>,
-    /// For each file, how many words the names it declares hold together, exported or not;
-    /// the ranking reads only which files have a row, the ones that declare a name.
-    pub(crate) words: HashMap<String, u64>,
+    /// Files declaring at least one searchable name, exported or not.
+    pub(crate) files: HashSet<String>,
 }
 
 /// The areas `query`'s words point to among the published source index's files, scored with the names the help store in `store` and the source index
@@ -110,15 +109,15 @@ pub fn classify_areas(
     }
     let mut words = stages::timed("classify/store-words", || store_words(&stored, &stems, &terms)).map_err(napi::Error::from_reason)?;
     let areas = stages::timed("classify/index", || opened_chain(&opened, |layers| {
-        let folded = stages::timed("classify/inventory", || fold(layers));
-        let paths: Vec<&str> = folded.keys().filter_map(|path| {
+        let live = stages::timed("classify/inventory", || live_records(layers));
+        let paths: Vec<&str> = live.iter().map(|(path, _)| path).filter_map(|path| {
             let file = path.strip_prefix(&under)?;
             (!scoped || reach.contains_key(*path)).then_some(file)
         }).collect();
-        for row in stages::timed("classify/private-words", || private_words(layers, &folded, &stems)) {
+        for row in stages::timed("classify/private-words", || private_words(layers, &live, &stems)) {
             let Some(file) = row.at.strip_prefix(&under) else { continue };
-            if row.words > 0 {
-                *words.words.entry(file.to_owned()).or_default() += u64::from(row.words);
+            if row.declares {
+                words.files.insert(file.to_owned());
             }
             for at in row.named {
                 let Some(files) = stems.get(at as usize).and_then(|stem| words.holding.get_mut(stem)) else { continue };
@@ -134,7 +133,7 @@ pub fn classify_areas(
     })
 }
 
-/// The bounded files named by one exact basename, with every match counted.
+/// The bounded files one word spells, with every match counted.
 #[napi(object)]
 pub struct NamedFiles {
     pub name: String,
@@ -142,7 +141,7 @@ pub struct NamedFiles {
     pub count: u32,
 }
 
-/// Identifier-shaped words read from the same published source-index snapshot.
+/// Words shaped as an identifier or spelled as a file, read from the same published source-index snapshot.
 #[napi(object)]
 pub struct ClassifiedNames {
     pub named: Vec<NamedFiles>,
@@ -150,7 +149,25 @@ pub struct ClassifiedNames {
     pub refused: Option<String>,
 }
 
-/// File basenames and exact declaration locations; no live checkout is read.
+/// The files each of `words` spells by their name: a word with a dot is a file's
+/// whole name, and any other its name before the first dot. A word with a slash
+/// is a path, and none of these. In one read of `paths`, in their order.
+fn spelled<'a, 'w>(words: &'w [String], paths: &[&'a str]) -> HashMap<&'w str, Vec<&'a str>> {
+    let mut files: HashMap<&str, Vec<&str>> = words.iter().filter(|word| !word.contains('/')).map(|word| (word.as_str(), Vec::new())).collect();
+    for &path in paths {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let stem = crate::path::name_and_suffix(path).0;
+        for word in [name.contains('.').then_some(name), (!stem.contains('.')).then_some(stem)].into_iter().flatten() {
+            if let Some(found) = files.get_mut(word) {
+                found.push(path);
+            }
+        }
+    }
+    files
+}
+
+/// The files each word spells, and the exact declaration locations of a word
+/// that is no file's spelling; no live checkout is read.
 ///
 /// bound: only the requested names' exact declarations, and at most `cap` filenames per name
 #[napi(catch_unwind)]
@@ -161,17 +178,26 @@ pub fn classify_names(words: Vec<String>, cap: u32, index: String, within: Strin
         let folded = fold(layers);
         let mut paths: Vec<&str> = folded.keys().filter_map(|path| path.strip_prefix(&prefix)).collect();
         paths.sort_unstable_by(|one, other| crate::order::code_unit(one, other));
+        let mut by_name = spelled(&words, &paths);
         let mut named = Vec::new();
         let mut declared = Vec::new();
         let mut seen = HashSet::new();
         for word in words.iter().filter(|word| seen.insert(word.as_str())) {
-            if !word.is_empty() && !word.chars().any(|c| matches!(c, '.' | '/' | '*' | '?' | '[' | ']' | '\\' | ':')) {
-                let files: Vec<&str> = paths.iter().copied().filter(|path| {
-                    crate::path::name_and_suffix(path).0 == word
-                }).collect();
-                if !files.is_empty() {
-                    named.push(NamedFiles { name: word.clone(), count: files.len() as u32, files: files.into_iter().take(cap as usize).map(str::to_owned).collect() });
-                }
+            let files: Vec<&str> = if word.contains('/') {
+                // A path is the file at it; a leading `./` is the workspace's own folder.
+                let path = word.strip_prefix("./").unwrap_or(word);
+                folded.contains_key(format!("{prefix}{path}").as_str()).then_some(path).into_iter().collect()
+            } else {
+                let mut files = by_name.remove(word.as_str()).unwrap_or_default();
+                // The file at the root is the word itself, so the cap never drops it.
+                files.sort_by_key(|path| path != word);
+                files
+            };
+            if !files.is_empty() {
+                named.push(NamedFiles { name: word.clone(), count: files.len() as u32, files: files.into_iter().take(cap as usize).map(str::to_owned).collect() });
+            }
+            if word.contains(['.', '/']) {
+                continue;
             }
             declared.extend(crate::help_declared::declaration_locations(layers, word).into_iter().filter_map(|mut row| {
                 row.at = row.at.strip_prefix(&prefix)?.to_owned();
@@ -184,10 +210,10 @@ pub fn classify_names(words: Vec<String>, cap: u32, index: String, within: Strin
 }
 
 /// What the help store says the files declare: per stem, the files whose
-/// exported names hold one of its `terms`; per file, how many words its
-/// exported names hold.
+/// exported names hold one of its `terms`; and the files whose exported names
+/// hold any search term.
 fn store_words(stored: &Stored, stems: &[String], terms: &[Vec<u32>]) -> Result<DeclaredWords, String> {
-    let name_count = stored.u32s("names.name")?.len();
+    let names = stored.u32s("names.name")?;
     let exp_off = stored.u32s("names.expOff")?;
     let exp = stored.u32s("names.exp")?;
     let exp_at = stored.u32s("exp.at")?;
@@ -196,8 +222,7 @@ fn store_words(stored: &Stored, stems: &[String], terms: &[Vec<u32>]) -> Result<
     let term_count = term_name_off.len().saturating_sub(1);
     // Every export is written at a file; a row without one names none.
     let exported_at = |row: u32| Some(exp_at.at(row as usize)).filter(|&at| at != NONE).map(|at| stored.text(at));
-    // A name counts once per file, even when its type and value are both exported there.
-    let exported = |name: u32| exp_off.range(name as usize).map(|at| exp.at(at)).filter_map(exported_at).collect::<HashSet<&str>>();
+    let exported = |name: u32| exp_off.range(name as usize).map(|at| exp.at(at)).filter_map(exported_at);
     let named = |term: usize| term_name_off.range(term).map(|at| term_name.at(at));
 
     let mut found = DeclaredWords::default();
@@ -211,25 +236,22 @@ fn store_words(stored: &Stored, stems: &[String], terms: &[Vec<u32>]) -> Result<
         }
         let mut files: HashMap<String, u64> = HashMap::new();
         for name in names {
-            for file in exported(name) {
+            // A name counts once per file, even when both its type and value are exported there.
+            for file in exported(name).collect::<HashSet<&str>>() {
                 *files.entry(file.to_owned()).or_default() += 1;
             }
         }
         found.holding.insert(stem_of.clone(), files);
     }
-    // Each term lists the names holding it, so a name holds as many words as terms list it.
-    let mut words_of = vec![0u64; name_count];
+    let mut searchable = vec![false; names.len()];
     for at in 0..term_name.len() {
-        if let Some(held) = words_of.get_mut(term_name.at(at) as usize) {
-            *held += 1;
+        if let Some(held) = searchable.get_mut(term_name.at(at) as usize) {
+            *held = true;
         }
     }
-    for (name, &held) in words_of.iter().enumerate() {
-        if held == 0 {
-            continue;
-        }
-        for file in exported(name as u32) {
-            *found.words.entry(file.to_owned()).or_default() += held;
+    for (name, &held) in searchable.iter().enumerate() {
+        if held {
+            found.files.extend(exported(name as u32).map(str::to_owned));
         }
     }
     Ok(found)
@@ -275,7 +297,7 @@ pub(crate) fn rank<'a>(asked: &'a BTreeMap<String, String>, paths: &[&'a str], d
         }
         area.files += 1;
         file_of.insert(path, directory);
-        if declared.words.contains_key(path) {
+        if declared.files.contains(path) {
             area.declares = true;
         }
         for stem in cut(base_name(path)) {

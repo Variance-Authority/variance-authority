@@ -273,6 +273,16 @@ impl GitTree {
     /// side (`source_update.rs`).
     #[napi(catch_unwind)]
     pub fn update_index(&self, options: source_update::UpdateOptions) -> napi::Result<source_update::Updated> {
+        self.update_index_with_reuse(options, |_| {})
+    }
+
+    /// A carried generation needs no parse stores or sibling indexes. Discover them
+    /// once when this tree needs an update, before the first publication attempt.
+    pub(crate) fn update_index_with_reuse(
+        &self,
+        mut options: source_update::UpdateOptions,
+        discover: impl FnOnce(&mut source_update::UpdateOptions),
+    ) -> napi::Result<source_update::Updated> {
         // Open is timed from here: the carry reads the index, and a retry opens it again.
         let opening = std::cell::Cell::new(Some(crate::stages::start("open", &crate::stages::NONE)));
         let open = || opening.take().unwrap_or_else(|| crate::stages::start("open", &crate::stages::NONE));
@@ -284,6 +294,7 @@ impl GitTree {
                 return Ok(done);
             }
         };
+        discover(&mut options);
         let disk = acquire::TreeObjects::disk();
         let store = if options.packs == Some(false) { &disk } else { &self.store };
         let tree = || source_update::Tree {

@@ -5,6 +5,7 @@ import { snapshotLine } from './caught-up.js';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
 import { classify } from './tools/classify.js';
+import { concurrent } from './tools/concurrent.js';
 import { containment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { entrypoint } from './tools/entrypoint.js';
@@ -28,9 +29,10 @@ import { uses } from './tools/uses.js';
 /**
  * `tool`, its answer dated by the workspace generation it was read from. With
  * `unseen`, that generation was never compared with the checkout: the date says
- * so, and a refusal adds that the name may only be newer than it. An invocation's
- * `unseen` is the reason a host has for this one call. Each answer is one
- * question to the source index, which it opens once however many readers ask it.
+ * it may miss later changes, under an answer and under a refusal alike. An
+ * invocation's `unseen` is the reason a host has for this one call.
+ * Each answer is one question to the source index, which it opens once however
+ * many readers ask it.
  */
 function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
   return {
@@ -132,7 +134,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * told a name is undocumented is the agent best placed to write the paragraph.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, stack, gaps];
 
 
 export const SERVER_NAME = 'variance-authority-help';
@@ -147,11 +149,12 @@ export const HELP: Served<Help> = {
 
 /**
  * The same, for a server that answers from the published generation without
- * comparing it with the checkout: every answer's date says so.
+ * comparing it with the checkout: every answer's date says it may miss later changes.
  */
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
-export { classify, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
@@ -166,11 +169,13 @@ export type {
   SearchQuestion,
 } from './tools/search-matches.js';
 export { searchNames } from './tools/search-answer.js';
+export type { CandidateMap, CandidateGroup, CandidateFile, CandidateEvidence } from './tools/search-map.js';
 export { importingOf, type ImportingOf, type ImportingOne, type InArea, type PublishedMatch } from './tools/published-match.js';
 export { declarationLookupsOf } from './tools/declaration-key.js';
 export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
 export { audience, block, importing, line, reach, said } from './tools/format.js';
+export { firstSentence } from './tools/held-sentence.js';
 export { sharedSegments } from './tools/shared-segments.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

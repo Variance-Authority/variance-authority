@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::chain_lookup::{fold, At};
+use crate::chain_lookup::{live_records, At};
 use crate::compact::Layer;
 use crate::git::Oid;
 use crate::index_chain::{read_chain, Chain};
@@ -201,9 +201,9 @@ pub(crate) fn orientation_over(chain: &Chain, layers: &[Layer], owners: &Owners,
         }
     }
 
-    let folded = fold(layers);
-    let indexed: Vec<bool> = files.iter().map(|file| folded.contains_key(file.as_str())).collect();
-    let folded: Vec<(&str, At)> = folded.into_iter().collect();
+    let folded = live_records(layers);
+    let live: rustc_hash::FxHashSet<&str> = folded.iter().map(|&(file, _)| file).collect();
+    let indexed: Vec<bool> = files.iter().map(|file| live.contains(file.as_str())).collect();
 
     let read: Vec<Record> = folded.par_iter().map(|&(file, at)| record(layers, owners, listed, file, at)).collect();
     let stale = read.iter().filter(|record| record.stale).count() as u32;
@@ -302,14 +302,23 @@ pub(crate) fn orientation_over(chain: &Chain, layers: &[Layer], owners: &Owners,
     }
 }
 
+/// Whether the record at `at` is of the content git's tree holds for `file`
+/// today; false for a file git no longer lists.
+pub(crate) fn current(layers: &[Layer], owners: &Owners, listed: &Listed, file: &str, (layer, row): At) -> bool {
+    let (stored, records) = (&layers[layer].stored, &layers[layer].records);
+    owners.files.get(file).is_some_and(|&(_, listing)| {
+        stored.optional(records.digest.at(row)).is_some_and(|digest| names_object(digest, &listed.oids[listing as usize]))
+    })
+}
+
 /// Whether the record is stale, and which other packages its targets land in.
 fn record<'a>(layers: &'a [Layer<'a>], owners: &Owners, listed: &Listed, file: &'a str, at: At) -> Record<'a> {
     let (layer, row) = at;
     let (stored, records) = (&layers[layer].stored, &layers[layer].records);
-    let Some(&(owner, listing)) = owners.files.get(file) else {
+    let Some(&(owner, _)) = owners.files.get(file) else {
         return Record { file, at, owner: None, stale: true, others: Vec::new() };
     };
-    let stale = !stored.optional(records.digest.at(row)).is_some_and(|digest| names_object(digest, &listed.oids[listing as usize]));
+    let stale = !current(layers, owners, listed, file, at);
     let mut others: Vec<u32> = Vec::new();
     if records.targets_present[row] == 1 {
         // TODO: a target outside the tracked tree — an installed package, which
@@ -343,12 +352,9 @@ pub(crate) fn names_object(digest: &str, oid: &Oid) -> bool {
 /// layer that puts or deletes the key decides. Only the wanted keys are looked
 /// up, so a question about three packages reads three packages' parses.
 pub(crate) fn join_parses(layers: &[Layer], crossings: &mut [Crossing]) {
+    let keys = crate::chain_lookup::ParseKeys::new(layers);
     crossings.par_iter_mut().for_each(|crossing| {
-        let (layer, row) = crossing.at;
-        let (stored, records) = (&layers[layer].stored, &layers[layer].records);
-        crossing.parse = stored
-            .optional(records.digest.at(row))
-            .and_then(|digest| crate::chain_lookup::parse(layers, digest, &crate::index::way(crossing.file)));
+        crossing.parse = keys.of(crossing.at, crossing.file);
     });
 }
 
@@ -368,21 +374,39 @@ pub(crate) struct Passed<'a> {
 /// list, which reads as the whole module.
 pub(crate) fn passed_on<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<Vec<Passed<'a>>> {
     let (text, parses) = (&layer.stored, &layer.parses);
+    Some(passed_exports(layer, row, request)?.map(|export| Passed {
+        imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
+        exported: text.optional(parses.export_exported.at(export)),
+        type_only: parses.export_type[export] == 1,
+    }).collect())
+}
+
+/// The exports carried by this request, including stars that bind no name.
+pub(crate) fn passed_exports<'a>(layer: &'a Layer<'a>, row: usize, request: usize) -> Option<impl Iterator<Item = usize> + 'a> {
+    let (text, parses) = (&layer.stored, &layer.parses);
     if parses.exports_present[row] != 1 {
         return None;
     }
-    let value = text.text(parses.request_value.at(request));
-    let passed = parses
+    let value = parses.request_value.at(request);
+    let kind = parses.request_kind.at(request);
+    let erased = text.text(kind) == "type";
+    let split = parses.requests.range(row).any(|other| parses.request_republishes[other] == 1
+        && parses.request_value.at(other) == value && parses.request_kind.at(other) != kind);
+    // A named export belongs to the group whose binding gives it that name.
+    // Bare stars bind no name, and their type flag is the statement keyword.
+    let names = split.then(|| parses.request_bindings.range(request)
+        .map(|binding| parses.binding_local.at(binding)).collect::<HashSet<_>>());
+    Some(parses
         .exports
         .range(row)
-        .filter(|&export| text.optional(parses.export_from.at(export)) == Some(value))
-        .map(|export| Passed {
-            imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
-            exported: text.optional(parses.export_exported.at(export)),
-            type_only: parses.export_type[export] == 1,
-        })
-        .collect();
-    Some(passed)
+        .filter(move |&export| parses.export_from.at(export) == value)
+        .filter(move |&export| names.as_ref().is_none_or(|names| {
+            let name = parses.export_exported.at(export);
+            match text.optional(name) {
+                Some(_) => names.contains(&name),
+                None => (parses.export_type[export] == 1) == erased,
+            }
+        })))
 }
 
 /// The names one crossing record takes across a package line, once each per

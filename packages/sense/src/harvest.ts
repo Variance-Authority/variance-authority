@@ -28,6 +28,8 @@ export type SourceSymbolKind =
   | 'using'
   | 'await using'
   | 'object'
+  // A name destructured out of a value, or set to a whole required module.
+  | 'binding'
   // The other languages' readers.
   | 'struct'
   | 'union'
@@ -57,6 +59,8 @@ export interface SourceSymbol {
   readonly name: string;
   readonly kind: SourceSymbolKind;
   readonly line: number;
+  /** The line it ends on. */
+  readonly endLine: number;
   readonly signature?: TextSpan;
   readonly doc?: TextSpan;
   readonly reach?: SourceSymbolReach;

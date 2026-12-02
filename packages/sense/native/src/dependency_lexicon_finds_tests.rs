@@ -58,6 +58,7 @@ fn made() -> Made {
             offers: vec![(package.to_string(), at as u32, true)] }).collect(),
         entries: packages.iter().zip(entries).map(|(package, bytes)| (format!("{package}@1.0.0"), bytes)).collect(),
         stamps: Vec::new(),
+        project_inputs: Vec::new(),
         summary: [5, 5, 4, 1],
     }
 }
@@ -68,7 +69,7 @@ fn the_finds_tables_change_no_answer() {
     let folder = std::env::temp_dir().join(format!("finds-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let (with, without) = (folder.join("with.bin"), folder.join("without.bin"));
-    std::fs::write(&with, made.encode()).unwrap();
+    std::fs::write(&with, made.encode("auto")).unwrap();
     std::fs::write(&without, made.encode_before_finds()).unwrap();
     let sites = folder.join("absent").to_string_lossy().into_owned();
     let questions: [(&str, bool, Option<&str>); 14] = [

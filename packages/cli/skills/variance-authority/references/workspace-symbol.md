@@ -33,7 +33,7 @@ A name nothing declares is answered on stdout, exit `0`: what was read and
 declares nothing, and where else the name may be written. Over MCP it is the
 same text, as a result rather than an error. It is answered from the generation
 the question read, which `variance index` publishes, and its last line says
-when that generation was made and that it was not compared with the checkout:
+when that generation was made and that it may miss later changes:
 
 ```
 `NotAThing` is not published by this workspace, and no published name contains it; ask `search` with a word from its documentation. No file in this workspace declares `NotAThing`, at its top level or as a member. No installed dependency publishes it either. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.
@@ -61,8 +61,8 @@ sentence about other languages as well, saying the member may be declared
 
 A name no entry publishes, but that another package imports by the path of its
 file, is answered rather than refused: where it is declared, why nothing
-publishes it, and each import of it. A name a file exports and no entry
-publishes is answered too: the file and line that export it, the line as the
+publishes it, and how many imports name its file, the first listed. A name a
+file exports and no entry publishes is answered too: the file and line that export it, the line as the
 checkout holds it, and how many imports the source index resolved to that file,
 within its package as well as across. Two files that export one name are told
 apart, each with its own count, and an installed name it matches, which a file
@@ -70,9 +70,16 @@ that passes it on exports without declaring, is said after it. A name a file
 declares and does not export, at its top level or inside a function, is answered
 from the source index, as below, after any export of the same name in another
 file; one inside a function is answered with the function that holds it. A
-top-level name destructured out of a value, such as one taken off a module it
-loads, is answered with kind `[binding]`: its value comes from the expression
-it is destructured out of, not from that line. A name an import binds with `as` is answered with that import and
+top-level name a file destructures out of a value, whatever the value is, or
+sets to a whole module with `const x = require('m')`, is kind `[binding]`:
+unless the file exports it, the file binds the name and does not declare it.
+Each such file follows every declaration as `bound, not declared, at
+<path>:<line>`, and is not counted as one. When nothing else answers the name —
+no declaration, no installed package that publishes it and no import that
+renames to it — the answer says that no file declares it and then lists the
+files that bind it. A file that binds the name and declares it too, as a type,
+is listed at its declaration alone. The answer does not say where the value
+comes from. A name an import binds with `as` is answered with that import and
 the original it names. A member of an interface, a type literal or a class is answered with its
 container and the file and line that declare it, one block per declaration,
 after every other declaration of the name. `Tree.has` asks for the member `has`
@@ -115,8 +122,11 @@ the source index holds no export list of and that does not declare the name.
 
 `--limit <n>` sets how many rows of each list are shown: 5 declarations a file
 keeps to itself, 5 member declarations, 5 containers named when a member is
-not found, and 100 installed declarations when not said. The rest are counted,
-and the line that counts them names `--limit`. The files that import the name
+not found, 5 imports by path of each file and of each kind that reaches no
+declaration, and 100 installed declarations when not said. The rest are
+counted, and the line that counts them names `--limit`, or, for imports by
+path, the `uses` question that lists them nearest first: `--file` with the
+declaring file, where there is one. The files that import the name
 under another name are a list in one sentence, cut at 12, which `--limit` does
 not reach. Under `--line` the ranked list is
 never cut; `--limit` reaches the answer given without the line.

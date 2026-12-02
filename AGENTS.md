@@ -87,6 +87,8 @@ line happens to spell:
 ```bash
 yarn variance ask symbol --name <name>     # what it is and where it is declared
 yarn variance ask uses --name <name>       # who imports it
+yarn variance ask uses --name <name> --consumer <importer>   # read its bound use lines
+yarn variance ask orient --files <path>:<line> --budget <tokens>   # read the declaration and recorded neighbors
 yarn variance ask search --query <words>   # find a name by what it does
 yarn variance ask grep --query <pattern> --from <path>   # a local name, a string or a pattern in code
 yarn variance covering --file <path>       # which tests entered a file

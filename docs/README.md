@@ -1,19 +1,19 @@
 # Start with the question in front of you
 
-Pick the question that brought you here. Each path below tells you what evidence
-it needs, what answer it can produce, and where that answer stops. Use one path
-on its own or combine several as the investigation grows.
+Find [a guide for your question](#what-do-you-need-to-do) or
+[a path through a task](#follow-a-task-through-to-a-result). Each names the
+evidence it needs and the result it can establish. Start with one useful answer
+and follow it as the investigation develops.
 
-**Variance Authority** keeps fine-grained evidence of what your code did —
-across hundreds of thousands of files and tests, over time — so that a question
-is answered from that record instead of by running the whole suite again to find
-out. The record has several readings, and none of them is the centre the others
-depend on.
+**Variance Authority** is a collection of tools for understanding software as
+you change it. Explore source before an edit, inspect an execution, and check
+its effects on the interface. Choose the tools your question needs, using the
+source, recorded work or live state you already have.
 
-## Follow a golden path
+## Follow a task through to a result
 
-Came for an outcome rather than a question? Each path takes it in order, one
-step to a page.
+These guides connect the setup, observations and decisions for a task. Each
+step links to the guide that owns it, so you can begin where your work stands.
 
 <div class="doc-link-grid doc-link-grid--capabilities">
 <a class="doc-link-card doc-link-card--compact" href="path-faster-ci.md">
@@ -86,6 +86,12 @@ step to a page.
 <strong>Run the tests this edit affects</strong>
 <p>Set one variable and the test run you already call leaves out every test file that never executed the code you changed.</p>
 <em>Focus the next run →</em>
+</a>
+<a class="doc-link-card doc-link-card--compact" href="record-lifecycle.md">
+<span>Selection</span>
+<strong>Where each checkout's record comes from</strong>
+<p>See how old the record each laptop, pull request and shard selects from is, what that costs, and which transport keeps it recent: none, your CI cache, or a share.</p>
+<em>Choose how the record travels →</em>
 </a>
 <a class="doc-link-card doc-link-card--compact" href="sharding.md">
 <span>Sharding</span>
@@ -167,7 +173,11 @@ Each path needs different evidence:
   that suite is cheaper to run and less work to keep here than as screenshots.
 - Source discovery needs only a readable TypeScript checkout.
 - Test selection and reduction need an [execution record](execution-record.md), which a
-  Node runner, a [JVM test suite](jvm.md) or a [Cargo suite](rust.md) writes.
+  [Vitest](vitest.md), [Jest](jest.md), [Rstest](rstest.md), [Playwright](playwright.md),
+  [Storybook](storybook.md), [`node:test`](node-test.md), [JVM](jvm.md),
+  [Cargo](rust.md) or [pytest](python.md) suite writes.
+- A [trace](trace.md) of a run needs a Playwright run recorded, and opens in any
+  OpenTelemetry viewer.
 - Live investigation needs a watcher running before the suite starts.
 
 Each guide states the evidence it can read and leaves an unavailable reading
@@ -175,6 +185,8 @@ absent instead of turning it into a result.
 
 ## Understand the model when you need it
 
+[First principles](first-principles.md) argues why understanding must keep up
+with our ability to change software, and what that asks of the tools we build.
 [Tests preserve the paths we care about](tests.md) explains what a passing test
 can and cannot establish. [See what changed](changed.md) explains why Variance
 keeps the beginning, middle, and end of a change available. [The reasoning
