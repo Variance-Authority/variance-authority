@@ -4,8 +4,8 @@ A change that edits code and its tests together can go green because the tests
 were rewritten to agree with the code. That run proves the two sides agree. It
 does not prove the old behaviour survived. Janus holds one side still: it runs
 the tests as they stood **before** the change on the code as it stands
-**after** it. Like the two-faced god it is named for, it looks both ways at
-once.
+**after** it, one face on each side of the change. Reach for it on a pull
+request whose diff edits a test together with the code it tests.
 
 ## A green branch that broke what the old test pinned
 
@@ -46,7 +46,10 @@ command does, and the runner's output and exit are its own.
 Serving a file is not running it. A runner that reads files below Node's file
 system and module loader sees the new text, and its green would claim
 something false. So Janus counts which served files a process actually read,
-and fails, even when the command passed, if one was never read.
+and fails, even when the command passed, if one was never read. That failure
+is not a test's: it starts `Not the base's run` and names each unread file.
+The serving goes through Node, so Janus runs JavaScript and TypeScript test
+runners.
 
 ## Next to mutation testing
 

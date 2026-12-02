@@ -8,17 +8,27 @@ task's inputs instead, and a declaration drifts from what the task does.
 tracer, and the files that command and every process it starts read are the
 job's inputs.
 
+A job is a suite of kind `job` in `variance.config.json`. Record it once, on a
+build of the mainline, then ask about each change:
+
+```json
+{ "suites": { "site-job": { "kind": "job", "relations": false } } }
+```
+
 ```bash
 variance job --suite site-job -- yarn build
-variance select --suite site-job
+variance select --suite site-job --format json
 ```
+
+`select` says whether the job runs for the change and why, and a CI step skips
+the build when it does not.
 
 ## The operating system sees the whole job
 
 The tracer is `strace`, below every language: Node, Rust, Python and a shell
 script are recorded the same way, and so are the processes they start. A job of
 several commands is recorded by wrapping each, into one record. It records on
-Linux, where `strace` runs.
+Linux, where `strace` runs; on a Mac, record in a Linux container.
 
 ## A file it read selects the job, a file it wrote does not
 
@@ -35,8 +45,10 @@ held incomplete, and a command that failed.
 ## A job runs whole or not at all
 
 A step that finds its output current reads nothing, and its record comes out
-short. So a job keeps no cache and no output of its own between runs: skipping
-belongs to `variance select`, before the job starts, never inside it.
+short. So the recorded run starts with no output and no build cache from an
+earlier run: delete the build's output folders and incremental caches before
+it. Skipping belongs to `variance select`, before the job starts, never inside
+it.
 
 ## What a tracer cannot see
 
