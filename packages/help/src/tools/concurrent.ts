@@ -103,10 +103,8 @@ export function formatConcurrent(read: Concurrent): string {
 export const concurrent: Tool<unknown> = {
   name: 'docs_concurrent',
   description:
-    'Which other unmerged changes touch what this checkout changes: every other git worktree of the ' +
-    'repository, committed and uncommitted, and every open pull request `gh` lists, each named once ' +
-    'with the files and the lines both changed. Measured from the merge base with the remote\'s head ' +
-    'branch. A place two changes meet, not a conflict. Reads git and `gh`; writes nothing.',
+    'Which other worktrees and open pull requests change what this checkout changes, each once, ' +
+    'with the lines and files both changed. Reads git and `gh`; writes nothing.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 
   run: (_subject, _input, invocation) => {

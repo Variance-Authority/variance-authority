@@ -122,8 +122,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * `docs_journey_map` reads it around one file, nearest first;
  * `docs_test_composition` around one test: its pieces, its wholes, and what no
  * piece entered; `docs_test_claims` sets that test's name and recorded steps
- * beside what it ran, adds and passed by. `docs_containment` reads git;
- * `docs_concurrent` reads git and `gh` for the other unmerged changes.
+ * beside what it ran, adds and passed by. `docs_containment` reads git.
  *
  * `docs_stack` answers what a location may import that nobody wrote: the
  * third-party packages its owning manifest declares, read from the published
@@ -155,7 +154,7 @@ export const HELP: Served<Help> = {
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
 export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
-export { concurrentOf, formatConcurrent, type Concurrent } from './tools/concurrent.js';
+export { concurrentOf, formatConcurrent } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';

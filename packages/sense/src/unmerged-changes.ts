@@ -111,6 +111,7 @@ function worktreeChange(path: string, head: string, mainline: string): ReadChang
   const base = mergeBase(path, head, mainline);
   if (base === undefined) return undefined;
   const diff = git(path, [...DIFF, base]);
+  // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
   return { base, at: path, head, lines: changedLines(diff), hunks: hunksByFile(diff), whole: untracked };
 }
