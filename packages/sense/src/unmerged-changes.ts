@@ -19,6 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
+import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
@@ -95,18 +96,17 @@ function real(path: string): string {
   }
 }
 
-/** The worktrees `git worktree list` names, bare ones and ones whose directory is gone apart. */
+/** The worktrees git lists, bare ones apart, each with whether its directory is gone. */
 function worktreesOf(root: string): readonly { readonly path: string; readonly head: string; readonly branch?: string; readonly gone: boolean }[] {
-  return git(root, ['worktree', 'list', '--porcelain', '-z']).split('\0\0').flatMap((block) => {
-    const fields = block.split('\0').filter((field) => field !== '');
-    const path = fields.find((field) => field.startsWith('worktree '))?.slice('worktree '.length);
-    const head = fields.find((field) => field.startsWith('HEAD '))?.slice('HEAD '.length);
-    if (path === undefined || head === undefined || fields.includes('bare')) return [];
-    const branch = fields.find((field) => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
-    return [{ path, head, ...(branch === undefined ? {} : { branch }), gone: fields.some((field) => field.startsWith('prunable')) }];
-  });
+  return worktreeList(git(root, WORKTREE_LIST)).flatMap(({ path, head, branch, bare, prunable }) =>
+    bare || head === undefined ? [] : [{ path, head, ...(branch === undefined ? {} : { branch }), gone: prunable }]);
 }
 
+/**
+ * Where `head` parts from the mainline, or undefined when they share no history
+ * or git cannot read it: another worktree's failure is named, not thrown, which
+ * the readers in `since.ts` and `stands.ts`, that refuse the run, do not do.
+ */
 function mergeBase(at: string, head: string, mainline: string): string | undefined {
   try {
     return git(at, ['merge-base', head, mainline]).trim() || undefined;

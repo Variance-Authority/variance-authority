@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asked, commit, edit, gh, git, home, primary, pullRequests, worktree } from './ask-concurrent.fixture.js';
+import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
 
 /** `variance ask concurrent` over the open pull requests a stub `gh` lists, beside the worktrees. */
 
@@ -190,6 +190,23 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).toContain('pull request #8 (elsewhere)');
     expect(out).toContain('  same lines: src/a.ts 5');
     expect(out).not.toContain('only its files were compared');
+  });
+
+  it('carries the lines of a pull request held as a commit alone to this change\'s base, when the mainline moved between them', async () => {
+    const root = primary();
+    const elsewhere = worktree(root, 'elsewhere');
+    edit(elsewhere, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(elsewhere, 'elsewhere: five');
+    const head = git(['rev-parse', 'HEAD'], elsewhere).trim();
+    git(['worktree', 'remove', elsewhere], root);
+    write(root, 'src/a.ts', lines(2, 100) + lines(20));
+    commit(root, 'the mainline adds two lines above');
+    publish(root);
+    pullRequests([{ number: 8, headRefOid: head, headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }] }]);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 7, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #8 (elsewhere)\n  same lines: src/a.ts 7');
   });
 
   it('names the pull requests as not read when `gh` is not installed', async () => {
