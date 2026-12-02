@@ -86,9 +86,18 @@ The files are the ones your change changed, from the merge base with the ref.
 Each one's lines are measured from the commit the record was written at, because
 the index spells its line ranges in that commit's coordinates. Under the
 regions, the answer says which text of each changed file the test files ran
-over, and when their run landed: the text at the diff's base, as a record taken
-before the edit holds it, or another text. Record before you review: a case
-that ran another text is evidence about that text, not about your change.
+over, and when their run landed, in one of three lines:
+
+- `src/checkout/total.ts is the text src/checkout/total.test.ts ran over` — the
+  text on disk: the run is evidence about your change.
+- `… ran over src/checkout/total.ts as it is at the diff's base` — the text
+  before your edit, as a record taken before it holds: the regions are where
+  your change lands, but the cases ran the code it replaced.
+- `… ran over another text of src/checkout/total.ts` — neither: the cases are
+  evidence about a text that is in neither the base nor your change.
+
+Record on the change before you trust its cases: only the first line says they
+ran your code.
 
 This reading needs [test-level coverage](test-level-coverage.md) — the same
 recording with a case axis, which every run wrapped in `withTestSelection`
