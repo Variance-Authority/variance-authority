@@ -92,7 +92,7 @@ export type { SourceIndexState } from './source-index-file.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
-export { unmergedChanges, type ListedPullRequest, type Sharing, type UnmergedChanges, type UnmergedPlace } from './unmerged-changes.js';
+export { unmergedChanges, type FilesOnly, type ListedPullRequest, type Sharing, type UnmergedChanges, type UnmergedPlace } from './unmerged-changes.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';

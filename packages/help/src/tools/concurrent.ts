@@ -86,14 +86,16 @@ function shared(one: Sharing): readonly string[] {
 
 /** The answer as a person reads it. */
 export function formatConcurrent(read: Concurrent): string {
-  const notHeld = read.sharing.flatMap((one) => one.filesOnly === undefined ? [] : one.places.flatMap((place) => place.kind === 'pull-request' ? [`#${String(place.number)}`] : []));
+  const why = { 'head-not-held': 'its head is not in this clone', 'lines-unread': 'git could not read its lines' } as const;
+  const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
+    place.kind === 'pull-request' ? [`#${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
   return [
     `This change: ${plural(read.files, 'file')} changed since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
     'Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.',
     '',
     ...(read.sharing.length === 0 ? ['No other unmerged change touches what this one does.'] : read.sharing.flatMap((one) => [...shared(one), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with this one.`]),
-    ...notHeld.map((number) => `${number}: its head is not in this clone, so only its files were compared.`),
+    ...filesOnly,
     ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');

@@ -2911,6 +2911,7 @@
         "FileDeclaration": "interface",
         "FileDeclarations": "interface",
         "FileSize": "interface",
+        "FilesOnly": "type",
         "ForksBetween": "interface",
         "Grepped": "interface",
         "HelpEncoded": "interface",
