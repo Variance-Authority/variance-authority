@@ -186,10 +186,8 @@ if (asking(verb) && verb !== undefined) {
         return { answer: () => (format === 'json' ? JSON.stringify(figures, undefined, 2) : formatContainment(figures)), at: undefined };
       }
       // They measure from the mainline, which only `variance` selects, so they refuse here and name it.
-      if (tool === concurrent || tool === landed) {
-        const measured = tool === concurrent ? concurrent : landed;
-        return { answer: () => measured.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
-      }
+      const measured = [concurrent, landed].find((one) => one === tool);
+      if (measured !== undefined) return { answer: () => measured.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
       const help = await readWorkspaceForAnswer(root, reading);
       return { answer: () => ask(help, verb, ownArgs, () => tree, root, true), at: workspaceGeneration(help) };
