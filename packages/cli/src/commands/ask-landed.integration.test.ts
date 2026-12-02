@@ -1,3 +1,4 @@
+import { landed } from '@variance-authority/help/tools';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { commit, edit, primary, publish } from './ask-concurrent.fixture.js';
@@ -46,6 +47,18 @@ describe('variance ask landed', () => {
     expect(out).not.toContain('other file');
     expect(out).toMatch(/^Record: unavailable, /mu);
     expect(out).toContain('Next: `variance covering --file src/a.ts --line 5`');
+  });
+
+  it('as `docs_landed`, says a window nothing landed in is complete, joins no record, and names the question over a month', () => {
+    on('2026-10-01');
+    const root = primary();
+    publish(root);
+
+    const out = landed.run(undefined, { files: ['src/a.ts'], after: '2026-11-19' }, { root });
+
+    expect(out).toMatch(/^src\/a\.ts: 0 commits landed since 2026-11-19 on .*; complete\.$/mu);
+    expect(out).not.toContain('Record');
+    expect(out).toContain('Next: `variance ask landed --files src/a.ts --after 1m` reads a month.');
   });
 
   it('refuses lines of two files, and a window it cannot read', async () => {
