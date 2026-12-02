@@ -265,10 +265,11 @@ interface Candidate {
   /** The pull request as its host lists it, when the change is one. */
   readonly pull?: ListedPullRequest;
   /**
-   * A pull request that joined a worktree, read on its own commit: the worktree
-   * may have undone part of it, or moved past it, and the pull request stays open.
+   * The pull requests that joined this change, each read on its own commit and
+   * by its own file list: a worktree may have undone part of one, or moved past
+   * it, and each stays open.
    */
-  pulled?: Omit<Candidate, 'places' | 'pulled'>;
+  readonly pulled: Omit<Candidate, 'places' | 'pulled'>[];
 }
 
 /** Whether a branch name is the mainline's: the local branch `mainline` resolves to, or a remote's copy of it. */
@@ -330,22 +331,26 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
       unread.push(tree.path);
       continue;
     }
-    const candidate: Candidate = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }], read: { change } };
+    const candidate: Candidate = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }], read: { change }, pulled: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
   }
+  const commits = new Map<string, Candidate['read']>();
   for (const pull of pullRequests) {
-    // A pull request is a worktree's change when it points at that worktree's commit, or, from this repository, at its branch pushed earlier.
+    // A pull request is a worktree's change when, from this repository, it is on that worktree's branch, pushed then or earlier,
+    // and otherwise when it points at that worktree's commit: worktrees cut at one commit differ by their edits, and the branch tells them apart.
     const sameRepository = pull.crossRepository !== true;
-    if (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch)) continue;
+    const named = sameRepository ? byBranch.get(pull.branch) : undefined;
+    if (named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
     const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
-    const own = { read: pullChange(here, pull.head, mainline), pull };
-    const seen = byHead.get(pull.head) ?? (sameRepository ? byBranch.get(pull.branch) : undefined);
-    if (seen === undefined) byHead.set(pull.head, { places: [place], ...own });
+    const read = commits.get(pull.head) ?? pullChange(here, pull.head, mainline);
+    commits.set(pull.head, read);
+    const seen = named ?? byHead.get(pull.head);
+    if (seen === undefined) byHead.set(pull.head, { places: [place], read, pull, pulled: [] });
     else {
       seen.places.push(place);
-      seen.pulled ??= own;
+      seen.pulled.push({ read, pull });
     }
   }
 
@@ -355,7 +360,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
   const isMainline = mainlineBranch(here, mainline);
   let apart = 0;
   for (const candidate of byHead.values()) {
-    const readings = [candidate, ...(candidate.pulled === undefined ? [] : [candidate.pulled])]
+    const readings = [candidate, ...candidate.pulled]
       .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
     if (readings.length === 0) continue;
     let shared: Sharing | undefined;

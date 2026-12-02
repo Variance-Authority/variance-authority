@@ -55,6 +55,35 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(await asked(mine)).toContain('#9: `gh` lists its files against `release`, not the mainline, so what it shares may differ from this.');
   });
 
+  it('knows a pull request by its branch before its commit, when worktrees share the commit', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const one = worktree(root, 'one');
+    const two = worktree(root, 'two');
+    edit(one, 'src/c.ts', 5, 'export const line5 = 5000;');
+    edit(two, 'src/a.ts', 5, 'export const line5 = 500;');
+    pullRequests([{ number: 5, headRefOid: git(['rev-parse', 'HEAD'], two).trim(), headRefName: 'two', files: [] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    commit(mine, 'mine: five');
+
+    expect(await asked(mine)).toContain(`worktree ${two} (two), pull request #5 (two)\n  same lines: src/a.ts 5`);
+  });
+
+  it('compares each of the pull requests that share a head by its own files', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([
+      { number: 7, headRefOid: 'f'.repeat(40), headRefName: 'seven', files: [{ path: 'src/c.ts' }] },
+      { number: 8, headRefOid: 'f'.repeat(40), headRefName: 'eight', files: [{ path: 'src/b.ts' }] },
+      { number: 9, headRefOid: 'f'.repeat(40), headRefName: 'nine', baseRefName: 'release', files: [{ path: 'src/a.ts' }] },
+    ]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #7 (seven), pull request #8 (eight), pull request #9 (nine)\n  same file: src/a.ts');
+    expect(out).toContain('#9: `gh` lists its files against `release`');
+  });
+
   it('knows a pull request by its branch when the worktree has committed past its pushed head', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
