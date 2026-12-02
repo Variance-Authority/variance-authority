@@ -29,7 +29,7 @@ const pillars: Pillar[] = [
     without:
       "Run the whole suite, or guess from file names and hope nothing else imports it.",
     answer:
-      "Every region the edit touched, and each test case the last run recorded entering it.",
+      "Every region the edit touched, and each test case the last run recorded running it.",
     output: change,
     href: "/docs/test-an-edit",
   },
@@ -82,7 +82,7 @@ export default function RealTerminals() {
       <SectionHead
         n="00"
         label="real output"
-        title="Ask the question. Get the answer the code already holds."
+        title="Ask the question. Get an answer, not a guess."
       >
         A coding agent edits in seconds, then spends minutes guessing what the
         edit touched. Variance answers from what the source declares and what
@@ -95,7 +95,7 @@ export default function RealTerminals() {
       </div>
 
       <p className="mt-6 max-w-3xl font-mono text-xs leading-6 text-quiet">
-        Regenerate every terminal yourself:{" "}
+        Regenerate the checkout terminals yourself:{" "}
         <code className="text-ivory">
           yarn workspace @variance-authority/example-checkout-case generate
         </code>{" "}

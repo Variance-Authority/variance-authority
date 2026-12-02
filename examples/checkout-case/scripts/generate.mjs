@@ -70,7 +70,8 @@ git(['config', 'user.name', 'Example']);
 git(['config', 'user.email', 'example@example.invalid']);
 commit('feat: checkout prices a cart', 1);
 
-// A mainline history around pricing: the traffic the landing page asks about.
+// A short mainline history around pricing, so the shop has the history a real
+// checkout has: the commits each answer is measured against.
 edit('src/pricing/coupons.ts', "HALF: { code: 'HALF', share: 0.5, minimumCents: 20_000 },", "HALF: { code: 'HALF', share: 0.5, minimumCents: 25_000 },");
 commit('fix(pricing): HALF needs a larger cart', 20);
 edit('src/pricing/apply-discount.ts', 'const discountCents = Math.round(subtotalCents * share);', 'const discountCents = Math.floor(subtotalCents * share);');
@@ -99,10 +100,10 @@ mkdirSync(artifacts, { recursive: true });
 run(process.execPath, [vitest, 'run'], { allowFail: false });
 run(variance, ['index']);
 
-// 01 Orientation: the task's own word, before any edit.
+// Orientation: the task's own word, before any edit.
 ask('orientation', ['ask', 'search', '--query', 'discount']);
 
-// 03 Execution: the same test recorded passing, then failing after a coupon's
+// Execution: the same test recorded passing, then failing after a coupon's
 // minimum moved, and the two routes compared.
 const couponTest = 'a coupon over its minimum takes its share off the total';
 const recordStory = () =>
@@ -124,11 +125,11 @@ git(['remote', 'add', 'origin', join(work, 'origin.git')]);
 git(['push', '-q', 'origin', 'main']);
 git(['remote', 'set-head', 'origin', 'main']);
 
-// 02 Change: an edit to applyDiscount, measured against the recorded run.
+// Change: an edit to applyDiscount, measured against the recorded run.
 edit('src/pricing/apply-discount.ts', 'const share = Math.min(coupon.share, policy.maxCouponShare);', 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.4);');
 ask('change', ['covering', '--since', 'HEAD']);
 
-// 05 Coordination: a neighbouring worktree edits the same function.
+// Coordination: a neighbouring worktree edits the same line.
 git(['worktree', 'add', '-q', neighbour, '-b', 'coupons']);
-edit('src/pricing/apply-discount.ts', 'const totalCents = Math.max(policy.floorCents, subtotalCents - discountCents);', 'const totalCents = Math.max(policy.floorCents, subtotalCents - discountCents, 1);', neighbour);
+edit('src/pricing/apply-discount.ts', 'const share = Math.min(coupon.share, policy.maxCouponShare);', 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.3);', neighbour);
 ask('coordination', ['ask', 'concurrent']);

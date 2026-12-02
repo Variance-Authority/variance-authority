@@ -17,6 +17,11 @@ export default function TerminalTabs({ pillars }: { pillars: Pillar[] }) {
   const [active, setActive] = useState(0);
   const pillar = pillars[active];
   const [command, ...rest] = pillar.output.split("\n");
+  const move = (to: number) => {
+    const next = (to + pillars.length) % pillars.length;
+    setActive(next);
+    document.getElementById(`tab-${pillars[next].key}`)?.focus();
+  };
 
   return (
     <div>
@@ -31,8 +36,13 @@ export default function TerminalTabs({ pillars }: { pillars: Pillar[] }) {
             role="tab"
             id={`tab-${p.key}`}
             aria-selected={i === active}
-            aria-controls={`panel-${p.key}`}
+            aria-controls={i === active ? `panel-${p.key}` : undefined}
+            tabIndex={i === active ? 0 : -1}
             onClick={() => setActive(i)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") move(i + 1);
+              if (event.key === "ArrowLeft") move(i - 1);
+            }}
             className={`shrink-0 border-b-2 px-4 py-2.5 font-mono text-xs tracking-wider uppercase transition-colors ${
               i === active
                 ? "border-orange text-ivory"
