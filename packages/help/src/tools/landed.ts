@@ -37,16 +37,16 @@ export interface Landed extends LandedChanges {
   readonly area: LandedArea;
   /** Absent when no source index was published, so which names the lines declare was not read. */
   readonly names?: readonly ChangedName[];
-  /** Files the index kept no exports of: what they export is not known. */
+  /** Files whose changed names are not known: the index kept no exports of them, or more declarations than one reading holds. */
   readonly namesUnknown: readonly string[];
 }
 
 /** Lines of declarations read per file: enough for the top level of a long module. */
 const DECLARED_LINES = 400;
 
-/** `1d`, `2w`, `1m`: that many days, weeks or months before `now`. */
+/** `1d`, `2w`, `1m`: that many days, weeks or months before `now`, in the grammar `view --since` reads days and weeks in. */
 function spanBefore(said: string, now: Date): string | undefined {
-  const span = /^(\d+)([dwm])$/u.exec(said);
+  const span = /^([1-9][0-9]*)([dwm])$/u.exec(said);
   if (span === null) return undefined;
   const [count, unit] = [Number(span[1]), span[2]];
   const then = new Date(now);
@@ -94,7 +94,12 @@ export function landedOf(root: string, input: Readonly<Record<string, unknown>>,
     );
   }
   const lines = area.lines;
-  const regions = lines === undefined ? read.regions : read.regions.filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end);
+  // A run that crosses the asked lines' edge counts only inside them.
+  const regions = lines === undefined
+    ? read.regions
+    : read.regions
+        .filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end)
+        .map((one) => ({ ...one, start: Math.max(one.start, lines.start), end: Math.min(one.end, lines.end) }));
   const kept = new Set(regions.flatMap(({ commits }) => commits));
   const commits = lines === undefined ? read.commits : read.commits.filter(({ commit }) => kept.has(commit));
   return { ...read, commits, regions, area, ...namesOf(root, regions) };
@@ -118,7 +123,7 @@ function namesOf(root: string, regions: readonly LandedRegion[]): Pick<Landed, '
       if (starts || held.some((holder) => holder.name === one.name && holder.line === one.line)) names.set(`${file.file}:${one.name}`, { name: one.name, file: file.file, line: one.line });
     }
   }
-  return { names: [...names.values()], namesUnknown: declarations.filter(({ exportsKept, read }) => !exportsKept || !read).map(({ file }) => file) };
+  return { names: [...names.values()], namesUnknown: declarations.filter(({ exportsKept, read, more }) => !exportsKept || !read || more > 0).map(({ file }) => file) };
 }
 
 /** Typed over nothing, like `docs_containment`: the checkout is the one the host names on the call. */

@@ -23,6 +23,8 @@ export interface RecordRegion {
   readonly endLine: number;
   /** The cases that called into it; none is the finding. */
   readonly cases: number;
+  /** Where no case is known to have called it, the record's word for why: `loaded`, `overwritten`, `unknown`. */
+  readonly reach?: string;
 }
 
 /** What one record says of the window's change, or why it says nothing. */
@@ -34,10 +36,12 @@ export type LandedRecord =
       readonly at?: string;
       readonly reached: readonly RecordRegion[];
       readonly unreached: readonly RecordRegion[];
+      /** Regions the record cannot say a case called or did not, each with its reach. */
+      readonly unsure: readonly RecordRegion[];
       /** Changed files the record cannot say anything of: it holds no row of them. */
       readonly unknown: readonly string[];
-      /** Commits of the window the record's commit does not hold, newest first: no case of it ran their lines. */
-      readonly after: readonly string[];
+      /** Commits of the window the record's commit does not hold, newest first: no case of it ran their lines. Absent when git could not tell. */
+      readonly after?: readonly string[];
     };
 
 const short = (commit: string): string => commit.slice(0, 10);
@@ -55,13 +59,14 @@ function statusOf(read: Landed): readonly string[] {
   const gaps = [
     ...read.cuts.map((cut) => `${cut.file} was moved from ${cut.from} in ${short(cut.commit)}, and its history before that is not read`),
     ...(read.shallow ? ['this is a shallow clone, so the log holds only the commits it was fetched with'] : []),
+    ...(read.unheld.length === 0 ? [] : [`this checkout does not hold ${read.unheld.map(short).join(', ')}, so the lines ${read.unheld.length === 1 ? 'it' : 'they'} wrote have no place in it; check out the mainline to read them`]),
   ];
   return gaps.length === 0 ? ['complete'] : ['partial', ...gaps.map((gap) => `  ${gap}.`)];
 }
 
 function namesSaid(read: Landed): readonly string[] {
   if (read.names === undefined) return ['Exported names: not read, as no source index is published here; `variance index` publishes one.'];
-  const unknown = read.namesUnknown.length === 0 ? [] : [`  the index kept no exports of ${read.namesUnknown.join(', ')}, so its names are not known.`];
+  const unknown = read.namesUnknown.length === 0 ? [] : [`  which names ${read.namesUnknown.join(', ')} export${read.namesUnknown.length === 1 ? 's' : ''} at the changed lines is not known: the index kept no exports, or more declarations than one reading holds.`];
   if (read.names.length === 0) return [`Exported names changed: none.`, ...unknown];
   return [
     `Exported names changed, ${String(read.names.length)}:`,
@@ -71,20 +76,36 @@ function namesSaid(read: Landed): readonly string[] {
   ];
 }
 
-function recordSaid(records: readonly LandedRecord[] | undefined): readonly string[] {
+function recordSaid(read: Landed, records: readonly LandedRecord[] | undefined): readonly string[] {
   if (records === undefined) return ['Record: not joined here; `variance ask landed` in the checkout joins the record `covering` reads.'];
   return records.flatMap((record) => {
     const whose = record.suite === undefined ? 'Record' : `Record of ${record.suite}`;
     if ('unavailable' in record) return [`${whose}: unavailable, ${record.unavailable}`];
-    const region = (one: RecordRegion): string => `  ${one.file}:${String(one.startLine)}-${String(one.endLine)} ${one.name === '' ? `the ${one.kind}'s own lines` : one.name}`;
+    const region = (one: RecordRegion): string => `  ${at({ file: one.file, start: one.startLine, end: one.endLine })} ${one.name === '' ? `the ${one.kind}'s own lines` : one.name}`;
+    const list = (title: string, rows: readonly RecordRegion[], row: (one: RecordRegion) => string): readonly string[] =>
+      rows.length === 0 ? [] : [`${title}, ${String(rows.length)}:`, ...rows.slice(0, SHOWN).map(row), ...more(rows.length, 'region')];
     return [
-      `${whose} ${record.at === undefined ? 'at a commit it does not name' : `at ${short(record.at)}`}, a projection: its cases ran that commit's lines, carried onto the change since the window began.`,
-      ...(record.reached.length === 0 ? [] : [`reached by a case, ${String(record.reached.length)}:`, ...record.reached.slice(0, SHOWN).map((one) => `${region(one)}, ${plural(one.cases, 'case')}`), ...more(record.reached.length, 'region')]),
-      ...(record.unreached.length === 0 ? [] : [`reached by no case, ${String(record.unreached.length)}:`, ...record.unreached.slice(0, SHOWN).map(region), ...more(record.unreached.length, 'region')]),
+      `${whose} ${record.at === undefined ? 'at a commit it does not name' : `at ${short(record.at)}`}, a projection: its cases ran that commit's lines, carried onto the lines the window's commits wrote.`,
+      ...list('reached by a case', record.reached, (one) => `${region(one)}, ${plural(one.cases, 'case')}`),
+      ...list('reached by no case', record.unreached, region),
+      ...list('not known to be reached', record.unsure, (one) => `${region(one)}, ${one.reach ?? 'unknown'}`),
       ...(record.unknown.length === 0 ? [] : [`  the record holds no row of ${record.unknown.join(', ')}.`]),
-      ...(record.after.length === 0 ? [] : [`  ${plural(record.after.length, 'commit')} landed after the record, so no case ran their lines: ${record.after.map(short).join(', ')}.`]),
+      ...(record.at === undefined ? [] : afterSaid(read, record.after)),
     ];
   });
+}
+
+/** The window's regions written after the record's commit: no case of the record ran them, whatever it reached. */
+function afterSaid(read: Landed, after: readonly string[] | undefined): readonly string[] {
+  if (after === undefined) return ['  which of the window\'s commits the record\'s commit holds is not known: git could not read it here.'];
+  if (after.length === 0) return [];
+  const later = new Set(after);
+  const regions = read.regions.filter(({ commits }) => commits.some((commit) => later.has(commit)));
+  return [
+    `  changed after the record, so no case of it ran these lines, ${plural(regions.length, 'region')}:`,
+    ...regions.slice(0, SHOWN).map((one) => `  ${at(one)} by ${one.commits.filter((commit) => later.has(commit)).map(short).join(', ')}`),
+    ...more(regions.length, 'region'),
+  ];
 }
 
 /** The answer, with the record's half when the caller joined one. */
@@ -94,7 +115,13 @@ export function formatLanded(read: Landed, records?: readonly LandedRecord[]): s
   const status = statusOf(read);
   const head = `${areaSaid(read)}: ${plural(read.commits.length, 'commit')} landed since ${read.after} on ${read.mainline} at ${short(read.tip)}, read by first parents; ${status[0]!}.`;
   if (read.commits.length === 0) {
-    return [head, ...status.slice(1), `Next: \`variance ask landed ${askedAgain(read)} --after 1m\` reads a month.`].join('\n');
+    return [
+      head,
+      ...status.slice(1),
+      ...recordSaid(read, records),
+      'Open proposals on this area are `variance ask concurrent`\'s.',
+      `Next: \`variance ask landed ${askedAgain(read)} --after 1m\` reads a month.`,
+    ].join('\n');
   }
   const several = read.area.paths.length > 1 || read.area.paths.some((path) => !/\.[^/]+$/u.test(path));
   const next = twice[0] ?? read.regions[0];
@@ -114,10 +141,10 @@ export function formatLanded(read: Landed, records?: readonly LandedRecord[]): s
     '',
     ...namesSaid(read),
     '',
-    ...recordSaid(records),
+    ...recordSaid(read, records),
     '',
     'Open proposals on this area are `variance ask concurrent`\'s.',
-    next === undefined ? `Next: \`git log --first-parent ${read.mainline} -- ${read.area.paths.join(' ')}\`` : `Next: \`variance covering --file ${next.file} --line ${String(next.start)}${next.end === next.start ? '' : `-${String(next.end)}`}\``,
+    next === undefined ? `Next: \`git log --first-parent ${read.mainline} -- ${read.area.paths.join(' ')}\`` : `Next: \`variance covering --file ${next.file} --line ${at(next).slice(next.file.length + 1)}\``,
   ].join('\n');
 }
 

@@ -10,7 +10,10 @@
  * today's numbers. A line a later edit replaced is carried to the lines that
  * replaced it, and a line deleted since has nowhere to go. Renames are not
  * followed, so a file the window added under a path another file left holds
- * no history before it: that commit is named as the cut.
+ * no history before it: that commit is named as the cut, read from one more
+ * diff of that commit alone, whole, since the path it left is outside the area.
+ * The checkout carries only the lines of commits it holds, so one more log
+ * names the window's commits it does not.
  */
 
 // compass: variance-authority.reach
@@ -49,6 +52,8 @@ export interface LandedChanges {
   readonly cuts: readonly LandedCut[];
   /** The clone holds less of the line than the remote does. */
   readonly shallow: boolean;
+  /** The window's commits the checkout does not hold, newest first: their lines have no place in it. */
+  readonly unheld: readonly string[];
 }
 
 const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '--relative', '-U0'];
@@ -72,7 +77,15 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
-  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow };
+  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldOf(root, tip, commits, paths) };
+}
+
+/** Of the window's commits, those `HEAD` does not hold, read from one log limited to the area. */
+function unheldOf(root: string, tip: string, commits: readonly CommitChange[], paths: readonly string[]): readonly string[] {
+  if (commits.length === 0) return [];
+  // bound: the mainline's commits on the area that HEAD does not hold
+  const missing = new Set(git(root, ['rev-list', '--first-parent', tip, '^HEAD', '--', ...(paths.length === 0 ? ['.'] : paths)]).split('\n'));
+  return commits.map(({ commit }) => commit).filter((commit) => missing.has(commit));
 }
 
 /** The files a diff adds: `--- /dev/null` over their header. */

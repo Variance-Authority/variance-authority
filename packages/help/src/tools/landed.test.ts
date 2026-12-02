@@ -19,6 +19,7 @@ const read: Landed = {
   ],
   cuts: [],
   shallow: false,
+  unheld: [],
   area: { paths: ['src/a.ts'] },
   names: [{ name: 'parse', file: 'src/a.ts', line: 3 }],
   namesUnknown: [],
@@ -33,29 +34,35 @@ describe('windowStart', () => {
     expect(windowStart('2026-11-01', now)).toBe('2026-11-01');
   });
 
-  it('refuses a window it cannot read', () => {
+  it('refuses a window it cannot read, and a span of none', () => {
     expect(() => windowStart('3y', now)).toThrow('`--after` takes a date');
+    expect(() => windowStart('0d', now)).toThrow('`--after` takes a date');
   });
 });
 
 describe('formatLanded', () => {
-  it('says the record is a projection, which regions a case reached, which none did, and what landed after it', () => {
+  it('says the record is a projection, which regions a case reached, which none did, which it cannot say, and which lines landed after it', () => {
     const out = formatLanded(read, [
       {
         suite: 'unit',
         at: older,
         reached: [{ file: 'src/a.ts', name: 'parse', kind: 'function', startLine: 3, endLine: 5, cases: 2 }],
         unreached: [{ file: 'src/a.ts', name: '', kind: 'module', startLine: 9, endLine: 9, cases: 0 }],
+        unsure: [{ file: 'src/a.ts', name: 'load', kind: 'function', startLine: 12, endLine: 14, cases: 0, reach: 'loaded' }],
         unknown: [],
         after: [newer],
       },
+      { suite: 'e2e', at: older, reached: [], unreached: [], unsure: [], unknown: ['src/a.ts'] },
       { suite: 'browser', unavailable: 'nothing is recorded.' },
     ]);
 
     expect(out).toContain('Record of unit at bbbbbbbbbb, a projection:');
     expect(out).toContain('  src/a.ts:3-5 parse, 2 cases');
-    expect(out).toContain('reached by no case, 1:\n  src/a.ts:9-9 the module\'s own lines');
-    expect(out).toContain('1 commit landed after the record, so no case ran their lines: aaaaaaaaaa.');
+    expect(out).toContain('reached by no case, 1:\n  src/a.ts:9 the module\'s own lines');
+    expect(out).toContain('not known to be reached, 1:\n  src/a.ts:12-14 load, loaded');
+    expect(out).toContain('  changed after the record, so no case of it ran these lines, 1 region:\n  src/a.ts:3-5 by aaaaaaaaaa');
+    expect(out).toContain('Record of e2e at bbbbbbbbbb, a projection:');
+    expect(out).toContain('  which of the window\'s commits the record\'s commit holds is not known: git could not read it here.');
     expect(out).toContain('Record of browser: unavailable, nothing is recorded.');
   });
 
@@ -68,6 +75,15 @@ describe('formatLanded', () => {
     expect(out).toContain('  parse src/a.ts:3');
     expect(out).toContain('Record: not joined here;');
     expect(out.split('\n').at(-1)).toBe('Next: `variance covering --file src/a.ts --line 3-5`');
+  });
+
+  it('says partial, and why, when the checkout does not hold a commit of the window', () => {
+    const out = formatLanded({ ...read, unheld: [newer] });
+
+    expect(out.split('\n').slice(0, 2)).toEqual([
+      'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
+      '  this checkout does not hold aaaaaaaaaa, so the lines it wrote have no place in it; check out the mainline to read them.',
+    ]);
   });
 
   it('says partial, and why, when a file was moved in the window', () => {

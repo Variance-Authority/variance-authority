@@ -58,6 +58,7 @@ describe('landedChanges', () => {
       { file: 'src/a.ts', start: 15, end: 18, commits: [tail] },
     ]);
     expect(landed.cuts).toEqual([]);
+    expect(landed.unheld).toEqual([]);
   });
 
   it('reads a merge as one commit, compared with its first parent, and leaves the side branch\'s own commits out', () => {
@@ -93,5 +94,19 @@ describe('landedChanges', () => {
     const moved = commit('2026-11-02', 'move', () => undefined);
 
     expect(landedChanges(root, 'main', '2026-11-01', ['src/a.ts']).cuts).toEqual([{ file: 'src/a.ts', from: 'src/old.ts', commit: moved }]);
+  });
+
+  it('names the window\'s commits a checkout behind the mainline does not hold', () => {
+    const { root, commit, git } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const held = commit('2026-11-02', 'held', rewrite(root, 'src/a.ts', 3, 5, 'held'));
+    const ahead = commit('2026-11-03', 'ahead', rewrite(root, 'src/a.ts', 9, 9, 'ahead'));
+    git(['update-ref', 'refs/remotes/origin/main', ahead]);
+    git(['checkout', '--quiet', '--detach', held]);
+
+    const landed = landedChanges(root, 'refs/remotes/origin/main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([ahead, held]);
+    expect(landed.unheld).toEqual([ahead]);
   });
 });

@@ -1,34 +1,36 @@
 // compass: variance-authority.reach
 /**
- * The record's half of `variance ask landed`: the window's change on the area,
- * asked of the record `covering --since` reads, region by region.
+ * The record's half of `variance ask landed`: the lines the window's commits
+ * wrote, asked of the record `covering --since` reads, region by region.
  *
- * The change is what the area holds now against the mainline commit the window
- * began from, so the record, written at one commit, is joined to lines that
- * many commits wrote: a projection, and said as one. The commits the record's
- * commit does not hold are named, since no case of it ran their lines.
+ * The lines are the source half's own, in the numbers the checkout holds them
+ * in and cut to the asked lines, so nothing the mainline did not land is asked
+ * about: not the branch's commits, nor an edit not committed. The record,
+ * written at one commit, is joined to lines that many commits wrote: a
+ * projection, and said as one. The regions written after the record's commit
+ * are named, since no case of it ran them. Which regions a case reached is
+ * `covering`'s reading, `unrunOf` and `outermostOf`, so the two never disagree.
  */
 
-import { DIFF_UNDECORATED, gitRead as git } from '@variance-authority/sense';
-import { changedLines, hunksByFile } from '@variance-authority/sense/test-selection';
+import { gitRead as git } from '@variance-authority/sense';
+import type { ChangeRead, Hunk } from '@variance-authority/sense/test-selection';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
+import { outermostOf, unrunOf } from './covering-frame.js';
 import { coveringAnswer } from './covering-suites.js';
 import type { Covering } from './covering.js';
 
-/** What each record says of the change the window's commits made to the area, or why none can. */
+/** What each record says of the lines the window's commits wrote, or why it says nothing. */
 export async function landedRecords(root: string, read: Landed): Promise<readonly LandedRecord[]> {
-  const oldest = read.commits.at(-1);
-  if (oldest === undefined) return [];
+  if (read.regions.length === 0) {
+    return [{ unavailable: read.commits.length === 0 ? 'no commit landed in the window, so no line is asked of it.' : 'no line the window\'s commits wrote is left in the checkout, so none is asked of it.' }];
+  }
+  const oldest = read.commits.at(-1)!;
   if (!oldest.compared) return [{ unavailable: 'the window begins at the first commit, so there is no commit before it to read the change from.' }];
   const base = git(root, ['rev-parse', '--verify', `${oldest.commit}^1`]).trim();
-  // bound: the area's paths, which the asker named
-  const diff = git(root, ['diff', ...DIFF_UNDECORATED, '--no-renames', '-U0', base, '--', ...read.area.paths]);
-  const lines = changedLines(diff);
-  if (lines.size === 0) return [{ unavailable: 'the area holds the same text as it did before the window, so no line is left to ask the record about.' }];
   let answer: Awaited<ReturnType<typeof coveringAnswer>>;
   try {
-    answer = await coveringAnswer({ command: 'covering', root, format: 'json', since: base, listed: { base, lines, hunks: hunksByFile(diff), inRecords: new Map() } });
+    answer = await coveringAnswer({ command: 'covering', root, format: 'json', since: base, listed: { base, ...listedOf(read), inRecords: new Map() } });
   } catch (error) {
     if (error instanceof OperatorError) return [{ unavailable: error.message }];
     throw error;
@@ -42,39 +44,57 @@ export async function landedRecords(root: string, read: Landed): Promise<readonl
 }
 
 /**
- * The recorded regions the change landed in, split by whether a case entered
- * them. A block nested in a function carries the function's name, and a
- * callback in it the name with its own after a `/`, so of the rows one
- * top-level function holds, the innermost of each side is kept: it is the
- * finest the record says.
+ * The source half's regions as a listed change: each region is the new side
+ * of one hunk, so `covering` carries it into a record's numbers as it carries
+ * a diff's.
  */
-export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unknown'> {
-  const reached = new Map<string, RecordRegion>();
-  const unreached = new Map<string, RecordRegion>();
-  const unknown: string[] = [];
-  for (const file of answer.changed ?? []) {
-    if (!file.recorded) unknown.push(file.file);
-    for (const region of file.regions) {
-      const cases = region.tests.length + (region.passengers?.length ?? 0);
-      const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases };
-      const side = cases > 0 ? reached : unreached;
-      const key = `${file.file}\0${region.name.split('/')[0]!}`;
-      const held = side.get(key);
-      if (held === undefined || one.endLine - one.startLine < held.endLine - held.startLine) side.set(key, one);
-    }
+export function listedOf(read: Pick<Landed, 'regions'>): ChangeRead {
+  const lines = new Map<string, { start: number; end: number }[]>();
+  const hunks = new Map<string, Hunk[]>();
+  for (const { file, start, end } of read.regions) {
+    lines.set(file, [...(lines.get(file) ?? []), { start, end }]);
+    hunks.set(file, [...(hunks.get(file) ?? []), { oldStart: start, oldCount: end - start + 1, newStart: start, newCount: end - start + 1 }]);
   }
-  return { reached: [...reached.values()].sort((one, other) => other.cases - one.cases), unreached: [...unreached.values()], unknown };
+  return { lines, hunks };
 }
 
-/** The record's commit, and the window's commits it does not hold. */
-export function afterOf(root: string, read: Landed, at: string | undefined): { readonly at?: string; readonly after: readonly string[] } {
-  if (at === undefined) return { after: [] };
+/**
+ * The recorded regions the lines landed in, split as `covering` reads a
+ * region's reach: entered, run by no case, or not known. A region inside one
+ * of the same reach is not a second row. A file's own top-level lines are a
+ * row only where no function or block of it was changed.
+ */
+export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unsure' | 'unknown'> {
+  const reached: RecordRegion[] = [];
+  const unreached: RecordRegion[] = [];
+  const unsure: RecordRegion[] = [];
+  const unknown: string[] = [];
+  for (const file of answer.changed ?? []) {
+    if (!file.recorded) {
+      unknown.push(file.file);
+      continue;
+    }
+    const inner = file.regions.filter((region) => region.kind !== 'module');
+    const counted = (inner.length === 0 ? file.regions : inner).map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
+    for (const { region, reach } of outermostOf(counted)) {
+      const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases: region.tests.length + (region.passengers?.length ?? 0) };
+      if (reach === 'entered') reached.push(one);
+      else if (reach === 'hole' || reach === 'unwalked') unreached.push(one);
+      else unsure.push({ ...one, reach });
+    }
+  }
+  return { reached: reached.sort((one, other) => other.cases - one.cases), unreached, unsure, unknown };
+}
+
+/** The record's commit, and the window's commits it does not hold; `after` is absent when git could not tell. */
+export function afterOf(root: string, read: Landed, at: string | undefined): { readonly at?: string; readonly after?: readonly string[] } {
+  if (at === undefined) return {};
   let held: ReadonlySet<string>;
   try {
     // bound: the mainline's first-parent commits in the window that the record's commit does not hold
     held = new Set(git(root, ['rev-list', '--first-parent', `--since=${read.after}T00:00:00Z`, read.tip, `^${at}`]).split('\n').filter((line) => line !== ''));
   } catch {
-    return { at, after: [] };
+    return { at };
   }
   return { at, after: read.commits.map(({ commit }) => commit).filter((commit) => held.has(commit)) };
 }
