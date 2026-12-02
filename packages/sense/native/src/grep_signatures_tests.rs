@@ -115,6 +115,27 @@ fn a_prune_drops_the_signature_of_a_blob_no_kept_parse_read_unless_it_was_writte
 }
 
 #[test]
+fn a_store_an_append_wrote_as_one_is_as_old_as_its_oldest_blob_when_a_prune_reads_it() {
+    let parses = parses("compacted-prune");
+    let store = beside(&parses).unwrap();
+    let blobs: Vec<Oid> = (0..SEGMENTS as u8).map(|at| [at; 20]).collect();
+    for (at, blob) in blobs.iter().enumerate() {
+        add(&store, vec![(*blob, &[at as u32][..])]);
+    }
+    let old = SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60);
+    for segment in segments(&store) {
+        std::fs::File::options().write(true).open(&segment).unwrap().set_modified(old).unwrap();
+    }
+    // One more append writes every blob into one segment.
+    add(&store, vec![([0xee; 20], &[7][..])]);
+    assert_eq!(segments(&store).len(), 1);
+
+    let dropped = prune(&parses, |_| false, Duration::from_secs(60 * 60)).unwrap();
+
+    assert_eq!(dropped, SEGMENTS + 1, "blobs signed two days ago, and the one written into their segment, are past the grace");
+}
+
+#[test]
 fn a_segment_whose_counts_its_bytes_cannot_hold_is_no_segment() {
     let store = beside(&parses("damaged")).unwrap();
     add(&store, vec![([0x11; 20], &[1, 2][..]), ([0x22; 20], &[3][..])]);

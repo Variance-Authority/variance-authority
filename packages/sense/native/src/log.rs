@@ -27,9 +27,12 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+
+use crate::index_chain::Reference;
 
 const MAGIC: &[u8] = b"VAIDXLSM";
 static TEMPORARY: AtomicU64 = AtomicU64::new(0);
@@ -165,6 +168,64 @@ pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&
         let _ = fs::remove_file(file_name(&directory, &reference.digest));
     }
     Ok(true)
+}
+
+/// Past this many segments an append writes a store as one.
+pub(crate) const SEGMENTS: usize = 16;
+
+/// A store of keyed rows as a writer read it: the parse store
+/// (`parse_store.rs`) and the signatures beside it (`grep_signatures.rs`) add,
+/// compact and prune through it, so a row's age is read the same way in both.
+/// `published` is the manifest read, `None` when there was none, and
+/// `references` the segments it names.
+pub(crate) struct Store<'a> {
+    pub(crate) path: &'a str,
+    pub(crate) published: Option<&'a [u8]>,
+    pub(crate) references: &'a [Reference],
+}
+
+impl Store<'_> {
+    /// Add `segment` after every segment the store names. `false`, with
+    /// nothing written, when another writer published since it was read.
+    pub(crate) fn appended(&self, segment: &[u8]) -> io::Result<bool> {
+        written(self.path, self.over(), &self.named(), &[segment], &[], 0)
+    }
+
+    /// Write the store again as `whole` alone, dated as the oldest of the
+    /// segments it replaces: a row's age runs from when it was added, and a
+    /// rewrite that reset it would keep a busy store from ever passing a
+    /// prune's grace. A row added since reads as older than it is, which costs
+    /// at most a row dropped before what names it is published, and adding it
+    /// again.
+    pub(crate) fn rewritten(&self, whole: &[u8]) -> io::Result<bool> {
+        let oldest = self.references.iter().filter_map(|reference| self.written_at(reference)).min();
+        let wrote = written(self.path, self.over(), &[], &[whole], &self.named(), 0)?;
+        if let (true, Some(oldest)) = (wrote, oldest) {
+            let name = file_name(&format!("{}.segments", self.path), &crate::digest::of_sha256(Sha256::digest(whole).as_slice()));
+            if let Ok(file) = File::options().write(true).open(name) {
+                let _ = file.set_modified(oldest);
+            }
+        }
+        Ok(wrote)
+    }
+
+    /// Whether the segment `reference` names was written less than `grace`
+    /// before `now`; one whose time cannot be read is taken as written now.
+    pub(crate) fn young(&self, reference: &Reference, grace: Duration, now: SystemTime) -> bool {
+        now.duration_since(self.written_at(reference).unwrap_or(now)).unwrap_or_default() < grace
+    }
+
+    fn written_at(&self, reference: &Reference) -> Option<SystemTime> {
+        fs::metadata(file_name(&format!("{}.segments", self.path), &reference.digest)).and_then(|meta| meta.modified()).ok()
+    }
+
+    fn over(&self) -> Over<'_> {
+        self.published.map_or(Over::Nothing, Over::Published)
+    }
+
+    fn named(&self) -> Vec<LogSegment> {
+        self.references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect()
+    }
 }
 
 /// `bytes` written to `path` and on the disk before it is renamed anywhere: a

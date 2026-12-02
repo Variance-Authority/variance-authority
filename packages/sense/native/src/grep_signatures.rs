@@ -13,7 +13,8 @@
 //! read, and so is one it does not cover.
 //!
 //! The store lies beside the parse store (`parse_store.rs`), in the same cache,
-//! as an immutable log (`log.rs`) of its own, and is pruned with it. A blob is
+//! as an immutable log (`log.rs`) of its own: added to, compacted and pruned
+//! through the parse store's `log::Store`, and pruned in the same pass. A blob is
 //! signed once, when an update parses it, from the bytes the parse read: an
 //! unchanged file is never signed again, and a changed one is another blob. A
 //! reader looks up only the blobs it asks for — it reads each segment's names
@@ -33,8 +34,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::git::{parse_oid, Oid};
 use crate::index_chain::{manifest_references_of, Reference};
-use crate::log::{file_name, written, LogSegment, Over};
-use crate::parse_store::{aged, oldest, written_at};
+use crate::log::{file_name, Store, SEGMENTS};
 
 /// Bits of signature a distinct run costs.
 pub(crate) const BITS_PER_RUN: usize = 4;
@@ -154,9 +154,6 @@ const MAGIC: &[u8; 8] = b"VASIGN01";
 /// Bytes before a segment's names: the magic and the count.
 const HEAD: usize = 12;
 
-/// Past this many segments an append writes the store as one.
-const SEGMENTS: usize = 16;
-
 /// The signature store beside the parse store at `parses`.
 pub(crate) fn beside(parses: &str) -> Option<String> {
     Path::new(parses).with_file_name(FILE).to_str().map(str::to_owned)
@@ -183,25 +180,22 @@ pub(crate) fn add(path: &str, rows: Vec<(Oid, &[u32])>) {
 fn append(path: &str, rows: &[(Oid, &[u32])]) -> std::io::Result<bool> {
     let mut fresh: Vec<(&Oid, &[u32])> = rows.iter().map(|(blob, words)| (blob, *words)).collect();
     let published = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return written(path, Over::Nothing, &[], &[&segment(&mut fresh)], &[], 0),
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    // A manifest that cannot be read is written over, as long as it is still the one read.
-    let Some((references, _)) = manifest_references_of(&published) else {
-        return written(path, Over::Published(&published), &[], &[&segment(&mut fresh)], &[], 0);
-    };
-    let named: Vec<LogSegment> =
-        references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect();
+    // A manifest that cannot be read names nothing, and is written over, as long as it is still the one read.
+    let references = published.as_deref().and_then(manifest_references_of).map(|(references, _)| references).unwrap_or_default();
+    let store = Store { path, published: published.as_deref(), references: &references };
     if references.len() < SEGMENTS {
-        return written(path, Over::Published(&published), &named, &[&segment(&mut fresh)], &[], 0);
+        return store.appended(&segment(&mut fresh));
     }
     // A segment that cannot be read is left out, and only it: its blobs are read
     // by every search until their content changes, which signs another blob.
     let held: Vec<(Oid, Vec<u32>)> = references.iter().flat_map(|reference| held_in(path, reference)).collect();
     let mut all: Vec<(&Oid, &[u32])> = held.iter().map(|(blob, words)| (blob, words.as_slice())).collect();
     all.append(&mut fresh);
-    written(path, Over::Published(&published), &[], &[&segment(&mut all)], &named, 0)
+    store.rewritten(&segment(&mut all))
 }
 
 /// Drop from the store beside the parse store at `parses` every blob `kept`
@@ -217,10 +211,11 @@ pub(crate) fn prune(parses: &str, kept: impl Fn(&Oid) -> bool, grace: Duration) 
         Err(error) => return Err(error),
     };
     let Some((references, _)) = manifest_references_of(&published) else { return Ok(0) };
+    let store = Store { path: &path, published: Some(&published), references: &references };
     let now = SystemTime::now();
     let (mut held, mut dropped) = (Vec::new(), 0);
     for reference in &references {
-        let young = now.duration_since(written_at(&path, &reference.digest).unwrap_or(now)).unwrap_or_default() < grace;
+        let young = store.young(reference, grace, now);
         for (blob, words) in held_in(&path, reference) {
             if young || kept(&blob) {
                 held.push((blob, words));
@@ -232,16 +227,9 @@ pub(crate) fn prune(parses: &str, kept: impl Fn(&Oid) -> bool, grace: Duration) 
     if dropped == 0 {
         return Ok(0);
     }
-    let named: Vec<LogSegment> = references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect();
     let mut rows: Vec<(&Oid, &[u32])> = held.iter().map(|(blob, words)| (blob, words.as_slice())).collect();
-    let whole = segment(&mut rows);
-    let oldest = oldest(&path, &references);
     // Another writer appended meanwhile; the next prune sees what it added.
-    if !written(&path, Over::Published(&published), &[], &[&whole], &named, 0)? {
-        return Ok(0);
-    }
-    aged(&path, &whole, oldest);
-    Ok(dropped)
+    Ok(if store.rewritten(&segment(&mut rows))? { dropped } else { 0 })
 }
 
 /// The rows of the segment `reference` names in the store at `path`; none when
