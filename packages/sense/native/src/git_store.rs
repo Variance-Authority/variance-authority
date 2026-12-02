@@ -28,10 +28,10 @@
 //! happened; `ident` can keep it, so where a source names `ident` a blob holding
 //! `$Id` reads the worktree.
 //!
-//! [`Store::checked_out`] is the per-file proof, in order: an unconflicted entry,
-//! a regular file, none of skip-worktree, assume-valid or intent-to-add, an
-//! lstat that matches the entry strictly and is not racy against the index, and
-//! a size no larger than [`STORE_LARGEST`]. [`Reader::checkout_bytes`] then
+//! [`Store::recorded`] is the per-file proof, in order: an unconflicted entry,
+//! a regular file, none of skip-worktree, assume-valid or intent-to-add, and an
+//! lstat that matches the entry strictly and is not racy against the index;
+//! [`Store::fresh`] wants a size no larger than [`STORE_LARGEST`]. [`Reader::checkout_bytes`] then
 //! wants the blob's header size equal to the file's and a blob that is not a
 //! git-LFS pointer. Whatever fails, or errors, reads the worktree: fall back,
 //! never fake.
@@ -217,12 +217,6 @@ impl Store {
         Some(Store { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), ident: named.ident })
     }
 
-    /// `file`, relative to the root this store was opened at, when the index
-    /// holds it as a regular file unchanged since it was recorded.
-    pub(crate) fn checked_out(&self, file: &str) -> Option<Fresh> {
-        self.recorded(file).and_then(|record| self.fresh(record))
-    }
-
     /// A file the index records as `record`, as this store reads it: `None`
     /// when it is larger than the store inflates.
     pub(crate) fn fresh(&self, (id, size): (ObjectId, u64)) -> Option<Fresh> {
@@ -236,8 +230,9 @@ impl Store {
         !self.ident
     }
 
-    /// The blob the index records for `file` and the file's length, at any
-    /// size, when the worktree's file is that entry, unchanged.
+    /// The blob the index records for `file`, relative to the root this store
+    /// was opened at, and the file's length, at any size, when the worktree's
+    /// file is that entry as a regular file, unchanged since it was recorded.
     pub(crate) fn recorded(&self, file: &str) -> Option<(ObjectId, u64)> {
         let path = format!("{}{file}", self.prefix);
         let entry = self.index.entry_by_path_and_stage(path.as_bytes().into(), Stage::Unconflicted)?;

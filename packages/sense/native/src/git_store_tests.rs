@@ -10,7 +10,7 @@ use crate::git_fixture::{commit, git, repository, settle, write};
 /// The bytes the store gives for `file` under `root`, or `None` when the file
 /// is to be read from the worktree.
 fn stored(store: &Store, file: &str) -> Option<Vec<u8>> {
-    let blob = store.checked_out(file)?;
+    let blob = store.recorded(file).and_then(|record| store.fresh(record))?;
     store.reader().checkout_bytes(&blob).map(<[u8]>::to_vec)
 }
 
@@ -123,7 +123,7 @@ fn an_object_whose_pack_is_gone_from_under_the_store_is_read_from_the_worktree()
     let root = repository("git-store-repacked", &[("a.ts", A)]);
     git(&root, &["gc", "--quiet"]);
     let store = Store::open(&root).unwrap();
-    let blob = store.checked_out("a.ts").expect("fresh");
+    let blob = store.recorded("a.ts").and_then(|record| store.fresh(record)).expect("fresh");
     for entry in std::fs::read_dir(root.join(".git/objects/pack")).unwrap() {
         std::fs::remove_file(entry.unwrap().path()).unwrap();
     }
