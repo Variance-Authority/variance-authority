@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { openSourceIndexFile } from '../source-index-file.js';
 import { parseStorePath } from '../parse-store.js';
 import { realPath } from '../resolve.js';
@@ -36,7 +36,6 @@ export interface ParseStoreCases {
 /** Registers, in the `describe` that calls it, the hooks that give each case its own cache. */
 export function parseStoreCases(): ParseStoreCases {
   const made: string[] = [];
-  const before = process.env[CACHE_VARIABLE];
   let cache = '';
 
   async function temporary(prefix: string): Promise<string> {
@@ -47,12 +46,11 @@ export function parseStoreCases(): ParseStoreCases {
 
   beforeEach(async () => {
     cache = await temporary('variance-parse-store-cache-');
-    process.env[CACHE_VARIABLE] = cache;
+    vi.stubEnv(CACHE_VARIABLE, cache);
   });
 
   afterEach(() => {
-    if (before === undefined) delete process.env[CACHE_VARIABLE];
-    else process.env[CACHE_VARIABLE] = before;
+    vi.unstubAllEnvs();
   });
 
   afterAll(async () => {
