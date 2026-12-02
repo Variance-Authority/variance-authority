@@ -93,7 +93,9 @@ export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
 export { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
-export { holdsCommit, unmergedChanges, type FilesOnly, type ListedPullRequest, type Sharing, type UnmergedChanges, type UnmergedPlace } from './unmerged-changes.js';
+export { newFileDiff, newFileShown } from './new-file-diff.js';
+export { holdsCommit, unmergedChanges, type ListedPullRequest, type UnmergedChanges } from './unmerged-changes.js';
+export type { FilesOnly, Sharing, UnmergedPlace } from './unmerged-sharing.js';
 export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';

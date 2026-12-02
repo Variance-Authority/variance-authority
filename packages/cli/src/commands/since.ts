@@ -17,7 +17,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve } from 'node:path';
-import { DIFF_UNDECORATED, GIT_PLAIN } from '@variance-authority/sense';
+import { DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -207,15 +207,15 @@ async function changedAndNew(run: Run, repository: string, base: string): Promis
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
 async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
   try {
-    const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--no-index', ...DIFF_UNDECORATED, ...side, '--', '/dev/null', file], {
+    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file, side)], {
       cwd: repository,
       maxBuffer: 64 * 1024 * 1024,
     });
     return stdout;
   } catch (error) {
-    const failed = error as { readonly code?: unknown; readonly stdout?: unknown };
-    if (failed.code === 1 && typeof failed.stdout === 'string') return failed.stdout;
-    throw error;
+    const shown = newFileShown(error);
+    if (shown === undefined) throw error;
+    return shown;
   }
 }
 

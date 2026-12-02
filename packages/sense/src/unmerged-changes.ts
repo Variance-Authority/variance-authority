@@ -20,12 +20,9 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
+import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
-
-/** Where a change was seen: a worktree of this repository, or an open pull request. */
-export type UnmergedPlace =
-  | { readonly kind: 'worktree'; readonly path: string; readonly branch?: string }
-  | { readonly kind: 'pull-request'; readonly number: number; readonly branch: string };
+import { joined, sharingOf, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
 export interface ListedPullRequest {
@@ -49,20 +46,6 @@ interface ReadChange extends ChangeRead {
   /** The worktree's untracked files, read as additions, by their path from its top level. */
   readonly untracked?: readonly string[];
   readonly head: string;
-}
-
-/** Why a pull request was compared by the files its host lists. */
-export type FilesOnly = 'head-not-held' | 'lines-unread';
-
-/** What one other change shares with the asked one, each kind apart. */
-export interface Sharing {
-  readonly places: readonly UnmergedPlace[];
-  /** Files both changed where no line is known to be changed by both, in code-unit order. */
-  readonly files: readonly string[];
-  /** Files both changed on a common line, with those lines in the asked change's base numbers. */
-  readonly lines: ReadonlyMap<string, readonly LineRange[]>;
-  /** Present when only the files of this change could be compared: its head is not in this clone, or git could not read its lines. */
-  readonly filesOnly?: FilesOnly;
 }
 
 /** The answer: what the asked change is, and every other change that shares something with it. */
@@ -140,11 +123,10 @@ function mergeBase(at: string, head: string, mainline: string): string | undefin
  */
 function added(path: string, file: string): string {
   try {
-    return git(path, ['diff', '--no-index', ...DIFF_UNDECORATED, '-U0', '--', '/dev/null', file]);
+    return git(path, newFileDiff(file, ['-U0']));
   } catch (error) {
-    const failed = error as { readonly status?: unknown; readonly stdout?: unknown };
-    if (failed.status === 1 && typeof failed.stdout === 'string' && failed.stdout !== '') return failed.stdout;
-    return `diff --git a/${file} b/${file}\n`;
+    const shown = newFileShown(error);
+    return shown === undefined || shown === '' ? `diff --git a/${file} b/${file}\n` : shown;
   }
 }
 
@@ -181,69 +163,11 @@ function linesAt(root: string, other: ReadChange, base: string): ReadonlyMap<str
   const untracked = other.untracked ?? [];
   // An untracked file `base` already holds is no addition from there, and has no lines to carry: it is shared by name.
   // bound: the worktree's untracked files, named as pathspecs, which the change itself added
-  const held = new Set(untracked.length === 0 ? [] : git(at, ['ls-tree', '--name-only', '-z', base, ...untracked]).split('\0').filter((file) => file !== ''));
+  const held = new Set(untracked.length === 0 ? [] : git(at, ['ls-tree', '--name-only', '-z', base, '--', ...untracked]).split('\0').filter((file) => file !== ''));
   const diff = [git(at, toFiles(base)), ...untracked.filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
   const carried = new Map(changeInRecord(diff, other));
   for (const file of held) carried.delete(file);
   return carried;
-}
-
-/**
- * Where two lists of ranges meet, merged and in order: the lines both hold, and
- * where two ranges only touch, the two touching lines — git's merge conflicts
- * on changes to adjacent lines as on the same ones.
- */
-function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): readonly LineRange[] {
-  const met = mine.flatMap((one) => theirs.flatMap((other) => {
-    const start = Math.max(one.start, other.start);
-    const end = Math.min(one.end, other.end);
-    if (start <= end) return [{ start, end }];
-    return start === end + 1 ? [{ start: end, end: start }] : [];
-  }));
-  return merged(met);
-}
-
-/** Ranges in order, those that overlap or touch made one. */
-function merged(ranges: readonly LineRange[]): readonly LineRange[] {
-  const out: { start: number; end: number }[] = [];
-  for (const range of [...ranges].sort((one, other) => one.start - other.start || one.end - other.end)) {
-    const last = out.at(-1);
-    if (last !== undefined && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
-    else out.push({ ...range });
-  }
-  return out;
-}
-
-/** What one change shares by either of two readings of it: a worktree's, and its pull request's own commit. */
-function joined(one: Sharing | undefined, other: Sharing | undefined): Sharing | undefined {
-  if (one === undefined || other === undefined) return one ?? other;
-  const files = [...new Set([...one.files, ...one.lines.keys(), ...other.files, ...other.lines.keys()])].sort();
-  const lines = new Map(files.flatMap((file) => {
-    const ranges = [...(one.lines.get(file) ?? []), ...(other.lines.get(file) ?? [])];
-    return ranges.length === 0 ? [] : [[file, merged(ranges)] as const];
-  }));
-  const filesOnly = other.filesOnly ?? one.filesOnly;
-  return { places: one.places, files: files.filter((file) => !lines.has(file)), lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
-}
-
-/**
- * What `mine` and another change share, given the other's files and, when they
- * were read, its lines in `mine`'s base numbers. A file with no line in common
- * is shared by name.
- */
-function sharingOf(mine: ReadChange, places: readonly UnmergedPlace[], theirs: ReadonlySet<string>, carried: ReadonlyMap<string, readonly LineRange[]> | undefined, filesOnly: FilesOnly | undefined): Sharing | undefined {
-  const both = [...filesOf(mine)].filter((file) => theirs.has(file)).sort();
-  if (both.length === 0) return undefined;
-  const lines = new Map<string, readonly LineRange[]>();
-  const files: string[] = [];
-  for (const file of both) {
-    const own = mine.lines.get(file)!;
-    const other = carried?.get(file);
-    const met = other === undefined ? [] : meeting(own, other);
-    if (met.length > 0) lines.set(file, met);
-    else files.push(file);
-  }
-  return { places, files, lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
 }
 
 /** The other change's files, and its lines carried to `mine`'s base, or the host's file list and why it stands in. */
@@ -370,7 +294,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
         if (pull.filesCut === true) filesCut.push(pull.number);
         if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ number: pull.number, base: pull.base });
       }
-      shared = joined(shared, sharingOf(mine, candidate.places, against.theirs, against.carried, against.filesOnly));
+      shared = joined(shared, sharingOf(mine.lines, candidate.places, against.theirs, against.carried, against.filesOnly));
     }
     if (shared === undefined) apart += 1;
     else sharing.push(shared);

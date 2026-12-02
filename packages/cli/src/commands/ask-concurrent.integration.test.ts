@@ -86,6 +86,19 @@ describe('variance ask concurrent', () => {
     expect(await asked(mine)).toContain(`worktree ${theirs} (theirs)\n  same lines: src/extra.ts 1\n  same file: src/new.ts`);
   });
 
+  it('reads an untracked file whose name starts with a dash as a path, from another base', async () => {
+    const root = primary();
+    const theirs = worktree(root, 'theirs');
+    write(theirs, '-notes.ts', lines(2)); // untracked
+    edit(root, 'src/c.ts', 1, 'export const line1 = 10;');
+    commit(root, 'the mainline moves on');
+    publish(root);
+    const mine = worktree(root, 'mine');
+    write(mine, '-notes.ts', lines(1));
+
+    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs)\n  same lines: -notes.ts 1`);
+  });
+
   it('counts a change that shares nothing and does not list it', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
