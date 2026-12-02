@@ -271,6 +271,42 @@ describe('two sides of a case', () => {
     ]);
     expect(comparison.only).toEqual([]);
     expect(comparison.orders).toEqual([]);
+    expect(comparison.edited).toEqual(['src/cart.ts']);
+  });
+
+  it('list no region of a file whose text before an edit the record cannot name, and name the file', () => {
+    // The record holds `cart.ts` at the text after the edit only: the readings
+    // before it ran a text whose regions nobody can name, so nothing says which
+    // of them is `removeItem`, and none of them is a difference.
+    const before = (visits: number[]): Loaded => ({
+      story: { ...reading([]).story, rows: [['src/cart.ts@0a', 5], ['src/format.ts', 2]], visits: Int32Array.from(visits) },
+      files: ['src/cart.ts', 'src/format.ts'],
+      regions: [undefined, undefined],
+    });
+    const comparison = compareLoaded(ROOT, [
+      passed(before([1, 2, 3, 4, 5]), before([1, 2, 3, 4, 5])),
+      threw(reading([1, 2, 3, 4, 6], [], true), reading([1, 2, 3, 4, 6], [], true)),
+    ]);
+    expect(comparison.only).toEqual([{ sides: ['passed'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 0' })], said: [] }, { sides: ['threw'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 1' })], said: [] }]);
+    expect(comparison.orders).toEqual([]);
+    expect(comparison.edited).toEqual(['src/cart.ts']);
+  });
+
+  it('name no file edited when every reading ran one text of it', () => {
+    expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).edited).toEqual([]);
+  });
+
+  it('name no file edited when one reading probed a text another only marked as loaded, or ran it in two realms as the others did', () => {
+    const as = (ids: string[], stopped = false): Loaded => {
+      const read = reading([1, 2, 3, 4], [], stopped);
+      return {
+        story: { ...read.story, rows: ids.map((id) => [id, 5] as [string, number]) },
+        files: ids.map(() => 'src/cart.ts'),
+        regions: ids.map(() => CART),
+      };
+    };
+    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a']), as(['src/cart.ts@0a'])), threw(as(['src/cart.ts@~0a'], true), as(['src/cart.ts@~0a'], true))]).edited).toEqual([]);
+    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a', 'src/cart.ts@1f']), as(['src/cart.ts@1f', 'src/cart.ts@0a'])), threw(as(['src/cart.ts@0a', 'src/cart.ts@1f'], true), as(['src/cart.ts@0a', 'src/cart.ts@1f'], true))]).edited).toEqual([]);
   });
 
   it('say so when a side has one reading, since one run cannot be told apart from a run that went another way', () => {

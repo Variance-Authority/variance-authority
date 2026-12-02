@@ -150,6 +150,9 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
       '  one reading on a side: what differs below may be a run that went another way, not the side',
     );
   }
+  if (comparison.edited.length > 0) {
+    text.push(`  edited between the readings: ${listed(comparison.edited)}; a file whose regions the record cannot name on one of its texts is left out of the comparison`);
+  }
   for (const only of comparison.only) {
     text.push('', `  only ${phrase(only.sides)}, on every reading:`);
     for (const item of only.places.slice(0, LISTED)) text.push(`    went into  ${placeText(item)}`);

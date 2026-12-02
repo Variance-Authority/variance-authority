@@ -35,7 +35,9 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import storyFrames from '../instrument/story-frames.cjs';
+import moduleIds from '../test-selection/module-id.cjs';
 import { inCheckout, placesOf, regionsOfStory, type Place, type Region, type StoryEntry } from './read.js';
 import stories from './format.cjs';
 import { steady } from './steady.js';
@@ -109,6 +111,8 @@ export interface Comparison {
   readonly orders: readonly Order[];
   /** What differs between readings of one side as well: counted, never listed. */
   readonly unsteady: { readonly places: number; readonly said: number; readonly order: number };
+  /** Files one reading ran at another text of than another did, in code-unit order; where the record cannot name one's regions on one of the texts, none of its regions or their order is compared. */
+  readonly edited: readonly string[];
   /** Whether a side holds one reading, so no difference can be told from a run that just went another way. */
   readonly single: boolean;
 }
@@ -164,7 +168,8 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
   // What ran before a case is a difference between readings of one case, and
   // between different cases only their places in the file.
   const cases = new Set(sides.flatMap((side) => side.readings.map(({ story }) => `${story.file}\0${story.name}`)));
-  const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1)));
+  const { edited, unmatched } = editedFiles(root, sides);
+  const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1, unmatched)));
   const case_ = sides.flatMap((side) => side.readings)[0]?.story;
 
   const places = steady(reads, (read) => read.regions);
@@ -188,8 +193,32 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
       after: named(sides.map((_, at) => at).filter((at) => !before.includes(at))),
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
+    edited,
     single: reads.some((side) => side.length < 2),
   };
+}
+
+/**
+ * Every file one reading ran at another text of than another reading did, by
+ * the digest a tape's row names its module with; and those of them the record
+ * cannot name the regions of on one of the texts, whose regions and moments
+ * are all left out: a region named on the other text alone would be listed for
+ * want of a counterpart, and its moments are reached at another grain there.
+ */
+function editedFiles(root: string, sides: readonly LoadedSide[]): { edited: string[]; unmatched: Set<string> } {
+  const texts = new Map<string, Set<string>>();
+  const unnamed = new Set<string>();
+  for (const { story, files, regions } of sides.flatMap((side) => side.readings)) {
+    const ran = new Map<string, string[]>();
+    story.rows.forEach(([id], row) => {
+      const file = inCheckout(root, files[row]!);
+      ran.set(file, [...(ran.get(file) ?? []), moduleIds.ID.exec(id)?.[3] ?? id]);
+      if (regions[row] === undefined) unnamed.add(file);
+    });
+    for (const [file, digests] of ran) texts.set(file, (texts.get(file) ?? new Set()).add([...new Set(digests)].sort(codeUnitOrder).join(',')));
+  }
+  const edited = [...texts].filter(([, ran]) => ran.size > 1).map(([file]) => file).sort(codeUnitOrder);
+  return { edited, unmatched: new Set(edited.filter((file) => unnamed.has(file))) };
 }
 
 /** Sets of sides, written as their positions joined by commas, by their first side, then their next. */
@@ -219,9 +248,17 @@ export function acrossRuns(said: string): string {
  * One reading's regions, lines and first arrivals. A region is keyed by its
  * coordinate, so one region of two texts of a file is one region; a region of
  * a module the record does not hold is keyed by its row's id and ordinal, so
- * two texts of one file never meet.
+ * two texts of one file never meet; every region and moment of a file in
+ * `unmatched` is therefore left out.
  */
-function readReading(root: string, { story, files, regions }: Loaded, names: Map<string, PlaceDifference>, moments: Map<string, Moment>, before: boolean): Read {
+function readReading(
+  root: string,
+  { story, files, regions }: Loaded,
+  names: Map<string, PlaceDifference>,
+  moments: Map<string, Moment>,
+  before: boolean,
+  unmatched: ReadonlySet<string>,
+): Read {
   const shown = files.map((file) => inCheckout(root, file));
   const declarations = regions.map((own, row) => (own === undefined ? undefined : placesOf(shown[row]!, own)));
   const bases: number[] = [];
@@ -263,11 +300,12 @@ function readReading(root: string, { story, files, regions }: Loaded, names: Map
       const file = shown[row]!;
       const own = regions[row]?.[ordinal];
       const coordinate = declarations[row]?.at[ordinal];
+      const left = unmatched.has(file);
       const key = coordinate ?? `${story.rows[row]![0]}\0${ordinal}`;
       const place: Place = own === undefined
         ? { file, name: '', kind: 'module', at: file }
         : declarations[row]!.places[ordinal]!;
-      if (!names.has(key)) {
+      if (!left && !names.has(key)) {
         const construct = own === undefined || coordinate === undefined
           ? undefined
           : ifLine(coordinate, regions[row]!, declarations[row]!.at);
@@ -279,10 +317,12 @@ function readReading(root: string, { story, files, regions }: Loaded, names: Map
           ...(construct === undefined ? {} : { constructLine: construct }),
         });
       }
-      read.regions.add(key);
-      if (!read.first.has(`r${key}`)) read.first.set(`r${key}`, clock);
+      if (!left) {
+        read.regions.add(key);
+        if (!read.first.has(`r${key}`)) read.first.set(`r${key}`, clock);
+      }
       if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
-      else arrive(`m\0${place.at}`, { place });
+      else if (!left) arrive(`m\0${place.at}`, { place });
     }
   };
   if (before) walk(story.before, story.beforeNotes);
