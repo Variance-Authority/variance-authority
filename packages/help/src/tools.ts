@@ -66,6 +66,9 @@ function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
  */
 export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool];
 
+/** The questions measured from the mainline, which only the host selects: each reads it through `selectedMainline` from the invocation. */
+export const FROM_MAINLINE: readonly Tool<unknown>[] = [concurrent, landed];
+
 /**
  * The questions that are asked alone, in the order they are meant to be asked in.
  * `HELP_TOOLS` is this order with `docs_intersection`, which crosses them.

@@ -89,6 +89,10 @@ export function section(lines: string[], ...block: readonly string[]): void {
 export const RECORDING = 'Reads the recording a test run with test selection published';
 
 /** `count` and the noun, singular at one. */
+/** A run of lines as it is said: `12`, or `12-14`. */
+export const span = ({ start, end }: { readonly start: number; readonly end: number }): string =>
+  start === end ? String(start) : `${String(start)}-${String(end)}`;
+
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
 /** The lines a block or a declaration spans, as `line 4` or `lines 3–9`. */

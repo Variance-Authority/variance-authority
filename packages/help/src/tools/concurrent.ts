@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type ListedPullRequest, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { plural } from './format.js';
+import { plural, span } from './format.js';
 
 /**
  * The mainline the host selected, or a refusal naming the host that selects one.
@@ -98,7 +98,7 @@ function placeOf(place: UnmergedPlace): string {
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
-  ranges.map(({ start, end }) => (start === end ? String(start) : `${String(start)}-${String(end)}`)).join(', ');
+  ranges.map(span).join(', ');
 
 function shared(one: Sharing): readonly string[] {
   // Two places of one change: the pull request is the second, so a worktree leads.

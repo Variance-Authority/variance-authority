@@ -7,7 +7,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { LandedRegion } from '@variance-authority/sense';
-import { plural } from './format.js';
+import { plural, span } from './format.js';
 import type { Landed } from './landed.js';
 
 /** Rows of each list shown; the rest are counted. */
@@ -47,7 +47,7 @@ export type LandedRecord =
     };
 
 const short = (commit: string): string => commit.slice(0, 10);
-const at = ({ file, start, end }: Pick<LandedRegion, 'file' | 'start' | 'end'>): string => `${file}:${String(start)}${end === start ? '' : `-${String(end)}`}`;
+const at = (region: Pick<LandedRegion, 'file' | 'start' | 'end'>): string => `${region.file}:${span(region)}`;
 const more = (count: number, what: string): readonly string[] => (count > SHOWN ? [`  … ${plural(count - SHOWN, what)} more`] : []);
 
 /** The area as it was asked. */

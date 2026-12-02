@@ -86,18 +86,21 @@ export function landedOf(root: string, input: Readonly<Record<string, unknown>>,
       { cause: error },
     );
   }
-  const lines = area.lines;
+  const asked = withinLines(read, area.lines);
+  return { ...read, ...asked, area, ...namesOf(root, asked.regions) };
+}
+
+/** The regions and commits of `read` the asked lines keep, and the removals among them whose place is not known; the whole reading when no lines were asked. */
+function withinLines(read: LandedChanges, lines: LandedArea['lines']): Pick<Landed, 'commits' | 'regions' | 'unplaced'> {
+  if (lines === undefined) return { commits: read.commits, regions: read.regions, unplaced: [] };
   // A run that crosses the asked lines' edge counts only inside them.
-  const regions = lines === undefined
-    ? read.regions
-    : read.regions
-        .filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end)
-        .map((one) => ({ ...one, start: Math.max(one.start, lines.start), end: Math.min(one.end, lines.end) }));
+  const regions = read.regions
+    .filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end)
+    .map((one) => ({ ...one, start: Math.max(one.start, lines.start), end: Math.min(one.end, lines.end) }));
   // A commit that only removed lines is kept when they stood inside the asked lines or at their edge, or when where they stood is not known.
-  const removed = lines === undefined ? [] : read.removals.filter(({ file, after: at }) => file === lines.file && (at === undefined || (lines.start - 1 <= at && at <= lines.end)));
+  const removed = read.removals.filter(({ file, after: at }) => file === lines.file && (at === undefined || (lines.start - 1 <= at && at <= lines.end)));
   const kept = new Set([...regions.flatMap(({ commits }) => commits), ...removed.map(({ commit }) => commit)]);
-  const commits = lines === undefined ? read.commits : read.commits.filter(({ commit }) => kept.has(commit));
-  return { ...read, commits, regions, area, unplaced: removed.filter(({ after: at }) => at === undefined), ...namesOf(root, regions) };
+  return { commits: read.commits.filter(({ commit }) => kept.has(commit)), regions, unplaced: removed.filter(({ after: at }) => at === undefined) };
 }
 
 /** The exported top-level declarations whose lines meet a region: one that holds a region's edge, or starts inside one. */

@@ -13,7 +13,7 @@ import {
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
-import { HELP, HELP_TOOLS, UNCOMPARED_HELP, concurrent, landed, type Help } from '@variance-authority/help/tools';
+import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
@@ -93,7 +93,7 @@ const REVIEWING: readonly ReviewTool[] = REVIEW_TOOLS;
 const SOURCE_QUESTIONS: ReadonlySet<string> = new Set(HELP_TOOLS.map((tool) => tool.name));
 
 /** The source questions measured from the mainline, which this host selects as `variance ask` does. */
-const FROM_MAINLINE: ReadonlySet<string> = new Set([concurrent.name, landed.name]);
+const MEASURED: ReadonlySet<string> = new Set(FROM_MAINLINE.map((tool) => tool.name));
 
 /**
  * One tool, over the half of the bench it is about.
@@ -304,7 +304,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         )
         : {};
       // Selected per request, as `variance ask` selects it: the share or the remote's head can change.
-      const mainline = asked !== undefined && FROM_MAINLINE.has(asked)
+      const mainline = asked !== undefined && MEASURED.has(asked)
         ? await selectedMainlineRef(root).then(
           (ref) => ({ mainline: ref }),
           (refused: unknown) => ({ mainlineRefused: refused instanceof Error ? refused.message : String(refused) }),
