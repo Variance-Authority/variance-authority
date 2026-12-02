@@ -171,8 +171,14 @@ fn an_import_of_a_name_an_item_of_the_file_has_is_not_recorded_as_a_use_of_that_
         "    use crate::other::read;\n",
         "    fn t() { read(); }\n",
         "}\n",
+        "mod inner { macro_rules! twice { () => {} } }\n",
+        "use crate::util::twice;\n",
+        "fn m() { twice!(); }\n",
+        "mod deep { use crate::util::twice; fn n() { twice!(); } }\n",
     ));
-    // Line 4 calls the imported `order`, and line 10 the imported `read`.
+    // Line 4 calls the imported `order`, line 10 the imported `read`, and
+    // lines 14 and 15 the imported `twice`: a `macro_rules!` is listed by its
+    // bare name in whichever module it stands.
     assert_eq!(found, vec![one("order", 6)]);
 }
 
@@ -206,6 +212,52 @@ fn a_name_two_uses_bind_to_different_paths_in_different_scopes_is_not_recorded()
     // read each one's lines as the other's. Two `open`s in one scope are one
     // under each `cfg`, and `read` is the same import twice.
     assert_eq!(found, vec![one("open", 8), one("read", 8), one("read", 12)]);
+}
+
+#[test]
+fn two_spellings_of_one_path_and_two_paths_the_file_cannot_compare_keep_their_lines() {
+    let found = uses(concat!(
+        "mod tokens;\n",
+        "use super::Resolvers;\n",
+        "use self::Style::Pascal;\n",
+        "enum Style { Pascal }\n",
+        "fn f(s: Style, r: Resolvers) -> bool { matches!(s, Pascal) }\n",
+        "fn g() { use Style::Pascal; let _ = Pascal; }\n",
+        "mod scan {\n",
+        "    use super::tokens::Token;\n",
+        "    fn f() -> Token { todo!() }\n",
+        "    mod tests {\n",
+        "        use super::super::tokens::Token;\n",
+        "        use crate::resolve::Resolvers;\n",
+        "        fn g(r: Resolvers) -> Token { todo!() }\n",
+        "    }\n",
+        "}\n",
+        "mod k { use super::p::K; fn a() -> K { K } }\n",
+        "mod l { use super::q::K; fn b() -> K { K } }\n",
+        "use crate::util;\n",
+        "fn h() -> u32 { use util::max; max() }\n",
+        "mod n { use crate::util::max; fn i() -> u32 { max() } }\n",
+        "mod t { use super::*; use util::max; fn j() -> u32 { max() } }\n",
+    ));
+    // `Token`, `Pascal` and `max` are each one path from the file, however it
+    // is spelled. Whether `super::Resolvers` is `crate::resolve::Resolvers` is
+    // the module tree's answer, so neither is dropped; `self::p::K` is not
+    // `self::q::K`.
+    assert_eq!(
+        found,
+        vec![
+            one("Pascal", 5),
+            one("Resolvers", 5),
+            one("Style", 5),
+            one("Pascal", 6),
+            one("Token", 9),
+            one("Resolvers", 13),
+            one("Token", 13),
+            one("max", 19),
+            one("max", 20),
+            one("max", 21),
+        ]
+    );
 }
 
 #[test]

@@ -39,9 +39,15 @@ another name and is not listed. Inside a macro's arguments a closure parameter
 or a `let` is not read, so the name there is listed, and a name formatted in a
 string, `"{name}"`, is not. An attribute is not read either, so a name used
 only as `#[napi]` or in a `derive` list has no indexed local use. When two
-`use`s bind one name to different paths in different scopes, neither lists a
-line, and `--consumer` says the import has no indexed local use. When one of
-the file's items has the name too, the import lists the item's lines.
+`use`s in different scopes bind one name to different paths, neither lists a
+line, and `--consumer` says the import has no indexed local use. Each path is
+read from the file first: `super::x::T` one module down and
+`super::super::x::T` two modules down are one path, and so are `util::max`
+after `use crate::util` and `crate::util::max`. A path from `crate` and a path
+from `self` or `super` are not compared, so both keep their lines, and a
+re-export is not followed, so `crate::T` and `crate::m::T` are two paths. When
+one of the file's items has the name too, the import lists the item's lines,
+and when a `macro_rules!` in one of its inline modules has it, none.
 
 To see how one importer uses the binding, pass its exact workspace path:
 `variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
