@@ -101,6 +101,7 @@ import sourceStructures from "../../../docs/source-structures.md?raw";
 import executionRecord from "../../../docs/execution-record.md?raw";
 import trace from "../../../docs/trace.md?raw";
 import view from "../../../docs/view.md?raw";
+import advancedTools from "../../../docs/advanced-tools.md?raw";
 import source from "../../../docs/source.md?raw";
 import stabilization from "../../../docs/stabilization.md?raw";
 import start from "../../../docs/start.md?raw";
@@ -223,6 +224,7 @@ const documents = [
   ["execution-record", executionRecord, "docs/execution-record.md"],
   ["trace", trace, "docs/trace.md"],
   ["view", view, "docs/view.md"],
+  ["advanced-tools", advancedTools, "docs/advanced-tools.md"],
   ["observability", observability, "docs/observability.md"],
   ["journeys", journeys, "docs/journeys.md"],
   ["jvm", jvm, "docs/jvm.md"],
