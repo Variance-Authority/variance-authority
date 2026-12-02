@@ -1,6 +1,7 @@
 import { landedOf } from '@variance-authority/help/tools';
 import { describe, expect, it, vi } from 'vitest';
-import { commit, edit, git, primary, publish } from './ask-concurrent.fixture.js';
+import { commit, edit, git, lines, primary, publish, write } from './ask-concurrent.fixture.js';
+import { changeSince } from './covering-since.js';
 import type { Covering } from './covering.js';
 import { coveringAnswer } from './covering-suites.js';
 import { afterOf, landedRecords, listedOf, regionsOf } from './landed-record.js';
@@ -122,7 +123,30 @@ describe('landedRecords', () => {
     const read = landedOf(root, { files: ['src/a.ts:3-9'], after: '2026-11-19' }, 'refs/remotes/origin/main');
     await landedRecords(root, read);
 
+    // In the base's numbers, where the landed hunk that wrote line 3 also wrote line 2, and is read at its own grain.
     const asked = vi.mocked(coveringAnswer).mock.calls[0]![0];
-    expect('listed' in asked ? asked.listed.lines : undefined).toEqual(new Map([['src/a.ts', [{ start: 3, end: 3 }, { start: 8, end: 8 }]]]));
+    expect('listed' in asked ? asked.listed.lines : undefined).toEqual(new Map([['src/a.ts', [{ start: 2, end: 2 }, { start: 3, end: 3 }, { start: 8, end: 8 }]]]));
+  });
+
+  it('hands covering the landed lines in the numbers of the window\'s base, so a record written there reads the function the window changed', async () => {
+    vi.stubEnv('GIT_AUTHOR_DATE', '2026-10-01T12:00:00Z');
+    vi.stubEnv('GIT_COMMITTER_DATE', '2026-10-01T12:00:00Z');
+    const root = primary();
+    const base = git(['rev-parse', 'HEAD'], root).trim();
+    vi.stubEnv('GIT_AUTHOR_DATE', '2026-11-20T12:00:00Z');
+    vi.stubEnv('GIT_COMMITTER_DATE', '2026-11-20T12:00:00Z');
+    // Three lines above everything, and line 8 of the base rewritten: it is line 11 now.
+    write(root, 'src/a.ts', lines(3, 100) + lines(20).replace('export const line8 = 8;', 'export const line8 = 80;'));
+    commit(root, 'landed');
+    publish(root);
+
+    const read = landedOf(root, { files: ['src/a.ts'], after: '2026-11-19' }, 'refs/remotes/origin/main');
+    await landedRecords(root, read);
+
+    const asked = vi.mocked(coveringAnswer).mock.calls.at(-1)![0];
+    const listed = 'listed' in asked ? asked.listed! : undefined;
+    expect(listed?.base).toBe(base);
+    const atBase = await changeSince(listed!, base, root, base);
+    expect(atBase.get('src/a.ts')?.map(({ start, end }) => [start, end])).toEqual([[1, 1], [8, 8]]);
   });
 });

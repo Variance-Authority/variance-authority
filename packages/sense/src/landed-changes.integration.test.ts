@@ -81,6 +81,33 @@ describe('landedChanges', () => {
     expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 9, end: 9, commits: [wrote] }]);
   });
 
+  it('gives a file the window wrote and the checkout no longer holds no region, and keeps both commits listed', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => {
+      writeFileSync(join(root, 'src/a.ts'), twenty);
+      writeFileSync(join(root, 'src/gone.ts'), twenty);
+    });
+    const wrote = commit('2026-11-02', 'wrote', rewrite(root, 'src/gone.ts', 9, 9, 'wrote'));
+    const gone = commit('2026-11-03', 'gone', () => execFileSync('git', ['rm', '--quiet', 'src/gone.ts'], { cwd: root }));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([gone, wrote]);
+    expect(landed.regions).toEqual([]);
+  });
+
+  it('gives a file the checkout removed without a commit no region', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/gone.ts'), twenty));
+    const wrote = commit('2026-11-02', 'wrote', rewrite(root, 'src/gone.ts', 9, 9, 'wrote'));
+    execFileSync('git', ['rm', '--quiet', 'src/gone.ts'], { cwd: root });
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([wrote]);
+    expect(landed.regions).toEqual([]);
+  });
+
   it('credits a commit that deleted lines in one place and wrote in another, in one file, with the lines it wrote alone', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));

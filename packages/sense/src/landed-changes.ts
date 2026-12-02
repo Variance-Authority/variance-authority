@@ -7,7 +7,7 @@
  * commits, and each kept commit is read in two diffs limited to the area's
  * files: what it wrote, from its first parent, and how its tree stands from
  * the checkout's, through which `changeInRecord` carries those lines into
- * today's numbers. A hunk that only removed lines wrote none. A line a later edit replaced is carried to the lines that
+ * today's numbers. A hunk that only removed lines wrote none, and a file the checkout no longer holds keeps none. A line a later edit replaced is carried to the lines that
  * replaced it, and a line deleted since has nowhere to go. Renames are not
  * followed, so a file the window added under a path another file left holds
  * no history before it: that commit is named as the cut, read from one more
@@ -21,7 +21,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
-import { type LineRange } from './test-selection/diff-lines.js';
+import { diffPath, type LineRange } from './test-selection/diff-lines.js';
 import { changeInRecord, changeReadOf, writtenOf } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
@@ -72,8 +72,10 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     // bound: the area's files this one commit touched
     const wrote = git(root, one.compared ? ['diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : ['diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
     const stands = git(root, ['diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
+    // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
+    const absent = new Set(added(stands));
     for (const [file, ranges] of changeInRecord(stands, writtenOf(changeReadOf(wrote)))) {
-      for (const range of ranges) spans.push({ file, range, commit: one.commit });
+      if (!absent.has(file)) for (const range of ranges) spans.push({ file, range, commit: one.commit });
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
@@ -92,9 +94,9 @@ export function unheldBy(root: string, line: Pick<LandedChanges, 'tip' | 'after'
   return line.commits.map(({ commit }) => commit).filter((commit) => missing.has(commit));
 }
 
-/** The files a diff adds: `--- /dev/null` over their header. */
+/** The files a diff adds: `--- /dev/null` over their header, under either prefix, since `-R` swaps them. */
 function added(diff: string): readonly string[] {
-  return [...diff.matchAll(/^--- \/dev\/null\n\+\+\+ b\/(.+)$/gmu)].map((match) => match[1]!);
+  return [...diff.matchAll(/^--- \/dev\/null\n\+\+\+ (.+)$/gmu)].flatMap((match) => diffPath(match[1]!) ?? []);
 }
 
 /** Of the files `commit` added, those git reads as moved from another path. */

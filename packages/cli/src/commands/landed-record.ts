@@ -5,7 +5,9 @@
  *
  * The lines are the source half's own, in the numbers the checkout holds them
  * in and cut to the asked lines, so nothing the mainline did not land is asked
- * about: not the branch's commits, nor an edit not committed. The record,
+ * about: not the branch's commits, nor an edit not committed. They are listed
+ * from the window's base, so they are carried into its numbers first, as a
+ * listed change holds them: a record written at the base reads them there. The record,
  * written at one commit, is joined to lines that many commits wrote: a
  * projection, and said as one. The regions written in commits the record's
  * commit does not hold are named: ancestry says no more, since a run can record
@@ -18,7 +20,7 @@ import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/test
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
 import { outermostOf, unrunOf } from './covering-frame.js';
-import { changeSince, type ListedChange } from './covering-since.js';
+import { changeSince, listedFromTree, type ListedChange } from './covering-since.js';
 import { coveringAnswer } from './covering-suites.js';
 import type { Covering } from './covering.js';
 
@@ -33,9 +35,10 @@ export async function landedRecords(root: string, read: Landed): Promise<readonl
   const oldest = read.commits.at(-1)!;
   if (!oldest.compared) return [{ unavailable: 'the window begins at the first commit, so there is no commit before it to read the change from.' }];
   const base = git(root, ['rev-parse', '--verify', `${oldest.commit}^1`]).trim();
-  const listed: ListedChange = { base, ...listedOf(read), inRecords: new Map() };
+  let listed: ListedChange;
   let answer: Awaited<ReturnType<typeof coveringAnswer>>;
   try {
+    listed = await listedFromTree(listedOf(read), base, root);
     answer = await coveringAnswer({ command: 'covering', root, format: 'json', since: base, listed });
   } catch (error) {
     if (error instanceof OperatorError) return [{ unavailable: error.message }];

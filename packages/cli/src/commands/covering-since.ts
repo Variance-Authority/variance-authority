@@ -59,6 +59,16 @@ export async function changeSince(listed: ListedChange, since: string, root: str
   return at === undefined || at === listed.base ? listed.lines : inRecordAt(listed, at, since, root);
 }
 
+/**
+ * A change read in the tree's numbers, listed from `base`: its lines carried
+ * back into `base`'s numbers, as a listed change holds them, and its hunks'
+ * new side left in the tree's, so a record at any commit is read as
+ * `changeSince` reads a diff's.
+ */
+export async function listedFromTree(change: ChangeRead, base: string, root: string): Promise<ListedChange> {
+  return { base, lines: changeInRecord(await readFrom(base, base, root), change), hunks: change.hunks, inRecords: new Map() };
+}
+
 /** The listed change in the numbers of `at`, read the first time that commit is asked. */
 function inRecordAt(listed: ListedChange, at: string, since: string, root: string): Promise<ReadonlyMap<string, readonly LineRange[]>> {
   const read = listed.inRecords.get(at) ?? readFrom(at, since, root).then((diff) => changeInRecord(diff, listed));
