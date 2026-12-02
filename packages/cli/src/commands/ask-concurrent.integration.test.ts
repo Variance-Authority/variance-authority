@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { concurrent } from '@variance-authority/help/tools';
@@ -139,6 +139,16 @@ describe('variance ask concurrent', () => {
     expect(out).not.toContain('same lines');
   });
 
+  it('names lines changed next to each other as the same lines, since git conflicts on them', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 6, 'export const line6 = 60;');
+
+    expect(await asked(mine)).toContain('  same lines: src/a.ts 5-6');
+  });
+
   it('finds the same lines when the mainline moved them between the two bases', async () => {
     const root = primary();
     const theirs = worktree(root, 'theirs');
@@ -268,17 +278,41 @@ describe('variance ask concurrent', () => {
     expect(out).not.toContain('only its files were compared');
   });
 
-  it('charges an untracked file every line, as `covering --since` reads it', async () => {
+  it('reads an untracked file as the addition a committed one is', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
     write(mine, 'src/new.ts', lines(3));
     write(theirs, 'src/new.ts', lines(5));
+    commit(theirs, 'theirs: new');
+    const committed = await asked(mine);
+    git(['reset', '--quiet', 'HEAD~1'], theirs);
 
-    expect(await asked(mine)).toContain('  same lines: src/new.ts 1-3');
+    expect(committed).toContain('  same lines: src/new.ts 1');
+    expect(await asked(mine)).toBe(committed);
   });
 
-  it('names a binary file both changed whole, since every line of it meets', async () => {
+  it('names an untracked nested repository and a dangling link by name, and still answers', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    for (const at of [mine, theirs]) {
+      mkdirSync(join(at, 'nested'));
+      git(['init', '--quiet'], join(at, 'nested'));
+      write(join(at, 'nested'), 'x.ts', 'x\n');
+      git(['-C', join(at, 'nested'), 'add', '-A'], at);
+      git(['-C', join(at, 'nested'), 'commit', '--quiet', '-m', 'x'], at);
+      symlinkSync(join(home, 'nowhere'), join(at, 'dangling.ts'));
+    }
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    // git reads a link as its target's path, one line; a nested repository has no diff and is named alone.
+    expect(out).toContain('  same lines: dangling.ts 1');
+    expect(out).toContain('  same file: nested/');
+  });
+
+  it('names a binary file both changed as the same file', async () => {
     const root = primary();
     writeFileSync(join(root, 'logo.bin'), Buffer.from([0, 1, 2, 3]));
     commit(root, 'a binary');
@@ -289,8 +323,7 @@ describe('variance ask concurrent', () => {
     writeFileSync(join(theirs, 'logo.bin'), Buffer.from([0, 8, 8, 8]));
 
     const out = await asked(mine);
-    expect(out).toContain('  whole file: logo.bin');
-    expect(out).not.toContain('same file: logo.bin');
+    expect(out).toContain('  same file: logo.bin');
   });
 
   it('measures from the mainline the share names, not the remote head', async () => {
@@ -325,6 +358,28 @@ describe('variance ask concurrent', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain(`Worktree ${gone} could not be read.`);
+  });
+
+  it('names the pull requests as not read when `gh` is not installed', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const bin = join(home, 'git-only');
+    mkdirSync(bin);
+    symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+    vi.stubEnv('PATH', bin);
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
+  });
+
+  it("does not take a fork's pull request on this checkout's branch name for this change", async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    pullRequests([{ number: 12, headRefOid: 'f'.repeat(40), headRefName: 'mine', isCrossRepository: true, files: [{ path: 'src/a.ts' }] }]);
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #12 (mine)');
+    expect(out).toContain('  same file: src/a.ts');
   });
 
   it('names the pull requests as not read when `gh` answers with something that is not its JSON', async () => {
@@ -364,15 +419,19 @@ describe('variance ask concurrent', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
     write(theirs, 'src/new.ts', 'export const added = 1;\n');
+    // Read without taking the index lock, so taking the state refreshes nothing itself.
+    const quiet = (args: readonly string[], at: string): string =>
+      execFileSync('git', args, { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     const state = (): readonly string[] => [root, mine, theirs].flatMap((at) => {
-      const dir = git(['rev-parse', '--absolute-git-dir'], at).trim();
-      return [git(['status', '--porcelain=v2', '--branch'], at), git(['rev-parse', 'HEAD'], at), readFileSync(join(dir, 'index')).toString('base64')];
+      const dir = quiet(['rev-parse', '--absolute-git-dir'], at).trim();
+      return [quiet(['status', '--porcelain=v2', '--branch'], at), quiet(['rev-parse', 'HEAD'], at), readFileSync(join(dir, 'index')).toString('base64')];
     });
-    // `git status` above refreshes each index once, so the state is taken after it settles.
-    state();
+    // A file whose stat moved after the index last saw it: a refresh in passing would rewrite each index.
+    const later = new Date(Date.now() + 60_000);
+    for (const at of [root, mine, theirs]) utimesSync(join(at, 'src/b.ts'), later, later);
     const before = state();
 
-    await asked(mine);
+    expect(await asked(mine)).toContain('same lines');
 
     expect(state()).toEqual(before);
   });

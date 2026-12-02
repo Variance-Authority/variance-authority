@@ -224,11 +224,13 @@ Which other unmerged work touches what the checkout's change touches: every
 other git worktree of the repository, committed and uncommitted, and every open
 pull request `gh` lists. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
-branch — with untracked files read as additions. A change that is both a
-worktree and a pull request is listed once with both places, matched by head
-commit or by branch. For each it names the same lines, in the numbers of this
-change's merge base; a file either changed whole, such as a binary, as a whole
-file; and the remaining files both changed. The changes that share nothing are
+branch; the `docs_concurrent` tool, which cannot select one, always uses the
+remote's head branch and names it — with untracked files read as additions. A
+change that is both a worktree and a pull request is listed once with both
+places, matched by head commit, or by branch for a pull request from this
+repository. For each it names the lines both changed or changed next to each
+other, as git's merge conflicts on, in the numbers of this change's merge base;
+and apart from them the files both changed. The changes that share nothing are
 counted, not listed.
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing

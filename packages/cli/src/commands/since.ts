@@ -129,7 +129,7 @@ export async function diffSince(
     // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
     // path, so no test under it, or that entered a file inside it, is charged.
     const diffed = (async () =>
-      (await run('git', [...PLAIN, 'diff', ...NO_DECORATION, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
+      (await run('git', [...GIT_PLAIN, 'diff', ...DIFF_UNDECORATED, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
         cwd: repository,
         maxBuffer: 64 * 1024 * 1024,
         ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
@@ -165,8 +165,6 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
 
-const PLAIN = GIT_PLAIN;
-const NO_DECORATION = DIFF_UNDECORATED;
 const REVERSED = ['-R', '--src-prefix=b/', '--dst-prefix=a/'];
 
 /** How many untracked files are diffed at once, each by a process of its own. */
@@ -181,7 +179,7 @@ const tops = new Map<string, Promise<string | undefined>>();
 
 /** Files a diff from `base` to the working tree names, one per record. */
 async function changedFiles(run: Run, repository: string, base: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...PLAIN, 'diff', '--name-only', '-z', base], {
+  const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--name-only', '-z', base], {
     cwd: repository,
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -194,7 +192,7 @@ async function changedFiles(run: Run, repository: string, base: string): Promise
  * the edit that imports it arrive together, and only the edit would show.
  */
 async function untrackedFiles(run: Run, repository: string): Promise<readonly string[]> {
-  const { stdout } = await run('git', [...PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
+  const { stdout } = await run('git', [...GIT_PLAIN, 'ls-files', '--others', '--exclude-standard', '-z'], {
     cwd: repository,
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -209,7 +207,7 @@ async function changedAndNew(run: Run, repository: string, base: string): Promis
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
 async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
   try {
-    const { stdout } = await run('git', [...PLAIN, 'diff', '--no-index', ...NO_DECORATION, ...side, '--', '/dev/null', file], {
+    const { stdout } = await run('git', [...GIT_PLAIN, 'diff', '--no-index', ...DIFF_UNDECORATED, ...side, '--', '/dev/null', file], {
       cwd: repository,
       maxBuffer: 64 * 1024 * 1024,
     });

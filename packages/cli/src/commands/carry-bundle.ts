@@ -41,7 +41,6 @@ export const succeeds = (root: string, ...args: string[]): boolean => {
   }
 };
 
-
 /**
  * Write `<dir>/commits.bundle` holding every commit the records under `dir`
  * name that `mainline` does not hold, with what they need beyond it. With no

@@ -6,7 +6,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
-import { remoteOf } from '../share-lines.js';
+import { mainlineRef } from '../share-lines.js';
 import { invocationOf } from './asking.js';
 import { selectMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
@@ -159,7 +159,8 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
 /** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
 export async function concurrentSource(root: string): Promise<Answering> {
   const selected = await selectMainline(root);
-  const mainline = 'unconfigured' in selected || selected.named === undefined ? undefined : `refs/remotes/${remoteOf(selected.share === undefined ? undefined : { share: selected.share })}/${selected.named.name}`;
-  const read = concurrentOf(root, mainline);
+  if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
+  if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
+  const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name));
   return { answer: () => formatConcurrent(read), at: undefined };
 }

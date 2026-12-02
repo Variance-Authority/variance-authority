@@ -5,8 +5,8 @@
  *
  * It reads and stops there. Sharing a file or a line is a place two changes
  * meet, not a conflict, and sharing nothing is a finding within what was read,
- * not independence. A pull request's title and body are never read, so no text
- * another author wrote reaches the answer.
+ * not independence. A pull request's title and body are never read: of another
+ * author's pull request only its number, branch name and paths reach the answer.
  */
 
 // compass: variance-authority.report.agent-surface
@@ -24,6 +24,9 @@ import { plural } from './format.js';
  */
 export const MAINLINE = 'refs/remotes/origin/HEAD';
 
+/** How long `gh` may take before it is stopped and the pull requests are named as not read: a stalled network answers nothing. */
+const GH_TIMEOUT_MS = 30_000;
+
 /** As many open pull requests as are read; a list this long says more may be open. */
 const PULL_REQUESTS_READ = 200;
 
@@ -39,7 +42,8 @@ export interface Concurrent extends UnmergedChanges {
 export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } {
   let out: string;
   try {
-    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,files'], {
+    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,isCrossRepository,files'], {
+      timeout: GH_TIMEOUT_MS,
       cwd: root,
       encoding: 'utf8',
       maxBuffer: Infinity,
@@ -52,8 +56,8 @@ export function openPullRequests(root: string): { readonly listed: readonly List
     return { unread: `\`gh pr list\` failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}` };
   }
   try {
-    const rows = JSON.parse(out) as readonly { number: number; headRefOid: string; headRefName: string; files?: readonly { path: string }[] }[];
-    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, files: (row.files ?? []).map((file) => file.path) })) };
+    const rows = JSON.parse(out) as readonly { number: number; headRefOid: string; headRefName: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
+    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.isCrossRepository === true ? { crossRepository: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
   } catch {
     return { unread: '`gh pr list` answered with something that is not its JSON' };
   }
@@ -90,7 +94,6 @@ function shared(one: Sharing): readonly string[] {
   return [
     places.map(placeOf).join(', '),
     ...[...one.lines].map(([file, ranges]) => `  same lines: ${file} ${spans(ranges)}`),
-    ...(one.whole.length === 0 ? [] : [`  whole file: ${one.whole.join(', ')}`]),
     ...(one.files.length === 0 ? [] : [`  same file: ${one.files.join(', ')}`]),
   ];
 }

@@ -359,17 +359,22 @@ const LANDED_BEFORE_PUBLISHED = 86_400_000;
  */
 export async function keptInOrder(config: Pick<Config, 'share'>, mainline: string, kept: ReadonlySet<string>, opens: number, cwd: string): Promise<readonly string[]> {
   const { keptBehind } = await import('@variance-authority/sense/test-selection');
-  return [...keptBehind(cwd, `refs/remotes/${remoteOf(config)}/${mainline}`, kept, { firstParent: true, landedAfter: opens - LANDED_BEFORE_PUBLISHED })].reverse();
+  return [...keptBehind(cwd, mainlineRef(config, mainline), kept, { firstParent: true, landedAfter: opens - LANDED_BEFORE_PUBLISHED })].reverse();
 }
 
 /** `HEAD`'s merge base with `mainline` as this clone last fetched it. */
 export async function mergeBase(config: Pick<Config, 'share'>, mainline: string, cwd: string): Promise<string | undefined> {
-  const base = (await git(['merge-base', 'HEAD', `refs/remotes/${remoteOf(config)}/${mainline}`], cwd))?.trim();
+  const base = (await git(['merge-base', 'HEAD', mainlineRef(config, mainline)], cwd))?.trim();
   return base === undefined || base === '' ? undefined : base;
 }
 
+/** The tracking ref this clone holds `mainline` under. */
+export function mainlineRef(config: Pick<Config, 'share'> | undefined, mainline: string): string {
+  return `refs/remotes/${remoteOf(config)}/${mainline}`;
+}
+
 /** The remote whose tracking refs hold the mainlines: `share.remote`, or `origin`. */
-export function remoteOf(config: Pick<Config, 'share'> | undefined): string {
+function remoteOf(config: Pick<Config, 'share'> | undefined): string {
   return config?.share?.remote ?? 'origin';
 }
 
