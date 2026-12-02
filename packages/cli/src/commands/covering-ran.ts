@@ -19,12 +19,11 @@ import {
   testPlaces,
   type ExecutionIndex,
   type ExecutionTest,
-  type HeldNames,
   type Placement,
 } from '@variance-authority/sense/test-selection';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
-import { basesOf, standsOf, unitsOf, verdictOf, type Judged, type Unit } from './covering-ran-stands.js';
+import { basesOf, standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
@@ -284,7 +283,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const bases = evidence === undefined || base === undefined ? new Map<string, HeldNames>() : basesOf(evidence, base, cut);
+  const bases = evidence === undefined || base === undefined ? undefined : basesAt(evidence, base, cut, held, holding === undefined ? undefined : snapshot);
   const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));
@@ -294,6 +293,18 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
     ? undefined
     : textsHolding(writers, answer.file!, fileText, names.get(answer.file!)!, evidence);
   return { ran, ...(ranOver === undefined ? {} : { ranOver }) };
+}
+
+/**
+ * The diff's base, as the reading asks `ranOver` of it: its names, and, where
+ * a test file holds a changed file as a precondition of the record at
+ * `snapshot`, the test files whose row records another text than the base's,
+ * read as `heldAsPrecondition` reads them against the held text. A file whose
+ * base text was not read is the held text there.
+ */
+function basesAt(evidence: Evidence, base: string, cut: Parameters<typeof basesOf>[2], held: ReadonlyMap<string, string>, snapshot: string | undefined): Bases {
+  const texts = new Map([...held].map(([file, text]) => [file, evidence.committed.get(base)?.get(file) ?? text] as const));
+  return basesOf(evidence, base, cut, snapshot === undefined ? evidence.ranOther : heldAsPrecondition(snapshot, [...held.keys()], texts)?.ranOther);
 }
 
 /**

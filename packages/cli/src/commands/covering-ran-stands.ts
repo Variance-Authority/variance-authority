@@ -79,7 +79,7 @@ export type Verdict = Pick<RanStand, 'files' | 'text' | 'base' | 'other' | 'abse
  * hides it. `asked` is how many asked files are held, so `files` is named only
  * when the unit is judged on fewer.
  */
-export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region, bases: ReadonlyMap<string, HeldNames>): Verdict {
+export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region, bases: Bases | undefined): Verdict {
   if (judged.size === 0) return {};
   const files = judged.size === asked ? {} : { files: [...judged.keys()] };
   const same: string[] = [];
@@ -93,12 +93,12 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
       unknown.push(names.unknown);
       continue;
     }
-    const atBase = bases.get(file);
+    const atBase = bases?.names.get(file);
     const rans = unit.runs.map((run): RanOver | 'base' => {
       const ran = ranOver(run, unit.test, file, names, evidence, precondition);
       // A run over another text than the held one ran over the base's when `ranOver` tells the base's names as its text.
       if (atBase === undefined || typeof ran !== 'object' || !('text' in ran)) return ran;
-      return ranOver(run, unit.test, file, atBase, evidence, precondition) === 'held' ? 'base' : ran;
+      return ranOver(run, unit.test, file, atBase, bases!.evidence, precondition) === 'held' ? 'base' : ran;
     });
     const unread = rans.flatMap((ran) => (typeof ran === 'object' && 'unknown' in ran ? [ran.unknown] : []));
     if (unread.length > 0) unknown.push(unread[0]!);
@@ -131,20 +131,37 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
 }
 
 /**
+ * The diff's base as `ranOver` is asked of it in place of the held text: each
+ * asked file's names there, and the evidence with the test files whose
+ * precondition row records another text than the base's.
+ */
+export interface Bases {
+  readonly names: ReadonlyMap<string, HeldNames>;
+  readonly evidence: Evidence;
+}
+
+/**
  * Each asked file the diff's base holds, by the names `ranOver` tells a text
  * by, as the held text's are: git's blob name there, the rows' digest where
  * the record's rows were cut from that blob (`cut`), and the digest of its
- * text where it was read, which it is wherever it is not the held text.
+ * text where it was read, which it is wherever it is not the held text. And
+ * the evidence, with `ranOther` read against the base's texts.
  */
-export function basesOf(evidence: Evidence, base: string, cut: ReadonlyMap<string, { readonly blob: string; readonly digest: string }>): ReadonlyMap<string, HeldNames> {
+export function basesOf(
+  evidence: Evidence,
+  base: string,
+  cut: ReadonlyMap<string, { readonly blob: string; readonly digest: string }>,
+  ranOther: ReadonlyMap<string, readonly string[]> | undefined,
+): Bases {
   const texts = evidence.committed.get(base);
-  return new Map(
+  const names = new Map(
     [...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => {
       const text = texts?.get(file);
       const rows = cut.get(file);
       return [file, { blob, digest: rows?.blob === blob ? rows.digest : undefined, ...(text === undefined ? {} : { own: digestString(text) }) }] as const;
     }),
   );
+  return { names, evidence: { ...evidence, ranOther } };
 }
 
 /** Why a test file's runs ran over different texts of `file` leave its cases' text not known. */

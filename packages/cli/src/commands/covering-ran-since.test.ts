@@ -105,6 +105,24 @@ describe('a covering answer under --since says when the test files it names last
     expect(text).not.toContain('src/pay.test.ts ran over another text');
   });
 
+  it('says the run that wrote a snapshot naming no commit ran over a precondition as it is at the diff\'s base, when its row records the base\'s digest', async () => {
+    const landed = iso(Date.now() - 6 * MINUTE);
+    const { at } = await checkout({
+      recordedAt: null,
+      setup: 'export const setup = 1;\n',
+      runs: () => ({ latest: landed, runs: 1, landings: [{ files: ['src/pay.test.ts'], first: landed, latest: landed, runs: 1 }] }),
+    });
+    // `src/pay.test.ts` holds `src/setup.ts` as a precondition, and its row records the committed text's digest.
+    await writeFile(join(at, 'src/setup.ts'), 'export const setup = 2;\n');
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], text: 'base', base: ['src/setup.ts'] }] });
+    expect(text).toContain('src/pay.test.ts ran over src/setup.ts as it is at the diff\'s base');
+    expect(text).not.toContain('another text');
+  });
+
   it('claims no text of a changed file that is not on disk, and says it is not', async () => {
     const edited = PAY.replace('return amount;', 'return amount + 0;');
     const { at } = await checkout({
