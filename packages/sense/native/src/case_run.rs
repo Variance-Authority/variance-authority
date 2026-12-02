@@ -129,7 +129,7 @@ impl CaseJournals {
     /// where none entered one.
     #[napi(catch_unwind)]
     pub fn checks(&self) -> Option<Vec<CaseCheck>> {
-        let checked = &self.detail().checked;
+        let checked = &detail(&self.run).checked;
         (!checked.is_empty()).then(|| {
             checked
                 .iter()

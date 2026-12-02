@@ -177,7 +177,7 @@ export function foldRun(
       // and not asked by a shard that is a part of one whole run. A cached record
       // under other probes goes first, whichever run this is.
       await prepareRecord(lock, root, laidProbes(current), { alone: run.alone });
-      await landRun(coverageFile, current, root, undefined, cases, undefined, landing);
+      await landRun(coverageFile, current, root, undefined, cases, landing);
       markCheckout(repositoryRoot(root));
     });
     // A run that placed no module says so once the snapshot saying every file
