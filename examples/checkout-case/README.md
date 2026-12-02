@@ -7,7 +7,7 @@ output as the command printed it.
 
 ## What it produces
 
-`generate` rebuilds a throwaway git repository under `.work/` from [`src/`](src),
+`generate` rebuilds a throwaway git repository under `.work/` from [`shop/`](shop),
 gives it a short dated mainline history, records one Vitest run, and writes one
 file per question to [`artifacts/`](artifacts), all of which are committed:
 
@@ -32,4 +32,14 @@ From the repository root, after `yarn install && yarn build`:
 yarn workspace @variance-authority/example-checkout-case generate
 ```
 
-It takes a few seconds and needs no network.
+It takes a few seconds. [`scripts/run-case.mjs`](scripts/run-case.mjs) runs the
+case and returns each terminal; `generate` writes them. The shop's own tests run
+only inside that repository, never in this one's suite.
+
+The integration test in [`src/`](src) runs the case again and checks that every
+committed artifact is what the commands print today, apart from the two
+time-bearing lines:
+
+```bash
+yarn vitest run --config vitest.integration.config.mts examples/checkout-case
+```
