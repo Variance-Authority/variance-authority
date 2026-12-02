@@ -21,4 +21,4 @@ chains end: src/pricing/apply-discount.ts → src/pricing/policy.ts
   10: return { lines, ...applyDiscount(subtotal(lines), couponCode) };
 3 src/receipt/receipt.ts (type import) → src/checkout/checkout.ts → …
   11: if (order.coupon !== undefined) rows.push(`${order.coupon}  -${money(order.discountCents)}`);
-Snapshot 2026-12-02T11:31:54.627Z may miss later changes: run `variance index`.
+Snapshot 2026-12-02T11:54:07.694Z may miss later changes: run `variance index`.

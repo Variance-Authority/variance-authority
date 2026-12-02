@@ -5,4 +5,4 @@ Lines are numbered as that commit holds them. Sharing a file or a line is where 
 worktree ../shop-coupons (coupons)
   same lines: src/pricing/apply-discount.ts 21
 
-Open pull requests were not read: `gh pr list` failed (exit 1).
+No open pull requests to read: no remote of this checkout is on GitHub.

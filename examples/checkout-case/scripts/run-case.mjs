@@ -13,7 +13,7 @@
 // history, records one Vitest run through the selection seam, and asks the
 // real `variance` commands about it. Nothing here is written by hand.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -162,14 +162,6 @@ function build() {
   // Coordination: a neighbouring worktree edits the same line.
   git(['worktree', 'add', '-q', neighbour, '-b', 'coupons']);
   edit('src/pricing/apply-discount.ts', 'const share = Math.min(coupon.share, policy.maxCouponShare);', 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.3);', neighbour);
-  // The origin is a local bare repository, so `gh` cannot list its pull
-  // requests: an installed `gh` fails and a missing one is reported missing.
-  // A `gh` that fails the way an installed one does gives every machine the
-  // same line, until #1996 stops asking `gh` about an origin GitHub does not host.
-  const bin = join(work, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
-  chmodSync(join(bin, 'gh'), 0o755);
-  ask('coordination', ['ask', 'concurrent'], { env: { PATH: `${bin}:${process.env.PATH}` } });
+  ask('coordination', ['ask', 'concurrent']);
   return answers;
 }
