@@ -70,12 +70,16 @@ export function publish(root: string): void {
   git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
 }
 
-/** A primary checkout on `main`, cloned from `origin`, with three files of twenty lines, published as the mainline. */
-export function primary(): string {
+/**
+ * A primary checkout on `main`, cloned from `origin` at `url`, with three files
+ * of twenty lines, published as the mainline. The origin is on GitHub unless
+ * `url` says otherwise, so the stub `gh` is asked.
+ */
+export function primary(url = 'https://github.com/acme/app.git'): string {
   const root = join(home, 'repo');
   mkdirSync(root);
   git(['init', '--quiet', '--initial-branch', 'main'], root);
-  git(['remote', 'add', 'origin', join(home, 'origin.git')], root);
+  git(['remote', 'add', 'origin', url], root);
   write(root, 'src/a.ts', lines(20));
   write(root, 'src/b.ts', lines(20));
   write(root, 'src/c.ts', lines(20));

@@ -39,12 +39,51 @@ const FILES_LISTED = 100;
 export interface Concurrent extends UnmergedChanges {
   /** Why the open pull requests were not read, when they were not. */
   readonly pullRequestsUnread?: string;
+  /** Why none can be open, when no remote is on GitHub: there was nothing to read, and nothing failed. */
+  readonly pullRequestsNone?: string;
   /** True when `gh` listed as many as were asked for, so more may be open. */
   readonly pullRequestsCapped?: boolean;
 }
 
-/** Open pull requests from `gh`, or why there are none to read. */
-export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } {
+/** What `gh` says when no remote of the checkout is on a GitHub host it knows: its refusal to name a repository, not a failure to read one. */
+const NO_GITHUB_HOST = 'point to a known GitHub host';
+
+/**
+ * Whether a remote URL names a host, as git reads it: a `scheme://` URL other
+ * than `file://`, or the scp-like `host:path`, whose colon comes before any
+ * slash. A path, a `file://` URL and a drive letter name none, so they are
+ * repositories on this machine, which no pull request can be open on.
+ */
+function hosted(url: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
+  if (scheme !== null) return scheme[1]?.toLowerCase() !== 'file';
+  if (/^[a-z]:[\\/]/iu.test(url)) return false;
+  const colon = url.indexOf(':');
+  const slash = url.indexOf('/');
+  return colon > 0 && (slash === -1 || colon < slash);
+}
+
+/** The fetch URL of each remote of the checkout at `root`, as git rewrites it; absent when git cannot say, so `gh` is asked. */
+function remoteUrls(root: string): readonly string[] | undefined {
+  try {
+    const out = execFileSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\n').flatMap((row) => {
+      const fetched = /^\S+\t(.+) \(fetch\)$/u.exec(row);
+      return fetched?.[1] === undefined ? [] : [fetched[1]];
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Open pull requests from `gh`, why they were not read, or why none can be
+ * open. `gh` is not asked when no remote names a host; when one does, `gh`
+ * decides which hosts are GitHub, Enterprise hosts it is logged in to among them.
+ */
+export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } | { readonly none: string } {
+  const urls = remoteUrls(root);
+  if (urls !== undefined && !urls.some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
   let out: string;
   try {
     out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], {
@@ -57,6 +96,10 @@ export function openPullRequests(root: string): { readonly listed: readonly List
   } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (code === 'ENOENT') return { unread: '`gh` is not installed' };
+    const stderr = (error as { stderr?: unknown }).stderr;
+    if (typeof stderr === 'string' && stderr.includes(NO_GITHUB_HOST)) {
+      return { none: 'no remote of this checkout is on a GitHub host `gh` knows; `gh auth login --hostname <host>` adds one' };
+    }
     const status = (error as { status?: unknown }).status;
     return { unread: `\`gh pr list\` failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}` };
   }
@@ -96,6 +139,7 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
     const read = unmergedChanges(root, mainline, listed, planned);
     if (pulls === undefined) return read;
     if ('unread' in pulls) return { ...read, pullRequestsUnread: pulls.unread };
+    if ('none' in pulls) return { ...read, pullRequestsNone: pulls.none };
     return pulls.listed.length >= PULL_REQUESTS_READ ? { ...read, pullRequestsCapped: true } : read;
   } catch (error) {
     throw operatorError(
@@ -152,6 +196,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...read.otherBase.map(({ number, base }) => `#${String(number)}: \`gh\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
     ...read.filesCut.map((number) => `#${String(number)}: \`gh\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
     ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
+    ...(read.pullRequestsNone === undefined ? [] : [`No open pull requests to read: ${read.pullRequestsNone}.`]),
     ...(read.pullRequestsCapped === true ? [`Only the first ${String(PULL_REQUESTS_READ)} open pull requests were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
