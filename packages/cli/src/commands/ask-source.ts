@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, containmentOf, declarationLookupsOf, discover, formatContainment, importingOf, intersection, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
@@ -152,4 +152,10 @@ export async function readChanged(path: string): Promise<readonly string[]> {
 export function containmentSource(root: string, input: Readonly<Record<string, unknown>>): Answering {
   const figures = containmentOf(root, input);
   return { answer: () => formatContainment(figures), data: () => figures, at: undefined };
+}
+
+/** `concurrent` reads git and `gh`, so it has no generation to date it by. */
+export function concurrentSource(root: string): Answering {
+  const read = concurrentOf(root);
+  return { answer: () => formatConcurrent(read), at: undefined };
 }

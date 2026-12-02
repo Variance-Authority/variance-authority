@@ -5,6 +5,7 @@ import { snapshotLine } from './caught-up.js';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
 import { classify } from './tools/classify.js';
+import { concurrent } from './tools/concurrent.js';
 import { containment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { entrypoint } from './tools/entrypoint.js';
@@ -69,7 +70,7 @@ export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retried
  * `HELP_TOOLS` is this order with `docs_intersection`, which crosses them.
  */
 const ALONE: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, stack, gaps];
 
 /** Every question above, crossed; built over the list so a question that joins it can be an operand. */
 const intersection = intersectionOf<Help>(ALONE);
@@ -121,7 +122,8 @@ const intersection = intersectionOf<Help>(ALONE);
  * `docs_journey_map` reads it around one file, nearest first;
  * `docs_test_composition` around one test: its pieces, its wholes, and what no
  * piece entered; `docs_test_claims` sets that test's name and recorded steps
- * beside what it ran, adds and passed by. `docs_containment` reads git.
+ * beside what it ran, adds and passed by. `docs_containment` reads git;
+ * `docs_concurrent` reads git and `gh` for the other unmerged changes.
  *
  * `docs_stack` answers what a location may import that nobody wrote: the
  * third-party packages its owning manifest declares, read from the published
@@ -133,7 +135,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * told a name is undocumented is the agent best placed to write the paragraph.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, stack, gaps];
 
 
 export const SERVER_NAME = 'variance-authority-help';
@@ -152,7 +154,8 @@ export const HELP: Served<Help> = {
  */
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
-export { classify, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { concurrentOf, formatConcurrent, type Concurrent } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';

@@ -15,6 +15,7 @@ the answer. Run them from the checkout you are asking about.
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| a change in progress, and the question of which other unmerged work touches it | `concurrent` |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -216,6 +217,23 @@ selects on them. Packages are the ones the workspace lists now that hold source
 now, another package is one the commit changed no source in, and a test-only
 tree is a package or a top folder holding tests and no source. With none listed
 there are no figures.
+
+## `concurrent`
+
+Which other unmerged work touches what the checkout's change touches: every
+other git worktree of the repository, committed and uncommitted, and every open
+pull request `gh` lists. Each change is its diff from its merge base with
+`refs/remotes/origin/HEAD`; a change that is both a worktree and a pull request
+is listed once with both places. For each it names the same lines, in the
+numbers of this change's merge base, and apart from them the same files; the
+changes that share nothing are counted, not listed.
+
+Sharing a line is where two changes meet, not a conflict, and sharing nothing
+is a finding within what was read. A pull request whose head this clone does not
+hold is compared by its files only, and says so. With no `gh`, or none signed
+in, the worktrees still answer and the pull requests are named as not read.
+Nothing is written: no index is refreshed, and no pull request's title or body
+is read.
 
 ## `variance layers`: dependencies of entry packages
 

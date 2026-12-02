@@ -1,0 +1,229 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
+import { EXIT_CLEAN } from '../exit.js';
+
+/**
+ * `variance ask concurrent`, through the command a person types, over a
+ * repository whose mainline is a remote-tracking ref and whose other unmerged
+ * work sits in sibling worktrees and in pull requests a stub `gh` lists.
+ */
+
+const cwd = process.cwd();
+let home: string;
+
+beforeEach(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
+  gh('exit 1');
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+});
+
+function git(args: readonly string[], root: string): string {
+  return execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+}
+
+/** `gh` on the path, as a shell script whose body is `body`. */
+function gh(body: string): void {
+  const bin = join(home, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
+}
+
+/** A `gh pr list` that names `rows`, whatever it is asked. */
+function pullRequests(rows: readonly object[]): void {
+  const file = join(home, 'prs.json');
+  writeFileSync(file, JSON.stringify(rows));
+  gh(`cat '${file}'`);
+}
+
+const lines = (count: number, from = 1): string => Array.from({ length: count }, (_, at) => `export const line${String(from + at)} = ${String(from + at)};`).join('\n') + '\n';
+
+function write(root: string, file: string, text: string): void {
+  mkdirSync(dirname(join(root, file)), { recursive: true });
+  writeFileSync(join(root, file), text);
+}
+
+/** Replace line `at` (1-based) of `file` with `text`. */
+function edit(root: string, file: string, at: number, text: string): void {
+  const body = readFileSync(join(root, file), 'utf8').split('\n');
+  body[at - 1] = text;
+  writeFileSync(join(root, file), body.join('\n'));
+}
+
+function commit(root: string, message: string): void {
+  git(['add', '-A'], root);
+  git(['commit', '--quiet', '-m', message], root);
+}
+
+/** The mainline as a fetch would have left it: `origin/main`, named by `origin/HEAD`. */
+function publish(root: string): void {
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD'], root);
+  git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
+}
+
+/** A primary checkout on `main` with two files of twenty lines, published as the mainline. */
+function primary(): string {
+  const root = join(home, 'repo');
+  mkdirSync(root);
+  git(['init', '--quiet', '--initial-branch', 'main'], root);
+  write(root, 'src/a.ts', lines(20));
+  write(root, 'src/b.ts', lines(20));
+  write(root, 'src/c.ts', lines(20));
+  commit(root, 'seed');
+  publish(root);
+  return root;
+}
+
+/** A worktree of `root` on a new branch `name`, cut from `from`. */
+function worktree(root: string, name: string, from = 'refs/remotes/origin/main'): string {
+  const path = join(home, name);
+  git(['worktree', 'add', '--quiet', '-b', name, path, from], root);
+  return path;
+}
+
+async function run(argv: readonly string[]): Promise<{ code: number; out: string; err: string }> {
+  let out = '';
+  let err = '';
+  const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
+  return { code, out, err };
+}
+
+async function asked(at: string): Promise<string> {
+  process.chdir(at);
+  const answered = await run(['ask', 'concurrent']);
+  expect(answered.err).toBe('');
+  expect(answered.code).toBe(EXIT_CLEAN);
+  return answered.out;
+}
+
+describe('variance ask concurrent', () => {
+  it('names a worktree that changed the same lines, from either side, with the lines', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    commit(mine, 'mine: five');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;'); // uncommitted
+
+    const fromMine = await asked(mine);
+    expect(fromMine).toContain(`worktree ${theirs} (theirs)`);
+    expect(fromMine).toContain('  same lines: src/a.ts 5');
+
+    const fromTheirs = await asked(theirs);
+    expect(fromTheirs).toContain(`worktree ${mine} (mine)`);
+    expect(fromTheirs).toContain('  same lines: src/a.ts 5');
+  });
+
+  it('names the same file apart from the same lines', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 2, 'export const line2 = 20;');
+    edit(theirs, 'src/a.ts', 18, 'export const line18 = 180;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).toContain('  same file: src/a.ts');
+    expect(out).not.toContain('same lines');
+  });
+
+  it('finds the same lines when the mainline moved them between the two bases', async () => {
+    const root = primary();
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/a.ts', 10, 'export const line10 = 100;');
+    commit(theirs, 'theirs: ten');
+    // The mainline then puts three lines on top of the file, and mine is cut after it.
+    write(root, 'src/a.ts', lines(3, 100) + readFileSync(join(root, 'src/a.ts'), 'utf8'));
+    commit(root, 'three on top');
+    publish(root);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 13, 'export const line10 = 1000;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).toContain('  same lines: src/a.ts 13');
+  });
+
+  it('counts a change that shares nothing and does not list it', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 2, 'export const line2 = 20;');
+    edit(theirs, 'src/b.ts', 2, 'export const line2 = 20;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain(theirs);
+    expect(out).toContain('1 other change shares nothing with this one.');
+  });
+
+  it('lists a change that is a worktree and a pull request once, with both places', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(theirs, 'theirs: five');
+    const head = git(['rev-parse', 'HEAD'], theirs).trim();
+    pullRequests([{ number: 7, headRefOid: head, headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs), pull request #7`);
+    expect(out.split(`worktree ${theirs}`)).toHaveLength(2);
+    expect(out).not.toMatch(/^pull request #7/mu);
+  });
+
+  it('compares a pull request whose head this clone does not hold by its files alone, and says so', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }, { path: 'src/c.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (elsewhere)');
+    expect(out).toContain('  same file: src/a.ts');
+    expect(out).toContain('#9: its head is not in this clone, so only its files were compared.');
+  });
+
+  it('answers the worktrees and names the pull requests as not read when `gh` fails', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
+  });
+
+  it('leaves every worktree, index and HEAD as it found them', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    write(theirs, 'src/new.ts', 'export const added = 1;\n');
+    const state = (): readonly string[] => [root, mine, theirs].flatMap((at) => {
+      const dir = git(['rev-parse', '--absolute-git-dir'], at).trim();
+      return [git(['status', '--porcelain=v2', '--branch'], at), git(['rev-parse', 'HEAD'], at), readFileSync(join(dir, 'index')).toString('base64')];
+    });
+    // `git status` above refreshes each index once, so the state is taken after it settles.
+    state();
+    const before = state();
+
+    await asked(mine);
+
+    expect(state()).toEqual(before);
+  });
+});
