@@ -212,12 +212,8 @@ function readAgainst(root: string, mine: ReadChange, read: Candidate['read'], li
 /** A pull request's commit read, or why only its listed files can be. */
 function pullChange(root: string, head: string, mainline: string): Candidate['read'] {
   if (!holdsCommit(root, head)) return { filesOnly: 'head-not-held' };
-  try {
-    const change = commitChange(root, head, mainline);
-    return change === undefined ? { filesOnly: 'lines-unread' } : { change };
-  } catch {
-    return { filesOnly: 'lines-unread' };
-  }
+  const change = commitChange(root, head, mainline);
+  return change === undefined ? { filesOnly: 'lines-unread' } : { change };
 }
 
 interface Candidate {
