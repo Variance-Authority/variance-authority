@@ -85,6 +85,22 @@ describe('variance ask concurrent --files', () => {
     expect(out).toContain('  same lines: src/a.ts 4-5');
   });
 
+  it('keeps the insertion point of a named range that holds both lines this checkout inserted and lines it kept', async () => {
+    const root = primary();
+    const theirs = worktree(root, 'theirs');
+    for (const at of [3, 4]) edit(theirs, 'src/a.ts', at, `export const line${String(at)} = ${String(at * 10)};`);
+    commit(theirs, 'theirs: three and four');
+    const mine = worktree(root, 'mine');
+    const body = readFileSync(join(mine, 'src/a.ts'), 'utf8').split('\n');
+    body.splice(5, 0, 'export const mine6 = 6;'); // after base line 5, uncommitted
+    write(mine, 'src/a.ts', body.join('\n'));
+
+    const out = await asked(mine, '--files', 'src/a.ts:6-7');
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    // Line 6 stands in the gap after base line 5, which lies next to theirs at 4; line 7 is base 6, apart from it.
+    expect(out).toContain('  same lines: src/a.ts 4');
+  });
+
   it('answers the `files` the `docs_concurrent` tool is given, and names the question in the wire spelling when nothing is', async () => {
     const { mine, theirs } = planning();
 

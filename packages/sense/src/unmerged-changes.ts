@@ -167,7 +167,7 @@ const inverse = (hunks: readonly Hunk[]): readonly Hunk[] =>
 /**
  * Named lines, read as the checkout holds them, in its base's numbers: carried
  * back through the checkout's own change to the file. Lines the change only
- * inserted stand after the base line they follow. A file named with no lines
+ * inserted stand after the base line they follow, beside the lines it kept. A file named with no lines
  * compares by name alone.
  */
 function plannedAt(planned: readonly PlannedPlace[], mine: ReadChange): ReadonlyMap<string, readonly LineRange[]> {
@@ -179,7 +179,7 @@ function plannedAt(planned: readonly PlannedPlace[], mine: ReadChange): Readonly
     const back = inverse(mine.hunks.get(file) ?? []);
     const placed = placeThrough(back, { startLine: lines.start, endLine: lines.end });
     if (placed !== undefined) ranges.push({ start: placed.lines.startLine, end: placed.lines.endLine });
-    else ranges.push(...written(back, lines));
+    ranges.push(...written(back, lines));
   }
   return out;
 }
