@@ -36,12 +36,20 @@ export function filesOf(input: Readonly<Record<string, unknown>>): readonly stri
   return [...new Set(files)];
 }
 
+/** Each file as said, split at a trailing `:<line>` or `:<first>-<last>` into the path and the lines it names. */
+export function placesOf(files: readonly string[]): readonly { readonly said: string; readonly file: string; readonly lines?: { readonly start: number; readonly end: number } }[] {
+  return files.map((said) => {
+    const at = /^(.+):(\d+)(?:-(\d+))?$/u.exec(said);
+    if (at === null) return { said, file: said };
+    const start = Number(at[2]);
+    return { said, file: at[1]!, lines: { start, end: at[3] === undefined ? start : Number(at[3]) } };
+  });
+}
+
 /** Each file as said, split at a trailing `:<line>` into the path and the line asked about. */
 export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
-  return files.map((said) => {
-    const at = /^(.+):(\d+)$/u.exec(said);
-    return at === null ? { file: said } : { file: at[1]!, line: Number(at[2]) };
-  });
+  return placesOf(files).map(({ said, file, lines }) =>
+    lines === undefined || lines.start !== lines.end ? { file: said } : { file, line: lines.start });
 }
 
 /**

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
@@ -172,7 +172,49 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
-    expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
+    expect(out).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
+  });
+
+  it.each([
+    ['a path', (): string => join(home, 'origin.git')],
+    ['a `file://` URL', (): string => `file://${join(home, 'origin.git')}`],
+  ])('says there are no pull requests to read, and does not ask `gh`, when every remote is a local repository named by %s', async (_, url) => {
+    const root = primary(url());
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    const asks = join(home, 'gh-asked');
+    gh(`touch '${asks}'; exit 1`);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).not.toContain('were not read');
+    expect(out).toContain('No open pull requests to read: no remote of this checkout is on GitHub.');
+    expect(existsSync(asks)).toBe(false);
+  });
+
+  it('says there are no pull requests to read when `gh` knows no GitHub host among the remotes', async () => {
+    const root = primary('git@gitlab.example:acme/app.git');
+    const mine = worktree(root, 'mine');
+    gh("echo 'none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`' >&2; exit 1");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('were not read');
+    expect(out).toContain('No open pull requests to read: no remote of this checkout is on a GitHub host `gh` knows.');
+  });
+
+  it('asks `gh` when `GH_REPO` names the repository, though every remote is a local repository', async () => {
+    const root = primary(join(home, 'origin.git'));
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GH_REPO', 'acme/app');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('No open pull requests to read');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
@@ -215,6 +257,7 @@ describe('variance ask concurrent, with pull requests', () => {
     const bin = join(home, 'git-only');
     mkdirSync(bin);
     symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     vi.stubEnv('PATH', bin);
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
@@ -235,6 +278,7 @@ describe('variance ask concurrent, with pull requests', () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     gh("echo 'not json'");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` answered with something that is not its JSON.');
   });

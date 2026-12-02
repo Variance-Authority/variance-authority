@@ -17,6 +17,7 @@ export let home: string;
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
+  vi.stubEnv('GH_REPO', undefined); // the remotes name the repository, as on a checkout with nothing set
   gh('exit 1');
 });
 
@@ -70,12 +71,16 @@ export function publish(root: string): void {
   git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
 }
 
-/** A primary checkout on `main`, cloned from `origin`, with three files of twenty lines, published as the mainline. */
-export function primary(): string {
+/**
+ * A primary checkout on `main`, cloned from `origin` at `url`, with three files
+ * of twenty lines, published as the mainline. The origin is on GitHub unless
+ * `url` says otherwise, so the stub `gh` is asked.
+ */
+export function primary(url = 'https://github.com/acme/app.git'): string {
   const root = join(home, 'repo');
   mkdirSync(root);
   git(['init', '--quiet', '--initial-branch', 'main'], root);
-  git(['remote', 'add', 'origin', join(home, 'origin.git')], root);
+  git(['remote', 'add', 'origin', url], root);
   write(root, 'src/a.ts', lines(20));
   write(root, 'src/b.ts', lines(20));
   write(root, 'src/c.ts', lines(20));
@@ -91,9 +96,10 @@ export function worktree(root: string, name: string, from = 'refs/remotes/origin
   return path;
 }
 
-export async function asked(at: string): Promise<string> {
+/** `variance ask concurrent` with `args`, run in `at`. */
+export async function asked(at: string, ...args: readonly string[]): Promise<string> {
   process.chdir(at);
-  const answered = await run(['ask', 'concurrent']);
+  const answered = await run(['ask', 'concurrent', ...args]);
   expect(answered.err).toBe('');
   expect(answered.code).toBe(EXIT_CLEAN);
   return answered.out;
