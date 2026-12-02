@@ -29,6 +29,10 @@ and lets the environment say what the session is:
   `cache`.
 - **In a browser**, `nextSession()` starts a new one between runs.
 
+[The isolator](https://variance-authority.dev/docs/isolation) explains why
+state moves per session rather than modules loading again; this README is its
+reference.
+
 ```bash
 npm install --save-dev @variance-authority/isolator @variance-authority/ioc
 ```
