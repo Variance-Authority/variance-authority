@@ -205,6 +205,18 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).toContain('No open pull requests to read: no remote of this checkout is on a GitHub host `gh` knows.');
   });
 
+  it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
+    const root = primary(join(home, 'origin.git'));
+    git(['remote', 'set-url', '--push', 'origin', 'https://github.com/acme/app.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('No open pull requests to read');
+  });
+
   it('asks `gh` when `GH_REPO` names the repository, though every remote is a local repository', async () => {
     const root = primary(join(home, 'origin.git'));
     const mine = worktree(root, 'mine');
