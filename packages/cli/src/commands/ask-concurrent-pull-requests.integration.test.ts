@@ -175,8 +175,11 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
   });
 
-  it('says there are no pull requests to read, and does not ask `gh`, when every remote is a local repository', async () => {
-    const root = primary(join(home, 'origin.git'));
+  it.each([
+    ['a path', (): string => join(home, 'origin.git')],
+    ['a `file://` URL', (): string => `file://${join(home, 'origin.git')}`],
+  ])('says there are no pull requests to read, and does not ask `gh`, when every remote is a local repository named by %s', async (_, url) => {
+    const root = primary(url());
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
     const asks = join(home, 'gh-asked');

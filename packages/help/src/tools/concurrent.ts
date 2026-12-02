@@ -51,29 +51,23 @@ const NO_GITHUB_HOST = 'point to a known GitHub host';
 /**
  * Whether a remote URL names a host, as git reads it: a `scheme://` URL other
  * than `file://`, or the scp-like `host:path`, whose colon comes before any
- * slash. A path, a `file://` URL and a drive letter name none, so they are
- * repositories on this machine, which no pull request can be open on.
+ * slash. A path and a `file://` URL name none: they are repositories on this
+ * machine, which no pull request can be open on.
  */
 function hosted(url: string): boolean {
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
   if (scheme !== null) return scheme[1]?.toLowerCase() !== 'file';
-  if (/^[a-z]:[\\/]/iu.test(url)) return false;
   const colon = url.indexOf(':');
   const slash = url.indexOf('/');
   return colon > 0 && (slash === -1 || colon < slash);
 }
 
-/** The fetch URL of each remote of the checkout at `root`, as git rewrites it; absent when git cannot say, so `gh` is asked. */
-function remoteUrls(root: string): readonly string[] | undefined {
-  try {
-    const out = execFileSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.split('\n').flatMap((row) => {
-      const fetched = /^\S+\t(.+) \(fetch\)$/u.exec(row);
-      return fetched?.[1] === undefined ? [] : [fetched[1]];
-    });
-  } catch {
-    return undefined;
-  }
+/** The fetch URL of each remote of the checkout at `root`, as git rewrites it. */
+function remoteUrls(root: string): readonly string[] {
+  return execFileSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').flatMap((row) => {
+    const fetched = /^\S+\t(.+) \(fetch\)$/u.exec(row);
+    return fetched?.[1] === undefined ? [] : [fetched[1]];
+  });
 }
 
 /**
@@ -82,8 +76,7 @@ function remoteUrls(root: string): readonly string[] | undefined {
  * decides which hosts are GitHub, Enterprise hosts it is logged in to among them.
  */
 export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } | { readonly none: string } {
-  const urls = remoteUrls(root);
-  if (urls !== undefined && !urls.some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
+  if (!remoteUrls(root).some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
   let out: string;
   try {
     out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], {
