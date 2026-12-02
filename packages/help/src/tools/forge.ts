@@ -64,22 +64,19 @@ const exit = (failed: { readonly status?: number }): string => (failed.status ==
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };
 
 /**
- * `gh` owns a host it holds a login for (`gh auth status --hostname`), and
+ * `gh` owns a host whose active account it holds a login for (`gh auth status
+ * --active --hostname`: an expired account beside it does not count), and
  * lists the open pull requests of the mainline's remote there, by `--repo`, so
- * another remote's pull requests are never taken for the mainline's. A
- * repository `GH_REPO` names is read as `gh` reads it, without a remote.
+ * another repository's pull requests — another remote's, or the one `GH_REPO`
+ * names — are never taken for the mainline's.
  */
 const github: Adapter = {
   read: (root, remote) => {
-    const named = process.env['GH_REPO'] !== undefined;
-    if (!named && remote === undefined) return { kind: 'declined', why: '`gh` is asked of the mainline\'s remote, and the mainline is no remote\'s branch' };
-    if (!named && remote !== undefined) {
-      const login = ran('gh', ['auth', 'status', '--hostname', remote.host], root);
-      if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
-      if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
-    }
-    const repo = named || remote === undefined ? [] : ['--repo', `${remote.host}/${remote.path}`];
-    const listed = ran('gh', ['pr', 'list', ...repo, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
+    if (remote === undefined) return { kind: 'declined', why: '`gh` is asked of the mainline\'s remote, and the mainline is no remote\'s branch' };
+    const login = ran('gh', ['auth', 'status', '--active', '--hostname', remote.host], root);
+    if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
+    if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
+    const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
     if ('missing' in listed) return { kind: 'declined', why: '`gh` is not installed' };
     if ('stderr' in listed) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {

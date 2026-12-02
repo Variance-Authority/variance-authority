@@ -219,7 +219,7 @@ describe('variance ask concurrent, with pull requests', () => {
   it('names the pull requests as not read, and says `gh` failed, when `gh` refuses its login on a GitHub host', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    gh("case \"$*\" in \"auth status --hostname github.com\") exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
+    gh("case \"$*\" in \"auth status --active --hostname github.com\") exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
@@ -250,7 +250,19 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
   });
 
-  it('asks `gh` when `GH_REPO` names the repository, though every remote is a local repository', async () => {
+  it('asks `gh` for the mainline\'s remote, whatever repository `GH_REPO` names', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GH_REPO', 'other/repo');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo github.com/acme/app ');
+  });
+
+  it('asks no forge when every remote is a local repository, whatever repository `GH_REPO` names', async () => {
     const root = primary(join(home, 'origin.git'));
     const mine = worktree(root, 'mine');
     vi.stubEnv('GH_REPO', 'acme/app');
@@ -258,8 +270,19 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
+    expect(out).toContain('No open proposals to read: no remote of this checkout has a host.');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('reads the pull requests of the active account, though another account on the host fails its check', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
-    expect(out).not.toContain('No open proposals to read');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('auth status --active --hostname github.com');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {

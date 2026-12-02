@@ -19,8 +19,7 @@ export let home: string;
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
-  vi.stubEnv('GH_REPO', undefined); // the remotes name the repository, as on a checkout with nothing set
-  gh('case "$*" in "auth status --hostname github.com") exit 0 ;; esac; exit 1');
+  gh('case "$*" in "auth status --active --hostname github.com") exit 0 ;; esac; exit 1');
   glab('exit 1');
 });
 
@@ -80,7 +79,7 @@ export function pullRequests(rows: readonly object[], host = 'github.com'): void
   gh([
     `echo "$*" >> '${join(home, 'gh-asked')}'`,
     'case "$*" in',
-    `  "auth status --hostname ${host}") exit 0 ;;`,
+    `  "auth status --active --hostname ${host}") exit 0 ;;`,
     '  "auth status "*) exit 1 ;;',
     `  *) cat '${file}' ;;`,
     'esac',

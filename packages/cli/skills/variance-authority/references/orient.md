@@ -261,13 +261,13 @@ tracks — its fetch URL, or its push URL when it fetches from this machine — 
 an HTTPS port kept, and only that remote's proposals are read. `glab` reads it
 when it names the host as its own (gitlab.com unless set) or is logged in to it,
 listing up to 100 open merge requests and each one's diffs, named `!<n>`.
-Otherwise `gh` reads it when it is logged in to the host, up to 200 open pull
-requests; with `GH_REPO` set, `gh` reads the repository that names. When the CLI
+Otherwise `gh` reads it when its active account is logged in to the host, up to
+200 open pull requests; `GH_REPO` does not change the repository read. When the CLI
 that owns the host fails, the worktrees still answer and its proposals are named
 as not read. When no CLI here reads the host — each is not installed or holds no
 login for it — the answer names the host and says its open proposals are not
 read, with each CLI's reason; nothing failed. When every remote fetches from and
-pushes to paths on this machine, and `GH_REPO` names no repository, no CLI is
+pushes to paths on this machine, no CLI is
 asked: there are no open proposals to read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.

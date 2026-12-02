@@ -52,10 +52,10 @@ function remoteUrls(root: string): readonly string[] {
 /**
  * The open proposals on the forge of the checkout at `root`, read by the
  * adapter whose CLI owns the host of the remote `mainline` tracks. No CLI is
- * asked when no remote names a host and `GH_REPO` names no repository in their place.
+ * asked when no remote names a host.
  */
 export function openProposals(root: string, mainline: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none'; readonly why: string } {
-  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout has a host' };
+  if (!remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout has a host' };
   return proposalsOn(root, mainlineRemote(root, mainline));
 }
 
