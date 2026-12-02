@@ -13,10 +13,11 @@
  */
 
 import { gitRead as git } from '@variance-authority/sense';
-import type { ChangeRead, Hunk } from '@variance-authority/sense/test-selection';
+import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/test-selection';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
 import { outermostOf, unrunOf } from './covering-frame.js';
+import { changeSince, type ListedChange } from './covering-since.js';
 import { coveringAnswer } from './covering-suites.js';
 import type { Covering } from './covering.js';
 
@@ -31,19 +32,20 @@ export async function landedRecords(root: string, read: Landed): Promise<readonl
   const oldest = read.commits.at(-1)!;
   if (!oldest.compared) return [{ unavailable: 'the window begins at the first commit, so there is no commit before it to read the change from.' }];
   const base = git(root, ['rev-parse', '--verify', `${oldest.commit}^1`]).trim();
+  const listed: ListedChange = { base, ...listedOf(read), inRecords: new Map() };
   let answer: Awaited<ReturnType<typeof coveringAnswer>>;
   try {
-    answer = await coveringAnswer({ command: 'covering', root, format: 'json', since: base, listed: { base, ...listedOf(read), inRecords: new Map() } });
+    answer = await coveringAnswer({ command: 'covering', root, format: 'json', since: base, listed });
   } catch (error) {
     if (error instanceof OperatorError) return [{ unavailable: error.message }];
     throw error;
   }
   const suites = 'suites' in answer ? answer.suites : [answer];
-  return suites.map((one) => {
+  return Promise.all(suites.map(async (one) => {
     const suite = 'suite' in one && typeof one.suite === 'string' ? { suite: one.suite } : {};
     if ('reason' in one) return { ...suite, unavailable: one.reason };
-    return { ...suite, ...regionsOf(one), ...afterOf(root, read, one.at) };
-  });
+    return { ...suite, ...regionsOf(one, await changeSince(listed, base, root, one.at)), ...afterOf(root, read, one.at) };
+  }));
 }
 
 /**
@@ -65,9 +67,10 @@ export function listedOf(read: Pick<Landed, 'regions'>): ChangeRead {
  * The recorded regions the lines landed in, split as `covering` reads a
  * region's reach: entered, run by no case, or not known. A region inside one
  * of the same reach is not a second row. A file's own top-level lines are a
- * row only where no function or block of it was changed.
+ * row where a changed line, in the record's numbers (`lines`), lies outside
+ * every changed function or block; without `lines`, only where none changed.
  */
-export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unsure' | 'unknown'> {
+export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly LineRange[]> = new Map()): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unsure' | 'unknown'> {
   const reached: RecordRegion[] = [];
   const unreached: RecordRegion[] = [];
   const unsure: RecordRegion[] = [];
@@ -78,8 +81,14 @@ export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reache
       continue;
     }
     const inner = file.regions.filter((region) => region.kind !== 'module');
+    const outside = (lines.get(file.file) ?? []).some(({ start, end }) => {
+      for (let line = start; line <= end; line++) if (!inner.some((region) => region.startLine <= line && line <= region.endLine)) return true;
+      return false;
+    });
+    const top = inner.length === 0 || !outside ? [] : file.regions.filter((region) => region.kind === 'module');
     const counted = (inner.length === 0 ? file.regions : inner).map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
-    for (const { region, reach } of outermostOf(counted)) {
+    const kept = [...outermostOf(counted), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
+    for (const { region, reach } of kept) {
       const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases: region.tests.length + (region.passengers?.length ?? 0) };
       if (reach === 'entered') reached.push({ ...one, named: [...region.tests, ...(region.passengers ?? [])].slice(0, CASES_NAMED).map((test) => `${test.name} (${test.file})`) });
       else if (reach === 'hole' || reach === 'unwalked') unreached.push(one);

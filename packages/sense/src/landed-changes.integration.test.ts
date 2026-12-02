@@ -61,6 +61,26 @@ describe('landedChanges', () => {
     expect(landed.unheld).toEqual([]);
   });
 
+  it('lists a commit that only deleted lines, or a whole file, and gives it no region: it wrote no line the checkout holds', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => {
+      writeFileSync(join(root, 'src/a.ts'), twenty);
+      writeFileSync(join(root, 'src/gone.ts'), twenty);
+    });
+    const wrote = commit('2026-11-02', 'wrote', rewrite(root, 'src/a.ts', 9, 9, 'wrote'));
+    const cut = commit('2026-11-03', 'cut', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(9, 2);
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+    const gone = commit('2026-11-04', 'gone', () => execFileSync('git', ['rm', '--quiet', 'src/gone.ts'], { cwd: root }));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([gone, cut, wrote]);
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 9, end: 9, commits: [wrote] }]);
+  });
+
   it('reads a merge as one commit, compared with its first parent, and leaves the side branch\'s own commits out', () => {
     const { root, commit, git } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));

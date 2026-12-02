@@ -7,7 +7,7 @@
  * commits, and each kept commit is read in two diffs limited to the area's
  * files: what it wrote, from its first parent, and how its tree stands from
  * the checkout's, through which `changeInRecord` carries those lines into
- * today's numbers. A line a later edit replaced is carried to the lines that
+ * today's numbers. A hunk that only removed lines wrote none. A line a later edit replaced is carried to the lines that
  * replaced it, and a line deleted since has nowhere to go. Renames are not
  * followed, so a file the window added under a path another file left holds
  * no history before it: that commit is named as the cut, read from one more
@@ -22,7 +22,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
-import { changeInRecord, hunksByFile } from './test-selection/placed.js';
+import { changeInRecord, hunksByFile, type ChangeRead, type Hunk } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
 export interface LandedRegion {
@@ -72,12 +72,29 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     // bound: the area's files this one commit touched
     const wrote = git(root, one.compared ? ['diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : ['diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
     const stands = git(root, ['diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
-    for (const [file, ranges] of changeInRecord(stands, { lines: changedLines(wrote), hunks: hunksByFile(wrote) })) {
+    for (const [file, ranges] of changeInRecord(stands, written(wrote))) {
       for (const range of ranges) spans.push({ file, range, commit: one.commit });
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
   return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldOf(root, tip, commits, paths) };
+}
+
+/**
+ * The lines a commit's diff wrote, hunk by hunk. A hunk that only removed lines
+ * wrote none, so it is no line of the area's: `covering` charges the gap it
+ * opens to its neighbours, which here would credit them with a change they did
+ * not have, and a file the commit deleted would get a line it no longer holds.
+ * The commit stays listed; only its lines are none.
+ */
+function written(diff: string): ChangeRead {
+  const lines = changedLines(diff);
+  const hunks = new Map<string, readonly Hunk[]>();
+  for (const [file, all] of hunksByFile(diff)) {
+    const wrote = all.filter((hunk) => hunk.newCount > 0);
+    if (wrote.length > 0) hunks.set(file, wrote);
+  }
+  return { lines: new Map([...lines].filter(([file]) => hunks.has(file))), hunks };
 }
 
 /** Of the window's commits, those `HEAD` does not hold, read from one log limited to the area. */

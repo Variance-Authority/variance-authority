@@ -57,6 +57,24 @@ describe('regionsOf', () => {
   });
 });
 
+describe('regionsOf, a file whose functions and top level both changed', () => {
+  it('keeps the top level\'s row when a changed line lies outside every changed function, in the record\'s numbers', () => {
+    const answer = {
+      since: 'base',
+      changed: [
+        { file: 'src/a.ts', recorded: true, cases: [], regions: [region('', 1, 40, 0, 4, 'module'), region('parse', 10, 30, 3)] },
+        { file: 'src/b.ts', recorded: true, cases: [], regions: [region('', 1, 40, 0, 4, 'module'), region('parse', 10, 30, 3)] },
+      ],
+    } as unknown as Covering;
+    const lines = new Map([['src/a.ts', [{ start: 2, end: 2 }, { start: 12, end: 12 }]], ['src/b.ts', [{ start: 12, end: 14 }]]]);
+
+    const read = regionsOf(answer, lines);
+
+    expect(read.reached.map(({ file, name }) => `${file} ${name}`)).toEqual(['src/a.ts parse', 'src/b.ts parse']);
+    expect(read.unsure).toEqual([{ file: 'src/a.ts', name: '', kind: 'module', startLine: 1, endLine: 40, cases: 4, reach: 'loaded' }]);
+  });
+});
+
 describe('afterOf', () => {
   it('names the window\'s commits the record\'s commit does not hold, newest first', () => {
     vi.stubEnv('GIT_AUTHOR_DATE', '2026-10-01T12:00:00Z');

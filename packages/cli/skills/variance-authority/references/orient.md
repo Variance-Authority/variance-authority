@@ -260,7 +260,8 @@ lines more than one commit of the window changed, with the commits, newest
 first; the commits; and the exported names those lines declare, read from the
 published source index. Lines are numbered as the checkout holds them: each
 commit's lines are carried through what changed since, and a line deleted since
-is not counted.
+is not counted. A commit that only deleted lines wrote none: it is listed, and
+gives no region.
 
 `variance ask landed` also joins the record `covering --since` reads, suite by
 suite. It asks only about the lines the window's commits wrote, inside the
