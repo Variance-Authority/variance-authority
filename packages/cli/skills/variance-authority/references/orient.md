@@ -264,7 +264,8 @@ first; the commits; and the exported names those lines declare, read from the
 published source index. Lines are numbered as the checkout holds them: each
 commit's lines are carried through what changed since, and a line deleted since
 is not counted. A commit that only deleted lines wrote none: it is listed, and
-gives no region.
+gives no region. Asked about lines, it is listed when the lines it deleted stood
+inside them or at their edge.
 
 `variance ask landed` also joins the record `covering --since` reads, suite by
 suite. It asks only about the lines the window's commits wrote, inside the
@@ -279,8 +280,11 @@ says why. The `docs_landed` tool reads no record, and says so.
 
 The answer is `complete`, or `partial` with the reason: a file the window moved
 in from another path, whose history before the move is not read; a checkout
-that does not hold a commit of the window, whose lines it cannot number surely; or a
-shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
+that does not hold a commit of the window, whose lines it cannot number surely; a
+later commit that rewrote a commit's lines into more lines or fewer, so which line
+replaced which is not known; lines a commit deleted where a later commit changed
+the lines around them, so whether they stood inside the asked lines is not known,
+and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
 for. Open proposals on the area are `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages

@@ -22,6 +22,8 @@ const read: Landed = {
   shallow: false,
   unheld: [],
   unpaired: [],
+  removals: [],
+  unplaced: [],
   area: { paths: ['src/a.ts'] },
   names: [{ name: 'parse', file: 'src/a.ts', line: 3 }],
   namesUnknown: [],
@@ -102,6 +104,15 @@ describe('formatLanded', () => {
     expect(out.split('\n').slice(0, 2)).toEqual([
       'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
       '  a later commit rewrote lines bbbbbbbbbb wrote in src/a.ts and added or removed lines beside them, so which line it replaced is not known.',
+    ]);
+  });
+
+  it('says partial, and why, when lines a commit removed cannot be placed against the asked ones', () => {
+    const out = formatLanded({ ...read, unplaced: [{ file: 'src/a.ts', commit: older }] });
+
+    expect(out.split('\n').slice(0, 2)).toEqual([
+      'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
+      '  a later commit changed the lines around those bbbbbbbbbb removed from src/a.ts, so whether they were among the asked lines is not known, and bbbbbbbbbb is listed.',
     ]);
   });
 

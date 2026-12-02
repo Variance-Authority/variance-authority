@@ -11,7 +11,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { landedChanges, orientAround, type LandedChanges, type LandedRegion } from '@variance-authority/sense';
+import { landedChanges, orientAround, type LandedChanges, type LandedRegion, type LandedRemoval } from '@variance-authority/sense';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
 import { selectedMainline } from './concurrent.js';
@@ -40,6 +40,8 @@ export interface Landed extends LandedChanges {
   readonly names?: readonly ChangedName[];
   /** Files whose changed names are not known: the index kept no exports of them, or more declarations than one reading holds. */
   readonly namesUnknown: readonly string[];
+  /** Of lines asked, the asked file's removals whose place is not known: each commit is listed, as its lines may have been among them. */
+  readonly unplaced: readonly LandedRemoval[];
 }
 
 /** Lines of declarations read per file: enough for the top level of a long module. */
@@ -91,9 +93,11 @@ export function landedOf(root: string, input: Readonly<Record<string, unknown>>,
     : read.regions
         .filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end)
         .map((one) => ({ ...one, start: Math.max(one.start, lines.start), end: Math.min(one.end, lines.end) }));
-  const kept = new Set(regions.flatMap(({ commits }) => commits));
+  // A commit that only removed lines is kept when they stood inside the asked lines or at their edge, or when where they stood is not known.
+  const removed = lines === undefined ? [] : read.removals.filter(({ file, after: at }) => file === lines.file && (at === undefined || (lines.start - 1 <= at && at <= lines.end)));
+  const kept = new Set([...regions.flatMap(({ commits }) => commits), ...removed.map(({ commit }) => commit)]);
   const commits = lines === undefined ? read.commits : read.commits.filter(({ commit }) => kept.has(commit));
-  return { ...read, commits, regions, area, ...namesOf(root, regions) };
+  return { ...read, commits, regions, area, unplaced: removed.filter(({ after: at }) => at === undefined), ...namesOf(root, regions) };
 }
 
 /** The exported top-level declarations whose lines meet a region: one that holds a region's edge, or starts inside one. */

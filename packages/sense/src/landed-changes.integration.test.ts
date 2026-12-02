@@ -150,6 +150,24 @@ describe('landedChanges', () => {
     expect(landed.unpaired).toEqual([{ file: 'src/a.ts', commit: inserted }]);
   });
 
+  it('places lines a commit only removed after the checkout line they stood below, and leaves them unplaced once a later commit changed their neighbours', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const cut = (from: number, count: number): void => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(from, count);
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    };
+    const above = commit('2026-11-02', 'removed 3', () => cut(2, 1));
+    const below = commit('2026-11-03', 'removed 15 and 16', () => cut(13, 2));
+    const after = commit('2026-11-04', 'rewrote 2', rewrite(root, 'src/a.ts', 2, 2, 'two'));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 2, end: 2, commits: [after] }]);
+    expect(landed.removals).toEqual([{ file: 'src/a.ts', commit: below, after: 13 }, { file: 'src/a.ts', commit: above }]);
+  });
+
   it('reads an asked path as the file it names, not as a pattern: `a[1].ts` is not `a1.ts`', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => {

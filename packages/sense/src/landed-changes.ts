@@ -10,7 +10,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { diffPath, type LineRange } from './test-selection/diff-lines.js';
-import { changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
+import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
 export interface LandedRegion {
@@ -38,6 +38,17 @@ export interface LandedUnpaired {
   readonly commit: string;
 }
 
+/**
+ * Lines a commit removed, and where they stood: the checkout line they stood
+ * after, 0 above the first. It is absent when a later commit changed the
+ * lines around them, so where they stood is not known.
+ */
+export interface LandedRemoval {
+  readonly file: string;
+  readonly commit: string;
+  readonly after?: number;
+}
+
 /** The commits that landed on an area, and where their lines stand now. */
 export interface LandedChanges {
   /** The mainline as asked, and the commit it named. */
@@ -55,11 +66,19 @@ export interface LandedChanges {
   readonly unheld: readonly string[];
   /** Each commit, newest first, whose lines a later hunk rewrote unevenly: they are credited with that hunk whole, since git does not pair its lines. */
   readonly unpaired: readonly LandedUnpaired[];
+  /** Every run of lines a commit of the window removed, newest commit first: it wrote no line, so it gives no region. */
+  readonly removals: readonly LandedRemoval[];
 }
 
 /** A hunk that both removed and wrote lines, but not as many of each: `-U0` does not say which old line each new one replaced. */
 function uneven(hunk: Hunk): boolean {
   return hunk.oldCount > 0 && hunk.newCount > 0 && hunk.oldCount !== hunk.newCount;
+}
+
+/** Where a hunk that only removed lines stood in the checkout, carried line by line as a written line is; a later hunk at its gap leaves it unplaced. */
+function removalAt(file: string, commit: string, removed: Hunk, standing: readonly Hunk[]): LandedRemoval {
+  const after = standing.some((later) => hunksMeet(later, removed)) ? undefined : backThrough(standing, removed.newStart);
+  return after === undefined ? { file, commit } : { file, commit, after };
 }
 
 /** Paths from the root the diff runs in, as the area names them. */
@@ -83,6 +102,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
   const spans: { readonly file: string; readonly range: LineRange; readonly commit: string }[] = [];
   const cuts: LandedCut[] = [];
   const unpaired: LandedUnpaired[] = [];
+  const removals: LandedRemoval[] = [];
   for (const one of commits) {
     // bound: the area's files this one commit touched
     const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
@@ -90,8 +110,12 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
     const absent = new Set(added(stands));
     // A range charged for `added` text alone is the gap a line the checkout no longer holds leaves: selection reads its neighbours, but here they are lines the commit never wrote.
-    const written = writtenOf(changeReadOf(wrote));
+    const read = changeReadOf(wrote);
+    const written = writtenOf(read);
     const standing = hunksByFile(stands);
+    for (const [file, hunks] of read.hunks) {
+      if (!absent.has(file)) removals.push(...hunks.filter((hunk) => hunk.newCount === 0).map((hunk) => removalAt(file, one.commit, hunk, standing.get(file) ?? [])));
+    }
     for (const [file, hunks] of written.hunks) {
       if (!absent.has(file) && (standing.get(file) ?? []).some((later) => uneven(later) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
     }
@@ -100,7 +124,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
-  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD'), unpaired };
+  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD'), unpaired, removals };
 }
 
 /**

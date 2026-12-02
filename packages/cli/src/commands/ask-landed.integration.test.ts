@@ -1,7 +1,7 @@
 import { landed } from '@variance-authority/help/tools';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
-import { commit, edit, git, primary, publish } from './ask-concurrent.fixture.js';
+import { commit, edit, git, lines, primary, publish, write } from './ask-concurrent.fixture.js';
 import { run } from './ask-packages.fixture.js';
 
 /**
@@ -76,6 +76,35 @@ describe('variance ask landed', () => {
 
     expect(answered.code).not.toBe(EXIT_CLEAN);
     expect(answered.err).toContain('No mainline to measure from: none is configured, the remote names no head branch');
+  });
+
+  it('as `docs_landed`, lists a commit that only deleted lines for the lines around where they were, and gives it no region', () => {
+    on('2026-10-01');
+    const root = primary();
+    write(root, 'src/a.ts', lines(13) + lines(5, 16));
+    dated(root, 'deleted 14 and 15', '2026-11-20');
+    publish(root);
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+
+    expect(ask('src/a.ts:10-20')).toMatch(/^src\/a\.ts:10-20: 1 commit landed since 2026-11-19 .*; complete\.$/mu);
+    expect(ask('src/a.ts:14-20')).toMatch(/^src\/a\.ts:14-20: 1 commit landed since 2026-11-19 /mu);
+    expect(ask('src/a.ts:1-5')).toMatch(/^src\/a\.ts:1-5: 0 commits landed since 2026-11-19 /mu);
+    expect(ask('src/a.ts:10-20')).not.toMatch(/ by \d: /mu);
+  });
+
+  it('as `docs_landed`, lists a commit whose removed lines a later commit left unplaced, and says partial', () => {
+    on('2026-10-01');
+    const root = primary();
+    write(root, 'src/a.ts', lines(13) + lines(5, 16));
+    dated(root, 'deleted 14 and 15', '2026-11-20');
+    edit(root, 'src/a.ts', 13, 'export const line13 = 130;');
+    dated(root, 'thirteen', '2026-11-21');
+    publish(root);
+
+    const out = landed.run(undefined, { files: ['src/a.ts:1-5'], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+
+    expect(out).toMatch(/^src\/a\.ts:1-5: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
+    expect(out).toMatch(/^ {2}a later commit changed the lines around those [0-9a-f]{10} removed from src\/a\.ts, so whether they were among the asked lines is not known/mu);
   });
 
   it('reads lines asked through an absolute path, or through `..`, as the file the checkout spells', async () => {
