@@ -61,6 +61,7 @@ function statusOf(read: Landed): readonly string[] {
   const gaps = [
     ...read.cuts.map((cut) => `${cut.file} was moved from ${cut.from} in ${short(cut.commit)}, and its history before that is not read`),
     ...(read.shallow ? ['this is a shallow clone, so the log holds only the commits it was fetched with'] : []),
+    ...read.unpaired.map((one) => `a later commit rewrote lines ${short(one.commit)} wrote in ${one.file} and added or removed lines beside them, so which line it replaced is not known`),
     ...(read.unheld.length === 0 ? [] : [`this checkout does not hold ${read.unheld.map(short).join(', ')}, so the lines ${read.unheld.length === 1 ? 'it' : 'they'} wrote may be numbered wrongly here, or missed; check out the mainline to read them`]),
   ];
   return gaps.length === 0 ? ['complete'] : ['partial', ...gaps.map((gap) => `  ${gap}.`)];

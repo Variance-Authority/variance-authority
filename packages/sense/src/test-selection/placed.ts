@@ -229,7 +229,7 @@ function listedParts(diff: string, listed: ChangeRead): string {
 function inRecord(ranges: readonly LineRange[] | undefined, hunks: readonly ChargedHunk[], change: readonly Hunk[] | undefined, whole: readonly LineRange[]): readonly LineRange[] {
   if (change === undefined || change.length === 0) return whole;
   if (ranges !== undefined && hunks.length === 0) return ranges;
-  const written = hunks.filter(({ hunk }) => change.some((other) => meet(hunk, other))).flatMap(({ lines }) => lines);
+  const written = hunks.filter(({ hunk }) => change.some((other) => hunksMeet(hunk, other))).flatMap(({ lines }) => lines);
   const held = hunks.map(({ hunk }) => hunk);
   return [...written, ...change.flatMap((hunk) => carried(hunk, held))].sort((one, other) => one.start - other.start || one.end - other.end);
 }
@@ -237,7 +237,7 @@ function inRecord(ranges: readonly LineRange[] | undefined, hunks: readonly Char
 /** The lines the record holds that a hunk of the change stands on: a line a hunk from the record wrote has none, and a removal no such hunk met opens a gap there. */
 function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
   if (change.newCount === 0) {
-    if (hunks.some((hunk) => meet(hunk, change))) return [];
+    if (hunks.some((hunk) => hunksMeet(hunk, change))) return [];
     const line = backThrough(hunks, change.newStart);
     return line === undefined ? [] : [gapAfter(line)];
   }
@@ -253,7 +253,7 @@ function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
 }
 
 /** Whether two hunks' new sides share a line of the tree. A pure removal has no line, so its position meets what touches it. */
-function meet(one: Hunk, other: Hunk): boolean {
+export function hunksMeet(one: Hunk, other: Hunk): boolean {
   const [from, to] = [treeSpan(one), treeSpan(other)];
   if (one.newCount === 0 || other.newCount === 0) return from.start <= to.end && to.start <= from.end;
   return from.start < to.end && to.start < from.end;

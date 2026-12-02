@@ -8,7 +8,9 @@
  * files: what it wrote, from its first parent, and how its tree stands from
  * the checkout's, through which `changeInRecord` carries those lines into
  * today's numbers. A hunk that only removed lines wrote none, and a file the checkout no longer holds keeps none. A line a later edit replaced is carried to the lines that
- * replaced it, and a line deleted since has nowhere to go. Renames are not
+ * replaced it; where that edit replaced more lines or fewer, the diff does
+ * not pair them, so the commit is credited with the edit's lines whole and
+ * named as unpaired. A line deleted since has nowhere to go. Renames are not
  * followed, so a file the window added under a path another file left holds
  * no history before it: that commit is named as the cut, read from one more
  * diff of that commit alone, whole, since the path it left is outside the area.
@@ -22,7 +24,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
 import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
 import { diffPath, type LineRange } from './test-selection/diff-lines.js';
-import { changeInRecord, changeReadOf, writtenOf } from './test-selection/placed.js';
+import { changeInRecord, changeReadOf, hunksByFile, hunksMeet, writtenOf, type Hunk } from './test-selection/placed.js';
 
 /** A run of lines of one file, in the checkout's numbers, and the commits that changed every line of it, newest first. */
 export interface LandedRegion {
@@ -36,6 +38,12 @@ export interface LandedRegion {
 export interface LandedCut {
   readonly file: string;
   readonly from: string;
+  readonly commit: string;
+}
+
+/** A file whose lines a commit wrote were since rewritten by one hunk of more lines or fewer, so which of them each new line replaced is not known. */
+export interface LandedUnpaired {
+  readonly file: string;
   readonly commit: string;
 }
 
@@ -54,6 +62,13 @@ export interface LandedChanges {
   readonly shallow: boolean;
   /** The window's commits the checkout does not hold, newest first: the lines they wrote are carried onto a tree without them, so their numbers are not sure. */
   readonly unheld: readonly string[];
+  /** Each commit, newest first, whose lines a later hunk rewrote unevenly: they are credited with that hunk whole, since git does not pair its lines. */
+  readonly unpaired: readonly LandedUnpaired[];
+}
+
+/** A hunk that both removed and wrote lines, but not as many of each: `-U0` does not say which old line each new one replaced. */
+function uneven(hunk: Hunk): boolean {
+  return hunk.oldCount > 0 && hunk.newCount > 0 && hunk.oldCount !== hunk.newCount;
 }
 
 const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '--relative', '-U0'];
@@ -71,6 +86,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
   const { commits, shallow } = firstParentChanges(root, after, tip, paths);
   const spans: { readonly file: string; readonly range: LineRange; readonly commit: string }[] = [];
   const cuts: LandedCut[] = [];
+  const unpaired: LandedUnpaired[] = [];
   for (const one of commits) {
     // bound: the area's files this one commit touched
     const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
@@ -78,12 +94,17 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
     const absent = new Set(added(stands));
     // A range charged for `added` text alone is the gap a line the checkout no longer holds leaves: selection reads its neighbours, but here they are lines the commit never wrote.
-    for (const [file, ranges] of changeInRecord(stands, writtenOf(changeReadOf(wrote)))) {
+    const written = writtenOf(changeReadOf(wrote));
+    const standing = hunksByFile(stands);
+    for (const [file, hunks] of written.hunks) {
+      if (!absent.has(file) && (standing.get(file) ?? []).some((later) => uneven(later) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
+    }
+    for (const [file, ranges] of changeInRecord(stands, written)) {
       if (!absent.has(file)) for (const range of ranges) if (range.added === undefined) spans.push({ file, range, commit: one.commit });
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
-  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD') };
+  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD'), unpaired };
 }
 
 /**

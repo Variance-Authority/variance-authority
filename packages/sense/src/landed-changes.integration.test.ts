@@ -129,6 +129,27 @@ describe('landedChanges', () => {
     expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 12, end: 12, commits: [early] }]);
   });
 
+  it('credits a line a later commit rewrote together with removing another at the hunk, and names the pairing it cannot read', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const inserted = commit('2026-11-02', 'inserted', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(11, 0, 'inserted');
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+    // One hunk of two old lines and one new: git does not say which of them became the new one.
+    const rewrote = commit('2026-11-03', 'rewrote', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(11, 2, 'rewritten 12');
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 12, end: 12, commits: [rewrote, inserted] }]);
+    expect(landed.unpaired).toEqual([{ file: 'src/a.ts', commit: inserted }]);
+  });
+
   it('reads an asked path as the file it names, not as a pattern: `a[1].ts` is not `a1.ts`', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => {

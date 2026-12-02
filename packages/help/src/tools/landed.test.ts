@@ -20,6 +20,7 @@ const read: Landed = {
   cuts: [],
   shallow: false,
   unheld: [],
+  unpaired: [],
   area: { paths: ['src/a.ts'] },
   names: [{ name: 'parse', file: 'src/a.ts', line: 3 }],
   namesUnknown: [],
@@ -91,6 +92,15 @@ describe('formatLanded', () => {
     expect(out.split('\n').slice(0, 2)).toEqual([
       'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
       '  this checkout does not hold aaaaaaaaaa, so the lines it wrote may be numbered wrongly here, or missed; check out the mainline to read them.',
+    ]);
+  });
+
+  it('says partial, and why, when a later commit rewrote a commit\'s lines unevenly', () => {
+    const out = formatLanded({ ...read, unpaired: [{ file: 'src/a.ts', commit: older }] });
+
+    expect(out.split('\n').slice(0, 2)).toEqual([
+      'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
+      '  a later commit rewrote lines bbbbbbbbbb wrote in src/a.ts and added or removed lines beside them, so which line it replaced is not known.',
     ]);
   });
 
