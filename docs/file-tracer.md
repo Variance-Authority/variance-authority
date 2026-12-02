@@ -20,7 +20,9 @@ variance select --suite site-job --format json
 ```
 
 `select` says whether the job runs for the change and why, and a CI step skips
-the build when it does not.
+the build when it does not. A pull request's machine needs the mainline's record
+to answer, and without one it runs the job:
+[how other machines get the mainline's record](record-lifecycle.md#how-other-machines-get-the-mainlines-record).
 
 ## The operating system sees the whole job
 
@@ -37,15 +39,16 @@ wrote is its output, and a change to it says nothing about its inputs.
 ## Access errs towards running
 
 The record is of file access, not file use. A file the job opened counts
-whether or not it shaped the output, so the job runs too often and never too
-rarely. For the same reason every doubt runs the job: a missing record, one
+whether or not it shaped the output, so among the files it read, the job runs
+too often and never too rarely. A file it never read is the exception, below.
+For the same reason every doubt runs the job: a missing record, one
 held incomplete, and a command that failed.
 
 ## A job runs whole or not at all
 
 A step that finds its output current reads nothing, so a first record taken
-from a warm build comes out short. So the recorded run starts with no output and no build cache from an
-earlier run: delete the build's output folders and incremental caches before
+from a warm build comes out short. So the recorded run starts with no output
+and no build cache from an earlier run: delete the build's output folders and incremental caches before
 it. Skipping belongs to `variance select`, before the job starts, never inside
 it.
 
@@ -53,7 +56,8 @@ it.
 
 A tool that asks `git`, `watchman` or `variance` for an answer reads their
 stores, not your files. Files outside the repository are not selected on, and a
-file the job has never read is not seen. Declare those under the suite's
+file the job has never read is not seen, such as a page a folder scan would
+pick up once it is added. Declare those under the suite's
 `before`, with what a job leaves running, such as a server, or the workflow
 that starts it, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 shows.
