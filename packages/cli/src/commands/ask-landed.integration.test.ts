@@ -63,7 +63,22 @@ describe('variance ask landed', () => {
     expect(answered.err).toBe('');
     expect(answered.code).toBe(EXIT_CLEAN);
     expect(answered.out).toMatch(/^src\/a\.ts: 2 commits landed since 2026-11-19 on .*; partial\.$/mu);
-    expect(answered.out).toMatch(/^ {2}src\/a\.ts is binary in this checkout, so where the lines [0-9a-f]{10} wrote stand is not known\.$/mu);
+    expect(answered.out).toMatch(/^ {2}git reads src\/a\.ts as binary, as [0-9a-f]{10} wrote it or as this checkout holds it, so where the lines it wrote stand is not known\.$/mu);
+  });
+
+  it('as `docs_landed`, says partial, names the file, and keeps the commit for lines asked, when a commit of the window wrote a file as binary', () => {
+    on('2026-10-01');
+    const root = primary();
+    write(root, 'src/a.ts', 'binary\0now\n');
+    write(root, 'src/c.bin', 'new\0binary\n');
+    dated(root, 'binary', '2026-11-20');
+    publish(root);
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+
+    expect(ask('src/a.ts:1-3')).toMatch(/^src\/a\.ts:1-3: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
+    expect(ask('src/a.ts:1-3')).toMatch(/^ {2}git reads src\/a\.ts as binary, as [0-9a-f]{10} wrote it or as this checkout holds it, so where the lines it wrote stand is not known\.$/mu);
+    expect(ask('src/c.bin')).toMatch(/^src\/c\.bin: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
+    expect(ask('src/c.bin')).toMatch(/^ {2}git reads src\/c\.bin as binary, /mu);
   });
 
   it('as `docs_landed`, says a window nothing landed in is complete, says it joined no record, and names the question over a month', () => {

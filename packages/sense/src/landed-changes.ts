@@ -68,7 +68,7 @@ export interface LandedChanges {
   readonly unpaired: readonly LandedUnpaired[];
   /** Every run of lines a commit of the window removed, newest commit first: it wrote no line, so it gives no region. */
   readonly removals: readonly LandedRemoval[];
-  /** Each commit, newest first, that wrote lines in a file the checkout holds as binary: git gives such a file no lines, so where they stand is not known. */
+  /** Each commit, newest first, that wrote a file git reads as binary, as the commit wrote it or as the checkout holds it: git gives such a file no lines, so where they stand is not known. */
   readonly binary: readonly Pick<LandedRemoval, 'file' | 'commit'>[];
 }
 
@@ -116,7 +116,8 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
     const stands = git(root, [LITERAL, 'diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
-    const absent = new Set(added(stands));
+    const unreadable = binaryIn(stands);
+    const absent = new Set([...added(stands), ...unreadable.filter(({ before }) => !before).map(({ file }) => file)]);
     // A range charged for `added` text alone is the gap a line the checkout no longer holds leaves: selection reads its neighbours, but here they are lines the commit never wrote.
     const read = changeReadOf(wrote);
     const written = writtenOf(read);
@@ -124,8 +125,10 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     for (const [file, hunks] of read.hunks) {
       if (!absent.has(file)) removals.push(...hunks.filter((hunk) => hunk.newCount === 0).map((hunk) => removalAt(file, one.commit, hunk, standing.get(file) ?? [])));
     }
-    const opaque = new Set(binaryIn(stands));
-    for (const file of written.hunks.keys()) if (opaque.has(file)) binary.push({ file, commit: one.commit });
+    // A file git reads as binary, in what the commit wrote or in the checkout, has lines no hunk places.
+    const opaque = new Set(unreadable.map(({ file }) => file));
+    const unplaced = new Set([...binaryIn(wrote).filter(({ after }) => after).map(({ file }) => file), ...[...written.hunks.keys()].filter((file) => opaque.has(file))]);
+    for (const file of unplaced) if (!absent.has(file)) binary.push({ file, commit: one.commit });
     for (const [file, hunks] of written.hunks) {
       if (!absent.has(file) && (standing.get(file) ?? []).some((later) => !pairs(later, hunks) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
     }
@@ -154,9 +157,14 @@ function added(diff: string): readonly string[] {
   return [...diff.matchAll(/^--- \/dev\/null\n\+\+\+ (.+)$/gmu)].flatMap((match) => diffPath(match[1]!) ?? []);
 }
 
-/** The files a diff reads as binary on either side: git prints them as one line and no hunk, so none of their lines are placed. */
-function binaryIn(diff: string): readonly string[] {
-  return [...diff.matchAll(/^Binary files [ab]\/(.+) and [ab]\/\1 differ$/gmu)].map((match) => match[1]!);
+/**
+ * The files a diff reads as binary on either side, and which sides hold them:
+ * git prints each as one line and no hunk, so none of their lines are placed.
+ * `/dev/null` stands for the side without the file, under either prefix, since `-R` swaps them.
+ */
+function binaryIn(diff: string): readonly { readonly file: string; readonly before: boolean; readonly after: boolean }[] {
+  const line = /^Binary files (?:[ab]\/(?<both>.+) and [ab]\/\k<both>|\/dev\/null and [ab]\/(?<added>.+)|[ab]\/(?<gone>.+) and \/dev\/null) differ$/gmu;
+  return [...diff.matchAll(line)].map(({ groups }) => ({ file: (groups!.both ?? groups!.added ?? groups!.gone)!, before: groups!.added === undefined, after: groups!.gone === undefined }));
 }
 
 /** Of the files `commit` added, those git reads as moved from another path. */
