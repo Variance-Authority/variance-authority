@@ -278,7 +278,6 @@ describe('`variance serve` in a checkout with no report', () => {
     try {
       const answer = await ask<Answer>('tools/call', { name: 'docs_landed', arguments: { files: ['src'] } }, shared.checkout);
       expect(answer.content[0]!.text).toMatch(/^src: 0 commits landed since \S+ on refs\/remotes\/origin\/main at /mu);
-
       const refused = await ask<Answer & { readonly isError?: boolean }>('tools/call', { name: 'docs_landed', arguments: { files: ['src'] } });
       expect(refused.isError).toBe(true);
       expect(refused.content[0]!.text).toContain('No mainline to measure from: none is configured, the remote names no head branch');
