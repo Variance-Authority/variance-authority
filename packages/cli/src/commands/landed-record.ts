@@ -48,7 +48,7 @@ export async function landedRecords(root: string, read: Landed): Promise<readonl
  * top-level function holds, the innermost of each side is kept: it is the
  * finest the record says.
  */
-function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unknown'> {
+export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unknown'> {
   const reached = new Map<string, RecordRegion>();
   const unreached = new Map<string, RecordRegion>();
   const unknown: string[] = [];
@@ -67,7 +67,7 @@ function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unkn
 }
 
 /** The record's commit, and the window's commits it does not hold. */
-function afterOf(root: string, read: Landed, at: string | undefined): { readonly at?: string; readonly after: readonly string[] } {
+export function afterOf(root: string, read: Landed, at: string | undefined): { readonly at?: string; readonly after: readonly string[] } {
   if (at === undefined) return { after: [] };
   let held: ReadonlySet<string>;
   try {
