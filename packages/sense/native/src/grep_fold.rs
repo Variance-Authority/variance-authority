@@ -54,9 +54,24 @@ pub(crate) fn fold(bytes: &[u8]) -> Vec<u8> {
     folded
 }
 
-/// A run of three folded bytes, as one key.
+/// The bytes a run is made of: a digit or a letter, folded.
+const PLACES: usize = 36;
+
+/// Every run there can be.
+const RUNS: usize = PLACES * PLACES * PLACES;
+
+/// A folded digit's or letter's place among [`PLACES`].
+fn place(kept: u8) -> usize {
+    if kept >= b'a' {
+        (kept - b'a') as usize + 10
+    } else {
+        (kept - b'0') as usize
+    }
+}
+
+/// A run of three folded bytes, as one key below [`RUNS`].
 fn run(three: &[u8]) -> u32 {
-    (three[0] as u32) << 16 | (three[1] as u32) << 8 | three[2] as u32
+    ((place(three[0]) * PLACES + place(three[1])) * PLACES + place(three[2])) as u32
 }
 
 /// The two bits of `bits` a run sets and asks for (SplitMix64's finalizer, then double hashing).
@@ -71,15 +86,35 @@ fn probes(run: u32, bits: usize) -> [usize; 2] {
 
 /// The signature of a file's `bytes`: no words when its lines hold no run.
 pub(crate) fn signature(bytes: &[u8]) -> Vec<u32> {
-    let folded = fold(bytes);
-    let mut runs: Vec<u32> = folded.split(|&byte| byte == b'\n').flat_map(|line| line.windows(3).map(run)).collect();
-    runs.sort_unstable();
-    runs.dedup();
-    let mut words = vec![0u32; (runs.len() * BITS_PER_RUN).div_ceil(32)];
+    // The runs the lines hold, each once, read in one pass over the bytes: the
+    // key rolls the last three places in, and a line break starts a run again.
+    let mut held = [0u64; RUNS.div_ceil(64)];
+    let (mut distinct, mut key, mut length) = (0, 0, 0);
+    for &byte in bytes {
+        match KEPT[byte as usize] {
+            0 => {}
+            b'\n' => length = 0,
+            kept => {
+                key = (key * PLACES + place(kept)) % RUNS;
+                length += 1;
+                if length >= 3 {
+                    let (word, bit) = (key / 64, 1u64 << (key % 64));
+                    distinct += usize::from(held[word] & bit == 0);
+                    held[word] |= bit;
+                }
+            }
+        }
+    }
+    let mut words = vec![0u32; (distinct * BITS_PER_RUN).div_ceil(32)];
     let bits = words.len() * 32;
-    for key in runs {
-        for bit in probes(key, bits) {
-            words[bit / 32] |= 1 << (bit % 32);
+    for (at, &each) in held.iter().enumerate() {
+        let mut rest = each;
+        while rest != 0 {
+            let key = at * 64 + rest.trailing_zeros() as usize;
+            rest &= rest - 1;
+            for bit in probes(key as u32, bits) {
+                words[bit / 32] |= 1 << (bit % 32);
+            }
         }
     }
     words

@@ -1,7 +1,7 @@
 //! Folding, the signature and the matcher: no line that holds a name folded,
 //! or one edit off, is ruled out by its file's signature or missed by the matcher.
 
-use super::{fold, nearest_end, signature, Folded};
+use super::{fold, nearest_end, probes, run, signature, Folded, BITS_PER_RUN};
 
 /// A deterministic generator, so a failure names its seed and repeats.
 struct Random(u64);
@@ -109,6 +109,30 @@ fn a_name_held_folded_or_one_edit_off_is_never_ruled_out_or_missed() {
         }
     }
     assert!(asked[0] > 200 && asked[1] > 200, "too few names asked to say anything: {asked:?}");
+}
+
+/// A signature as its definition reads: each distinct run of each folded line, set by its probes.
+fn by_definition(bytes: &[u8]) -> Vec<u32> {
+    let mut runs: Vec<u32> = fold(bytes).split(|&byte| byte == b'\n').flat_map(|line| line.windows(3).map(run).collect::<Vec<_>>()).collect();
+    runs.sort_unstable();
+    runs.dedup();
+    let mut words = vec![0u32; (runs.len() * BITS_PER_RUN).div_ceil(32)];
+    let bits = words.len() * 32;
+    for bit in runs.into_iter().flat_map(|key| probes(key, bits)) {
+        words[bit / 32] |= 1 << (bit % 32);
+    }
+    words
+}
+
+#[test]
+fn a_signature_holds_each_run_of_each_line_once_and_none_across_a_break() {
+    assert!(signature(b"lo\nad\n").is_empty(), "no line holds three letters");
+    assert_eq!(signature(b"Load-User\r\n"), by_definition(b"loaduser"));
+    for seed in 1..=200u64 {
+        let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let (bytes, _) = source(&mut random);
+        assert_eq!(signature(&bytes), by_definition(&bytes), "seed {seed}");
+    }
 }
 
 #[test]
