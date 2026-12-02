@@ -16,9 +16,11 @@
 //! folded misses one of its runs; one that cannot hold it an edit off misses
 //! a run of each half, the halves split around the middle letter: one edit
 //! lands in at most one of them, a swap across the split too, because the
-//! letter between them is in neither (pigeonhole). A word under three letters
-//! asks nothing. The signature only ever says no: a file it passes is read
-//! and matched, and so is one it does not cover.
+//! letter between them is in neither (pigeonhole). It also misses more than
+//! four of the word's runs, since an edit spoils at most three runs and a swap
+//! four (the q-gram lemma). A word under three letters asks nothing. The
+//! signature only ever says no: a file it passes is read and matched, and so
+//! is one it does not cover.
 
 // compass: variance-authority.report.agent-surface
 
@@ -83,13 +85,19 @@ pub(crate) fn signature(bytes: &[u8]) -> Vec<u32> {
     words
 }
 
+/// Whether `signature` may hold the run `three`.
+fn holds(signature: &[u32], three: &[u8]) -> bool {
+    let bits = signature.len() * 32;
+    bits != 0 && probes(run(three), bits).iter().all(|&bit| signature[bit / 32] & (1 << (bit % 32)) != 0)
+}
+
 /// Whether `signature` may hold every run of `piece`; a piece under three letters asks nothing.
 fn may_hold(signature: &[u32], piece: &[u8]) -> bool {
-    piece.windows(3).all(|three| {
-        let bits = signature.len() * 32;
-        bits != 0 && probes(run(three), bits).iter().all(|&bit| signature[bit / 32] & (1 << (bit % 32)) != 0)
-    })
+    piece.windows(3).all(|three| holds(signature, three))
 }
+
+/// Runs a single edit spoils at most: a swap of neighbours, which four runs span.
+const SPOILED: usize = 4;
 
 /// One word of a name, folded, and the edits it may be off by.
 #[derive(Debug)]
@@ -134,15 +142,21 @@ impl Folded {
 
     /// Whether a signature can rule the name out: some word every piece of
     /// which holds a run. A word of five or six letters asked one edit off
-    /// has a half under three letters, which asks nothing.
+    /// has a half under three letters, and no more runs than an edit spoils,
+    /// so it asks nothing.
     pub(crate) fn asks(&self) -> bool {
         self.words.iter().any(|word| word.pieces().iter().all(|piece| piece.len() >= 3))
     }
 
     /// Whether a file signed `signature` may hold every word: all of a word's
-    /// runs, or for a word one edit off, all of one half's.
+    /// runs, or for a word one edit off, all of one half's and all but
+    /// [`SPOILED`] of the word's.
     pub(crate) fn passes(&self, signature: &[u32]) -> bool {
-        self.words.iter().all(|word| word.pieces().iter().any(|piece| may_hold(signature, piece)))
+        self.words.iter().all(|word| {
+            let kept = word.text.len().saturating_sub(2).saturating_sub(SPOILED * word.edits);
+            word.pieces().iter().any(|piece| may_hold(signature, piece))
+                && (word.edits == 0 || word.text.windows(3).filter(|three| holds(signature, three)).count() >= kept)
+        })
     }
 
     /// Each line of `bytes` that holds every word in order, numbered from one,

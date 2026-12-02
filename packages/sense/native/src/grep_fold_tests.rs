@@ -121,6 +121,14 @@ fn a_signature_rules_out_a_name_its_file_cannot_hold() {
 }
 
 #[test]
+fn a_word_one_edit_off_needs_all_but_four_of_its_runs_beside_a_whole_half() {
+    let half = signature(b"const loadus = 1;\n");
+    assert!(Folded::of("loadus").unwrap().passes(&half), "the half is held");
+    assert!(!Folded::of("loaduserbyid").unwrap().passes(&half), "one edit spoils four runs at most, and the half holds four of ten");
+    assert!(Folded::of("loaduserbyid").unwrap().passes(&signature(b"loadUsrById(id);\n")), "a dropped letter keeps the rest");
+}
+
+#[test]
 fn a_name_asks_something_of_a_signature_only_where_one_can_rule_it_out() {
     for query in ["loaduser", "load", "loadusr", "ab loaduser"] {
         let folded = Folded::of(query).unwrap();
