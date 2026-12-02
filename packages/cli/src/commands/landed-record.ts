@@ -43,9 +43,10 @@ export async function landedRecords(root: string, read: Landed): Promise<readonl
 
 /**
  * The recorded regions the change landed in, split by whether a case entered
- * them. A block nested in a function carries the function's name, so of the
- * rows one name holds, the innermost of each side is kept: it is the finest
- * the record says.
+ * them. A block nested in a function carries the function's name, and a
+ * callback in it the name with its own after a `/`, so of the rows one
+ * top-level function holds, the innermost of each side is kept: it is the
+ * finest the record says.
  */
 function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unknown }>, 'reached' | 'unreached' | 'unknown'> {
   const reached = new Map<string, RecordRegion>();
@@ -57,7 +58,7 @@ function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reached: unkn
       const cases = region.tests.length + (region.passengers?.length ?? 0);
       const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases };
       const side = cases > 0 ? reached : unreached;
-      const key = `${file.file}\0${region.name}`;
+      const key = `${file.file}\0${region.name.split('/')[0]!}`;
       const held = side.get(key);
       if (held === undefined || one.endLine - one.startLine < held.endLine - held.startLine) side.set(key, one);
     }
