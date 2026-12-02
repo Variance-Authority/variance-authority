@@ -262,7 +262,8 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing separates the sides* means the difference is in a value no line
   prints, or in code that is not instrumented. Add a `console.log` of the value
   you suspect in the code under test, not in the test, record both sides again,
-  and compare again.
+  and compare again. *in the files compared* after it means a file was left
+  out, and that file may still hold the difference.
 
 The step before another is where the test came from, not always its caller.
 The recording keeps which code ran, not calls and returns, so no step names a

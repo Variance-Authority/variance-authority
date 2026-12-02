@@ -92,6 +92,18 @@ describe('readings of one case compared', () => {
     ]);
   });
 
+  it('says nothing separates the sides only in the files compared when a file was left out', () => {
+    const none: Comparison = { ...COMPARISON, only: [], orders: [], unsteady: { places: 0, said: 0, order: 0 }, leftOut: ['src/cart.ts'] };
+    expect(formatComparison(none, 'text').split('\n')).toEqual([
+      'compare  src/cart.test.ts > cart > removes the last item',
+      '  passed (3 readings) against threw (2 readings, every one threw)',
+      '  left out of the comparison: src/cart.ts, each run at a text whose regions the record cannot name',
+      '',
+      '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too',
+      '',
+    ]);
+  });
+
   it('draws the side there is when the other holds no reading, and says which is missing', () => {
     const passed = entry(undefined, false);
     const slow = entry('slow');

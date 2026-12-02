@@ -172,7 +172,9 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
     if (rest > 0) text.push(`    and ${rest} more ${rest === 1 ? 'pair' : 'pairs'}; the first is where the orders part`);
   }
   if (comparison.only.length + comparison.orders.length === 0) {
-    text.push('', '  nothing separates the sides: whatever differs between them differs between readings of one side too');
+    text.push('', comparison.leftOut.length === 0
+      ? '  nothing separates the sides: whatever differs between them differs between readings of one side too'
+      : '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too');
   }
   const { places, said, order } = comparison.unsteady;
   if (places + said + order > 0) {
