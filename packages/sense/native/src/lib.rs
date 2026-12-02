@@ -74,6 +74,8 @@ pub use git_tree::{git_tree, git_tree_for, GitTree};
 mod grammar;
 mod graph_dominators;
 mod graph_index;
+mod grep_fold;
+mod grep_signatures;
 mod harvest;
 mod chain_lookup;
 mod change_tree;

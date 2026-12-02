@@ -147,7 +147,7 @@ fn each(root: &Path, matcher: &RegexMatcher, files: &[String], store: Option<&St
 }
 
 /// A matching line without its terminator, cut at `WIDEST`; bytes that are not UTF-8 read as U+FFFD.
-fn shown(bytes: &[u8]) -> String {
+pub(crate) fn shown(bytes: &[u8]) -> String {
     let bytes = bytes.strip_suffix(b"\n").unwrap_or(bytes);
     let bytes = bytes.strip_suffix(b"\r").unwrap_or(bytes);
     let text = String::from_utf8_lossy(bytes);

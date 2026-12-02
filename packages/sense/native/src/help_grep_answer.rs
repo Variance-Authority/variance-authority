@@ -7,8 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
 
+use crate::grep_fold::Folded;
 use crate::help_grep::{match_lines, Grepped};
 use crate::help_grep_collapse::{collapsed, plural, Held, Start};
+use crate::help_grep_folded::match_folded;
 use crate::help_page::Page;
 use crate::help_surface::{Surface, Value};
 use crate::order::code_unit;
@@ -34,6 +36,9 @@ const SHOWN: usize = 20;
 
 /// Of an answer past that, the lines shown above where they all are.
 const FIRST: usize = 10;
+
+/// What an answer read folded means by it.
+const FOLDED: &str = "note: folded, a name is its letters and digits with case aside, so `LoadUser`, `load_user` and `LOAD-USER` are one; one letter off is a letter changed, dropped, added or swapped with its neighbour, in a word of five letters or more.";
 
 /// Where the area's files are said from, which a start point said from a nested workspace is not.
 pub(crate) struct Roots<'a> {
@@ -142,6 +147,8 @@ struct Found {
     files: Vec<String>,
     hops: Vec<u32>,
     hits: Grepped,
+    /// Where no line holds the query as written and these hold it folded: how many of them only one letter off.
+    loose: Option<usize>,
 }
 
 /// The answer of the area asked about, and where it holds nothing and no page was said, that of the nearest folder around it with a match.
@@ -217,14 +224,24 @@ fn search(graph: &Path, query: &str, mut area: Scope) -> Result<Found, String> {
     let line = area_line(&area);
     let (files, hops): (Vec<String>, Vec<u32>) = std::mem::take(&mut area.files).into_iter().unzip();
     let hits = match_lines(graph, query, &files)?;
-    Ok(Found { scope: area, area: line, files, hops, hits })
+    // A name no line holds as written is read again folded, and a letter off (`help_grep_folded.rs`).
+    let folded = match hits.file.is_empty().then(|| Folded::of(query)).flatten() {
+        Some(folded) => Some(match_folded(graph, &folded, &files)?).filter(|found| !found.hits.file.is_empty()),
+        None => None,
+    };
+    let (hits, loose) = match folded {
+        Some(found) => (found.hits, Some(found.edited.iter().filter(|&&edited| edited).count())),
+        None => (hits, None),
+    };
+    Ok(Found { scope: area, area: line, files, hops, hits, loose })
 }
 
 fn written(roots: &Roots, query: &str, found: Found, said: &Said, around: Option<Around>, surface: Surface) -> String {
-    let Found { scope, area, files, hops: distances, hits: found } = found;
+    let Found { scope, area, files, hops: distances, hits: found, loose } = found;
+    let reader = if loose.is_some() { "the folded reading" } else { "ripgrep" };
     let error = found.errors.first().map(|first| {
         let count = found.errors.len();
-        format!("ripgrep reported {count} {} reading them; the first: {first}", plural(count, "error", "errors"))
+        format!("{reader} reported {count} {} reading them; the first: {first}", plural(count, "error", "errors"))
     });
     let total = found.file.len();
     if total == 0 {
@@ -234,11 +251,19 @@ fn written(roots: &Roots, query: &str, found: Found, said: &Said, around: Option
 
     let count = 1 + found.file.windows(2).filter(|rows| rows[0] != rows[1]).count();
     let (opening, place) = around.as_ref().map_or(("", ""), |around| (around.opening, around.place.as_str()));
-    let heading = format!("{opening}{total} matching {} in {count} {}{place}", plural(total, "line", "lines"), plural(count, "file", "files"));
+    let (lines, files_in) = (plural(total, "line", "lines"), plural(count, "file", "files"));
+    let (heading, then) = match loose {
+        None => (format!("{opening}{total} matching {lines} in {count} {files_in}{place}"), ", "),
+        Some(off) => {
+            let off = if off == 0 { String::new() } else { format!(", {off} of them one letter off") };
+            (format!("{opening}{total} {lines} in {count} {files_in}{place} {} `{query}` folded{off}; none matches as written", plural(total, "matches", "match")), ". ")
+        }
+    };
     let mut notes: Vec<String> = match around {
         None => vec![format!("note: {area}")],
         Some(_) => unresolved_line(&scope, &format!("of the {} {} searched", files.len(), plural(files.len(), "file", "files"))).map(|line| format!("note: {line}")).into_iter().collect(),
     };
+    notes.extend(loose.map(|_| FOLDED.to_owned()));
     notes.extend(error.map(|error| format!("note: {error}")));
     if total > SHOWN && said.limit.is_none() && said.offset.is_none() {
         let held = found.file.chunk_by(|left, right| left == right).map(|rows| {
@@ -249,15 +274,18 @@ fn written(roots: &Roots, query: &str, found: Found, said: &Said, around: Option
             None => format!("`{}` {total}", surface.input("limit")),
             Some(Around { start, .. }) => surface.question("grep", &[("query", Value::Text(query)), (start.direction, Value::List(&[start.path])), ("limit", Value::Text(&total.to_string()))]),
         };
-        let mut lines = vec![format!("{heading}, the first {FIRST}, nearest first:")];
+        let first = if loose.is_some() { "The first" } else { "the first" };
+        let mut lines = vec![format!("{heading}{then}{first} {FIRST}, nearest first:")];
         lines.extend(listed(&found, 0..FIRST, &files, &distances));
-        lines.extend(collapsed(held.collect(), query, repeatable(roots, &scope, query), notes, &all, surface));
+        // `discover` reads its text as written, so it repeats no folded answer.
+        let start = if loose.is_some() { None } else { repeatable(roots, &scope, query) };
+        lines.extend(collapsed(held.collect(), query, start, notes, &all, surface));
         return lines.join("\n");
     }
 
     let page = Page { offset: said.offset.unwrap_or(0), limit: said.limit.unwrap_or(SHOWN) };
     let offset_flag = surface.input("offset");
-    let mut lines = vec![format!("{heading}, nearest first:")];
+    let mut lines = vec![format!("{heading}{then}{}:", if loose.is_some() { "Nearest first" } else { "nearest first" })];
     lines.extend(page.above(total, &offset_flag));
     lines.extend(listed(&found, page.rows(total), &files, &distances));
     lines.extend(notes);

@@ -55,8 +55,36 @@ note: In 1090 file(s) reachable from `packages/help/src/index.ts` along the impo
 `--limit` 781: every line, nearest first
 ```
 
-One start point that answers nothing is answered from the nearest folder around
-it that holds a match. The first line says the path is not found, or that the
+A query that is a name — letters, digits, `_`, `-` and spaces, nothing else —
+and that no line holds as written is read again folded: a line's letters and
+digits alone, case aside, so `loaduser`, `LoadUser`, `load_user` and
+`LOAD-USER` all reach `LoadUser(id)`, and the words a space splits stand on one
+line in that order. A word of five letters or more also matches one letter
+off — a letter changed, dropped or added, or two neighbours swapped — so
+`loaduser` reaches `loadUsr` too. The answer then says how many lines match
+the name folded, how many of them only one letter off, and that none matches
+as written; the lines are listed and paged as above, a `note:` line says what
+folded means, and no `discover` question is offered, since `discover` reads
+its text as written. A pattern, or a name some line holds as written, is
+answered as above. Over a few thousand files, each file `variance index`
+parsed carries a signature of the three-letter runs of its folded lines, kept
+by its git blob: a file unchanged since whose signature cannot hold the name
+is not read, and the rest are read out of git's object store.
+
+```
+$ variance ask grep --query loaduser --from src/body.ts
+3 lines in 1 file match `loaduser` folded, 1 of them one letter off; none matches as written. Nearest first:
+0 imports away:
+src/body.ts
+  2: LoadUser(id);
+  3: const loadUsr = id;
+  4: load_user_by_id(id);
+note: In 1 file(s) reachable from `src/body.ts` along the imports, at any depth — 1 named by the path itself.
+note: folded, a name is its letters and digits with case aside, so `LoadUser`, `load_user` and `LOAD-USER` are one; one letter off is a letter changed, dropped, added or swapped with its neighbour, in a word of five letters or more.
+```
+
+One start point that answers nothing, as written or folded, is answered from
+the nearest folder around it that holds a match. The first line says the path is not found, or that the
 files it reaches hold no match, and then names the folder; the lines that match
 follow. It carries no `note:` line on the area, only one on the files whose
 imports the scan could not resolve. Past 20 lines the first 10 and the

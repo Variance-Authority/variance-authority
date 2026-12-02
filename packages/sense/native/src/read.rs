@@ -60,6 +60,10 @@ pub struct Read {
     /// The module's own doc comment, inside its marks, as [`Harvest`] reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) doc: Option<TextSpan>,
+    /// What `ask grep` rules the file out by (`grep_fold.rs`), signed from the
+    /// bytes this read: kept beside the parse, never in it.
+    #[serde(skip)]
+    pub(crate) signature: Option<Vec<u32>>,
 }
 
 pub(crate) struct Lines(Vec<usize>);
@@ -367,6 +371,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
         size: Some(size),
         doc: harvest.module_doc,
+        signature: None,
     }.texted(&crate::span_text::Source::new(source, lines.starts()));
     drop(built);
     (read, parsed.program)

@@ -59,14 +59,16 @@ pub(crate) fn language_of(file: &str) -> Option<Language> {
     }
 }
 
-/// One file's read, by the reader its language names. A path no reader
-/// claims is read as a module, as the batch always has.
+/// One file's read, by the reader its language names, signed for `ask grep`
+/// from the same bytes. A path no reader claims is read as a module, as the
+/// batch always has.
 pub(crate) fn read_file(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
-    match language_of(file) {
+    let read = match language_of(file) {
         Some(Language::Style) => crate::style::read_style(source),
         Some(Language::Module) | None => read_module(file, source, allocator, symbols),
         Some(language) => read_language(language, source),
-    }
+    };
+    Read { signature: Some(crate::grep_fold::signature(source.as_bytes())), ..read }
 }
 
 /// A tree-sitter language's read: the reader's answer, or *unknown* without grammars.
