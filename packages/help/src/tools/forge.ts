@@ -49,11 +49,10 @@ interface Adapter {
   readonly read: (root: string, remote: Remote) => ForgeRead;
 }
 
-/** What a CLI printed, or how it failed: `missing` when it is not installed. With `discard`, what it printed is never read, and `out` is empty. */
-function ran(cli: string, args: readonly string[], root: string, discard = false): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
+/** What a CLI printed, or how it failed: `missing` when it is not installed. */
+function ran(cli: string, args: readonly string[], root: string): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
   try {
-    const out = execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', discard ? 'ignore' : 'pipe', 'pipe'] }) as string | null;
-    return { out: out ?? '' };
+    return { out: execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (error) {
     if ((error as { code?: unknown }).code === 'ENOENT') return { missing: true };
     const { status, stderr } = error as { status?: unknown; stderr?: unknown };
@@ -62,6 +61,19 @@ function ran(cli: string, args: readonly string[], root: string, discard = false
 }
 
 const exit = (failed: { readonly status?: number } | { readonly missing: true }): string => ('status' in failed && failed.status !== undefined ? ` (exit ${String(failed.status)})` : '');
+
+/**
+ * Whether `cli` stores a token, read offline by `args`: a command that prints
+ * the token it holds and prints nothing, or fails, when it holds none —
+ * `gh auth token` exits 1, `glab config get token` exits 0 with nothing. The
+ * token is only tested for being there: it is neither kept, returned nor
+ * printed. `missing` when the CLI is not installed.
+ */
+function storesToken(cli: string, args: readonly string[], root: string): boolean | 'missing' {
+  const token = ran(cli, args, root);
+  if ('missing' in token) return 'missing';
+  return 'out' in token && token.out.trim() !== '';
+}
 
 /** How `gh` names its proposals. */
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
@@ -76,9 +88,9 @@ export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#',
  */
 const github: Adapter = {
   read: (root, remote) => {
-    const login = ran('gh', ['auth', 'token', '--hostname', remote.host], root, true);
-    if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
-    if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
+    const stored = storesToken('gh', ['auth', 'token', '--hostname', remote.host], root);
+    if (stored === 'missing') return { kind: 'declined', why: '`gh` is not installed' };
+    if (!stored) return { kind: 'declined', why: '`gh` holds no login for it' };
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
     if (!('out' in listed)) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {
@@ -112,17 +124,6 @@ interface MergeRequestNode {
 }
 
 /**
- * Whether `glab` stores a token for `host` — from its environment, the keyring
- * or its config — read offline by `glab config get token --host`, which prints
- * nothing when none is set. The token is only tested for being there: it is
- * neither kept nor printed.
- */
-function glabStoresToken(root: string, host: string): boolean {
-  const token = ran('glab', ['config', 'get', 'token', '--host', host], root);
-  return 'out' in token && token.out.trim() !== '';
-}
-
-/**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
  * unless set) and every host it stores a token for, both read offline, so a
  * token the forge refuses or a network that fails is `glab api` failing, not a
@@ -135,7 +136,7 @@ const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && !glabStoresToken(root, remote.host)) {
+    if (!('out' in own && own.out.trim() === remote.host) && storesToken('glab', ['config', 'get', 'token', '--host', remote.host], root) !== true) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
