@@ -401,6 +401,25 @@ describe('variance ask concurrent', () => {
     expect(answered.err).toContain('git remote set-head origin --auto');
   });
 
+  it('says the share section does not parse rather than measuring from another mainline', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    writeFileSync(join(mine, 'variance.config.json'), JSON.stringify({ share: { kind: 'nowhere' } }));
+    process.chdir(mine);
+
+    const answered = await run(['ask', 'concurrent']);
+    expect(answered.code).not.toBe(EXIT_CLEAN);
+    expect(answered.err).toContain('No mainline to measure from: the share section does not parse');
+  });
+
+  it('as the tool, says how to name the mainline when the clone has none', () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    git(['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'], root);
+
+    expect(() => concurrent.run(undefined, {}, { root: mine })).toThrow('git remote set-head origin --auto');
+  });
+
   it('answers as the `docs_concurrent` tool for the checkout the host names, and refuses without one', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
