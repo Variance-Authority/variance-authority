@@ -364,6 +364,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       snapshot: record?.snapshot,
       at,
       runs,
+      ...('listed' in request ? { base: request.listed.base } : {}),
       ...(text === undefined ? {} : { held: text }),
       // A text handed in is not the one on disk the source index names.
       ...(text !== undefined && handed ? { handed: true as const } : {}),

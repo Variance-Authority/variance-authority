@@ -6,8 +6,9 @@
  * file it is judged on it ran over (`ranOver`).
  */
 
+import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type NotHeld, type TestPlace } from '@variance-authority/sense/test-selection';
+import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type NotHeld, type RanOver, type TestPlace } from '@variance-authority/sense/test-selection';
 import { regionVerdict, type Evidence, type Region } from './covering-ran-evidence.js';
 import type { Names } from './covering-ran-names.js';
 import type { Landed, RanStand } from './covering-ran.js';
@@ -69,7 +70,7 @@ function landedOf(place: TestPlace): { readonly landed?: Landed } {
 }
 
 /** The verdict of one stand: `files`, `text`, `other`, `absent`, `held`, `unknown` and `region` of {@link RanStand}. */
-export type Verdict = Pick<RanStand, 'files' | 'text' | 'other' | 'absent' | 'held' | 'unknown' | 'region'>;
+export type Verdict = Pick<RanStand, 'files' | 'text' | 'base' | 'other' | 'absent' | 'held' | 'unknown' | 'region'>;
 
 /**
  * One unit's verdict for each file it is judged on, its held text against the
@@ -78,10 +79,11 @@ export type Verdict = Pick<RanStand, 'files' | 'text' | 'other' | 'absent' | 'he
  * hides it. `asked` is how many asked files are held, so `files` is named only
  * when the unit is judged on fewer.
  */
-export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region): Verdict {
+export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region, bases: ReadonlyMap<string, BaseText>): Verdict {
   if (judged.size === 0) return {};
   const files = judged.size === asked ? {} : { files: [...judged.keys()] };
   const same: string[] = [];
+  const base: string[] = [];
   const other: string[] = [];
   const absent: string[] = [];
   const unknown: string[] = [];
@@ -91,10 +93,11 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
       unknown.push(names.unknown);
       continue;
     }
-    const rans = unit.runs.map((run) => ranOver(run, unit.test, file, names, evidence, precondition));
+    const rans = unit.runs.map((run) => atBase(ranOver(run, unit.test, file, names, evidence, precondition), bases.get(file)));
     const unread = rans.flatMap((ran) => (typeof ran === 'object' && 'unknown' in ran ? [ran.unknown] : []));
     if (unread.length > 0) unknown.push(unread[0]!);
     else if (rans.every((ran) => ran === 'held')) same.push(file);
+    else if (rans.every((ran) => ran === 'base')) base.push(file);
     // A later run in part that does not say which cases it ran holds some of the
     // file's cases, so runs that ran over the asked text and runs that did not
     // leave no text its cases ran over.
@@ -111,13 +114,37 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
   if (same.length === judged.size) return { ...files, text: 'held' };
   return {
     ...files,
-    ...(other.length > 0 || absent.length > 0 ? { text: 'other' as const } : {}),
+    ...(other.length > 0 || absent.length > 0 ? { text: 'other' as const } : base.length > 0 ? { text: 'base' as const } : {}),
     ...(same.length === 0 ? {} : { held: same }),
+    ...(base.length === 0 ? {} : { base }),
     ...(other.length === 0 ? {} : { other }),
     ...(absent.length === 0 ? {} : { absent }),
     ...(regional === undefined ? {} : { region: regional }),
     ...(unknown.length === 0 ? {} : { unknown: [...new Set(unknown)].join('; ') }),
   };
+}
+
+/** A changed file at the diff's base: git's blob name for it, and its text, read where it is not the held one. */
+export interface BaseText {
+  readonly blob: string;
+  readonly text: string | undefined;
+}
+
+/** Each asked file the diff's base holds, by git's blob name there and its text when it was read. */
+export function basesOf(evidence: Evidence, base: string): ReadonlyMap<string, BaseText> {
+  const texts = evidence.committed.get(base);
+  return new Map([...evidence.blobs.get(base) ?? []].map(([file, blob]) => [file, { blob, text: texts?.get(file) }] as const));
+}
+
+/**
+ * `base` when what a run ran over instead of the held text is the diff's base
+ * text of the file, by the text in hand or by the digest or git blob name the
+ * run is known by; else the verdict as it was.
+ */
+function atBase(ran: RanOver, base: BaseText | undefined): RanOver | 'base' {
+  if (base === undefined || typeof ran !== 'object' || !('text' in ran)) return ran;
+  if (ran.text !== undefined && base.text !== undefined) return ran.text === base.text ? 'base' : ran;
+  return ran.name !== undefined && (ran.name === base.blob || (base.text !== undefined && ran.name === digestString(base.text))) ? 'base' : ran;
 }
 
 /** Why a test file's runs ran over different texts of `file` leave its cases' text not known. */

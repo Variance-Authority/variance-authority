@@ -23,7 +23,7 @@ import {
 } from '@variance-authority/sense/test-selection';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
-import { standsOf, unitsOf, verdictOf, type Judged, type Unit } from './covering-ran-stands.js';
+import { basesOf, standsOf, unitsOf, verdictOf, type BaseText, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
@@ -70,11 +70,14 @@ export interface RanStand {
   /**
    * `held` when they ran over the asked text of every file they are judged
    * on, `other` when they ran over another text of the files in `other`, or
-   * over none of those in `absent`, which did not exist where they ran. Absent
-   * when no text was held to compare, or when neither is so of any file and
-   * `unknown` says why.
+   * over none of those in `absent`, which did not exist where they ran, and,
+   * under `--since`, `base` when neither and they ran over the diff's base
+   * text of the files in `base`. Absent when no text was held to compare, or
+   * when none is so of any file and `unknown` says why.
    */
-  readonly text?: 'held' | 'other';
+  readonly text?: 'held' | 'base' | 'other';
+  /** Under `--since`: the changed files they ran over the text of the diff's base of, which is not another text. */
+  readonly base?: readonly string[];
   readonly other?: readonly string[];
   readonly absent?: readonly string[];
   /** When not every file they are judged on holds the text they ran over: those that do. */
@@ -152,6 +155,8 @@ export interface RanQuestion {
   readonly snapshot: string | undefined;
   /** The commit the snapshot names, absent for one of a run outside a checkout. */
   readonly at: string | undefined;
+  /** Under `--since`, the commit the diff starts from: a run over a changed file's text there ran over the base, not another text. */
+  readonly base?: string;
   readonly runs: RunsRead;
   /** The asked file's text, from `--text` or disk, under a question about one file; absent when none is held. */
   readonly held?: string;
@@ -262,6 +267,8 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
   }));
   const writers = writing === undefined ? [] : writing.tests.flatMap((test) => unitsOf(places.get(test)!, test, writing.cases.get(test)));
   const byName = new Map([...names].flatMap(([file, one]) => ('unknown' in one ? [] : [[file, one] as const])));
+  // Only a diff has a base: a question about one file holds one text.
+  const base = answer.changed === undefined ? undefined : question.base;
   const evidence = held.size === 0
     ? undefined
     : await evidenceOf([...units, ...writers].flatMap((unit) => unit.runs), byName, {
@@ -272,10 +279,12 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       region: region !== undefined,
       placement: question.placement,
       ranOther: question.ranOther ?? holding?.ranOther,
+      ...(base === undefined ? {} : { at: [base] }),
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region)));
+  const bases = evidence === undefined || base === undefined ? new Map<string, BaseText>() : basesOf(evidence, base);
+  const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));
   const ran = { stands, ...(assumed === undefined ? {} : { assumed }), ...(unheld.length === 0 ? {} : { unheld }), ...as };

@@ -17,7 +17,7 @@ vi.mock('ci-info', () => ({ isCI: false }));
 const { checkout, ask } = recordFixture();
 
 describe('a covering answer under --since says when the test files it names last ran, and over which text', () => {
-  it('dates the review reading by where the test files of its regions last ran, over the changed file\'s text', async () => {
+  it('dates the review reading by where the test files of its regions last ran, and says a run over the diff\'s base ran over its text, not another', async () => {
     const { at, commit } = await checkout({ runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(Date.now() - 6 * MINUTE), ['src/pay.test.ts']) }) });
     await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
     // `--since` reads its diff in the working directory, which is the checkout the record is of.
@@ -25,11 +25,46 @@ describe('a covering answer under --since says when the test files it names last
     process.chdir(at);
     const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
 
-    expect(json).toMatchObject({ at: commit, ran: { stands: [{ commit, text: 'other', other: ['src/pay.ts'] }] } });
+    expect(json).toMatchObject({ at: commit, ran: { stands: [{ commit, text: 'base', base: ['src/pay.ts'] }] } });
     expect(text).toContain(`Read from the record, recorded at ${commit!}.\n`);
     expect(json['from']).toEqual(expect.stringMatching(/coverage\.bin$/u));
     expect(text).not.toContain(String(json['from']));
+    expect(text).toContain('src/pay.test.ts ran over src/pay.ts as it is at the diff\'s base, in a run that landed 6 minutes ago.\n');
+    expect(text).not.toContain('another text');
+  });
+
+  it('still names a run over a text of a changed file that is neither the diff\'s base nor the disk\'s', async () => {
+    const third = PAY.replace('return amount;', 'return amount * 2;');
+    const { at } = await checkout({
+      ranOver: third,
+      runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(Date.now() - 6 * MINUTE), ['src/pay.test.ts'], { 'src/pay.ts': digestString(third) }) }),
+    });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], text: 'other', other: ['src/pay.ts'] }] });
     expect(text).toContain('src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 6 minutes ago.\n');
+    expect(text).not.toContain('diff\'s base');
+  });
+
+  it('says a run the runs record names the base\'s text for ran over it, at a commit this clone lacks', async () => {
+    const now = Date.now();
+    const foreign = 'f'.repeat(40);
+    const { at } = await checkout({
+      runs: (_, recorded) => ({
+        commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(PAY) } }],
+      }),
+    });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toMatchObject({ stands: [{ commit: foreign, tests: ['src/pay.test.ts'], text: 'base', base: ['src/pay.ts'] }] });
+    expect(text).toContain('src/pay.test.ts ran over src/pay.ts as it is at the diff\'s base, in a run that landed 2 hours ago.\n');
   });
 
   it('claims no text of a changed file that is not on disk, and says it is not', async () => {
@@ -89,12 +124,13 @@ describe('a covering answer under --since says when the test files it names last
   it('says which file\'s text is not known beside a file a test file ran another text of, judging each on the files it read', async () => {
     const now = Date.now();
     const foreign = 'f'.repeat(40);
+    const third = PAY.replace('return amount;', 'return amount * 2;');
     const { at } = await checkout({
       fee: true,
       setup: 'export const setup = 1;\n',
       runs: (_, recorded) => ({
         commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/fee.test.ts']),
-        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(PAY) } }],
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(third) } }],
       }),
     });
     // `src/pay.test.ts` holds `src/setup.ts` as a precondition, and `src/fee.test.ts` never loaded it.
@@ -108,14 +144,14 @@ describe('a covering answer under --since says when the test files it names last
       stands: [{
         commit: foreign, tests: ['src/pay.test.ts'], text: 'other', other: ['src/pay.ts'],
         unknown: expect.stringMatching(UNREAD('src/setup.ts')),
-      }, { tests: ['src/fee.test.ts'], files: ['src/pay.ts'], text: 'other', other: ['src/pay.ts'] }],
+      }, { tests: ['src/fee.test.ts'], files: ['src/pay.ts'], text: 'base', base: ['src/pay.ts'] }],
     });
     expect((json['ran'] as { stands: object[] }).stands[0]).not.toHaveProperty('files');
     expect(text).toContain([
       'src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 2 hours ago.',
       'Whether src/pay.test.ts ran over src/setup.ts as it is now, in a run that landed 2 hours ago, is not known: ' +
       `git could not give the text of src/setup.ts where that run stood: ${HELD_NOT}.`,
-      'src/fee.test.ts ran over another text of src/pay.ts, in a run that landed 6 minutes ago.',
+      'src/fee.test.ts ran over src/pay.ts as it is at the diff\'s base, in a run that landed 6 minutes ago.',
     ].join('\n  '));
     expect(text).not.toContain('another text of src/pay.ts and src/setup.ts');
   });

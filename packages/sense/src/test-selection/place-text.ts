@@ -19,7 +19,8 @@ export type RanOver = 'held' | NotHeld | { readonly unknown: string };
 
 /**
  * What a run ran over of a file instead of its held text: another text, given
- * when it is found, with the name the evidence knows it by, or none. `rows`
+ * when it is found, with the name the evidence knows it by, or the name alone
+ * when the run names a text nothing keeps; or none. `rows`
  * marks the text a record's rows were cut from, by its git blob name, given
  * when the held text's placement read it.
  */
@@ -102,7 +103,7 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
     // Kept by a landing, or, where none kept it, the commit's own text when that is the one it names.
     const committed = run.commit === undefined ? undefined : evidence.committed.get(run.commit)?.get(file);
     const text = evidence.kept.get(named) ?? (committed !== undefined && digestString(committed) === named ? committed : undefined);
-    return text === undefined ? { text: undefined } : { text, name: named };
+    return { text, name: named };
   }
   const blob = run.commit === undefined ? undefined : evidence.blobs.get(run.commit)?.get(file);
   if (blob === held.blob) return 'held';
