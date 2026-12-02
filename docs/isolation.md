@@ -3,10 +3,11 @@
 A module-level variable outlives the test that changed it, so a suite passes in
 the order it was written and fails in another. The isolator,
 `@variance-authority/isolator`, rewrites each module at build time so that its
-mutable state has one value per test. A module still loads once; each test
-reads its own copy, starting from what the module held when it finished
-loading. You add it as a plugin, or a transformer, to the runner you have. It
-is experimental: what the rewrite costs a hot path is not measured.
+mutable state has one value per test. A module still loads once; each test reads
+its own copy, starting from what the module held when it finished loading and
+what its file wrote outside tests. You add it as a plugin, or a transformer, to
+the runner you have. It is experimental: what the rewrite costs a hot path is
+not measured.
 
 ## A counter that remembers the test before
 
@@ -21,66 +22,60 @@ export const next = () => {
 ```
 
 Two tests in one file each expect a fresh counter to count `1`. The second
-reads what the first left:
+reads what the first left, and fails: it expected `1` and got `2`.
 
-```text
- × a fresh counter counts one too 2ms
-AssertionError: expected 2 to be 1 // Object.is equality
+The isolator rewrites `counter.js` as the runner loads it. The file on disk
+and the test file are unchanged:
+
+```js
+import * as __isolator from "@variance-authority/isolator/runtime"; const __frame = __isolator.frame({"count":"let"}); __frame.step(() => { __frame.init.count = 0 });
+
+export const next = () => {
+  __frame.$.count += 1;
+  return __frame.$.count;
+};; __frame.loaded();
 ```
 
-Add the plugin, and a setup file that tells the isolator where one test ends
-and the next begins. That signal comes from
+`count` now lives in the module's frame, which keeps one set of values per
+session — here, one per test — and copies a value into a session the first time
+that session reads it.
+What tells the isolator that a test began or ended is
 [`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc):
-a module registers a reset hook with it, and its driver, installed into the
-runner's `beforeEach`, calls every registered hook before each test. The
-isolator's runtime registers one hook that resets every module it rewrote.
-Under Jest the plugin is a transformer instead, and the setup file installs the
-same driver:
+its driver, installed by one setup call into the runner's `beforeEach` and
+`afterEach`, says when a file starts, when a test starts and when it ends. The
+isolator's runtime registers with it once, and starts each test in a session of
+its own, opened from its file's. With it, the second test reads `1`, and both
+pass.
 
-```js
-// vitest.config.js
-import { isolator } from '@variance-authority/isolator/vite';
-import { defineConfig } from 'vitest/config';
-
-export default defineConfig({ plugins: [isolator()], test: { setupFiles: ['./reset.setup.js'] } });
-```
-
-```js
-// reset.setup.js
-import { configureResetHandler } from '@variance-authority/ioc/reset/setup';
-import { afterEach, beforeEach } from 'vitest';
-
-configureResetHandler(beforeEach, afterEach);
-```
-
-The test file and `counter.js` are unchanged:
-
-```text
- ✓ src/counter.test.js > the first call counts one 1ms
- ✓ src/counter.test.js > a fresh counter counts one too 0ms
-```
+The plugin and that setup call differ by tool: a transformer for Jest, a plugin
+for Vitest and Storybook, a loader for Rspack and webpack. The
+[package README](../packages/isolator/README.md) sets each one up.
 
 ## Why not load the modules again
 
-Vitest's `isolate: true`, like a fresh worker per file, loads every module
-again for each test file: everything resets, and every file pays for the load.
-Calling `vi.resetModules()` between tests loads them again per test, and splits
-a singleton two modules shared into two objects. A reset hook per variable,
-written with ioc, is exact and cheap, and nobody writes hundreds of them.
+A fresh module registry per test file, which Jest and Vitest both give by
+default, loads every module again for each file, and every file pays for the
+load; two tests in one file still share what it loaded, as the counter shows.
+Resetting the registry between tests, with `jest.resetModules()` or
+`vi.resetModules()`, gives a test a fresh module only when the test imports it
+again, and splits a singleton two modules shared into two objects. A reset
+handler per variable, written with ioc, is exact and cheap, and nobody writes
+hundreds of them.
 
-The isolator writes those hooks at build time. Each rewritten variable is read
-through a small object per module that holds one set of values for each test,
-so nothing loads again and nothing is annotated by hand.
+The isolator writes the equivalent at build time: each rewritten variable is
+read through its module's frame, so nothing loads again between tests and
+nothing is annotated by hand. Where the runner can keep modules loaded across
+files, as Vitest does with `isolate: false`, they load once per worker.
 
 ## Where a test starts
 
 - What a module does as it loads is shared by every test: a `let` reassigned,
   a `Map` filled.
-- What the test file writes as it is collected and in `beforeAll` is shared by
-  every test in that file, as in a worker of its own.
+- What the test file writes as it is collected, in `beforeAll` and in
+  `afterAll` is shared by every test in that file, as in a worker of its own.
 - What a test and its `beforeEach` write is gone before the next test.
-- Test files are not rewritten, so a test file's own `let` still carries what a
-  `beforeAll` set.
+- Test files are not rewritten, so a test file's own `let` carries whatever
+  last wrote it, from a `beforeAll` or from the test before.
 
 ## What it leaves shared, and says so
 
@@ -107,13 +102,14 @@ a registry or a connection pool.
 `process.env`, a property added to `globalThis`, a pending timer and a listener
 left on `document` live in no module, so the rewrite does not reach them.
 `isolateEnv`, `isolateGlobals`, `isolateTimers` and `isolateListeners`, each
-called once from setup, put them back after each test.
+called once from a setup file that runs after the driver is installed, put
+them back after each test.
 
 ## What it does not catch
 
 - A package under `node_modules` is never rewritten.
 - A value a call built, such as `memoize(fn)`, stays as built when nothing
-  writes it again; its module resets it with a hook of its own.
+  writes it again; its module resets it with a reset handler of its own.
 - A promise or a microtask queued at the end of a test still runs in the next.
 
 For a leak that is left, [test order and shared state](flakiness.md#test-order-and-shared-state)
