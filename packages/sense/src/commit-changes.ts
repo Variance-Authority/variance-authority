@@ -12,7 +12,7 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
+import { gitRead as git } from './git-plain.js';
 
 /** One commit on the line, and the paths it touched, from the root of the checkout. */
 export interface CommitChange {
@@ -36,10 +36,6 @@ const FIELD = '\u0001';
 
 /** A commit's token, whole: a path may hold the character, and only a NUL ends one. */
 const HEADER = new RegExp(`^${FIELD}([0-9a-f]{40,64})${FIELD}([^${FIELD}]*)${FIELD}([0-9a-f ]*)${FIELD}([^${FIELD}]*)${FIELD}$`, 'u');
-
-function git(root: string, args: readonly string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] });
-}
 
 /** `-z` ends the format and each path with a NUL, and puts a newline before a commit's first path. */
 function commitsIn(log: string): readonly CommitChange[] {

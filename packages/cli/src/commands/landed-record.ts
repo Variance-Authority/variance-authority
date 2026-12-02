@@ -12,14 +12,14 @@
  * projection, and said as one. The regions written in commits the record's
  * commit does not hold are named: ancestry says no more, since a run can record
  * text before it is committed. Which regions a case reached is
- * `covering`'s reading, `unrunOf` and `outermostOf`, so the two never disagree.
+ * `covering`'s reading, `outermostReachOf`, so the two never disagree.
  */
 
 import { gitRead as git, unheldBy } from '@variance-authority/sense';
 import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/test-selection';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
-import { outermostOf, unrunOf } from './covering-frame.js';
+import { outermostReachOf, unrunOf } from './covering-frame.js';
 import { changeSince, listedFromTree, type ListedChange } from './covering-since.js';
 import { coveringAnswer } from './covering-suites.js';
 import type { Covering } from './covering.js';
@@ -90,8 +90,7 @@ export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly 
       return false;
     });
     const top = inner.length === 0 || !outside ? [] : file.regions.filter((region) => region.kind === 'module');
-    const counted = (inner.length === 0 ? file.regions : inner).map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
-    const kept = [...outermostOf(counted), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
+    const kept = [...outermostReachOf(inner.length === 0 ? file.regions : inner), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
     for (const { region, reach } of kept) {
       const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases: region.tests.length + (region.passengers?.length ?? 0) };
       if (reach === 'entered') reached.push({ ...one, named: [...region.tests, ...(region.passengers ?? [])].slice(0, CASES_NAMED).map((test) => `${test.name} (${test.file})`) });

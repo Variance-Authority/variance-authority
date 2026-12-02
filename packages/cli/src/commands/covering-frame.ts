@@ -196,3 +196,8 @@ export function outermostOf<Region extends { readonly kind: string; readonly sta
   }
   return kept;
 }
+
+/** The regions a reader counts among `regions`, each with its reach: `unrunOf`'s, or `entered` where a case called it. */
+export function outermostReachOf<Region extends CoveringRegion>(regions: readonly Region[]): readonly { readonly region: Region; readonly reach: Reach }[] {
+  return outermostOf(regions.map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) })));
+}
