@@ -93,8 +93,8 @@ over, and when their run landed, in one of three lines:
 - `… ran over src/checkout/total.ts as it is at the diff's base` — the text
   before your edit, as a record taken before it holds: the regions are where
   your change lands, but the cases ran the code it replaced.
-- `… ran over another text of src/checkout/total.ts` — neither: the cases are
-  evidence about a text that is in neither the base nor your change.
+- `… ran over another text of src/checkout/total.ts` — neither the base's text
+  nor the one on disk: the cases are evidence about that text, not about yours.
 
 Record on the change before you trust its cases: only the first line says they
 ran your code.

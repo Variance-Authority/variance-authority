@@ -49,9 +49,9 @@ describe('which text of a file a run ran over', () => {
     expect(ranOver({ commit: 'C', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toBe('held');
     expect(ranOver({ commit: 'D', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: OTHER, name: 'git:other' });
     expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: OTHER, name: digestString(OTHER) });
-    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString('kept nowhere') } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: undefined, name: digestString('kept nowhere') });
+    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString('kept nowhere') } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: undefined });
     // Rows cut from another text name no digest of the held one, so a run naming one did not run it.
-    expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(HELD) } }, TEST, FILE, RECUT, named, false)).toEqual({ text: undefined, name: digestString(HELD) });
+    expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(HELD) } }, TEST, FILE, RECUT, named, false)).toEqual({ text: undefined });
     expect(ranOver({ commit: 'E', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toBe('absent');
   });
 
@@ -60,7 +60,7 @@ describe('which text of a file a run ran over', () => {
     const unkept: RanOverEvidence = { ...evidence, kept: new Map() };
     expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, unkept, false)).toEqual({ text: OTHER, name: digestString(OTHER) });
     // A digest the commit's text is not stays not found.
-    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, unkept, false)).toEqual({ text: undefined, name: digestString(OTHER) });
+    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, unkept, false)).toEqual({ text: undefined });
   });
 
   it('says why it is not known for a run the record could not place, one naming no texts, one where git could not read the file, and one at a commit this clone lacks', () => {

@@ -19,11 +19,12 @@ import {
   testPlaces,
   type ExecutionIndex,
   type ExecutionTest,
+  type HeldNames,
   type Placement,
 } from '@variance-authority/sense/test-selection';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
-import { basesOf, standsOf, unitsOf, verdictOf, type BaseText, type Judged, type Unit } from './covering-ran-stands.js';
+import { basesOf, standsOf, unitsOf, verdictOf, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
@@ -283,7 +284,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const bases = evidence === undefined || base === undefined ? new Map<string, BaseText>() : basesOf(evidence, base);
+  const bases = evidence === undefined || base === undefined ? new Map<string, HeldNames>() : basesOf(evidence, base);
   const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));

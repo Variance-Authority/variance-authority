@@ -8,7 +8,7 @@
 
 import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type NotHeld, type RanOver, type TestPlace } from '@variance-authority/sense/test-selection';
+import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type HeldNames, type NotHeld, type RanOver, type TestPlace } from '@variance-authority/sense/test-selection';
 import { regionVerdict, type Evidence, type Region } from './covering-ran-evidence.js';
 import type { Names } from './covering-ran-names.js';
 import type { Landed, RanStand } from './covering-ran.js';
@@ -79,7 +79,7 @@ export type Verdict = Pick<RanStand, 'files' | 'text' | 'base' | 'other' | 'abse
  * hides it. `asked` is how many asked files are held, so `files` is named only
  * when the unit is judged on fewer.
  */
-export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region, bases: ReadonlyMap<string, BaseText>): Verdict {
+export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region, bases: ReadonlyMap<string, HeldNames>): Verdict {
   if (judged.size === 0) return {};
   const files = judged.size === asked ? {} : { files: [...judged.keys()] };
   const same: string[] = [];
@@ -93,7 +93,13 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
       unknown.push(names.unknown);
       continue;
     }
-    const rans = unit.runs.map((run) => atBase(ranOver(run, unit.test, file, names, evidence, precondition), bases.get(file)));
+    const atBase = bases.get(file);
+    const rans = unit.runs.map((run): RanOver | 'base' => {
+      const ran = ranOver(run, unit.test, file, names, evidence, precondition);
+      // A run over another text than the held one ran over the base's when `ranOver` tells the base's names as its text.
+      if (atBase === undefined || typeof ran !== 'object' || !('text' in ran)) return ran;
+      return ranOver(run, unit.test, file, atBase, evidence, precondition) === 'held' ? 'base' : ran;
+    });
     const unread = rans.flatMap((ran) => (typeof ran === 'object' && 'unknown' in ran ? [ran.unknown] : []));
     if (unread.length > 0) unknown.push(unread[0]!);
     else if (rans.every((ran) => ran === 'held')) same.push(file);
@@ -124,27 +130,19 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
   };
 }
 
-/** A changed file at the diff's base: git's blob name for it, and its text, read where it is not the held one. */
-export interface BaseText {
-  readonly blob: string;
-  readonly text: string | undefined;
-}
-
-/** Each asked file the diff's base holds, by git's blob name there and its text when it was read. */
-export function basesOf(evidence: Evidence, base: string): ReadonlyMap<string, BaseText> {
-  const texts = evidence.committed.get(base);
-  return new Map([...evidence.blobs.get(base) ?? []].map(([file, blob]) => [file, { blob, text: texts?.get(file) }] as const));
-}
-
 /**
- * `base` when what a run ran over instead of the held text is the diff's base
- * text of the file, by the text in hand or by the digest or git blob name the
- * run is known by; else the verdict as it was.
+ * Each asked file the diff's base holds, by the names `ranOver` tells a text
+ * by: git's blob name there, and the digest of its text where it was read,
+ * which it is wherever it is not the held text.
  */
-function atBase(ran: RanOver, base: BaseText | undefined): RanOver | 'base' {
-  if (base === undefined || typeof ran !== 'object' || !('text' in ran)) return ran;
-  if (ran.text !== undefined && base.text !== undefined) return ran.text === base.text ? 'base' : ran;
-  return ran.name !== undefined && (ran.name === base.blob || (base.text !== undefined && ran.name === digestString(base.text))) ? 'base' : ran;
+export function basesOf(evidence: Evidence, base: string): ReadonlyMap<string, HeldNames> {
+  const texts = evidence.committed.get(base);
+  return new Map(
+    [...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => {
+      const text = texts?.get(file);
+      return [file, { blob, digest: undefined, ...(text === undefined ? {} : { own: digestString(text) }) }] as const;
+    }),
+  );
 }
 
 /** Why a test file's runs ran over different texts of `file` leave its cases' text not known. */
