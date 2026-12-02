@@ -17,6 +17,7 @@ export let home: string;
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
+  vi.stubEnv('GH_REPO', undefined); // the remotes name the repository, as on a checkout with nothing set
   gh('exit 1');
 });
 

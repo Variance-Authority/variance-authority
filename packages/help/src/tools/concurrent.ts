@@ -45,7 +45,10 @@ export interface Concurrent extends UnmergedChanges {
   readonly pullRequestsCapped?: boolean;
 }
 
-/** What `gh` says when no remote of the checkout is on a GitHub host it knows: its refusal to name a repository, not a failure to read one. */
+/**
+ * What `gh` says when no remote of the checkout is on a GitHub host it knows: its refusal to name a repository, not a failure to read one.
+ * Its wording is `gh`'s, in `pkg/cmd/factory/remote_resolver.go` of `cli/cli`; a reworded refusal reads as a failure again.
+ */
 const NO_GITHUB_HOST = 'point to a known GitHub host';
 
 /**
@@ -72,11 +75,12 @@ function remoteUrls(root: string): readonly string[] {
 
 /**
  * Open pull requests from `gh`, why they were not read, or why none can be
- * open. `gh` is not asked when no remote names a host; when one does, `gh`
- * decides which hosts are GitHub, Enterprise hosts it is logged in to among them.
+ * open. `gh` is not asked when no remote names a host and `GH_REPO` names no
+ * repository in their place; otherwise `gh` decides which hosts are GitHub,
+ * Enterprise hosts it is logged in to among them.
  */
 export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } | { readonly none: string } {
-  if (!remoteUrls(root).some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
+  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
   let out: string;
   try {
     out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], {
@@ -91,7 +95,7 @@ export function openPullRequests(root: string): { readonly listed: readonly List
     if (code === 'ENOENT') return { unread: '`gh` is not installed' };
     const stderr = (error as { stderr?: unknown }).stderr;
     if (typeof stderr === 'string' && stderr.includes(NO_GITHUB_HOST)) {
-      return { none: 'no remote of this checkout is on a GitHub host `gh` knows; `gh auth login --hostname <host>` adds one' };
+      return { none: 'no remote of this checkout is on a GitHub host `gh` knows' };
     }
     const status = (error as { status?: unknown }).status;
     return { unread: `\`gh pr list\` failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}` };

@@ -257,7 +257,8 @@ read, a worktree is named as not read. With no `gh`, or none signed
 in, the worktrees still answer and the pull requests are named as not read.
 When no remote is on GitHub, the answer says there are no open pull requests to
 read, and nothing failed: a remote that is a path on this machine is not sent to
-`gh` at all, and one on a host `gh` does not know as GitHub is named so.
+`gh` at all unless `GH_REPO` names a repository, and one on a host `gh` does not
+know as GitHub is named so.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 
