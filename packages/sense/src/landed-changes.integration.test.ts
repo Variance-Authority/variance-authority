@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { landedChanges } from './landed-changes.js';
+import { landedChanges, unheldBy } from './landed-changes.js';
 
 /** A repository whose commits are dated, so a window can leave some out. */
 function repository(): { readonly root: string; readonly commit: (day: string, message: string, edit: () => void) => string; readonly git: (args: readonly string[], day?: string) => string } {
@@ -171,5 +171,18 @@ describe('landedChanges', () => {
 
     expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([ahead, held]);
     expect(landed.unheld).toEqual([ahead]);
+  });
+  it('keeps a commit of the window whose descendant was dated before it, and names it unheld when the checkout lacks it', () => {
+    const { root, commit, git } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const base = git(['rev-parse', 'HEAD']).trim();
+    const inside = commit('2026-11-02', 'inside', rewrite(root, 'src/a.ts', 3, 5, 'inside'));
+    commit('2026-10-15', 'backdated', rewrite(root, 'src/a.ts', 9, 9, 'backdated'));
+    const last = commit('2026-11-04', 'last', rewrite(root, 'src/a.ts', 15, 15, 'last'));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([last, inside]);
+    expect(unheldBy(root, landed, base)).toEqual([last, inside]);
   });
 });

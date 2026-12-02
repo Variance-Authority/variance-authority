@@ -71,6 +71,21 @@ describe('variance ask landed', () => {
     expect(answered.err).toContain('No mainline to measure from: none is configured, the remote names no head branch');
   });
 
+  it('reads lines asked through an absolute path, or through `..`, as the file the checkout spells', async () => {
+    on('2026-10-01');
+    const root = primary();
+    edit(root, 'src/a.ts', 5, 'export const line5 = 50;');
+    dated(root, 'five', '2026-11-20');
+    publish(root);
+
+    for (const said of [`${root}/src/a.ts:5`, 'src/../src/a.ts:5']) {
+      const answered = await asked(root, ['--files', said, '--after', '2026-11-19']);
+
+      expect(answered.code).toBe(EXIT_CLEAN);
+      expect(answered.out).toMatch(/^src\/a\.ts:5: 1 commit landed since 2026-11-19 /mu);
+    }
+  });
+
   it('refuses lines of two files, and a window it cannot read', async () => {
     const root = primary();
 

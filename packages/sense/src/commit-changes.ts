@@ -67,11 +67,13 @@ function lineOf(root: string, revisions: readonly string[], paths: readonly stri
 /**
  * The commits on `line`'s first-parent line committed on or after `after`, a
  * `YYYY-MM-DD` read as midnight UTC, newest first. Git left to read the bare
- * date takes the time of day it is now. `paths`, when given, keeps the commits
+ * date takes the time of day it is now. The date filters the whole line rather
+ * than ending the walk, so a commit dated before the window does not hide its
+ * ancestors inside it; that takes git 2.37. `paths`, when given, keeps the commits
  * that touched one of them, and each commit's files are those paths' alone.
  */
 export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
-  const commits = lineOf(root, [`--since=${after}T00:00:00Z`, line], paths);
+  const commits = lineOf(root, [`--since-as-filter=${after}T00:00:00Z`, line], paths);
   return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
 }
 

@@ -13,6 +13,7 @@
 import { spanOf } from '@variance-authority/core/span';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { landedChanges, orientAround, type LandedChanges, type LandedRegion } from '@variance-authority/sense';
+import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
 import { MAINLINE } from './concurrent.js';
 import { dateOf, twoWeeksBefore } from './containment.js';
@@ -89,9 +90,20 @@ export function areaOf(input: Readonly<Record<string, unknown>>): LandedArea {
   return { paths: [run[1]!], lines: { file: run[1]!, start, end } };
 }
 
+/** `area` spelled as git and the record spell its files: from `root`, with `/`; a path outside the checkout is refused. */
+function inCheckout(root: string, area: LandedArea): LandedArea {
+  const spelled = (asked: string): string => {
+    const path = checkoutPath(root, asked);
+    if ('outside' in path) throw operatorError(path.outside);
+    return path.path;
+  };
+  const paths = area.paths.map(spelled);
+  return area.lines === undefined ? { paths } : { paths, lines: { ...area.lines, file: paths[0]! } };
+}
+
 /** What landed on the area `input` names, on `mainline`, since the window's first day. */
 export function landedOf(root: string, input: Readonly<Record<string, unknown>>, mainline: string, now = new Date()): Landed {
-  const area = areaOf(input);
+  const area = inCheckout(root, areaOf(input));
   const after = windowStart(input['after'], now);
   let read: LandedChanges;
   try {

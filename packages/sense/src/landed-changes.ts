@@ -90,7 +90,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
 export function unheldBy(root: string, line: Pick<LandedChanges, 'tip' | 'after' | 'commits'>, ref: string): readonly string[] {
   if (line.commits.length === 0) return [];
   // bound: the mainline's first-parent commits in the window that `ref` does not hold
-  const missing = new Set(git(root, ['rev-list', '--first-parent', `--since=${line.after}T00:00:00Z`, line.tip, `^${ref}`, '--']).split('\n'));
+  const missing = new Set(git(root, ['rev-list', '--first-parent', `--since-as-filter=${line.after}T00:00:00Z`, line.tip, `^${ref}`, '--']).split('\n'));
   return line.commits.map(({ commit }) => commit).filter((commit) => missing.has(commit));
 }
 
