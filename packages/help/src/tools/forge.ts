@@ -44,7 +44,7 @@ export type ForgeRead =
   | { readonly kind: 'declined'; readonly why: string };
 
 interface Adapter {
-  readonly read: (root: string, remote: Remote | undefined) => ForgeRead;
+  readonly read: (root: string, remote: Remote) => ForgeRead;
 }
 
 /** What a CLI printed, or how it failed: `missing` when it is not installed. */
@@ -58,7 +58,7 @@ function ran(cli: string, args: readonly string[], root: string): { readonly out
   }
 }
 
-const exit = (failed: { readonly status?: number }): string => (failed.status === undefined ? '' : ` (exit ${String(failed.status)})`);
+const exit = (failed: { readonly status?: number } | { readonly missing: true }): string => ('status' in failed && failed.status !== undefined ? ` (exit ${String(failed.status)})` : '');
 
 /** How `gh` names its proposals. */
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };
@@ -72,13 +72,11 @@ export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#',
  */
 const github: Adapter = {
   read: (root, remote) => {
-    if (remote === undefined) return { kind: 'declined', why: '`gh` is asked of the mainline\'s remote, and the mainline is no remote\'s branch' };
     const login = ran('gh', ['auth', 'status', '--active', '--hostname', remote.host], root);
     if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
     if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
-    if ('missing' in listed) return { kind: 'declined', why: '`gh` is not installed' };
-    if ('stderr' in listed) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
+    if (!('out' in listed)) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
       return { kind: 'read', words: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
@@ -99,13 +97,12 @@ const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (remote === undefined) return { kind: 'declined', why: '`glab` is asked of the mainline\'s remote, and the mainline is no remote\'s branch' };
     if (!('out' in own && own.out.trim() === remote.host) && !('out' in ran('glab', ['auth', 'status', '--hostname', remote.host], root))) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const api = (endpoint: string): { readonly rows: readonly Record<string, unknown>[] } | { readonly why: string } => {
       const answered = ran('glab', ['api', '--hostname', remote.host, endpoint], root);
-      if (!('out' in answered)) return { why: `\`glab api\` failed${'missing' in answered ? '' : exit(answered)}` };
+      if (!('out' in answered)) return { why: `\`glab api\` failed${exit(answered)}` };
       try {
         const rows = JSON.parse(answered.out) as unknown;
         if (Array.isArray(rows)) return { rows: rows as Record<string, unknown>[] };
@@ -163,22 +160,27 @@ export function remoteOf(url: string): Remote | undefined {
   return { host: url.slice(url.lastIndexOf('@', colon) + 1, colon), path: path(url.slice(colon + 1)) };
 }
 
-/** The remote whose tracking ref `mainline` is, and the host and path of its fetch URL, or of its push URL when the fetch URL names no host; none when the mainline is no remote's branch or neither URL names a host. */
+/**
+ * The remote whose tracking ref `mainline` is, and the host and path of its
+ * fetch URL, or of its push URL when the fetch URL names no host; none when the
+ * mainline is no remote's branch or neither URL names a host. Git refuses a
+ * remote name nested in another's, so at most one remote's refs hold it.
+ */
 export function mainlineRemote(root: string, mainline: string): Remote | undefined {
   const names = execFileSync('git', ['remote'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter((name) => name !== '');
-  const name = names.filter((one) => mainline.startsWith(`refs/remotes/${one}/`)).sort((a, b) => b.length - a.length)[0];
+  const name = names.find((one) => mainline.startsWith(`refs/remotes/${one}/`));
   if (name === undefined) return undefined;
   const url = (...push: readonly string[]): string => execFileSync('git', ['remote', 'get-url', ...push, name], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   return remoteOf(url()) ?? remoteOf(url('--push'));
 }
 
 /** The proposals of the first adapter that owns the host of `remote`, or, when none does, each adapter's reason. */
-export function proposalsOn(root: string, remote: Remote | undefined): Exclude<ForgeRead, { kind: 'declined' }> | { readonly kind: 'unowned'; readonly host?: string; readonly why: readonly string[] } {
+export function proposalsOn(root: string, remote: Remote): Exclude<ForgeRead, { kind: 'declined' }> | { readonly kind: 'unowned'; readonly host: string; readonly why: readonly string[] } {
   const why: string[] = [];
   for (const adapter of ADAPTERS) {
     const read = adapter.read(root, remote);
     if (read.kind !== 'declined') return read;
     why.push(read.why);
   }
-  return { kind: 'unowned', ...(remote === undefined ? {} : { host: remote.host }), why };
+  return { kind: 'unowned', host: remote.host, why };
 }

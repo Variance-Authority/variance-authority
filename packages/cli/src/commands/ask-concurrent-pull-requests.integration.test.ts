@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
@@ -190,8 +190,38 @@ describe('variance ask concurrent, with pull requests', () => {
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
     expect(out).not.toContain('were not read');
-    expect(out).toContain('No open proposals to read: no remote of this checkout has a host.');
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
     expect(existsSync(asks)).toBe(false);
+  });
+
+  it.each([
+    ['is a local repository, though another remote is on GitHub', (): string => join(home, 'origin.git'), true],
+    ['has a URL that does not parse', (): string => 'https://[acme/app.git', false],
+  ])('says there are no open proposals to read, and asks no forge, when the mainline\'s remote %s', async (_, url, second) => {
+    const root = primary(url());
+    if (second) git(['remote', 'add', 'github', 'https://github.com/acme/app.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).not.toContain('pull request #9');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('says there are no open proposals to read when the mainline the share names is no remote\'s branch', async () => {
+    const root = primary();
+    git(['update-ref', 'refs/remotes/upstream/main', 'HEAD'], root);
+    const mine = worktree(root, 'mine', 'refs/remotes/upstream/main');
+    writeFileSync(join(mine, 'variance.config.json'), JSON.stringify({ share: { kind: 'git', remote: 'upstream', mainlines: ['main'] } }));
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('its merge base with refs/remotes/upstream/main.');
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 
   it('names the host and says its open proposals are not read when neither `glab` nor `gh` owns it, and that nothing failed', async () => {
@@ -270,7 +300,7 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).toContain('No open proposals to read: no remote of this checkout has a host.');
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 

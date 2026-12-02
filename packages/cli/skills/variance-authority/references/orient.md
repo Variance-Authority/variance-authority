@@ -266,9 +266,9 @@ Otherwise `gh` reads it when its active account is logged in to the host, up to
 that owns the host fails, the worktrees still answer and its proposals are named
 as not read. When no CLI here reads the host — each is not installed or holds no
 login for it — the answer names the host and says its open proposals are not
-read, with each CLI's reason; nothing failed. When every remote fetches from and
-pushes to paths on this machine, no CLI is
-asked: there are no open proposals to read.
+read, with each CLI's reason; nothing failed. When the mainline's remote fetches
+from and pushes to paths on this machine, or names no host git can parse, no CLI
+is asked: there are no open proposals to read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 

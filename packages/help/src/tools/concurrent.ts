@@ -12,11 +12,10 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { execFileSync } from 'node:child_process';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type ListedPullRequest, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { FILES_LISTED, GITHUB, mainlineRemote, proposalsOn, remoteOf, type ForgeWords } from './forge.js';
+import { FILES_LISTED, GITHUB, mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
@@ -33,30 +32,23 @@ export interface Concurrent extends UnmergedChanges {
   readonly forge?: ForgeWords;
   /** Why the open proposals were not read, when the CLI that owns the host could not read them. */
   readonly proposalsUnread?: string;
-  /** Why none can be open, when no remote names a host: there was nothing to read, and nothing failed. */
+  /** Why none can be open, when the mainline's remote names no host: there was nothing to read, and nothing failed. */
   readonly proposalsNone?: string;
   /** The mainline remote's host, when no CLI here reads it, and each one's reason. Nothing failed. */
-  readonly proposalsUnowned?: { readonly host?: string; readonly why: readonly string[] };
+  readonly proposalsUnowned?: { readonly host: string; readonly why: readonly string[] };
   /** True when the CLI listed as many as were asked for, so more may be open. */
   readonly proposalsCapped?: boolean;
-}
-
-/** The fetch and push URLs of each remote of the checkout at `root`, as git rewrites them: `gh` names a repository by either. */
-function remoteUrls(root: string): readonly string[] {
-  return execFileSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').flatMap((row) => {
-    const url = /^\S+\t(.+) \((?:fetch|push)\)$/u.exec(row);
-    return url?.[1] === undefined ? [] : [url[1]];
-  });
 }
 
 /**
  * The open proposals on the forge of the checkout at `root`, read by the
  * adapter whose CLI owns the host of the remote `mainline` tracks. No CLI is
- * asked when no remote names a host.
+ * asked when that remote names no host: another remote's proposals are not
+ * the mainline's.
  */
 export function openProposals(root: string, mainline: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none'; readonly why: string } {
-  if (!remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout has a host' };
-  return proposalsOn(root, mainlineRemote(root, mainline));
+  const remote = mainlineRemote(root, mainline);
+  return remote === undefined ? { kind: 'none', why: 'the mainline is on no remote whose URL names a host' } : proposalsOn(root, remote);
 }
 
 /**
@@ -87,7 +79,7 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
     const read = unmergedChanges(root, mainline, listed, planned);
     if (pulls === undefined) return read;
     if (pulls.kind === 'none') return { ...read, proposalsNone: pulls.why };
-    if (pulls.kind === 'unowned') return { ...read, proposalsUnowned: { ...(pulls.host === undefined ? {} : { host: pulls.host }), why: pulls.why } };
+    if (pulls.kind === 'unowned') return { ...read, proposalsUnowned: { host: pulls.host, why: pulls.why } };
     if (pulls.kind === 'unread') return { ...read, forge: pulls.words, proposalsUnread: pulls.why };
     return { ...read, forge: pulls.words, ...(pulls.listed.length >= pulls.words.limit ? { proposalsCapped: true } : {}) };
   } catch (error) {
@@ -147,7 +139,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
     ...(read.proposalsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.proposalsUnread}.`]),
     ...(read.proposalsNone === undefined ? [] : [`No open proposals to read: ${read.proposalsNone}.`]),
-    ...(read.proposalsUnowned === undefined ? [] : [read.proposalsUnowned.host === undefined ? `Open proposals of this checkout are not read (${read.proposalsUnowned.why.join('; ')}).` : `Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),
+    ...(read.proposalsUnowned === undefined ? [] : [`Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),
     ...(read.proposalsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
