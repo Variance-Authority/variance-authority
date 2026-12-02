@@ -3149,6 +3149,8 @@
         "nameTermsOf": "function",
         "namesFilterOf": "function",
         "nearOfNative": "function",
+        "newFileDiff": "const",
+        "newFileShown": "function",
         "openSourceTree": "function",
         "orientAround": "function",
         "packageLayers": "function",
