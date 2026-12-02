@@ -34,17 +34,21 @@ const vitest = join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs');
 const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VARIANCE_AUTHORITY_') && !name.startsWith('VITEST') && !name.startsWith('GIT_')));
 
 const day = (n) => `2026-11-${String(n).padStart(2, '0')}T10:00:00Z`;
-const run = (cmd, args, { cwd = shop, env = {}, date, allowFail = false } = {}) => {
+/** Runs a step of the case; a failing step stops the case. */
+const run = (cmd, args, { cwd = shop, env = {}, date } = {}) => {
   const dated = date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {};
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...outer, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...dated, ...env, FORCE_COLOR: '0', NO_COLOR: '1' },
+  });
+};
+/** Runs a command whose exit code is part of what it shows, and returns what it printed. */
+const printed = (cmd, args, options) => {
   try {
-    return execFileSync(cmd, args, {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...outer, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...dated, ...env, FORCE_COLOR: '0', NO_COLOR: '1' },
-    });
+    return run(cmd, args, options);
   } catch (error) {
-    if (!allowFail) throw error;
     return `${error.stdout ?? ''}${error.stderr ?? ''}`;
   }
 };
@@ -114,16 +118,14 @@ function build() {
   // The one rewrite: absolute paths into .work/ name this machine, so they are
   // printed relative to the shop, as a reader's own checkout would show them.
   const answers = {};
-  const write = (name, command, raw) => {
-    const output = raw.replaceAll(`${work}/`, '../');
+  const ask = (name, args, options) => {
+    const command = `variance ${args.map((arg) => (/[\s']/.test(arg) ? `'${arg}'` : arg)).join(' ')}`;
+    const output = printed(variance, args, options).replaceAll(`${work}/`, '../');
     answers[name] = `$ ${command}\n${output.trimEnd()}\n`;
   };
-  const shown = (arg) => (/[\s']/.test(arg) ? `'${arg}'` : arg);
-  const ask = (name, args, options) =>
-    write(name, `variance ${args.map(shown).join(' ')}`, run(variance, args, { allowFail: true, ...options }));
 
   // Record one run: which test executed which lines.
-  run(process.execPath, [vitest, 'run'], { allowFail: false });
+  run(process.execPath, [vitest, 'run']);
   run(variance, ['index']);
 
   // Orientation: the task's own word, before any edit.
@@ -133,9 +135,8 @@ function build() {
   // minimum moved, and the two routes compared.
   const couponTest = 'a coupon over its minimum takes its share off the total';
   const recordStory = () =>
-    run(process.execPath, [vitest, 'run', 'src/checkout/apply-coupon.test.ts', '-t', couponTest], {
+    printed(process.execPath, [vitest, 'run', 'src/checkout/apply-coupon.test.ts', '-t', couponTest], {
       env: { VARIANCE_AUTHORITY_STORY: '1' },
-      allowFail: true,
     });
   recordStory();
   recordStory();
