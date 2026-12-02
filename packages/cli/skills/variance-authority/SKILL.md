@@ -24,6 +24,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
 | A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
+| Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
