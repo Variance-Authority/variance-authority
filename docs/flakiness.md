@@ -720,7 +720,7 @@ covers both.
 
 A handler per variable is a lot of handlers in a codebase that never wrote one.
 [The isolator](isolation.md) writes them at build time instead, so each test
-starts on its own copy of every module's state.
+starts on its own copy of the state its modules hold.
 
 What this does not cover is a memoized value inside a package you do not author.
 There is nowhere to put a handler, and the answer stays observation rather than
