@@ -225,8 +225,9 @@ Which other unmerged work touches what the checkout's change touches: every
 other git worktree of the repository, committed and uncommitted, and every open
 pull request `gh` lists. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
-branch; the `docs_concurrent` tool, which cannot select one, always uses the
-remote's head branch and names it — with untracked files read as additions. A
+branch, the same for the `docs_concurrent` tool `variance serve` mounts — with
+untracked files read as additions. Where none is selected it refuses and says how
+to name one. A
 change that is both a worktree and a pull request is matched by branch for a
 pull request from this repository, else by head commit, and each place is read
 on its own: the worktree with its uncommitted edits, the pull request on its own

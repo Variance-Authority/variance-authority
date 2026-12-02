@@ -54,11 +54,18 @@ describe('variance ask landed', () => {
     const root = primary();
     publish(root);
 
-    const out = landed.run(undefined, { files: ['src/a.ts'], after: '2026-11-19' }, { root });
+    const out = landed.run(undefined, { files: ['src/a.ts'], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
 
     expect(out).toMatch(/^src\/a\.ts: 0 commits landed since 2026-11-19 on .*; complete\.$/mu);
     expect(out).toContain('Record: not joined here;');
     expect(out).toContain('Next: `variance ask landed --files src/a.ts --after 1m` reads a month.');
+  });
+
+  it('as `docs_landed`, refuses when the host selected no mainline, rather than reading the remote\'s head', () => {
+    const root = primary();
+    publish(root);
+
+    expect(() => landed.run(undefined, { files: ['src/a.ts'] }, { root })).toThrow('this host selected no mainline');
   });
 
   it('refuses as `concurrent` does when no mainline is selected, rather than reading a default one', async () => {

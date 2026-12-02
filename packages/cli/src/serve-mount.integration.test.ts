@@ -272,6 +272,21 @@ describe('`variance serve` in a checkout with no report', () => {
     }
   });
 
+  it('measures `docs_landed` from the mainline `variance ask` selects, and refuses with its sentence where none is', async () => {
+    const shared = await checkoutWithShare();
+    await git(shared.checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    try {
+      const answer = await ask<Answer>('tools/call', { name: 'docs_landed', arguments: { files: ['src'] } }, shared.checkout);
+      expect(answer.content[0]!.text).toMatch(/^src: 0 commits landed since \S+ on refs\/remotes\/origin\/main at /mu);
+
+      const refused = await ask<Answer & { readonly isError?: boolean }>('tools/call', { name: 'docs_landed', arguments: { files: ['src'] } });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toContain('No mainline to measure from: none is configured, the remote names no head branch');
+    } finally {
+      await rm(shared.checkout, { recursive: true, force: true });
+    }
+  });
+
   it('refuses to start when the share cannot be reached, and says which lines it asked and why', async () => {
     const checkout = await mkdtemp(join(tmpdir(), 'variance-serve-unreachable-'));
     const closed = createServer();

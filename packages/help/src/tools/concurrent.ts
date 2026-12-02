@@ -18,11 +18,20 @@ import { operatorError } from '../operator.js';
 import { plural } from './format.js';
 
 /**
- * The mainline when the caller selected none: the branch the remote names as
- * its head, as a fetch leaves it — what the CLI's selection answers for a
- * checkout with no share configured. The CLI hands its own selection in.
+ * The mainline the host selected, or a refusal naming the host that selects one.
+ *
+ * Selection reads the share configuration, which `variance` owns and this
+ * package cannot see, so it is handed in rather than defaulted here: a default
+ * would answer from one line while `variance ask` refuses or reads another.
  */
-export const MAINLINE = 'refs/remotes/origin/HEAD';
+export function selectedMainline(tool: string, invocation: { readonly mainline?: string } | undefined): string {
+  const mainline = invocation?.mainline;
+  if (mainline !== undefined) return mainline;
+  throw operatorError(
+    `\`${tool}\` measures from the mainline, and this host selected no mainline. ` +
+      'Ask `variance`, which selects it from the share configuration: `variance serve`, or `variance ask` from a shell.',
+  );
+}
 
 /** How long `gh` may take before it is stopped and the pull requests are named as not read: a stalled network answers nothing. */
 const GH_TIMEOUT_MS = 30_000;
@@ -67,7 +76,7 @@ export function openPullRequests(root: string): { readonly listed: readonly List
 }
 
 /** What the checkout at `root` shares with every other unmerged change, measured from `mainline`. */
-export function concurrentOf(root: string, mainline: string = MAINLINE): Concurrent {
+export function concurrentOf(root: string, mainline: string): Concurrent {
   const pulls = openPullRequests(root);
   try {
     const read = unmergedChanges(root, mainline, 'listed' in pulls ? pulls.listed : []);
@@ -132,6 +141,6 @@ export const concurrent: Tool<unknown> = {
   run: (_subject, _input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_concurrent` reads the worktrees of a checkout, and this host named none');
-    return formatConcurrent(concurrentOf(root));
+    return formatConcurrent(concurrentOf(root, selectedMainline('docs_concurrent', invocation)));
   },
 };

@@ -15,7 +15,7 @@ import type { Tool } from '@variance-authority/mcp/tools';
 import { landedChanges, orientAround, type LandedChanges, type LandedRegion } from '@variance-authority/sense';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
-import { MAINLINE } from './concurrent.js';
+import { selectedMainline } from './concurrent.js';
 import { dateOf, twoWeeksBefore } from './containment.js';
 import { filesOf } from './orient.js';
 import { formatLanded } from './landed-format.js';
@@ -167,6 +167,6 @@ export const landed: Tool<unknown> = {
   run: (_subject, input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_landed` reads the history of a checkout, and this host named none');
-    return formatLanded(landedOf(root, input, MAINLINE));
+    return formatLanded(landedOf(root, input, selectedMainline('docs_landed', invocation)));
   },
 };
