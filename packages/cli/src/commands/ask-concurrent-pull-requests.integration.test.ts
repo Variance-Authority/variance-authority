@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
@@ -202,7 +202,7 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` knows no GitHub host among the remotes).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
   });
 
   it('names the host and says its open proposals are not read when `gh` holds no login and `glab` does not own it, and that nothing failed', async () => {
@@ -213,13 +213,13 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
   });
 
   it('names the pull requests as not read, and says `gh` failed, when `gh` refuses its login on a GitHub host', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    gh("printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
+    gh("case \"$*\" in \"auth status --hostname github.com\") exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
@@ -235,6 +235,19 @@ describe('variance ask concurrent, with pull requests', () => {
     const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
     expect(out).not.toContain('No open proposals to read');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo github.com/acme/app ');
+  });
+
+  it("does not take another remote's pull requests for the mainline's, when the mainline's remote is on a host no CLI reads", async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    git(['remote', 'add', 'github', 'https://github.com/acme/other.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('pull request #9');
+    expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
   });
 
   it('asks `gh` when `GH_REPO` names the repository, though every remote is a local repository', async () => {

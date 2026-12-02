@@ -35,6 +35,17 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.com projects/acme%2Fgroup%2Fapp/merge_requests?state=opened');
   });
 
+  it('keeps the port of an HTTPS remote in the host `glab` is asked about', async () => {
+    const root = primary('https://gitlab.example.com:8443/acme/app.git');
+    const mine = worktree(root, 'mine');
+    mergeRequests('gitlab.example.com:8443', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.example.com:8443 projects/acme%2Fapp/merge_requests?state=opened');
+  });
+
   it('answers the worktrees and names the merge requests as not read when `glab` owns the host and its API fails', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');

@@ -60,32 +60,28 @@ function ran(cli: string, args: readonly string[], root: string): { readonly out
 
 const exit = (failed: { readonly status?: number }): string => (failed.status === undefined ? '' : ` (exit ${String(failed.status)})`);
 
-/**
- * What `gh` says when no remote of the checkout is on a GitHub host it knows: its refusal to name a repository, not a failure to read one.
- * Its wording is `gh`'s, in `pkg/cmd/factory/remote_resolver.go` of `cli/cli`; a reworded refusal reads as a failure.
- */
-const NO_GITHUB_HOST = 'point to a known GitHub host';
-
-/** What `gh` says when it holds no login at all, before it looks at a remote: it can read no host, so it owns none. A token a host refused is a failure, and its hint names `gh auth login` too, so only this opening is matched. */
-const NO_GITHUB_LOGIN = 'To get started with GitHub CLI';
-
 /** How `gh` names its proposals. */
 export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200 };
 
 /**
- * `gh pr list` picks the repository from the remotes itself, Enterprise hosts
- * it is logged in to among them, and refuses when none is GitHub or it holds no
- * login. A `gh` that is not installed reads no host, so it declines.
+ * `gh` owns a host it holds a login for (`gh auth status --hostname`), and
+ * lists the open pull requests of the mainline's remote there, by `--repo`, so
+ * another remote's pull requests are never taken for the mainline's. A
+ * repository `GH_REPO` names is read as `gh` reads it, without a remote.
  */
 const github: Adapter = {
-  read: (root) => {
-    const listed = ran('gh', ['pr', 'list', '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
-    if ('missing' in listed) return { kind: 'declined', why: '`gh` is not installed' };
-    if ('stderr' in listed) {
-      if (listed.stderr.includes(NO_GITHUB_HOST)) return { kind: 'declined', why: '`gh` knows no GitHub host among the remotes' };
-      if (listed.stderr.includes(NO_GITHUB_LOGIN)) return { kind: 'declined', why: '`gh` holds no login' };
-      return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
+  read: (root, remote) => {
+    const named = process.env['GH_REPO'] !== undefined;
+    if (!named && remote === undefined) return { kind: 'declined', why: '`gh` is asked of the mainline\'s remote, and the mainline is no remote\'s branch' };
+    if (!named && remote !== undefined) {
+      const login = ran('gh', ['auth', 'status', '--hostname', remote.host], root);
+      if ('missing' in login) return { kind: 'declined', why: '`gh` is not installed' };
+      if (!('out' in login)) return { kind: 'declined', why: '`gh` holds no login for it' };
     }
+    const repo = named || remote === undefined ? [] : ['--repo', `${remote.host}/${remote.path}`];
+    const listed = ran('gh', ['pr', 'list', ...repo, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
+    if ('missing' in listed) return { kind: 'declined', why: '`gh` is not installed' };
+    if ('stderr' in listed) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
       return { kind: 'read', words: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
@@ -141,13 +137,15 @@ const gitlab: Adapter = {
   },
 };
 
-/** `glab` asks first: it says whether it owns a host before it reads, where `gh` says so only by refusing to read. */
+/** Each CLI is asked whether it owns the host before it reads, so the order decides only which reason comes first. */
 const ADAPTERS: readonly Adapter[] = [gitlab, github];
 
 /**
  * The host of a remote URL as git reads it, and the project path after it: a
  * `scheme://` URL other than `file://`, or the scp-like `[user@]host:path`,
  * whose colon comes before any slash. A path and a `file://` URL name no host.
+ * An HTTP(S) URL's port is part of the host a forge's CLI knows it by; an SSH
+ * port is not.
  */
 export function remoteOf(url: string): Remote | undefined {
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
@@ -156,7 +154,8 @@ export function remoteOf(url: string): Remote | undefined {
     if (scheme[1]?.toLowerCase() === 'file') return undefined;
     try {
       const parsed = new URL(url);
-      return parsed.hostname === '' ? undefined : { host: parsed.hostname, path: path(decodeURIComponent(parsed.pathname)) };
+      const host = /^https?:$/u.test(parsed.protocol) ? parsed.host : parsed.hostname;
+      return parsed.hostname === '' ? undefined : { host, path: path(decodeURIComponent(parsed.pathname)) };
     } catch {
       return undefined;
     }
@@ -167,12 +166,13 @@ export function remoteOf(url: string): Remote | undefined {
   return { host: url.slice(url.lastIndexOf('@', colon) + 1, colon), path: path(url.slice(colon + 1)) };
 }
 
-/** The remote whose tracking ref `mainline` is, and its fetch URL's host and path; none when the mainline is no remote's branch or its URL names no host. */
+/** The remote whose tracking ref `mainline` is, and the host and path of its fetch URL, or of its push URL when the fetch URL names no host; none when the mainline is no remote's branch or neither URL names a host. */
 export function mainlineRemote(root: string, mainline: string): Remote | undefined {
   const names = execFileSync('git', ['remote'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter((name) => name !== '');
   const name = names.filter((one) => mainline.startsWith(`refs/remotes/${one}/`)).sort((a, b) => b.length - a.length)[0];
   if (name === undefined) return undefined;
-  return remoteOf(execFileSync('git', ['remote', 'get-url', name], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+  const url = (...push: readonly string[]): string => execFileSync('git', ['remote', 'get-url', ...push, name], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return remoteOf(url()) ?? remoteOf(url('--push'));
 }
 
 /** The proposals of the first adapter that owns the host of `remote`, or, when none does, each adapter's reason. */

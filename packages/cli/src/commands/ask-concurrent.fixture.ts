@@ -2,7 +2,8 @@
  * The repository `variance ask concurrent` is asked about in the tests: a
  * mainline that is a remote-tracking ref, sibling worktrees, and the pull
  * requests a stub `gh` lists, or the merge requests a stub `glab` lists. Each
- * case starts in a new home, with a `gh` that fails and a `glab` that owns no host.
+ * case starts in a new home, with a `gh` logged in to github.com that fails to list,
+ * and a `glab` that owns no host.
  */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
   vi.stubEnv('GH_REPO', undefined); // the remotes name the repository, as on a checkout with nothing set
-  gh('exit 1');
+  gh('case "$*" in "auth status --hostname github.com") exit 0 ;; esac; exit 1');
   glab('exit 1');
 });
 
@@ -68,11 +69,22 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
   ].join('\n'));
 }
 
-/** A `gh pr list` that names `rows`, whatever it is asked. */
-export function pullRequests(rows: readonly object[]): void {
+/**
+ * A `gh` logged in to `host` alone, whose `gh pr list` names `rows` whatever
+ * repository it is asked for. Every call's arguments are appended to
+ * `gh-asked` in the home.
+ */
+export function pullRequests(rows: readonly object[], host = 'github.com'): void {
   const file = join(home, 'prs.json');
   writeFileSync(file, JSON.stringify(rows));
-  gh(`cat '${file}'`);
+  gh([
+    `echo "$*" >> '${join(home, 'gh-asked')}'`,
+    'case "$*" in',
+    `  "auth status --hostname ${host}") exit 0 ;;`,
+    '  "auth status "*) exit 1 ;;',
+    `  *) cat '${file}' ;;`,
+    'esac',
+  ].join('\n'));
 }
 
 export const lines = (count: number, from = 1): string => Array.from({ length: count }, (_, at) => `export const line${String(from + at)} = ${String(from + at)};`).join('\n') + '\n';
