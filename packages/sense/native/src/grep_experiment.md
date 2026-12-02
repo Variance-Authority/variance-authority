@@ -148,7 +148,7 @@ it agrees with `folded` on every ground-truth file and is faster per byte.
 
 ## Amendments
 
-None to the method. Two notes written after the runs:
+None to the method. Notes written after the runs:
 
 - `grep_signature.rs`, named in the `tri8` row, was removed after the runs.
   Every trigram filter was measured through the harness's own Bloom filter,
@@ -157,3 +157,15 @@ None to the method. Two notes written after the runs:
   `grep-regex`/`grep-searcher`, as the Matchers table names. It was
   corrected, and the matchers alone were run again. The journal reports the
   corrected run.
+- The sampler keeps its own word splitter, which splits at case and
+  separators as this protocol says. `help_search.rs`'s splitter also splits
+  at a digit. Sampled with it, the candidate names differ by ~700 on this
+  repository, ~6,200 on material-ui and ~37,000 on Kibana, and none of the
+  40 sampled names stays on any corpus: the switch would replace the
+  frozen query set, not refine it.
+- `ask grep`'s matcher and searcher are now built by `help_grep.rs`'s own
+  functions, which the harness calls. The options are the ones the
+  corrected run used.
+- A word of exactly 64 letters now keeps its one edit, as the protocol
+  allows; the harness had treated it as exact. No sampled query on any
+  corpus holds a word of 64 letters or more, so no figure changes.

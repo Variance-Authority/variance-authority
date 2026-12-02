@@ -114,7 +114,7 @@ pub(crate) struct Query {
 impl Query {
     fn new(form: &'static str, text: String, loose: bool) -> Self {
         let words: Vec<Vec<u8>> = text.split(' ').map(|w| w.bytes().filter(u8::is_ascii_alphanumeric).map(|b| b.to_ascii_lowercase()).collect::<Vec<u8>>()).filter(|w| !w.is_empty()).collect();
-        let edits = words.iter().map(|w| usize::from(loose && w.len() >= 5 && w.len() < 64)).collect();
+        let edits = words.iter().map(|w| usize::from(loose && w.len() >= 5 && w.len() <= 64)).collect();
         Query { form, text, words, edits }
     }
 }
@@ -161,9 +161,9 @@ pub(crate) fn queries(files: &[File]) -> Vec<Query> {
 }
 
 /// The end of the first occurrence of `word` in `text` within `edits` (0 or
-/// 1), by Myers' bit-vector algorithm for a word under 64 letters.
+/// 1), by Myers' bit-vector algorithm for a word of at most 64 letters.
 pub(crate) fn first_end(word: &[u8], text: &[u8], edits: usize) -> Option<usize> {
-    if edits == 0 || word.len() >= 64 { return memchr::memmem::find(text, word).map(|at| at + word.len()) }
+    if edits == 0 || word.len() > 64 { return memchr::memmem::find(text, word).map(|at| at + word.len()) }
     let mut peq = [0u64; 256];
     for (at, &byte) in word.iter().enumerate() { peq[byte as usize] |= 1 << at }
     let last = 1u64 << (word.len() - 1);

@@ -105,7 +105,13 @@ trigram model met the time bar many times over. On the index bar:
 - `tri-dir` passes everywhere.
 
 The smallest index among the winners is `tri-dir`, whether the index bar
-is read on Kibana alone or on every corpus. **By the frozen rule,
+is read on Kibana alone or on every corpus.
+
+The shares count the filters' bits alone. A stored index also needs where
+each filter starts. At 8 bytes per filter, and 4 more per file to name its
+directory, `tri-dir` on Kibana grows to ~6.7% and `tri4` to ~8.4%; on
+material-ui ~4.8% and ~20%. Fewer filters mean less of this overhead, so
+the order holds. **By the frozen rule,
 `tri-dir` is the filter #1980 ships.**
 
 The rule weighed bytes only after a coarse time bar. On Kibana, `tri4`

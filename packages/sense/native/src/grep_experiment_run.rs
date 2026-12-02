@@ -157,13 +157,12 @@ fn rg_pattern(query: &Query) -> String {
 
 /// The files `grep-searcher` finds a line of with the generated pattern, as `ask grep`'s engine reads them.
 fn rg_files(files: &[File], query: &Query) -> Vec<bool> {
-    use grep_regex::RegexMatcherBuilder;
-    use grep_searcher::{sinks::Lossy, BinaryDetection, SearcherBuilder};
-    // Built as `help_grep.rs` builds `ask grep`'s matcher and searcher.
-    let matcher = RegexMatcherBuilder::new().multi_line(true).line_terminator(Some(b'\n')).ban_byte(Some(b'\0')).build(&rg_pattern(query)).expect("pattern");
+    use crate::help::help_grep::{line_matcher, line_searcher};
+    use grep_searcher::sinks::Lossy;
+    let matcher = line_matcher(&rg_pattern(query)).expect("pattern");
     files.par_iter().map(|f| {
         let mut found = false;
-        let mut searcher = SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build();
+        let mut searcher = line_searcher();
         let searched = searcher.search_slice(&matcher, &f.text, Lossy(|_, _| { found = true; Ok(false) }));
         searched.expect("search");
         found
@@ -180,10 +179,9 @@ fn frizbee_files(files: &[File], query: &Query) -> Vec<bool> {
     }).collect()
 }
 
-fn compare(name: &str, got: &[bool], truth: &[bool]) -> (usize, usize) {
+fn compare(got: &[bool], truth: &[bool]) -> (usize, usize) {
     let missed = got.iter().zip(truth).filter(|(g, t)| **t && !**g).count();
     let extra = got.iter().zip(truth).filter(|(g, t)| **g && !**t).count();
-    let _ = name;
     (missed, extra)
 }
 
@@ -218,7 +216,7 @@ fn grep_experiment() {
         for (query, truth) in queries.iter().zip(&truth) {
             let filter_time = median((0..3).map(|_| { let s = Instant::now(); let _ = filter.pass(&files, query); s.elapsed() }).collect());
             let passed = filter.pass(&files, query);
-            let (missed, _) = compare(name, &passed, truth);
+            let (missed, _) = compare(&passed, truth);
             let held = truth.iter().filter(|&&t| t).count();
             let passing = passed.iter().filter(|&&p| p).count();
             let end = median((0..3).map(|_| { let s = Instant::now(); let p = filter.pass(&files, query); let _ = read_and_match(root, &files, &p, query); s.elapsed() }).collect());
@@ -239,8 +237,8 @@ fn grep_experiment() {
             let (rg, rg_ms) = timed(&|| rg_files(&files, query));
             let (fz, fz_ms) = timed(&|| frizbee_files(&files, query));
             let (_, folded_ms) = timed(&|| files.par_iter().map(|f| holds(&fold(&f.text), query)).collect());
-            let (rg_missed, rg_extra) = compare("rg", &rg, truth);
-            let (fz_missed, fz_extra) = compare("frizbee", &fz, truth);
+            let (rg_missed, rg_extra) = compare(&rg, truth);
+            let (fz_missed, fz_extra) = compare(&fz, truth);
             println!("matcher\t{}\t{}\tfolded_ms {folded_ms:.0}\trg_ms {rg_ms:.0}\trg_missed {rg_missed}\trg_extra {rg_extra}\tfrizbee_ms {fz_ms:.0}\tfrizbee_missed {fz_missed}\tfrizbee_extra {fz_extra}", query.form, query.text);
         }
     }

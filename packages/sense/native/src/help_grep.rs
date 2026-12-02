@@ -75,16 +75,26 @@ impl Sink for TextLines {
     }
 }
 
-/// The search, and how many files it read out of the store: none when `files`
-/// is under `crossover`, which pays for no git call and no index.
-fn search(root: &Path, pattern: &str, files: &[String], crossover: usize) -> Result<(Grepped, usize), String> {
-    let matcher = RegexMatcherBuilder::new()
+/// `ask grep`'s matcher: a pattern matched a line at a time, as `rg` matches it.
+pub(crate) fn line_matcher(pattern: &str) -> Result<RegexMatcher, String> {
+    RegexMatcherBuilder::new()
         .multi_line(true)
         .line_terminator(Some(b'\n'))
         // NUL marks binary data, so a pattern holding one cannot match text; `rg` refuses it.
         .ban_byte(Some(b'\0'))
         .build(pattern)
-        .map_err(|error| format!("ripgrep refused the pattern: {error}"))?;
+        .map_err(|error| format!("ripgrep refused the pattern: {error}"))
+}
+
+/// `ask grep`'s searcher: numbered lines, and a file that holds a NUL is binary and left.
+pub(crate) fn line_searcher() -> Searcher {
+    SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build()
+}
+
+/// The search, and how many files it read out of the store: none when `files`
+/// is under `crossover`, which pays for no git call and no index.
+fn search(root: &Path, pattern: &str, files: &[String], crossover: usize) -> Result<(Grepped, usize), String> {
+    let matcher = line_matcher(pattern)?;
     let store = if files.len() >= crossover { Store::open(root) } else { None };
     let (searched, rewritten) = std::thread::scope(|scope| {
         let below = store.as_ref().map(|store| scope.spawn(|| store.rewritten_below(files)));
@@ -118,9 +128,7 @@ fn each(root: &Path, matcher: &RegexMatcher, files: &[String], store: Option<&St
             .par_iter()
             .map_init(
                 || {
-                    let searcher =
-                        SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build();
-                    (searcher, store.map(Store::reader))
+                    (line_searcher(), store.map(Store::reader))
                 },
                 |(searcher, reader), file| {
                     let mut hits = TextLines(Vec::new());
