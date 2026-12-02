@@ -1127,6 +1127,7 @@
         "Containment": "interface",
         "DeclarationLookups": "interface",
         "ExportedMatch": "interface",
+        "FROM_MAINLINE": "const",
         "HELP": "const",
         "HELP_TOOLS": "const",
         "Help": "interface",
