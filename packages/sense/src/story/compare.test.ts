@@ -292,6 +292,19 @@ describe('two sides of a case', () => {
     expect(comparison.edited).toEqual(['src/cart.ts']);
   });
 
+  it('list no region of a file every reading ran at two texts of, one the record cannot name', () => {
+    // Both sides loaded `cart.ts` before the edit and after it: one entered a
+    // function in the text before, the other its counterpart in the text after.
+    const both = (visits: number[], stopped = false): Loaded => {
+      const read = reading([], [], stopped);
+      return { ...read, story: { ...read.story, rows: [['src/cart.ts@0a', 5], ['src/cart.ts@1f', 5]], visits: Int32Array.from(visits) }, files: ['src/cart.ts', 'src/cart.ts'], regions: [undefined, CART] };
+    };
+    const comparison = compareLoaded(ROOT, [passed(both([0, 1, 5]), both([0, 1, 5])), threw(both([0, 5, 6], true), both([0, 5, 6], true))]);
+
+    expect(comparison.only).toEqual([]);
+    expect(comparison.edited).toEqual(['src/cart.ts']);
+  });
+
   it('name no file edited when every reading ran one text of it', () => {
     expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).edited).toEqual([]);
   });
