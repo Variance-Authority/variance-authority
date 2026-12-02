@@ -34,6 +34,7 @@ mod case_readings_lay;
 mod case_owner;
 mod case_said;
 mod case_said_napi;
+mod case_settled;
 mod case_shard;
 mod case_times;
 #[cfg(feature = "standalone-cli")]

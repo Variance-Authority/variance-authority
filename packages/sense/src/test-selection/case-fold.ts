@@ -95,6 +95,7 @@ export async function foldCases(
   }));
   const ids = new Map(coordinates.map((coordinate, at) => [caseKey(coordinate), cases[at]!.id]));
   const attempts = triedAttempts(coordinates, ids, options.tried, root);
+  // bound: the checks the attempts of one run entered
   const checks = checksOfSource(root, ranCases(cases, coordinates, options.tried, journals.checks()));
   const looked = journals.eyes();
   const eyes: EyesSection | undefined = looked === null ? undefined : {

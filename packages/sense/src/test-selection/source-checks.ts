@@ -8,6 +8,7 @@
 import { native } from '../addon.js';
 import { checksOf, type RanCase } from './case-checks.js';
 import type { ChecksSection } from './checks-record.js';
+import type { ObservedCase } from './observed.js';
 
 /**
  * The checks section of a run that ran `cases` under `root`, or `undefined`
@@ -20,4 +21,20 @@ import type { ChecksSection } from './checks-record.js';
 export function checksOfSource(root: string, cases: readonly RanCase[]): ChecksSection | undefined {
   const declared = native()?.declaredChecks?.(root, cases.map(({ file, name }) => ({ file, name })));
   return declared === undefined ? undefined : checksOf(cases, declared);
+}
+
+/**
+ * The checks section of the cases a driver observed, or `undefined` for none
+ * and for the share of a run one process holds (`partial`): the last share to
+ * land would replace what the others' cases entered.
+ */
+export function checksOfObserved(root: string, observed: readonly ObservedCase[], partial?: true): ChecksSection | undefined {
+  if (observed.length === 0 || partial === true) return undefined;
+  return checksOfSource(root, observed.map((one) => ({
+    file: one.file,
+    name: one.name,
+    ...(one.project === undefined ? {} : { project: one.project }),
+    attempts: one.attempts,
+    entered: one.checks ?? [],
+  })));
 }

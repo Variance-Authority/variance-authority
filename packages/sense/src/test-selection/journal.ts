@@ -49,7 +49,7 @@ import { digestString } from '../digest.js';
 import { instrumentationId, type InstrumentMode, type ModuleId } from '../instrument/index.js';
 import { ownedExecutionIndexFrom } from './cases.js';
 import { attemptsOfCases } from './attempts-record.js';
-import { checksOfSource } from './source-checks.js';
+import { checksOfObserved } from './source-checks.js';
 import { eyesOfCases } from './eyes-record.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import {
@@ -426,13 +426,7 @@ export async function recordExecution(
   const observed = options.cases ?? [];
   const eyes = eyesOfCases(observed);
   const attempts = attemptsOfCases(observed, root);
-  const checks = observed.length === 0 || options.partial === true ? undefined : checksOfSource(root, observed.map((one) => ({
-    file: one.file,
-    name: one.name,
-    ...(one.project === undefined ? {} : { project: one.project }),
-    attempts: one.attempts,
-    entered: one.checks ?? [],
-  })));
+  const checks = checksOfObserved(root, observed, options.partial);
   const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
   const cases =
     owned === undefined

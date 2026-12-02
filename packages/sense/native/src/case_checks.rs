@@ -49,6 +49,7 @@ pub struct DeclaredChecks {
     pub checks: Vec<DeclaredCheck>,
 }
 
+/// bound: the cases the caller asked, which are the cases one run ran
 /// The checks each case declares, in the order asked; `None` for a case that
 /// declares none the source spells: its file is not in the checkout or is not
 /// UTF-8, does not name the entry, or its body is not found by its name or

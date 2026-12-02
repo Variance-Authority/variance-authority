@@ -29,11 +29,9 @@ import {
   stageExecution,
   stagingDirectory,
   type CasePrecondition,
-  type EnteredCheck,
   type EvaluatingPage,
   type ObservedAttempt,
   type ObservedCase,
-  type ObservedEyes,
   type ObservedSubject,
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
@@ -44,6 +42,7 @@ import { limitAcross, recordFileFor, repositoryRoot, type CoveragePrecondition }
 import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
 import { absorb, accumulation, type Accumulated } from './accumulated.js';
+import { attemptNotes } from './attempt-notes.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
@@ -193,22 +192,14 @@ export function createExecutionRecorder(
   const spent = new Map<string, number>();
   // The longest limit an attempt of each case ran under, by the key `cases` uses.
   const limits = new Map<string, number>();
-  // Each case's Eyes journals, one per attempt that handed one over.
-  const looked = new Map<string, ObservedEyes[]>();
-  // How each attempt of each case ended, one per attempt this worker ran.
-  const tried = new Map<string, ObservedAttempt[]>();
-  // The checks each attempt of each case entered, in the order it entered them.
-  const entered = new Map<string, EnteredCheck[]>();
+  // Each case's Eyes journals, how each attempt ended and the checks it entered.
+  const notes = attemptNotes();
   // When the runner started each owner's earliest attempt, in epoch milliseconds.
   const began = new Map<string, number>();
   const laned = new Map<string, number>(); // the lane of the attempt `began` holds
   const add = (key: string, duration: number): void => void spent.set(key, (spent.get(key) ?? 0) + duration);
-  // Appends what a case's attempt handed over to the case's list in `map`, making the case on first sight.
-  const keep = <Value>(map: Map<string, Value[]>, owner: string, subject: ObservedTest, ...values: Value[]): void => {
-    caseOf(owner, subject);
-    const key = caseKey(owner, subject.id);
-    map.set(key, [...(map.get(key) ?? []), ...values]);
-  };
+  // Makes the case on first sight, and names the key its notes go under.
+  const noted = (owner: string, subject: ObservedTest): string => (caseOf(owner, subject), caseKey(owner, subject.id));
   // The medium is opened on the first execution that could use it, and only when
   // a head was named: a suite with one realm has nothing to reach it from
   // another process, and a listener nobody can find is a port for nothing.
@@ -232,9 +223,9 @@ export function createExecutionRecorder(
         }),
     owner: (testInfo) => ownerOf(root, testInfo),
     arranged: (owner, subject) => listener?.held(caseKey(owner, subject.id)),
-    eyes: (owner, subject, attempt, journal) => keep(looked, owner, subject, ...(journal === undefined ? [] : [{ attempt, journal }])),
-    checked: (owner, subject, attempt, check) => keep(entered, owner, subject, { attempt, check }),
-    ended: (owner, subject, attempt) => keep(tried, owner, subject, attempt),
+    eyes: (owner, subject, attempt, journal) => notes.eyes(noted(owner, subject), ...(journal === undefined ? [] : [{ attempt, journal }])),
+    checked: (owner, subject, attempt, check) => notes.checked(noted(owner, subject), { attempt, check }),
+    ended: (owner, subject, attempt) => notes.ended(noted(owner, subject), attempt),
     note: async (page, owner, subject, line, hook, opens) => {
       const journal = await quietly(page, () => drainExecution(page, opens));
       if (journal === undefined) {
@@ -349,9 +340,6 @@ export function createExecutionRecorder(
       const settled = stopped.get(key);
       const duration = spent.get(key);
       const limit = limits.get(key);
-      const eyes = looked.get(key);
-      const attempts = tried.get(key);
-      const checks = entered.get(key);
       const listened = listener === undefined ? undefined : (heard.get(key) ?? listener.nothing);
       const said = listened !== undefined && unheard.has(key) ? withoutEmptyReads(listened) : listened;
       const lines = reached.of(key);
@@ -361,9 +349,7 @@ export function createExecutionRecorder(
         ...(settled === undefined ? {} : { stopped: settled }),
         ...(duration === undefined ? {} : { duration }),
         ...(limit === undefined ? {} : { limit }),
-        ...(eyes === undefined ? {} : { eyes }),
-        ...(attempts === undefined ? {} : { attempts }),
-        ...(checks === undefined ? {} : { checks }),
+        ...notes.of(key),
         ...(lines === undefined ? {} : { lines }),
         journal: journalOf(held.hits),
       };

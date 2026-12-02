@@ -58,15 +58,14 @@ function told(suite: RecordedChecks, named: string): string[] {
 export const notRun: Tool<unknown> = {
   name: 'docs_not_run',
   description:
-    'Which record it read, whose run, at which commit and how old; then each check a test case declared that ' +
+    'The record read (run, commit, age), then each check a case declared that ' +
     'an attempt of it passed without executing, as `expected check <id> did not execute in case <name>`, with the ' +
-    'file and line declaring the case, the line calling the check, its project, and the attempt when it ran more than once — ' +
-    'a case can pass without its check. Then how many declared checks were entered, and the test files whose ' +
-    'recording stopped before their runner ended them, which name no check missing. A run that began after the checks landed and ' +
-    'did not land, killed or still running, names none either. A record whose run kept no checks is said ' +
-    'to be that, never that every check ran. A case declares a check by calling `checked(id, fn)` from ' +
-    '`@variance-authority/sense/checked` in its body, or in a helper of its file it calls; an id built at run time declares nothing. ' +
-    `${RECORDING}; runs nothing itself.`,
+    'case\'s file and line, the check\'s line, its project, and the attempt when it ran more than once. ' +
+    'Then how many declared checks were entered. Test files whose recording ' +
+    'stopped before their runner ended them, and a run that began after the checks landed and did not land, ' +
+    'name none missing; a run that kept no checks says so. A case declares one by calling ' +
+    '`checked(id, fn)` from `@variance-authority/sense/checked` in its body or in a helper of its file; an id built at ' +
+    `run time declares nothing. ${RECORDING}; runs nothing.`,
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 
   run: (_subject, _input, invocation) => {

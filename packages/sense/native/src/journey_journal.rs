@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use crate::case_id::{self, CaseIds};
 use crate::case_owner::{self, journey_of, project_of, project_path, unpack_case};
 use crate::case_said::{self, Heard};
+pub use crate::case_settled::{settled_across, FINISHED, STOPPED, UNSETTLED};
 use crate::case_times;
 use crate::journal_files::{head_of, listed};
 use crate::journal_scan::{self, replay, replay_part, Visitor};
@@ -29,24 +30,6 @@ pub struct Test {
     /// Everything the case said it arranged and the code read, unresolved;
     /// `None` where nobody listened.
     pub heard: Option<Heard>,
-}
-
-/// The `tests.stopped` column's three states, as `execution-set-format.ts`
-/// spells them: a producer that cannot see a case settle says nothing.
-pub const UNSETTLED: u8 = 0;
-pub const FINISHED: u8 = 1;
-pub const STOPPED: u8 = 2;
-
-/// One case's settling across two frames or shards: one attempt that finished
-/// is a whole journey, so it stopped only when every attempt that spoke stopped.
-pub fn settled_across(first: u8, second: u8) -> u8 {
-    if first == FINISHED || second == FINISHED {
-        FINISHED
-    } else if first == STOPPED || second == STOPPED {
-        STOPPED
-    } else {
-        UNSETTLED
-    }
 }
 
 pub struct CaseRun {

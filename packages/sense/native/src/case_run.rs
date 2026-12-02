@@ -125,6 +125,7 @@ impl CaseJournals {
         })
     }
 
+    /// bound: the checks the attempts of one run entered, not the checkout
     /// The checks the cases' attempts entered, in the order they did; `None`
     /// where none entered one.
     #[napi(catch_unwind)]
