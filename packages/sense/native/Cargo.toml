@@ -82,6 +82,7 @@ gix-utils = "=0.5.2"
 gix-worktree = { version = "=0.58.0", default-features = false }
 # ripgrep's searcher and its regex matcher: `ask grep` and `discover` search
 # text in-process, with ripgrep's pattern language, encodings and binary rules.
+grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"
 # The comment and trailing-comma stripper `oxc_resolver` reads a `tsconfig` with,

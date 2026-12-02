@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
-use super::search;
+use super::Reader;
 use crate::git_fixture::{commit, git, repository, settle, write};
 
 /// Each hit as `file:line:text`, then each error, for a comparison that names what differs.
 fn answer(root: &Path, pattern: &str, files: &[String], crossover: usize) -> (Vec<String>, usize) {
-    let (found, stored) = search(root, pattern, files, crossover).unwrap();
+    let found = Reader::new(root, crossover).exact(pattern, files).unwrap();
+    let (found, stored) = (found.lines, found.read.stored);
     let mut lines: Vec<String> =
         (0..found.file.len()).map(|at| format!("{}:{}:{}", files[found.file[at] as usize], found.line[at], found.text[at])).collect();
     lines.extend(found.errors.iter().map(|error| format!("error {error}")));

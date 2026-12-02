@@ -1,7 +1,11 @@
-//! Folding, the signature and the matcher: no line that holds a name folded,
-//! or one edit off, is ruled out by its file's signature or missed by the matcher.
+//! The name asked and the matcher: no line that holds a name folded, or one
+//! edit off, is ruled out by its file's signature or missed by the matcher, and
+//! no other line is found.
 
-use super::{fold, nearest_end, probes, run, signature, Folded, BITS_PER_RUN};
+use grep_searcher::{sinks::Bytes, Searcher};
+
+use super::{nearest_end, Folded};
+use crate::grep_signatures::{fold, probes, run, signature, BITS_PER_RUN};
 
 /// A deterministic generator, so a failure names its seed and repeats.
 struct Random(u64);
@@ -64,9 +68,16 @@ fn source(random: &mut Random) -> (Vec<u8>, Vec<Vec<u8>>) {
     (text.into_bytes(), folded)
 }
 
-#[test]
-fn folding_keeps_letters_lowercased_digits_and_line_breaks_alone() {
-    assert_eq!(fold(b"LoadUser(id);\nload_user_by_id-2 $x\r\n"), b"loaduserid\nloaduserbyid2x\n");
+/// The lines ripgrep's searcher finds with the matcher, numbered from one,
+/// each with whether it holds the name only an edit off.
+fn lines(folded: &Folded, bytes: &[u8]) -> Vec<(u64, bool)> {
+    let mut found = Vec::new();
+    let sink = Bytes(|number, line| {
+        found.push((number, folded.edited(line)));
+        Ok(true)
+    });
+    Searcher::new().search_slice(folded, bytes, sink).unwrap();
+    found
 }
 
 #[test]
@@ -84,10 +95,10 @@ fn a_name_held_folded_or_one_edit_off_is_never_ruled_out_or_missed() {
     let mut asked = [0usize; 2];
     for seed in 1..=400u64 {
         let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-        let (bytes, lines) = source(&mut random);
+        let (bytes, folded_lines) = source(&mut random);
         let signed = signature(&bytes);
-        let row = random.below(lines.len());
-        let line = &lines[row];
+        let row = random.below(folded_lines.len());
+        let line = &folded_lines[row];
         if line.len() < 5 {
             continue;
         }
@@ -103,7 +114,7 @@ fn a_name_held_folded_or_one_edit_off_is_never_ruled_out_or_missed() {
                 continue;
             }
             assert!(folded.passes(&signed), "seed {seed}: the signature ruled out `{text}`, held on line {}", row + 1);
-            let found = folded.lines(&bytes);
+            let found = lines(&folded, &bytes);
             assert!(found.iter().any(|(number, _)| *number as usize == row + 1), "seed {seed}: `{text}` missed on line {}: {found:?}", row + 1);
             asked[edits] += 1;
         }
@@ -206,4 +217,107 @@ fn the_nearest_end_is_the_first_a_table_of_every_start_finds() {
             assert_eq!(nearest_end(&word, &text, edits), expected, "seed {seed}: {word:?} in {text:?} within {edits}");
         }
     }
+}
+
+#[test]
+fn a_letter_outside_ascii_breaks_a_name_and_never_joins_its_neighbours() {
+    let find = |query: &str, text: &[u8]| lines(&Folded::of(query).unwrap(), text);
+    assert_eq!(find("abcd", "const abécd = 1;\n".as_bytes()), [], "a word under five letters is matched whole");
+    assert_eq!(find("nave", "const naïve = 2;\n".as_bytes()), []);
+    assert_eq!(find("wxyzwxyz", "const q = wxyz中wxyz;\n".as_bytes()), [(1, true)], "the letters around it are a letter apart");
+    assert_eq!(find("wxyzwxyz", "const q = wxyz_wxyz;\n".as_bytes()), [(1, false)]);
+    assert!(Folded::of("naïve").is_none(), "a name holding a letter outside ASCII is no name folded");
+    let signed = signature("const q = wxyz中wxyz;\n".as_bytes());
+    assert!(Folded::of("wxyzwxyz").unwrap().passes(&signed));
+    assert!(!Folded::of("zwxy").unwrap().passes(&signature("wxyz中wxyz\n".as_bytes())), "no run spans the break");
+}
+
+#[test]
+fn the_matcher_finds_every_line_of_a_text_longer_than_its_first_block() {
+    let mut text = Vec::new();
+    for at in 1..=3_000 {
+        text.extend_from_slice(if at % 1_000 == 0 { b"loadUser(id);\n" } else { b"const other = 1;\n" });
+    }
+    text.extend_from_slice(b"load_usr(id)");
+    let found = lines(&Folded::of("loaduser").unwrap(), &text);
+    assert_eq!(found, [(1_000, false), (2_000, false), (3_000, false), (3_001, true)]);
+}
+
+/// Whether a folded line holds the words in order, each within its edits, by trying every part of it.
+fn holds_in_order(words: &[(Vec<u8>, usize)], line: &[u8], from: usize) -> bool {
+    let Some(((word, edits), rest)) = words.split_first() else { return true };
+    (from..=line.len()).any(|start| (start..=line.len()).any(|end| distance(word, &line[start..end]) <= *edits && holds_in_order(rest, line, end)))
+}
+
+#[test]
+fn a_name_of_several_words_is_found_on_exactly_the_lines_that_hold_it() {
+    let mut asked = 0;
+    for (alphabet, seeds) in [(&b"abcde"[..], 3_000u64), (&b"abcdefghijklmnopqrstuvwxyz0123456789"[..], 1_500)] {
+        for seed in 1..=seeds {
+            let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+            let letter = |random: &mut Random| alphabet[random.below(alphabet.len())];
+            let mut text = Vec::new();
+            let count = 1 + random.below(4);
+            for at in 0..count {
+                for _ in 0..random.below(40) {
+                    match random.below(12) {
+                        0..7 => text.push(letter(&mut random)),
+                        7 => text.push(b'_'),
+                        8 => text.push(letter(&mut random).to_ascii_uppercase()),
+                        9 => text.push(b' '),
+                        10 => text.extend_from_slice("é".as_bytes()),
+                        _ => text.push(letter(&mut random)),
+                    }
+                }
+                if at + 1 < count {
+                    text.extend_from_slice(if random.below(3) == 0 { b"\r\n" } else { b"\n" });
+                }
+            }
+            let folded_lines: Vec<Vec<u8>> = fold(&text).split(|&byte| byte == b'\n').map(<[u8]>::to_vec).collect();
+            let mut query = String::new();
+            for at in 0..1 + random.below(3) {
+                if at > 0 {
+                    query.push(' ');
+                }
+                let length = 2 + random.below(14);
+                let line = &folded_lines[random.below(folded_lines.len())];
+                let mut word: Vec<u8> = if line.len() >= length && random.below(3) != 0 {
+                    let start = random.below(line.len() - length + 1);
+                    line[start..start + length].iter().map(|&byte| if byte == b' ' { b'_' } else { byte }).collect()
+                } else {
+                    (0..length).map(|_| letter(&mut random)).collect()
+                };
+                match random.below(5) {
+                    0 if word.len() > 1 => {
+                        let at = random.below(word.len() - 1);
+                        word.swap(at, at + 1);
+                    }
+                    1 => {
+                        let at = random.below(word.len());
+                        word[at] = letter(&mut random);
+                    }
+                    2 if word.len() > 1 => {
+                        word.remove(random.below(word.len()));
+                    }
+                    3 => word.insert(random.below(word.len() + 1), letter(&mut random)),
+                    _ => {}
+                }
+                if random.below(4) == 0 && word.len() > 2 {
+                    word.insert(1 + random.below(word.len() - 1), b'_');
+                }
+                query.push_str(std::str::from_utf8(&word).unwrap());
+            }
+            let Some(folded) = Folded::of(&query) else { continue };
+            let words: Vec<(Vec<u8>, usize)> = query.split(' ').map(|word| fold(word.as_bytes())).filter(|word| !word.is_empty()).map(|word| (word.clone(), usize::from(word.len() >= super::LOOSE_FROM))).collect();
+            let truth: Vec<u64> = (1..).zip(&folded_lines).filter(|(_, line)| holds_in_order(&words, line, 0)).map(|(number, _)| number).collect();
+            let found: Vec<u64> = lines(&folded, &text).into_iter().map(|(number, _)| number).collect();
+            let shown = String::from_utf8_lossy(&text);
+            assert_eq!(found, truth, "seed {seed}: `{query}` in {shown:?}");
+            if !truth.is_empty() {
+                asked += 1;
+                assert!(folded.passes(&signature(&text)), "seed {seed}: the signature ruled out `{query}` in {shown:?}");
+            }
+        }
+    }
+    assert!(asked > 400, "too few names held to say anything: {asked}");
 }

@@ -201,13 +201,13 @@ fn opened(chain: &Chain) -> Vec<Layer<'_>> {
 }
 
 /// When the segment named `digest` of the store at `path` was written.
-fn written_at(path: &str, digest: &str) -> Option<SystemTime> {
+pub(crate) fn written_at(path: &str, digest: &str) -> Option<SystemTime> {
     std::fs::metadata(file_name(&format!("{path}.segments"), digest)).and_then(|meta| meta.modified()).ok()
 }
 
 /// When the oldest of `references` in the store at `path` was written, read
 /// before a rewrite removes them.
-fn oldest(path: &str, references: &[crate::index_chain::Reference]) -> Option<SystemTime> {
+pub(crate) fn oldest(path: &str, references: &[crate::index_chain::Reference]) -> Option<SystemTime> {
     references.iter().filter_map(|reference| written_at(path, &reference.digest)).min()
 }
 
@@ -216,7 +216,7 @@ fn oldest(path: &str, references: &[crate::index_chain::Reference]) -> Option<Sy
 /// added, and a rewrite that reset it would keep a busy store from ever passing
 /// the grace. A key added since reads as older than it is, which costs at most
 /// a parse dropped before its root is published, and a reparse.
-fn aged(path: &str, bytes: &[u8], oldest: Option<SystemTime>) {
+pub(crate) fn aged(path: &str, bytes: &[u8], oldest: Option<SystemTime>) {
     let Some(oldest) = oldest else { return };
     let digest = crate::digest::of_sha256(Sha256::digest(bytes).as_slice());
     let name = file_name(&format!("{path}.segments"), &digest);
@@ -249,9 +249,16 @@ fn named(path: &str) -> Option<HashSet<(String, String)>> {
     }
 }
 
+/// The git blob a parse key reads, when its identity is one.
+fn blob_of(key: &str) -> Option<crate::git::Oid> {
+    crate::git::parse_oid(key.strip_prefix("git:")?.split('\0').next()?.as_bytes())
+}
+
 /// Drop from the store at `store` every key no chain in `chains` names, unless
 /// the segment that holds it was written less than `grace_ms` ago; how many
-/// keys went. The store is written again as one segment, and only when a key goes.
+/// keys went. The store is written again as one segment, and only when a key
+/// goes; the signatures beside it are pruned in the same pass, keeping the blobs
+/// of the parses kept (`grep_signatures.rs`).
 #[napi(catch_unwind)]
 pub fn prune_parse_store(store: String, chains: Vec<String>, grace_ms: f64) -> napi::Result<u32> {
     let fail = |error: String| napi::Error::from_reason(format!("the parse store at {store} was not pruned: {error}"));
@@ -283,6 +290,9 @@ pub fn prune_parse_store(store: String, chains: Vec<String>, grace_ms: f64) -> n
             kept.push((key(digest, way), ParseView::of(&layers[layer], row)));
         }
     }
+    // The signatures beside the store keep the blobs these parses read, by the same grace.
+    let blobs: HashSet<crate::git::Oid> = kept.iter().filter_map(|(key, _)| blob_of(key)).collect();
+    let _ = crate::grep_signatures::prune(&store, |blob| blobs.contains(blob), grace);
     let dropped = (keys.len() - kept.len()) as u32;
     if dropped == 0 {
         return Ok(0);

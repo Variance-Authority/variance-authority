@@ -16,7 +16,6 @@ pub(crate) struct Layers {
     pub(crate) cache: PathBuf,
     #[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
     pub(crate) primary: PathBuf,
-    #[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
     pub(crate) primary_cache: PathBuf,
 }
 
@@ -40,6 +39,17 @@ impl Layers {
             layer(&cache)?.join(".work").join(checkout_key(root, &cache).ok_or_else(|| unspelled(&cache))?)
         };
         Ok(Self { top, base, cache, primary, primary_cache })
+    }
+
+    /// Where this checkout's parse stores lie: its own cache's, then its
+    /// primary checkout's.
+    pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
+        let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
+        let mut stores = vec![store(&self.cache)?];
+        if self.primary_cache != self.cache {
+            stores.push(store(&self.primary_cache)?);
+        }
+        Some(stores)
     }
 
     #[cfg(feature = "standalone-cli")]

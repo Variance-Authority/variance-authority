@@ -7,10 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
 
+use crate::git_store::STORE_CROSSOVER;
 use crate::grep_fold::Folded;
-use crate::help_grep::{match_lines, Grepped};
+use crate::help_grep::{Grepped, Reader};
 use crate::help_grep_collapse::{collapsed, plural, Held, Start};
-use crate::help_grep_folded::match_folded;
 use crate::help_page::Page;
 use crate::help_surface::{Surface, Value};
 use crate::order::code_unit;
@@ -38,7 +38,7 @@ const SHOWN: usize = 20;
 const FIRST: usize = 10;
 
 /// What an answer read folded means by it.
-const FOLDED: &str = "note: folded, a name is its letters and digits with case aside, so `LoadUser`, `load_user` and `LOAD-USER` are one; one letter off is a letter changed, dropped, added or swapped with its neighbour, in a word of five letters or more.";
+const FOLDED: &str = "note: folded, a name is its ASCII letters and digits with case aside, so `LoadUser`, `load_user` and `LOAD-USER` are one; one letter off is a letter changed, dropped or added, or two neighbours swapped, in a word of five letters or more.";
 
 /// Where the area's files are said from, which a start point said from a nested workspace is not.
 pub(crate) struct Roots<'a> {
@@ -141,8 +141,8 @@ pub(crate) struct Asked<'a> {
 }
 
 /// The matching lines of an area, whose files stand nearest first.
-struct Found {
-    scope: Scope,
+struct Found<'a> {
+    scope: &'a Scope,
     area: String,
     files: Vec<String>,
     hops: Vec<u32>,
@@ -151,7 +151,10 @@ struct Found {
     loose: Option<usize>,
 }
 
-/// The answer of the area asked about, and where it holds nothing and no page was said, that of the nearest folder around it with a match.
+/// The answer of the area asked about, and where it holds nothing and no page
+/// was said, that of the nearest folder around it with a match. A name no line
+/// of the area or of any folder around it holds as written is read again
+/// folded, the area first and the folders after, in the same order.
 pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: Surface) -> Result<String, String> {
     let Asked { query, from, to, said } = asked;
     let root = roots.workspace.to_str().ok_or("the workspace's path is not UTF-8")?;
@@ -161,38 +164,56 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
         _ => Vec::new(),
     };
     let asked = from.first().or(to.first()).cloned().unwrap_or_default();
-    let (first, opening) = match scope(tree, root, from, to) {
+    // One reader for the question, so git's store is opened once whatever it reads.
+    let reader = Reader::new(roots.graph, STORE_CROSSOVER);
+    let start = scope(tree, root, from, to);
+    let (first, opening) = match &start {
         Ok(area) => {
-            let found = search(roots.graph, query, area)?;
-            if folders.is_empty() || !found.hits.file.is_empty() {
-                return Ok(written(roots, query, found, &said, None, surface));
+            let found = search(&reader, query, area, None)?;
+            let (held, count) = (!found.hits.file.is_empty(), found.files.len());
+            let text = written(roots, query, found, &said, None, surface);
+            if held {
+                return Ok(text);
             }
-            let count = found.files.len();
-            let opening = format!("No match in the {count} {} {} `{asked}`. ", plural(count, "file", "files"), along(against));
-            (Ok(written(roots, query, found, &said, None, surface)), opening)
+            (Ok(text), format!("No match in the {count} {} {} `{asked}`. ", plural(count, "file", "files"), along(against)))
         }
-        Err(refused) => (Err(refused), format!("`{asked}` is not found. ")),
+        Err(refused) => (Err(refused.clone()), format!("`{asked}` is not found. ")),
     };
-    let around = folders.iter().find_map(|folder| {
+    let elsewhere = |folder: &String, found: Found| {
+        let start = Start { direction: if against { "to" } else { "from" }, path: folder };
+        let place = format!(" {} `{folder}`", along(against));
+        let text = written(roots, query, found, &said, Some(Around { start, opening: &opening, place }), surface);
+        // A missing path is still refused, with the folder's answer.
+        if first.is_err() { Err(text) } else { Ok(text) }
+    };
+    let held = |found: &Found| !found.hits.file.is_empty();
+    // Every folder around the start is read as written before any is read folded, each resolved once for both.
+    let mut areas = Vec::new();
+    for folder in &folders {
         let one = vec![folder.clone()];
         let (from, to) = if against { (Vec::new(), one) } else { (one, Vec::new()) };
         // A folder the tree holds no file under is passed over, and the one around it is looked in.
-        let area = resolve(tree, root, from, to).ok()?;
+        let Ok(area) = resolve(tree, root, from, to) else { continue };
         // Only a missing path meets a broken pattern here first, and it is refused as missing.
-        let found = search(roots.graph, query, area).ok()?;
-        if found.hits.file.is_empty() {
-            return None;
+        if let Some(found) = search(&reader, query, &area, None).ok().filter(held) {
+            return elsewhere(folder, found);
         }
-        let start = Start { direction: if against { "to" } else { "from" }, path: folder };
-        let place = format!(" {} `{folder}`", along(against));
-        Some(written(roots, query, found, &said, Some(Around { start, opening: &opening, place }), surface))
-    });
-    match around {
-        // A missing path is still refused, with the folder's answer.
-        Some(text) if first.is_err() => Err(text),
-        Some(text) => Ok(text),
-        None => first,
+        areas.push((folder, area));
     }
+    let Some(folded) = Folded::of(query) else { return first };
+    if let Ok(area) = &start {
+        let found = search(&reader, query, area, Some(&folded))?;
+        if held(&found) {
+            return Ok(written(roots, query, found, &said, None, surface));
+        }
+    }
+    for (folder, area) in &areas {
+        if let Some(found) = search(&reader, query, area, Some(&folded)).ok().filter(held) {
+            return elsewhere(folder, found);
+        }
+    }
+    // An area that holds the name in no notation answers as it would read as written alone.
+    first
 }
 
 /// How the files of an area stand to its start point.
@@ -217,23 +238,21 @@ fn around(term: &str, root: &str) -> Vec<String> {
     (1..named.len()).rev().map(|depth| format!("{}/", named[..depth].join("/"))).collect()
 }
 
-fn search(graph: &Path, query: &str, mut area: Scope) -> Result<Found, String> {
-    area.files.sort_unstable_by(|(left, left_hops), (right, right_hops)| {
-        left_hops.cmp(right_hops).then_with(|| code_unit(left, right))
-    });
-    let line = area_line(&area);
-    let (files, hops): (Vec<String>, Vec<u32>) = std::mem::take(&mut area.files).into_iter().unzip();
-    let hits = match_lines(graph, query, &files)?;
-    // A name no line holds as written is read again folded, and a letter off (`help_grep_folded.rs`).
-    let folded = match hits.file.is_empty().then(|| Folded::of(query)).flatten() {
-        Some(folded) => Some(match_folded(graph, &folded, &files)?).filter(|found| !found.hits.file.is_empty()),
-        None => None,
-    };
+/// The lines of an area that hold the query as written, or where `folded` is
+/// said, that hold the name it asks folded or a letter off.
+fn search<'a>(reader: &Reader, query: &str, area: &'a Scope, folded: Option<&Folded>) -> Result<Found<'a>, String> {
+    let mut ranked = area.files.clone();
+    ranked.sort_unstable_by(|(left, left_hops), (right, right_hops)| left_hops.cmp(right_hops).then_with(|| code_unit(left, right)));
+    let (files, hops): (Vec<String>, Vec<u32>) = ranked.into_iter().unzip();
     let (hits, loose) = match folded {
-        Some(found) => (found.hits, Some(found.edited.iter().filter(|&&edited| edited).count())),
-        None => (hits, None),
+        None => (reader.exact(query, &files)?.lines, None),
+        Some(folded) => {
+            let found = reader.folded(folded, &files);
+            let loose = found.edited.iter().filter(|&&edited| edited).count();
+            (found.lines, Some(loose))
+        }
     };
-    Ok(Found { scope: area, area: line, files, hops, hits, loose })
+    Ok(Found { scope: area, area: area_line(area), files, hops, hits, loose })
 }
 
 fn written(roots: &Roots, query: &str, found: Found, said: &Said, around: Option<Around>, surface: Surface) -> String {

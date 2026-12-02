@@ -162,11 +162,45 @@ search, indexed source search and observed-subject search.
 | You need | Start with |
 | --- | --- |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg` or `git grep`, beside `variance` rather than after it; it needs no index, and an empty `variance` answer says nothing about a file `variance` did not search. |
-| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; a name — letters, digits, `_`, `-` and spaces — that no line holds as written is matched again folded, case and punctuation aside, and a word of five letters or more one letter off, and the answer says so; it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. Past 20 matching lines, with no `limit` or `offset` said, it answers with the first 10, then the folders and files they are all in, at most 10 rows, the line count of each, a row for what is left of a folder past its own rows, and, where one start point was given and `ask discover` reads it and the pattern as `grep` does, the question that lists the files of the first row that is not such a rest. One start point that is not found or reaches no match, with no `limit` or `offset` said, is answered from the nearest folder around it that has one. |
+| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; a name it finds nowhere as written is [read again loosely](#a-name-you-half-remember); it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. Past 20 matching lines, with no `limit` or `offset` said, it answers with the first 10, then the folders and files they are all in, at most 10 rows, the line count of each, a row for what is left of a folder past its own rows, and, where one start point was given and `ask discover` reads it and the pattern as `grep` does, the question that lists the files of the first row that is not such a rest. One start point that is not found or reaches no match, with no `limit` or `offset` said, is answered from the nearest folder around it that has one. |
 | An exact string in committed source | `git grep <tree>`; a named tree searches Git objects and deliberately leaves working-tree edits out. |
 | A name you can only describe, its exact signature, or the code that imports it | The workspace index; those answers depend on declarations, exports, resolved imports, and the area named by `from` or `to`. |
 | Nothing in hand, and the repository unknown | `ask orient`, or `docs_orient` over MCP; it prints the code map, the repository's packages in areas, and `--area`, `area` over MCP, opens one area. |
 | Files in hand, and the code around them unknown | `ask orient --files <path>`, or `docs_orient` with `files`; it lists what each file declares at its top level, with lines, and names each file's package, names crossing its package boundary, external packages requested along its local imports, the separately refreshed installed API of those imports when present, the recorded tests that ran it, and the calls those tests took into and out of it. It finds no file itself. |
+
+### A name you half remember
+
+`ask grep` reads a name you spelled in another notation, or a letter off, when
+no line holds it as written:
+
+- **When.** The query is a name — ASCII letters and digits, `_`, `-` and
+  spaces, nothing else — and no file the start point reaches, nor any folder
+  around it, holds it as written.
+- **Folded.** Case and punctuation are set aside: `loaduser`, `LoadUser`,
+  `load_user` and `LOAD-USER` are one name. A space splits the name into words
+  that stand on one line in that order. A character past ASCII breaks a word,
+  so `abécd` is not `abcd`.
+- **One letter off.** A word of five letters or more also matches with one
+  letter changed, dropped or added, or two neighbours swapped, each counted as
+  one. A shorter word matches only folded.
+- **In order.** The name is read as written in the start point, then in every
+  folder around it, nearest first; only then is it read loosely, in the same
+  order. A line written exactly anywhere on that walk is the answer, however
+  near a loose one stands.
+
+The loose lines are the answer, and its first line says how they were read:
+
+```text
+$ variance ask grep --query loaduser --from src/body.ts
+3 lines in 1 file match `loaduser` folded, 1 of them one letter off; none matches as written. Nearest first:
+0 imports away:
+src/body.ts
+  2: LoadUser(id);
+  3: const loadUsr = id;
+  4: load_user_by_id(id);
+```
+
+A pattern, or a name some line holds as written, is answered as written alone.
 
 ## Search finds the name; the graph finds the area
 
@@ -731,6 +765,9 @@ Missing documentation remains missing, and a search with no exact substring
 match reports that before it offers anything near it. Those absences are source
 facts, not prompts for the server to infer an answer: a looser reading of your
 own words can add names below the answer, and nothing can promote one into it.
+`ask grep` reads a name loosely only where no line holds it as written, so its
+loose lines are never beside an exact one: they are the answer, under a first
+line that [says so](#a-name-you-half-remember).
 
 Where nothing is written above a declaration, the server may quote the nearest
 `README.md` that names the symbol, labelled with the file and line it came from.

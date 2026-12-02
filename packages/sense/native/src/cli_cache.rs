@@ -43,14 +43,11 @@ impl Layers {
             .collect()
     }
 
+    /// The parse stores an update of `root` reads and writes: none where a
+    /// checkout may rewrite a file's bytes, which a parse is a function of.
     pub(super) fn parse_stores(&self, root: &str) -> Option<Vec<String>> {
         (!rewrites_parsed(root)).then_some(())?;
-        let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
-        let mut stores = vec![store(&self.cache)?];
-        if self.primary_cache != self.cache {
-            stores.push(store(&self.primary_cache)?);
-        }
-        Some(stores)
+        self.parse_store_paths()
     }
 }
 

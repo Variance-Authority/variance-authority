@@ -19,8 +19,6 @@ pub(crate) mod help_grep;
 pub(crate) mod help_grep_answer;
 #[path = "help_grep_collapse.rs"]
 pub(crate) mod help_grep_collapse;
-#[path = "help_grep_folded.rs"]
-pub(crate) mod help_grep_folded;
 #[path = "help_in_file.rs"]
 pub(crate) mod help_in_file;
 #[path = "help_member_uses.rs"]

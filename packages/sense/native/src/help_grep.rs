@@ -1,4 +1,6 @@
-//! ripgrep's search, over the files `grep` and `discover` already chose.
+//! ripgrep's search, over the files `grep` and `discover` already chose: the
+//! one reader every reading of a question goes through, a pattern as written
+//! (`grep_regex`) or a name folded (`grep_fold.rs`).
 //!
 //! The pattern language, BOM-sniffed encodings and binary detection come from
 //! ripgrep's own crates. Binary files contribute no text rows. Hits
@@ -7,25 +9,34 @@
 //! reader's opening pool, not on every core: past a few threads at once, each
 //! `open` costs more.
 //!
-//! A list of at least `STORE_CROSSOVER` files reads every tracked file the index
-//! holds as unchanged out of git's object store (`git_store.rs`) and searches
-//! those bytes as a reader, which is what `rg` does with a file it opens: the
-//! same binary detection, the same BOM sniffing. Every other file is opened.
-//! An untracked attributes file below the root that can rewrite a checkout is
-//! looked for beside the search; finding one runs the search again from the
-//! worktree.
+//! The first list of at least `crossover` files a question asks opens git's
+//! object store (`git_store.rs`), once for the question: every reading after
+//! it reads each tracked file the index holds as unchanged out of the store
+//! and searches those bytes as a reader, which is what `rg` does with a file it
+//! opens: the same binary detection, the same BOM sniffing. Every other file is
+//! opened. An untracked attributes file below the root that can rewrite a
+//! checkout is looked for beside each search; finding one runs that search
+//! again from the worktree. A folded reading also looks each unchanged file's
+//! blob up among the signatures beside the parse store (`grep_signatures.rs`),
+//! where the store's blobs are the bytes checked out, and reads no file whose
+//! signature rules the name out.
 
 // compass: variance-authority.report.agent-surface
 
 use std::path::Path;
+use std::sync::OnceLock;
 
+use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::acquire::opening_pool;
+use crate::checkout_layers::Layers;
 use crate::git_store::{Store, STORE_CROSSOVER};
+use crate::grep_fold::Folded;
+use crate::grep_signatures::{beside, Signatures};
 
 /// Characters of a matching line kept before the cut.
 const WIDEST: usize = 240;
@@ -48,71 +59,183 @@ pub fn ripgrep(root: String, pattern: String, files: Vec<String>) -> napi::Resul
 }
 
 pub(crate) fn match_lines(root: &Path, pattern: &str, files: &[String]) -> Result<Grepped, String> {
-    search(root, pattern, files, STORE_CROSSOVER).map(|(grepped, _)| grepped)
+    Reader::new(root, STORE_CROSSOVER).exact(pattern, files).map(|found| found.lines)
 }
 
-/// One file's matching lines, numbered, or why it could not be searched; and
-/// whether its bytes came out of the store.
-type Searched = (Result<Vec<(u32, String)>, String>, bool);
+/// What a reading found: its lines, for each whether it took an edit, and
+/// what it read.
+pub(crate) struct Found {
+    pub lines: Grepped,
+    pub edited: Vec<bool>,
+    pub read: Read,
+}
+
+/// The files a reading read out of the store, read off the disk, and passed
+/// over on their signature.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Read {
+    pub stored: usize,
+    pub disk: usize,
+    pub ruled_out: usize,
+}
+
+/// A matcher the reader searches with, and what it asks beyond the lines.
+pub(crate) trait Reading: Matcher + Sync {
+    /// Whether a line it matched holds what was asked only with an edit.
+    fn edited(&self, _line: &[u8]) -> bool {
+        false
+    }
+
+    /// Whether a signature can rule a file out: none is looked up when not.
+    fn signed(&self) -> bool {
+        false
+    }
+
+    /// Whether a file signed `signature` may hold a match.
+    fn passes(&self, _signature: &[u32]) -> bool {
+        true
+    }
+}
+
+impl Reading for RegexMatcher {}
+
+impl Reading for Folded {
+    fn edited(&self, line: &[u8]) -> bool {
+        Folded::edited(self, line)
+    }
+
+    fn signed(&self) -> bool {
+        self.asks()
+    }
+
+    fn passes(&self, signature: &[u32]) -> bool {
+        Folded::passes(self, signature)
+    }
+}
+
+/// The reader of one question: its root, the fewest files that open git's
+/// store, and the store and the signatures once opened, for every reading of
+/// the question after.
+pub(crate) struct Reader<'r> {
+    root: &'r Path,
+    crossover: usize,
+    store: OnceLock<Option<Store>>,
+    /// Where the signature stores lie, found the first time a reading asks.
+    signed_at: OnceLock<Vec<String>>,
+    signatures: OnceLock<Option<Signatures>>,
+}
+
+impl<'r> Reader<'r> {
+    pub(crate) fn new(root: &'r Path, crossover: usize) -> Reader<'r> {
+        Reader { root, crossover, store: OnceLock::new(), signed_at: OnceLock::new(), signatures: OnceLock::new() }
+    }
+
+    /// The lines of `files` that hold `pattern` as written.
+    pub(crate) fn exact(&self, pattern: &str, files: &[String]) -> Result<Found, String> {
+        let matcher = RegexMatcherBuilder::new()
+            .multi_line(true)
+            .line_terminator(Some(b'\n'))
+            // NUL marks binary data, so a pattern holding one cannot match text; `rg` refuses it.
+            .ban_byte(Some(b'\0'))
+            .build(pattern)
+            .map_err(|error| format!("ripgrep refused the pattern: {error}"))?;
+        Ok(self.read(&matcher, files))
+    }
+
+    /// The lines of `files` that hold `folded`, and which of them an edit off.
+    pub(crate) fn folded(&self, folded: &Folded, files: &[String]) -> Found {
+        self.read(folded, files)
+    }
+
+    /// The store, opened the first time a list of at least `crossover` files is read.
+    fn store(&self, files: &[String]) -> Option<&Store> {
+        match self.store.get() {
+            Some(store) => store.as_ref(),
+            None if files.len() >= self.crossover => self.store.get_or_init(|| Store::open(self.root)).as_ref(),
+            None => None,
+        }
+    }
+
+    /// The signatures beside the parse stores of the root's cache, opened once.
+    fn signatures(&self) -> Option<&Signatures> {
+        let paths = self.signed_at.get_or_init(|| {
+            let parses = Layers::found(self.root).ok().and_then(|layers| layers.parse_store_paths()).unwrap_or_default();
+            parses.iter().filter_map(|parses| beside(parses)).collect()
+        });
+        self.signatures.get_or_init(|| Signatures::open(paths)).as_ref()
+    }
+
+    fn read<R: Reading>(&self, reading: &R, files: &[String]) -> Found {
+        let store = self.store(files);
+        // A blob is its file's bytes only where no `ident` may have rewritten the checkout.
+        let signed = store.filter(|store| store.verbatim() && reading.signed()).and_then(|_| self.signatures());
+        let (searched, rewritten) = std::thread::scope(|scope| {
+            let below = store.map(|store| scope.spawn(|| store.rewritten_below(files)));
+            let searched = each(self.root, reading, files, store, signed);
+            (searched, below.is_some_and(|below| below.join().unwrap_or(true)))
+        });
+        // A rewrite the store cannot see makes its every answer suspect, a signature's too.
+        let searched = if rewritten { each(self.root, reading, files, None, None) } else { searched };
+        let mut found = Found { lines: Grepped { file: Vec::new(), line: Vec::new(), text: Vec::new(), errors: Vec::new() }, edited: Vec::new(), read: Read::default() };
+        for (at, (result, source)) in searched.into_iter().enumerate() {
+            match source {
+                Source::Store => found.read.stored += 1,
+                Source::Disk => found.read.disk += 1,
+                Source::RuledOut => found.read.ruled_out += 1,
+            }
+            match result {
+                Ok(hits) => {
+                    for (line, text, edited) in hits {
+                        found.lines.file.push(at as u32);
+                        found.lines.line.push(line);
+                        found.lines.text.push(text);
+                        found.edited.push(edited);
+                    }
+                }
+                Err(error) => found.lines.errors.push(error),
+            }
+        }
+        found
+    }
+}
+
+/// Where a file's bytes came from.
+enum Source {
+    Store,
+    Disk,
+    RuledOut,
+}
+
+/// One file's matching lines, numbered, each with whether it took an edit, or
+/// why it could not be searched; and where its bytes came from.
+type Searched = (Result<Vec<(u32, String, bool)>, String>, Source);
 
 /// A file's text rows, discarded if the search engine detects binary data.
-struct TextLines(Vec<(u32, String)>);
+struct TextLines<'a, R> {
+    rows: Vec<(u32, String, bool)>,
+    reading: &'a R,
+}
 
-impl Sink for TextLines {
+impl<R: Reading> Sink for TextLines<'_, R> {
     type Error = std::io::Error;
 
     fn matched(&mut self, _searcher: &Searcher, matched: &SinkMatch<'_>) -> Result<bool, Self::Error> {
         let first = matched.line_number().unwrap();
         for (offset, bytes) in matched.lines().enumerate() {
-            self.0.push(((first + offset as u64) as u32, shown(bytes)));
+            self.rows.push(((first + offset as u64) as u32, shown(bytes), self.reading.edited(bytes)));
         }
         Ok(true)
     }
 
     fn binary_data(&mut self, _searcher: &Searcher, _offset: u64) -> Result<bool, Self::Error> {
-        self.0.clear();
+        self.rows.clear();
         Ok(false)
     }
 }
 
-/// The search, and how many files it read out of the store: none when `files`
-/// is under `crossover`, which pays for no git call and no index.
-fn search(root: &Path, pattern: &str, files: &[String], crossover: usize) -> Result<(Grepped, usize), String> {
-    let matcher = RegexMatcherBuilder::new()
-        .multi_line(true)
-        .line_terminator(Some(b'\n'))
-        // NUL marks binary data, so a pattern holding one cannot match text; `rg` refuses it.
-        .ban_byte(Some(b'\0'))
-        .build(pattern)
-        .map_err(|error| format!("ripgrep refused the pattern: {error}"))?;
-    let store = if files.len() >= crossover { Store::open(root) } else { None };
-    let (searched, rewritten) = std::thread::scope(|scope| {
-        let below = store.as_ref().map(|store| scope.spawn(|| store.rewritten_below(files)));
-        let searched = each(root, &matcher, files, store.as_ref());
-        (searched, below.is_some_and(|below| below.join().unwrap_or(true)))
-    });
-    // A rewrite the store cannot see makes its every answer suspect.
-    let searched = if rewritten { each(root, &matcher, files, None) } else { searched };
-    let mut grepped = Grepped { file: Vec::new(), line: Vec::new(), text: Vec::new(), errors: Vec::new() };
-    let mut read = 0;
-    for (at, (result, stored)) in searched.into_iter().enumerate() {
-        read += usize::from(stored);
-        match result {
-            Ok(hits) => {
-                for (line, text) in hits {
-                    grepped.file.push(at as u32);
-                    grepped.line.push(line);
-                    grepped.text.push(text);
-                }
-            }
-            Err(error) => grepped.errors.push(error),
-        }
-    }
-    Ok((grepped, read))
-}
-
-/// Each file of `files` searched, out of `store` where it proves the bytes.
-fn each(root: &Path, matcher: &RegexMatcher, files: &[String], store: Option<&Store>) -> Vec<Searched> {
+/// Each file of `files` searched, out of `store` where it proves the bytes,
+/// but for one whose signature among `signed` rules the reading out.
+fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&Store>, signed: Option<&Signatures>) -> Vec<Searched> {
     let search = || -> Vec<Searched> {
         files
             .par_iter()
@@ -123,23 +246,28 @@ fn each(root: &Path, matcher: &RegexMatcher, files: &[String], store: Option<&St
                     (searcher, store.map(Store::reader))
                 },
                 |(searcher, reader), file| {
-                    let mut hits = TextLines(Vec::new());
-                    let fresh = store.and_then(|store| store.checked_out(file));
+                    let mut hits = TextLines { rows: Vec::new(), reading };
+                    let record = store.and_then(|store| store.recorded(file));
+                    let signature = record.zip(signed).and_then(|((blob, _), signed)| signed.of(blob.as_slice().try_into().ok()?));
+                    if signature.is_some_and(|signature| !reading.passes(&signature)) {
+                        return (Ok(Vec::new()), Source::RuledOut);
+                    }
+                    let fresh = record.zip(store).and_then(|(record, store)| store.fresh(record));
                     let stored = fresh.as_ref().zip(reader.as_mut()).and_then(|(fresh, reader)| reader.checkout_bytes(fresh));
-                    let read = stored.is_some();
+                    let source = if stored.is_some() { Source::Store } else { Source::Disk };
                     let searched = match stored {
-                        Some(bytes) => searcher.search_reader(matcher, bytes, &mut hits),
-                        None => searcher.search_path(matcher, root.join(file), &mut hits),
+                        Some(bytes) => searcher.search_reader(reading, bytes, &mut hits),
+                        None => searcher.search_path(reading, root.join(file), &mut hits),
                     };
                     match searched {
-                        Ok(()) => (Ok(hits.0), read),
-                        Err(error) => (Err(format!("{file}: {error}")), read),
+                        Ok(()) => (Ok(hits.rows), source),
+                        Err(error) => (Err(format!("{file}: {error}")), source),
                     }
                 },
             )
             .collect()
     };
-    // Every search opens its file or inflates its blob, at the disk reader's width.
+    // Every search looks its file up and opens it or inflates its blob, at the disk reader's width.
     match opening_pool(None, files.len()) {
         Ok(pool) => pool.install(search),
         Err(_) => search(),
@@ -160,3 +288,7 @@ pub(crate) fn shown(bytes: &[u8]) -> String {
 #[cfg(test)]
 #[path = "help_grep_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "help_grep_signed_tests.rs"]
+mod signed_tests;

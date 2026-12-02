@@ -178,6 +178,30 @@ describe('the parse store a cache keeps', () => {
     expect(swept.dropped).toBe(all.length - named.size);
     expect(new Set(await storedKeys())).toEqual(named);
   });
+  /** The git blobs the signatures beside the parse store hold, by name. */
+  async function signedBlobs(): Promise<readonly string[]> {
+    const log = await openImmutableLog(join(dirname(parseStorePath(cache)), 'signatures.bin'));
+    return log.segments.flatMap((segment) =>
+      Array.from({ length: segment.readUInt32LE(8) }, (_, at) => segment.subarray(12 + at * 20, 32 + at * 20).toString('hex')),
+    );
+  }
+
+  it('reclaims the signature of a blob only a removed root parsed, and keeps the one a standing root parsed', async () => {
+    const root = await checkout();
+    const blob = (file: string) => execFileSync('git', ['rev-parse', `HEAD:${file}`], { cwd: root }).toString().trim();
+    await updateSourceIndex(join(root, 'packages/a'));
+    await updateSourceIndex(join(root, 'packages/b'));
+    const [kept, gone] = [blob('packages/a/src/lens.ts'), blob('packages/b/src/only.ts')];
+    expect(await signedBlobs()).toEqual(expect.arrayContaining([kept, gone]));
+
+    await rm(dirname(sourceIndexPath(join(root, 'packages/b'))), { recursive: true, force: true });
+    await pruneParseStore(cache, { graceMs: 0 });
+
+    const signed = await signedBlobs();
+    expect(signed).toContain(kept);
+    expect(signed).not.toContain(gone);
+  });
+
   it('keeps the parses of a root whose chain cannot be read, which says nothing of what it names', async () => {
     const root = await checkout();
     await updateSourceIndex(join(root, 'packages/a'));

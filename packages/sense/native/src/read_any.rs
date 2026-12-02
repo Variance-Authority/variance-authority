@@ -68,7 +68,7 @@ pub(crate) fn read_file(file: &str, source: &str, allocator: &Allocator, symbols
         Some(Language::Module) | None => read_module(file, source, allocator, symbols),
         Some(language) => read_language(language, source),
     };
-    Read { signature: Some(crate::grep_fold::signature(source.as_bytes())), ..read }
+    Read { signature: Some(crate::grep_signatures::signature(source.as_bytes())), ..read }
 }
 
 /// A tree-sitter language's read: the reader's answer, or *unknown* without grammars.

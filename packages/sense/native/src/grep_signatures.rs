@@ -1,13 +1,25 @@
 //! The signatures `ask grep` rules files out by (`grep_fold.rs`), kept by the
-//! blob each signs.
+//! blob each signs: what a signature is, and the store that keeps them.
 //!
-//! They lie beside the parse store (`parse_store.rs`), in the same cache, as
-//! an immutable log (`log.rs`) of their own. A blob is signed once, when an
-//! update parses it, from the bytes the parse read: an unchanged file is never
-//! signed again, and a changed one is another blob. A reader looks up only the
-//! blobs it asks for — it reads each segment's names and offsets, then the
-//! words of each blob it finds, never the whole store — and a blob no segment
-//! holds is read by the search, as is every file when the store cannot be read.
+//! Folding keeps a line's ASCII letters, lowercased, and its digits, and drops
+//! every other ASCII byte but the line break: `LoadUser`, `load_user` and
+//! `LOAD-USER` all fold to `loaduser`. A character past ASCII is a break, as a
+//! line break is, so the letters on either side of it never run together.
+//!
+//! A file's signature is a Bloom filter over the distinct three-letter runs of
+//! its folded lines: four bits a run, two probes a run from one mixed hash, in
+//! whole 32-bit words. A run never crosses a break, so a word a line holds puts
+//! every run of it in. The signature only ever says no: a file it passes is
+//! read, and so is one it does not cover.
+//!
+//! The store lies beside the parse store (`parse_store.rs`), in the same cache,
+//! as an immutable log (`log.rs`) of its own, and is pruned with it. A blob is
+//! signed once, when an update parses it, from the bytes the parse read: an
+//! unchanged file is never signed again, and a changed one is another blob. A
+//! reader looks up only the blobs it asks for — it reads each segment's names
+//! and offsets, then the words of each blob it finds, never the whole store —
+//! and a blob no segment holds is read by the search, as is every file when the
+//! store cannot be read.
 //!
 //! A segment is `VASIGN01`; the count of blobs; their object names, twenty
 //! bytes each, ascending; where each one's words end, counted from the first
@@ -17,10 +29,122 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use crate::git::{parse_oid, Oid};
-use crate::index_chain::{manifest_references_of, read_tail};
+use crate::index_chain::{manifest_references_of, Reference};
 use crate::log::{file_name, written, LogSegment, Over};
+use crate::parse_store::{aged, oldest, written_at};
+
+/// Bits of signature a distinct run costs.
+pub(crate) const BITS_PER_RUN: usize = 4;
+
+/// What folding makes of a byte that breaks runs: a character past ASCII.
+pub(crate) const BREAK: u8 = b' ';
+
+/// What folding makes of each byte: a letter lowercased, a digit, a line break;
+/// [`BREAK`] for a byte of a character past ASCII; zero, dropped, for the rest.
+const KEPT: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        table[byte] = match byte as u8 {
+            letter @ b'A'..=b'Z' => letter + 32,
+            kept @ (b'a'..=b'z' | b'0'..=b'9' | b'\n') => kept,
+            0x80..=0xff => BREAK,
+            _ => 0,
+        };
+        byte += 1;
+    }
+    table
+};
+
+/// `bytes` folded: letters lowercased, digits, a break for each run of
+/// characters past ASCII, and every line break, so line `n` of the fold is line
+/// `n` of the text.
+pub(crate) fn fold(bytes: &[u8]) -> Vec<u8> {
+    let mut folded = Vec::with_capacity(bytes.len() / 2);
+    for &byte in bytes {
+        match KEPT[byte as usize] {
+            0 => {}
+            BREAK if folded.last() == Some(&BREAK) => {}
+            kept => folded.push(kept),
+        }
+    }
+    folded
+}
+
+/// The bytes a run is made of: a digit or a letter, folded.
+const PLACES: usize = 36;
+
+/// Every run there can be.
+const RUNS: usize = PLACES * PLACES * PLACES;
+
+/// A folded digit's or letter's place among [`PLACES`].
+fn place(kept: u8) -> usize {
+    if kept >= b'a' {
+        (kept - b'a') as usize + 10
+    } else {
+        (kept - b'0') as usize
+    }
+}
+
+/// A run of three folded letters or digits, as one key below [`RUNS`].
+pub(crate) fn run(three: &[u8]) -> u32 {
+    ((place(three[0]) * PLACES + place(three[1])) * PLACES + place(three[2])) as u32
+}
+
+/// The two bits of `bits` a run sets and asks for (SplitMix64's finalizer, then double hashing).
+pub(crate) fn probes(run: u32, bits: usize) -> [usize; 2] {
+    let mut hash = (run as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    hash ^= hash >> 31;
+    let (first, step) = (hash as u32 as usize, (hash >> 32) as usize | 1);
+    [first % bits, first.wrapping_add(step) % bits]
+}
+
+/// The signature of a file's `bytes`: no words when its lines hold no run.
+pub(crate) fn signature(bytes: &[u8]) -> Vec<u32> {
+    // The runs the lines hold, each once, read in one pass over the bytes: the
+    // key rolls the last three places in, and a break starts a run again.
+    let mut held = [0u64; RUNS.div_ceil(64)];
+    let (mut distinct, mut key, mut length) = (0, 0, 0);
+    for &byte in bytes {
+        match KEPT[byte as usize] {
+            0 => {}
+            b'\n' | BREAK => length = 0,
+            kept => {
+                key = (key * PLACES + place(kept)) % RUNS;
+                length += 1;
+                if length >= 3 {
+                    let (word, bit) = (key / 64, 1u64 << (key % 64));
+                    distinct += usize::from(held[word] & bit == 0);
+                    held[word] |= bit;
+                }
+            }
+        }
+    }
+    let mut words = vec![0u32; (distinct * BITS_PER_RUN).div_ceil(32)];
+    let bits = words.len() * 32;
+    for (at, &each) in held.iter().enumerate() {
+        let mut rest = each;
+        while rest != 0 {
+            let key = at * 64 + rest.trailing_zeros() as usize;
+            rest &= rest - 1;
+            for bit in probes(key as u32, bits) {
+                words[bit / 32] |= 1 << (bit % 32);
+            }
+        }
+    }
+    words
+}
+
+/// Whether `signature` may hold the run `three`, three folded letters or digits.
+pub(crate) fn holds(signature: &[u32], three: &[u8]) -> bool {
+    let bits = signature.len() * 32;
+    bits != 0 && probes(run(three), bits).iter().all(|&bit| signature[bit / 32] & (1 << (bit % 32)) != 0)
+}
 
 /// The store's name, beside `parses.bin`.
 pub(crate) const FILE: &str = "signatures.bin";
@@ -47,11 +171,11 @@ pub(crate) fn add_parsed<'a>(parses: Option<&[String]>, rows: impl Iterator<Item
 }
 
 /// Add `rows`, each a blob and its signature, to the store at `path` as one
-/// segment; the store as one when it has grown past [`SEGMENTS`]. A write that
-/// fails, or that another writer moved the store under, is dropped: a blob
-/// left unsigned is read, never ruled out.
+/// segment; the store as one when it has grown past [`SEGMENTS`]. A store
+/// another writer moved meanwhile is read again, once; a write that fails, or
+/// loses twice, is dropped: a blob left unsigned is read, never ruled out.
 pub(crate) fn add(path: &str, rows: Vec<(Oid, &[u32])>) {
-    if !rows.is_empty() {
+    if !rows.is_empty() && matches!(append(path, &rows), Ok(false)) {
         let _ = append(path, &rows);
     }
 }
@@ -72,11 +196,62 @@ fn append(path: &str, rows: &[(Oid, &[u32])]) -> std::io::Result<bool> {
     if references.len() < SEGMENTS {
         return written(path, Over::Published(&published), &named, &[&segment(&mut fresh)], &[], 0);
     }
-    // A segment gone missing loses its blobs to the rewrite: they are read, and signed again when next parsed.
-    let held: Vec<(Oid, Vec<u32>)> = read_tail(path, &references, 0).unwrap_or_default().iter().filter_map(|bytes| rows_of(bytes)).flatten().collect();
+    // A segment that cannot be read is left out, and only it: its blobs are read
+    // by every search until their content changes, which signs another blob.
+    let held: Vec<(Oid, Vec<u32>)> = references.iter().flat_map(|reference| held_in(path, reference)).collect();
     let mut all: Vec<(&Oid, &[u32])> = held.iter().map(|(blob, words)| (blob, words.as_slice())).collect();
     all.append(&mut fresh);
     written(path, Over::Published(&published), &[], &[&segment(&mut all)], &named, 0)
+}
+
+/// Drop from the store beside the parse store at `parses` every blob `kept`
+/// refuses, but for one a segment written less than `grace` ago holds; how many
+/// went. The parse store's prune calls it in the same pass, with the blobs of
+/// the parses it keeps: the store is written again as one segment only when a
+/// blob goes, under the log's lock, and only over the store it read.
+pub(crate) fn prune(parses: &str, kept: impl Fn(&Oid) -> bool, grace: Duration) -> std::io::Result<usize> {
+    let Some(path) = beside(parses) else { return Ok(0) };
+    let published = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error),
+    };
+    let Some((references, _)) = manifest_references_of(&published) else { return Ok(0) };
+    let now = SystemTime::now();
+    let (mut held, mut dropped) = (Vec::new(), 0);
+    for reference in &references {
+        let young = now.duration_since(written_at(&path, &reference.digest).unwrap_or(now)).unwrap_or_default() < grace;
+        for (blob, words) in held_in(&path, reference) {
+            if young || kept(&blob) {
+                held.push((blob, words));
+            } else {
+                dropped += 1;
+            }
+        }
+    }
+    if dropped == 0 {
+        return Ok(0);
+    }
+    let named: Vec<LogSegment> = references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect();
+    let mut rows: Vec<(&Oid, &[u32])> = held.iter().map(|(blob, words)| (blob, words.as_slice())).collect();
+    let whole = segment(&mut rows);
+    let oldest = oldest(&path, &references);
+    // Another writer appended meanwhile; the next prune sees what it added.
+    if !written(&path, Over::Published(&published), &[], &[&whole], &named, 0)? {
+        return Ok(0);
+    }
+    aged(&path, &whole, oldest);
+    Ok(dropped)
+}
+
+/// The rows of the segment `reference` names in the store at `path`; none when
+/// it is missing, of another length, or not a segment.
+fn held_in(path: &str, reference: &Reference) -> Vec<(Oid, Vec<u32>)> {
+    std::fs::read(file_name(&format!("{path}.segments"), &reference.digest))
+        .ok()
+        .filter(|bytes| bytes.len() as u64 == reference.length)
+        .and_then(|bytes| rows_of(&bytes))
+        .unwrap_or_default()
 }
 
 /// `rows` as one segment, each blob once.
@@ -109,13 +284,18 @@ fn counted(head: &[u8]) -> Option<(usize, usize)> {
     (head.starts_with(MAGIC)).then_some((count, count * 24))
 }
 
+/// Whether `ends` can end words: each no earlier than the one before.
+fn ascending(ends: &[u32]) -> bool {
+    ends.windows(2).all(|pair| pair[0] <= pair[1])
+}
+
 /// Every row of a whole segment, or `None` when it is not one.
 fn rows_of(bytes: &[u8]) -> Option<Vec<(Oid, Vec<u32>)>> {
     let (count, table) = counted(bytes)?;
     let names = bytes.get(HEAD..HEAD + count * 20)?;
     let ends = decoded(bytes.get(HEAD + count * 20..HEAD + table)?);
     let words = bytes.get(HEAD + table..)?;
-    if words.len() != *ends.last().unwrap_or(&0) as usize * 4 {
+    if !ascending(&ends) || words.len() != *ends.last().unwrap_or(&0) as usize * 4 {
         return None;
     }
     let words = decoded(words);
@@ -167,12 +347,16 @@ impl Segment {
         let mut head = [0u8; HEAD];
         read_at(&file, &mut head, 0).ok()?;
         let (count, table) = counted(&head)?;
+        let words_at = (HEAD + table) as u64;
+        // A count the file cannot hold is no segment, and costs no allocation.
+        let length = file.metadata().ok()?.len();
+        if length < words_at {
+            return None;
+        }
         let mut tables = vec![0u8; table];
         read_at(&file, &mut tables, HEAD as u64).ok()?;
         let ends = decoded(&tables[count * 20..]);
-        let words_at = (HEAD + table) as u64;
-        let length = file.metadata().ok()?.len();
-        (length == words_at + u64::from(*ends.last().unwrap_or(&0)) * 4).then(|| {
+        (ascending(&ends) && length == words_at + u64::from(*ends.last().unwrap_or(&0)) * 4).then(|| {
             tables.truncate(count * 20);
             Segment { file, names: tables, ends, words_at }
         })
