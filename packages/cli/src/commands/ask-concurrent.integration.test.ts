@@ -70,6 +70,22 @@ describe('variance ask concurrent', () => {
     expect(out).toContain('  same lines: src/a.ts 13');
   });
 
+  it('names by name an untracked file the mainline added since, and carries the lines of one it did not', async () => {
+    const root = primary();
+    const theirs = worktree(root, 'theirs');
+    write(theirs, 'src/new.ts', lines(20));
+    edit(theirs, 'src/new.ts', 15, 'export const line15 = 150;'); // untracked
+    write(theirs, 'src/extra.ts', lines(2)); // untracked, and only theirs
+    write(root, 'src/new.ts', lines(20));
+    commit(root, 'the mainline adds it');
+    publish(root);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/new.ts', 3, 'export const line3 = 30;');
+    write(mine, 'src/extra.ts', lines(1));
+
+    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs)\n  same lines: src/extra.ts 1\n  same file: src/new.ts`);
+  });
+
   it('counts a change that shares nothing and does not list it', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');

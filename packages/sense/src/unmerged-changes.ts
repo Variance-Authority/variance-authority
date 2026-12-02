@@ -46,6 +46,8 @@ interface ReadChange extends ChangeRead {
   readonly base: string;
   /** Read in the worktree at this path, or at the commit `head` when absent. */
   readonly at?: string;
+  /** The worktree's untracked files, read as additions, by their path from its top level. */
+  readonly untracked?: readonly string[];
   readonly head: string;
 }
 
@@ -153,7 +155,7 @@ function worktreeChange(path: string, head: string, mainline: string): ReadChang
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
   const diff = [git(path, toFiles(base)), ...untracked.map((file) => added(path, file))].join('\n');
-  return { base, at: path, head, lines: changedLines(diff), hunks: hunksByFile(diff) };
+  return { base, at: path, head, untracked, lines: changedLines(diff), hunks: hunksByFile(diff) };
 }
 
 /** A commit's change from its merge base, or `undefined` when this clone does not hold the commit. */
@@ -174,8 +176,16 @@ const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.line
 function linesAt(root: string, other: ReadChange, base: string): ReadonlyMap<string, readonly LineRange[]> {
   if (other.base === base) return other.lines;
   // The diff from `base` to the other change's tree, read where that tree is.
-  const diff = other.at === undefined ? git(root, toCommit(base, other.head)) : git(other.at, toFiles(base));
-  return changeInRecord(diff, other);
+  if (other.at === undefined) return changeInRecord(git(root, toCommit(base, other.head)), other);
+  const at = other.at;
+  const untracked = other.untracked ?? [];
+  // An untracked file `base` already holds is no addition from there, and has no lines to carry: it is shared by name.
+  // bound: the worktree's untracked files, named as pathspecs, which the change itself added
+  const held = new Set(untracked.length === 0 ? [] : git(at, ['ls-tree', '--name-only', '-z', base, ...untracked]).split('\0').filter((file) => file !== ''));
+  const diff = [git(at, toFiles(base)), ...untracked.filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
+  const carried = new Map(changeInRecord(diff, other));
+  for (const file of held) carried.delete(file);
+  return carried;
 }
 
 /**
