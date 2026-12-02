@@ -1,5 +1,5 @@
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
-import { START_POINT_SCHEMA, pageOf, pathsOf, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
+import { OFFSET_SCHEMA, START_POINT_SCHEMA, pageOf, pathsOf, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
 import { testsRan } from '@variance-authority/sense';
 import { areaOf, startPointNeeded } from './area.js';
 import { formatGrepRan, grepRan } from './grep-ran.js';
@@ -57,11 +57,7 @@ export const grep: Tool<unknown> = {
         type: 'integer',
         description: 'Optional. Matching lines to show, the rest counted; given, the lines are shown however many.',
       },
-      offset: {
-        type: 'integer',
-        minimum: 0,
-        description: 'Rows to skip, 0 when not said; an answer with more names the next.',
-      },
+      offset: OFFSET_SCHEMA,
     },
     required: ['query'],
     additionalProperties: false,

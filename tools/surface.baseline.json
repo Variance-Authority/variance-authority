@@ -168,6 +168,10 @@
           "types": "./dist/nearest.d.ts",
           "default": "./dist/nearest.js"
         },
+        "./span": {
+          "types": "./dist/span.d.ts",
+          "default": "./dist/span.js"
+        },
         "./format": {
           "types": "./dist/format/index.d.ts",
           "default": "./dist/format/index.js"
@@ -230,6 +234,11 @@
       "./nearest": {
         "didYouMean": "function",
         "nearest": "function"
+      },
+      "./span": {
+        "Span": "interface",
+        "SpanUnit": "type",
+        "spanOf": "function"
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
@@ -1118,6 +1127,7 @@
         "Containment": "interface",
         "DeclarationLookups": "interface",
         "ExportedMatch": "interface",
+        "FROM_MAINLINE": "const",
         "HELP": "const",
         "HELP_TOOLS": "const",
         "Help": "interface",
@@ -1125,10 +1135,13 @@
         "ImportingOf": "type",
         "ImportingOne": "interface",
         "InArea": "interface",
+        "Landed": "interface",
+        "LandedRecord": "type",
         "Matches": "interface",
         "OrientReading": "interface",
         "PublishedMatch": "interface",
         "RECORDED": "const",
+        "RecordRegion": "interface",
         "SERVER_NAME": "const",
         "SERVER_VERSION": "const",
         "SearchAnswer": "interface",
@@ -1151,6 +1164,7 @@
         "firstSentence": "function",
         "formatConcurrent": "function",
         "formatContainment": "function",
+        "formatLanded": "function",
         "formatOrientation": "function",
         "gaps": "const",
         "grep": "const",
@@ -1159,6 +1173,8 @@
         "intersection": "const",
         "isPackage": "function",
         "journeyMapTool": "const",
+        "landed": "const",
+        "landedOf": "function",
         "line": "function",
         "namesWanted": "function",
         "notRun": "const",
@@ -1539,6 +1555,7 @@
         "Link": "interface",
         "NO_ARGS": "const",
         "OBSERVABILITY_TOOLS": "const",
+        "OFFSET_SCHEMA": "const",
         "PRESENTATION_TOOLS": "const",
         "Page": "interface",
         "REVIEW_TOOLS": "const",
@@ -2951,6 +2968,11 @@
         "JourneysPrepared": "interface",
         "JourneysRegion": "interface",
         "LANGUAGES": "const",
+        "LandedChanges": "interface",
+        "LandedCut": "interface",
+        "LandedRegion": "interface",
+        "LandedRemoval": "interface",
+        "LandedUnpaired": "interface",
         "LanguageId": "type",
         "LayerCap": "interface",
         "LayerCause": "interface",
@@ -3119,6 +3141,7 @@
         "firstParentChangesBetween": "function",
         "forksBetween": "function",
         "gitDigests": "function",
+        "gitRead": "function",
         "grainOf": "function",
         "holdsCommit": "function",
         "importersOf": "function",
@@ -3132,6 +3155,7 @@
         "journeysAmong": "function",
         "journeysAround": "function",
         "journeysPath": "function",
+        "landedChanges": "function",
         "languageOf": "function",
         "layerMoves": "function",
         "linesThen": "function",
@@ -3216,6 +3240,7 @@
         "tierOf": "function",
         "treeShapeOf": "function",
         "tsconfigUse": "function",
+        "unheldBy": "function",
         "unmergedChanges": "function",
         "updateSourceIndex": "function",
         "wordStemsNative": "function",
@@ -3561,6 +3586,7 @@
         "changeOfDiff": "function",
         "changeOfFiles": "function",
         "changeOfPaths": "function",
+        "changeReadOf": "function",
         "changedLines": "function",
         "collectedRecord": "function",
         "combineRecords": "function",
@@ -3794,7 +3820,8 @@
         "writeCoverageBytes": "function",
         "writeFetchedMainline": "function",
         "writeTestCoverage": "function",
-        "writesBase": "function"
+        "writesBase": "function",
+        "writtenOf": "function"
       },
       "./cache-root": {
         "cacheRootFor": "function"

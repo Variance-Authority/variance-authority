@@ -244,12 +244,11 @@ describe('variance ask concurrent', () => {
     expect(answered.err).toContain('No mainline to measure from: the share section does not parse');
   });
 
-  it('as the tool, says how to name the mainline when the clone has none', () => {
+  it('as the tool, refuses when the host selected no mainline, rather than reading the remote\'s head', () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    git(['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'], root);
 
-    expect(() => concurrent.run(undefined, {}, { root: mine })).toThrow('git remote set-head origin --auto');
+    expect(() => concurrent.run(undefined, {}, { root: mine })).toThrow('this host selected no mainline');
   });
 
   it('answers as the `docs_concurrent` tool for the checkout the host names, and refuses without one', async () => {
@@ -259,7 +258,7 @@ describe('variance ask concurrent', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
 
-    expect(await concurrent.run(undefined, {}, { root: mine })).toContain(`worktree ${theirs} (theirs)`);
+    expect(await concurrent.run(undefined, {}, { root: mine, mainline: 'refs/remotes/origin/main' })).toContain(`worktree ${theirs} (theirs)`);
     expect(() => concurrent.run(undefined, {}, undefined)).toThrow('this host named none');
   });
 

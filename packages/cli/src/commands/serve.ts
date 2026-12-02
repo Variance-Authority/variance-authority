@@ -13,10 +13,11 @@ import {
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
-import { HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
+import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
+import { selectedMainlineRef } from './mainline-selected.js';
 import { reviewSubject } from './ask-review.js';
 import { reportSource } from './report-source.js';
 
@@ -73,6 +74,10 @@ interface Bench {
   readonly review?: Reviewed;
   /** Why it could not be read, in the sentence `variance ask` prints for the same question. */
   readonly reviewRefused?: string;
+  /** The mainline's tracking ref, selected when a question measured from it is asked and at no other time. */
+  readonly mainline?: string;
+  /** Why none was selected, in the sentence `variance ask` prints for the same question. */
+  readonly mainlineRefused?: string;
   /** The line and commit the report was read from, when it came from the share. */
   readonly says?: string;
   /** `<kind> <name> at <commit>`: the line the report was read from, when it came from the share. */
@@ -86,6 +91,9 @@ const COMPARES_PREVIOUS = 'variance_diff';
 const REVIEWING: readonly ReviewTool[] = REVIEW_TOOLS;
 
 const SOURCE_QUESTIONS: ReadonlySet<string> = new Set(HELP_TOOLS.map((tool) => tool.name));
+
+/** The source questions measured from the mainline, which this host selects as `variance ask` does. */
+const MEASURED: ReadonlySet<string> = new Set(FROM_MAINLINE.map((tool) => tool.name));
 
 /**
  * One tool, over the half of the bench it is about.
@@ -109,12 +117,15 @@ function over<Inner>(
     run: (bench: Bench, input: Readonly<Record<string, unknown>>, invocation?): string => {
       const inner = half(bench);
       if (inner === undefined) throw new Error(typeof absent === 'string' ? absent : absent(bench));
+      // Set only for a question measured from the mainline, when none was selected.
+      if (bench.mainlineRefused !== undefined) throw new Error(bench.mainlineRefused);
       const previous = invocation?.previous === undefined ? undefined : half(invocation.previous);
       return tool.run(inner, input, {
         ...(previous === undefined ? {} : { previous }),
         ...(invocation?.tree === undefined ? {} : { tree: invocation.tree }),
         ...(invocation?.root === undefined ? {} : { root: invocation.root }),
         ...(invocation?.unseen === undefined ? {} : { unseen: invocation.unseen }),
+        ...(bench.mainline === undefined ? {} : { mainline: bench.mainline }),
       });
     },
   }));
@@ -292,6 +303,13 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           (refused: unknown) => ({ costsRefused: refused instanceof Error ? refused.message : String(refused) }),
         )
         : {};
+      // Selected per request, as `variance ask` selects it: the share or the remote's head can change.
+      const mainline = asked !== undefined && MEASURED.has(asked)
+        ? await selectedMainlineRef(root).then(
+          (ref) => ({ mainline: ref }),
+          (refused: unknown) => ({ mainlineRefused: refused instanceof Error ? refused.message : String(refused) }),
+        )
+        : {};
       // Read for the window this call names, so a reversal made a minute ago is in it.
       const reviewing = REVIEWING.find((tool) => tool.name === asked);
       const review = reviewing !== undefined
@@ -305,6 +323,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         ...(help === undefined ? {} : { help }),
         ...costs,
         ...review,
+        ...mainline,
         ...(says === undefined ? {} : { says }),
         ...(from === undefined ? {} : { from }),
       };

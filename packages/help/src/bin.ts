@@ -7,10 +7,9 @@ import { readWorkspaceForAnswer } from './read.js';
 import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
-import { concurrent, concurrentOf, formatConcurrent } from './tools/concurrent.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
-import { intersection, namesWanted, RECORDED } from './tools.js';
+import { FROM_MAINLINE, intersection, namesWanted, RECORDED } from './tools.js';
 import { search } from './tools/search.js';
 import { importingOf } from './tools/published-match.js';
 import { serveWorkspace } from './server.js';
@@ -184,10 +183,9 @@ if (asking(verb) && verb !== undefined) {
         const figures = containmentOf(root, inputFrom(tool, ownArgs));
         return { answer: () => (format === 'json' ? JSON.stringify(figures, undefined, 2) : formatContainment(figures)), at: undefined };
       }
-      if (tool === concurrent) {
-        const read = concurrentOf(root);
-        return { answer: () => formatConcurrent(read), at: undefined };
-      }
+      // They measure from the mainline, which only `variance` selects, so they refuse here and name it.
+      const measured = FROM_MAINLINE.find((one) => one === tool);
+      if (measured !== undefined) return { answer: () => measured.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
       const help = await readWorkspaceForAnswer(root, reading);
       return { answer: () => ask(help, verb, ownArgs, () => tree, root, true), at: workspaceGeneration(help) };

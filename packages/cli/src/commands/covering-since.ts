@@ -4,7 +4,7 @@
  * coordinates, and each changed region stated over every case that reached it.
  */
 
-import { changedLines, changeInRecord, hunksByFile, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
+import { changeInRecord, changeReadOf, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
@@ -30,8 +30,6 @@ export interface ListedChange extends ChangeRead {
   readonly inRecords: Map<string, Promise<ReadonlyMap<string, readonly LineRange[]>>>;
 }
 
-const readChange = (diff: string): ChangeRead => ({ lines: changedLines(diff), hunks: hunksByFile(diff) });
-
 /**
  * The change since `since`'s merge base. A ref that does not read is one
  * refusal, before any record is read: every suite would give it the same way.
@@ -47,7 +45,7 @@ export async function listedChange(since: string, root: string): Promise<ListedC
       { kind: 'undiffed' },
     );
   }
-  return { base, ...readChange(diff), inRecords: new Map() };
+  return { base, ...changeReadOf(diff), inRecords: new Map() };
 }
 
 /**
@@ -59,6 +57,16 @@ export async function listedChange(since: string, root: string): Promise<ListedC
  */
 export async function changeSince(listed: ListedChange, since: string, root: string, at: string | undefined): Promise<ReadonlyMap<string, readonly LineRange[]>> {
   return at === undefined || at === listed.base ? listed.lines : inRecordAt(listed, at, since, root);
+}
+
+/**
+ * A change read in the tree's numbers, listed from `base`: its lines carried
+ * back into `base`'s numbers, as a listed change holds them, and its hunks'
+ * new side left in the tree's, so a record at any commit is read as
+ * `changeSince` reads a diff's.
+ */
+export async function listedFromTree(change: ChangeRead, base: string, root: string): Promise<ListedChange> {
+  return { base, lines: changeInRecord(await readFrom(base, base, root), change), hunks: change.hunks, inRecords: new Map() };
 }
 
 /** The listed change in the numbers of `at`, read the first time that commit is asked. */

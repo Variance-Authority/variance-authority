@@ -16,6 +16,7 @@ import type { Tool } from '@variance-authority/mcp/tools';
 import { members } from '@variance-authority/package';
 import { firstParentChanges, pathKinds } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
+import { WINDOW_SCHEMA, windowStart } from './window.js';
 import { SOURCE_EXTENSIONS, countContainment, type ContainmentCount, type Share } from './containment-count.js';
 
 /** The figures and what they were read over. */
@@ -26,20 +27,6 @@ export interface Containment extends ContainmentCount {
   /** How many packages the workspace lists now. */
   readonly packages: number;
   readonly shallow: boolean;
-}
-
-/** A date git would not read as something else: its own reader takes `lately` for now. */
-function dateOf(said: string): string {
-  const real = /^\d{4}-\d{2}-\d{2}$/u.test(said) && !Number.isNaN(Date.parse(said)) && new Date(said).toISOString().startsWith(said);
-  if (!real) throw operatorError(`\`--after\` takes a date as YYYY-MM-DD, not \`${said}\``);
-  return said;
-}
-
-/** The day two weeks before `now`, the window a question that names none is read over: a repository moves faster than a longer one stays true. */
-function twoWeeksBefore(now: Date): string {
-  const then = new Date(now);
-  then.setUTCDate(then.getUTCDate() - 14);
-  return then.toISOString().slice(0, 10);
 }
 
 function packageDirectories(root: string): readonly string[] {
@@ -58,8 +45,7 @@ function fromGit<T>(read: () => T): T {
 
 /** The figures for the checkout at `root`, over the window `input` names. */
 export function containmentOf(root: string, input: Readonly<Record<string, unknown>>): Containment {
-  const said = input['after'];
-  const after = typeof said === 'string' ? dateOf(said) : twoWeeksBefore(new Date());
+  const after = windowStart(input['after'], new Date());
   const { commits, shallow } = fromGit(() => firstParentChanges(root, after));
   const packages = packageDirectories(root);
   const kinds = pathKinds(packages, SOURCE_EXTENSIONS);
@@ -115,7 +101,7 @@ export const containment: Tool<unknown> = {
   inputSchema: {
     type: 'object',
     properties: {
-      after: { type: 'string', description: 'Optional. The first day counted, YYYY-MM-DD; two weeks ago when not said.' },
+      after: WINDOW_SCHEMA,
     },
     additionalProperties: false,
   },
