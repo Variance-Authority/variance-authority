@@ -14,13 +14,13 @@ const pillars: Pillar[] = [
   {
     key: "orientation",
     label: "Orientation",
-    question: "Where does discount logic live?",
+    question: "Which code sits on the pricing policy and handles coupons?",
     without:
-      "grep “discount”, open every hit, and settle on the file that looks most likely.",
+      "grep “coupon”, get the tests too, then trace imports by hand to see which hits reach the policy.",
     answer:
-      "The exported names, where each is declared and what its doc comment says, and the recorded test that names the same word.",
+      "The files in every set at once — reaching the policy through imports, naming coupons, not a test — nearest first, each with its import chain and the lines that put it there.",
     output: orientation,
-    href: "/docs/orientation",
+    href: "/docs/agent-questions",
   },
   {
     key: "change",

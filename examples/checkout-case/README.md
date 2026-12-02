@@ -13,7 +13,7 @@ file per question to [`artifacts/`](artifacts), all of which are committed:
 
 | Artifact | Command | The question |
 | --- | --- | --- |
-| [`orientation.txt`](artifacts/orientation.txt) | `variance ask search --query discount` | Where does discount logic live? |
+| [`orientation.txt`](artifacts/orientation.txt) | `variance ask discover --to src/pricing/policy.ts --text coupon --except-path '\.test\.ts$'` | Which code reaches the pricing policy and handles coupons, outside the tests? |
 | [`change.txt`](artifacts/change.txt) | `variance covering --since HEAD` | Which tests does an edit to `applyDiscount` reach? |
 | [`execution.txt`](artifacts/execution.txt) | `variance story --name <test> --compare outcome` | The coupon test passed, then failed after a coupon's minimum moved: what ran differently? |
 | [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent` | Is another worktree editing the same code? |

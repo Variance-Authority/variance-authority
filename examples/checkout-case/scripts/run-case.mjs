@@ -119,7 +119,7 @@ function build() {
   // printed relative to the shop, as a reader's own checkout would show them.
   const answers = {};
   const ask = (name, args, options) => {
-    const command = `variance ${args.map((arg) => (/[\s']/.test(arg) ? `'${arg}'` : arg)).join(' ')}`;
+    const command = `variance ${args.map((arg) => (/[^\w./:,=@-]/.test(arg) ? `'${arg}'` : arg)).join(' ')}`;
     const output = printed(variance, args, options).replaceAll(`${work}/`, '../');
     answers[name] = `$ ${command}\n${output.trimEnd()}\n`;
   };
@@ -129,7 +129,10 @@ function build() {
   run(variance, ['index']);
 
   // Orientation: the task's own word, before any edit.
-  ask('orientation', ['ask', 'search', '--query', 'discount']);
+  // Orientation: three sets at once, which no single grep answers — the code
+  // that reaches the pricing policy through imports, mentions coupons, and is
+  // not a test.
+  ask('orientation', ['ask', 'discover', '--to', 'src/pricing/policy.ts', '--text', 'coupon', '--except-path', '\\.test\\.ts$']);
 
   // Execution: the same test recorded passing, then failing after a coupon's
   // minimum moved, and the two routes compared.
