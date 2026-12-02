@@ -66,7 +66,7 @@ src/checkout/total.ts
   41-60 function applyDiscount — 3 cases
     applies a percentage discount — src/checkout/total.test.ts [total.test.ts::applies a percentage discount]
   62-66 branch applyDiscount — no case covered this region
-src/checkout/total.test.ts ran over another text of src/checkout/total.ts, in a run that landed 2 hours ago.
+src/checkout/total.test.ts ran over src/checkout/total.ts as it is at the diff's base, in a run that landed 2 hours ago.
 ```
 
 The two counts in the first line are the findings. A region **no case covered**
@@ -85,10 +85,19 @@ covers this line*, which is the sentence that gets a test deleted.
 The files are the ones your change changed, from the merge base with the ref.
 Each one's lines are measured from the commit the record was written at, because
 the index spells its line ranges in that commit's coordinates. Under the
-regions, the answer names each test file that ran over another text of a changed
-file, and when its run landed. Record before
-you review: a case that ran another text is evidence about that text, not about
-your change.
+regions, the answer says which text of each changed file the test files ran
+over, and when their run landed, in one of three lines:
+
+- `src/checkout/total.ts is the text src/checkout/total.test.ts ran over` — the
+  text on disk: the run is evidence about your change.
+- `… ran over src/checkout/total.ts as it is at the diff's base` — the text
+  before your edit, as a record taken before it holds: the regions are where
+  your change lands, but the cases ran the code it replaced.
+- `… ran over another text of src/checkout/total.ts` — neither the base's text
+  nor the one on disk: the cases are evidence about that text, not about yours.
+
+Record on the change before you trust its cases: only the first line says they
+ran your code.
 
 This reading needs [test-level coverage](test-level-coverage.md) — the same
 recording with a case axis, which every run wrapped in `withTestSelection`

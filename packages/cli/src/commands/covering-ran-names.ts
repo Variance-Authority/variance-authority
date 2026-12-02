@@ -34,27 +34,42 @@ export async function heldTexts(question: RanQuestion, answer: RanNamed, asked: 
  * index's git blob name for a text on disk, brought up to the checkout first
  * and read for the held files alone,
  * and git's own for a text handed in; with its digest when the record's rows
- * were cut from the same text. And the git blob name of the text each file's
- * rows were cut from, where the record names one. A file the index cannot name
- * has none, and which text ran over it is not known, with the reason.
+ * were cut from the same text ({@link textNames}). And the git blob name of
+ * the text each file's rows were cut from, where the record names one, and
+ * the cut itself (`cuts`), so another text of the file is named by the same
+ * rule. A file the index cannot name has none, and which text ran over it is
+ * not known, with the reason.
  */
 export async function namesOf(question: RanQuestion, snapshot: string, held: ReadonlyMap<string, string>): Promise<{
   readonly names: ReadonlyMap<string, Names>;
   readonly rows: ReadonlyMap<string, string>;
+  readonly cuts: ReadonlyMap<string, RowsCut>;
 }> {
   const now = question.handed === true ? handedNames(question.root, held) : await checkoutNames(question.root, [...held.keys()]);
   const cut = cutsOf(snapshot, [...held.keys()], question.index);
-  if ('unread' in cut) return { names: new Map([...held.keys()].map((file) => [file, { unknown: `which text ran is not known: ${cut.unread}` }])), rows: new Map() };
+  if ('unread' in cut) return { names: new Map([...held.keys()].map((file) => [file, { unknown: `which text ran is not known: ${cut.unread}` }])), rows: new Map(), cuts: new Map() };
   const cuts = cut.cuts;
   const rows = new Map([...cuts].flatMap(([file, cut]) => ('unknown' in cut || cut.blob === undefined ? [] : [[file, cut.blob] as const])));
   const names = new Map([...held.keys()].map((file): readonly [string, Names] => {
     if ('missed' in now) return [file, { unknown: `which text ran is not known: ${now.missed}` }];
     const blob = now.get(file);
     if (blob === undefined) return [file, { unknown: `the source index does not hold ${file}, so which text ran over it is not known` }];
-    const cut = cuts.get(file);
-    return [file, { blob, digest: cut !== undefined && !('unknown' in cut) && cut.blob === blob ? cut.digest : undefined, own: digestString(held.get(file)!) }];
+    return [file, textNames(blob, cuts.get(file), held.get(file))];
   }));
-  return { names, rows };
+  return { names, rows, cuts };
+}
+
+/**
+ * The names `ranOver` tells one text of a file by: git's blob name, the rows'
+ * digest where the record's rows were cut from that blob, and the digest of
+ * the text where it was read.
+ */
+export function textNames(blob: string, cut: RowsCut | undefined, text: string | undefined): HeldNames {
+  return {
+    blob,
+    digest: cut !== undefined && !('unknown' in cut) && cut.blob === blob ? cut.digest : undefined,
+    ...(text === undefined ? {} : { own: digestString(text) }),
+  };
 }
 
 /** The git blob name of each text handed in, as git names it at its path, or why git could not name it. */

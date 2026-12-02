@@ -858,8 +858,11 @@ its cases entered or hold as a precondition, and under `--since` each changed
 file its cases are named for, entered or hold as a precondition. A file its
 runs never loaded says nothing of the text they ran over, so it is neither
 another text nor one that did not exist. The test files that ran over your text
-share one line. A group that ran over another text, or whose text is not known,
-is named. A file a group read that did not exist at the commit it ran at is
+share one line. Under `--since`, a group that ran over a changed file's text at
+the diff's base is said to, with its time, as in `src/pay.test.ts ran over
+src/pay.ts as it is at the diff's base`, since that is the text your change
+starts from and not another one. A group that ran over another text, or whose
+text is not known, is named. A file a group read that did not exist at the commit it ran at is
 said so, as in `src/extra.ts did not exist where src/fee.test.ts ran`, while a
 commit or a text this clone lacks leaves the text not known. Every file a group
 read is said: a group that ran over your text of one file and another text of
@@ -909,8 +912,10 @@ test file when that file is said part by part, `landed` with ISO `first` and
 `commit` and `landed` of each later run in part that may have run them: every
 one when no case is named, else each that does not say which cases it laid. `files` names the asked files they are compared on when fewer than
 all. Then `text` is `held` when they ran over your text of every file they are
-compared on, else `other`, with `other` naming the files they ran another text
-of, `absent` the ones that did not exist where they ran, `held` the ones whose
+compared on, under `--since` `base` when they ran over no other text and the
+diff's base text of some, else `other`, with `other` naming the files they ran
+another text of, `base` the changed files whose text at the diff's base they
+ran over, `absent` the ones that did not exist where they ran, `held` the ones whose
 text is yours when not every one is, and `region` as `same`, `changed`, `gone`
 or `{ "unknown": <why> }`. `unknown` says why the text of the files none of
 those name is not known, and `assumed: true` marks a group the record did not
@@ -962,7 +967,7 @@ src/checkout/total.test.ts
   a test file — 4 named cases declared here, which is what changed rather than what was reached:
     applies a percentage discount [total.test.ts::applies a percentage discount]
     ...
-src/checkout/total.test.ts ran over another text of src/checkout/total.ts, in a run that landed 2 hours ago.
+src/checkout/total.test.ts ran over src/checkout/total.ts as it is at the diff's base, in a run that landed 2 hours ago.
 ```
 
 Two of those lines are findings and neither is a percentage. A changed region
@@ -994,9 +999,10 @@ and with `--suite`, or with no suites declared, it is refused. A ref that does
 not read as a diff is one `undiffed` refusal at exit 2, before any record is read.
 
 Under the regions, the answer says which changed files the test files it names
-ran over and when, as an answer about one file does, with no region. Record
-before you read: a case that ran another text of a changed file is evidence
-about that text, not about your change. A changed region a case ran over, where
+ran over and when, as an answer about one file does, with no region, and says
+which ran over a changed file's text at the diff's base. Record before you
+read: a case that ran another text of a changed file is evidence about that
+text, not about your change. A changed region a case ran over, where
 a run over another text has landed since, says which case ran it is not known.
 When no listed case covers it, the first line counts it as covered only in
 another text, apart from the regions nothing covered. When the record names no
