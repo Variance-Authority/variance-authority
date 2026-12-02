@@ -150,6 +150,9 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
       '  one reading on a side: what differs below may be a run that went another way, not the side',
     );
   }
+  if (comparison.leftOut.length > 0) {
+    text.push(`  left out of the comparison: ${listed(comparison.leftOut)}, each run at a text whose regions the record cannot name`);
+  }
   for (const only of comparison.only) {
     text.push('', `  only ${phrase(only.sides)}, on every reading:`);
     for (const item of only.places.slice(0, LISTED)) text.push(`    went into  ${placeText(item)}`);
@@ -169,7 +172,9 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
     if (rest > 0) text.push(`    and ${rest} more ${rest === 1 ? 'pair' : 'pairs'}; the first is where the orders part`);
   }
   if (comparison.only.length + comparison.orders.length === 0) {
-    text.push('', '  nothing separates the sides: whatever differs between them differs between readings of one side too');
+    text.push('', comparison.leftOut.length === 0
+      ? '  nothing separates the sides: whatever differs between them differs between readings of one side too'
+      : '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too');
   }
   const { places, said, order } = comparison.unsteady;
   if (places + said + order > 0) {
