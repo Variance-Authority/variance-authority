@@ -43,8 +43,8 @@ held incomplete, and a command that failed.
 
 ## A job runs whole or not at all
 
-A step that finds its output current reads nothing, and its record comes out
-short. So the recorded run starts with no output and no build cache from an
+A step that finds its output current reads nothing, so a first record taken
+from a warm build comes out short. So the recorded run starts with no output and no build cache from an
 earlier run: delete the build's output folders and incremental caches before
 it. Skipping belongs to `variance select`, before the job starts, never inside
 it.
@@ -62,7 +62,8 @@ shows.
 
 Nx and Turborepo decide which tasks a change reaches from the inputs you
 declare. Nx's Ultracache records a task's reads too, on Nx Cloud's agents and
-for Nx tasks; `variance job` records any command, wherever it runs. It does not
+for Nx tasks; `variance job` records any command on your own CI or machine,
+wherever `strace` runs. It does not
 restore a skipped job's outputs or order jobs, so those still need a build tool.
 
 [`job` in the CLI reference](../packages/cli/README.md#job-record-what-a-build-read)

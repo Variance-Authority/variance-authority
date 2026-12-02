@@ -19,10 +19,12 @@ variance janus --since main --file src/price.test.js -- node --test src/price.te
 
 ```text
 ✖ an empty basket costs nothing (0.490292ms)
-ℹ tests 1
-ℹ pass 0
-ℹ fail 1
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  undefined !== 0
 ```
+
+The runner's summary lines are cut here.
 
 The command exits `1`, as `node --test` did. The run cannot tell a broken
 behaviour from a deliberate one, so the decision stays with you: either the
@@ -36,21 +38,25 @@ test runs. Checking the old files out over your own and restoring them later is
 worse: it rewrites files a person or an editor is reading, and a killed run
 leaves them at the base.
 
-Janus writes nothing to the checkout. Each file you name is served at its
-merge-base text to every Node process the command starts, as they read and
-import it. Every other file is the checkout's, so the run starts as fast as the
-command does, and the runner's output and exit are its own.
+Janus writes nothing to the checkout. Each file you name is served as the merge
+base had it to every Node process the command starts, as they read and import
+it: at its old text, or hidden if the change added it. Every other file is the
+checkout's, so the run starts as fast as the command does, and the runner's
+output and exit pass through, except for the one failure below.
 
 ## A run must prove it ran the old side
 
 Serving a file is not running it. A runner that reads files below Node's file
 system and module loader sees the new text, and its green would claim
 something false. So Janus counts which served files a process actually read,
-and fails, even when the command passed, if one was never read. That failure
+and fails, even when the command passed, if a file served at its old text was
+never read. That failure
 is not a test's: it starts `Not the base's run` and names each unread file.
 Jest, Vitest, Playwright Test and `node:test` read test files through Node,
-and run the old text. Rstest is the runner it waits for: it compiles test files
-through Rspack, which reads them itself, so every Rstest run fails as unread.
+and run the old text. Jest 30 and Vitest on Vite 8 resolve imports below Node,
+so under them a module the change deleted fails as unread, and one it added
+stays visible. Rstest is the runner it waits for: it compiles test files through
+Rspack, which reads them itself, so every Rstest run fails as unread.
 
 ## Next to mutation testing
 
