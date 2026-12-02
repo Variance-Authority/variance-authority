@@ -72,7 +72,7 @@ What it cannot rewrite safely it leaves shared, and says so as a build warning,
 the line it left and why:
 
 ```text
-isolator: src/mode.js:1 `mode` stays shared: an exported `let` is read by its importers as a live binding, which no getter can stand in for
+isolator: src/mode.ts:1 `mode` stays shared: an exported `let` is read by its importers as a live binding, which no getter can stand in for
 ```
 
 An exported `let`, an object handed to another module as this one loads, and an

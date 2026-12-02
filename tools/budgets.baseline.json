@@ -1486,9 +1486,6 @@
   "packages/ioc/src/reset/state.ts docblock": [
     13
   ],
-  "packages/isolator/README.md lead": [
-    24
-  ],
   "packages/isolator/src/jest.ts overview": [
     21
   ],
