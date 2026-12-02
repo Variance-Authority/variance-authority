@@ -5,7 +5,7 @@ the order it was written and fails in another. The isolator,
 `@variance-authority/isolator`, rewrites each module at build time so that its
 mutable state has one value per test. A module still loads once; each test reads
 its own copy, starting from what the module held when it finished loading and
-what its file wrote outside tests. You add it as a plugin, or a transformer, to
+what its test file wrote outside tests. You add it as a plugin, or a transformer, to
 the runner you have. It is experimental: what the rewrite costs a hot path is
 not measured.
 
@@ -36,16 +36,16 @@ export const next = () => {
 };; __frame.loaded();
 ```
 
+With it, the second test reads `1`, and both pass.
+
 `count` now lives in the module's frame, which keeps one set of values per
 session — here, one per test — and copies a value into a session the first time
-that session reads it.
-What tells the isolator that a test began or ended is
+that session reads it. What tells the isolator that a test began or ended is
 [`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc):
 its driver, installed by one setup call into the runner's `beforeEach` and
 `afterEach`, says when a file starts, when a test starts and when it ends. The
 isolator's runtime registers with it once, and starts each test in a session of
-its own, opened from its file's. With it, the second test reads `1`, and both
-pass.
+its own, opened from its file's.
 
 The plugin and that setup call differ by tool: a transformer for Jest, a plugin
 for Vitest and Storybook, a loader for Rspack and webpack. The
@@ -80,9 +80,9 @@ files, as Vitest does with `isolate: false`, they load once per worker.
 ## What it leaves shared, and says so
 
 A `let` the module writes, and a declaration holding an object, an array or a
-new `Map` or `Set`, are rewritten. A function, a class and anything exported
-keep the bindings they always had, so a component or a handler is the one every
-caller saw.
+new `Map` or `Set`, that the module does not export are rewritten. A function, a
+class and anything exported keep the bindings they always had, so a component or
+a handler is the one every caller saw.
 
 What it cannot rewrite safely it leaves shared, and names in a build warning:
 
