@@ -95,6 +95,87 @@ fn a_macro_argument_and_a_macro_of_the_file_are_uses() {
 }
 
 #[test]
+fn a_name_a_top_level_use_imports_is_used_at_any_depth_and_a_parameter_of_its_name_shadows_it() {
+    let found = uses(concat!(
+        "use crate::read_any::read_file;\n",
+        "use crate::shape::{Shape, Size as Measure};\n",
+        "fn in_arena<T>(f: impl FnOnce(u32) -> T) -> T { f(0) }\n",
+        "fn acquire(file: &str) -> Shape {\n",
+        "    in_arena(|arena| read_file(file, arena))\n",
+        "}\n",
+        "fn listed() -> Vec<Measure> { vec![read_file(\"a\", 1).size()] }\n",
+        "fn shadowed(read_file: u32) -> u32 { let f = |read_file: u32| read_file; f(read_file) }\n",
+        "#[cfg(test)]\n",
+        "mod tests {\n",
+        "    use super::*;\n",
+        "    #[test]\n",
+        "    fn reads() { let _: Shape = read_file(\"c\", 3); }\n",
+        "}\n",
+    ));
+    assert_eq!(
+        found,
+        vec![
+            one("Shape", 4),
+            one("in_arena", 5),
+            one("read_file", 5),
+            one("Measure", 7),
+            one("read_file", 7),
+            one("Shape", 13),
+            one("read_file", 13),
+        ]
+    );
+}
+
+#[test]
+fn a_use_binds_its_alias_or_its_last_segment_and_a_glob_or_an_underscore_binds_nothing() {
+    let found = uses(concat!(
+        "use crate::git::{self, Oid};\n",
+        "use crate::all::*;\n",
+        "use crate::traits::Read as _;\n",
+        "fn open(id: Oid) -> git::Repo { Repo::open(id) }\n",
+    ));
+    assert_eq!(found, vec![one("Oid", 4), one("git", 4)]);
+}
+
+#[test]
+fn a_use_inside_an_inline_module_or_a_block_binds_its_name_there() {
+    let found = uses(concat!(
+        "fn local() {}\n",
+        "mod inner {\n",
+        "    use crate::other::helper;\n",
+        "    use std::fmt::Display as Shown;\n",
+        "    fn run(x: &dyn Shown) { helper(); }\n",
+        "}\n",
+        "fn outside() { helper(); local(); }\n",
+        "fn body() {\n",
+        "    use crate::other::helper as aid;\n",
+        "    aid();\n",
+        "}\n",
+    ));
+    // `helper` on line 7 is outside the module that imports it.
+    assert_eq!(found, vec![one("Shown", 5), one("helper", 5), one("local", 7), one("aid", 10)]);
+}
+
+#[test]
+fn an_import_of_a_name_an_item_of_the_file_has_is_not_recorded_as_a_use_of_that_item() {
+    let found = uses(concat!(
+        "mod order;\n",
+        "use crate::order::order;\n",
+        "fn run() -> u32 {\n",
+        "    order()\n",
+        "}\n",
+        "fn rank() -> u32 { order::rank() }\n",
+        "fn read() {}\n",
+        "mod tests {\n",
+        "    use crate::other::read;\n",
+        "    fn t() { read(); }\n",
+        "}\n",
+    ));
+    // Line 4 calls the imported `order`, and line 10 the imported `read`.
+    assert_eq!(found, vec![one("order", 6)]);
+}
+
+#[test]
 fn a_const_in_a_pattern_is_a_use_and_a_binding_of_another_name_is_not() {
     let found = uses("const LIMIT: u32 = 3;\nfn f(x: u32) -> bool { match x { LIMIT => true, other => other > LIMIT } }\n");
     assert_eq!(found, vec![one("LIMIT", 2)]);

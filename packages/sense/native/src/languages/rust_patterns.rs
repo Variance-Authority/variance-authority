@@ -63,6 +63,8 @@ impl<'a> Walker<'a> {
     pub(super) fn pattern(&mut self, node: Node<'a>) {
         match node.rust_kind() {
             "identifier" => {
+                // FIXME: a name a `use` imports is bound here, though it may name a `const`
+                // or a unit struct, so `LIMIT =>` after `use a::LIMIT;` records no use.
                 let name = self.text(node);
                 if self.patterned.contains(name) {
                     if let Some(item) = self.resolve(name, &[Space::Value]) {

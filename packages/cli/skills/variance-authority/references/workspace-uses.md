@@ -29,6 +29,12 @@ the source index:
 apps/app/src/hello.ts:1 — @acme/app; used on line 2
 ```
 
+In a Rust file these lines are found by scope. The name a `use` binds, its
+alias or the last segment of its path, is listed in a function body, a
+closure, a macro argument and a type, and in an inline module that imports it
+with its own `use` or with `use super::*`. A parameter or a local of the same
+name is another name and is not listed.
+
 To see how one importer uses the binding, pass its exact workspace path:
 `variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
 `--file packages/lib/src/greet.ts` to choose among declarations named

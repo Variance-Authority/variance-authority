@@ -1,4 +1,10 @@
-//! Where a Rust file uses an item it declares at its top level.
+//! Where a Rust file uses a name it binds: an item it declares at its top
+//! level, or a name a `use` imports, its alias or its path's last segment. The
+//! file cannot see which namespaces an import's target has, so an imported name
+//! is looked up in all of them. A `use` inside an inline module or a block
+//! binds its name over that scope. A use is recorded by name alone, so an
+//! import of a name one of the file's items has is not recorded: its lines
+//! would be read as the item's.
 //!
 //! No resolver runs, so scope is walked by hand, as the language writes it: a
 //! function's and a closure's parameters, a `let` from the statement after it,
@@ -9,7 +15,7 @@
 //! looked up apart, the way Rust keeps them, so `fn f<T>` hides a `struct T`
 //! and no `let T` does.
 //!
-//! An inline `mod` sees none of the file's items but those it imports: `use
+//! An inline `mod` sees none of the file's names but those it imports: `use
 //! super::*`, `use super::name` (whose line is itself a use, as an import is
 //! in another file) and a written `super::name`. A path names its first
 //! segment and nothing after it, so `Shape::new` uses `Shape`, `self::f` and
@@ -26,7 +32,8 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Tree, TreeCursor};
 
-use super::rust::{used, ITEMS};
+use super::rust::ITEMS;
+use super::rust_paths::{binding, used};
 use super::{line_of, text_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
@@ -43,12 +50,13 @@ enum Space {
 /// lookup allocates nothing.
 type Names = [HashSet<String>; 3];
 
-/// One scope: what it binds, what it imports of the file's items, and, for an
-/// inline module, how many modules deep it sits.
+/// One scope: what it binds, what it imports, and, for an inline module, how
+/// many modules deep it sits.
 #[derive(Default)]
 struct Frame {
     bound: Names,
-    /// A local name, imported from the file's own scope, and the item it names.
+    /// A local name a `use` here binds, and the name a use of it is recorded
+    /// under: the file's own name it takes, or itself.
     imported: HashMap<String, String>,
     /// An inline module: its depth, and whether it imports the file with `use super::*`.
     module: Option<(usize, bool)>,
@@ -58,6 +66,9 @@ struct Walker<'a> {
     source: &'a str,
     /// The file's top-level items, by namespace.
     items: Names,
+    /// The names the file's top-level `use`s bind that none of its items has,
+    /// looked up in every namespace.
+    imports: HashSet<String>,
     /// The items a pattern names rather than binds: a `const` and a unit or tuple struct.
     patterned: HashSet<String>,
     frames: Vec<Frame>,
@@ -66,15 +77,21 @@ struct Walker<'a> {
     spare: Vec<TreeCursor<'a>>,
 }
 
-/// Every line `tree` uses one of its top-level items on, once per name and
+/// Every line `tree` uses one of its top-level names on, once per name and
 /// line, by line and then by name in code units.
 pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     let root = tree.root_node();
     let mut items = Names::default();
+    let mut imports = HashSet::new();
     let mut patterned = HashSet::new();
     let mut spare = Vec::new();
     let mut children = Children::of(root, &mut spare);
     for (child, _) in children.by_ref().filter(|(child, _)| child.is_named()) {
+        if child.rust_kind() == "use_declaration" {
+            let Some(argument) = child.child_by_field_name("argument") else { continue };
+            imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
+            continue;
+        }
         for (space, name) in item_names(child, source) {
             if matches!(child.rust_kind(), "const_item" | "struct_item") && space == Space::Value {
                 patterned.insert(name.clone());
@@ -83,11 +100,15 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
         }
     }
     children.done(&mut spare);
-    if items.iter().all(HashSet::is_empty) {
+    // A use is recorded by name alone, and the file's own lines of an item
+    // are every line of its name: an import an item shares a name with, as
+    // `mod order;` does `use crate::order::order;`, would be read as the item's.
+    imports.retain(|name| !items.iter().any(|names| names.contains(name)));
+    if items.iter().all(HashSet::is_empty) && imports.is_empty() {
         return Vec::new();
     }
 
-    let mut walker = Walker { source, items, patterned, frames: vec![Frame::default()], seen: HashSet::new(), spare };
+    let mut walker = Walker { source, items, imports, patterned, frames: vec![Frame::default()], seen: HashSet::new(), spare };
     walker.each(root, |walker, child, _| walker.node(child));
     let mut found: Vec<OwnUse> = walker.seen.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     found.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
@@ -152,8 +173,14 @@ impl<'a> Walker<'a> {
         self.declared(name, spaces).then(|| name.to_string())
     }
 
+    /// Whether the file's top level binds `name` in one of `spaces`, by an item or an import.
     fn declared(&self, name: &str, spaces: &[Space]) -> bool {
-        spaces.iter().any(|space| self.items[*space as usize].contains(name))
+        self.imports.contains(name) || spaces.iter().any(|space| self.items[*space as usize].contains(name))
+    }
+
+    /// Whether one of the file's top-level items has `name`, in any namespace.
+    fn item(&self, name: &str) -> bool {
+        self.items.iter().any(|names| names.contains(name))
     }
 
     fn found(&mut self, name: String, node: Node) {
@@ -194,8 +221,9 @@ impl<'a> Walker<'a> {
     }
 
     /// A `use` inside a block or an inline module: a name it takes from the
-    /// file's own scope is an import of that item, and its line a use; any
-    /// other name it takes shadows an item of that name.
+    /// file's own scope is an import of that name, and its line a use; any
+    /// other name it takes is an import of its own, whose uses here are
+    /// recorded under that name, unless one of the file's items has it.
     fn imports(&mut self, node: Node, depth: usize) {
         let Some(argument) = node.child_by_field_name("argument") else { return };
         for (path, local, glob) in used(argument, self.source, &[]) {
@@ -226,10 +254,15 @@ impl<'a> Walker<'a> {
                 // FIXME: that includes `use super::*` from a module two levels in whose
                 // parent globs the file in turn, so its uses of the file's items are lost.
                 (_, true, _) => {}
+                // A name one of the file's items has only shadows it, as at the top.
                 _ => {
-                    let Some(name) = local.or_else(|| path.last().cloned()) else { continue };
-                    for space in [Space::Value, Space::Type, Space::Macro] {
-                        self.bind(space, name.clone());
+                    let Some(name) = binding(&path, local, false) else { continue };
+                    if self.item(&name) {
+                        for space in [Space::Value, Space::Type, Space::Macro] {
+                            self.bind(space, name.clone());
+                        }
+                    } else if let Some(frame) = self.frames.last_mut() {
+                        frame.imported.insert(name.clone(), name);
                     }
                 }
             }
