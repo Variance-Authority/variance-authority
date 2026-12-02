@@ -298,9 +298,9 @@ describe('two sides of a case', () => {
 
   it('name no file edited when one reading probed a text another only marked as loaded, or ran it in two realms as the others did', () => {
     const as = (ids: string[], stopped = false): Loaded => {
-      const read = reading([1, 2, 3, 4], [], stopped);
+      const read = reading([], [], stopped);
       return {
-        story: { ...read.story, rows: ids.map((id) => [id, 5] as [string, number]) },
+        story: { ...read.story, rows: ids.map((id) => [id, 5] as [string, number]), visits: Int32Array.from(ids.map((_, row) => row * 5 + 1)) },
         files: ids.map(() => 'src/cart.ts'),
         regions: ids.map(() => CART),
       };
@@ -377,6 +377,39 @@ describe('sides that are different cases', () => {
       threw(paged([4, 1], [[0, 5, 0]], [[0, 0, 1, 1], [2, 0, 2, 2]]), paged([4, 1], [[0, 5, 0]], [[0, 0, 1, 1], [2, 0, 2, 2]])),
     ]);
     expect(within.orders).toHaveLength(1);
+  });
+
+  it('place a frame\'s work by every visit the tape counts, those to a file left out of the comparison too', () => {
+    // `format.ts` ran at two texts the record cannot name, so it is left out;
+    // its visit still opens the tape, and the frames are cut after it.
+    const left = (text: string, visits: number[], parts: [number, number, number, number][]): Loaded => {
+      const read = paged(visits, [[0, 5, 0]], parts);
+      return { ...read, story: { ...read.story, rows: [['src/cart.ts', 5], [`src/format.ts@${text}`, 2]] } };
+    };
+    const comparison = compareLoaded(ROOT, [
+      passed(left('0a', [5, 1, 4], [[0, 0, 1, 1], [2, 0, 2, 2]]), left('0a', [5, 1, 4], [[0, 0, 1, 1], [2, 0, 2, 2]])),
+      threw(left('1f', [5, 4, 1], [[0, 0, 2, 2], [2, 0, 1, 1]]), left('1f', [5, 4, 1], [[0, 0, 2, 2], [2, 0, 1, 1]])),
+    ]);
+
+    expect(comparison.edited).toEqual(['src/format.ts']);
+    expect(comparison.orders).toEqual([]);
+  });
+
+  it('judge a file edited only by what the readings compared ran, not by what ran before a case of another', () => {
+    // The second case's tape holds `cart.ts` at a text nothing names, reached
+    // only before the case began, which a comparison of two cases leaves out.
+    const second = (): Loaded => {
+      const read = reading([1, 3], [], false, [7], 'second');
+      return { ...read, story: { ...read.story, rows: [['src/cart.ts@0a', 5], ['src/format.ts', 2], ['src/cart.ts@1f', 5]] }, files: ['src/cart.ts', 'src/format.ts', 'src/cart.ts'], regions: [CART, undefined, undefined] };
+    };
+    const first = (): Loaded => {
+      const read = reading([1, 2], [], false, [], 'first');
+      return { ...read, story: { ...read.story, rows: [['src/cart.ts@0a', 5], ['src/format.ts', 2]] } };
+    };
+    const comparison = compareLoaded(ROOT, [{ name: 'first', readings: [first(), first()] }, { name: 'second', readings: [second(), second()] }]);
+
+    expect(comparison.edited).toEqual([]);
+    expect(comparison.only.flatMap((only) => only.places.map(({ path }) => path))).toEqual(['for#0/body', 'for#0/body/if#0/then']);
   });
 
   it('place a frame\'s work under the line a note the browser reported counts toward', () => {

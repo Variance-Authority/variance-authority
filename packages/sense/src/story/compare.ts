@@ -168,7 +168,7 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
   // What ran before a case is a difference between readings of one case, and
   // between different cases only their places in the file.
   const cases = new Set(sides.flatMap((side) => side.readings.map(({ story }) => `${story.file}\0${story.name}`)));
-  const { edited, unmatched } = editedFiles(root, sides);
+  const { edited, unmatched } = editedFiles(root, sides, cases.size === 1);
   const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1, unmatched)));
   const case_ = sides.flatMap((side) => side.readings)[0]?.story;
 
@@ -199,18 +199,22 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
 }
 
 /**
- * Every file one reading ran at another text of than another reading did, by
+ * Every file one reading ran at another text of than another reading did, in
+ * the visits the comparison reads (what ran before a case only for one case), by
  * the digest a tape's row names its module with; and those of them the record
  * cannot name the regions of on one of the texts, whose regions and moments
  * are all left out: a region named on the other text alone would be listed for
  * want of a counterpart, and its moments are reached at another grain there.
  */
-function editedFiles(root: string, sides: readonly LoadedSide[]): { edited: string[]; unmatched: Set<string> } {
+function editedFiles(root: string, sides: readonly LoadedSide[], before: boolean): { edited: string[]; unmatched: Set<string> } {
   const texts = new Map<string, Set<string>>();
   const unnamed = new Set<string>();
   for (const { story, files, regions } of sides.flatMap((side) => side.readings)) {
     const ran = new Map<string, string[]>();
-    story.rows.forEach(([id], row) => {
+    const starts = rowStarts(story);
+    const rows = new Set([...(before ? story.before : []), ...story.visits].map((visit) => rowAt(starts, visit & 0x7fffffff)));
+    [...rows].sort((one, two) => one - two).forEach((row) => {
+      const [id] = story.rows[row]!;
       const file = inCheckout(root, files[row]!);
       ran.set(file, [...(ran.get(file) ?? []), moduleIds.ID.exec(id)?.[3] ?? id]);
       if (regions[row] === undefined) unnamed.add(file);
@@ -219,6 +223,24 @@ function editedFiles(root: string, sides: readonly LoadedSide[]): { edited: stri
   }
   const edited = [...texts].filter(([, ran]) => ran.size > 1).map(([file]) => file).sort(codeUnitOrder);
   return { edited, unmatched: new Set(edited.filter((file) => unnamed.has(file))) };
+}
+
+/** Where each of a tape's rows starts among its visits' indexes. */
+function rowStarts(story: Loaded['story']): number[] {
+  const starts: number[] = [];
+  let total = 0;
+  for (const [, count] of story.rows) {
+    starts.push(total);
+    total += count;
+  }
+  return starts;
+}
+
+/** The row a visit's index falls in, given where each row starts. */
+function rowAt(starts: readonly number[], index: number): number {
+  let row = starts.length - 1;
+  while (starts[row]! > index) row -= 1;
+  return row;
 }
 
 /** Sets of sides, written as their positions joined by commas, by their first side, then their next. */
@@ -261,12 +283,7 @@ function readReading(
 ): Read {
   const shown = files.map((file) => inCheckout(root, file));
   const declarations = regions.map((own, row) => (own === undefined ? undefined : placesOf(shown[row]!, own)));
-  const bases: number[] = [];
-  let total = 0;
-  for (const [, count] of story.rows) {
-    bases.push(total);
-    total += count;
-  }
+  const bases = rowStarts(story);
   const read: Read = { regions: new Set(), said: new Set(), first: new Map() };
   let clock = 0;
   const arrive = (key: string, moment: Moment): void => {
@@ -294,8 +311,7 @@ function readReading(
       if (at === visits.length) break;
       const visit = visits[at]!;
       const index = visit & 0x7fffffff;
-      let row = bases.length - 1;
-      while (bases[row]! > index) row -= 1;
+      const row = rowAt(bases, index);
       const ordinal = index - bases[row]!;
       const file = shown[row]!;
       const own = regions[row]?.[ordinal];
@@ -323,6 +339,8 @@ function readReading(
       }
       if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
       else if (!left) arrive(`m\0${place.at}`, { place });
+      // A left-out visit still holds its tick: the lines and parts are cut by the tape's count.
+      else clock += 1;
     }
   };
   if (before) walk(story.before, story.beforeNotes);
