@@ -100,7 +100,8 @@ the files it reaches hold no match. The folder always holds the path and is
 never the root, and none is searched for a path with a `.` or `..` folder in it
 or a `*` other than a last `/*`. Where no folder around the path has a match, for
 several start points, or with `--limit` or `--offset`, the answer says only that
-nothing was found.
+nothing was found; the last three still walk the folders around each start
+point as written, so a name one of them holds is not read folded.
 
 ```
 $ variance ask grep --query 'fn area_line' --from packages/sense/native/src/text_cut.rs

@@ -132,6 +132,14 @@ in the files a path names and reaches along the imports, a Markdown or JSON file
 that code imports among them, nearest first, and a top folder is the widest path
 it takes.
 
+A name you hold in another notation or a letter off, such as `load_user` for
+`loadUser` or `savedObjectsClinet`, goes to `ask grep` too: where no line holds
+it as written, it reads every line again with case and punctuation set aside, so
+it finds the name inside any identifier, call or comment. `ask search` takes the
+same input as words, and reaches only a declared name with a whole term equal to
+one of them, starting with it, or one letter off it, where a swap of neighbours
+counts as two letters.
+
 ## Choose the entrance from what you have
 
 | What you have | Ask | What you get |
@@ -139,10 +147,10 @@ it takes.
 | Nothing yet, in a repository you do not know | `variance ask orient` | The code map: the repository's packages in areas, each with its size, its dependency layers and the packages the rest of the repository imports most from it; `--area <id>` opens one area |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg -n <text> .` | Current files containing that text |
 | A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first, or, past 20 of them and with no `limit` or `offset` said, the first 10, then the folders and files they are all in with how many lines each holds, or, where one path not found or reaching no match is all that was asked from, those of the nearest folder around it with one; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
-| A name you half remember: another case or notation, or a letter off | `variance ask grep --query <name> --from <path>` | Where no line holds the name as written, in the files that path reaches or the folders around it, the lines that hold it with case and punctuation aside, or for a word of five letters or more one letter off, under a first line that says so |
+| A name you half remember, in another notation or a letter off | `variance ask grep --query <name> --from <path>` | Any line, not only a declaration, that holds the name with case and punctuation aside, or one letter off in a word of five letters or more, under a first line that says so; a plain name (letters, digits, `_`, `-`, spaces) is read so only [where no line holds it as written](agent-workspace-api.md#a-name-you-half-remember), and a pattern always as written |
 | An exact string in a committed tree | `git grep -n <text> <tree>` | Committed files containing that text |
 | Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | What each file declares at its top level, with lines and a class's members, each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line names the declarations it is in, whether or not a test ran it, and narrows the calls to the function it is in |
-| Words for a source name | `variance ask search --query <words>` | Candidate names, not every match |
+| Words for a declared name you do not hold | `variance ask search --query <words>` | Candidate declared names, each word matched by a whole term of the name, its start, or the term one letter off; not every match |
 | Words plus a file or directory | Add `--from <path>` or `--to <path>` | Matching names inside the related module area |
 | An exact exported name, or several | `variance ask symbol --name <name>[,...]` | Its declaration, signature, documentation, the members of an interface, type alias or class, and consumers; for a name only a member declares, each container and its `file:line`, pointing to `uses` |
 | A name whose examples you need | `variance ask uses --name <name> --from <path>` | Exact import sites, inside the declaring package and from other packages apart, ordered near the path, each with the lines that use it, the lines of the declaring file that use it, then the interface or class members by that name, the lines that use each through a value whose type they write, the classes that implement each, and the declaration to ask its language's find-references and go-to-implementation about for the rest |
