@@ -2,17 +2,10 @@
 //! level, or a name a `use` imports, its alias or its path's last segment. The
 //! file cannot see which namespaces an import's target has, so an imported name
 //! is looked up in all of them. A `use` inside an inline module or a block
-//! binds its name over that scope. A use is recorded by name alone, so an
-//! import of a name one of the file's items has, or a `macro_rules!` in one of
-//! its inline modules, is not recorded: its lines would be read as the item's. Nor is a name `use`s in two scopes bind to two
-//! paths, as `use crate::a::run` at the top and `use crate::b::run` in `mod
-//! tests` do: each import's lines would be read as the other's. Each path is
-//! read from the file first, so `super::x::T` one module down and
-//! `super::super::x::T` two down are one, as `util::max` after `use
-//! crate::util` is `crate::util::max`. A path from `crate` and one from `self`
-//! or `super` are not compared, because whether they name one item is the
-//! module tree's answer, and a re-export is not followed: `crate::T` and
-//! `crate::m::T` are two paths.
+//! binds its name over that scope. A use is recorded by name alone, so when an
+//! item and a `use`, or `use`s in two scopes, bind one name, the lines of all
+//! of them are recorded under it, and each reads the others' lines too rather
+//! than miss any of its own.
 //!
 //! No resolver runs, so scope is walked by hand, as the language writes it: a
 //! function's and a closure's parameters, a `let` from the statement after it,
@@ -34,7 +27,9 @@
 //! tail after `::`. A `let` inside a macro binds nothing here, and a name
 //! formatted in a string, `"{name}"`, is no use. An attribute is not read:
 //! `#[test]` names the built-in even where the file imports a function `test`,
-//! and an import's kind cannot be seen.
+//! and an import's kind cannot be seen. Nor is a name a glob `use m::*` brings
+//! in, which the file cannot list, so these rows can miss a line and an empty
+//! answer is not proof of no use.
 
 // compass: variance-authority.reach.relations
 
@@ -44,7 +39,7 @@ use tree_sitter::{Node, Tree, TreeCursor};
 
 use super::rust::ITEMS;
 use super::rust_paths::{binding, used};
-use super::{line_of, named_children, text_of, Children, RustKind};
+use super::{line_of, text_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
 
@@ -60,38 +55,27 @@ enum Space {
 /// lookup allocates nothing.
 type Names = [HashSet<String>; 3];
 
-/// Each name a `use` binds that no item has, with the scope of every `use`
-/// binding it and the path it names, read from the file.
-type Taken = HashMap<String, HashSet<(usize, Vec<String>)>>;
-
-/// One scope: what it binds, what it imports, and whether it is an inline module.
+/// One scope: what it binds, what it imports, and, for an inline module, how
+/// many modules deep it sits.
 #[derive(Default)]
 struct Frame {
     bound: Names,
     /// A local name a `use` here binds, and the name a use of it is recorded
     /// under: the file's own name it takes, or itself.
     imported: HashMap<String, String>,
-    /// A name a `use` here binds, and the path it names, read from the file.
-    named: HashMap<String, Vec<String>>,
-    /// An inline module, and whether it imports the file with `use super::*`.
-    module: Option<bool>,
+    /// An inline module: its depth, and whether it imports the file with `use super::*`.
+    module: Option<(usize, bool)>,
 }
 
 struct Walker<'a> {
     source: &'a str,
     /// The file's top-level items, by namespace.
     items: Names,
-    /// The names the file's top-level `use`s bind that none of its items and
-    /// none of its inline modules' `macro_rules!` has, looked up in every namespace.
+    /// The names the file's top-level `use`s bind, looked up in every namespace.
     imports: HashSet<String>,
     /// The items a pattern names rather than binds: a `const` and a unit or tuple struct.
     patterned: HashSet<String>,
-    /// The names of the `macro_rules!` inside the file's inline modules.
-    macros: HashSet<String>,
-    taken: Taken,
     frames: Vec<Frame>,
-    /// The names of the inline modules the walk is inside, outermost first.
-    prefix: Vec<String>,
     seen: HashSet<(String, u32)>,
     /// The cursors [`Children`] walks with, one per level of the walk in progress.
     spare: Vec<TreeCursor<'a>>,
@@ -102,17 +86,14 @@ struct Walker<'a> {
 pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     let root = tree.root_node();
     let mut items = Names::default();
-    let mut top = Vec::new();
+    let mut imports = HashSet::new();
     let mut patterned = HashSet::new();
-    let mut macros = HashSet::new();
     let mut spare = Vec::new();
     let mut children = Children::of(root, &mut spare);
     for (child, _) in children.by_ref().filter(|(child, _)| child.is_named()) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
-            for (path, local, glob) in used(argument, source, &[]) {
-                top.extend(binding(&path, local, glob).map(|name| (name, path)));
-            }
+            imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
             continue;
         }
         for (space, name) in item_names(child, source) {
@@ -121,48 +102,17 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
             }
             items[space as usize].insert(name);
         }
-        if child.rust_kind() == "mod_item" {
-            module_macros(child, source, &mut macros);
-        }
     }
     children.done(&mut spare);
-    // A use is recorded by name alone, and the file's own lines of an item
-    // are every line of its name: an import an item shares a name with, as
-    // `mod order;` does `use crate::order::order;`, would be read as the item's.
-    top.retain(|(name, _)| !items.iter().any(|names| names.contains(name)) && !macros.contains(name));
-    let imports: HashSet<String> = top.iter().map(|(name, _)| name.clone()).collect();
     if items.iter().all(HashSet::is_empty) && imports.is_empty() {
         return Vec::new();
     }
 
-    let frames = vec![Frame::default()];
-    let mut walker =
-        Walker { source, items, imports, patterned, macros, taken: Taken::new(), frames, prefix: Vec::new(), seen: HashSet::new(), spare };
-    for (name, path) in top {
-        let path = walker.read_from_file(&path);
-        walker.frames[0].named.insert(name.clone(), path.clone());
-        walker.taken.entry(name).or_default().insert((root.id(), path));
-    }
+    let mut walker = Walker { source, items, imports, patterned, frames: vec![Frame::default()], seen: HashSet::new(), spare };
     walker.each(root, |walker, child, _| walker.node(child));
-    let clashing = scope::clashing(&walker.taken);
-    let mut found: Vec<OwnUse> =
-        walker.seen.into_iter().filter(|(name, _)| !clashing.contains(name)).map(|(name, line)| OwnUse { name, line }).collect();
+    let mut found: Vec<OwnUse> = walker.seen.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     found.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
     found
-}
-
-/// The names of the `macro_rules!` in `module` and the inline modules inside it.
-/// The file's listing names one by its bare name, as it names a top-level
-/// item, so an import of that name would be read as the macro's.
-fn module_macros(module: Node, source: &str, into: &mut HashSet<String>) {
-    let Some(body) = module.child_by_field_name("body") else { return };
-    for child in named_children(body) {
-        match child.rust_kind() {
-            "macro_definition" => into.extend(child.child_by_field_name("name").map(|name| text_of(name, source).to_string())),
-            "mod_item" => module_macros(child, source, into),
-            _ => {}
-        }
-    }
 }
 
 /// The names an item binds where it is written, each in its namespace.
@@ -200,6 +150,39 @@ impl<'a> Walker<'a> {
         children.done(&mut self.spare);
     }
 
+    /// How many inline modules deep the walk is.
+    fn depth(&self) -> usize {
+        self.frames.iter().rev().find_map(|frame| frame.module.map(|(depth, _)| depth)).unwrap_or(0)
+    }
+
+    /// The top-level item `name` names here, if it names one.
+    fn resolve(&self, name: &str, spaces: &[Space]) -> Option<String> {
+        for frame in self.frames.iter().rev() {
+            if spaces.iter().any(|space| frame.bound[*space as usize].contains(name)) {
+                return None;
+            }
+            if let Some(item) = frame.imported.get(name) {
+                return Some(item.clone());
+            }
+            if let Some((depth, glob)) = frame.module {
+                // `use super::*` one module down imports the file's items; any
+                // deeper, it imports the module above, which this does not follow.
+                return (glob && depth == 1 && self.declared(name, spaces)).then(|| name.to_string());
+            }
+        }
+        self.declared(name, spaces).then(|| name.to_string())
+    }
+
+    /// Whether the file's top level binds `name` in one of `spaces`, by an item or an import.
+    fn declared(&self, name: &str, spaces: &[Space]) -> bool {
+        self.imports.contains(name) || spaces.iter().any(|space| self.items[*space as usize].contains(name))
+    }
+
+    /// Whether one of the file's top-level items has `name`, in any namespace.
+    fn item(&self, name: &str) -> bool {
+        self.items.iter().any(|names| names.contains(name))
+    }
+
     fn found(&mut self, name: String, node: Node) {
         self.seen.insert((name, line_of(node)));
     }
@@ -208,6 +191,76 @@ impl<'a> Walker<'a> {
         let name = self.text(node);
         if let Some(item) = self.resolve(name, spaces) {
             self.found(item, node);
+        }
+    }
+
+    fn bind(&mut self, space: Space, name: String) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.bound[space as usize].insert(name);
+        }
+    }
+
+    fn scoped(&mut self, module: Option<(usize, bool)>, body: impl FnOnce(&mut Self)) {
+        self.frames.push(Frame { module, ..Frame::default() });
+        body(self);
+        self.frames.pop();
+    }
+
+    /// Bind what a block or a module body declares, before its statements run:
+    /// its items and its `use`s are in scope over all of it.
+    fn hoist(&mut self, body: Node<'a>) {
+        let depth = self.depth();
+        self.each(body, |walker, child, _| {
+            if child.rust_kind() == "use_declaration" {
+                return walker.imports(child, depth);
+            }
+            for (space, name) in item_names(child, walker.source) {
+                walker.bind(space, name);
+            }
+        });
+    }
+
+    /// A `use` inside a block or an inline module: a name it takes from the
+    /// file's own scope is an import of that name, and its line a use; any
+    /// other name it takes is an import of its own, whose uses here are
+    /// recorded under that name.
+    fn imports(&mut self, node: Node, depth: usize) {
+        let Some(argument) = node.child_by_field_name("argument") else { return };
+        for (path, local, glob) in used(argument, self.source, &[]) {
+            // The segments that reach the file's own scope from this module:
+            // `self` at the top, one `super` per inline module below it.
+            let reach = if depth == 0 {
+                usize::from(path.first().is_some_and(|first| first == "self"))
+            } else {
+                path.iter().take_while(|segment| *segment == "super").count()
+            };
+            let own = reach == depth.max(1);
+            let rest = &path[reach.min(path.len())..];
+            match (own, glob, rest) {
+                (true, true, []) => {
+                    if let Some(Frame { module: Some((_, glob)), .. }) = self.frames.last_mut() {
+                        *glob = true;
+                    }
+                }
+                (true, false, [item]) if self.declared(item, &[Space::Value, Space::Type, Space::Macro]) => {
+                    let item = item.clone();
+                    let local = local.unwrap_or_else(|| item.clone());
+                    if let Some(frame) = self.frames.last_mut() {
+                        frame.imported.insert(local, item.clone());
+                    }
+                    self.found(item, node);
+                }
+                // A `*` of another module may bind any name, which this does not read.
+                // FIXME: that includes `use super::*` from a module two levels in whose
+                // parent globs the file in turn, so its uses of the file's items are lost.
+                (_, true, _) => {}
+                _ => {
+                    let Some(name) = binding(&path, local, false) else { continue };
+                    if let Some(frame) = self.frames.last_mut() {
+                        frame.imported.insert(name.clone(), name);
+                    }
+                }
+            }
         }
     }
 
@@ -250,13 +303,11 @@ impl<'a> Walker<'a> {
             }
             "mod_item" => {
                 let Some(body) = node.child_by_field_name("body") else { return };
-                let name = node.child_by_field_name("name").map_or("", |name| self.text(name));
-                self.prefix.push(name.to_string());
-                self.scoped(Some(false), |walker| {
+                let depth = self.depth() + 1;
+                self.scoped(Some((depth, false)), |walker| {
                     walker.hoist(body);
                     walker.children(body);
                 });
-                self.prefix.pop();
             }
             "block" => self.scoped(None, |walker| {
                 walker.hoist(node);
@@ -394,9 +445,6 @@ impl<'a> Walker<'a> {
 
 #[path = "rust_patterns.rs"]
 mod patterns;
-
-#[path = "rust_scope.rs"]
-mod scope;
 
 #[cfg(test)]
 #[path = "rust_uses_tests.rs"]

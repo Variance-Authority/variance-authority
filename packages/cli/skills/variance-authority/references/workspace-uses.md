@@ -36,18 +36,18 @@ with its own `use` or with `use super::*`. A bare pattern lists it when the
 name starts upper case, as a `const`, a unit struct and a variant are written;
 a lower-case one binds a local. A parameter or a local of the same name is
 another name and is not listed. Inside a macro's arguments a closure parameter
-or a `let` is not read, so the name there is listed, and a name formatted in a
-string, `"{name}"`, is not. An attribute is not read either, so a name used
-only as `#[napi]` or in a `derive` list has no indexed local use. When two
-`use`s in different scopes bind one name to different paths, neither lists a
-line, and `--consumer` says the import has no indexed local use. Each path is
-read from the file first: `super::x::T` one module down and
-`super::super::x::T` two modules down are one path, and so are `util::max`
-after `use crate::util` and `crate::util::max`. A path from `crate` and a path
-from `self` or `super` are not compared, so both keep their lines, and a
-re-export is not followed, so `crate::T` and `crate::m::T` are two paths. When
-one of the file's items has the name too, the import lists the item's lines,
-and when a `macro_rules!` in one of its inline modules has it, none.
+or a `let` is not read, so the name there is listed. Lines are kept by name, so
+when one of the file's items and a `use`, or `use`s in two scopes, bind one
+name, each of them lists the lines of all of them rather than miss its own.
+
+Four uses are not read: a name formatted in a string, `"{name}"`; an
+attribute, so a name used only as `#[napi]` or in a `derive` list; a name a
+glob, `use m::*`, brings in; and one of the file's items reached by `use
+super::*` from a module two levels in. A site with no line, or `--consumer`
+saying `Import on line <n> has no indexed local use.`, is therefore no proof
+the name is unused: `variance ask grep --query <name> --from <file>` lists
+every line of that file whose text names it, as [grep](workspace-grep.md)
+describes.
 
 To see how one importer uses the binding, pass its exact workspace path:
 `variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
