@@ -10,6 +10,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+import { spanOf } from '@variance-authority/core/span';
 import type { Tool } from '@variance-authority/mcp/tools';
 import { landedChanges, orientAround, type LandedChanges, type LandedRegion } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
@@ -44,11 +45,11 @@ export interface Landed extends LandedChanges {
 /** Lines of declarations read per file: enough for the top level of a long module. */
 const DECLARED_LINES = 400;
 
-/** `1d`, `2w`, `1m`: that many days, weeks or months before `now`, in the grammar `view --since` reads days and weeks in. */
+/** `1d`, `2w`, `1m`: that many days, weeks or calendar months before `now`, read by `spanOf` as `view --since` is. */
 function spanBefore(said: string, now: Date): string | undefined {
-  const span = /^([1-9][0-9]*)([dwm])$/u.exec(said);
-  if (span === null) return undefined;
-  const [count, unit] = [Number(span[1]), span[2]];
+  const span = spanOf(said);
+  if (span === undefined) return undefined;
+  const { count, unit } = span;
   const then = new Date(now);
   if (unit === 'm') then.setUTCMonth(then.getUTCMonth() - count);
   else then.setUTCDate(then.getUTCDate() - count * (unit === 'w' ? 7 : 1));
@@ -80,7 +81,7 @@ export function areaOf(input: Readonly<Record<string, unknown>>): LandedArea {
 }
 
 /** What landed on the area `input` names, on `mainline`, since the window's first day. */
-export function landedOf(root: string, input: Readonly<Record<string, unknown>>, mainline: string = MAINLINE, now = new Date()): Landed {
+export function landedOf(root: string, input: Readonly<Record<string, unknown>>, mainline: string, now = new Date()): Landed {
   const area = areaOf(input);
   const after = windowStart(input['after'], now);
   let read: LandedChanges;
@@ -145,6 +146,6 @@ export const landed: Tool<unknown> = {
   run: (_subject, input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_landed` reads the history of a checkout, and this host named none');
-    return formatLanded(landedOf(root, input));
+    return formatLanded(landedOf(root, input, MAINLINE));
   },
 };

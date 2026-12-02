@@ -168,6 +168,10 @@
           "types": "./dist/nearest.d.ts",
           "default": "./dist/nearest.js"
         },
+        "./span": {
+          "types": "./dist/span.d.ts",
+          "default": "./dist/span.js"
+        },
         "./format": {
           "types": "./dist/format/index.d.ts",
           "default": "./dist/format/index.js"
@@ -230,6 +234,11 @@
       "./nearest": {
         "didYouMean": "function",
         "nearest": "function"
+      },
+      "./span": {
+        "Span": "interface",
+        "SpanUnit": "type",
+        "spanOf": "function"
       },
       "./format": {
         "AccessibilitySnapshot": "interface",

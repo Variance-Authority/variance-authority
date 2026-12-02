@@ -156,21 +156,23 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
   return { answer: () => formatContainment(figures), data: () => figures, at: undefined };
 }
 
-/** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
-export async function concurrentSource(root: string): Promise<Answering> {
+/** The ref of the mainline this checkout's selection names, or a refusal saying why none is: a question measured from it never reads a default one. */
+async function selectedMainlineRef(root: string): Promise<string> {
   const selected = await selectMainline(root);
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
-  const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name));
+  return mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name);
+}
+
+/** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
+export async function concurrentSource(root: string): Promise<Answering> {
+  const read = concurrentOf(root, await selectedMainlineRef(root));
   return { answer: () => formatConcurrent(read), at: undefined };
 }
 
 /** `landed`: what landed on an area on the mainline `concurrent` reads, joined to the record `covering` reads. */
 export async function landedSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
-  const selected = await selectMainline(root);
-  if ('unconfigured' in selected) throw new OperatorError(`No mainline to read: the share section does not parse: ${selected.unconfigured}`);
-  const mainline = selected.named === undefined ? undefined : mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name);
-  const read = landedOf(root, input, mainline);
+  const read = landedOf(root, input, await selectedMainlineRef(root));
   // The record's half reads `covering`'s modules, which no other question loads.
   const { landedRecords } = await import('./landed-record.js');
   const records = await landedRecords(root, read);

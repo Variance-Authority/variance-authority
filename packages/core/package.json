@@ -31,6 +31,10 @@
       "types": "./dist/nearest.d.ts",
       "default": "./dist/nearest.js"
     },
+    "./span": {
+      "types": "./dist/span.d.ts",
+      "default": "./dist/span.js"
+    },
     "./format": {
       "types": "./dist/format/index.d.ts",
       "default": "./dist/format/index.js"

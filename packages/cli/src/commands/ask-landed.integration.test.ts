@@ -1,7 +1,7 @@
 import { landed } from '@variance-authority/help/tools';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
-import { commit, edit, primary, publish } from './ask-concurrent.fixture.js';
+import { commit, edit, git, primary, publish } from './ask-concurrent.fixture.js';
 import { run } from './ask-packages.fixture.js';
 
 /**
@@ -59,6 +59,16 @@ describe('variance ask landed', () => {
     expect(out).toMatch(/^src\/a\.ts: 0 commits landed since 2026-11-19 on .*; complete\.$/mu);
     expect(out).toContain('Record: not joined here;');
     expect(out).toContain('Next: `variance ask landed --files src/a.ts --after 1m` reads a month.');
+  });
+
+  it('refuses as `concurrent` does when no mainline is selected, rather than reading a default one', async () => {
+    const root = primary();
+    git(['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'], root);
+
+    const answered = await asked(root, ['--files', 'src/a.ts']);
+
+    expect(answered.code).not.toBe(EXIT_CLEAN);
+    expect(answered.err).toContain('No mainline to measure from: none is configured, the remote names no head branch');
   });
 
   it('refuses lines of two files, and a window it cannot read', async () => {

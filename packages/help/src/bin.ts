@@ -7,7 +7,7 @@ import { readWorkspaceForAnswer } from './read.js';
 import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
-import { concurrent, concurrentOf, formatConcurrent } from './tools/concurrent.js';
+import { MAINLINE, concurrent, concurrentOf, formatConcurrent } from './tools/concurrent.js';
 import { landed, landedOf } from './tools/landed.js';
 import { formatLanded } from './tools/landed-format.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
@@ -191,7 +191,7 @@ if (asking(verb) && verb !== undefined) {
         return { answer: () => formatConcurrent(read), at: undefined };
       }
       if (tool === landed) {
-        const read = landedOf(root, inputFrom(tool, ownArgs));
+        const read = landedOf(root, inputFrom(tool, ownArgs), MAINLINE);
         return { answer: () => formatLanded(read), at: undefined };
       }
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
