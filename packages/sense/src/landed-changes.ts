@@ -74,8 +74,9 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     const stands = git(root, ['diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
     const absent = new Set(added(stands));
+    // A range charged for `added` text alone is the gap a line the checkout no longer holds leaves: selection reads its neighbours, but here they are lines the commit never wrote.
     for (const [file, ranges] of changeInRecord(stands, writtenOf(changeReadOf(wrote)))) {
-      if (!absent.has(file)) for (const range of ranges) spans.push({ file, range, commit: one.commit });
+      if (!absent.has(file)) for (const range of ranges) if (range.added === undefined) spans.push({ file, range, commit: one.commit });
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }

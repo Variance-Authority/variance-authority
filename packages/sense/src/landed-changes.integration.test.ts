@@ -108,6 +108,27 @@ describe('landedChanges', () => {
     expect(landed.regions).toEqual([]);
   });
 
+  it('gives a line the window inserted and a later commit deleted no region, rather than charging the lines around its gap', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
+    const early = commit('2026-11-02', 'early', rewrite(root, 'src/a.ts', 12, 12, 'early'));
+    const inserted = commit('2026-11-03', 'inserted', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(11, 0, 'inserted');
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+    const deleted = commit('2026-11-04', 'deleted', () => {
+      const lines = readFileSync(join(root, 'src/a.ts'), 'utf8').split('\n');
+      lines.splice(11, 1);
+      writeFileSync(join(root, 'src/a.ts'), lines.join('\n'));
+    });
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a.ts']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([deleted, inserted, early]);
+    expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 12, end: 12, commits: [early] }]);
+  });
+
   it('credits a commit that deleted lines in one place and wrote in another, in one file, with the lines it wrote alone', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
