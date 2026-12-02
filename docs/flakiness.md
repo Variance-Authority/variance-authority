@@ -719,16 +719,14 @@ is the defect this removes. [`@variance-authority/ioc`](https://variance-authori
 covers both.
 
 A handler per variable is a lot of handlers in a codebase that never wrote one.
-[The isolator](isolation.md) writes them at build
-time instead: its Jest transformer and its loader for Rspack and webpack give
-every module-level `let` the module writes and does not export, and every object
-it keeps to itself,
-one value per test, and the
-same driver starts each test on a copy of what its
-file left there while it was collected and in its `beforeAll` hooks. Its Vite plugin does
-the same under Vitest, and in a Storybook build, where each switch to a story,
-before its file is imported, starts it on one page from what every module held once it loaded. A declaration marked
-`@isolator-ignore` stays shared.
+[The isolator](isolation.md) writes them at build time instead: its Jest
+transformer and its loader for Rspack and webpack give every module-level `let`
+the module writes and does not export, and every object it keeps to itself, one
+value per test, and the same driver starts each test on a copy of what its file
+left there while it was collected and in its `beforeAll` hooks. Its Vite plugin
+does the same under Vitest, and in a Storybook build, where each switch to a
+story, before its file is imported, starts it on one page from what every module
+held once it loaded. A declaration marked `@isolator-ignore` stays shared.
 
 What this does not cover is a memoized value inside a package you do not author.
 There is nowhere to put a handler, and the answer stays observation rather than
