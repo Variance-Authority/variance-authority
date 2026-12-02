@@ -157,13 +157,15 @@ fn rg_pattern(query: &Query) -> String {
 
 /// The files `grep-searcher` finds a line of with the generated pattern, as `ask grep`'s engine reads them.
 fn rg_files(files: &[File], query: &Query) -> Vec<bool> {
-    use grep_regex::RegexMatcher;
-    use grep_searcher::{sinks::UTF8, SearcherBuilder};
-    let matcher = RegexMatcher::new_line_matcher(&rg_pattern(query)).expect("pattern");
+    use grep_regex::RegexMatcherBuilder;
+    use grep_searcher::{sinks::Lossy, BinaryDetection, SearcherBuilder};
+    // Built as `help_grep.rs` builds `ask grep`'s matcher and searcher.
+    let matcher = RegexMatcherBuilder::new().multi_line(true).line_terminator(Some(b'\n')).ban_byte(Some(b'\0')).build(&rg_pattern(query)).expect("pattern");
     files.par_iter().map(|f| {
         let mut found = false;
-        let mut searcher = SearcherBuilder::new().line_number(false).build();
-        let _ = searcher.search_slice(&matcher, &f.text, UTF8(|_, _| { found = true; Ok(false) }));
+        let mut searcher = SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build();
+        let searched = searcher.search_slice(&matcher, &f.text, Lossy(|_, _| { found = true; Ok(false) }));
+        searched.expect("search");
         found
     }).collect()
 }
@@ -268,4 +270,12 @@ fn first_end_finds_a_word_exactly_when_the_full_table_does() {
             assert_eq!(super::first_end(&word, &text, edits).is_some(), nearest(&word, &text) <= edits, "{word:?} in {text:?} at {edits}");
         }
     }
+}
+
+#[test]
+fn rg_finds_a_name_written_in_another_notation() {
+    let file = File { path: String::new(), dir: 0, text: b"const x = 1;\nreturn LoadUser(id);\n".to_vec() };
+    let query = super::Query { form: "exact", text: "loaduser".into(), words: vec![b"loaduser".to_vec()], edits: vec![0] };
+    eprintln!("{}", rg_pattern(&query));
+    assert_eq!(rg_files(&[file], &query), [true]);
 }
