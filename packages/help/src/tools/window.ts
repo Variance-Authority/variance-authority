@@ -9,6 +9,9 @@
 import { spanOf } from '@variance-authority/core/span';
 import { operatorError } from '../operator.js';
 
+/** `after` as a tool's input says it, once for every tool that reads a window. */
+export const WINDOW_SCHEMA = { type: 'string', description: 'Optional. YYYY-MM-DD, or 1d, 1w, 1m back; two weeks when not said.' } as const;
+
 /** The first day of the window: a date, a span back from today, or two weeks when none is said. */
 export function windowStart(said: unknown, now: Date): string {
   if (typeof said !== 'string') return twoWeeksBefore(now);

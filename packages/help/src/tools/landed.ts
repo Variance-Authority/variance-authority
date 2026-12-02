@@ -17,7 +17,7 @@ import { operatorError } from '../operator.js';
 import { selectedMainline } from './concurrent.js';
 import { filesOf } from './orient.js';
 import { formatLanded } from './landed-format.js';
-import { windowStart } from './window.js';
+import { WINDOW_SCHEMA, windowStart } from './window.js';
 
 /** An area as asked: files or folders from the root — a package is its folder — and the lines of one file when a run was named. */
 export interface LandedArea {
@@ -127,7 +127,7 @@ export const landed: Tool<unknown> = {
     type: 'object',
     properties: {
       files: { type: 'array', items: { type: 'string' }, description: 'Files or folders, or one `<path>:<a>-<b>`.' },
-      after: { type: 'string', description: 'Optional. The first day counted, YYYY-MM-DD, or a span back from today such as 1d, 1w or 1m; two weeks ago when not said.' },
+      after: WINDOW_SCHEMA,
     },
     required: ['files'],
     additionalProperties: false,

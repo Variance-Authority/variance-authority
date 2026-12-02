@@ -16,7 +16,7 @@ import type { Tool } from '@variance-authority/mcp/tools';
 import { members } from '@variance-authority/package';
 import { firstParentChanges, pathKinds } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { windowStart } from './window.js';
+import { WINDOW_SCHEMA, windowStart } from './window.js';
 import { SOURCE_EXTENSIONS, countContainment, type ContainmentCount, type Share } from './containment-count.js';
 
 /** The figures and what they were read over. */
@@ -101,7 +101,7 @@ export const containment: Tool<unknown> = {
   inputSchema: {
     type: 'object',
     properties: {
-      after: { type: 'string', description: 'Optional. The first day counted, YYYY-MM-DD, or a span back from today such as 1d, 1w or 1m; two weeks ago when not said.' },
+      after: WINDOW_SCHEMA,
     },
     additionalProperties: false,
   },
