@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { concurrent } from '@variance-authority/help/tools';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -205,6 +206,73 @@ describe('variance ask concurrent', () => {
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
     expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
+  });
+
+  it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
+    const root = primary();
+    const elsewhere = worktree(root, 'elsewhere');
+    edit(elsewhere, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(elsewhere, 'elsewhere: five');
+    const head = git(['rev-parse', 'HEAD'], elsewhere).trim();
+    git(['worktree', 'remove', elsewhere], root);
+    pullRequests([{ number: 8, headRefOid: head, headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }] }]);
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #8 (elsewhere)');
+    expect(out).toContain('  same lines: src/a.ts 5');
+    expect(out).not.toContain('only its files were compared');
+  });
+
+  it('says nothing else touches the change when no other change does', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('This change: 1 file changed since');
+    expect(out).toContain('No other unmerged change touches what this one does.');
+  });
+
+  it('names a worktree whose directory is gone as not read', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const gone = worktree(root, 'gone');
+    rmSync(gone, { recursive: true, force: true });
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain(`Worktree ${gone} could not be read.`);
+  });
+
+  it('names the pull requests as not read when `gh` answers with something that is not its JSON', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    gh("echo 'not json'");
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` answered with something that is not its JSON.');
+  });
+
+  it('says how to name the mainline when the clone has none', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    git(['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'], root);
+    process.chdir(mine);
+
+    const answered = await run(['ask', 'concurrent']);
+    expect(answered.code).not.toBe(EXIT_CLEAN);
+    expect(answered.err).toContain('git remote set-head origin --auto');
+  });
+
+  it('answers as the `docs_concurrent` tool for the checkout the host names, and refuses without one', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    expect(await concurrent.run(undefined, {}, { root: mine })).toContain(`worktree ${theirs} (theirs)`);
+    expect(() => concurrent.run(undefined, {}, undefined)).toThrow('this host named none');
   });
 
   it('leaves every worktree, index and HEAD as it found them', async () => {
