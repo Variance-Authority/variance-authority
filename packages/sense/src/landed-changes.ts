@@ -58,6 +58,9 @@ export interface LandedChanges {
 
 const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '--relative', '-U0'];
 
+/** A path asked or listed is the file it spells: `a[1].ts` is never a pattern that also names `a1.ts`. */
+const LITERAL = '--literal-pathspecs';
+
 /**
  * The commits on `mainline`'s first-parent line since `after` that touched
  * `paths`, files or folders from `root`, and every line they wrote that the
@@ -70,8 +73,8 @@ export function landedChanges(root: string, mainline: string, after: string, pat
   const cuts: LandedCut[] = [];
   for (const one of commits) {
     // bound: the area's files this one commit touched
-    const wrote = git(root, one.compared ? ['diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : ['diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
-    const stands = git(root, ['diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
+    const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
+    const stands = git(root, [LITERAL, 'diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
     const absent = new Set(added(stands));
     // A range charged for `added` text alone is the gap a line the checkout no longer holds leaves: selection reads its neighbours, but here they are lines the commit never wrote.

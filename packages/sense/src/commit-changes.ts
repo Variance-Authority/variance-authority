@@ -56,10 +56,10 @@ function commitsIn(log: string): readonly CommitChange[] {
   return commits;
 }
 
-/** The first-parent line `revisions` name, newest first, each commit compared with its first parent and limited to `paths` when any are given. */
+/** The first-parent line `revisions` name, newest first, each commit compared with its first parent and limited to `paths` when any are given, each read as the path it spells and never as a pattern. */
 function lineOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
   return commitsIn(git(root, [
-    'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
+    '--literal-pathspecs', 'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
     `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--', ...paths,
   ]));
 }

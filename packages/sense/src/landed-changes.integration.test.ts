@@ -129,6 +129,21 @@ describe('landedChanges', () => {
     expect(landed.regions).toEqual([{ file: 'src/a.ts', start: 12, end: 12, commits: [early] }]);
   });
 
+  it('reads an asked path as the file it names, not as a pattern: `a[1].ts` is not `a1.ts`', () => {
+    const { root, commit } = repository();
+    commit('2026-10-01', 'start', () => {
+      writeFileSync(join(root, 'src/a[1].ts'), twenty);
+      writeFileSync(join(root, 'src/a1.ts'), twenty);
+    });
+    const named = commit('2026-11-02', 'named', rewrite(root, 'src/a[1].ts', 3, 3, 'named'));
+    commit('2026-11-03', 'pattern', rewrite(root, 'src/a1.ts', 9, 9, 'pattern'));
+
+    const landed = landedChanges(root, 'main', '2026-11-01', ['src/a[1].ts']);
+
+    expect(landed.commits.map(({ commit: sha }) => sha)).toEqual([named]);
+    expect(landed.regions).toEqual([{ file: 'src/a[1].ts', start: 3, end: 3, commits: [named] }]);
+  });
+
   it('credits a commit that deleted lines in one place and wrote in another, in one file, with the lines it wrote alone', () => {
     const { root, commit } = repository();
     commit('2026-10-01', 'start', () => writeFileSync(join(root, 'src/a.ts'), twenty));
