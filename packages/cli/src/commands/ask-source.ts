@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landedOf, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
@@ -8,6 +8,7 @@ import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { mainlineRef } from '../share-lines.js';
 import { invocationOf } from './asking.js';
+import { landedRecords } from './landed-record.js';
 import { selectMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
 
@@ -163,4 +164,14 @@ export async function concurrentSource(root: string): Promise<Answering> {
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
   const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name));
   return { answer: () => formatConcurrent(read), at: undefined };
+}
+
+/** `landed`: what landed on an area on the mainline `concurrent` reads, joined to the record `covering` reads. */
+export async function landedSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
+  const selected = await selectMainline(root);
+  if ('unconfigured' in selected) throw new OperatorError(`No mainline to read: the share section does not parse: ${selected.unconfigured}`);
+  const mainline = selected.named === undefined ? undefined : mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name);
+  const read = landedOf(root, input, mainline);
+  const records = await landedRecords(root, read);
+  return { answer: () => formatLanded(read, records), at: undefined };
 }

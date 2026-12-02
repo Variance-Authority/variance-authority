@@ -60,17 +60,18 @@ function commitsIn(log: string): readonly CommitChange[] {
 function lineOf(root: string, ...revisions: readonly string[]): readonly CommitChange[] {
   return commitsIn(git(root, [
     'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
-    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--',
+    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, ...(revisions.includes('--') ? [] : ['--']),
   ]));
 }
 
 /**
- * The commits on `HEAD`'s first-parent line committed on or after `after`, a
+ * The commits on `line`'s first-parent line committed on or after `after`, a
  * `YYYY-MM-DD` read as midnight UTC, newest first. Git left to read the bare
- * date takes the time of day it is now.
+ * date takes the time of day it is now. `paths`, when given, keeps the commits
+ * that touched one of them, and each commit's files are those paths' alone.
  */
-export function firstParentChanges(root: string, after: string): CommitChanges {
-  const commits = lineOf(root, `--since=${after}T00:00:00Z`, 'HEAD');
+export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
+  const commits = lineOf(root, `--since=${after}T00:00:00Z`, line, '--', ...paths);
   return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
 }
 

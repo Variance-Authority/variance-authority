@@ -16,9 +16,8 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
+import { DIFF_UNDECORATED, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
@@ -77,16 +76,6 @@ const toFiles = (base: string): readonly string[] => ['diff-index', ...SHOWN, ba
 
 /** From `base` to the commit `head`. */
 const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...SHOWN, base, head];
-
-function git(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], {
-    cwd: at,
-    encoding: 'utf8',
-    maxBuffer: Infinity,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-  });
-}
 
 function real(path: string): string {
   try {

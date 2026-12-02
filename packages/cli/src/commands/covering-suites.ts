@@ -24,7 +24,7 @@ import {
   type SuiteKind,
 } from '@variance-authority/sense/test-selection';
 import type { Page } from '@variance-authority/mcp/tools';
-import { FIRST_PAGE, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
+import { FIRST_PAGE, type CoveringListed, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { heldText } from './covering-frame.js';
 import { listedChange } from './covering-since.js';
@@ -65,9 +65,9 @@ export interface CoveringSuites {
  * a repository that declares suites and a question that names none is read
  * suite by suite.
  */
-export async function coveringAnswer(question: ParsedCovering): Promise<Covering | CoveringSuites> {
-  // Read once: every suite's answer starts from the same change.
-  const request: CoveringQuestion = question.since === undefined ? question : { ...question, listed: await listedChange(question.since, question.root) };
+export async function coveringAnswer(question: ParsedCovering | CoveringListed): Promise<Covering | CoveringSuites> {
+  // Read once: every suite's answer starts from the same change, unless the caller already read it.
+  const request: CoveringQuestion = question.since === undefined || 'listed' in question ? question : { ...question, listed: await listedChange(question.since, question.root) };
   if (request.execution !== undefined) return covering(request);
   const declared = asOperator(() => declaredSuites(request.root));
   if (request.suite !== undefined || declared === undefined) {

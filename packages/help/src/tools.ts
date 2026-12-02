@@ -14,6 +14,7 @@ import { gaps } from './tools/gaps.js';
 import { grep } from './tools/grep.js';
 import { intersectionOf } from './tools/intersection.js';
 import { journeyMapTool } from './tools/journey-map.js';
+import { landed } from './tools/landed.js';
 import { testClaimsTool } from './tools/test-claims.js';
 import { testCompositionTool } from './tools/test-composition.js';
 import { orient } from './tools/orient.js';
@@ -134,7 +135,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * told a name is undocumented is the agent best placed to write the paragraph.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, landed, stack, gaps];
 
 
 export const SERVER_NAME = 'variance-authority-help';
@@ -153,9 +154,11 @@ export const HELP: Served<Help> = {
  */
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
-export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, landed, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
 export { concurrentOf, formatConcurrent } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
+export { landedOf, type Landed } from './tools/landed.js';
+export { formatLanded, type LandedRecord, type RecordRegion } from './tools/landed-format.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
 export { answerSearch, searchQuestionOf } from './tools/search.js';

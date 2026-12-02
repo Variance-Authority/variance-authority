@@ -8,6 +8,8 @@ import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
 import { concurrent, concurrentOf, formatConcurrent } from './tools/concurrent.js';
+import { landed, landedOf } from './tools/landed.js';
+import { formatLanded } from './tools/landed-format.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { intersection, namesWanted, RECORDED } from './tools.js';
@@ -187,6 +189,10 @@ if (asking(verb) && verb !== undefined) {
       if (tool === concurrent) {
         const read = concurrentOf(root);
         return { answer: () => formatConcurrent(read), at: undefined };
+      }
+      if (tool === landed) {
+        const read = landedOf(root, inputFrom(tool, ownArgs));
+        return { answer: () => formatLanded(read), at: undefined };
       }
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
       const help = await readWorkspaceForAnswer(root, reading);

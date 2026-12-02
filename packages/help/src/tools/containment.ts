@@ -29,14 +29,14 @@ export interface Containment extends ContainmentCount {
 }
 
 /** A date git would not read as something else: its own reader takes `lately` for now. */
-function dateOf(said: string): string {
+export function dateOf(said: string): string {
   const real = /^\d{4}-\d{2}-\d{2}$/u.test(said) && !Number.isNaN(Date.parse(said)) && new Date(said).toISOString().startsWith(said);
   if (!real) throw operatorError(`\`--after\` takes a date as YYYY-MM-DD, not \`${said}\``);
   return said;
 }
 
 /** The day two weeks before `now`, the window a question that names none is read over: a repository moves faster than a longer one stays true. */
-function twoWeeksBefore(now: Date): string {
+export function twoWeeksBefore(now: Date): string {
   const then = new Date(now);
   then.setUTCDate(then.getUTCDate() - 14);
   return then.toISOString().slice(0, 10);

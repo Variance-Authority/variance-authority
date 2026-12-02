@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { EXIT_CLEAN } from '../exit.js';
+import { commit, edit, primary, publish } from './ask-concurrent.fixture.js';
+import { run } from './ask-packages.fixture.js';
+
+/**
+ * `variance ask landed`, through the command a person types, over a mainline
+ * that is a remote-tracking ref and a checkout that recorded no run.
+ */
+
+/** Commit from now on as `day`, so the window can leave the seed out. */
+function on(day: string): void {
+  vi.stubEnv('GIT_AUTHOR_DATE', `${day}T12:00:00Z`);
+  vi.stubEnv('GIT_COMMITTER_DATE', `${day}T12:00:00Z`);
+}
+
+function dated(root: string, message: string, day: string): void {
+  on(day);
+  commit(root, message);
+}
+
+async function asked(root: string, args: readonly string[]): Promise<{ readonly out: string; readonly err: string; readonly code: number }> {
+  process.chdir(root);
+  return run(['ask', 'landed', ...args]);
+}
+
+describe('variance ask landed', () => {
+  it('names the window, the mainline, the lines two commits changed, and that no record was joined', async () => {
+    on('2026-10-01');
+    const root = primary();
+    edit(root, 'src/a.ts', 5, 'export const line5 = 50;');
+    dated(root, 'five', '2026-11-20');
+    edit(root, 'src/b.ts', 5, 'export const line5 = 50;');
+    dated(root, 'other file', '2026-11-21');
+    edit(root, 'src/a.ts', 5, 'export const line5 = 500;');
+    dated(root, 'five again', '2026-11-22');
+    publish(root);
+
+    const answered = await asked(root, ['--files', 'src/a.ts', '--after', '2026-11-19']);
+
+    expect(answered.err).toBe('');
+    expect(answered.code).toBe(EXIT_CLEAN);
+    const out = answered.out;
+    expect(out).toMatch(/^src\/a\.ts: 2 commits landed since 2026-11-19 on refs\/remotes\/origin\/main at [0-9a-f]{10}, read by first parents; complete\.$/mu);
+    expect(out).toMatch(/^ {2}src\/a\.ts:5 by 2: [0-9a-f]{10}, [0-9a-f]{10}$/mu);
+    expect(out).not.toContain('other file');
+    expect(out).toMatch(/^Record: unavailable, /mu);
+    expect(out).toContain('Next: `variance covering --file src/a.ts --line 5`');
+  });
+
+  it('refuses lines of two files, and a window it cannot read', async () => {
+    const root = primary();
+
+    const both = await asked(root, ['--files', 'src/a.ts:1-2,src/b.ts:3-4']);
+    expect(both.code).not.toBe(EXIT_CLEAN);
+    expect(both.err).toContain('takes lines of one file alone');
+
+    const window = await asked(root, ['--files', 'src/a.ts', '--after', 'last week']);
+    expect(window.code).not.toBe(EXIT_CLEAN);
+    expect(window.err).toContain('`--after` takes a date');
+  });
+});

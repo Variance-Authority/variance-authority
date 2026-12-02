@@ -16,6 +16,7 @@ the answer. Run them from the checkout you are asking about.
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
 | a change in progress, and the question of which other unmerged work touches it | `concurrent` |
+| an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after 1w` for another window than two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -245,6 +246,34 @@ read, a worktree is named as not read. With no `gh`, or none signed
 in, the worktrees still answer and the pull requests are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
+
+## `landed`
+
+What landed on an area over a window: some files or folders — a package is its
+folder — or the lines of one file (`--files <path>:<a>-<b>`).
+The window is `--after`, a date or `1d`, `1w`, `1m` back from today, two weeks
+when not said. It reads the mainline `concurrent` reads by first parents, so a
+merged pull request is one commit and its branch's own commits are not listed.
+
+It names the window, the mainline and the commit it stood at, then the runs of
+lines more than one commit of the window changed, with the commits, newest
+first; the commits; and the exported names those lines declare, read from the
+published source index. Lines are numbered as the checkout holds them: each
+commit's lines are carried through what changed since, and a line deleted since
+is not counted.
+
+`variance ask landed` also joins the record `covering --since` reads, suite by
+suite: the recorded regions the window's change landed in that some case
+reached, with how many, and those no case reached. The record was written at one
+commit and the change spans many, so the join is a projection and says so, and
+the window's commits the record's commit does not hold are named: no case of it
+ran their lines. A suite with no record says why. The `docs_landed` tool reads
+no record, and says so.
+
+The answer is `complete`, or `partial` with the reason: a file the window moved
+in from another path, whose history before the move is not read, or a shallow
+clone. It is evidence and no verdict: nothing is scored, and no test is asked
+for. Open proposals on the area are `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages
 
