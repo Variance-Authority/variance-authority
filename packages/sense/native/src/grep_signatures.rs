@@ -30,6 +30,7 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 use crate::git::{parse_oid, Oid};
@@ -164,7 +165,34 @@ pub(crate) fn beside(parses: &str) -> Option<String> {
 /// git blob's identity (`git:` and its name) keys one.
 pub(crate) fn add_parsed<'a>(parses: Option<&[String]>, rows: impl Iterator<Item = (&'a str, Option<&'a [u32]>)>) {
     let Some(path) = parses.and_then(|parses| beside(parses.first()?)) else { return };
-    add(&path, rows.filter_map(|(identity, words)| Some((parse_oid(identity.strip_prefix("git:")?.as_bytes())?, words?))).collect());
+    add(&path, rows.filter_map(|(identity, words)| Some((blob_of(identity)?, words?))).collect());
+}
+
+/// The git blob a parse's `identity` names, when it is one: `git:` and its name.
+fn blob_of(identity: &str) -> Option<Oid> {
+    parse_oid(identity.strip_prefix("git:")?.as_bytes())
+}
+
+/// The parses an update reads and signs again rather than take from a parse
+/// store: a git blob's that none of the signature stores beside the stores
+/// holds, as a cache written before signing, or a batch whose write was
+/// dropped, leaves one. The stores are opened at the first parse asked about.
+pub(crate) struct Unsigned {
+    paths: Vec<String>,
+    opened: OnceLock<Option<Signatures>>,
+}
+
+impl Unsigned {
+    /// Beside each of the parse stores at `parses`.
+    pub(crate) fn beside(parses: &[String]) -> Unsigned {
+        Unsigned { paths: parses.iter().filter_map(|parses| beside(parses)).collect(), opened: OnceLock::new() }
+    }
+
+    /// Whether the parse kept under `identity` is a blob no store signs.
+    pub(crate) fn of(&self, identity: &str) -> bool {
+        let Some(blob) = blob_of(identity) else { return false };
+        self.opened.get_or_init(|| Signatures::open(&self.paths)).as_ref().is_none_or(|signatures| !signatures.holds(&blob))
+    }
 }
 
 /// Add `rows`, each a blob and its signature, to the store at `path` as one
@@ -350,9 +378,13 @@ impl Segment {
         })
     }
 
+    /// Where `blob` is among the segment's names.
+    fn at(&self, blob: &Oid) -> Option<usize> {
+        binary_search(self.ends.len(), |at| self.names[at * 20..at * 20 + 20].cmp(blob))
+    }
+
     fn of(&self, blob: &Oid) -> Option<Vec<u32>> {
-        let count = self.ends.len();
-        let at = binary_search(count, |at| self.names[at * 20..at * 20 + 20].cmp(blob))?;
+        let at = self.at(blob)?;
         let start = if at == 0 { 0 } else { self.ends[at - 1] };
         let mut bytes = vec![0u8; (self.ends[at] - start) as usize * 4];
         read_at(&self.file, &mut bytes, self.words_at + u64::from(start) * 4).ok()?;
@@ -394,6 +426,11 @@ impl Signatures {
     /// The signature of `blob`, or `None` when no store holds it.
     pub(crate) fn of(&self, blob: &Oid) -> Option<Vec<u32>> {
         self.segments.iter().find_map(|segment| segment.of(blob))
+    }
+
+    /// Whether a store holds `blob`, read from the names alone.
+    fn holds(&self, blob: &Oid) -> bool {
+        self.segments.iter().any(|segment| segment.at(blob).is_some())
     }
 }
 

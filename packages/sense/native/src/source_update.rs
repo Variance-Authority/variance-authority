@@ -172,7 +172,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let configured = configured || (seeded && !layers.is_empty());
     let stores = Stores::read(o.stores.as_deref().unwrap_or_default());
     let store = stores.open();
-    let kept = |identity: &str, file: &str| store.view(identity, &way(file))?.read();
+    let unsigned = crate::grep_signatures::Unsigned::beside(o.stores.as_deref().unwrap_or_default());
+    let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
     let mut held_directories: HashMap<&str, &str> = HashMap::new();
     for layer in &layers {

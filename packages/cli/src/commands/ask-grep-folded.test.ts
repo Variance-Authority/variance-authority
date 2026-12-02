@@ -1,9 +1,11 @@
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sourceIndexChain, sourceIndexPath } from '@variance-authority/sense';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
+import { asOlderRelease, OLDER } from './source-index-fixture.js';
 
 /**
  * `variance ask grep` for a name written in another notation, or a letter off:
@@ -25,6 +27,12 @@ afterEach(() => {
   process.chdir(cwd);
   vi.unstubAllEnvs();
 });
+
+/** How many blobs the signature store beside the parses at `parses` holds: each `VASIGN01` segment counts its own after its magic. */
+async function signed(parses: string): Promise<number> {
+  const chain = await sourceIndexChain(join(parses, 'signatures.bin'));
+  return (chain?.segments ?? []).reduce((sum, segment) => sum + readFileSync(segment.path).readUInt32LE(8), 0);
+}
 
 const BODY = {
   'src/body.ts': [
@@ -106,6 +114,23 @@ describe('variance ask grep for a name no line holds as written', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('Nothing in those files matches `tidyUpBaskets`.');
     expect(out).not.toContain('folded');
+  });
+
+  it('signs every file it reaches over an index another release wrote, beside parses no signature covers', async () => {
+    const root = checkout(BODY);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const parses = join(process.env.VARIANCE_AUTHORITY_CACHE!, 'test-selection', '.parses');
+    const every = await signed(parses);
+    expect(every).toBeGreaterThan(1);
+    rmSync(join(parses, 'signatures.bin'));
+    rmSync(join(parses, 'signatures.bin.segments'), { recursive: true });
+    await asOlderRelease(sourceIndexPath(root));
+
+    const { code, out } = await run(['index']);
+
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`source index rebuilt over one written in format version ${String(OLDER)}`);
+    expect(await signed(parses)).toBe(every);
   });
 
   it('says the area held nothing when no line holds the name folded either', async () => {
