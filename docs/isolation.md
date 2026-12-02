@@ -30,8 +30,11 @@ AssertionError: expected 2 to be 1 // Object.is equality
 
 Add the plugin, and a setup file that tells the isolator where one test ends
 and the next begins. That signal comes from
-[`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc),
-the package whose reset hooks the isolator writes for you:
+[`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc):
+a module registers a reset hook with it, and its driver, installed into the
+runner's `beforeEach`, calls every registered hook before each test. The
+isolator registers one for every module it rewrites. Under Jest the plugin is a
+transformer instead, and the setup file is the same:
 
 ```js
 // vitest.config.js
@@ -66,18 +69,14 @@ written with ioc, is exact and cheap, and nobody writes hundreds of them.
 
 The isolator writes those hooks at build time. Each rewritten variable is read
 through a small object per module that holds one set of values for each test,
-so nothing loads again and nothing is annotated by hand. Outside tests the same
-rewrite gives each request in Node or React Server Components, or each story in
-Storybook, its own values;
-[the reference](../packages/isolator/README.md#where-the-session-comes-from)
-lists them.
+so nothing loads again and nothing is annotated by hand.
 
 ## Where a test starts
 
-- What a module does as it loads is every test's: a `let` reassigned, a `Map`
-  filled.
-- What the test file writes as it is collected and in `beforeAll` is every
-  test's in that file, as in a worker of its own.
+- What a module does as it loads is shared by every test: a `let` reassigned,
+  a `Map` filled.
+- What the test file writes as it is collected and in `beforeAll` is shared by
+  every test in that file, as in a worker of its own.
 - What a test and its `beforeEach` write is gone before the next test.
 - Test files are not rewritten, so a test file's own `let` still carries what a
   `beforeAll` set.
@@ -102,15 +101,18 @@ copy cannot be made of. Two kinds are shared on purpose: a declaration marked
 bundlers already read to keep a module that does something as it loads, such as
 a registry or a connection pool.
 
+## State no module holds
+
+`process.env`, a property added to `globalThis`, a pending timer and a listener
+left on `document` live in no module, so the rewrite does not reach them.
+`isolateEnv`, `isolateGlobals`, `isolateTimers` and `isolateListeners`, each
+called once from setup, put them back after each test.
+
 ## What it does not catch
 
-- `process.env`, a property added to `globalThis`, a pending timer and a
-  listener left on `document` live in no module. `isolateEnv`,
-  `isolateGlobals`, `isolateTimers` and `isolateListeners`, called once from
-  setup, give each test its own.
 - A package under `node_modules` is never rewritten.
 - A value a call built, such as `memoize(fn)`, stays as built when nothing
-  writes it again; its module resets it with an ioc hook.
+  writes it again; its module resets it with a hook of its own.
 - A promise or a microtask queued at the end of a test still runs in the next.
 
 For a leak that is left, [test order and shared state](flakiness.md#test-order-and-shared-state)
@@ -118,4 +120,5 @@ finds the test that wrote it instead of resetting it.
 
 [`@variance-authority/isolator`](../packages/isolator/README.md) is the
 reference: Jest, Vitest, Storybook, Rspack and webpack setup, every entry point,
-and the full list of what it leaves shared.
+and the full list of what it leaves shared. It also gives each request in Node
+or React Server Components, and each story in Storybook, values of its own.
