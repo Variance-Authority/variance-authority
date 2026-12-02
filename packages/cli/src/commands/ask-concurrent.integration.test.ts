@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { concurrent } from '@variance-authority/help/tools';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
-import { asked, commit, edit, git, home, lines, primary, publish, run, worktree, write } from './ask-concurrent.fixture.js';
+import { asked, commit, edit, git, home, lines, primary, publish, worktree, write } from './ask-concurrent.fixture.js';
+import { run } from './ask-packages.fixture.js';
 
 /**
  * `variance ask concurrent`, through the command a person types, over the

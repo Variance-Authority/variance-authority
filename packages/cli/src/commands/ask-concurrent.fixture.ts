@@ -8,9 +8,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
-import '../bin.fixture.js';
-import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
+import { run } from './ask-packages.fixture.js';
 
 export const cwd = process.cwd();
 export let home: string;
@@ -90,13 +89,6 @@ export function worktree(root: string, name: string, from = 'refs/remotes/origin
   const path = join(home, name);
   git(['worktree', 'add', '--quiet', '-b', name, path, from], root);
   return path;
-}
-
-export async function run(argv: readonly string[]): Promise<{ code: number; out: string; err: string }> {
-  let out = '';
-  let err = '';
-  const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
-  return { code, out, err };
 }
 
 export async function asked(at: string): Promise<string> {
