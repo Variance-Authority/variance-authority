@@ -236,8 +236,10 @@ counted, not listed.
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
-hold is compared by its files only, and says so, and one with more files than
-`gh` lists, 100, is named as possibly sharing more. With no `gh`, or none signed
+hold is compared by its files only, and says so; such a comparison also says
+when `gh` listed as many files as it gives, 100, or listed them against another
+branch than the mainline. Without a merge base, or with an index git cannot
+read, a worktree is named as not read. With no `gh`, or none signed
 in, the worktrees still answer and the pull requests are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.

@@ -37,6 +37,8 @@ export interface ListedPullRequest {
   readonly crossRepository?: boolean;
   /** True when the host listed only part of the files, so `files` may miss some. */
   readonly filesCut?: boolean;
+  /** The branch it is to merge into, which the host lists `files` against. */
+  readonly base?: string;
 }
 
 /** One change read from git: its merge base with the mainline, the files it changed, and their old-side lines at that base. */
@@ -73,6 +75,8 @@ export interface UnmergedChanges {
   readonly unread: readonly string[];
   /** Pull requests compared by a file list their host cut short, by number: they may share more than is said. */
   readonly filesCut: readonly number[];
+  /** Pull requests compared by a file list against a branch that is not the mainline, with that branch. */
+  readonly otherBase: readonly { readonly number: number; readonly base: string }[];
 }
 
 /**
@@ -248,14 +252,27 @@ function pullChange(root: string, head: string, mainline: string): Candidate['re
 interface Candidate {
   readonly places: UnmergedPlace[];
   readonly read: { readonly change: ReadChange } | { readonly filesOnly: FilesOnly };
-  readonly listed: readonly string[];
-  /** The pull request's number when its host cut `listed` short. */
-  readonly cut?: number;
+  /** The pull request as its host lists it, when the change is one. */
+  readonly pull?: ListedPullRequest;
   /**
    * A pull request that joined a worktree, read on its own commit: the worktree
    * may have undone part of it, or moved past it, and the pull request stays open.
    */
   pulled?: Omit<Candidate, 'places' | 'pulled'>;
+}
+
+/** Whether a branch name is the mainline's: the local branch `mainline` resolves to, or a remote's copy of it. */
+function mainlineBranch(root: string, mainline: string): (branch: string) => boolean {
+  const named = git(root, ['rev-parse', '--symbolic-full-name', mainline]).trim();
+  // `refs/remotes/origin/HEAD` names a branch through a symbolic ref; anything else is that ref.
+  let full = named;
+  try {
+    full = git(root, ['symbolic-ref', '--quiet', named]).trim();
+  } catch {
+    // Not a symbolic ref: `named` is the branch.
+  }
+  const remotes = git(root, ['remote']).split('\n').filter((remote) => remote !== '');
+  return (branch) => full === `refs/heads/${branch}` || remotes.some((remote) => full === `refs/remotes/${remote}/${branch}`);
 }
 
 /** Whether the clone at `root` holds `commit`. */
@@ -292,13 +309,18 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
       unread.push(tree.path);
       continue;
     }
-    // A worktree git cannot read answers no merge base, and is named as not read.
-    const change = worktreeChange(tree.path, tree.head, mainline);
+    let change: ReadChange | undefined;
+    try {
+      change = worktreeChange(tree.path, tree.head, mainline);
+    } catch {
+      // Its index or objects git cannot read: the others still answer.
+      change = undefined;
+    }
     if (change === undefined) {
       unread.push(tree.path);
       continue;
     }
-    const candidate: Candidate = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }], read: { change }, listed: [] };
+    const candidate: Candidate = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }], read: { change } };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
@@ -308,7 +330,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     const sameRepository = pull.crossRepository !== true;
     if (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch)) continue;
     const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
-    const own = { read: pullChange(here, pull.head, mainline), listed: pull.files, ...(pull.filesCut === true ? { cut: pull.number } : {}) };
+    const own = { read: pullChange(here, pull.head, mainline), pull };
     const seen = byHead.get(pull.head) ?? (sameRepository ? byBranch.get(pull.branch) : undefined);
     if (seen === undefined) byHead.set(pull.head, { places: [place], ...own });
     else {
@@ -319,19 +341,24 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
 
   const sharing: Sharing[] = [];
   const filesCut: number[] = [];
+  const otherBase: { number: number; base: string }[] = [];
+  const isMainline = mainlineBranch(here, mainline);
   let apart = 0;
   for (const candidate of byHead.values()) {
     const readings = [candidate, ...(candidate.pulled === undefined ? [] : [candidate.pulled])]
       .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
     if (readings.length === 0) continue;
     let shared: Sharing | undefined;
-    for (const { read, listed, cut } of readings) {
-      const against = readAgainst(here, mine, read, listed);
-      if (against.filesOnly !== undefined && cut !== undefined) filesCut.push(cut);
+    for (const { read, pull } of readings) {
+      const against = readAgainst(here, mine, read, pull?.files ?? []);
+      if (against.filesOnly !== undefined && pull !== undefined) {
+        if (pull.filesCut === true) filesCut.push(pull.number);
+        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ number: pull.number, base: pull.base });
+      }
       shared = joined(shared, sharingOf(mine, candidate.places, against.theirs, against.carried, against.filesOnly));
     }
     if (shared === undefined) apart += 1;
     else sharing.push(shared);
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut };
+  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut, otherBase };
 }

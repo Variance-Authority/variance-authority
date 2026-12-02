@@ -1,112 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { concurrent } from '@variance-authority/help/tools';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import '../bin.fixture.js';
-import { main } from '../bin.js';
+import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
+import { asked, commit, edit, git, home, lines, primary, publish, run, worktree, write } from './ask-concurrent.fixture.js';
 
 /**
- * `variance ask concurrent`, through the command a person types, over a
- * repository whose mainline is a remote-tracking ref and whose other unmerged
- * work sits in sibling worktrees and in pull requests a stub `gh` lists.
+ * `variance ask concurrent`, through the command a person types, over the
+ * worktrees of a repository whose mainline is a remote-tracking ref.
  */
-
-const cwd = process.cwd();
-let home: string;
-
-beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
-  gh('exit 1');
-});
-
-afterEach(() => {
-  process.chdir(cwd);
-  vi.unstubAllEnvs();
-});
-
-function git(args: readonly string[], root: string): string {
-  return execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
-}
-
-/** `gh` on the path, as a shell script whose body is `body`. */
-function gh(body: string): void {
-  const bin = join(home, 'bin');
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(bin, 'gh'), 0o755);
-  vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
-}
-
-/** A `gh pr list` that names `rows`, whatever it is asked. */
-function pullRequests(rows: readonly object[]): void {
-  const file = join(home, 'prs.json');
-  writeFileSync(file, JSON.stringify(rows));
-  gh(`cat '${file}'`);
-}
-
-const lines = (count: number, from = 1): string => Array.from({ length: count }, (_, at) => `export const line${String(from + at)} = ${String(from + at)};`).join('\n') + '\n';
-
-function write(root: string, file: string, text: string): void {
-  mkdirSync(dirname(join(root, file)), { recursive: true });
-  writeFileSync(join(root, file), text);
-}
-
-/** Replace line `at` (1-based) of `file` with `text`. */
-function edit(root: string, file: string, at: number, text: string): void {
-  const body = readFileSync(join(root, file), 'utf8').split('\n');
-  body[at - 1] = text;
-  writeFileSync(join(root, file), body.join('\n'));
-}
-
-function commit(root: string, message: string): void {
-  git(['add', '-A'], root);
-  git(['commit', '--quiet', '-m', message], root);
-}
-
-/** The mainline as a fetch would have left it: `origin/main`, named by `origin/HEAD`. */
-function publish(root: string): void {
-  git(['update-ref', 'refs/remotes/origin/main', 'HEAD'], root);
-  git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
-}
-
-/** A primary checkout on `main` with two files of twenty lines, published as the mainline. */
-function primary(): string {
-  const root = join(home, 'repo');
-  mkdirSync(root);
-  git(['init', '--quiet', '--initial-branch', 'main'], root);
-  write(root, 'src/a.ts', lines(20));
-  write(root, 'src/b.ts', lines(20));
-  write(root, 'src/c.ts', lines(20));
-  commit(root, 'seed');
-  publish(root);
-  return root;
-}
-
-/** A worktree of `root` on a new branch `name`, cut from `from`. */
-function worktree(root: string, name: string, from = 'refs/remotes/origin/main'): string {
-  const path = join(home, name);
-  git(['worktree', 'add', '--quiet', '-b', name, path, from], root);
-  return path;
-}
-
-async function run(argv: readonly string[]): Promise<{ code: number; out: string; err: string }> {
-  let out = '';
-  let err = '';
-  const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
-  return { code, out, err };
-}
-
-async function asked(at: string): Promise<string> {
-  process.chdir(at);
-  const answered = await run(['ask', 'concurrent']);
-  expect(answered.err).toBe('');
-  expect(answered.code).toBe(EXIT_CLEAN);
-  return answered.out;
-}
 
 describe('variance ask concurrent', () => {
   it('names a worktree that changed the same lines, from either side, with the lines', async () => {
@@ -176,129 +79,6 @@ describe('variance ask concurrent', () => {
     const out = await asked(mine);
     expect(out).not.toContain(theirs);
     expect(out).toContain('1 other change shares nothing with this one.');
-  });
-
-  it('lists a change that is a worktree and a pull request once, with both places', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const theirs = worktree(root, 'theirs');
-    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
-    commit(theirs, 'theirs: five');
-    const head = git(['rev-parse', 'HEAD'], theirs).trim();
-    pullRequests([{ number: 7, headRefOid: head, headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    const out = await asked(mine);
-    expect(out).toContain(`worktree ${theirs} (theirs), pull request #7`);
-    expect(out.split(`worktree ${theirs}`)).toHaveLength(2);
-    expect(out).not.toMatch(/^pull request #7/mu);
-  });
-
-  it('compares a pull request on its own commit when its worktree has undone it', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const theirs = worktree(root, 'theirs');
-    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
-    commit(theirs, 'theirs: five');
-    pullRequests([{ number: 7, headRefOid: git(['rev-parse', 'HEAD'], theirs).trim(), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
-    edit(theirs, 'src/a.ts', 5, 'export const line5 = 5;'); // undone, uncommitted: the pull request still changes it
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs), pull request #7 (theirs)\n  same lines: src/a.ts 5`);
-  });
-
-  it('says a pull request listed with as many files as `gh` gives may share more', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const files = Array.from({ length: 100 }, (_, at) => ({ path: `docs/${String(at)}.md` }));
-    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'big', files }]);
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    expect(await asked(mine)).toContain('#9: `gh` lists only its first 100 files, so it may share more than this says.');
-  });
-
-  it('knows a pull request by its branch when the worktree has committed past its pushed head', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const theirs = worktree(root, 'theirs');
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-    commit(mine, 'mine: pushed');
-    const minePushed = git(['rev-parse', 'HEAD'], mine).trim();
-    edit(mine, 'src/a.ts', 6, 'export const line6 = 60;');
-    commit(mine, 'mine: after the push');
-    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
-    commit(theirs, 'theirs: pushed');
-    const theirsPushed = git(['rev-parse', 'HEAD'], theirs).trim();
-    edit(theirs, 'src/a.ts', 7, 'export const line7 = 700;');
-    commit(theirs, 'theirs: after the push');
-    pullRequests([
-      { number: 3, headRefOid: minePushed, headRefName: 'mine', files: [{ path: 'src/a.ts' }] },
-      { number: 4, headRefOid: theirsPushed, headRefName: 'theirs', files: [{ path: 'src/a.ts' }] },
-    ]);
-
-    const out = await asked(mine);
-    expect(out).not.toContain('#3');
-    expect(out).toContain(`worktree ${theirs} (theirs), pull request #4 (theirs)`);
-    expect(out.match(/pull request #4/gu)).toHaveLength(1);
-    expect(out).not.toContain('shares nothing');
-  });
-
-  it('compares a pull request whose head this clone does not hold by its files alone, and says so', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }, { path: 'src/c.ts' }] }]);
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    const out = await asked(mine);
-    expect(out).toContain('pull request #9 (elsewhere)');
-    expect(out).toContain('  same file: src/a.ts');
-    expect(out).toContain('#9: its head is not in this clone, so only its files were compared.');
-  });
-
-  it('compares a pull request git cannot place against the mainline by its files, and says why', async () => {
-    const root = primary();
-    const apart = worktree(root, 'apart');
-    git(['checkout', '--quiet', '--orphan', 'unrelated'], apart);
-    commit(apart, 'no shared history');
-    const head = git(['rev-parse', 'HEAD'], apart).trim();
-    git(['worktree', 'remove', '--force', apart], root);
-    pullRequests([{ number: 11, headRefOid: head, headRefName: 'unrelated', files: [{ path: 'src/a.ts' }] }]);
-    const mine = worktree(root, 'mine');
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    const out = await asked(mine);
-    expect(out).toContain('pull request #11 (unrelated)');
-    expect(out).toContain('  same file: src/a.ts');
-    expect(out).toContain('#11: git could not read its lines, so only its files were compared.');
-  });
-
-  it('answers the worktrees and names the pull requests as not read when `gh` fails', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const theirs = worktree(root, 'theirs');
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
-
-    const out = await asked(mine);
-    expect(out).toContain(`worktree ${theirs} (theirs)`);
-    expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
-  });
-
-  it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
-    const root = primary();
-    const elsewhere = worktree(root, 'elsewhere');
-    edit(elsewhere, 'src/a.ts', 5, 'export const line5 = 500;');
-    commit(elsewhere, 'elsewhere: five');
-    const head = git(['rev-parse', 'HEAD'], elsewhere).trim();
-    git(['worktree', 'remove', elsewhere], root);
-    pullRequests([{ number: 8, headRefOid: head, headRefName: 'elsewhere', files: [{ path: 'src/a.ts' }] }]);
-    const mine = worktree(root, 'mine');
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-
-    const out = await asked(mine);
-    expect(out).toContain('pull request #8 (elsewhere)');
-    expect(out).toContain('  same lines: src/a.ts 5');
-    expect(out).not.toContain('only its files were compared');
   });
 
   it('reads an untracked file as the addition a committed one is', async () => {
@@ -398,34 +178,18 @@ describe('variance ask concurrent', () => {
     expect(out).toContain(`Worktree ${broken} could not be read.`);
   });
 
-  it('names the pull requests as not read when `gh` is not installed', async () => {
+  it('names a worktree whose index git cannot read as not read, and answers the others', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    const bin = join(home, 'git-only');
-    mkdirSync(bin);
-    symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
-    vi.stubEnv('PATH', bin);
-
-    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
-  });
-
-  it("does not take a fork's pull request on this checkout's branch name for this change", async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
+    const corrupt = worktree(root, 'corrupt');
+    const theirs = worktree(root, 'theirs');
+    writeFileSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'index'], corrupt).trim(), 'not an index');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-    pullRequests([{ number: 12, headRefOid: 'f'.repeat(40), headRefName: 'mine', isCrossRepository: true, files: [{ path: 'src/a.ts' }] }]);
 
     const out = await asked(mine);
-    expect(out).toContain('pull request #12 (mine)');
-    expect(out).toContain('  same file: src/a.ts');
-  });
-
-  it('names the pull requests as not read when `gh` answers with something that is not its JSON', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    gh("echo 'not json'");
-
-    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` answered with something that is not its JSON.');
+    expect(out).toContain(`Worktree ${corrupt} could not be read.`);
+    expect(out).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 5`);
   });
 
   it('says how to name the mainline when the clone has none', async () => {
