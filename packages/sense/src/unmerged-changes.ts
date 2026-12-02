@@ -292,12 +292,8 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
       unread.push(tree.path);
       continue;
     }
-    let change: ReadChange | undefined;
-    try {
-      change = worktreeChange(tree.path, tree.head, mainline);
-    } catch {
-      change = undefined;
-    }
+    // A worktree git cannot read answers no merge base, and is named as not read.
+    const change = worktreeChange(tree.path, tree.head, mainline);
     if (change === undefined) {
       unread.push(tree.path);
       continue;
@@ -337,5 +333,5 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     if (shared === undefined) apart += 1;
     else sharing.push(shared);
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut: filesCut.sort((one, other) => one - other) };
+  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut };
 }
