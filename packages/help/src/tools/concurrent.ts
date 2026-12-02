@@ -30,6 +30,9 @@ const GH_TIMEOUT_MS = 30_000;
 /** As many open pull requests as are read; a list this long says more may be open. */
 const PULL_REQUESTS_READ = 200;
 
+/** As many files of one pull request as `gh pr list` gives: its query asks for the first 100, so a list this long may miss some. */
+const FILES_LISTED = 100;
+
 /** The answer, and what of it could not be read. */
 export interface Concurrent extends UnmergedChanges {
   /** Why the open pull requests were not read, when they were not. */
@@ -57,7 +60,7 @@ export function openPullRequests(root: string): { readonly listed: readonly List
   }
   try {
     const rows = JSON.parse(out) as readonly { number: number; headRefOid: string; headRefName: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
-    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.isCrossRepository === true ? { crossRepository: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
+    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
   } catch {
     return { unread: '`gh pr list` answered with something that is not its JSON' };
   }
@@ -110,6 +113,7 @@ export function formatConcurrent(read: Concurrent): string {
     ...(read.sharing.length === 0 ? ['No other unmerged change touches what this one does.'] : read.sharing.flatMap((one) => [...shared(one), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with this one.`]),
     ...filesOnly,
+    ...read.filesCut.map((number) => `#${String(number)}: \`gh\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
     ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
     ...(read.pullRequestsCapped === true ? [`Only the first ${String(PULL_REQUESTS_READ)} open pull requests were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),

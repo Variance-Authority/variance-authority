@@ -228,14 +228,16 @@ branch; the `docs_concurrent` tool, which cannot select one, always uses the
 remote's head branch and names it — with untracked files read as additions. A
 change that is both a worktree and a pull request is listed once with both
 places, matched by head commit, or by branch for a pull request from this
-repository. For each it names the lines both changed or changed next to each
+repository; the pull request's own commit is read beside the worktree, so work
+the worktree has undone since still counts. For each it names the lines both changed or changed next to each
 other, as git's merge conflicts on, in the numbers of this change's merge base;
 and apart from them the files both changed. The changes that share nothing are
 counted, not listed.
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
-hold is compared by its files only, and says so. With no `gh`, or none signed
+hold is compared by its files only, and says so, and one with more files than
+`gh` lists, 100, is named as possibly sharing more. With no `gh`, or none signed
 in, the worktrees still answer and the pull requests are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.

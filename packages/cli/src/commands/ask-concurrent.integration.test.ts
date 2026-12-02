@@ -194,6 +194,29 @@ describe('variance ask concurrent', () => {
     expect(out).not.toMatch(/^pull request #7/mu);
   });
 
+  it('compares a pull request on its own commit when its worktree has undone it', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(theirs, 'theirs: five');
+    pullRequests([{ number: 7, headRefOid: git(['rev-parse', 'HEAD'], theirs).trim(), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 5;'); // undone, uncommitted: the pull request still changes it
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs), pull request #7 (theirs)\n  same lines: src/a.ts 5`);
+  });
+
+  it('says a pull request listed with as many files as `gh` gives may share more', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const files = Array.from({ length: 100 }, (_, at) => ({ path: `docs/${String(at)}.md` }));
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'big', files }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('#9: `gh` lists only its first 100 files, so it may share more than this says.');
+  });
+
   it('knows a pull request by its branch when the worktree has committed past its pushed head', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
@@ -358,6 +381,21 @@ describe('variance ask concurrent', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain(`Worktree ${gone} could not be read.`);
+  });
+
+  it('names a worktree with no history in common with the mainline, or one git cannot read, as not read', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const orphan = worktree(root, 'orphan');
+    git(['checkout', '--quiet', '--orphan', 'unrelated'], orphan);
+    commit(orphan, 'no shared history');
+    const broken = worktree(root, 'broken');
+    writeFileSync(join(broken, '.git'), 'gitdir: /nowhere\n');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`Worktree ${orphan} could not be read.`);
+    expect(out).toContain(`Worktree ${broken} could not be read.`);
   });
 
   it('names the pull requests as not read when `gh` is not installed', async () => {

@@ -35,6 +35,8 @@ export interface ListedPullRequest {
   readonly files: readonly string[];
   /** True when the head is on another repository, a fork: its branch name says nothing about a branch here. */
   readonly crossRepository?: boolean;
+  /** True when the host listed only part of the files, so `files` may miss some. */
+  readonly filesCut?: boolean;
 }
 
 /** One change read from git: its merge base with the mainline, the files it changed, and their old-side lines at that base. */
@@ -69,6 +71,8 @@ export interface UnmergedChanges {
   readonly apart: number;
   /** Worktrees git lists that could not be read, by path. */
   readonly unread: readonly string[];
+  /** Pull requests compared by a file list their host cut short, by number: they may share more than is said. */
+  readonly filesCut: readonly number[];
 }
 
 /**
@@ -181,14 +185,31 @@ function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): read
     const end = Math.min(one.end, other.end);
     if (start <= end) return [{ start, end }];
     return start === end + 1 ? [{ start: end, end: start }] : [];
-  })).sort((one, other) => one.start - other.start || one.end - other.end);
-  const merged: { start: number; end: number }[] = [];
-  for (const range of met) {
-    const last = merged.at(-1);
+  }));
+  return merged(met);
+}
+
+/** Ranges in order, those that overlap or touch made one. */
+function merged(ranges: readonly LineRange[]): readonly LineRange[] {
+  const out: { start: number; end: number }[] = [];
+  for (const range of [...ranges].sort((one, other) => one.start - other.start || one.end - other.end)) {
+    const last = out.at(-1);
     if (last !== undefined && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
-    else merged.push({ ...range });
+    else out.push({ ...range });
   }
-  return merged;
+  return out;
+}
+
+/** What one change shares by either of two readings of it: a worktree's, and its pull request's own commit. */
+function joined(one: Sharing | undefined, other: Sharing | undefined): Sharing | undefined {
+  if (one === undefined || other === undefined) return one ?? other;
+  const files = [...new Set([...one.files, ...one.lines.keys(), ...other.files, ...other.lines.keys()])].sort();
+  const lines = new Map(files.flatMap((file) => {
+    const ranges = [...(one.lines.get(file) ?? []), ...(other.lines.get(file) ?? [])];
+    return ranges.length === 0 ? [] : [[file, merged(ranges)] as const];
+  }));
+  const filesOnly = other.filesOnly ?? one.filesOnly;
+  return { places: one.places, files: files.filter((file) => !lines.has(file)), lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
 }
 
 /**
@@ -214,12 +235,7 @@ function sharingOf(mine: ReadChange, places: readonly UnmergedPlace[], theirs: R
 /** The other change's files, and its lines carried to `mine`'s base, or the host's file list and why it stands in. */
 function readAgainst(root: string, mine: ReadChange, read: Candidate['read'], listed: readonly string[]): { readonly theirs: ReadonlySet<string>; readonly carried?: ReadonlyMap<string, readonly LineRange[]>; readonly filesOnly?: FilesOnly } {
   if ('filesOnly' in read) return { theirs: new Set(listed), filesOnly: read.filesOnly };
-  try {
-    return { theirs: filesOf(read.change), carried: linesAt(root, read.change, mine.base) };
-  } catch {
-    // Only a pull request's commit can fail here; its host's file list stands in.
-    return { theirs: new Set(listed), filesOnly: 'lines-unread' };
-  }
+  return { theirs: filesOf(read.change), carried: linesAt(root, read.change, mine.base) };
 }
 
 /** A pull request's commit read, or why only its listed files can be. */
@@ -233,6 +249,13 @@ interface Candidate {
   readonly places: UnmergedPlace[];
   readonly read: { readonly change: ReadChange } | { readonly filesOnly: FilesOnly };
   readonly listed: readonly string[];
+  /** The pull request's number when its host cut `listed` short. */
+  readonly cut?: number;
+  /**
+   * A pull request that joined a worktree, read on its own commit: the worktree
+   * may have undone part of it, or moved past it, and the pull request stays open.
+   */
+  pulled?: Omit<Candidate, 'places' | 'pulled'>;
 }
 
 /** Whether the clone at `root` holds `commit`. */
@@ -289,22 +312,30 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     const sameRepository = pull.crossRepository !== true;
     if (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch)) continue;
     const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
+    const own = { read: pullChange(here, pull.head, mainline), listed: pull.files, ...(pull.filesCut === true ? { cut: pull.number } : {}) };
     const seen = byHead.get(pull.head) ?? (sameRepository ? byBranch.get(pull.branch) : undefined);
-    if (seen !== undefined) {
+    if (seen === undefined) byHead.set(pull.head, { places: [place], ...own });
+    else {
       seen.places.push(place);
-      continue;
+      seen.pulled ??= own;
     }
-    byHead.set(pull.head, { places: [place], read: pullChange(here, pull.head, mainline), listed: pull.files });
   }
 
   const sharing: Sharing[] = [];
+  const filesCut: number[] = [];
   let apart = 0;
-  for (const { places, read, listed } of byHead.values()) {
-    if ('change' in read && filesOf(read.change).size === 0) continue;
-    const against = readAgainst(here, mine, read, listed);
-    const shared = sharingOf(mine, places, against.theirs, against.carried, against.filesOnly);
+  for (const candidate of byHead.values()) {
+    const readings = [candidate, ...(candidate.pulled === undefined ? [] : [candidate.pulled])]
+      .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
+    if (readings.length === 0) continue;
+    let shared: Sharing | undefined;
+    for (const { read, listed, cut } of readings) {
+      const against = readAgainst(here, mine, read, listed);
+      if (against.filesOnly !== undefined && cut !== undefined) filesCut.push(cut);
+      shared = joined(shared, sharingOf(mine, candidate.places, against.theirs, against.carried, against.filesOnly));
+    }
     if (shared === undefined) apart += 1;
     else sharing.push(shared);
   }
-  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread };
+  return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut: filesCut.sort((one, other) => one - other) };
 }
