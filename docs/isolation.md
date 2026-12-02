@@ -83,6 +83,9 @@ README says which files still need a worker of their own.
   after it.
 - Test files are not rewritten, so a test file's own `let` carries whatever
   last wrote it, from a `beforeAll` or from the test before.
+- Tests that run concurrently overlap, so the driver's one switch per test
+  cannot tell them apart: each needs a session of its own, from
+  `isolateConcurrentTests` under Jest or `isolateConcurrentEach` under Vitest.
 
 ## What it leaves shared, and says so
 
@@ -110,7 +113,8 @@ a registry or a connection pool.
 left on `document` live in no module, so the rewrite does not reach them.
 `isolateEnv`, `isolateGlobals`, `isolateTimers` and `isolateListeners`, each
 called once from a setup file that runs after the driver is installed, put
-them back after each test.
+them back as the driver moves to the next test; inside a concurrent test's own
+session they do not.
 
 ## What it does not catch
 
