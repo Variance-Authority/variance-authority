@@ -94,12 +94,14 @@ describe('what the program loads before it answers', () => {
   });
 
   // `ci-info` is read before any command, to know whether the program may leave work running; the
-  // flag table refuses a mistyped flag and a path outside the checkout with one module each.
+  // flag table refuses a mistyped flag and a path outside the checkout with one module each, and
+  // reads a span such as `--since 2w` with the one grammar `landed --after` shares.
   it('loads no package root outside the CLI to print its version', async () => {
     const outside = (await modulesLoaded(['--version'])).filter((url) => url.startsWith('file:') && !url.includes('/packages/cli/'));
     expect(outside.filter((url) => !url.includes('/node_modules/ci-info/')).map((url) => /\/packages\/(.+)$/.exec(url)?.[1] ?? url)).toEqual([
       'core/dist/nearest.js',
       'sense/dist/checkout-path.js',
+      'core/dist/span.js',
     ]);
   });
 
