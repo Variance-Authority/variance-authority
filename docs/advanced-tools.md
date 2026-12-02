@@ -7,7 +7,8 @@ tests on its new code; `shards`, `collect` and `job` split CI work and skip what
 a change did not touch; `trace`, `view`, `story` and `journeys` show one
 recorded run; `coverage` and `restrictions` count what each suite runs and check
 imports against your rules. Each entry gives one invocation and links to the
-page that explains the command in full.
+page that explains the command in full. `janus` has no other page, so it is
+explained here, with a run.
 
 ## `janus`: run the old tests on the new code
 
@@ -57,21 +58,22 @@ is the point of the change and belongs in the pull request's description.
   read test files through Node, and run the old text. Rstest compiles test files
   through Rspack, which reads them itself, so every Rstest run fails as unread.
   Jest 30 and Vitest on Vite 8 resolve imports below Node: under them a deleted
-  module is named unread, and an added one is not hidden.
+  module is named unread, and an added one is not hidden. Under those two, name
+  only files the change edited, and the run is the base's.
 
 [`janus` in the CLI reference](../packages/cli/README.md#janus-the-old-tests-on-the-new-code)
 lists the refusals and how the files are served.
 
-## `shards`, `collect`, `job`: split CI work and skip what did not change
+## `shards`, `collect`, `job`: plan and record CI work
 
 - **How many CI jobs should a suite split into?** `variance shards --suite unit --setup 90`
   reads the last recorded run and prints the shard count whose wait and setup
   cost least, and names the test file that sets the floor.
   [Split a suite across CI jobs](sharding.md) shows a build that uses it.
-- **Can a suite that takes no screenshots still get a suite index?** `variance
-  collect --shard 1/4 --out evidence-1.json` reads which story renders which
-  component with no baseline and no image; `variance collect merge` folds the
-  parts into one index.
+- **Can a visual suite be indexed without taking screenshots?** `variance
+  collect --shard 1/4 --out evidence-1.json` writes the suite index, the file
+  that says which story or page renders which component, with no baseline and
+  no image; `variance collect merge` folds the shards' parts into one index.
   [`collect` in the CLI reference](../packages/cli/README.md#collect-the-suite-index-without-a-visual-run)
   covers the parts and the merge.
 - **Can a build step be skipped when nothing it read changed?** `variance job
@@ -92,12 +94,12 @@ lists the refusals and how the files are served.
   the last item"` prints the functions one case ran, the branches it took and
   the values it was handed. [Read what one test ran](test-stories.md) explains
   the steps.
-- **Where did two stories go through a module differently?** `variance journeys
-  --file app/src/components/CartCard.tsx` names the regions of a module that
-  one story ran and another did not. [The path an execution took](journeys.md)
+- **Where did two visual subjects go through a module differently?** `variance
+  journeys --file app/src/components/CartCard.tsx` names the regions of a
+  module that one subject, such as a Storybook story, ran and another did not. [The path an execution took](journeys.md)
   explains the record behind it.
 
-## `coverage`, `restrictions`: count what suites run and check imports
+## `coverage`: count what each kind of suite runs
 
 - **How much of the code does each kind of suite run?** `variance coverage`
   counts the regions each suite ran, from the records the suites already wrote,
@@ -105,6 +107,8 @@ lists the refusals and how the files are served.
   [Coverage in the CLI reference](../packages/cli/README.md#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)
   lists its formats, and [own fewer tests](own-fewer-tests.md) uses it to find
   tests to drop.
+## `restrictions`: check imports against your rules
+
 - **Does an import break a rule you set?** `variance restrictions` checks every
   import in the repository against the rules in `.relations.json` files, in one
   pass, without a lint run.
