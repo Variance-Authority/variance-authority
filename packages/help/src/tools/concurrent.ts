@@ -1,8 +1,8 @@
 /**
  * `docs_concurrent` — which other unmerged work touches what this checkout's
  * change touches, or the files and lines the asker names before it edits them:
- * the other worktrees of the repository, and the open pull requests `gh`
- * lists, each named once with what it shares.
+ * the other worktrees of the repository, and the open pull or merge requests
+ * the forge's CLI lists, each named once with what it shares.
  *
  * It reads and stops there. Sharing a file or a line is a place two changes
  * meet, not a conflict, and sharing nothing is a finding within what was read,
@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type ListedPullRequest, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
+import { FILES_LISTED, GITHUB, mainlineRemote, proposalsOn, remoteOf, type ForgeWords } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
@@ -26,43 +27,18 @@ import { filesOf, placesOf } from './orient.js';
  */
 export const MAINLINE = 'refs/remotes/origin/HEAD';
 
-/** How long `gh` may take before it is stopped and the pull requests are named as not read: a stalled network answers nothing. */
-const GH_TIMEOUT_MS = 30_000;
-
-/** As many open pull requests as are read; a list this long says more may be open. */
-const PULL_REQUESTS_READ = 200;
-
-/** As many files of one pull request as `gh pr list` gives: its query asks for the first 100, so a list this long may miss some. */
-const FILES_LISTED = 100;
-
 /** The answer, and what of it could not be read. */
 export interface Concurrent extends UnmergedChanges {
-  /** Why the open pull requests were not read, when they were not. */
+  /** The forge whose CLI read the open proposals, when one did or failed to. */
+  readonly forge?: ForgeWords;
+  /** Why the open proposals were not read, when the CLI that owns the host could not read them. */
   readonly pullRequestsUnread?: string;
-  /** Why none can be open, when no remote is on GitHub: there was nothing to read, and nothing failed. */
+  /** Why none can be open, when no remote names a host: there was nothing to read, and nothing failed. */
   readonly pullRequestsNone?: string;
-  /** True when `gh` listed as many as were asked for, so more may be open. */
+  /** The mainline remote's host, when no adapter owns it, and each adapter's reason. Nothing failed. */
+  readonly proposalsUnowned?: { readonly host?: string; readonly why: readonly string[] };
+  /** True when the CLI listed as many as were asked for, so more may be open. */
   readonly pullRequestsCapped?: boolean;
-}
-
-/**
- * What `gh` says when no remote of the checkout is on a GitHub host it knows: its refusal to name a repository, not a failure to read one.
- * Its wording is `gh`'s, in `pkg/cmd/factory/remote_resolver.go` of `cli/cli`; a reworded refusal reads as a failure again.
- */
-const NO_GITHUB_HOST = 'point to a known GitHub host';
-
-/**
- * Whether a remote URL names a host, as git reads it: a `scheme://` URL other
- * than `file://`, or the scp-like `host:path`, whose colon comes before any
- * slash. A path and a `file://` URL name none: they are repositories on this
- * machine, which no pull request can be open on.
- */
-function hosted(url: string): boolean {
-  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
-  if (scheme !== null) return scheme[1]?.toLowerCase() !== 'file';
-  const colon = url.indexOf(':');
-  const slash = url.indexOf('/');
-  return colon > 0 && (slash === -1 || colon < slash);
 }
 
 /** The fetch and push URLs of each remote of the checkout at `root`, as git rewrites them: `gh` names a repository by either. */
@@ -74,38 +50,13 @@ function remoteUrls(root: string): readonly string[] {
 }
 
 /**
- * Open pull requests from `gh`, why they were not read, or why none can be
- * open. `gh` is not asked when no remote names a host and `GH_REPO` names no
- * repository in their place; otherwise `gh` decides which hosts are GitHub,
- * Enterprise hosts it is logged in to among them.
+ * The open proposals on the forge of the checkout at `root`, read by the
+ * adapter whose CLI owns the host of the remote `mainline` tracks. No CLI is
+ * asked when no remote names a host and `GH_REPO` names no repository in their place.
  */
-export function openPullRequests(root: string): { readonly listed: readonly ListedPullRequest[] } | { readonly unread: string } | { readonly none: string } {
-  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some(hosted)) return { none: 'no remote of this checkout is on GitHub' };
-  let out: string;
-  try {
-    out = execFileSync('gh', ['pr', 'list', '--state', 'open', '--limit', String(PULL_REQUESTS_READ), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], {
-      timeout: GH_TIMEOUT_MS,
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: Infinity,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (error) {
-    const code = (error as { code?: unknown }).code;
-    if (code === 'ENOENT') return { unread: '`gh` is not installed' };
-    const stderr = (error as { stderr?: unknown }).stderr;
-    if (typeof stderr === 'string' && stderr.includes(NO_GITHUB_HOST)) {
-      return { none: 'no remote of this checkout is on a GitHub host `gh` knows' };
-    }
-    const status = (error as { status?: unknown }).status;
-    return { unread: `\`gh pr list\` failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}` };
-  }
-  try {
-    const rows = JSON.parse(out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
-    return { listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
-  } catch {
-    return { unread: '`gh pr list` answered with something that is not its JSON' };
-  }
+export function openProposals(root: string, mainline: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none'; readonly why: string } {
+  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout is on GitHub' };
+  return proposalsOn(root, mainlineRemote(root, mainline));
 }
 
 /**
@@ -124,20 +75,21 @@ export function plannedOf(said: readonly string[]): readonly PlannedPlace[] {
 /**
  * What the checkout at `root` shares with every other unmerged change,
  * measured from `mainline`: its own change, or the `planned` places when any
- * are named. `gh` is asked only when there is something to compare.
+ * are named. The forge is asked only when there is something to compare.
  */
 export function concurrentOf(root: string, mainline: string = MAINLINE, planned: readonly PlannedPlace[] = []): Concurrent {
-  let pulls: ReturnType<typeof openPullRequests> | undefined; // set only when the comparison asked for them
+  let pulls: ReturnType<typeof openProposals> | undefined; // set only when the comparison asked for them
   const listed = (): readonly ListedPullRequest[] => {
-    pulls = openPullRequests(root);
-    return 'listed' in pulls ? pulls.listed : [];
+    pulls = openProposals(root, mainline);
+    return pulls.kind === 'read' ? pulls.listed : [];
   };
   try {
     const read = unmergedChanges(root, mainline, listed, planned);
     if (pulls === undefined) return read;
-    if ('unread' in pulls) return { ...read, pullRequestsUnread: pulls.unread };
-    if ('none' in pulls) return { ...read, pullRequestsNone: pulls.none };
-    return pulls.listed.length >= PULL_REQUESTS_READ ? { ...read, pullRequestsCapped: true } : read;
+    if (pulls.kind === 'none') return { ...read, pullRequestsNone: pulls.why };
+    if (pulls.kind === 'unowned') return { ...read, proposalsUnowned: { ...(pulls.host === undefined ? {} : { host: pulls.host }), why: pulls.why } };
+    if (pulls.kind === 'unread') return { ...read, forge: pulls.words, pullRequestsUnread: pulls.why };
+    return { ...read, forge: pulls.words, ...(pulls.listed.length >= pulls.words.limit ? { pullRequestsCapped: true } : {}) };
   } catch (error) {
     throw operatorError(
       `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
@@ -147,20 +99,20 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
   }
 }
 
-function placeOf(place: UnmergedPlace): string {
+function placeOf(place: UnmergedPlace, words: ForgeWords): string {
   return place.kind === 'worktree'
     ? `worktree ${place.path}${place.branch === undefined ? '' : ` (${place.branch})`}`
-    : `pull request #${String(place.number)} (${place.branch})`;
+    : `${words.noun} ${words.sigil}${String(place.number)} (${place.branch})`;
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
   ranges.map(({ start, end }) => (start === end ? String(start) : `${String(start)}-${String(end)}`)).join(', ');
 
-function shared(one: Sharing): readonly string[] {
+function shared(one: Sharing, words: ForgeWords): readonly string[] {
   // Two places of one change: the pull request is the second, so a worktree leads.
   const places = [...one.places].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'worktree' ? -1 : 1));
   return [
-    places.map(placeOf).join(', '),
+    places.map((place) => placeOf(place, words)).join(', '),
     ...[...one.lines].map(([file, ranges]) => `  same lines: ${file} ${spans(ranges)}`),
     ...(one.files.length === 0 ? [] : [`  same file: ${one.files.join(', ')}`]),
   ];
@@ -178,23 +130,25 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
       naming(spell),
     ].join('\n');
   }
+  const words = read.forge ?? GITHUB;
   const why = { 'head-not-held': 'its head is not in this clone', 'lines-unread': 'git could not read its lines' } as const;
   const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
-    place.kind === 'pull-request' ? [`#${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
+    place.kind === 'pull-request' ? [`${words.sigil}${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
   return [
     read.asked === 'named'
       ? `Planned: ${plural(read.files, 'file')} named, compared at ${read.base.slice(0, 12)}, this checkout's merge base with ${read.mainline}.`
       : `This change: ${plural(read.files, 'file')} changed since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
     'Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.',
     '',
-    ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one), ''])),
+    ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one, words), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
     ...filesOnly,
-    ...read.otherBase.map(({ number, base }) => `#${String(number)}: \`gh\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
-    ...read.filesCut.map((number) => `#${String(number)}: \`gh\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
-    ...(read.pullRequestsUnread === undefined ? [] : [`Open pull requests were not read: ${read.pullRequestsUnread}.`]),
+    ...read.otherBase.map(({ number, base }) => `${words.sigil}${String(number)}: \`${words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
+    ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
+    ...(read.pullRequestsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.pullRequestsUnread}.`]),
     ...(read.pullRequestsNone === undefined ? [] : [`No open pull requests to read: ${read.pullRequestsNone}.`]),
-    ...(read.pullRequestsCapped === true ? [`Only the first ${String(PULL_REQUESTS_READ)} open pull requests were read; more may be open.`] : []),
+    ...(read.proposalsUnowned === undefined ? [] : [`Open proposals ${read.proposalsUnowned.host === undefined ? 'of this checkout' : `on ${read.proposalsUnowned.host}`} are not read: no adapter owns that host (${read.proposalsUnowned.why.join('; ')}).`]),
+    ...(read.pullRequestsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
 }
@@ -203,8 +157,8 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
 export const concurrent: Tool<unknown> = {
   name: 'docs_concurrent',
   description:
-    'Other worktrees and open pull requests that change the files named, or this checkout\'s diff, ' +
-    'with the lines and files both changed. Reads git and `gh`; writes nothing.',
+    'Other worktrees and open pull or merge requests that change the files named, or this checkout\'s diff, ' +
+    'with the lines and files both changed. Reads git, and `gh` or `glab` for the host; writes nothing.',
   inputSchema: {
     type: 'object',
     properties: {

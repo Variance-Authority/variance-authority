@@ -1,7 +1,8 @@
 /**
  * The repository `variance ask concurrent` is asked about in the tests: a
  * mainline that is a remote-tracking ref, sibling worktrees, and the pull
- * requests a stub `gh` lists. Each case starts in a new home, with a `gh` that fails.
+ * requests a stub `gh` lists, or the merge requests a stub `glab` lists. Each
+ * case starts in a new home, with a `gh` that fails and a `glab` that owns no host.
  */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ beforeEach(() => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
   vi.stubEnv('GH_REPO', undefined); // the remotes name the repository, as on a checkout with nothing set
   gh('exit 1');
+  glab('exit 1');
 });
 
 afterEach(() => {
@@ -30,13 +32,40 @@ export function git(args: readonly string[], root: string): string {
   return execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
 }
 
-/** `gh` on the path, as a shell script whose body is `body`. */
-export function gh(body: string): void {
+/** `name` on the path, as a shell script whose body is `body`. */
+function stub(name: string, body: string): void {
   const bin = join(home, 'bin');
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(bin, 'gh'), 0o755);
-  vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
+  writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(bin, name), 0o755);
+  if (!(process.env['PATH'] ?? '').startsWith(`${bin}${delimiter}`)) vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
+}
+
+/** `gh` on the path, as a shell script whose body is `body`. */
+export const gh = (body: string): void => stub('gh', body);
+
+/** `glab` on the path, as a shell script whose body is `body`. */
+export const glab = (body: string): void => stub('glab', body);
+
+/**
+ * A `glab` logged in to `host` alone, whose API lists `requests` as open merge
+ * requests and each one's `paths` as its diffs. Every call's arguments are
+ * appended to `glab-asked` in the home.
+ */
+export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[] }[]): void {
+  writeFileSync(join(home, 'mrs.json'), JSON.stringify(requests.map(({ paths: _, ...request }) => request)));
+  for (const { iid, paths } of requests) writeFileSync(join(home, `diffs-${String(iid)}.json`), JSON.stringify(paths.map((path) => ({ old_path: path, new_path: path }))));
+  glab([
+    `echo "$*" >> '${join(home, 'glab-asked')}'`,
+    'case "$*" in',
+    `  "auth status --hostname ${host}") exit 0 ;;`,
+    '  "auth status "*) exit 1 ;;',
+    '  "config get host") echo gitlab.com ;;',
+    `  *"/diffs"*) iid=$(echo "$*" | sed 's|.*merge_requests/\\([0-9]*\\)/diffs.*|\\1|'); cat '${home}'/diffs-$iid.json ;;`,
+    `  *merge_requests*) cat '${join(home, 'mrs.json')}' ;;`,
+    '  *) exit 1 ;;',
+    'esac',
+  ].join('\n'));
 }
 
 /** A `gh pr list` that names `rows`, whatever it is asked. */

@@ -1,0 +1,37 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { asked, edit, gh, home, mergeRequests, primary, worktree } from './ask-concurrent.fixture.js';
+
+/** `variance ask concurrent` over the open merge requests a stub `glab` lists, when the mainline's remote is on a GitLab host. */
+
+describe('variance ask concurrent, with merge requests', () => {
+  it('names a merge request that changes a file this change does, read through `glab` from the host it is logged in to', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    gh("echo 'none of the git remotes configured for this repository point to a known GitHub host.' >&2; exit 1");
+    mergeRequests('gitlab.example', [
+      { iid: 7, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] },
+      { iid: 8, sha: 'e'.repeat(40), source_branch: 'apart', target_branch: 'main', paths: ['src/c.ts'] },
+    ]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !7 (theirs)\n  same file: src/a.ts');
+    expect(out).not.toContain('!8 (apart)');
+    expect(out).toContain('!7: its head is not in this clone, so only its files were compared.');
+    expect(out).not.toContain('not read');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.example projects/acme%2Fapp/merge_requests?state=opened');
+  });
+
+  it('reads the merge requests of the host `glab` names as its own, without a login there', async () => {
+    const root = primary('git@gitlab.com:acme/group/app.git');
+    const mine = worktree(root, 'mine');
+    mergeRequests('elsewhere.example', [{ iid: 3, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !3 (theirs)\n  same file: src/a.ts');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.com projects/acme%2Fgroup%2Fapp/merge_requests?state=opened');
+  });
+});
