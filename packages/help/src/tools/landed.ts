@@ -90,17 +90,19 @@ export function landedOf(root: string, input: Readonly<Record<string, unknown>>,
   return { ...read, ...asked, area, ...namesOf(root, asked.regions) };
 }
 
-/** The regions and commits of `read` the asked lines keep, and the removals among them whose place is not known; the whole reading when no lines were asked. */
-function withinLines(read: LandedChanges, lines: LandedArea['lines']): Pick<Landed, 'commits' | 'regions' | 'unplaced'> {
-  if (lines === undefined) return { commits: read.commits, regions: read.regions, unplaced: [] };
+/** The regions and commits of `read` the asked lines keep, and the removals and binary files among them whose place is not known; the whole reading when no lines were asked. */
+function withinLines(read: LandedChanges, lines: LandedArea['lines']): Pick<Landed, 'commits' | 'regions' | 'unplaced' | 'binary'> {
+  if (lines === undefined) return { commits: read.commits, regions: read.regions, unplaced: [], binary: read.binary };
   // A run that crosses the asked lines' edge counts only inside them.
   const regions = read.regions
     .filter((one) => one.file === lines.file && one.start <= lines.end && lines.start <= one.end)
     .map((one) => ({ ...one, start: Math.max(one.start, lines.start), end: Math.min(one.end, lines.end) }));
   // A commit that only removed lines is kept when they stood inside the asked lines or at their edge, or when where they stood is not known.
   const removed = read.removals.filter(({ file, after: at }) => file === lines.file && (at === undefined || (lines.start - 1 <= at && at <= lines.end)));
-  const kept = new Set([...regions.flatMap(({ commits }) => commits), ...removed.map(({ commit }) => commit)]);
-  return { commits: read.commits.filter(({ commit }) => kept.has(commit)), regions, unplaced: removed.filter(({ after: at }) => at === undefined) };
+  // A commit that wrote lines in the asked file is kept when the checkout holds it as binary: where they stand is not known.
+  const binary = read.binary.filter(({ file }) => file === lines.file);
+  const kept = new Set([...regions.flatMap(({ commits }) => commits), ...removed.map(({ commit }) => commit), ...binary.map(({ commit }) => commit)]);
+  return { commits: read.commits.filter(({ commit }) => kept.has(commit)), regions, unplaced: removed.filter(({ after: at }) => at === undefined), binary };
 }
 
 /** The exported top-level declarations whose lines meet a region: one that holds a region's edge, or starts inside one. */

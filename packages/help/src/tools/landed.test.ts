@@ -24,6 +24,7 @@ const read: Landed = {
   unpaired: [],
   removals: [],
   unplaced: [],
+  binary: [],
   area: { paths: ['src/a.ts'] },
   names: [{ name: 'parse', file: 'src/a.ts', line: 3 }],
   namesUnknown: [],

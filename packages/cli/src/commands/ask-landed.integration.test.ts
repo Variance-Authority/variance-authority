@@ -49,6 +49,23 @@ describe('variance ask landed', () => {
     expect(out).toContain('Next: `variance covering --file src/a.ts --line 5`');
   });
 
+  it('says partial, and names the file, when a file a commit wrote lines in is binary in the checkout', async () => {
+    on('2026-10-01');
+    const root = primary();
+    edit(root, 'src/a.ts', 5, 'export const line5 = 50;');
+    dated(root, 'five', '2026-11-20');
+    write(root, 'src/a.ts', 'binary\0now\n');
+    dated(root, 'binary', '2026-11-21');
+    publish(root);
+
+    const answered = await asked(root, ['--files', 'src/a.ts', '--after', '2026-11-19']);
+
+    expect(answered.err).toBe('');
+    expect(answered.code).toBe(EXIT_CLEAN);
+    expect(answered.out).toMatch(/^src\/a\.ts: 2 commits landed since 2026-11-19 on .*; partial\.$/mu);
+    expect(answered.out).toMatch(/^ {2}src\/a\.ts is binary in this checkout, so where the lines [0-9a-f]{10} wrote stand is not known\.$/mu);
+  });
+
   it('as `docs_landed`, says a window nothing landed in is complete, says it joined no record, and names the question over a month', () => {
     on('2026-10-01');
     const root = primary();

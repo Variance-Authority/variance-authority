@@ -68,6 +68,8 @@ export interface LandedChanges {
   readonly unpaired: readonly LandedUnpaired[];
   /** Every run of lines a commit of the window removed, newest commit first: it wrote no line, so it gives no region. */
   readonly removals: readonly LandedRemoval[];
+  /** Each commit, newest first, that wrote lines in a file the checkout holds as binary: git gives such a file no lines, so where they stand is not known. */
+  readonly binary: readonly Pick<LandedRemoval, 'file' | 'commit'>[];
 }
 
 /** Whether a later hunk replaced only lines the commit wrote, one for one: then the checkout lines its credit gives are the commit's own. */
@@ -108,6 +110,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
   const cuts: LandedCut[] = [];
   const unpaired: LandedUnpaired[] = [];
   const removals: LandedRemoval[] = [];
+  const binary: Pick<LandedRemoval, 'file' | 'commit'>[] = [];
   for (const one of commits) {
     // bound: the area's files this one commit touched
     const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
@@ -121,6 +124,8 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     for (const [file, hunks] of read.hunks) {
       if (!absent.has(file)) removals.push(...hunks.filter((hunk) => hunk.newCount === 0).map((hunk) => removalAt(file, one.commit, hunk, standing.get(file) ?? [])));
     }
+    const opaque = new Set(binaryIn(stands));
+    for (const file of written.hunks.keys()) if (opaque.has(file)) binary.push({ file, commit: one.commit });
     for (const [file, hunks] of written.hunks) {
       if (!absent.has(file) && (standing.get(file) ?? []).some((later) => !pairs(later, hunks) && hunks.some((own) => hunksMeet(later, own)))) unpaired.push({ file, commit: one.commit });
     }
@@ -129,7 +134,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
-  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD'), unpaired, removals };
+  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD'), unpaired, removals, binary };
 }
 
 /**
@@ -147,6 +152,11 @@ export function unheldBy(root: string, line: Pick<LandedChanges, 'tip' | 'after'
 /** The files a diff adds: `--- /dev/null` over their header, under either prefix, since `-R` swaps them. */
 function added(diff: string): readonly string[] {
   return [...diff.matchAll(/^--- \/dev\/null\n\+\+\+ (.+)$/gmu)].flatMap((match) => diffPath(match[1]!) ?? []);
+}
+
+/** The files a diff reads as binary on either side: git prints them as one line and no hunk, so none of their lines are placed. */
+function binaryIn(diff: string): readonly string[] {
+  return [...diff.matchAll(/^Binary files [ab]\/(.+) and [ab]\/\1 differ$/gmu)].map((match) => match[1]!);
 }
 
 /** Of the files `commit` added, those git reads as moved from another path. */
