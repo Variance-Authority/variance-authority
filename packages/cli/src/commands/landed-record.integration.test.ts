@@ -46,7 +46,7 @@ describe('regionsOf', () => {
 
     const read = regionsOf(answer);
 
-    expect(read.reached).toEqual([{ file: 'src/a.ts', name: 'parse', kind: 'function', startLine: 10, endLine: 30, cases: 3 }]);
+    expect(read.reached).toEqual([{ file: 'src/a.ts', name: 'parse', kind: 'function', startLine: 10, endLine: 30, cases: 3, named: ['0 (a.test.ts)', '1 (a.test.ts)'] }]);
     expect(read.unsure).toEqual([
       { file: 'src/a.ts', name: 'parse/map.arg0', kind: 'function', startLine: 13, endLine: 13, cases: 0, reach: 'unknown' },
       { file: 'src/a.ts', name: 'idle', kind: 'function', startLine: 32, endLine: 36, cases: 0, reach: 'unknown' },

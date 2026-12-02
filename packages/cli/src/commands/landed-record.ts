@@ -20,6 +20,9 @@ import { outermostOf, unrunOf } from './covering-frame.js';
 import { coveringAnswer } from './covering-suites.js';
 import type { Covering } from './covering.js';
 
+/** Cases named per reached region; `covering --file <path> --line <a>-<b>` names the rest. */
+const CASES_NAMED = 2;
+
 /** What each record says of the lines the window's commits wrote, or why it says nothing. */
 export async function landedRecords(root: string, read: Landed): Promise<readonly LandedRecord[]> {
   if (read.regions.length === 0) {
@@ -78,7 +81,7 @@ export function regionsOf(answer: Covering): Pick<Extract<LandedRecord, { reache
     const counted = (inner.length === 0 ? file.regions : inner).map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
     for (const { region, reach } of outermostOf(counted)) {
       const one = { file: file.file, name: region.name, kind: region.kind, startLine: region.startLine, endLine: region.endLine, cases: region.tests.length + (region.passengers?.length ?? 0) };
-      if (reach === 'entered') reached.push(one);
+      if (reach === 'entered') reached.push({ ...one, named: [...region.tests, ...(region.passengers ?? [])].slice(0, CASES_NAMED).map((test) => `${test.name} (${test.file})`) });
       else if (reach === 'hole' || reach === 'unwalked') unreached.push(one);
       else unsure.push({ ...one, reach });
     }

@@ -52,7 +52,7 @@ export interface LandedChanges {
   readonly cuts: readonly LandedCut[];
   /** The clone holds less of the line than the remote does. */
   readonly shallow: boolean;
-  /** The window's commits the checkout does not hold, newest first: their lines have no place in it. */
+  /** The window's commits the checkout does not hold, newest first: the lines they wrote are carried onto a tree without them, so their numbers are not sure. */
   readonly unheld: readonly string[];
 }
 

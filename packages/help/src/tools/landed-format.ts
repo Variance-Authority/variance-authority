@@ -23,6 +23,8 @@ export interface RecordRegion {
   readonly endLine: number;
   /** The cases that called into it; none is the finding. */
   readonly cases: number;
+  /** The first of those cases, each as `<name> (<file>)`; the rest are counted, and `covering` names them all. */
+  readonly named?: readonly string[];
   /** Where no case is known to have called it, the record's word for why: `loaded`, `overwritten`, `unknown`. */
   readonly reach?: string;
 }
@@ -59,7 +61,7 @@ function statusOf(read: Landed): readonly string[] {
   const gaps = [
     ...read.cuts.map((cut) => `${cut.file} was moved from ${cut.from} in ${short(cut.commit)}, and its history before that is not read`),
     ...(read.shallow ? ['this is a shallow clone, so the log holds only the commits it was fetched with'] : []),
-    ...(read.unheld.length === 0 ? [] : [`this checkout does not hold ${read.unheld.map(short).join(', ')}, so the lines ${read.unheld.length === 1 ? 'it' : 'they'} wrote have no place in it; check out the mainline to read them`]),
+    ...(read.unheld.length === 0 ? [] : [`this checkout does not hold ${read.unheld.map(short).join(', ')}, so the lines ${read.unheld.length === 1 ? 'it' : 'they'} wrote may be numbered wrongly here, or missed; check out the mainline to read them`]),
   ];
   return gaps.length === 0 ? ['complete'] : ['partial', ...gaps.map((gap) => `  ${gap}.`)];
 }
@@ -86,13 +88,21 @@ function recordSaid(read: Landed, records: readonly LandedRecord[] | undefined):
       rows.length === 0 ? [] : [`${title}, ${String(rows.length)}:`, ...rows.slice(0, SHOWN).map(row), ...more(rows.length, 'region')];
     return [
       `${whose} ${record.at === undefined ? 'at a commit it does not name' : `at ${short(record.at)}`}, a projection: its cases ran that commit's lines, carried onto the lines the window's commits wrote.`,
-      ...list('reached by a case', record.reached, (one) => `${region(one)}, ${plural(one.cases, 'case')}`),
+      ...list('reached by a case', record.reached, (one) => casesSaid(region(one), one)),
       ...list('reached by no case', record.unreached, region),
       ...list('not known to be reached', record.unsure, (one) => `${region(one)}, ${one.reach ?? 'unknown'}`),
       ...(record.unknown.length === 0 ? [] : [`  the record holds no row of ${record.unknown.join(', ')}.`]),
       ...(record.at === undefined ? [] : afterSaid(read, record.after)),
     ];
   });
+}
+
+/** A reached region's row, then the cases it names, one a line, and how many more reached it. */
+function casesSaid(row: string, one: RecordRegion): string {
+  const named = one.named ?? [];
+  if (named.length === 0) return `${row}, ${plural(one.cases, 'case')}`;
+  const rest = one.cases - named.length;
+  return [`${row}, ${plural(one.cases, 'case')}:`, ...named.map((name) => `    ${name}`), ...(rest > 0 ? [`    and ${String(rest)} more`] : [])].join('\n');
 }
 
 /** The window's regions written after the record's commit: no case of the record ran them, whatever it reached. */

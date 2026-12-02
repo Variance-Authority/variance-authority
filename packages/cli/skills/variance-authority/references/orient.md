@@ -266,7 +266,7 @@ is not counted.
 suite. It asks only about the lines the window's commits wrote, inside the
 asked lines — not a branch's own commits, nor an edit not committed — and reads
 each recorded region they fall in as `covering` reads its reach: reached by a
-case, with how many; reached by no case; or not known to be reached, with why.
+case, with how many and the first two by name; reached by no case; or not known to be reached, with why.
 The record was written at one commit and the change spans many, so the join is
 a projection and says so, and the regions written by commits the record's
 commit does not hold are listed: no case of it ran them. A suite with no record
@@ -274,7 +274,7 @@ says why. The `docs_landed` tool reads no record, and says so.
 
 The answer is `complete`, or `partial` with the reason: a file the window moved
 in from another path, whose history before the move is not read; a checkout
-that does not hold a commit of the window, whose lines have no place in it; or a
+that does not hold a commit of the window, whose lines it cannot number surely; or a
 shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
 for. Open proposals on the area are `concurrent`'s.
 

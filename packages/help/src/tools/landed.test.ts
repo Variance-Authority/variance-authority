@@ -46,7 +46,7 @@ describe('formatLanded', () => {
       {
         suite: 'unit',
         at: older,
-        reached: [{ file: 'src/a.ts', name: 'parse', kind: 'function', startLine: 3, endLine: 5, cases: 2 }],
+        reached: [{ file: 'src/a.ts', name: 'parse', kind: 'function', startLine: 3, endLine: 5, cases: 3, named: ['parses a date (a.test.ts)', 'parses a span (a.test.ts)'] }],
         unreached: [{ file: 'src/a.ts', name: '', kind: 'module', startLine: 9, endLine: 9, cases: 0 }],
         unsure: [{ file: 'src/a.ts', name: 'load', kind: 'function', startLine: 12, endLine: 14, cases: 0, reach: 'loaded' }],
         unknown: [],
@@ -57,7 +57,7 @@ describe('formatLanded', () => {
     ]);
 
     expect(out).toContain('Record of unit at bbbbbbbbbb, a projection:');
-    expect(out).toContain('  src/a.ts:3-5 parse, 2 cases');
+    expect(out).toContain('  src/a.ts:3-5 parse, 3 cases:\n    parses a date (a.test.ts)\n    parses a span (a.test.ts)\n    and 1 more');
     expect(out).toContain('reached by no case, 1:\n  src/a.ts:9 the module\'s own lines');
     expect(out).toContain('not known to be reached, 1:\n  src/a.ts:12-14 load, loaded');
     expect(out).toContain('  changed after the record, so no case of it ran these lines, 1 region:\n  src/a.ts:3-5 by aaaaaaaaaa');
@@ -82,7 +82,7 @@ describe('formatLanded', () => {
 
     expect(out.split('\n').slice(0, 2)).toEqual([
       'src/a.ts: 2 commits landed since 2026-11-18 on refs/remotes/origin/main at aaaaaaaaaa, read by first parents; partial.',
-      '  this checkout does not hold aaaaaaaaaa, so the lines it wrote have no place in it; check out the mainline to read them.',
+      '  this checkout does not hold aaaaaaaaaa, so the lines it wrote may be numbered wrongly here, or missed; check out the mainline to read them.',
     ]);
   });
 
