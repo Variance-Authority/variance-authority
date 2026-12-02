@@ -37,7 +37,7 @@ vi.mock('@variance-authority/sense/story', async (original) => ({
     return {
       file: sides[0]!.readings[0]!.file, name: sides[0]!.readings[0]!.name,
       sides: sides.map((side) => ({ name: side.name, readings: side.readings.length, stopped: 0 })),
-      only: [], orders: [], unsteady: { places: 0, said: 0, order: 0 }, edited: [], single: true,
+      only: [], orders: [], unsteady: { places: 0, said: 0, order: 0 }, leftOut: [], single: true,
     };
   },
 }));
@@ -193,7 +193,7 @@ describe('three sides printed', () => {
       ],
       orders: [{ pair: [{ said: 'console.log paid' }, { place: PLACE }], before: ['charges', 'charges off'], after: ['as mike'] }],
       unsteady: { places: 0, said: 0, order: 0 },
-      edited: [],
+      leftOut: [],
       single: false,
     };
 

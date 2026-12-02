@@ -271,7 +271,7 @@ describe('two sides of a case', () => {
     ]);
     expect(comparison.only).toEqual([]);
     expect(comparison.orders).toEqual([]);
-    expect(comparison.edited).toEqual(['src/cart.ts']);
+    expect(comparison.leftOut).toEqual([]);
   });
 
   it('list no region of a file whose text before an edit the record cannot name, and name the file', () => {
@@ -289,7 +289,7 @@ describe('two sides of a case', () => {
     ]);
     expect(comparison.only).toEqual([{ sides: ['passed'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 0' })], said: [] }, { sides: ['threw'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 1' })], said: [] }]);
     expect(comparison.orders).toEqual([]);
-    expect(comparison.edited).toEqual(['src/cart.ts']);
+    expect(comparison.leftOut).toEqual(['src/cart.ts']);
   });
 
   it('list no region of a file every reading ran at two texts of, one the record cannot name', () => {
@@ -302,14 +302,14 @@ describe('two sides of a case', () => {
     const comparison = compareLoaded(ROOT, [passed(both([0, 1, 5]), both([0, 1, 5])), threw(both([0, 5, 6], true), both([0, 5, 6], true))]);
 
     expect(comparison.only).toEqual([]);
-    expect(comparison.edited).toEqual(['src/cart.ts']);
+    expect(comparison.leftOut).toEqual(['src/cart.ts']);
   });
 
-  it('name no file edited when every reading ran one text of it', () => {
-    expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).edited).toEqual([]);
+  it('leave out no file when every reading ran one text of it', () => {
+    expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).leftOut).toEqual([]);
   });
 
-  it('name no file edited when one reading probed a text another only marked as loaded, or ran it in two realms as the others did', () => {
+  it('leave out no file when one reading probed a text another only marked as loaded, or ran it at two texts the record names', () => {
     const as = (ids: string[], stopped = false): Loaded => {
       const read = reading([], [], stopped);
       return {
@@ -318,8 +318,8 @@ describe('two sides of a case', () => {
         regions: ids.map(() => CART),
       };
     };
-    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a']), as(['src/cart.ts@0a'])), threw(as(['src/cart.ts@~0a'], true), as(['src/cart.ts@~0a'], true))]).edited).toEqual([]);
-    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a', 'src/cart.ts@1f']), as(['src/cart.ts@1f', 'src/cart.ts@0a'])), threw(as(['src/cart.ts@0a', 'src/cart.ts@1f'], true), as(['src/cart.ts@0a', 'src/cart.ts@1f'], true))]).edited).toEqual([]);
+    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a']), as(['src/cart.ts@0a'])), threw(as(['src/cart.ts@~0a'], true), as(['src/cart.ts@~0a'], true))]).leftOut).toEqual([]);
+    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a', 'src/cart.ts@1f']), as(['src/cart.ts@1f', 'src/cart.ts@0a'])), threw(as(['src/cart.ts@0a', 'src/cart.ts@1f'], true), as(['src/cart.ts@0a', 'src/cart.ts@1f'], true))]).leftOut).toEqual([]);
   });
 
   it('say so when a side has one reading, since one run cannot be told apart from a run that went another way', () => {
@@ -404,11 +404,11 @@ describe('sides that are different cases', () => {
       threw(left('1f', [5, 4, 1], [[0, 0, 2, 2], [2, 0, 1, 1]]), left('1f', [5, 4, 1], [[0, 0, 2, 2], [2, 0, 1, 1]])),
     ]);
 
-    expect(comparison.edited).toEqual(['src/format.ts']);
+    expect(comparison.leftOut).toEqual(['src/format.ts']);
     expect(comparison.orders).toEqual([]);
   });
 
-  it('judge a file edited only by what the readings compared ran, not by what ran before a case of another', () => {
+  it('judge a file left out only by what the readings compared ran, not by what ran before a case of another', () => {
     // The second case's tape holds `cart.ts` at a text nothing names, reached
     // only before the case began, which a comparison of two cases leaves out.
     const second = (): Loaded => {
@@ -421,7 +421,7 @@ describe('sides that are different cases', () => {
     };
     const comparison = compareLoaded(ROOT, [{ name: 'first', readings: [first(), first()] }, { name: 'second', readings: [second(), second()] }]);
 
-    expect(comparison.edited).toEqual([]);
+    expect(comparison.leftOut).toEqual([]);
     expect(comparison.only.flatMap((only) => only.places.map(({ path }) => path))).toEqual(['for#0/body', 'for#0/body/if#0/then']);
   });
 

@@ -253,9 +253,9 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing to compare it with* means a side holds no reading: the route
   printed is the newest reading of the other, and the line names the side that
   is missing. Record that side before you compare.
-- *edited between the readings* names files the readings ran at more than one
-  text of. Where the record cannot name a file's regions on one text, nothing
-  in that file is listed, either way: the rest of the comparison still holds.
+- *left out of the comparison* names files the readings ran at a text whose
+  regions the record cannot name, beside another text. Nothing in those files
+  is listed, either way: the rest of the comparison still holds.
 - *one reading on a side* means the comparison cannot separate the side from the
   run. `last` always prints it. Record the test again under each side before you
   conclude.

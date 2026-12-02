@@ -111,8 +111,8 @@ export interface Comparison {
   readonly orders: readonly Order[];
   /** What differs between readings of one side as well: counted, never listed. */
   readonly unsteady: { readonly places: number; readonly said: number; readonly order: number };
-  /** Files one reading ran at another text of than another did, and files the readings ran at more than one text of where the record cannot name one's regions, in code-unit order; for the latter, none of the file's regions or their order is compared. */
-  readonly edited: readonly string[];
+  /** Files left out of the comparison, in code-unit order: each ran at a text whose regions the record cannot name, beside another text. */
+  readonly leftOut: readonly string[];
   /** Whether a side holds one reading, so no difference can be told from a run that just went another way. */
   readonly single: boolean;
 }
@@ -168,7 +168,7 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
   // What ran before a case is a difference between readings of one case, and
   // between different cases only their places in the file.
   const cases = new Set(sides.flatMap((side) => side.readings.map(({ story }) => `${story.file}\0${story.name}`)));
-  const { edited, unmatched } = editedFiles(root, sides, cases.size === 1);
+  const unmatched = leftOutFiles(root, sides, cases.size === 1);
   const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1, unmatched)));
   const case_ = sides.flatMap((side) => side.readings)[0]?.story;
 
@@ -193,41 +193,32 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
       after: named(sides.map((_, at) => at).filter((at) => !before.includes(at))),
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
-    edited,
+    leftOut: [...unmatched].sort(codeUnitOrder),
     single: reads.some((side) => side.length < 2),
   };
 }
 
 /**
- * Every file one reading ran at another text of than another reading did, in
- * the visits the comparison reads (what ran before a case only for one case), by
- * the digest a tape's row names its module with; and every file the readings
- * ran at more than one text of, within one reading or across them, where the
- * record cannot name the regions of one of the texts, whose regions and moments
- * are all left out: a region named on the other text alone would be listed for
- * want of a counterpart, and its moments are reached at another grain there.
+ * Every file the visits the comparison reads (what ran before a case only for
+ * one case) ran at more than one text of, by the digest a tape's row names its
+ * module with, where the record cannot name the regions of one of the texts:
+ * its regions and moments are all left out, since a region named on another
+ * text alone would be listed for want of a counterpart, and its moments are
+ * reached at another grain there.
  */
-function editedFiles(root: string, sides: readonly LoadedSide[], before: boolean): { edited: string[]; unmatched: Set<string> } {
+function leftOutFiles(root: string, sides: readonly LoadedSide[], before: boolean): Set<string> {
   const texts = new Map<string, Set<string>>();
-  const digests = new Map<string, Set<string>>();
   const unnamed = new Set<string>();
   for (const { story, files, regions } of sides.flatMap((side) => side.readings)) {
-    const ran = new Map<string, string[]>();
     const starts = rowStarts(story);
-    const rows = new Set([...(before ? story.before : []), ...story.visits].map((visit) => rowAt(starts, visit & 0x7fffffff)));
-    [...rows].sort((one, two) => one - two).forEach((row) => {
+    for (const row of new Set([...(before ? story.before : []), ...story.visits].map((visit) => rowAt(starts, visit & 0x7fffffff)))) {
       const [id] = story.rows[row]!;
       const file = inCheckout(root, files[row]!);
-      const digest = moduleIds.ID.exec(id)?.[3] ?? id;
-      ran.set(file, [...(ran.get(file) ?? []), digest]);
-      digests.set(file, (digests.get(file) ?? new Set()).add(digest));
+      texts.set(file, (texts.get(file) ?? new Set()).add(moduleIds.ID.exec(id)?.[3] ?? id));
       if (regions[row] === undefined) unnamed.add(file);
-    });
-    for (const [file, digests] of ran) texts.set(file, (texts.get(file) ?? new Set()).add([...new Set(digests)].sort(codeUnitOrder).join(',')));
+    }
   }
-  const unmatched = new Set([...digests].filter(([file, ran]) => ran.size > 1 && unnamed.has(file)).map(([file]) => file));
-  const edited = [...texts].filter(([file, ran]) => ran.size > 1 || unmatched.has(file)).map(([file]) => file).sort(codeUnitOrder);
-  return { edited, unmatched };
+  return new Set([...texts].filter(([file, ran]) => ran.size > 1 && unnamed.has(file)).map(([file]) => file));
 }
 
 /** Where each of a tape's rows starts among its visits' indexes. */

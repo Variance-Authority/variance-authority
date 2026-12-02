@@ -286,12 +286,10 @@ The comparison can also answer in three other ways:
 - **With one reading in a group**, the comparison cannot distinguish what the
   group does from what that one run happened to do, and it prints that under its
   first line. Record the test again. The runs you made earlier still count.
-- **`edited between the readings`** names each file the runs ran at more than
-  one text of, such as the file you edited between a run that passed and one
-  that failed. A function or branch in it is compared only where the record
-  knows its regions on every text; where it does not, nothing in that file is
-  listed, because no region of the earlier text can be matched to one of the
-  later.
+- **`left out of the comparison`** names each file the runs ran at a text
+  whose regions the record cannot name, beside another text of it, most often
+  one you edited between the runs. Nothing in that file is listed, because no
+  function or branch of that text can be matched to one of the other.
 
 What the browser said of its frames, the [paint, layout and long-frame
 notes](#what-the-browser-painted-held-and-moved), is left out of every

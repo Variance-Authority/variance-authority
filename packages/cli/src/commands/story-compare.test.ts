@@ -16,7 +16,7 @@ const COMPARISON: Comparison = {
   ],
   orders: [{ pair: [{ said: 'eyes click on button "Save" in SaveBar' }, { place: PRICE }], before: ['passed'], after: ['threw'] }],
   unsteady: { places: 1, said: 4, order: 37 },
-  edited: [],
+  leftOut: [],
   single: false,
 };
 
@@ -83,12 +83,12 @@ describe('readings of one case compared', () => {
     ]);
   });
 
-  it('names the files the readings ran at more than one text of, and leaves out one whose regions the record cannot name on one of its texts', () => {
-    const edited: Comparison = { ...COMPARISON, edited: ['src/cart.ts', 'src/price.ts'] };
-    expect(formatComparison(edited, 'text').split('\n').slice(0, 3)).toEqual([
+  it('names the files left out of the comparison, each run at a text whose regions the record cannot name', () => {
+    const leftOut: Comparison = { ...COMPARISON, leftOut: ['src/cart.ts', 'src/price.ts'] };
+    expect(formatComparison(leftOut, 'text').split('\n').slice(0, 3)).toEqual([
       'compare  src/cart.test.ts > cart > removes the last item',
       '  passed (3 readings) against threw (2 readings, every one threw)',
-      '  edited between the readings: src/cart.ts and src/price.ts; a file whose regions the record cannot name on one of its texts is left out of the comparison',
+      '  left out of the comparison: src/cart.ts and src/price.ts, each run at a text whose regions the record cannot name',
     ]);
   });
 
