@@ -261,12 +261,12 @@ own (gitlab.com unless set) or is logged in to it, listing up to 100 open merge
 requests and each one's diffs, named `!<n>`. Otherwise `gh` reads GitHub,
 Enterprise hosts it is logged in to included, up to 200 open pull requests. When
 the CLI that owns the host fails, the worktrees still answer and its proposals
-are named as not read, as they are when `gh` is not installed. When no CLI here
-reads the host — `glab` does not own it, and `gh` knows no GitHub host among the
-remotes or holds no login — the answer names the host and says its open
-proposals are not read, with each CLI's reason; nothing failed. When every remote fetches from and pushes to paths on
+are named as not read. When no CLI here reads the host — each is not installed,
+or `glab` does not own it and `gh` knows no GitHub host among the remotes or
+holds no login — the answer names the host and says its open proposals are not
+read, with each CLI's reason; nothing failed. When every remote fetches from and pushes to paths on
 this machine, and `GH_REPO` names no repository, no CLI is asked: there are no
-open pull requests to read.
+open proposals to read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 

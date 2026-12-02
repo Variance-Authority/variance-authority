@@ -32,13 +32,13 @@ export interface Concurrent extends UnmergedChanges {
   /** The forge whose CLI read the open proposals, when one did or failed to. */
   readonly forge?: ForgeWords;
   /** Why the open proposals were not read, when the CLI that owns the host could not read them. */
-  readonly pullRequestsUnread?: string;
+  readonly proposalsUnread?: string;
   /** Why none can be open, when no remote names a host: there was nothing to read, and nothing failed. */
-  readonly pullRequestsNone?: string;
+  readonly proposalsNone?: string;
   /** The mainline remote's host, when no CLI here reads it, and each one's reason. Nothing failed. */
   readonly proposalsUnowned?: { readonly host?: string; readonly why: readonly string[] };
   /** True when the CLI listed as many as were asked for, so more may be open. */
-  readonly pullRequestsCapped?: boolean;
+  readonly proposalsCapped?: boolean;
 }
 
 /** The fetch and push URLs of each remote of the checkout at `root`, as git rewrites them: `gh` names a repository by either. */
@@ -55,7 +55,7 @@ function remoteUrls(root: string): readonly string[] {
  * asked when no remote names a host and `GH_REPO` names no repository in their place.
  */
 export function openProposals(root: string, mainline: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none'; readonly why: string } {
-  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout is on GitHub' };
+  if (process.env['GH_REPO'] === undefined && !remoteUrls(root).some((url) => remoteOf(url) !== undefined)) return { kind: 'none', why: 'no remote of this checkout has a host' };
   return proposalsOn(root, mainlineRemote(root, mainline));
 }
 
@@ -86,10 +86,10 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
   try {
     const read = unmergedChanges(root, mainline, listed, planned);
     if (pulls === undefined) return read;
-    if (pulls.kind === 'none') return { ...read, pullRequestsNone: pulls.why };
+    if (pulls.kind === 'none') return { ...read, proposalsNone: pulls.why };
     if (pulls.kind === 'unowned') return { ...read, proposalsUnowned: { ...(pulls.host === undefined ? {} : { host: pulls.host }), why: pulls.why } };
-    if (pulls.kind === 'unread') return { ...read, forge: pulls.words, pullRequestsUnread: pulls.why };
-    return { ...read, forge: pulls.words, ...(pulls.listed.length >= pulls.words.limit ? { pullRequestsCapped: true } : {}) };
+    if (pulls.kind === 'unread') return { ...read, forge: pulls.words, proposalsUnread: pulls.why };
+    return { ...read, forge: pulls.words, ...(pulls.listed.length >= pulls.words.limit ? { proposalsCapped: true } : {}) };
   } catch (error) {
     throw operatorError(
       `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
@@ -145,10 +145,10 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...filesOnly,
     ...read.otherBase.map(({ number, base }) => `${words.sigil}${String(number)}: \`${words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
     ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` lists only its first ${String(FILES_LISTED)} files, so it may share more than this says.`),
-    ...(read.pullRequestsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.pullRequestsUnread}.`]),
-    ...(read.pullRequestsNone === undefined ? [] : [`No open pull requests to read: ${read.pullRequestsNone}.`]),
+    ...(read.proposalsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.proposalsUnread}.`]),
+    ...(read.proposalsNone === undefined ? [] : [`No open proposals to read: ${read.proposalsNone}.`]),
     ...(read.proposalsUnowned === undefined ? [] : [read.proposalsUnowned.host === undefined ? `Open proposals of this checkout are not read (${read.proposalsUnowned.why.join('; ')}).` : `Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),
-    ...(read.pullRequestsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
+    ...(read.proposalsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
 }

@@ -5,4 +5,6 @@
 
 `variance ask concurrent` and `docs_concurrent` read open merge requests on GitLab, through `glab`, as it reads open pull requests on GitHub through `gh`. The CLI for the mainline remote's host is chosen by asking each one whether it owns that host: `glab` owns its own host (gitlab.com unless set) and every host it is logged in to; `gh` owns GitHub and the Enterprise hosts it is logged in to. No setting is added and no token is stored. A merge request is named `merge request !<n>`.
 
-When no CLI here reads the host — `glab` does not own it and `gh` knows no GitHub host among the remotes or holds no login — the answer names the host and says its open proposals are not read, with each CLI's reason, where it used to say `gh pr list` failed. A checkout without `gh` still says `gh` is not installed.
+When no CLI here reads the host — each is not installed, or `glab` does not own it and `gh` knows no GitHub host among the remotes or holds no login — the answer names the host and says its open proposals are not read, with each CLI's reason, where it used to say `gh pr list` failed or `gh` is not installed. A checkout whose every remote is on this machine says `No open proposals to read: no remote of this checkout has a host.`
+
+In `concurrentOf`'s answer (`@variance-authority/help`), `pullRequestsUnread`, `pullRequestsNone` and `pullRequestsCapped` are renamed `proposalsUnread`, `proposalsNone` and `proposalsCapped`, beside the new `proposalsUnowned` and `forge`.

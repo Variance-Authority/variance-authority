@@ -178,7 +178,7 @@ describe('variance ask concurrent, with pull requests', () => {
   it.each([
     ['a path', (): string => join(home, 'origin.git')],
     ['a `file://` URL', (): string => `file://${join(home, 'origin.git')}`],
-  ])('says there are no pull requests to read, and does not ask `gh`, when every remote is a local repository named by %s', async (_, url) => {
+  ])('says there are no open proposals to read, and asks no forge, when every remote is a local repository named by %s', async (_, url) => {
     const root = primary(url());
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
@@ -190,7 +190,7 @@ describe('variance ask concurrent, with pull requests', () => {
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
     expect(out).not.toContain('were not read');
-    expect(out).toContain('No open pull requests to read: no remote of this checkout is on GitHub.');
+    expect(out).toContain('No open proposals to read: no remote of this checkout has a host.');
     expect(existsSync(asks)).toBe(false);
   });
 
@@ -234,7 +234,7 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
-    expect(out).not.toContain('No open pull requests to read');
+    expect(out).not.toContain('No open proposals to read');
   });
 
   it('asks `gh` when `GH_REPO` names the repository, though every remote is a local repository', async () => {
@@ -246,7 +246,7 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
-    expect(out).not.toContain('No open pull requests to read');
+    expect(out).not.toContain('No open proposals to read');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
@@ -283,8 +283,11 @@ describe('variance ask concurrent, with pull requests', () => {
     expect(await asked(mine)).toContain('pull request #8 (elsewhere)\n  same lines: src/a.ts 7');
   });
 
-  it('names the pull requests as not read when `gh` is not installed', async () => {
-    const root = primary();
+  it.each([
+    ['github.com', 'https://github.com/acme/app.git'],
+    ['gitlab.com', 'https://gitlab.com/acme/app.git'],
+  ])('names %s as read by no CLI here, and says neither `glab` nor `gh` is installed, when neither is', async (host, url) => {
+    const root = primary(url);
     const mine = worktree(root, 'mine');
     const bin = join(home, 'git-only');
     mkdirSync(bin);
@@ -292,7 +295,9 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     vi.stubEnv('PATH', bin);
 
-    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
+    const out = await asked(mine);
+    expect(out).not.toContain('pull requests');
+    expect(out).toContain(`Open proposals on ${host} are not read: no CLI here reads that host (\`glab\` is not installed; \`gh\` is not installed).`);
   });
 
   it("does not take a fork's pull request on this checkout's branch name for this change", async () => {
