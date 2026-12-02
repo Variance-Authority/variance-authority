@@ -333,10 +333,10 @@ function readReading(
         read.regions.add(key);
         if (!read.first.has(`r${key}`)) read.first.set(`r${key}`, clock);
       }
-      if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
-      else if (!left) arrive(`m\0${place.at}`, { place });
       // A left-out visit still holds its tick: the lines and parts are cut by the tape's count.
-      else clock += 1;
+      if (left) clock += 1;
+      else if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
+      else arrive(`m\0${place.at}`, { place });
     }
   };
   if (before) walk(story.before, story.beforeNotes);

@@ -305,6 +305,23 @@ describe('two sides of a case', () => {
     expect(comparison.leftOut).toEqual(['src/cart.ts']);
   });
 
+  it('order no moment of a left-out file, its loading included', () => {
+    // Each side loaded `cart.ts` at its own text, one the record cannot name,
+    // and said the same line before it on one side and after it on the other.
+    const EVALUATING = -2147483648;
+    const at = (text: string, said: [number, string][], stopped = false): Loaded => {
+      const read = reading([EVALUATING | 1], said, stopped);
+      return { ...read, story: { ...read.story, rows: [[`src/cart.ts@${text}`, 5], ['src/format.ts', 2]] }, regions: [text === '0a' ? undefined : CART, undefined] };
+    };
+    const comparison = compareLoaded(ROOT, [
+      passed(at('0a', [[1, 'ready']]), at('0a', [[1, 'ready']])),
+      threw(at('1f', [[0, 'ready']], true), at('1f', [[0, 'ready']], true)),
+    ]);
+
+    expect(comparison.leftOut).toEqual(['src/cart.ts']);
+    expect(comparison.orders).toEqual([]);
+  });
+
   it('leave out no file when every reading ran one text of it', () => {
     expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).leftOut).toEqual([]);
   });
