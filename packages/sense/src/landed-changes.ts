@@ -77,7 +77,7 @@ export function landedChanges(root: string, mainline: string, after: string, pat
     }
     if (one.compared) cuts.push(...cutsOf(root, one.commit, added(wrote)));
   }
-  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldOf(root, tip, commits, paths) };
+  return { mainline, tip, after, commits, regions: regionsOf(spans, commits), cuts, shallow, unheld: unheldBy(root, { tip, after, commits }, 'HEAD') };
 }
 
 /**
@@ -97,12 +97,16 @@ function written(diff: string): ChangeRead {
   return { lines: new Map([...lines].filter(([file]) => hunks.has(file))), hunks };
 }
 
-/** Of the window's commits, those `HEAD` does not hold, read from one log limited to the area. */
-function unheldOf(root: string, tip: string, commits: readonly CommitChange[], paths: readonly string[]): readonly string[] {
-  if (commits.length === 0) return [];
-  // bound: the mainline's commits on the area that HEAD does not hold
-  const missing = new Set(git(root, ['rev-list', '--first-parent', tip, '^HEAD', '--', ...(paths.length === 0 ? ['.'] : paths)]).split('\n'));
-  return commits.map(({ commit }) => commit).filter((commit) => missing.has(commit));
+/**
+ * Of the window's commits, those `ref` does not hold, newest first, read from
+ * one walk of the mainline bounded by the window. Git failing to read `ref`
+ * throws: what an unreadable ref holds is not known.
+ */
+export function unheldBy(root: string, line: Pick<LandedChanges, 'tip' | 'after' | 'commits'>, ref: string): readonly string[] {
+  if (line.commits.length === 0) return [];
+  // bound: the mainline's first-parent commits in the window that `ref` does not hold
+  const missing = new Set(git(root, ['rev-list', '--first-parent', `--since=${line.after}T00:00:00Z`, line.tip, `^${ref}`, '--']).split('\n'));
+  return line.commits.map(({ commit }) => commit).filter((commit) => missing.has(commit));
 }
 
 /** The files a diff adds: `--- /dev/null` over their header. */

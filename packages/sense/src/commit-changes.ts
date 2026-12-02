@@ -56,11 +56,11 @@ function commitsIn(log: string): readonly CommitChange[] {
   return commits;
 }
 
-/** The first-parent line `revisions` name, newest first, each commit compared with its first parent. */
-function lineOf(root: string, ...revisions: readonly string[]): readonly CommitChange[] {
+/** The first-parent line `revisions` name, newest first, each commit compared with its first parent and limited to `paths` when any are given. */
+function lineOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
   return commitsIn(git(root, [
     'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
-    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, ...(revisions.includes('--') ? [] : ['--']),
+    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--', ...paths,
   ]));
 }
 
@@ -71,11 +71,11 @@ function lineOf(root: string, ...revisions: readonly string[]): readonly CommitC
  * that touched one of them, and each commit's files are those paths' alone.
  */
 export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
-  const commits = lineOf(root, `--since=${after}T00:00:00Z`, line, '--', ...paths);
+  const commits = lineOf(root, [`--since=${after}T00:00:00Z`, line], paths);
   return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
 }
 
 /** The commits on `to`'s first-parent line that `from` does not hold, newest first: what landed between the two. */
 export function firstParentChangesBetween(root: string, from: string, to: string): readonly CommitChange[] {
-  return lineOf(root, `${from}..${to}`);
+  return lineOf(root, [`${from}..${to}`]);
 }

@@ -3228,6 +3228,7 @@
         "tierOf": "function",
         "treeShapeOf": "function",
         "tsconfigUse": "function",
+        "unheldBy": "function",
         "unmergedChanges": "function",
         "updateSourceIndex": "function",
         "wordStemsNative": "function",

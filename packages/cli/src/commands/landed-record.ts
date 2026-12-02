@@ -12,7 +12,7 @@
  * `covering`'s reading, `unrunOf` and `outermostOf`, so the two never disagree.
  */
 
-import { gitRead as git } from '@variance-authority/sense';
+import { gitRead as git, unheldBy } from '@variance-authority/sense';
 import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/test-selection';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
@@ -101,12 +101,11 @@ export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly 
 /** The record's commit, and the window's commits it does not hold; `after` is absent when git could not tell. */
 export function afterOf(root: string, read: Landed, at: string | undefined): { readonly at?: string; readonly after?: readonly string[] } {
   if (at === undefined) return {};
-  let held: ReadonlySet<string>;
+  let after: readonly string[];
   try {
-    // bound: the mainline's first-parent commits in the window that the record's commit does not hold
-    held = new Set(git(root, ['rev-list', '--first-parent', `--since=${read.after}T00:00:00Z`, read.tip, `^${at}`]).split('\n').filter((line) => line !== ''));
+    after = unheldBy(root, read, at);
   } catch {
     return { at };
   }
-  return { at, after: read.commits.map(({ commit }) => commit).filter((commit) => held.has(commit)) };
+  return { at, after };
 }
