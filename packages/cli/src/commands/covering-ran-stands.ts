@@ -132,15 +132,17 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
 
 /**
  * Each asked file the diff's base holds, by the names `ranOver` tells a text
- * by: git's blob name there, and the digest of its text where it was read,
- * which it is wherever it is not the held text.
+ * by, as the held text's are: git's blob name there, the rows' digest where
+ * the record's rows were cut from that blob (`cut`), and the digest of its
+ * text where it was read, which it is wherever it is not the held text.
  */
-export function basesOf(evidence: Evidence, base: string): ReadonlyMap<string, HeldNames> {
+export function basesOf(evidence: Evidence, base: string, cut: ReadonlyMap<string, { readonly blob: string; readonly digest: string }>): ReadonlyMap<string, HeldNames> {
   const texts = evidence.committed.get(base);
   return new Map(
     [...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => {
       const text = texts?.get(file);
-      return [file, { blob, digest: undefined, ...(text === undefined ? {} : { own: digestString(text) }) }] as const;
+      const rows = cut.get(file);
+      return [file, { blob, digest: rows?.blob === blob ? rows.digest : undefined, ...(text === undefined ? {} : { own: digestString(text) }) }] as const;
     }),
   );
 }

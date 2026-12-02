@@ -261,7 +261,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
   // Under `--since` a test file that read a changed file only as a precondition is judged on it as one.
   const holding = answer.changed === undefined || held.size === 0 ? undefined : heldAsPrecondition(snapshot, [...held.keys()], held);
   const readers = readersOf(answer, { tests, named, index: question.index, holding });
-  const { names, rows } = held.size === 0 ? { names: new Map(), rows: new Map() } : await namesOf(question, snapshot, held);
+  const { names, rows, cut } = held.size === 0 ? { names: new Map(), rows: new Map(), cut: new Map() } : await namesOf(question, snapshot, held);
   const judged = (test: string): Judged => new Map([...held].flatMap(([file, text]) => {
     const as = readers.get(test)?.get(file);
     return as === undefined ? [] : [[file, { text, names: names.get(file)!, precondition: as === 'precondition' }] as const];
@@ -284,7 +284,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const bases = evidence === undefined || base === undefined ? new Map<string, HeldNames>() : basesOf(evidence, base);
+  const bases = evidence === undefined || base === undefined ? new Map<string, HeldNames>() : basesOf(evidence, base, cut);
   const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));

@@ -67,6 +67,23 @@ describe('a covering answer under --since says when the test files it names last
     expect(text).toContain('src/pay.test.ts ran over src/pay.ts as it is at the diff\'s base, in a run that landed 2 hours ago.\n');
   });
 
+  it('says the run that wrote a snapshot naming no commit ran over the diff\'s base, when its rows were cut from the base\'s text', async () => {
+    // A run outside a checkout stood at no commit, so the rows it cut, named by the base's git blob, are all that says which text it ran over.
+    const landed = iso(Date.now() - 6 * MINUTE);
+    const { at } = await checkout({
+      recordedAt: null,
+      runs: () => ({ latest: landed, runs: 1, landings: [{ files: ['src/pay.test.ts'], first: landed, latest: landed, runs: 1 }] }),
+    });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], text: 'base', base: ['src/pay.ts'] }] });
+    expect(text).toContain('src/pay.test.ts ran over src/pay.ts as it is at the diff\'s base');
+    expect(text).not.toContain('another text');
+  });
+
   it('claims no text of a changed file that is not on disk, and says it is not', async () => {
     const edited = PAY.replace('return amount;', 'return amount + 0;');
     const { at } = await checkout({

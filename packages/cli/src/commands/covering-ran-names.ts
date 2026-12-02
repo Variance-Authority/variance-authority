@@ -35,18 +35,21 @@ export async function heldTexts(question: RanQuestion, answer: RanNamed, asked: 
  * and read for the held files alone,
  * and git's own for a text handed in; with its digest when the record's rows
  * were cut from the same text. And the git blob name of the text each file's
- * rows were cut from, where the record names one. A file the index cannot name
+ * rows were cut from, where the record names one, with the rows' digest
+ * (`cut`), so another text of the file is told by the same names. A file the index cannot name
  * has none, and which text ran over it is not known, with the reason.
  */
 export async function namesOf(question: RanQuestion, snapshot: string, held: ReadonlyMap<string, string>): Promise<{
   readonly names: ReadonlyMap<string, Names>;
   readonly rows: ReadonlyMap<string, string>;
+  readonly cut: ReadonlyMap<string, { readonly blob: string; readonly digest: string }>;
 }> {
   const now = question.handed === true ? handedNames(question.root, held) : await checkoutNames(question.root, [...held.keys()]);
   const cut = cutsOf(snapshot, [...held.keys()], question.index);
-  if ('unread' in cut) return { names: new Map([...held.keys()].map((file) => [file, { unknown: `which text ran is not known: ${cut.unread}` }])), rows: new Map() };
+  if ('unread' in cut) return { names: new Map([...held.keys()].map((file) => [file, { unknown: `which text ran is not known: ${cut.unread}` }])), rows: new Map(), cut: new Map() };
   const cuts = cut.cuts;
-  const rows = new Map([...cuts].flatMap(([file, cut]) => ('unknown' in cut || cut.blob === undefined ? [] : [[file, cut.blob] as const])));
+  const named = new Map([...cuts].flatMap(([file, cut]) => ('unknown' in cut || cut.blob === undefined ? [] : [[file, { blob: cut.blob, digest: cut.digest }] as const])));
+  const rows = new Map([...named].map(([file, { blob }]) => [file, blob] as const));
   const names = new Map([...held.keys()].map((file): readonly [string, Names] => {
     if ('missed' in now) return [file, { unknown: `which text ran is not known: ${now.missed}` }];
     const blob = now.get(file);
@@ -54,7 +57,7 @@ export async function namesOf(question: RanQuestion, snapshot: string, held: Rea
     const cut = cuts.get(file);
     return [file, { blob, digest: cut !== undefined && !('unknown' in cut) && cut.blob === blob ? cut.digest : undefined, own: digestString(held.get(file)!) }];
   }));
-  return { names, rows };
+  return { names, rows, cut: named };
 }
 
 /** The git blob name of each text handed in, as git names it at its path, or why git could not name it. */
