@@ -1,21 +1,22 @@
 # Spec 0110 — other work on an area is evidence the asker reads
 
-**Missing:** three questions about the change around an area of the product,
-of which one exists in part. *What else is changing it now* —
+**Missing:** two questions about the change around an area of the product, of
+which one exists in part. *What else is changing it now* —
 `variance ask concurrent` answers it for the asker's own diff, by file and
 line, across the checkout's worktrees and the open pull requests; it cannot be
 asked about an area before an edit exists, it says nothing of how live each
 place is, and it never reaches through the record to the tests two changes
 share. *What has happened to it* — nothing answers it for an area: `ask
 containment` reads the first-parent history only to count package crossings
-over a window. *Why are these two related* — no question names the evidence
-that joins two changes.
+over a window.
 **Built on:** `unmergedChanges` and `sharingOf` in `packages/sense/`, behind
 `ask concurrent` and the MCP tool `docs_concurrent`; `covering --since`, which
 maps one diff to its changed regions and the recorded cases that reached each;
 `firstParentChanges` and `firstParentChangesBetween` in
 `packages/sense/src/commit-changes.ts`, what each first-parent commit touched,
-which `ask containment` already reads; the co-change question #1041 proposes;
+which `ask containment` already reads — paths only, renames not followed;
+`changeOfDiff` and `changeInRecord`, which give a commit's changed lines in the
+numbers of another commit; the co-change question #1041 proposes;
 for the subject view only, `accumulateChurn` in `packages/history/`, which
 counts visual observations per component.
 **Held by:** the tests each sub-issue of epic #1985 names, and the evaluation
@@ -26,7 +27,7 @@ below, which decides whether pushing answers and coordination are built at all.
 Agents change software faster than anyone reads the changes. Several of them
 work on one product at once, each correct alone, and learn that their work met
 when git or CI says so — after it was built. #1610 and #1623 were cut from the
-mainline 39 commits apart, over eight of the same files; both were built in
+mainline 39 commits apart (four on its first parents), over eight of the same files; both were built in
 full, and the second met six conflicts at merge. Overlap found at merge is
 overlap found at the highest price it has.
 
@@ -82,33 +83,38 @@ then a package, a symbol or a test, each resolved by the stage that already owns
 it — the manifest, the index, the record — and never derived again inside the
 question; each place's state and last movement; pushed branches with no pull
 request; and sharing through the record — the recorded cases two changes both
-reach, with the record they were read from and its age.
+reach, with the record they were read from and its age. For any place it
+names, the detail is the shared lines `sharingOf` already gives and, once
+sharing through the record exists, the shared cases — never a second question,
+and never either change's code.
 
 **What has happened to this area?** Missing. Over a window — a day, a week, a
-month, or a range of commits — the landed changes that touched the area, read
-from `firstParentChanges` and kept where they meet the area's files and lines,
+month, or a range of commits, two weeks by default — the landed changes that
+touched the area: `firstParentChanges` picks the commits and files, and
+`changeOfDiff` and `changeInRecord` give each one's lines in today's numbers, so
+the question derives neither;
 apart from the proposals still open: how many, which regions changed more than
 once, which published names changed, and, where a compatible record exists,
 which recorded cases reached those regions and which changed regions no case
 reached. Today's record joined to an old commit is a projection onto today's
-area, and the answer calls it that; it is never history's proof. No figure
+area, and the answer calls it that; it is never history's proof. A file renamed
+inside the window is two paths to the history reader, so an area that crosses a
+rename is answered as partial, naming the cut. Its cost is one `git log` per
+window and one diff per kept commit. No figure
 combines these into a health score, and none becomes a demand for tests.
-
-**Why are these two changes related?** Missing. Given two changes the first
-question named, the evidence that joins them, region by region and case by
-case, without printing either change's code.
 
 ## Order and gates
 
 1. The asker's diff against worktrees and open pull requests, by file and line —
-   built (#1977).
+   built (#1977, open until its two-week measurement of how often an asked
+   change has a sharing neighbour is written).
 2. An area before the edit (#1986), state and liveness (#1987), pushed branches
    (#1989).
 3. What happened to an area: history first, then the record (#1990).
-4. Sharing through the record (#1991), then the third question.
-5. The evaluation (#1992) — the question Palantír measured for workspace
-   awareness ([prior art](../context/prior-art.md), "Parallel changes seen
-   before the merge"): paired tasks with real and harmless overlap, run with no
+4. Sharing through the record (#1991).
+5. The evaluation (#1992) — whether the awareness Palantír and Crystal give
+   ([prior art](../context/prior-art.md), "Parallel changes seen before the
+   merge") helps agents here or misleads them: paired tasks with real and harmless overlap, run with no
    answer, with answers on request, and with answers pushed; it measures the
    overlap prevented and the harm — false alarms, right approaches abandoned,
    proposals taken as established. Its protocol is fixed before any run.
