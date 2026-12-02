@@ -1,12 +1,11 @@
 # The file tracer: a build's inputs are what it read
 
-A test runs through a module loader that can record what it executed. A build
-runs through no test host, and its compilers may not be JavaScript at all, so
-nothing records what it used. Tools that skip builds ask you to declare each
-task's inputs instead, and a declaration drifts from what the task does.
-`variance job` records the inputs instead: it runs a command under a file
-tracer, and the files that command and every process it starts read are the
-job's inputs.
+A build runs through no test host, so nothing records what it used, and tools
+that skip builds ask you to declare each task's inputs, a list that drifts from
+what the task does. `variance job` runs the build under a file tracer instead:
+the files it and every process it starts read are its inputs.
+
+## Record a job, then ask about a change
 
 A job is a suite of kind `job` in `variance.config.json`. Record it once, on a
 build of the mainline, then ask about each change:
