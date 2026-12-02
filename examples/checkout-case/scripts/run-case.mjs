@@ -13,22 +13,25 @@
 // history, records one Vitest run through the selection seam, and asks the
 // real `variance` commands about it. Nothing here is written by hand.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = join(here, '..', '..');
-const work = join(here, '.work');
-const shop = join(work, 'shop');
-const neighbour = join(work, 'shop-coupons');
+// Each run builds in its own directory under .work/, so a test and a generate
+// that run at once never delete each other's repository.
+let work;
+let shop;
+let neighbour;
 export const ARTIFACT_ROOT = join(here, 'artifacts');
 const variance = join(repoRoot, 'packages', 'cli', 'dist', 'variance');
 const vitest = join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs');
 
 // A test that runs this case is itself recorded: the shop's run must not
 // inherit that recording's settings, or it writes into the wrong record.
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VARIANCE_AUTHORITY_') && !name.startsWith('VITEST')));
+// Git identity and config from the caller would change every commit hash.
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VARIANCE_AUTHORITY_') && !name.startsWith('VITEST') && !name.startsWith('GIT_')));
 
 const day = (n) => `2026-11-${String(n).padStart(2, '0')}T10:00:00Z`;
 const run = (cmd, args, { cwd = shop, env = {}, date, allowFail = false } = {}) => {
@@ -59,7 +62,18 @@ const edit = (file, from, to, root = shop) => {
 
 /** Every terminal, by artifact name, as `$ command` and what it printed. */
 export function runCheckoutCase() {
-  rmSync(work, { recursive: true, force: true });
+  mkdirSync(join(here, '.work'), { recursive: true });
+  work = realpathSync(mkdtempSync(join(here, '.work', 'run-')));
+  shop = join(work, 'shop');
+  neighbour = join(work, 'shop-coupons');
+  try {
+    return build();
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function build() {
   mkdirSync(shop, { recursive: true });
   cpSync(join(here, 'shop'), join(shop, 'src'), { recursive: true });
   writeFileSync(

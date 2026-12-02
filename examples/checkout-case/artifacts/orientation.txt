@@ -9,4 +9,4 @@ applyDiscount — shop · src/pricing/apply-discount.ts:12 — Applies a coupon 
 a receipt without a coupon prints no discount line [test] — src/receipt/receipt.test.ts
 
 Next: `variance ask orient --files src/pricing/apply-discount.ts`
-Snapshot 2026-12-02T10:57:53.744Z may miss later changes: run `variance index`.
+Snapshot 2026-12-02T11:07:08.960Z may miss later changes: run `variance index`.
