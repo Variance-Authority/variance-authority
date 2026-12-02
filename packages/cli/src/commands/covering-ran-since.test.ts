@@ -84,6 +84,27 @@ describe('a covering answer under --since says when the test files it names last
     expect(text).not.toContain('another text');
   });
 
+  it('says which text a test file ran over is not known when a full run ran over the diff\'s base and a later run in part over a third text', async () => {
+    const now = Date.now();
+    const third = `${PAY}export const dirty = 1;\n`;
+    const { at } = await checkout({
+      committed: now - (9 * HOUR + 30 * MINUTE),
+      runs: (_, recorded) => ({
+        commit: recorded, first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, files: ['src/other.test.ts'],
+        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, texts: { 'src/pay.ts': digestString(third) } }],
+        standing: [{ commit: recorded, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+      }),
+    });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+    const why = 'its cases ran in runs over different texts of src/pay.ts, and the runs record does not say which case ran in which';
+
+    expect(json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], unknown: why }] });
+    expect(text).not.toContain('src/pay.test.ts ran over another text');
+  });
+
   it('claims no text of a changed file that is not on disk, and says it is not', async () => {
     const edited = PAY.replace('return amount;', 'return amount + 0;');
     const { at } = await checkout({

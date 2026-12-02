@@ -106,8 +106,8 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
     else if (rans.every((ran) => ran === 'base')) base.push(file);
     // A later run in part that does not say which cases it ran holds some of the
     // file's cases, so runs that ran over the asked text and runs that did not
-    // leave no text its cases ran over.
-    else if (rans.some((ran) => ran === 'held')) unknown.push(apart(file));
+    // leave no text its cases ran over; so do runs over the diff's base and another.
+    else if (rans.some((ran) => ran === 'held' || ran === 'base')) unknown.push(apart(file));
     else if (rans.every((ran) => ran === 'absent')) absent.push(file);
     else {
       other.push(file);
