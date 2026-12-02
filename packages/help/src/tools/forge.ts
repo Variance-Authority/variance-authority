@@ -112,17 +112,30 @@ interface MergeRequestNode {
 }
 
 /**
+ * Whether `glab` stores a token for `host` — from its environment, the keyring
+ * or its config — read offline by `glab config get token --host`, which prints
+ * nothing when none is set. The token is only tested for being there: it is
+ * neither kept nor printed.
+ */
+function glabStoresToken(root: string, host: string): boolean {
+  const token = ran('glab', ['config', 'get', 'token', '--host', host], root);
+  return 'out' in token && token.out.trim() !== '';
+}
+
+/**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
- * unless set) and every host it is logged in to. It reads the open merge
- * requests of the mainline's remote and their paths in one GraphQL query. A
- * merge request whose diff stats name fewer paths than it changes files, or
- * that GitLab could not count, is cut.
+ * unless set) and every host it stores a token for, both read offline, so a
+ * token the forge refuses or a network that fails is `glab api` failing, not a
+ * host `glab` holds no login for. It reads the open merge requests of the
+ * mainline's remote and their paths in one GraphQL query. A merge request whose
+ * diff stats name fewer paths than it changes files, or that GitLab could not
+ * count, is cut.
  */
 const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && !('out' in ran('glab', ['auth', 'status', '--hostname', remote.host], root))) {
+    if (!('out' in own && own.out.trim() === remote.host) && !glabStoresToken(root, remote.host)) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);

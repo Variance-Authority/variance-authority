@@ -6,7 +6,7 @@ import { asked, edit, gh, glab, home, mergeRequests, primary, worktree } from '.
 /** `variance ask concurrent` over the open merge requests a stub `glab` lists, when the mainline's remote is on a GitLab host. */
 
 describe('variance ask concurrent, with merge requests', () => {
-  it('names a merge request that changes a file this change does, read through `glab` from the host it is logged in to', async () => {
+  it('names a merge request that changes a file this change does, read through `glab` from the host it stores a token for', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     gh("echo 'none of the git remotes configured for this repository point to a known GitHub host.' >&2; exit 1");
@@ -27,6 +27,22 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(asks).not.toContain('merge_requests');
     expect(asks).not.toContain('/diffs');
     expect(asks).not.toMatch(/\btitle\b|\bdescription\b/u);
+  });
+
+  it('reads the merge requests of a host `glab` stores a token for, though `glab auth status` fails there', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    mergeRequests('gitlab.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
+    expect(out).not.toContain('holds no login');
+    expect(out).not.toContain('no CLI here reads that host');
+    expect(out).not.toContain('glpat_stub');
+    const asks = readFileSync(join(home, 'glab-asked'), 'utf8');
+    expect(asks).toContain('config get token --host gitlab.example\n');
+    expect(asks).not.toContain('auth status');
   });
 
   it('reads the merge requests of the host `glab` names as its own, without a login there', async () => {
@@ -56,7 +72,7 @@ describe('variance ask concurrent, with merge requests', () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
-    glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
 
@@ -91,7 +107,7 @@ describe('variance ask concurrent, with merge requests', () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     const nodes = [{ iid: '4', diffHeadSha: null, sourceBranch: 'theirs', targetBranch: 'main', sourceProjectId: 1, targetProjectId: 1, diffStats: null, diffStatsSummary: null }];
-    glab(`case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
+    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
@@ -102,7 +118,7 @@ describe('variance ask concurrent, with merge requests', () => {
   it('names the merge requests as not read when `glab api` finds no such project', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api "*) echo \'{"data":{"project":null}}\' ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api "*) echo \'{"data":{"project":null}}\' ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');
@@ -111,7 +127,7 @@ describe('variance ask concurrent, with merge requests', () => {
   it('names the merge requests as not read when `glab api` answers with something that is not its JSON', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; "api "*) echo "<html>502 Bad Gateway</html>" ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api "*) echo "<html>502 Bad Gateway</html>" ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');

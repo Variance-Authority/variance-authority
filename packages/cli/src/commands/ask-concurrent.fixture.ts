@@ -48,7 +48,7 @@ export const gh = (body: string): void => stub('gh', body);
 export const glab = (body: string): void => stub('glab', body);
 
 /**
- * A `glab` logged in to `host` alone, whose GraphQL API lists `requests` as the
+ * A `glab` storing a token for `host` alone, refusing `auth status`, whose GraphQL API lists `requests` as the
  * project's open merge requests, each with its `paths` as its diff stats and
  * `fileCount` (as many as its paths unless given) as the files it changes, from
  * this project unless `sourceProjectId` names a fork. Every call's arguments are
@@ -69,8 +69,9 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
   glab([
     `echo "$*" >> '${join(home, 'glab-asked')}'`,
     'case "$*" in',
-    `  "auth status --hostname ${host}") exit 0 ;;`,
-    '  "auth status "*) exit 1 ;;',
+    `  "config get token --host ${host}") echo glpat_stub ;;`,
+    '  "config get token "*) ;;',
+    '  "auth "*) exit 1 ;;',
     '  "config get host") echo gitlab.com ;;',
     `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
     '  *) exit 1 ;;',
@@ -79,7 +80,7 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
 }
 
 /**
- * A `gh` logged in to `host` alone, whose `gh pr list` names `rows` whatever
+ * A `gh` storing a token for `host` alone, refusing `auth status`, whose `gh pr list` names `rows` whatever
  * repository it is asked for. Every call's arguments are appended to
  * `gh-asked` in the home.
  */
