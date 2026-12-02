@@ -60,7 +60,7 @@ pub struct Read {
     /// The module's own doc comment, inside its marks, as [`Harvest`] reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) doc: Option<TextSpan>,
-    /// What `ask grep` rules the file out by (`grep_fold.rs`), signed from the
+    /// What `ask grep` rules the file out by (`grep_signatures.rs`), signed from the
     /// bytes this read: kept beside the parse, never in it.
     #[serde(skip)]
     pub(crate) signature: Option<Vec<u32>>,
