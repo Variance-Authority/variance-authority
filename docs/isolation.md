@@ -33,8 +33,9 @@ and the next begins. That signal comes from
 [`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc):
 a module registers a reset hook with it, and its driver, installed into the
 runner's `beforeEach`, calls every registered hook before each test. The
-isolator registers one for every module it rewrites. Under Jest the plugin is a
-transformer instead, and the setup file is the same:
+isolator's runtime registers one hook that resets every module it rewrote.
+Under Jest the plugin is a transformer instead, and the setup file installs the
+same driver:
 
 ```js
 // vitest.config.js
