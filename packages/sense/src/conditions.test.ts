@@ -76,17 +76,41 @@ describe('a condition only the tsconfig names', () => {
     expect(oracle(root)).toBeUndefined();
   });
 
-  it('reaches the source the condition exports when the governing tsconfig names it', async () => {
+  it('reaches the source the condition exports on a package miss when the checkout root names it', async () => {
     const root = await workspace({ 'tsconfig.json': WITH });
 
     expect(await scanned(root)).toContain(TARGET);
     expect(oracle(root)).toBe(TARGET);
   });
 
+  it('keeps an active null package entry denied when a root condition or path would supply a file', async () => {
+    const root = await workspace({
+      'tsconfig.json': JSON.stringify({ compilerOptions: {
+        customConditions: ['workspace'], paths: { '#private': ['./mapped.js'], '@acme/lib/*': ['./mapped.js'] },
+      } }),
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: {
+        './private': { workspace: './src/index.ts', import: null },
+        './default': { import: null, default: './wrong.js' },
+        './visible': { workspace: './src/index.ts' }, './array': [null, './src/index.ts'],
+      } }),
+      'packages/app/package.json': JSON.stringify({ name: '@acme/app', imports: {
+        '#private': { workspace: './local.js', import: null },
+      } }),
+      'packages/app/local.js': 'export {};',
+      'packages/lib/wrong.js': 'export {};',
+      'mapped.js': 'export {};',
+      [IMPORTER]: "import '@acme/lib/private'; import '#private'; import '@acme/lib/default'; import '@acme/lib/visible'; import '@acme/lib/array';",
+    });
+    expect.soft(await scanned(root)).toEqual([TARGET]);
+    const resolvers = resolversFor({});
+    expect(['@acme/lib/private', '#private', '@acme/lib/default', '@acme/lib/visible', '@acme/lib/array'].map((request) =>
+      resolveTo({ root, from: join(root, IMPORTER), request, resolvers }))).toEqual([undefined, undefined, undefined, TARGET, TARGET]);
+  });
+
   it('inherits the option through extends', async () => {
     const root = await workspace({
       'tsconfig.base.json': WITH,
-      'packages/app/tsconfig.json': '{ "extends": "../../tsconfig.base.json", "include": ["src"] }',
+      'tsconfig.json': '{ "extends": "./tsconfig.base.json" }',
     });
 
     expect(await scanned(root)).toContain(TARGET);
@@ -100,8 +124,11 @@ describe('a condition only the tsconfig names', () => {
         'packages/app/tsconfig.json': `{ "extends": "../../tsconfig.json", "compilerOptions": { "customConditions": ${cleared} } }`,
       });
 
-      expect(await scanned(root) ?? [], cleared).not.toContain(TARGET);
-      expect(oracle(root), cleared).toBeUndefined();
+      expect(await scanned(root), cleared).toContain(TARGET);
+      expect(oracle(root), cleared).toBe(TARGET);
+      const project = { tsconfig: join(root, 'packages/app/tsconfig.json') };
+      expect(await scanned(root, project) ?? [], cleared).not.toContain(TARGET);
+      expect(oracle(root, project), cleared).toBeUndefined();
     }
   });
 
@@ -170,8 +197,79 @@ describe('a condition only the tsconfig names', () => {
       [IMPORTER]: "import { clamp } from '~lib';\nexport const App = () => clamp(1);\n",
     });
 
+    expect(await scanned(root, { tsconfig: join(root, 'tsconfig.json') })).toContain(TARGET);
     expect(await scanned(root)).toContain(TARGET);
     expect(await scanned(root, { tsconfig: false }) ?? []).not.toContain(TARGET);
+  });
+
+  it('keeps an existing ordinary entry when a root condition selects another implementation', async () => {
+    const ordinary = 'packages/lib/src/ordinary.js';
+    const root = await workspace({
+      'tsconfig.json': WITH,
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: {
+        '@acme/source': './src/index.ts', import: './src/ordinary.js',
+      } }),
+      [ordinary]: 'export const clamp = 1;',
+    });
+    expect(await scanned(root)).toEqual([ordinary]);
+    expect(oracle(root)).toBe(ordinary);
+  });
+
+  it('uses explicit runtime conditions in auto mode', async () => {
+    const root = await workspace({ 'tsconfig.json': WITHOUT });
+    const options = { conditionNames: ['@acme/source', 'import'] };
+    expect(await scanned(root, options)).toContain(TARGET);
+    expect(oracle(root, options)).toBe(TARGET);
+  });
+
+  it('finds the executable export when a supplied condition selects a declaration', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({
+        name: '@acme/lib', exports: { '.': { editor: './declarations.d.ts', browser: './src/index.ts', import: './server.js' } },
+      }),
+      'packages/lib/declarations.d.ts': 'export declare function clamp(n: number): number;',
+      'packages/lib/server.js': 'export const server = 1;',
+    });
+    const options = { conditionNames: ['browser', 'editor', 'import'] };
+    expect.soft(await scanned(root, options) ?? []).toContain(TARGET);
+    expect(oracle(root, options)).toBe(TARGET);
+  });
+
+  it('finds an active require entry behind an import declaration', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', exports: { import: './types.d.ts', require: './index.cjs' } }),
+      'packages/lib/types.d.ts': 'export declare const value: number;',
+      'packages/lib/index.cjs': 'exports.value = 1;',
+      [IMPORTER]: "const lib = require('@acme/lib');",
+    });
+    expect.soft(await scanned(root)).toEqual(['packages/lib/index.cjs']);
+    expect(oracle(root)).toBe('packages/lib/index.cjs');
+  });
+
+  it.each(['main', 'exports'])('follows the next imports condition when a package %s exposes only a declaration', async (entry) => {
+    const root = await workspace({
+      'packages/app/package.json': JSON.stringify({
+        name: '@acme/app', imports: { '#dep': { source: 'types-only', import: './local.js' } },
+      }),
+      'node_modules/types-only/package.json': JSON.stringify({ name: 'types-only', [entry]: './types.d.ts' }),
+      'node_modules/types-only/types.d.ts': 'export declare const value: number;',
+      'packages/app/local.js': 'export const value = 1;',
+      [IMPORTER]: "import '#dep';",
+    });
+
+    expect(await scanned(root)).toEqual(['packages/app/local.js']);
+    expect(resolveTo({ resolvers: resolversFor({}), root, from: join(root, IMPORTER), request: '#dep' })).toBe('packages/app/local.js');
+  });
+
+  it('uses main when source and module both name declarations', async () => {
+    const root = await workspace({
+      'packages/lib/package.json': JSON.stringify({ name: '@acme/lib', source: './types.d.ts', module: './esm.d.mts', main: './index.cjs' }),
+      'packages/lib/types.d.ts': 'export declare const value: number;',
+      'packages/lib/esm.d.mts': 'export declare const value: number;',
+      'packages/lib/index.cjs': 'exports.value = 1;',
+    });
+    expect.soft(await scanned(root)).toEqual(['packages/lib/index.cjs']);
+    expect(oracle(root)).toBe('packages/lib/index.cjs');
   });
 
   it('keeps conditions a caller names as the whole set', async () => {
@@ -201,7 +299,7 @@ describe('the native scanner against the oracle, on custom conditions', () => {
     with: { 'tsconfig.json': WITH },
     extended: {
       'tsconfig.base.json': WITH,
-      'packages/app/tsconfig.json': '{ "extends": "../../tsconfig.base.json", "include": ["src"] }',
+      'tsconfig.json': '{ "extends": "./tsconfig.base.json" }',
     },
     cleared: {
       'tsconfig.json': WITH,
@@ -219,7 +317,7 @@ describe('the native scanner against the oracle, on custom conditions', () => {
     const batch = native()!.scanBatch(root, [IMPORTER]);
 
     expect(batch.targets[0] ?? '').toBe(oracle(root) ?? '');
-    expect(batch.targets[0] ?? '').toBe(name === 'without' || name === 'cleared' ? '' : TARGET);
+    expect(batch.targets[0] ?? '').toBe(name === 'without' || name === 'solution' ? '' : TARGET);
   });
 
   it.runIf(nativeAvailable())('agrees with the tsconfig off', async () => {

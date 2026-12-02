@@ -1,5 +1,394 @@
 # @variance-authority/sense
 
+## 0.38.0
+
+### Minor Changes
+
+- 9dafafb: `ask orient --files <path>:<line> --budget <tokens>` answers with the text around the line
+
+  With `--budget`, `orient --files` packs the text to read before an edit at each
+  line in place of the map: the declaration holding it, its observed callers and
+  callees, most cases first, then the case with the smallest recorded journey
+  through it, each as `<path>:<start>-<end>` and its lines, within the budget in
+  tokens estimated as characters over four. What does not fit is named with its
+  lines and the tokens it would cost; a declaration larger than the budget is cut
+  around the asked line, or named when that line alone is larger, and a file
+  changed since it was indexed or recorded, the case's test file included, gets
+  no text.
+  Sense's journeys give each call's last line, and `caseBody` reads the lines of
+  the `it` declaring a case. The mcp tools' `countOf` reads a whole-number input
+  under any name, as `limitOf` reads `limit`.
+- 65343d0: Include scoped same-file condition constants in budgeted orientation answers.
+  `variance ask orient --files <path>:<line>` returns source within 2,000 tokens
+  by default, following constant aliases and destructuring dependencies before
+  recorded neighbours. Use `--budget <tokens>` to override the limit or
+  `--budget=none` for uncut output. Unresolved values, stale source and traversal
+  limits stay qualified. File-only, mixed and explicit declaration requests
+  retain their structural maps.
+- 9378c8c: Read the lines that use an imported binding in one consumer with
+  `variance ask uses --name <name> --consumer <path>` or the `consumer`
+  argument to `docs_uses`. Add `--file` to select the declaring file when
+  several declarations share a name.
+
+### Patch Changes
+
+- b8b7a56: `variance index` uses less memory to cache import resolutions in checkouts with many source directories.
+- 7fb5643: Skip a redundant TypeScript project lookup when the dependency catalogue already has a fixed set of declaration export conditions.
+- 7163fca: Build the dependency catalogue faster for modules with many direct exports.
+- fcd376d: `variance index` reads each workspace manifest once when rebuilding the dependency lexicon’s owners and internal package names.
+- 862ac6a: Speed up `variance ask uses` on large workspaces by looking up one indexed parse at a time during re-export resolution.
+- 5d2ba1f: `variance index` skips Git attribute scans and sibling worktree discovery when the filesystem watch confirms the source index is current.
+- f49df23: `variance index` builds code maps faster by stopping relative runtime lookups below absent parent directories and overlapping independent preparation and cleanup work. Publishing dependency catalogues also avoids repeated filesystem checks for shared declaration files.
+- 40c7176: Runtime imports follow files and package manifests
+
+  In automatic mode a runtime import keeps its ordinary package or file target. With the native addon, an unresolved package can use custom export conditions from the checkout's root `tsconfig.json`, then a matching `paths` entry from that project if the package still has no target. The portable resolver stops at the ordinary package miss. Both settings can be inherited. If your harness gives a project's mappings priority, name it in `typescript.tsconfig` in the root `variance.config.json`.
+
+  A declaration alone supplies no runtime file edge. With the native addon, a declaration-valued package entry can still lead to an executable alternative. Type imports and requests written inside declarations keep their type relationships.
+
+  The next index refresh rebuilds older source records and dependency catalogues so their runtime targets use these rules. A warm scan notices when the source of a missing emitted entry appears. The dependency catalogue refreshes its providers when a project mapping changes, including mappings inherited from another configuration.
+
+  An inline type import or re-export keeps its declaration target even when the same statement loads a different runtime file. Published API names follow the target of the binding they re-export.
+- 454ae5b: `variance index` builds the dependency catalogue faster for packages that re-export many named declarations from the same module.
+- 0d830d6: Speed up cold indexing when many imports check for missing entries in the same linked workspace packages.
+- d1a5f77: `variance index` collects the strings in large source indexes across up to four workers.
+
+## 0.37.0
+
+### Minor Changes
+
+- 9182f1a: `covering --since <ref> --cases <test file>` lists only the changed regions the chosen cases reached, each file with the commits since the ref that changed it, and counts the rest in one closing line (`unreached` under `--format json`): the changed files the record says they did not reach, and those it cannot say of — a file with no row, a changed line outside every recorded region, or a region that ran while its module loaded with no graph naming who loaded it. A listed file says how many of its own changes the record cannot place. A region the cases ran only in the text an edit replaced is listed as a suspect, `stood: 'overwritten'`, apart from the regions they entered (`stood: 'entered'`). The summary counts the regions it lists, the overwritten ones apart. When the cases reached none of the change one line says so, and it says no change the record saw explains the failure only when the record measured every changed file. `CommitChange` carries the commit's subject.
+- 21850bf: `janus` rolls back a file the change added or deleted
+
+  `variance janus --file` used to refuse a file only one side held, so a commit
+  that added or deleted a module could not be rolled back. Now a file the
+  checkout deleted is served at its base text, so `fs`, `require` and `import`
+  find it, read it, stat it and list it in its folder. A file the checkout added
+  is hidden, so a lookup, a listing or an open of it finds nothing and a
+  `require` passes over it to what the base would have found. Jest 30 and Vite 8
+  resolve imports below both, so under them a deleted module is named unread. A served
+  deletion that no process read fails the run, like any other unread served file.
+  The run names each file one side lacks, and says for a hidden one whether any
+  process looked it up. A file neither side holds is still refused, and so is a
+  deleted file whose folder was deleted with it.
+
+## 0.36.0
+
+### Minor Changes
+
+- 7823f2b: `testCompositions` names the tests alike instead of counting them: `alike` is
+  now each other test that ran the same regions, structure aside, as a
+  `JourneyCase`, in recording order; a test that ran only structure is alike
+  every other test that ran only structure. `docs_test_composition` lists them under
+  "Alike". Each region
+  `testsRan` returns now says how many other tests entered it (`others`) and the
+  smallest of those journeys (`smallest`). A region the test entered that no
+  other test entered is its alone, and a region it passed by that no other test
+  entered is one no test takes.
+- e8ef5cb: `variance view`'s History tab shows what surrounded each kept run: the highest load and resident memory any line of its cases ended at, and the machines the runs record the share kept with it names, with how many test files each ran. A run that kept none of them shows blanks. `machinesIn` is exported from `@variance-authority/sense`: `machinesBeside` of a runs record's text, as a share keeps it beside a record.
+- 8ccd90f: `@variance-authority/sense/node-test` records a `node:test` suite and leaves out what a change did not reach. `runNodeTest({ files })` runs the files with `node:test`'s own `run()`, one process per file, records each case under its `describe` path, and reads `VARIANCE_AUTHORITY_SINCE`: a file the record proves the change did not reach is not started, the run prints `selected N of M`, and a file that failed is recorded as incomplete and kept by the next selection. It needs Node 22.15 or newer. Bun has no `module.registerHooks`, so `bun test` is not recorded.
+- e03b29b: `ask orient --files <path>:<line>` and `docs_orient` name the declarations the line is in, from the source index, whether or not a recorded case ran it. A new part, `Lines asked about`, comes after the files asked about, with one row per line: `src/cart.ts:13  in class Basket > method total (lines 12–14)`, outermost first, with the lines of the innermost declaration. Declarations that share the line are side by side, `in function a, function b (line 2)`, and one is within another only as the parse records it. A line in no declaration is `at the top level of the module`. In a language whose members the index does not read, such as Python or Rust, a line in a class, a type or no declaration says it may be in a member. A file the index holds no parse of says so, and a file changed since `variance index` parsed it is not answered from that parse. Before, only the recording answered a line, so a line in an interface, a type or a function no case ran was not named. The list of files asked about keeps the `:<line>` as asked, and the journeys head names the kind of the function it narrows to: `in function total (lines 4–9), which 3 cases ran`.
+
+  `variance index` rebuilds the source index once: its format version is 54, which stores the last line of each top-level declaration, member and nested function, and the kind of each member: `property`, `method`, `getter`, `setter` or `accessor`. `MemberDeclaration`, `NestedDeclaration` and `SourceSymbol` carry `endLine`, and `MemberDeclaration` carries `kind`. `orientAround` takes the lines asked about and returns `lines`, each holder with its `depth` and each line with whether its file `changed`.
+- 1687111: `variance python` runs a pytest suite with a recorder built on CPython's
+  `sys.monitoring` and records which functions each test ran, so `select` and
+  `covering` answer a Python change as they answer a Node or Rust one. It needs
+  CPython 3.12 or newer.
+- f4fc9dd: `share --publish --from-queue` publishes the pull request's run when the merge queue's run kept no record
+
+  A merge queue's run that ran no shard, or failed and was retried, kept no record, and the push that landed its commit published nothing until the whole run finished. The push now reads the latest green `pull_request` run of the same workflow at the landed merge's second parent, the pull request's head. That run tested the head merged with the record's commit, as `carry merge` makes it. Its records are published at the landed commit, marked partial as the queue's are, only when the head merged with the landed merge's first parent is the landed commit's own tree, and when the records name the merge `carry merge` makes of those two commits. A different tree, another merge, no green run or no record publishes nothing, and the line says which. The line `read from pull request run <id>, …` opens a publish that read it.
+
+  `restateRecord` in `@variance-authority/sense/test-selection` states a record made at one commit at another commit of the same tree.
+- c792538: `search`'s file set says when a suite's recorded cases could not be read. A suite whose record is there and does not read, and a root config that cannot name its suites, now put `No recorded case … was read: <why>.` in the file set's `unread`, beside any matches as well as beside none, and `intersection` carries it. A suite with no record, or a record that kept no cases, leaves the set complete, as before. The text prints that line where it did, under an answer that found nothing.
+
+  A record whose header does not read is named unread with the reader's own reason, in `search` and in `orient`'s recorded cases, where it was reported as `no run kept its cases there`, the words for a suite that never recorded. A header reads when a record reader would open it, so one that parses but lays out sections the reader refuses does not. `keepsCases` now answers `undefined` for that file, and `false` where no record is there or its header lists no case index: a caller that stored its answer as a `boolean` takes `boolean | undefined`, and a caller that only branches on it takes the branch `false` took. `keepsEyes` and `withoutCoverage` answer `false` for that file, as the reader refuses it. Such a suite is marked `unreadable: true` in `recordedCaseNames` and `recordedCases`, and in `search --format json`'s `tests.unread`.
+- 49657d3: Each timed statement records what surrounded it as it ended
+
+  Beside a statement's time, a cut case under Vitest, Jest or Rstest now keeps
+  the machine's 1-minute load average and free memory, the test process's
+  resident memory, and the nodes the statement added to a jsdom or happy-dom
+  page. A figure the realm cannot read is absent, never 0: Windows reports no
+  load average, and a realm without a page adds no nodes. `variance story`
+  prints them under each statement it explains from the record, and `variance
+  ask slowest-tests` beside the slowest statement of each case, as `as it ended:
+  load 16.25, RSS 300 MiB, 0 MiB free, 31 nodes added`. Each is one reading, and
+  nothing selects, caches or judges a test by it.
+- d2f9caa: `variance ask ran --story` says when each step of a live execution ran
+
+  A head started with `VARIANCE_AUTHORITY_STORY=1` stamps each step with its
+  machine's clock. The execution's first row says when it began and how long it
+  took, or how far it was recorded where the end of any head listed was not seen. Each step says how
+  far into it the step ran, the time to the next recorded step and that time's
+  share. Every head of an execution, and every later telling of it, is placed
+  from the same beginning, and `told again` says how long after the list above
+  ended it began, or after the last recorded of it where its end was not seen. The
+  time includes code the build put no probe in and waiting; it is not the
+  function's own time. Two executions whose steps differ only in time still
+  compare equal. A test's story has no times.
+- 19dd7f4: `variance ask test-claims` (`docs_test_claims`) holds one test against what it
+  says. It lists its claims, which are its name and, when the run kept an Eyes
+  journal, the steps and assertions it made in order. It then lists the
+  functions it ran, with structure counted apart, and what it adds: the tests
+  that ran the same regions, structure aside, its pieces and wholes, and the
+  regions only it enters. Last come the regions of the functions it entered that
+  it did not take — a branch, a case, a loop body, a handler — each with whether
+  another test takes it. It runs nothing and reads no source.
+
+  The `variance-testing` skill gains the step that uses it: judge each claim in a
+  test's name against what it ran, then choose one of five actions, from `keep` to
+  `delete`.
+
+  `recordedSteps` from the new `@variance-authority/mcp/recorded-steps` entry
+  reads one recorded case's steps and assertions from a record, by the case's id,
+  in the same form `variance_test_attention` prints them. Each suite `testsRan`
+  returns now names the `recording` it was read from. Each case a journey answer
+  names carries its `id`, and each region `testsRan` returns says whether it is
+  `structure` and whether the test entered the function it is written in
+  (`functionEntered`). `@variance-authority/eyes/archive` exports
+  `parseJournalRow`, which validates one journal a record keeps, named by its
+  case and attempt.
+- bcfcd3a: The Timeline groups test files by worker lane
+
+  The Playwright recorder keeps, per test file, the worker lane
+  (`parallelIndex`) of its earliest attempt, in a new `tests.lane` column
+  (record format 14). `variance view` draws one row group per lane; a record
+  with no lane is drawn as before.
+- d781755: `variance trace` prints a recorded run as OTLP spans
+
+  A recorded Playwright run now carries the epoch millisecond each file started
+  at, and `variance trace --format otlp` renders the run as OpenTelemetry spans —
+  run, file, phase, case — that any trace viewer opens on the runner's own clock.
+  A file whose runner gave no start has no span. Records written before this open
+  with every file unstarted.
+- a30f5ee: `variance view` gains a History tab: every record the share keeps of the
+  mainline in the window, one row per commit and suite with its time, test
+  files, the source files its tests reached, cases, retried cases and the time their earlier attempts cost; each test
+  file's mean over the window; every retried case; and the commits whose suite
+  time moved most, over the test files both runs timed, with the files that
+  moved it, each commit measured from the one before it on the mainline's
+  first-parent history, and none measured across a record it could not read; a
+  suite time is drawn only where every file was timed; a record it does not draw is named with why, and a
+  commit the clone's fetched mainline does not reach is drawn and said to move
+  nothing. `--since <n>d` or `<n>w`
+  sets the window, 14 days by default. Each record is read whole once and its
+  summary kept in the cache, so a second open of the same commits fetches
+  nothing but the share's listing; a cold read reports its progress on stderr,
+  and `prune-cache` clears a summary not opened for 14 days.
+
+  `@variance-authority/sense` publishes `retriedIn`, a record's retried cases
+  with every attempt, and `fileTimes`, each test file's recorded time, the one
+  `recordedTimes` reads; `@variance-authority/sense/test-selection` publishes
+  `pool`, the bounded worker pool the tab reads the share through.
+- bf3106d: `variance view` shows what surrounded a run. A case's Time by line lists each line's load average, resident memory, free memory and nodes added; the Cases table adds the highest load and resident memory each case's lines ended at; and where the runs record beside the record names machines, the Test files table names the machine each file ran on and the Overview lists the machines with how many test files each ran. Where a runs record is there and names none at the record's commit, the Overview says why. `machinesBeside` is exported from `@variance-authority/sense`: the machine each test file ran on, as the runs beside a record name it at its commit, or why none is named.
+
+### Patch Changes
+
+- 151f428: `variance ask packages` and `docs_packages` take `--limit` and `--offset` (`limit` and `offset` over `serve` and MCP), and show 20 rows of each list when neither is said. A list cut short ends with how many rows it left and the offset of the next page, `1168 more not shown; --offset 20 shows the next 20.`; one offset skips the same number of rows at the top of every list. On a workspace of over a thousand packages the first answer was every row of every list. In every paged answer, `discover` and `covering` included, an offset past a list of one row says ``past the last of 1 row.``, not `1 rows`.
+- 6c262c1: A name a file only binds is no longer reported as declared there. `symbol` and `uses` said "declared, not exported" of a name a file destructures out of a value, such as `const { A } = require('./a')`, and of one set to a whole module, `const a = require('./a')`. They now say "bound, not declared", after the files that declare the name and without counting among them, and when nothing else answers the name, the answer says that no file declares it and lists the files that bind it. A file that both binds a name and declares it, such as a type beside a destructured value, is answered at the declaration. The file set `symbol` gives to `intersection` no longer holds a file that only binds the name. `classify` names no such file as the one that declares it, whether or not the file exports the name. `symbol` and `uses` answer an exported name as exported, as before; one set to a whole required module has kind `binding`, where it had `const`.
+
+  `variance index` rebuilds the source index once: its format version is 51, in which a top-level name set to a `require` of a constant specifier has kind `binding`.
+- e9b069b: `ask classify` and `docs_classify` look up the files a request spells: a path
+  from the workspace's root, and a file's name with its extension, each listed
+  with what the file declares. A path that names nothing is read as the words in
+  it, as before.
+- fa600c4: Classification skips unused declaration word totals
+
+  `ask classify` checks whether files have searchable declared names without
+  constructing vocabulary totals that ranking does not use. Area scores,
+  eligibility and ordering are unchanged.
+- eccc809: Make `ask classify` read the published source snapshot for file-name matches,
+  declarations and area ranking. Classification no longer lists live Git paths
+  or rereads manifests for discarded metadata, and never refreshes the index.
+  Run `variance index` explicitly when a new snapshot is needed.
+
+  Mark identifiers whose snapshot lookup was unavailable as not looked up, rather
+  than claiming they name nothing.
+- 1a4b6d9: `commonDirectory` names the deepest directory that holds every one of a list of repository-relative paths, for callers that group files by folder.
+- 7dd301a: The coverage page (`variance coverage --format html`) opens on what the change
+  did since the base: the whole ratio before and after, each suite's ratio before
+  and after with the regions that started and stopped running, the test files
+  whose reach moved and the source files where regions started and stopped
+  running. `coverageChange` in `@variance-authority/sense/test-selection` names
+  that per file, in `files`, so each side sums what the suite's parts sum. What no suite loads
+  is one line under it. Packages are ordered by regions not run, and the Kinds
+  tables are folded. On a phone the page no longer scrolls sideways: tables become
+  stacked rows, the header scrolls away, and no text is under 12 px.
+- e73b27d: Sort matched declarations after exact name lookup to reduce the time spent ordering files in a large index.
+- 25aa00a: A `grep` start point that answers nothing is answered from the folder around it that does
+
+  `variance ask grep` and `docs_grep` asked with one start point that is not
+  found, or that reaches no match, say so in the first line and list the lines that
+  match from the nearest folder around that path with one. The folder always holds
+  the path and is never the root, and the exit code is as it was. An answer asked with several start points, with
+  `limit` or with `offset`, around which no folder has a match, or whose path has
+  a `.` or `..` folder in it or a `*` other than a last `/*`, is unchanged.
+- 06e9880: A `grep` answer past 20 lines says where they are
+
+  `variance ask grep` and `docs_grep` asked with a start point answer more than
+  20 matching lines with the nearest 10 of them, then the folders and files that
+  hold them all: at most 10 rows, most lines first, whose counts add up to the
+  total. Where one folder holds most of the lines in more parts than there are
+  rows, the widest parts have a row each and the others share one. The answer
+  names the `limit` that lists every line and, with one start point, the
+  `discover` question that lists the files of the first folder or file, where
+  `discover` lists the same files. An answer of 20 lines or fewer, or one asked
+  with `limit`, is unchanged. Asked with `offset` and no `limit`, or with `test`,
+  it shows 20 lines in place of 200 and counts the rest.
+
+  `Tree.scopedGrep` is required, takes `limit` and `offset` only where the caller
+  said them, and takes the caller's `shell` in place of `offsetFlag`.
+
+  Where an answer spells a question from its inputs, a flag is joined to a value
+  that starts with `-` with `=`, so the printed command runs as it is. The
+  commands `search`, `packages` and the dependency answers print are quoted as
+  the others are: `,`, `%` and `#` stand plain, and an empty value, one that
+  starts with `#` or `=`, or one that holds `^`, which zsh's `extendedglob`
+  expands, is quoted.
+
+  `@variance-authority/mcp/tools` exports `shellWord`, the quoting these commands
+  share.
+- 0bdfc04: `ask symbol` and `ask search` read only the installed packages that can answer the question. The dependency catalogue now carries lookup tables for names, the words in names and docs, and purpose stems, so a question decodes the entries that hold what it asks rather than every entry. A package that ships no declarations is returned for a name only when it has a README to answer from, or when the question names the package. On Kibana, `ask symbol --name Button` went from 470 ms to 353 ms and `ask search --query recalculation` from 415 ms to 372 ms, with the same answers to the questions measured. The native lexicon question no longer returns a package that ships no declarations and has no readable README for a name it was not asked about; the CLI already left those out, so its output does not change. The catalogue format moves to version 4, and the next index rewrites it.
+- 0254b81: A fetched mainline record is named only in its own commit's directory. The
+  name beside those directories now means only a read a run handed this checkout.
+  One walk in the native addon finds the kept records behind a commit, nearest
+  first, and stops at the last of them, for the pick, the fetch, the history view
+  and `ask symbol --line` alike, where two walks and two orders did before. A
+  leftover name beside the directories no longer keeps its record from the prune.
+- 822e144: Reuse export-file row grouping during native symbol and uses questions, avoiding repeated scans of unrelated exports when a name has many declarations.
+- cb233df: The `variance` executable answers `ask symbol --name` and `ask uses --name` itself for a name files export and no entry publishes, where it started Node before: one export or several, an export passed on from another file, a renamed import, a type-only export, the members of a class, an export nothing imports, and a file imported by path that exports more than the name asked. Over 600 questions asked of a large monorepo (300 names, each asked of `symbol` and `uses`), it answers all 600 itself, where it answered 322. `ask uses --name Button` there takes 0.12 s, where handing it to Node took 0.34 s.
+
+  Its answer is the one Node gave, but for an import by path that reaches no one declaration: one whose file exports no declaration of the name, and one the source index resolved to no file, as in a checkout whose packages are not installed. Both are listed apart, credited to no declaration, where Node credited the first to the first declaration it read and the second to the declaration its package name led to. `ask uses --file` on a file whose export the source index binds to no declaration says so and exits 2.
+
+  `docs_symbol` and `docs_uses`, asked through `variance ask` or over MCP, answer from the same Rust code as the executable. They read the source index of the checkout they are asked about: a host that names no checkout, holds no snapshot, or has no source index is refused, where it got an answer read from the TypeScript the host held; on such a host, start the MCP server with a root and run `variance index` there. An answer the index cannot give says why, in the same words through either entry, and the executable never hands `symbol` or `uses` to Node for it: a store published for another checkout or that does not read, `GIT_DIR` or `GIT_WORK_TREE` set, a configuration that does not parse, and a checkout path that is not UTF-8 are refused with exit 2.
+- 0133d43: Run source queries and index publication from the Rust `variance` executable. The npm install selects the executable for macOS arm64, Linux glibc arm64 or x64, and Windows x64.
+- 97f6a31: A text answer that says which record or report it read no longer prints the
+  absolute path of the cache file. That covers the `record of "<suite>":` line of
+  `covering` and `select`, the `report:` line of `ask`, the `--since` heading of
+  `covering` in `text` and `refs`, the empty whole-file `covering` answer, the
+  `covering --cases last` line that says no run came before to compare, and
+  what `ask orient --files` says of its recorded cases and the source index. The
+  text names the record by its line, its commit and whose it is. The path stays
+  in the structured answers: `from` under `covering --format json`, and
+  `journal.at` under `select --format json`.
+- 0bf3d1e: `ask orient --files` lists what a file declares, however many names it binds and does not export before them. A name a file only binds, such as `const { A } = require('./a')` or `const a = require('./a')`, took one of the 40 rows, so a file that opens with more than 40 of them showed none of its functions and classes. Such a name now takes no row unless the file exports it, and one line counts the names bound and not declared. A file that only binds names says that it declares nothing at the top level, with that count. `FileDeclarations` carries the count as `bound`, and `exportsKept` says whether the index kept the file's exports. `ask classify --query <path>` reads the same outline, so it lists more of the functions of a file with more than 400 top-level names.
+- 9b1c890: Each landing in the runs record names the class of machine its run ran on: the CPU and architecture, the OS, the cores (with a Linux cgroup CPU quota beside them), the memory (with the cgroup limit), Node, the CI image where the environment names one, and the workers Vitest, Jest or Playwright ran in. Each field is absent where unknown, and none names a host. A fold of shards keeps each shard's machine, and `variance ask slowest-tests` ranks files once per class of machine rather than across them. Selection never reads it, and it enters no cache key. `recordExecution` takes `workers`.
+- e183e4e: Reuse search matching for the file set and text within one synchronous question.
+  Later questions read current recorded test cases. Files-only searches defer
+  import counts and declaration-location lookups until text is requested.
+- 58e354b: A recorded run exits sooner after its last test: the end-of-run fold of a run's crossings, the case lay and the coverage record's encode run in the native addon, on every core and off the JavaScript thread. The record they write is byte for byte the one written before. On this repository's 14,000-test suite, the run exits 1.4 s after Vitest's `Duration`, down from 7.4 s.
+- eaeeb20: A region of a journey answer names the function the record says it is written
+  in, not the smallest function on its first line: a branch of `submit` that
+  begins on the line of a callback `submit` passes is `submit`'s, where it was the
+  callback's. Each region of a record names the region that holds it, and
+  its function is the nearest function up those owners. A record written before
+  regions named their owners leaves the regions inside a function in none, and
+  each module of a `testsRan` answer says in `ownersNamed` whether its record
+  names them, so `docs_test_claims` says what a test passed by there is not
+  known rather than that it passed by nothing. On such a record `pathsThrough`,
+  `forksBetween` and a composition's `own` and `reached` show its functions with
+  no inner regions. There a one-line guard and its function are both innermost
+  on their line, so `passedAt` returns `unowned`, the region not entered, and
+  `beside`, the function entered, when the test entered the function and not the
+  guard: `ask grep --test` lists that line under "Not known". `resonance` refuses
+  such a line when the cases of the guard and its function differ.
+  `encodeAsSetExecutionIndex` takes those owners as its second argument.
+  `pathsThrough`, `forksBetween`, `testsRan`, `docs_test_claims`, the `passedAt`
+  of a story and `ask grep --test` read it.
+- 785d38e: A worktree's fetch of the mainline's record keeps it in the primary checkout's
+  cache, so every other checkout of the repository reads it, and removing the
+  worktree keeps it. Each checkout reads the nearest kept record its `HEAD`
+  contains, not the newest one on the machine, so a newer fetch elsewhere never
+  hands it a record of commits it lacks; a directory or HTTP share keeps only
+  the newest, and every checkout reads that. A worktree that cannot write there keeps
+  it in its own and says why, and a record a run handed on stays in the checkout that
+  received it.
+- c92692b: The last line of a `variance ask` or `docs_` answer that was read without looking at the files now says what that means for the answer. It was "Snapshot <time>, not compared with the checkout: run `variance index` if files changed since." and is "Snapshot <time> may miss later changes: run `variance index`.", with the reason in parentheses where the files were to be looked at and could not be.
+- 2305369: Map search candidate files before opening names
+
+  Use `variance ask search --query "retry payment" --map root` to group every
+  candidate file by code-map area and dependency layer. Follow emitted group
+  drills through areas and packages to files, retaining near-match qualifications
+  and unread frontiers. `--format json` includes the map as `candidateMap`.
+  The optional view leaves default detailed search unchanged.
+- 2b1f275: `ask symbol --name` lists at most `--limit` imports by path, 5 when not said, under each file they name and under each kind that reaches no declaration, where it listed every one. The rest are counted on one line that names the `ask uses --name <name>` question listing them, nearest to a file you name first, with `--file` and the declaring file where there is one. On a large monorepo, `ask symbol --name useKibana` answers in about 25 kB, where it took about 197 kB.
+- 26eb811: `variance ask symbol` answers about a fifth sooner on a large workspace: a name's declarations are looked up without a map of every file's newest record, each file is joined to its parse by ids rather than by its spelled key, and the rows of the published-name table are matched by the name's id rather than by decoding each row's text. The answer is unchanged.
+- e456cf2: `uses` and `discover --imports` follow a variable the file writes again. `let m = await import('./a')`, then `m = createStub()`, then `m.foo()` listed `foo` as read off `./a`, though `m` no longer held it, and `if (offline) m = await import('./b')` before `m.foo()` listed `foo` off `./b` alone, though `m` may still hold `./a`. A read off such a variable is now listed for each module a write that may reach the read put there, and for none after a write of something else on every path. A write in a branch, on the right of `&&`, `||` or `??`, in a `??=` or on its right, in an optional call's arguments, or inside a loop, a `switch`, a label or a `try`, which a jump or a throw may leave from anywhere, adds its module beside the one held before; a write inside a function may run at any time, so its module stays held from that write on; and a read inside a function, or a type query, reads each module the variable was given above it. The same holds for a variable a `require` loads.
+
+  `variance index` rebuilds the source index once: its format version is 53, in which a read off a variable the file writes again carries the modules the writes that may reach it put there.
+- 08b2485: `ask uses --name` answers one declaration of a name in full, the one most places import, among the published ones when any is, and names each other declaration a file exports on one line, with how many places import it, where it answered every one with its own imports. `--file` with the file one is declared in answers that one alone, as before. Declarations a file keeps to itself and members are still answered after the imports. On a large monorepo, `ask uses --name useKibana`, with 60 other declarations, answers in about 18 kB, where it took about 111 kB.
+- 5919be7: `uses` and `discover --imports` list a name read off a module that CommonJS code loads with `require`. `const { A } = require('./a')`, renamed or not, `require('./a').A`, and `const a = require('./a')` with `a.A` read after it were no use of `A`, at the top level or in a function, so `uses` said that nothing imports a name whose only readers are such files. Each is now listed on the line that reads the name, as a read off an awaited `import()` is. A `typeof import()` cast written on a `require` no longer decides which module it reads: the `require` does. A `require` whose module goes on whole, held or in place, as in `module.exports = require('./a')`, is listed as passing the module on whole. A `require` of a computed specifier, and another object's `require`, still record no name.
+
+  `variance index` rebuilds the source index once: its format version is 52, in which a request made with `require` carries the names read off it.
+
+## 0.35.0
+
+### Minor Changes
+
+- 0fcfe8f: `variance ask classify --query <words>`, and `docs_classify` over MCP, say which words of a request are, whole, a package on the code map, an entrypoint or an exported name the workspace publishes, each with its package's area and dependency layer. A private package that publishes nothing is still named. The words that name nothing are listed on one line. Without a code map the answer names `variance index` and classifies nothing; a map folded from an earlier source index says so.
+
+  `packageLayers` gives each package's `area`: the innermost area of the code map whose page lists it.
+- 43a695d: `ask` brings the source index up to date and reads its records, rather than scanning the whole checkout before it answers. On a warm checkout, a question after a one-file edit reads that file again and nothing else. `--changed-file` still asks for a new generation now, and an empty list still keeps the one published, but a list no longer narrows the read: the index finds what moved from Git and reads those files again, listed or not.
+
+  An MCP host's source tree is read the same way: the index is updated, then read, and a start point's names come from the parses it holds. Without `index` it now writes the checkout's own source index, and a tree whose index cannot be written is refused rather than answered from memory.
+
+  `scanRelations` and its `ScanOptions` are removed from `@variance-authority/sense`, with the scan caches it took: `openSourceIndex`, `openParseCache`, `openRecordCache`, `memoryRecordCache` and their types. The update does not take the scanner's `tsconfig`, `conditionNames`, `largestFile`, `digests`, `parsed`, `indexed`, `stores` or `changed` options: it reads the tsconfig `variance.config.json` names, the default conditions and the files Git says moved. Read a checkout with `updateSourceIndex`, then `readPublishedSources`, and narrow its records to your directories with `sourcesWithin`. `readPublishedSources` now also returns `indexed`, each file's parse with the target of every request it makes.
+- 8239881: `variance cargo` records a Cargo test suite by the functions each test ran
+
+  It builds the tests once with rustc's `-C instrument-coverage`, in a `variance` directory under Cargo's target directory, runs each test alone, and writes the suite's record: one row per test target, such as a crate's unit tests or a file under `tests/`, one case per test by its libtest path; an `#[ignore]`d test is not run. A target with its own `main` (`harness = false`) runs once as `cargo test` runs it; it, or one with a test whose process or a process it started left no counters to read, is recorded incomplete, so any change selects it; the counters are written as they count, so a process that aborts or calls `_exit` is recorded. What runs as a crate compiles, a `const fn` or a `macro_rules!` macro, is charged to every test of each target that compiled its file. A change to a manifest, the lockfile, Cargo's configuration, the toolchain file, a build script, a file it names by `rerun-if-changed`, every file of its package when it names none, a file the source includes by `include_str!` or `include_bytes!`, or a path dependency under the repository root the workspace leaves out selects every target. A test that starts a workspace binary through `CARGO_BIN_EXE_*` is charged with what that process ran. A Cargo `runner` is not used. `variance select` and `variance covering` answer a Rust change from it. What follows `--` goes to `cargo test`, and a test filter, or a libtest flag after a second `--`, is refused; doctests are not run. The command exits `0` when every test passed and `101` otherwise.
+
+  `@variance-authority/sense` exports `recordCargo`, and its native addon reads `.rs` files as modules whose regions are their functions, and reads the profiles with no `llvm-cov`.
+- d8fc22e: `ask classify` ends with the source files the request names, each with up to eight functions and classes it declares, exported first, under a line saying they are the answer, or the answer to their own words when other words are left; an exported name is looked up for the files it names too; a word naming only tests or stories gives way to its declaring source file; under `--from` or `--to` only the files the start point reaches are named; a file with nothing to list gets a row saying why. The block reads the source index alone, so it holds in a checkout git cannot list. A word that names a file is no longer asked `orient --files`. `@variance-authority/sense` exports `declarationsOf`, what files declare read from the source index without a listing of the tree.
+- 62c74b1: `variance ask classify` names a word shaped as an identifier — `ModuleLoader`, `child_process`, `utf8` — that is no package, entrypoint or published export by the lines `variance ask symbol --name` names as declaring it, as `declared lib/internal/modules/esm/loader.js:110`, and by the tracked file whose name before its first dot it is, as `file lib/child_process.js`. Ordinary source comes before tests, then the file more files import; three of each are shown and the rest counted, each in the package on the code map nearest above it, or in no package. A checkout with no manifest is no longer answered with the map alone. A plain lowercase word is never looked up so. The workspace tree gains `importers`, how many files import each of a list of paths, and `@variance-authority/sense` exports `filesNamed`, the tracked files named by a base name.
+- 3f156b3: `ask classify` ranks its areas, and `ask containment` finds the trees holding source, in the addon: the files `HEAD` holds are listed and kept in Rust, and only the ten areas, or the trees, cross to JavaScript. `@variance-authority/sense` exports `classifiedAreas` and `pathKinds` in place of `trackedFiles`, which handed every tracked path to the caller: `pathKinds(packages, extensions)` reads a path's package, tree, and whether it is a test or source by one rule in the addon, `.of(files)` for a commit's files and `.sourceTrees(root)` for the trees `HEAD` holds source in. `packageOwner` and `isTestPath` read that same rule. When git cannot answer, the refusal names the command the addon ran and what git said, as `` `git ls-tree -r -z --name-only HEAD` said: fatal: … ``. `Tree` in `@variance-authority/mcp/tools` gains `walk`, the addon-held walk a question over every file it reached is handed.
+
+  `rarity` and `saturation` are defined once, in the addon. The area ranking uses them there, and `@variance-authority/mcp`'s functions of those names call them through sense's new `rarityNative` and `saturationNative`.
+- 70ef974: `discover --imports`, `--declares` and their `--except-` sets are answered by one pass over the source index's parses, on every core, rather than by building every file's names for JavaScript to filter. A file is turned into a row only when it matches. A `--declares` pattern is now read in the syntax of Rust's `regex` crate, which has no lookaround or backreferences; a pattern it cannot read is refused with its reason.
+
+  An MCP host that hands `discover` the tree and the checkout now gets its name sets answered, and so do `variance serve` and the help server, which hand it the published index their generation was read off through `serve`'s new `sourceIndex` option; before, they were refused because no names were read with the tree. A tree read under some directories answers its name sets from its own files only.
+
+  `namesFilterOf` is added to `@variance-authority/sense`, and `readSourceParses` with `IndexedParse` is removed. `@variance-authority/mcp` no longer exports `readIndexedNames`, `namesOf`, `DeclaredName`, `FileNames`, `ImportedName` or `SourceNames`, and a tool invocation carries `sourceIndex` — the index the tree was read from — in place of `names`, and a `Tree` read by `readTree` names that index as `index`. `@variance-authority/help` replaces `readGenerationNames` with `generationSourceIndex`, and `readNamedTree` no longer takes the question's input.
+- cafa7c9: `variance ask not-run` names each check a Playwright test declared and an attempt passed without executing: `expected check <id> did not execute in case <name>`, with the file and line of the case and its project, so a test that passed without its check is told apart from one that checked. A test declares a check with the annotation `variance:check` and runs it as a step of the same title. The reporter records the checks each attempt entered and the scope the run was asked for — projects, `grep`, shard — and a run stopped before Playwright ended it names no check missing.
+- 6309f47: `variance ask orient --files <file>` lists what each file declares at its top level, from the source index: the line, the kind, the name, and `exported` when an export of the file binds it. A class's, an interface's or a type's members follow it, one row per line that declares them. Members are read from JavaScript and TypeScript only, and a file in another language says so. A file shows at most 40 declaration and member rows, and one line counts the declarations and member lines it left out. A file the index holds without its declarations says so, rather than reading as one that declares nothing. The MCP `orient` tool gives the same answer, and `orientAround` in `@variance-authority/sense` returns the declarations beside the packages and external dependencies.
+- 03a11a1: A path question walks the published source tree in the addon, and no file list crosses into JavaScript
+
+  `ask discover`, `ask grep` and `ask search` with `--from` or `--to`, and the MCP `locate` start point, read the published source tree through `SourceTree`, a native handle the addon opens over the segment it writes. The walk, its distances and chains, the files a start point names and the unresolved files are answered there; JavaScript receives only what was reached. `openSourceTree` and `sourceTreeOf` are new in `@variance-authority/sense`.
+
+  In `@variance-authority/mcp/tools`, a `Tree` no longer holds `files` as a set: it answers `size`, `has`, `files()` and `entries`, and `unknownFiles()` names its unresolved files. `decodeSourceTree`, `treeAtWorkspace` and `treeFromRelations` are gone: `publishedTreeOf(bytes, root, workspace)` opens published bytes, and `treeOf(records, root, workspace)` takes the workspace itself. The half-hop cost, `hopsFrom`, `hopsTo` and the `hops` field of a scope, is removed; nothing read it. Answers are unchanged.
+- 3f156b3: Count private top-level declaration names in `ask classify` vocabulary lengths,
+  including names unrelated to the request, so changing export visibility alone
+  does not favor an area with the same declaration names.
+- 82b3404: `variance select` charges a test that last ran at an earlier commit only what changed from that commit to the tree. A branch that merges the commit a test last ran at, after a later run on the branch, used to select that test for every file the merge brought in, and to charge a change the test had already run again when the branch edited the same file after the merge. A file the checkout holds exactly as the test ran it now charges nothing. Every change is read to one tree of the working state, written once per selection, and that tree now holds an edit of the same size made in the second the file was staged, which it used to take for the committed text. The tree's objects are written to a scratch store that goes when the selection ends, so a selection leaves nothing in `.git/objects`, while a blob a partial clone fetches for it stays, and when git cannot write the tree, the note quotes what git said, naming the path it stopped at.
+
+  When a newer mainline snapshot drops a checkout's last run, which ran off its line, the record now names the snapshot's commit, where its rows were cut, in place of that run's, which none of them ran at; a test kept from an earlier run stands where that run left it.
+
+  The checkout's read-out says a run was made with uncommitted edits without the id of the tree it named, which git cannot open.
+- 2880c9a: `withTestSelection` takes `record: false` on Vitest: the run selects and places its files from the record as a recorded run would, and instruments, writes and lands nothing, so a second configuration, such as one that shares modules between files, runs the same selection without a second record of it. A file whose cases the selection cuts runs whole.
+- d0864cd: The questions are published by the native addon, with no name or use passing through JavaScript
+
+  `variance index` publishes the questions in one native call, `HelpReading.publish`. It joins each opening's names with the uses that reach them, reads every README a mention needs once and in parallel, and encodes the store from what it already holds. Before, the addon handed every use and every declaration over to JavaScript to be joined, and JavaScript handed the result back to be encoded. `HelpReading.usage`, `names` and `encode` are gone, along with the `HelpEncode` type; `PublishedName` and `ReachedDeclaration` stay in `@variance-authority/sense` as the shapes the walk hands to the join. The published store is byte-identical. The `reading the signatures and comments of the exported names` step is now part of `publishing the questions`.
+
+  The walk with no index, `readHelp`, moves from `@variance-authority/package/help` to `@variance-authority/help` and runs the same native join, so the rule is written once. The addon encodes the walk's whole store in that call, imports past an entry and export list included, and a search is opened only from a store, so no second encoder remains in JavaScript. `assembleHelp`, `reachedFrom`, `passedOn`, `readMention` and `readmes` leave `@variance-authority/package/help`; a README mention is read by `readmeMention` in `@variance-authority/sense`.
+- 434f09f: `unenteredSaid` says once what a file holds that no case entered: a region on several ranges is named once, the unwalked ones share one sentence by kind, and each hole keeps its own with the cases that stopped short of it. It replaces `unenteredSentence`, whose one region per sentence repeated a function on its opening and closing lines.
+
+### Patch Changes
+
+- 0707f13: A first `variance index` on a large checkout holds less memory at its peak. On macOS and Linux the native scanner allocates its small blocks with jemalloc, which gives back a page as soon as everything on it is freed, where the system allocator kept the pages the scan's first pass freed while the later passes allocated more. On generated monorepos of about 96,000 source files on macOS, peak resident memory fell from 4.4–4.6 GB to 2.3 GB and from 5.3 GB to 2.5 GB, and the index took no longer; Linux runs the same allocator and has not been measured yet. Windows is unchanged.
+- 749c5b2: `variance ask classify` no longer discounts an area's words by its length. An area is long because it holds more files and names, so a source directory that declares many names and holds a request's rarest words now ranks above short test and fixture areas whose file names repeat its common words. On nodejs/node, `lib` ranks first for an ESM loader request and second for `child_process spawn exec`, where it ranked tenth and outside the ten shown.
+- bc5b496: `variance ask discover`, `grep` and `intersection` take `--offset` (`offset` over `serve` and MCP). When an answer has more rows than its page, it ends with how many remain and the offset that shows the next page, ``2023 more not shown; `--offset` 50 shows the next 50.``, instead of pointing to a higher `--limit`, which showed the whole list again. A page that does not start at the first row says which rows it shows, `Rows 51–100 of 2073.`, and an offset past the last row says so. `ask grep --test` pages each suite's ran, not taken and written lines as one list. `ask stack` writes the same lines, so over `serve` and MCP it names `offset` rather than `--offset`. Questions whose answer holds several lists, such as `symbol`, `uses` and `search`, keep `--limit`.
+- 0a67b22: Exclude binary payloads from `ask grep` and `ask discover --text` results, including matches collected before binary data is detected. Keep BOM-encoded text searchable and apply the same rule to files read from disk or Git objects.
+- fcdde76: `ask classify` names the file that defines a declared word, not a file that only destructures it from another: `symbol` reports such a top-level name with kind `[binding]`, and classify's named-file block leaves those lines out. A word only bound, and defined nowhere, gets no declared file. A parse read back from a kept index no longer drops a JavaScript file that declares a top-level `let`, `var`, `using` or binding.
+- 7d125e2: A doc comment's inline tag name — `code` in `{@code x}`, `link` in `{@link x}` — is no longer read as a word of the doc, so `variance ask search --query "code layers"` no longer answers with a Javadoc that only writes `{@code <layer>}`.
+- d04b9c6: `filesNamed` refuses a base that holds a dot, as it refuses a slash or a glob character: no file's base holds one, so git is not asked for it.
+- 41b43a5: The questions' store that a first `variance index --wait` writes is built with less memory held at once. The addon joins and encodes the published names a run of packages at a time and drops each run once it is written, where it joined every package's names before encoding any; it no longer copies each entry's list of published names, and it holds README mentions only for the names a README mentions. The store is written byte for byte as before. On generated monorepos on macOS the follow-up's live peak fell from about 1.2 GB to 0.9 GB and from about 2.2 GB to 1.85 GB, the first run's peak resident memory fell from about 1.8 GB to 1.5 GB on the one with 16,000 packages, and the index's wall time stayed within its run-to-run noise.
+- 18c19db: Reduce cold code-map preparation time by carrying the index update's file inventory into the existing resolver and grouping wildcard candidates by their owning package. In a directory Git lists, the map now finds a package's `tsconfig.json` the way the index update does: a config Git ignores there no longer declares outputs or paths for the map.
+- 81b3c56: A checkout whose path runs through a symbolic link, such as a macOS temporary directory under `/var`, now lands its imports on the same files as the canonical path does. The resolver follows links and answers with canonical paths, and those paths were compared with the path as the caller spelled it, so every import the resolver answered was recorded as resolving nowhere.
+- 58234cd: Publishing the questions holds each search term once
+
+  `variance index` publishes the questions' store with each search term's text held once and every row's terms as ids, cut and lowered a batch of rows at a time. Before, it held every row's terms and lowered doc as strings at once. On an M4 Max, a cold `variance index --wait` over the corpus `packages/sense/scripts/monorepo-corpus.mjs` generates with `--packages 16000 --files 4` peaks at 3.8 GB resident where it peaked at 4.5 GB, and with `--packages 1000 --files 94` at 4.0 GB where it peaked at 5.3 GB; the publish step took up to 0.3 s longer on the second. The store is byte-identical.
+- 91b8ee1: Reduce dependency-lexicon preparation time by reading and parsing each installed declaration file once per refresh, where every entrypoint of an install used to read it again. One thread reads all of an install's importing manifests in turn and drops its readings when it moves on, so the extra memory is at most one install's declarations per thread. Digests use the same bytes that were parsed.
+- 45c1ba6: The code map no longer walks the import graph once per package
+
+  `variance index` now works out how much code each package pulls in with one pass over the import graph per 64 packages. Before, it walked the graph once for every package. It also used to scan every package edge for every area of the map; now each area reads only the edges that touch it. On a generated monorepo of 12,000 layered packages and 264,000 files, `writing the code map` drops from about 26 s to about 3 s. The map it writes is byte-identical, and Kibana and Firefox are unchanged.
+
 ## 0.34.0
 
 ### Minor Changes

@@ -81,6 +81,7 @@ impl ParseRow for Read {
         values.extend(self.members.iter().map(|member| member.name.as_str()));
         for declared in &self.member_declarations {
             values.insert(&declared.name);
+            values.insert(declared.kind);
             values.insert(&declared.on);
         }
         for used in &self.member_uses {
@@ -125,7 +126,7 @@ impl ParseRow for Read {
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(symbol.kind), symbol.line, span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
+            into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
         }
         for name in &self.declares {
             into.declare(id(name));
@@ -135,7 +136,7 @@ impl ParseRow for Read {
             into.member(member.request, id(&member.name), member.line, member.through_default);
         }
         for declared in &self.member_declarations {
-            into.member_declaration(id(&declared.name), declared.line, id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
+            into.member_declaration(id(&declared.name), id(declared.kind), (declared.line, declared.end_line), id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
         }
         for used in &self.member_uses {
             into.member_use(id(&used.name), used.line, id(&used.of), id(&used.how));
@@ -145,7 +146,7 @@ impl ParseRow for Read {
         }
         for nested in &self.nested {
             let holder = strings.optional(nested.holder.as_deref());
-            into.nested(id(&nested.name), id(nested.kind), nested.line, Some((nested.signature.start, nested.signature.end, nested.signature.text.as_deref())), span(&nested.doc), holder, nested.holder_line);
+            into.nested(id(&nested.name), id(nested.kind), (nested.line, nested.end_line), Some((nested.signature.start, nested.signature.end, nested.signature.text.as_deref())), span(&nested.doc), holder, nested.holder_line);
         }
         for read in &self.binding_members {
             into.binding_member(read.request, id(&read.binding), read.within.iter().map(|name| id(name)), id(&read.name), read.line);
@@ -196,14 +197,11 @@ fn raw(span: &Option<crate::harvest::TextSpan>) -> Option<(u32, u32, Option<&str
 /// What the path says about reading it: `parseWay` and the second half of
 /// `keyFor` in `files.ts`.
 pub(crate) fn way(file: &str) -> String {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let suffix = name
-        .char_indices()
-        .skip(1)
-        .find(|(_, value)| *value == '.')
-        .map_or("", |(at, _)| &name[at..]);
+    let (stem, suffix) = crate::path::name_and_suffix(file);
+    // The leading dot in `.d.css.ts` belongs to the declaration extension.
+    let leading = if stem == ".d" && crate::resolve::is_declaration(file) { stem } else { "" };
     let declaring = ![".test.", ".spec.", ".stories.", ".d.ts"]
         .iter()
         .any(|part| file.contains(part));
-    format!("{suffix}\0{}", if declaring { "+" } else { "-" })
+    format!("{leading}{suffix}\0{}", if declaring { "+" } else { "-" })
 }

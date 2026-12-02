@@ -32,6 +32,7 @@
 
 import {
   recordedCommit,
+  type ChangingCommit,
   type CoveringChange,
   type CoveringRegion,
   type CoveringTest,
@@ -71,11 +72,17 @@ export type CoveringFormat = 'text' | 'refs' | 'json';
 /** A changed region, and the one state it is painted as. */
 export interface StatedRegion extends CoveringRegion {
   readonly state?: RangeState;
+  /** Under `--since` with `--cases`: `entered` when a chosen case ran it, `overwritten` when they ran only the text an edit replaced. */
+  readonly stood?: 'entered' | 'overwritten';
 }
 
 /** A changed file, its regions stated. */
 export interface StatedChange extends Omit<CoveringChange, 'regions'> {
   readonly regions: readonly StatedRegion[];
+  /** Under `--cases`: the commits since the ref that changed the file, newest first; none when only the working tree did. */
+  readonly commits?: readonly ChangingCommit[];
+  /** Under `--cases`: how many of its changes the record cannot say the cases reached. Absent when none. */
+  readonly unknown?: number;
 }
 
 /** A line, a run of lines, or a recorded function or the scope that holds some. */
@@ -90,8 +97,13 @@ export interface Covering {
   readonly file?: string;
   /** The ref a diff was taken against, present only under `--since`. */
   readonly since?: string;
-  /** Present when the question named a diff: one entry per changed file. */
+  /** Present when the question named a diff: one entry per changed file, or under `--cases` per changed file the cases stood on. */
   readonly changed?: readonly StatedChange[];
+  /**
+   * Under `--since` with `--cases`, the changed files left out: `files` the record
+   * says the cases did not reach, and `unknown` the record cannot say of.
+   */
+  readonly unreached?: { readonly files: number; readonly unknown: number };
   /** The line, run of lines or function the question named, in the text as it is now; absent when it named none. */
   readonly target?: CoveringTarget;
   /**
@@ -192,7 +204,7 @@ export interface Covering {
   readonly frame?: 'recorded' | 'mapped' | 'stale';
   /** The asked file is not on disk and no `--text` was given, so nothing is framed, and any lines given are the record's. */
   readonly unheld?: true;
-  /** Where the index was read, so an empty answer can be checked against a path. */
+  /** Where the index was read, for a program to check an empty answer against; the text answers name no file. */
   readonly from: string;
   /** Present under `--cases`: the cases the answer was read from, which are not the suite. */
   readonly scope?: CoveringScope;
@@ -352,6 +364,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       snapshot: record?.snapshot,
       at,
       runs,
+      ...('listed' in request ? { base: request.listed.base } : {}),
       ...(text === undefined ? {} : { held: text }),
       // A text handed in is not the one on disk the source index names.
       ...(text !== undefined && handed ? { handed: true as const } : {}),

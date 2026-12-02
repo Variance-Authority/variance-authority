@@ -26,13 +26,20 @@ pub(super) struct Module {
     /// Each name an import binds, to its request and the name imported.
     pub imports: HashMap<String, (String, String)>,
     pub exports: Vec<Export>,
-    pub symbols: Vec<SourceSymbol>,
+    symbols: Vec<SourceSymbol>,
     pub utf16: Vec<u16>,
     pub namespace: Vec<NamespaceSymbol>,
     pub forwarded: Vec<String>,
 }
 
 impl Module {
+    /// Symbols with one spelling, in their original declaration order.
+    pub fn symbols_named(&self, spelling: &str) -> &[SourceSymbol] {
+        let start = self.symbols.partition_point(|symbol| symbol.name.as_str() < spelling);
+        let rest = &self.symbols[start..];
+        &rest[..rest.partition_point(|symbol| symbol.name == spelling)]
+    }
+
     fn of(path: &Path, source: &str) -> Self {
         let allocator = Allocator::default();
         let path = path.to_string_lossy();
@@ -43,7 +50,8 @@ impl Module {
         }
         let namespace = exported_namespace(&path, source, &program, &parsed.symbols);
         let forwarded = exported_import(&program);
-        let Read { requests, exports, symbols, .. } = parsed;
+        let Read { requests, exports, mut symbols, .. } = parsed;
+        symbols.sort_by(|left, right| left.name.cmp(&right.name));
         let imports = requests.into_iter().flat_map(|request| request.bindings.into_iter()
             .map(move |binding| (binding.local, (request.value.clone(), binding.imported)))).collect();
         Module { unknown: false, imports, exports, symbols, utf16: source.encode_utf16().collect(), namespace, forwarded }

@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/sense",
-  "version": "0.34.0",
+  "version": "0.38.0",
   "description": "Which components and tests a source change reaches: test selection and impact analysis from a versioned index of a checkout.",
   "keywords": [
     "variance-authority",
@@ -37,6 +37,10 @@
       "types": "./dist/read.d.ts",
       "default": "./dist/read.js"
     },
+    "./rarity": {
+      "types": "./dist/rarity.d.ts",
+      "default": "./dist/rarity.js"
+    },
     "./lock": {
       "types": "./dist/lock/index.d.ts",
       "default": "./dist/lock/index.js"
@@ -68,6 +72,10 @@
     "./journey": {
       "types": "./dist/test-selection/journey.d.ts",
       "default": "./dist/test-selection/journey.js"
+    },
+    "./record": {
+      "types": "./dist/test-selection/record-read.d.ts",
+      "default": "./dist/test-selection/record-read.js"
     },
     "./page": {
       "types": "./dist/test-selection/page.d.ts",
@@ -121,6 +129,10 @@
       "types": "./dist/test-selection/runner.d.ts",
       "default": "./dist/test-selection/runner.js"
     },
+    "./node-test": {
+      "types": "./dist/test-selection/node-test.d.ts",
+      "default": "./dist/test-selection/node-test.js"
+    },
     "./jest-setup": "./dist/test-selection/jest-setup.cjs",
     "./jest-globals": "./dist/test-selection/jest-globals.cjs",
     "./case-journey": "./dist/test-selection/case-journey.cjs"
@@ -136,6 +148,7 @@
     "native/instrument/Cargo.toml",
     "native/instrument/build.rs",
     "native/instrument/src/*.rs",
+    "python/variance_pytest.py",
     "record-layout.json",
     "scripts/probe-write.mjs"
   ],

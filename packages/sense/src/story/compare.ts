@@ -35,7 +35,9 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import storyFrames from '../instrument/story-frames.cjs';
+import moduleIds from '../test-selection/module-id.cjs';
 import { inCheckout, placesOf, regionsOfStory, type Place, type Region, type StoryEntry } from './read.js';
 import stories from './format.cjs';
 import { steady } from './steady.js';
@@ -109,6 +111,8 @@ export interface Comparison {
   readonly orders: readonly Order[];
   /** What differs between readings of one side as well: counted, never listed. */
   readonly unsteady: { readonly places: number; readonly said: number; readonly order: number };
+  /** Files left out of the comparison, in code-unit order: each ran at a text whose regions the record cannot name, beside another text. */
+  readonly leftOut: readonly string[];
   /** Whether a side holds one reading, so no difference can be told from a run that just went another way. */
   readonly single: boolean;
 }
@@ -164,7 +168,8 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
   // What ran before a case is a difference between readings of one case, and
   // between different cases only their places in the file.
   const cases = new Set(sides.flatMap((side) => side.readings.map(({ story }) => `${story.file}\0${story.name}`)));
-  const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1)));
+  const unmatched = leftOutFiles(root, sides, cases.size === 1);
+  const reads = sides.map((side) => side.readings.map((loaded) => readReading(root, loaded, names, moments, cases.size === 1, unmatched)));
   const case_ = sides.flatMap((side) => side.readings)[0]?.story;
 
   const places = steady(reads, (read) => read.regions);
@@ -188,8 +193,50 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
       after: named(sides.map((_, at) => at).filter((at) => !before.includes(at))),
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
+    leftOut: [...unmatched].sort(codeUnitOrder),
     single: reads.some((side) => side.length < 2),
   };
+}
+
+/**
+ * Every file the visits the comparison reads (what ran before a case only for
+ * one case) ran at more than one text of, by the digest a tape's row names its
+ * module with, where the record cannot name the regions of one of the texts:
+ * its regions and moments are all left out, since a region named on another
+ * text alone would be listed for want of a counterpart, and its moments are
+ * reached at another grain there.
+ */
+function leftOutFiles(root: string, sides: readonly LoadedSide[], before: boolean): Set<string> {
+  const texts = new Map<string, Set<string>>();
+  const unnamed = new Set<string>();
+  for (const { story, files, regions } of sides.flatMap((side) => side.readings)) {
+    const starts = rowStarts(story);
+    for (const row of new Set([...(before ? story.before : []), ...story.visits].map((visit) => rowAt(starts, visit & 0x7fffffff)))) {
+      const [id] = story.rows[row]!;
+      const file = inCheckout(root, files[row]!);
+      texts.set(file, (texts.get(file) ?? new Set()).add(moduleIds.ID.exec(id)?.[3] ?? id));
+      if (regions[row] === undefined) unnamed.add(file);
+    }
+  }
+  return new Set([...texts].filter(([file, ran]) => ran.size > 1 && unnamed.has(file)).map(([file]) => file));
+}
+
+/** Where each of a tape's rows starts among its visits' indexes. */
+function rowStarts(story: Loaded['story']): number[] {
+  const starts: number[] = [];
+  let total = 0;
+  for (const [, count] of story.rows) {
+    starts.push(total);
+    total += count;
+  }
+  return starts;
+}
+
+/** The row a visit's index falls in, given where each row starts. */
+function rowAt(starts: readonly number[], index: number): number {
+  let row = starts.length - 1;
+  while (starts[row]! > index) row -= 1;
+  return row;
 }
 
 /** Sets of sides, written as their positions joined by commas, by their first side, then their next. */
@@ -219,17 +266,20 @@ export function acrossRuns(said: string): string {
  * One reading's regions, lines and first arrivals. A region is keyed by its
  * coordinate, so one region of two texts of a file is one region; a region of
  * a module the record does not hold is keyed by its row's id and ordinal, so
- * two texts of one file never meet.
+ * two texts of one file never meet; every region and moment of a file in
+ * `unmatched` is therefore left out.
  */
-function readReading(root: string, { story, files, regions }: Loaded, names: Map<string, PlaceDifference>, moments: Map<string, Moment>, before: boolean): Read {
+function readReading(
+  root: string,
+  { story, files, regions }: Loaded,
+  names: Map<string, PlaceDifference>,
+  moments: Map<string, Moment>,
+  before: boolean,
+  unmatched: ReadonlySet<string>,
+): Read {
   const shown = files.map((file) => inCheckout(root, file));
   const declarations = regions.map((own, row) => (own === undefined ? undefined : placesOf(shown[row]!, own)));
-  const bases: number[] = [];
-  let total = 0;
-  for (const [, count] of story.rows) {
-    bases.push(total);
-    total += count;
-  }
+  const bases = rowStarts(story);
   const read: Read = { regions: new Set(), said: new Set(), first: new Map() };
   let clock = 0;
   const arrive = (key: string, moment: Moment): void => {
@@ -257,17 +307,17 @@ function readReading(root: string, { story, files, regions }: Loaded, names: Map
       if (at === visits.length) break;
       const visit = visits[at]!;
       const index = visit & 0x7fffffff;
-      let row = bases.length - 1;
-      while (bases[row]! > index) row -= 1;
+      const row = rowAt(bases, index);
       const ordinal = index - bases[row]!;
       const file = shown[row]!;
       const own = regions[row]?.[ordinal];
       const coordinate = declarations[row]?.at[ordinal];
+      const left = unmatched.has(file);
       const key = coordinate ?? `${story.rows[row]![0]}\0${ordinal}`;
       const place: Place = own === undefined
         ? { file, name: '', kind: 'module', at: file }
         : declarations[row]!.places[ordinal]!;
-      if (!names.has(key)) {
+      if (!left && !names.has(key)) {
         const construct = own === undefined || coordinate === undefined
           ? undefined
           : ifLine(coordinate, regions[row]!, declarations[row]!.at);
@@ -279,9 +329,13 @@ function readReading(root: string, { story, files, regions }: Loaded, names: Map
           ...(construct === undefined ? {} : { constructLine: construct }),
         });
       }
-      read.regions.add(key);
-      if (!read.first.has(`r${key}`)) read.first.set(`r${key}`, clock);
-      if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
+      if (!left) {
+        read.regions.add(key);
+        if (!read.first.has(`r${key}`)) read.first.set(`r${key}`, clock);
+      }
+      // A left-out visit still holds its tick: the lines and parts are cut by the tape's count.
+      if (left) clock += 1;
+      else if (visit & stories.EVALUATING) arrive(`m\0loaded\0${file}`, { loaded: file });
       else arrive(`m\0${place.at}`, { place });
     }
   };

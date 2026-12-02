@@ -62,6 +62,8 @@ export interface NativeJourneysCall {
   readonly name?: string | null;
   readonly file?: string | null;
   readonly line?: number | null;
+  /** The far end's last line. */
+  readonly end?: number | null;
   /** The asked file's own function the call lands on or leaves from, when the question was the whole file. */
   readonly at?: string | null;
   readonly cases: number;
@@ -197,6 +199,8 @@ export interface NativeJourneyBlock {
 /** One case, numbered by its position in the recording. */
 export interface NativeJourneyCase {
   readonly case: number;
+  /** The id the record names the case by, the one its other sections, Eyes journals among them, are joined on. */
+  readonly id: string;
   readonly file: string;
   readonly name: string;
   /** The regions its journey entered. */
@@ -230,39 +234,6 @@ export interface NativePathsThrough {
 export interface NativeJourneyEnd {
   readonly file: string;
   readonly line: number;
-}
-
-/** A declaration of a name, and every name its file spells it. */
-export interface NativeDeclaration extends NativeJourneyEnd {
-  /** The asked name, or the names an alias or a re-export gives it in its file; a method's under its class, `Store/useSessionId`. */
-  readonly spelled: readonly string[];
-  /** The last line of its head, as the source index cuts it; absent when the index kept none. */
-  readonly through?: number;
-}
-
-/** One declaration of a name, scored against the cases that ran a line. */
-export interface NativeResonant {
-  readonly file: string;
-  readonly line: number;
-  /** Its position among the declarations asked. */
-  readonly candidate: number;
-  /** Whether the recording holds a function written at its line. */
-  readonly recorded: boolean;
-  /** Cases that entered it. */
-  readonly cases: number;
-  /** Of those, cases that ran the line. */
-  readonly shared: number;
-  /** Ochiai: `shared / sqrt(line's cases * cases)`. */
-  readonly score: number;
-}
-
-/** How the declarations of a name resonate with a line, or why the recording cannot say. */
-export interface NativeResonance {
-  readonly notRecorded?: string | null;
-  /** Cases that ran the line. */
-  readonly cases: number;
-  /** Highest score first. */
-  readonly resonant: readonly NativeResonant[];
 }
 
 /** A region that separates the connecting journeys from the near misses. */
@@ -375,8 +346,8 @@ export interface NativeTestComposition {
   readonly test?: NativeJourneyCase | null;
   /** Regions it entered that more than half the suite entered too. */
   readonly structure: number;
-  /** Other tests whose footprint is exactly its own. */
-  readonly alike: number;
+  /** Other tests whose footprint is exactly its own, in recording order; `blocks` is that footprint. */
+  readonly alike: readonly NativeJourneyCase[];
   /** Smaller tests with nine tenths of their footprint inside it, most shared first. */
   readonly pieces: readonly NativeJourneyPiece[];
   /** Larger tests holding nine tenths of it, smallest first. */
@@ -400,11 +371,28 @@ export interface NativeRanRegion {
   readonly function?: string | null;
   /** Whether the test entered it. */
   readonly entered: boolean;
+  /** Whether more than half the suite entered it, as a composition counts structure. */
+  readonly structure: boolean;
+  /** Whether the test entered the function it is written in, itself for a function; absent when no recorded function holds it. */
+  readonly functionEntered?: boolean | null;
+  /**
+   * How many other tests entered it: none says only this test enters it when
+   * it did, and no test takes it when it did not.
+   */
+  readonly others: number;
+  /** The smallest other journey that entered it; absent when no other test did. `blocks` is its journey size. */
+  readonly smallest?: NativeJourneyCase | null;
 }
 
 /** A module a test entered, with every region recorded in it, in row order. */
 export interface NativeRanModule {
   readonly file: string;
+  /**
+   * Whether the record names the region around each of its regions. When it
+   * does not, which function holds a region inside one is not known, and
+   * neither is what the test passed by there.
+   */
+  readonly ownersNamed: boolean;
   readonly regions: readonly NativeRanRegion[];
 }
 
@@ -464,6 +452,6 @@ export interface NativeJourneys {
   testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
-  /** How each of `candidates`, the declarations of one name, resonates with `file:line`. */
-  resonance?(recording: string, file: string, line: number, candidates: NativeDeclaration[]): NativeResonance;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
+  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
 }

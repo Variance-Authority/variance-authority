@@ -51,7 +51,7 @@ import { ownedExecutionIndexFrom } from './cases.js';
 import { attemptsOfCases } from './attempts-record.js';
 import { checksOfSource } from './source-checks.js';
 import { eyesOfCases } from './eyes-record.js';
-import { encodeOwnedSetExecutionIndex } from './execution-set-format.js';
+import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import {
   caseJournals,
   joinObservations,
@@ -72,10 +72,11 @@ import { deriveModules } from './captured-modules.js';
 import { coverageModule } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
+import { readMachine } from './machine-read.js';
+import type { RunCoverage } from './format.js';
 import {
   type CoveragePrecondition,
   type CoverageTest,
-  type TestCoverage,
 } from './index.js';
 
 export { EXECUTION_GLOBAL } from './execution-global.js';
@@ -214,6 +215,12 @@ export interface RecordExecutionOptions {
    * last share to land would replace what the others' cases entered.
    */
   readonly partial?: true;
+  /**
+   * The workers the runner ran its subjects in, which the machine the runs
+   * record names for this run carries. Absent where the runner did not say.
+   * TODO: Storybook's recorder does not say them yet.
+   */
+  readonly workers?: number;
 }
 
 /** What a run learned, or why it learned nothing. */
@@ -388,12 +395,14 @@ export async function recordExecution(
         preconditions: [...held].map(([name, digest]) => ({ name, digest })),
         ...(subject.duration === undefined ? {} : { duration: subject.duration }),
         ...(subject.phases === undefined ? {} : { phases: subject.phases }),
+        ...(subject.start === undefined ? {} : { start: subject.start }),
+        ...(subject.lane === undefined ? {} : { lane: subject.lane }),
       };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file));
 
   const commit = options.commit ?? (await commitOf(root));
-  const current: TestCoverage = {
+  const current: RunCoverage = {
     version: 3,
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
@@ -407,6 +416,7 @@ export async function recordExecution(
         ),
       )
       .sort((left, right) => codeUnitOrder(left.file, right.file)),
+    machine: readMachine(options.workers),
   };
 
   // In the record, never beside it, and only for a driver that asked. A file the
@@ -428,7 +438,7 @@ export async function recordExecution(
     owned === undefined
       ? undefined
       : {
-          fresh: encodeOwnedSetExecutionIndex(owned.index, owned.owners, owned.lines),
+          fresh: encodeAsSetExecutionIndex(owned.index, owned.owners, owned.lines),
           run: { tests, ...(commit === undefined ? {} : { commit }), ...(attempts === undefined ? {} : { attempts }) },
           ...(eyes === undefined ? {} : { eyes }),
           ...(checks === undefined ? {} : { checks }),

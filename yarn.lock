@@ -5192,6 +5192,18 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@variance-authority/case-test-claims@workspace:cases/test-claims-case":
+  version: 0.0.0-use.local
+  resolution: "@variance-authority/case-test-claims@workspace:cases/test-claims-case"
+  dependencies:
+    "@playwright/test": "npm:^1.64.1"
+    "@variance-authority/eyes": "workspace:^"
+    "@variance-authority/playwright-test": "workspace:^"
+    "@variance-authority/sense": "workspace:^"
+    vitest: "npm:^5.1.0"
+  languageName: unknown
+  linkType: soft
+
 "@variance-authority/case-unit-capture@workspace:cases/unit-capture-case":
   version: 0.0.0-use.local
   resolution: "@variance-authority/case-unit-capture@workspace:cases/unit-capture-case"
@@ -5251,13 +5263,26 @@ __metadata:
     "@variance-authority/remote": "workspace:^"
     "@variance-authority/report": "workspace:^"
     "@variance-authority/sense": "workspace:^"
+    "@variance-authority/sense-darwin-arm64": "workspace:*"
+    "@variance-authority/sense-linux-arm64-gnu": "workspace:*"
+    "@variance-authority/sense-linux-x64-gnu": "workspace:*"
+    "@variance-authority/sense-win32-x64-msvc": "workspace:*"
     "@variance-authority/store": "workspace:^"
     "@variance-authority/storybook": "workspace:^"
     "@variance-authority/vantage": "workspace:^"
     ci-info: "npm:^4.4.0"
     jest: "npm:^30.5.2"
+  dependenciesMeta:
+    "@variance-authority/sense-darwin-arm64":
+      optional: true
+    "@variance-authority/sense-linux-arm64-gnu":
+      optional: true
+    "@variance-authority/sense-linux-x64-gnu":
+      optional: true
+    "@variance-authority/sense-win32-x64-msvc":
+      optional: true
   bin:
-    variance: ./dist/bin.js
+    variance: ./dist/variance
   languageName: unknown
   linkType: soft
 
@@ -5498,6 +5523,7 @@ __metadata:
     "@variance-authority/mcp": "workspace:^"
     "@variance-authority/package": "workspace:^"
     "@variance-authority/sense": "workspace:^"
+    ajv: "npm:^8.20.0"
     minisearch: "npm:^7.2.0"
   bin:
     variance-authority-help: ./dist/bin.js

@@ -87,6 +87,8 @@ line happens to spell:
 ```bash
 yarn variance ask symbol --name <name>     # what it is and where it is declared
 yarn variance ask uses --name <name>       # who imports it
+yarn variance ask uses --name <name> --consumer <importer>   # read its bound use lines
+yarn variance ask orient --files <path>:<line> --budget <tokens>   # read the declaration and recorded neighbors
 yarn variance ask search --query <words>   # find a name by what it does
 yarn variance ask grep --query <pattern> --from <path>   # a local name, a string or a pattern in code
 yarn variance covering --file <path>       # which tests entered a file
@@ -320,9 +322,11 @@ Look around:
 
 - Every check but `site`, until each has finished, with the watch in
   [validate and correct](.agents/references/outer-loop.md).
-- CodeRabbit's inline comments, when its check reads `Review completed`. It is
-  an opportunity, never a blocker: a push it skipped or was rate limited on is
-  named, not waited for.
+- Everything CodeRabbit said: `yarn review:coderabbit <n>` prints its summary
+  comment, with the pre-merge checks and the merge risk, its review bodies and
+  its inline comments. It is an opportunity, never a blocker: a push it skipped
+  or was rate limited on is named, not waited for, and its summary is read all
+  the same.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.

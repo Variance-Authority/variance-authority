@@ -24,8 +24,8 @@ use napi_derive::napi;
 use rayon::prelude::*;
 use regex::{Regex, RegexBuilder};
 
-use crate::chain_lookup::fold;
 use crate::compact::Layer;
+use crate::path::extension;
 use crate::package_graph::Crossing;
 
 /// `import * as x`: the module is taken whole, and its names arrive as members.
@@ -91,8 +91,7 @@ pub(crate) fn names_filter(layers: &[Layer], imports: &[ImportAsked], declares: 
         .collect();
     let patterns: Vec<(usize, &Regex)> = compiled.iter().enumerate().filter_map(|(at, one)| one.as_ref().ok().map(|regex| (at, regex))).collect();
     let readable: HashSet<&str> = readable.iter().map(String::as_str).collect();
-    let folded = fold(layers);
-    let crossings = crate::help_declared::crossings(layers, &folded, None);
+    let crossings = crate::help_declared::crossings(layers, None);
     let found: Vec<FileFound> = crossings
         .par_iter()
         .filter_map(|crossing| {
@@ -239,15 +238,6 @@ fn declared<'a>(layers: &'a [Layer], layer: usize, row: usize) -> Vec<(&'a str, 
         }
     }
     names
-}
-
-/// `.ts` of `src/a.ts`; empty for a file with none, as `extname` says.
-fn extension(file: &str) -> &str {
-    let base = file.rsplit('/').next().unwrap_or(file);
-    match base.rfind('.') {
-        Some(0) | None => "",
-        Some(at) => &base[at..],
-    }
 }
 
 #[cfg(test)]

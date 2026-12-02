@@ -13,6 +13,7 @@
 
 import type { Tool } from '@variance-authority/mcp/tools';
 import { recordedChecks, type RecordedChecks } from '@variance-authority/sense';
+import { RECORDING } from './format.js';
 import { eachSuite } from './slowest-format.js';
 
 const NAMED = 'Declared checks not executed';
@@ -65,7 +66,7 @@ export const notRun: Tool<unknown> = {
     'did not land, killed or still running, names none either. A record whose run kept no checks is said ' +
     'to be that, never that every check ran. A case declares a check by calling `checked(id, fn)` from ' +
     '`@variance-authority/sense/checked` in its body, or in a helper of its file it calls; an id built at run time declares nothing. ' +
-    'Reads the recording a test run with test selection published; runs nothing itself.',
+    `${RECORDING}; runs nothing itself.`,
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 
   run: (_subject, _input, invocation) => {

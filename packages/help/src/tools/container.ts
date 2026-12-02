@@ -12,33 +12,22 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { membersOn } from '@variance-authority/sense';
-import { byFile, type Located } from './format.js';
+import type { ContainerMember } from '@variance-authority/sense';
+import type { Located } from './format.js';
 
 /**
- * `Members:` and one row per line that declares a member of the container
- * `on` in `at`, the file relative to `root`, said once above them as
- * {@link byFile} groups rows, each as the index recorded the
- * line, and by its name when the index kept no text of it; a line the
- * declaration at `line` already shows is not shown again.
- * Nothing when the name declares no members or no index is published; why,
- * when the index does not read.
+ * One row per line of `file` that declares one of `members`, in their order,
+ * as the index recorded the line, or by the member's name when it kept no
+ * text; a line in `shown`, or one an earlier member already showed, is not
+ * shown again, so a line that declares three members reads once.
  */
-export function memberRows(root: string | undefined, at: string, on: string, line: number): readonly string[] {
-  if (root === undefined) return [];
-  let found: ReturnType<typeof membersOn>;
-  try {
-    found = membersOn(root, at, on);
-  } catch (error) {
-    return ['', `Members were not read: ${error instanceof Error ? error.message : String(error)}; run \`variance index\`.`];
-  }
-  if (found === undefined || found.length === 0) return [];
-  const shown = new Set([line]);
+export function memberLines(file: string, members: readonly ContainerMember[], shown: readonly number[]): readonly Located[] {
+  const seen = new Set(shown);
   const rows: Located[] = [];
-  for (const member of found) {
-    if (shown.has(member.line)) continue;
-    shown.add(member.line);
-    rows.push({ file: at, line: member.line, text: member.text?.trim() ?? member.name });
+  for (const member of members) {
+    if (seen.has(member.line)) continue;
+    seen.add(member.line);
+    rows.push({ file, line: member.line, text: member.text?.trim() ?? member.name });
   }
-  return rows.length === 0 ? [] : ['', 'Members:', ...byFile(rows)];
+  return rows;
 }

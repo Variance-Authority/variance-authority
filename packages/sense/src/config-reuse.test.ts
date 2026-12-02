@@ -50,6 +50,7 @@ async function checkout(): Promise<Checkout> {
   await write('.gitignore', 'node_modules\n');
   await write('package.json', json({ name: 'workspace', private: true, workspaces: ['packages/*'] }));
   await write('yarn.lock', '# yarn lockfile v1\n\nleft-pad@1.3.0:\n  version "1.3.0"\n');
+  await write('variance.config.json', json({ typescript: { tsconfig: 'tsconfig.json' } }));
   await write('tsconfig.base.json', json({ compilerOptions: { baseUrl: '.', paths: { '@lib/*': ['packages/lib/src/*'] } } }));
   await write('tsconfig.json', json({ extends: './tsconfig.base.json' }));
   await write('packages/lib/package.json', json({ name: 'lib', main: './src/index.ts', exports: { '.': './src/index.ts', './util': './src/util.ts' } }));

@@ -17,13 +17,22 @@ import type { Spelling } from './spelling.js';
  * `limit` as the surface asked takes it.
  */
 export function limitOf(input: Readonly<Record<string, unknown>>, shown: number, spell: Spelling): number {
-  const said = input['limit'];
-  if (said === undefined) return shown;
-  const limit = typeof said === 'string' && said.trim() !== '' ? Number(said) : said;
-  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error(`\`${spell.input('limit')}\` takes a whole number of rows, at least 1; it was given \`${String(said)}\`.`);
+  return countOf(input, 'limit', 'rows', spell) ?? shown;
+}
+
+/**
+ * The count said in `input` under `key`, read as `limitOf` reads `limit`, or
+ * nothing when none is said. The refusal names `key` as the surface asked
+ * takes it, and what is counted as `noun`.
+ */
+export function countOf(input: Readonly<Record<string, unknown>>, key: string, noun: string, spell: Spelling): number | undefined {
+  const said = input[key];
+  if (said === undefined) return undefined;
+  const count = typeof said === 'string' && said.trim() !== '' ? Number(said) : said;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+    throw new Error(`\`${spell.input(key)}\` takes a whole number of ${noun}, at least 1; it was given \`${String(said)}\`.`);
   }
-  return limit;
+  return count;
 }
 
 /** What a listing's rows are called, for one row and for more. */
@@ -78,7 +87,7 @@ export function paged<Row>(rows: readonly Row[], page: Page): readonly Row[] {
  */
 export function pageAt(page: Page, total: number, spell: Spelling): readonly string[] {
   if (page.offset === 0) return [];
-  if (page.offset >= total) return [`\`${spell.input('offset')}\` ${page.offset} is past the last of ${total} rows.`];
+  if (page.offset >= total) return [`\`${spell.input('offset')}\` ${page.offset} is past the last of ${total} ${total === 1 ? 'row' : 'rows'}.`];
   return [`Rows ${page.offset + 1}–${Math.min(total, page.offset + page.limit)} of ${total}.`];
 }
 
@@ -88,12 +97,13 @@ export function pageAt(page: Page, total: number, spell: Spelling): readonly str
  * caller that can spell the whole question it was asked passes `question`,
  * which writes that question at a given offset, already in backticks: the
  * reader then copies the next page rather than editing a flag into the last.
+ * A `fitted` page, whose next page fits its own count of rows, names no count.
  */
-export function nextPage(page: Page, total: number, spell: Spelling, question?: (offset: number) => string): readonly string[] {
+export function nextPage(page: Page, total: number, spell: Spelling, question?: (offset: number) => string, fitted = false): readonly string[] {
   const next = page.offset + page.limit;
   if (next >= total) return [];
   const rest = total - next;
-  const shown = Math.min(rest, page.limit);
+  const shown = fitted ? 'page' : String(Math.min(rest, page.limit));
   return [question === undefined
     ? `${rest} more not shown; \`${spell.input('offset')}\` ${next} shows the next ${shown}.`
     : `${rest} more not shown; the next ${shown}: ${question(next)}.`];

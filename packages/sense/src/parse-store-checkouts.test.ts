@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { keyFor, parseWay } from './files.js';
 import { updateSourceIndex } from './published.js';
 import { realPath } from './resolve.js';
 import { openSourceIndexFile } from './source-index-file.js';
@@ -62,6 +63,31 @@ describe('the checkouts a parse store answers', () => {
     git(root, 'commit', '--quiet', '-m', 'fixture');
     return root;
   }
+
+  it.each(['.d.css.ts', 'theme.css.ts'])('keeps the dialect of identical bytes after reading %s first', async (first) => {
+    const declaration = 'packages/a/src/.d.css.ts';
+    const implementation = 'packages/a/src/theme.css.ts';
+    const source = "import './left.js';";
+    const root = await checkout('left', (at) => write(at, `packages/a/src/${first}`, source));
+    const warm = await temporary('variance-parse-store-warm-');
+    process.env[CACHE_VARIABLE] = warm;
+    await updateSourceIndex(root);
+    await write(root, first === '.d.css.ts' ? implementation : declaration, source);
+    git(root, 'add', '.');
+    git(root, 'commit', '--quiet', '-m', 'identical bytes in the other dialect');
+
+    for (const cache of [warm, await temporary('variance-parse-store-cold-')]) {
+      process.env[CACHE_VARIABLE] = cache;
+      await updateSourceIndex(root);
+      const { stored } = await openSourceIndexFile(sourceIndexPath(root));
+      for (const [file, kind] of [[declaration, 'type'], [implementation, 'imports']] as const) {
+        const record = stored.records.get(file)!.record;
+        expect.soft(record.edges).toEqual([{ to: 'packages/a/src/left.ts', kind }]);
+        const parse = stored.parses.get(keyFor(record.digest!, parseWay(file)));
+        expect.soft(parse?.requests.map((item) => item.kind)).toEqual([kind]);
+      }
+    }
+  });
 
   it('parses nothing again for a directory of a worktree, under the default cache locations', async () => {
     delete process.env[CACHE_VARIABLE];

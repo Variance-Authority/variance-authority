@@ -12,16 +12,17 @@ afterEach(async () => {
 });
 
 describe('formatTypescript', () => {
-  it('suggests turning the tsconfig off when no config in the repository adds a condition or maps a path', () => {
+  it('explains which project settings a default runtime import can use', () => {
     const text = formatTypescript({ under: '', declared: undefined, configs: ['tsconfig.json'], conditioned: [], mapped: [], based: [] }).join('\n');
 
     expect(text).toContain('typescript: tsconfig auto, the default');
     expect(text).toContain('1 tsconfig file in the repository; 0 add conditions, 0 map paths');
-    expect(text).toContain('"typescript": { "tsconfig": false }');
-    expect(text).toContain('stops every scan reading one for paths, baseUrl or conditions');
+    expect(text).toContain('Runtime imports follow files and package manifests');
+    expect(text).toContain('package miss can use customConditions, then a matching paths entry from the root tsconfig.json');
+    expect(text).toContain('Type imports use the project that owns the importing file');
   });
 
-  it('names each config a resolution needs, and suggests nothing', () => {
+  it('lists project options even when runtime imports use the default', () => {
     const text = formatTypescript({
       under: '',
       declared: 'auto',
@@ -34,10 +35,10 @@ describe('formatTypescript', () => {
     expect(text).toContain('typescript: tsconfig auto\n');
     expect(text).toContain('2 tsconfig files in the repository; 2 add conditions, 1 maps paths');
     expect(text).toContain('  packages/app/tsconfig.json: customConditions\n  tsconfig.base.json: customConditions, paths');
-    expect(text).not.toContain('"tsconfig": false');
+    expect(text).toContain('Name a project in typescript.tsconfig to give its mappings priority');
   });
 
-  it('suggests nothing when a config resolves through baseUrl alone', () => {
+  it('lists a config that sets baseUrl alone', () => {
     const text = formatTypescript({
       under: '',
       declared: undefined,
@@ -70,10 +71,10 @@ describe('formatTypescript', () => {
     }).join('\n');
 
     expect(text).toContain('typescript: tsconfig tsconfig.app.json');
-    expect(text).not.toContain('"tsconfig": false');
+    expect(text).toContain('Runtime and type imports use the named project and its references');
   });
 
-  it('suggests nothing for a directory whose configs ask nothing, when configs elsewhere in the repository do', () => {
+  it('distinguishes configs that can govern the directory from configs elsewhere', () => {
     const text = formatTypescript({
       under: 'jira',
       declared: undefined,

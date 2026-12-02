@@ -1,5 +1,5 @@
 import type { Tool } from '@variance-authority/mcp/tools';
-import { stringArg } from '@variance-authority/mcp/tools';
+import { shellWord, stringArg } from '@variance-authority/mcp/tools';
 import type { Deep, Documented, Help } from '@variance-authority/package/help';
 import {
   type ByName,
@@ -17,7 +17,7 @@ import {
   unfollowedOf,
 } from './by-path.js';
 import { doorOf, specifierOf } from './find.js';
-import { line, mostUsed, narrower, openingRow, plural, shell } from './format.js';
+import { line, mostUsed, narrower, openingRow, plural } from './format.js';
 
 /**
  * `docs_entrypoint` — what one import specifier opens, most-used first.
@@ -44,27 +44,19 @@ import { line, mostUsed, narrower, openingRow, plural, shell } from './format.js
 export const entrypoint: Tool<Help> = {
   name: 'docs_entrypoint',
   description:
-    'Every name one import specifier opens, ordered by how many packages import it, with its ' +
-    'kind and the first line of its documentation. Names marked UNDOCUMENTED have nothing ' +
-    'written above them — the source is the only thing that says what they do. Asked by a ' +
-    "package's name, it also counts the imports that reach past the package's entry, one row per file " +
-    'they reach; asked by one of those specifiers, it counts the files importing each name through it. For a ' +
-    'package that opens only subpaths, asked by its name, it lists the specifiers it opens. For a ' +
-    'package that declares no entry it counts what other packages import from it by path, the same way. ' +
-    'Use docs_symbol for the full ' +
-    'signature and documentation of one name.',
+    'Every name one import specifier opens, most imported first, with its kind and documentation. Asked by a package name, it also counts ' +
+    'the imports that reach past the package\'s entry, and lists the subpaths of a package that opens only those. Use docs_symbol for one name\'s full signature and documentation.',
   inputSchema: {
     type: 'object',
     properties: {
       package: {
         type: 'string',
         description:
-          'The specifier as docs_packages reports it, e.g. `@scope/name/file`, or the package ' +
-          'name alone with the subpath given separately.',
+          'The specifier as docs_packages lists it (`@scope/name/file`), or the package name with `subpath`.',
       },
       subpath: {
         type: 'string',
-        description: "Entrypoint subpath, e.g. './file'. Defaults to '.', the package's main entrypoint.",
+        description: "Optional. The entrypoint subpath, e.g. './file'; '.' when not said.",
       },
     },
     required: ['package'],
@@ -147,7 +139,7 @@ function filesAsks(files: readonly FileTaken[], owner?: string): readonly string
   const top = files[0]!;
   const specifier = top.specifiers[0]!;
   return [
-    ...(specifier === owner ? [] : [`variance ask entrypoint --package ${shell(specifier)}`]),
+    ...(specifier === owner ? [] : [`variance ask entrypoint --package ${shellWord(specifier)}`]),
     ...(top.name === undefined ? [] : [usesOf(top.name, specifier)]),
   ];
 }
@@ -196,7 +188,7 @@ function subpathsOnly(help: Help, published: Documented): string {
   const opened = published.openings.map((held) => [published, held] as const);
   const door = mostUsed(opened) ?? opened[0]!;
   const lines = [`${published.name} opens no main entry. It opens:`, ...opened.map((pair) => `  ${openingRow(...pair)}`)];
-  const asks = [`variance ask entrypoint --package ${shell(specifierOf(...door))}`];
+  const asks = [`variance ask entrypoint --package ${shellWord(specifierOf(...door))}`];
   const past = beyond(help, published.name);
   if (past === undefined) return [...lines, ...narrower(asks)].join('\n');
   return sites(help, { lines: [...lines, '', ...past.lines], asks: [...asks, ...past.asks] });
@@ -238,7 +230,7 @@ function unenteredAnswer(help: Help, asked: string, owner: string): Sites | unde
  * from another file.
  */
 function usesOf(name: string, specifier: string): string {
-  return `variance ask uses --name ${shell(name)} --package ${shell(specifier)}`;
+  return `variance ask uses --name ${shellWord(name)} --package ${shellWord(specifier)}`;
 }
 
 /**

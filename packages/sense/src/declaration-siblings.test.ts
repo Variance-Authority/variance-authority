@@ -3,28 +3,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { native, nativeAvailable } from './addon.js';
+import { isDeclaration } from './case-insensitive-match.js';
 import { realPath, resolveTo, resolversFor } from './resolve.js';
 import { scanRelations } from './test-support/scan.js';
 
 /**
- * A relative import whose only answer is a declaration file.
- *
- * TypeScript finds `./context` in `context.d.ts` when no `context.ts` or
- * `context.tsx` sits beside it, and a package of shared types is often nothing
- * but such files importing each other. A resolver that never tries `.d.ts`
- * leaves every one of those imports unresolved, so a change to a declaration
- * reaches none of the files that import it.
- *
- * The other half is what the declaration must not take. Beside `.ts` or `.tsx`
- * of the same name it is that file's output or its stand-in, and beside a
- * `.js` in a package written in JavaScript it describes the file a runtime
- * import loads. TypeScript's type lookup would still pick the declaration over
- * the `.js`, but an edge to it would leave a change to the code that runs
- * reaching nothing. Beside a stylesheet or `.json` it describes the asset the
- * import loads. So the declaration answers only where nothing else does, and
- * where it answers it answers on every file system: a name that differs from
- * the request only in case is refused on macOS as it is missed on Linux, and a
- * sibling that differs only in case does not hide the declaration on macOS.
+ * A type import can reach a declaration sibling when no implementation matches.
+ * Runtime requests reach an implementation or remain unresolved. Case folding
+ * and a declaration-only build must preserve those answers.
  */
 
 const IMPORTER = 'src/a.ts';
@@ -148,18 +134,22 @@ function answers(title: string, files: () => Readonly<Record<string, string>>, d
       }
     });
 
-    it('resolves the same way through the resolver taint asks', () => {
+    it('resolves only implementations through the resolver taint asks', () => {
       for (const [file, requests] of Object.entries(expected)) {
         for (const [request, target] of Object.entries(requests)) {
-          expect(oracle(root, file, request), `${request} from ${file}`).toBe(target);
+          const runtime = target && !isDeclaration(file) && !isDeclaration(target) ? target : undefined;
+          expect(oracle(root, file, request), `${request} from ${file}`).toBe(runtime);
         }
       }
     });
 
-    it.runIf(nativeAvailable())('agrees with the native scanner on every request', () => {
+    it.runIf(nativeAvailable())('agrees on runtime targets and retains native type targets', () => {
       for (const [file, requests] of Object.entries(expected)) {
         const batch = native()!.scanBatch(root, [file]);
-        expect(batch.targets, file).toEqual(batch.values.map((value) => oracle(root, file, value) ?? ''));
+        const erased = native()!.kinds().indexOf('type');
+        for (const [at, value] of batch.values.entries()) {
+          if (batch.kinds[at] !== erased) expect(batch.targets[at], value).toBe(oracle(root, file, value) ?? '');
+        }
         expect(batch.targets, file).toEqual(batch.values.map((value) => requests[value] ?? ''));
       }
     });

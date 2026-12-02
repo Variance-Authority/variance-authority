@@ -1039,6 +1039,17 @@ loaders by path, and you can name them yourself:
 configuration that names the first and not the second fails when the run ends,
 naming each file that never reached the second loader.
 
+## Record and select a `node:test` suite
+
+`@variance-authority/sense/node-test` is the runner above, written for
+`node:test`. `runNodeTest({ files })` runs the files with `node:test`'s own
+`run()`, one process per file, records each case under its `describe` path, and
+reads `VARIANCE_AUTHORITY_SINCE`: a file the record proves the diff did not
+reach is not started, and the run prints `selected N of M`. It takes the options
+`startRecording` takes. [Record and select tests under
+`node:test`](https://variance-authority.dev/docs/node-test) walks through it, and
+says why Bun's `bun test` is not recorded.
+
 ## Record a runner this package has no seam for
 
 The Vitest, Jest and Rstest seams are configuration, because each of those
@@ -1348,6 +1359,8 @@ carries the checks each of its attempts entered, as [`checked`](#name-the-check-
 tells its scope, and the run's checks are built from them. Set `partial` to true
 when `cases` holds only this process's share of the run: no checks are kept
 then, because the last share to land would replace the others'.
+`workers` is how many workers the run ran its subjects in; the runs record names
+it with the machine the run landed on, and absent, the machine names none.
 
 Recording refuses in one direction only. Each of these records **nothing** and
 prints why, costing the next run its full suite:
@@ -1416,8 +1429,9 @@ Started with `VARIANCE_AUTHORITY_STORY=1` as well, a head with a watcher tapes
 each execution it reports there, and the account carries its story: the steps
 it took and the arguments each function was handed, which `variance ask ran
 --story` prints. It shows no local or module variable. Concurrent requests are
-taped apart, by the journey each runs under. Without the variable nothing is
-taped. A page that calls `reportPage` tells its story the same way when its
+taped apart, by the journey each runs under. Each step is stamped with the
+machine's own clock, so `--story` can say when it ran and how long it was until
+the next recorded step. Without the variable nothing is taped. A page that calls `reportPage` tells its story the same way when its
 build ran with the variable: the build plugin reads it and serves the
 collector with the page's tape, and each execution is told, with the page's
 own notes, once the page runs nothing more for it or leaves. The webpack and Rspack
@@ -1639,25 +1653,23 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-You need a readable checkout, installed dependencies for bare specifiers, and
-any `tsconfig.json` path mappings the source uses. Resolving a bare specifier is
-the one step that needs them; the pure readers in
-`@variance-authority/sense/read` take source text plus a file id instead and
-never touch a disk. An alias declared only in a bundler's configuration, such
-as webpack's or Vite's `resolve.alias`, is not read, so declare it as `paths`
-in a `tsconfig` too.
+Install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
+text and a file id. An alias declared only in a bundler's configuration, such as
+webpack's or Vite's `resolve.alias`, is not read.
 
 `sourcesWithin(records, root, dirs, before)` takes the directories to seed and,
 in `before`, individual files the run rests on that nothing imports — a
 `vitest.config.ts`, the setup it loads — so the harness and everything below it
 become ordinary nodes; a path the index does not hold is skipped.
 
-A file resolves under `source`, `import`, `require` and `default` plus the
-`customConditions` of the `tsconfig` that governs it, following `extends` the
-way TypeScript does. So a workspace whose packages export source under a
-condition of their own, such as `"@tanstack/custom-condition":
-"./src/index.ts"`, gets edges into that source rather than into built output
-the checkout does not hold. `await tsconfigUse(directory)` lists every config the repository
+By default, a runtime import follows files and package manifests under
+`source`, `import`, `require` and `default`. If a package request finds no target,
+it can use `customConditions` from the checkout's root `tsconfig.json`, including
+inherited conditions. If the package still has no target, a matching `paths`
+entry in that same config can supply a runtime file. Type requests use the
+project that owns the importing file. To give a project's mappings priority,
+name it in `typescript.tsconfig` in the root `variance.config.json`.
+`await tsconfigUse(directory)` lists every config the repository
 holds, the ones that can govern that directory, and which ask for `paths`,
 `baseUrl` or conditions.
 
@@ -1896,6 +1908,15 @@ keyed by file, and a graph built with that table applies it to every walk: a
 change affects a file only when some trail from the change arrives without
 crossing one of its shadows, and what is reached only through such a file goes
 with it. `affectedBy` names the files it left out this way in `shadowed`.
+
+You can apply a taint to existing records on a machine without the native
+addon. A package entry that resolves directly to an implementation still
+adds or shadows that file. The addon can find an executable behind a declaration
+and distinguish a missing package entry from a malformed one. Without it, a
+declaration or failed package lookup leaves an addition in the record’s
+`unresolved` list and a removal creates no shadow. The portable resolver can
+report a later `default` target as a success when the active package condition
+is `null`. In automatic mode the native addon enforces the active condition’s refusal.
 
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty
@@ -2806,6 +2827,7 @@ same under every host:
 | `@variance-authority/sense/cache-root` | `cacheRootFor`, the checkout's cache directory, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/checkout-path` | `checkoutPath`, a path asked about spelled the way the recording spells it, or why it is outside the checkout, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/side-effects` | `declaresSideEffects(files)`, which of these modules their package's `sideEffects` names, the reading test selection uses | absolute paths |
+| `@variance-authority/sense/rarity` | `rarityNative` and `saturationNative`, the ranking weights the addon defines, without loading the parser and resolver | the native addon |
 | `@variance-authority/sense` | the source index: `updateSourceIndex`, `readPublishedSources`, `sourcesWithin` | a readable checkout and the native addon |
 | `@variance-authority/sense/read` | `readModule` when a module's source text already comes from a VFS, editor, or bundler | a file id and source string |
 | `@variance-authority/sense/lock` | reading which packages an install changed between two revisions, and how they rest on each other | the lockfile's text at both revisions; nothing else, and no `node_modules` |
@@ -2813,6 +2835,7 @@ same under every host:
 | `@variance-authority/sense/instrument` | transforming one module to add execution-presence probes | a module id and source string |
 | `@variance-authority/sense/journal` | instrumenting your own build and recording what a driven page executed | a Vite-compatible build, and a driver that can evaluate in the page |
 | `@variance-authority/sense/journey` | carrying one execution across processes, so a service's crossings join the subject that caused them | a service running Node, its own instrumented build, and a driver that sets a cookie |
+| `@variance-authority/sense/record` | reading a record's sections without Node, the reader the page `variance view` writes is bundled from | a record `rawRecord` unpacked, since a browser has no zstd |
 | `@variance-authority/sense/page` | `reportPage(address)`, a page used by hand reporting what it ran to a watcher, one execution per load, click and submit | a browser, a build that placed the probes, and the address `variance watch` printed; without one it installs nothing |
 
 ## Related contracts

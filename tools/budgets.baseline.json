@@ -201,9 +201,6 @@
   "docs/performance.md lead": [
     29
   ],
-  "docs/polyglot.md lead": [
-    32
-  ],
   "docs/presentation-reference.md lead": [
     17
   ],
@@ -230,9 +227,6 @@
   ],
   "docs/source-index.md lead": [
     17
-  ],
-  "docs/source.md lead": [
-    19
   ],
   "docs/stabilization.md lead": [
     18
@@ -419,9 +413,6 @@
   ],
   "packages/cli/src/commands/alone.ts docblock": [
     22
-  ],
-  "packages/cli/src/commands/ask-questions.ts docblock": [
-    14
   ],
   "packages/cli/src/commands/ask.ts block": [
     6
@@ -710,11 +701,6 @@
   ],
   "packages/cli/src/commands/runs-base.ts overview": [
     19
-  ],
-  "packages/cli/src/commands/select-command.ts block": [
-    14,
-    10,
-    6
   ],
   "packages/cli/src/commands/select-command.ts overview": [
     30
@@ -1451,9 +1437,6 @@
   "packages/help/src/tools/members.ts overview": [
     19
   ],
-  "packages/help/src/tools/orient.ts overview": [
-    21
-  ],
   "packages/help/src/tools/search-answer.ts docblock": [
     12
   ],
@@ -1461,7 +1444,7 @@
     76
   ],
   "packages/help/src/tools/uses.ts overview": [
-    69
+    66
   ],
   "packages/history/src/absent.ts block": [
     7
@@ -1615,9 +1598,6 @@
   ],
   "packages/mcp/src/tools/self.ts docblock": [
     11
-  ],
-  "packages/mcp/src/tools/start-point.ts docblock": [
-    12
   ],
   "packages/mcp/src/tools/start-point.ts overview": [
     39
@@ -2385,9 +2365,6 @@
   "packages/sense/src/conditions.ts overview": [
     19
   ],
-  "packages/sense/src/declaration-siblings.test.ts overview": [
-    16
-  ],
   "packages/sense/src/emitted.ts overview": [
     20
   ],
@@ -2448,7 +2425,7 @@
     14
   ],
   "packages/sense/src/read.ts overview": [
-    54
+    53
   ],
   "packages/sense/src/resolve.test.ts block": [
     8
@@ -2486,9 +2463,6 @@
   ],
   "packages/sense/src/story/fold.ts overview": [
     19
-  ],
-  "packages/sense/src/story/format.cts overview": [
-    39
   ],
   "packages/sense/src/story/levels.ts overview": [
     20
@@ -2674,8 +2648,7 @@
     11
   ],
   "packages/sense/src/test-selection/format.ts block": [
-    8,
-    7
+    8
   ],
   "packages/sense/src/test-selection/frame.ts docblock": [
     22
@@ -2724,9 +2697,6 @@
   ],
   "packages/sense/src/test-selection/inert.ts overview": [
     44
-  ],
-  "packages/sense/src/test-selection/instrumented-modules.ts docblock": [
-    14
   ],
   "packages/sense/src/test-selection/jest-globals.cts overview": [
     34
@@ -3012,10 +2982,10 @@
   ],
   "packages/sense/src/test-selection/stands.ts docblock": [
     18,
-    12
+    11
   ],
   "packages/sense/src/test-selection/stands.ts overview": [
-    37
+    33
   ],
   "packages/sense/src/test-selection/subject-recorder.ts block": [
     11

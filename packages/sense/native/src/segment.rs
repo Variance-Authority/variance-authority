@@ -26,7 +26,7 @@ pub(crate) const ALIGNMENT: usize = 8;
 pub(crate) const FORMAT: &str = "variance-authority-source-index";
 /// `SOURCE_INDEX_VERSION` in `source-index-format.ts`: a layer the reader
 /// refuses is a layer thrown away, which `native-read.test.ts` catches.
-pub(crate) const VERSION: u8 = 49;
+pub(crate) const VERSION: u8 = 57;
 
 /// One section's bytes, held in the parts they were written in: a column
 /// written in runs side by side is not copied into one buffer only to be
@@ -169,6 +169,9 @@ impl<'s> Strings<'s> {
             None => panic!("source index: {value:?} was never collected into the dictionary"),
         }
     }
+
+    /// How many strings the dictionary holds.
+    pub fn len(&self) -> usize { self.sorted.len() }
 
     /// The string under a written id: the name table writes a name's text where its columns write its id.
     pub fn text(&self, id: u32) -> &'s str {

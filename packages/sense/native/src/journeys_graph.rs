@@ -154,7 +154,7 @@ pub(crate) fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-/// The index's answer per file and specifier: `Some(target)` for a file of
+/// The index's runtime answer per file and specifier: `Some(target)` for a file of
 /// the checkout, `None` for a bare specifier it resolved to no path. A file
 /// whose parse does not line up with its record's targets has no answers.
 fn answers<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> Option<HashMap<&'a str, Option<&'a str>>> {
@@ -173,6 +173,7 @@ fn answers<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> Option<HashM
     }
     let mut answered = HashMap::new();
     for (request, to) in range.zip(targets) {
+        if !matches!(text.text(parses.request_kind.at(request)), "imports" | "reexports" | "dynamic") { continue; }
         let value = text.text(parses.request_value.at(request));
         match to {
             Some(to) => {
@@ -230,7 +231,8 @@ impl Graph {
         );
         let by_file: HashMap<&str, usize> = index.iter().enumerate().map(|(at, crossing)| (crossing.file, at)).collect();
         let resolvers = Resolvers::new(tsconfig, None);
-        let absolute = Path::new(root);
+        let absolute = crate::resolve::checkout_root(Path::new(root));
+        let absolute = absolute.as_path();
         let mut graph = Graph {
             files: Vec::new(),
             ids: HashMap::new(),

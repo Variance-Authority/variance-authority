@@ -1,12 +1,17 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::record_layout::LAYOUT;
 
 #[path = "journey_columns_decode.rs"]
 mod decode;
+#[path = "journey_file.rs"]
+#[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
+mod file;
+pub(crate) use file::FileFrame;
 
 /// A column as it goes to the file. `Bytes`, `Words` and `Blob` are stored as
 /// runs when that pays (`record-layout.json` says when); `Plain` holds bytes of
@@ -45,7 +50,8 @@ struct Stored {
 }
 
 pub fn encode(columns: Vec<Column>, version: u8) -> Result<Vec<u8>, String> {
-    let stored: Vec<Stored> = columns.into_iter().map(store).collect::<Result<_, _>>()?;
+    // Each column, and each run of one, compresses on its own: on every core.
+    let stored: Vec<Stored> = columns.into_par_iter().map(store).collect::<Result<_, _>>()?;
     let mut offset = 0;
     let sections = stored
         .iter()
@@ -286,33 +292,30 @@ fn smaller(name: &'static str, width: u8, rows: usize, plain: Vec<u8>, packed: O
 }
 
 fn pack_word_runs(values: &[u32]) -> Result<Vec<u8>, String> {
-    let mut runs = Vec::new();
-    for values in values.chunks(LAYOUT.run) {
-        runs.push(compress(&varints(values), LAYOUT.levels.numbers)?);
-    }
+    let runs = values.par_chunks(LAYOUT.run).map(|values| compress(&varints(values), LAYOUT.levels.numbers)).collect::<Result<_, _>>()?;
     Ok(lay(runs))
 }
 
 fn pack_byte_runs(values: &[u8], level: i32) -> Result<Vec<u8>, String> {
-    let mut runs = Vec::new();
-    for values in values.chunks(LAYOUT.run) {
-        runs.push(compress(values, level)?);
-    }
+    let runs = values.par_chunks(LAYOUT.run).map(|values| compress(values, level)).collect::<Result<_, _>>()?;
     Ok(lay(runs))
 }
 
 fn pack_blob_runs(values: &[u8], offsets: &[u32]) -> Result<Vec<u8>, String> {
     let blob_run = LAYOUT.blob_run;
-    let mut runs = Vec::new();
-    for first in (0..offsets.len().saturating_sub(1)).step_by(blob_run) {
-        let last = (first + blob_run).min(offsets.len() - 1);
-        let from = offsets[first] as usize;
-        let to = offsets[last] as usize;
-        if to < from || to > values.len() {
-            return Err("journey blob offsets are invalid".to_owned());
-        }
-        runs.push(compress(&values[from..to], LAYOUT.levels.text)?);
-    }
+    let firsts: Vec<usize> = (0..offsets.len().saturating_sub(1)).step_by(blob_run).collect();
+    let runs = firsts
+        .into_par_iter()
+        .map(|first| {
+            let last = (first + blob_run).min(offsets.len() - 1);
+            let from = offsets[first] as usize;
+            let to = offsets[last] as usize;
+            if to < from || to > values.len() {
+                return Err("journey blob offsets are invalid".to_owned());
+            }
+            compress(&values[from..to], LAYOUT.levels.text)
+        })
+        .collect::<Result<_, _>>()?;
     Ok(lay(runs))
 }
 
@@ -332,7 +335,10 @@ fn lay(runs: Vec<Vec<u8>>) -> Vec<u8> {
 }
 
 fn compress(bytes: &[u8], level: i32) -> Result<Vec<u8>, String> {
-    let packed = zstd::stream::encode_all(Cursor::new(bytes), level)
+    // One shot, as `zlib.zstdCompressSync` does: the frame names its size, and
+    // zstd sizes its window and tables to it, so the bytes are the TypeScript
+    // writer's and a stream's larger frame is not.
+    let packed = zstd::bulk::compress(bytes, level)
         .map_err(|error| format!("cannot compress journey column: {error}"))?;
     let mut out = Vec::with_capacity(1 + packed.len().min(bytes.len()));
     if packed.len() < bytes.len() {

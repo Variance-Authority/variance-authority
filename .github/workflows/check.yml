@@ -207,6 +207,19 @@ jobs:
           path: ${{ runner.temp }}/carry-contract
           if-no-files-found: ignore
 
+      # The pytest recorder: `variance python` over a small project, then
+      # `covering` per function. It needs CPython 3.12 and pytest, which the
+      # integration test skips without, so they are installed here and it runs.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: python recorder
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          python -m pip install pytest
+          yarn vitest run --config vitest.integration.config.mts packages/cli/src/commands/python.integration.test.ts
+
       # The native crates' own unit tests, the `#[cfg(test)]` modules under
       # `packages/sense/native`, and one build of the instrumenter crate as a
       # project's Rust pipeline links it, from `node_modules`. `yarn test`
@@ -444,6 +457,8 @@ jobs:
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
           if-no-files-found: error
           retention-days: 30
 
@@ -826,6 +841,7 @@ jobs:
           suite: unit
           against: ${{ steps.carried.outputs.against-unit }}
           badge: true
+          coverage-page: true
 
       - name: keep the review
         if: ${{ !cancelled() && steps.review.outcome == 'success' }}
@@ -983,7 +999,30 @@ jobs:
         shell: bash
         run: corepack enable && yarn install --immutable
 
+      # The group's run built the native scanner of this tree in `plan`, and
+      # compiling it again was most of this job's time whenever the crate
+      # moved: four to ten minutes, against seconds to download. The run is
+      # the one `share --from-queue` publishes below, chosen by its rule in
+      # packages/cli/src/commands/from-queue.ts, which cannot run before the
+      # build that compiles it. The build action takes the binary only when
+      # build.mjs's stamp says it is current. No run, or a lookup that fails,
+      # builds as before.
+      - name: the group's run
+        id: group
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          workflow=${WORKFLOW#"$GITHUB_REPOSITORY/"}
+          workflow=${workflow%%@*}
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=merge_group&per_page=100" \
+            --jq "[.workflow_runs[] | select(.path == \"$workflow\" and .status == \"completed\" and .conclusion == \"success\") | .id] | max // empty") || id=
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/build
+        with:
+          native-run: ${{ steps.group.outputs.id }}
 
       - name: what to carry
         id: carry
@@ -1132,6 +1171,8 @@ jobs:
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
           if-no-files-found: error
           retention-days: 30
 

@@ -240,11 +240,6 @@
     "count": 1
   },
   {
-    "idiom": "code-unit-order",
-    "at": "packages/help/src/tools/grep.ts",
-    "count": 1
-  },
-  {
     "idiom": "timer",
     "at": "packages/history/src/client.ts",
     "count": 1
@@ -497,7 +492,7 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/mainline-layer.ts",
-    "count": 2
+    "count": 1
   },
   {
     "idiom": "timer",
@@ -765,6 +760,11 @@
     "count": 1
   },
   {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/coverage-page.chromium.test.ts",
+    "count": 2
+  },
+  {
     "idiom": "timer",
     "at": "packages/cli/src/commands/index-command.integration.test.ts",
     "count": 2
@@ -788,6 +788,16 @@
     "idiom": "timer",
     "at": "packages/cli/src/commands/source-index-share.test.ts",
     "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-history.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-page.chromium.test.ts",
+    "count": 3
   },
   {
     "idiom": "timer",

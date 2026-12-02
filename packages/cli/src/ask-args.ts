@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { countOf, offsetOf, type Flags, type Unknown } from './args.js';
 import { OperatorError } from './exit.js';
+import { PLACEHOLDER } from './placeholder.js';
 
 /**
  * `variance ask` on the command line: argv into the shape one question takes.
@@ -45,6 +46,12 @@ export const CROSSING = [
   'exceptDeclares',
   'exceptPath',
 ] as const;
+
+/** The `ask` flags whose value is one regular expression, read off how each is spelled in a synopsis. */
+export const PATTERNED: ReadonlySet<string> = new Set(
+  Object.entries(PLACEHOLDER).flatMap(([property, spelled]) =>
+    spelled === '<regex>' || spelled === '<pattern>' ? [flagOf(property)] : []),
+);
 
 /** `--imports`, `--declares`, `--path`, `--text` and their `--except-` twins, by property. */
 export type Crossing = { readonly [Property in (typeof CROSSING)[number]]?: string };
@@ -98,13 +105,17 @@ export interface ParsedAsk extends Crossing {
   /** `--build <id>`: a review build, for the question about what reviewers decided. */
   readonly build?: string;
   readonly file?: string;
+  /** The importing file whose binding use lines to read. */
+  readonly consumer?: string;
   /** `--files <path>[,...]`: the files `orient` reads the graph around, as paths from the root. */
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints, as its id (`4.1`). */
   readonly area?: string;
   /** `--declarations`: every reached declaration entry in file orientation. */
   readonly declarations?: boolean;
-  /** `--name <name>`: an exported name, matched exactly, for `symbol` and `uses`; a test's name or a word of it, for `test-composition`. */
+  /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
+  readonly budget?: number | 'none';
+  /** `--name <name>`: an exported name, matched exactly, for `symbol` and `uses`, and for `symbol` several as `a,b`; a test's name or a word of it, for `test-composition` and `test-claims`. */
   readonly name?: string;
   /** `--line <file>:<line>`: a line that uses the name, for `symbol` to order its declarations by the tests that ran it. */
   readonly line?: string;
@@ -114,6 +125,8 @@ export interface ParsedAsk extends Crossing {
   readonly subpath?: string;
   /** `--query <words>`: a description, for the questions that search names. */
   readonly query?: string;
+  /** `--map <id>`: the candidate-file map page emitted by `search`. */
+  readonly map?: string;
   /**
    * `--under`, `--above`, `--inside`, `--beside`, `--left-of`, `--right-of`:
    * the words naming what the thing sits by.
@@ -138,7 +151,7 @@ export interface ParsedAsk extends Crossing {
   readonly changedFile?: string;
   /** `--taint-file <path>`: addition-only declarative module edges. */
   readonly taintFile?: string;
-  /** `--story`: what each execution's functions were handed, for `ran`. */
+  /** `--story`: when each execution's functions ran and what they were handed, for `ran`. */
   readonly story?: boolean;
   readonly limit?: number;
   /** `--offset <n>`: rows to skip, for a question that pages. */
@@ -185,6 +198,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
   const state = flags.values.get('--state');
   const build = flags.values.get('--build');
   const file = flags.values.get('--file');
+  const consumer = flags.values.get('--consumer');
   const files = (flags.values.get('--files') ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -195,6 +209,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
   const pkg = flags.values.get('--package');
   const subpath = flags.values.get('--subpath');
   const query = flags.values.get('--query');
+  const map = flags.values.get('--map');
   const from = flags.values.get('--from');
   const over = flags.values.get('--over');
   const after = flags.values.get('--after');
@@ -203,6 +218,8 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
   const taintFile = flags.values.get('--taint-file');
   const story = flags.present.has('--story');
   const limit = countOf(flags.values.get('--limit'), 'rows to show');
+  const saidBudget = flags.values.get('--budget');
+  const budget = saidBudget === 'none' ? 'none' : countOf(saidBudget, 'tokens to pack', '--budget');
   const offset = offsetOf(flags.values.get('--offset'));
   const at = flags.values.get('--at');
   const format = flags.values.get('--format') ?? 'text';
@@ -228,14 +245,17 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
     ...(state !== undefined ? { state } : {}),
     ...(build !== undefined ? { build } : {}),
     ...(file !== undefined ? { file } : {}),
+    ...(consumer !== undefined ? { consumer } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(area !== undefined ? { area } : {}),
     ...(flags.present.has('--declarations') ? { declarations: true } : {}),
+    ...(budget !== undefined ? { budget } : {}),
     ...(name !== undefined ? { name } : {}),
     ...(line !== undefined ? { line } : {}),
     ...(pkg !== undefined ? { package: pkg } : {}),
     ...(subpath !== undefined ? { subpath } : {}),
     ...(query !== undefined ? { query } : {}),
+    ...(map !== undefined ? { map } : {}),
     ...carried(flags, PLACING),
     ...(from !== undefined ? { from } : {}),
     ...(over !== undefined ? { over } : {}),

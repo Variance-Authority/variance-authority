@@ -1,5 +1,25 @@
 # @variance-authority/core
 
+## 0.38.0
+
+No changes in this release.
+
+## 0.37.0
+
+No changes in this release.
+
+## 0.36.0
+
+### Patch Changes
+
+- c1c21d7: A subject that holds a `<canvas>` or `<video>` is no longer compared from a replay of its markup, which draws it blank and reads `unchanged` whatever the drawing does. The deferred capture, in the Playwright fixture and in `observe`, refuses it and names the fix: `materialization: { kind: 'in-place', browser }`, which photographs the live page.
+
+## 0.35.0
+
+### Patch Changes
+
+- 448a07a: The JSDoc of `Location.where` and `Finding.where` spells a list position the way `locate` prints it: `main → region "Todos" → list item 2 of 3`, not `item 2 of 3`.
+
 ## 0.34.0
 
 ### Minor Changes

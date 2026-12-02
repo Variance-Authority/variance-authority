@@ -85,21 +85,24 @@ export function section(lines: string[], ...block: readonly string[]): void {
   lines.push(...(lines.length > 0 ? [''] : []), ...block);
 }
 
+/** Where a recording tool's answer comes from, said by each in the same words. */
+export const RECORDING = 'Reads the recording a test run with test selection published';
+
 /** `count` and the noun, singular at one. */
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
-/** An argument a shell passes through unchanged, quoted only when it would not be. */
-export function shell(value: string): string {
-  return /^[\w@./:=+-]+$/u.test(value) ? value : `'${value.replace(/'/gu, `'\\''`)}'`;
-}
+/** The lines a block or a declaration spans, as `line 4` or `lines 3–9`. */
+export const linesOf = (span: { readonly line: number; readonly end: number }): string =>
+  span.line === span.end ? `line ${span.line}` : `lines ${span.line}–${span.end}`;
 
-/** At most this many names on the one line that stands for a list the repository's own answer outranks. */
-const NAMED = 5;
+/** The default number of names on the one line that stands for a list the repository's own answer outranks. */
+export const NAMED = 5;
 
-/** A list on one line, after a blank one: its head, up to five of its names, how many more it holds, and `whole`, what shows it all. */
-export function named(head: string, names: readonly string[], total: number, whole: string): readonly string[] {
-  const shown = names.slice(0, NAMED);
-  return ['', `${head}: ${shown.join(', ')}${total > shown.length ? ` and ${total - shown.length} more` : ''}. ${whole}`];
+/** A compact list: the requested names (five by default), the number omitted, and `whole` when it can show what the line omits. */
+export function named(head: string, names: readonly string[], total: number, whole: string, limit = NAMED): readonly string[] {
+  const shown = names.slice(0, limit);
+  const remaining = total - shown.length;
+  return ['', `${head}: ${shown.join(', ')}${remaining > 0 ? ` and ${remaining} more. ${whole}` : '.'}`];
 }
 
 /** The commands that take an answer further, after a blank line and a heading; nothing when there are none. */

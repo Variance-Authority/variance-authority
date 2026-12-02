@@ -32,6 +32,10 @@ export const oneRun = (at: string, files: readonly string[], texts: Record<strin
   ({ latest: at, runs: 1, landings: [{ files, first: at, latest: at, runs: 1, texts }] });
 /** What a covering answer says of a test file the record could not place. */
 export const ASSUMED = 'The record does not say where the test file named here last ran, so where it ran is assumed, not observed.\n';
+/** What a stand at a commit this clone does not hold says of a file, in git's words with the fetch that brings it. */
+export const HELD_NOT = "commit ffffffffffff is not in this checkout's object store. Fetch it with `git fetch origin ffffffffffffffffffffffffffffffffffffffff`, or check out every commit: `fetch-depth: 0` with `filter: tree:0` on `actions/checkout`";
+/** How the reason git could not give `file` at a commit this clone does not hold begins. */
+export const UNREAD = (file: string): RegExp => new RegExp(`^git could not give the text of ${file.replaceAll('.', '\\.')} where that run stood: commit ffffffffffff is not in this checkout's object store`);
 
 /**
  * The index the record holds: `src/pay.test.ts` entered `pay`, and with `fee`,

@@ -54,13 +54,23 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn names(&mut self, file: &Path) -> Vec<Name> {
-        if let Some(found) = self.cache.get(file) { return found.clone(); }
-        if !self.stack.insert(file.to_owned()) { return Vec::new(); }
-        let found = self.read(file);
-        self.stack.remove(file);
-        self.cache.insert(file.to_owned(), found.clone());
-        found
+    fn names(&mut self, file: &Path) -> &[Name] {
+        if !self.cache.contains_key(file) {
+            if !self.stack.insert(file.to_owned()) { return &[]; }
+            let found = self.read(file);
+            self.stack.remove(file);
+            self.cache.insert(file.to_owned(), found);
+        }
+        &self.cache[file]
+    }
+
+    /// The export map orders names by spelling and then kind. A single spelling
+    /// can publish both a type and a value.
+    fn named(&mut self, file: &Path, spelling: &str) -> &[Name] {
+        let names = self.names(file);
+        let start = names.partition_point(|name| name.name.as_str() < spelling);
+        let rest = &names[start..];
+        &rest[..rest.partition_point(|name| name.name == spelling)]
     }
 
     fn read(&mut self, file: &Path) -> Vec<Name> {
@@ -73,8 +83,8 @@ impl Reader<'_> {
             let Some(public) = &export.exported else {
                 if let Some(from) = &export.from {
                     if let Some(target) = self.target(file, from) {
-                        for name in self.names(&target).into_iter().filter(|name| name.name != "default") {
-                            names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
+                        for name in self.names(&target).iter().filter(|name| name.name != "default") {
+                            names.entry((name.name.clone(), name.kind.clone())).or_insert_with(|| name.clone());
                         }
                     }
                 }
@@ -90,8 +100,7 @@ impl Reader<'_> {
                     continue;
                 }
                 if let Some(target) = self.target(file, from) {
-                    for mut name in self.names(&target).into_iter().filter(|name|
-                        name.name == export.imported.as_deref().unwrap_or(public)) {
+                    for mut name in self.named(&target, export.imported.as_deref().unwrap_or(public)).iter().cloned() {
                         name.name = public.clone();
                         names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
                     }
@@ -99,16 +108,14 @@ impl Reader<'_> {
                 continue;
             }
             let local = export.local.as_deref().unwrap_or(public);
-            let mut matched: Vec<_> = module.symbols.iter().filter(|symbol| symbol.name == local).collect();
+            let matched = module.symbols_named(local);
             // A name is a spelling: a statement that declares what it exports
             // binds that declaration, and `export { Kind }` every one spelled so.
-            let written = |symbol: &&SourceSymbol| symbol.signature.as_ref().zip(export.signature.as_ref())
+            let written = |symbol: &SourceSymbol| symbol.signature.as_ref().zip(export.signature.as_ref())
                 .is_some_and(|(own, statement)| statement.start <= own.start && own.end <= statement.end);
-            if matched.iter().any(written) {
-                matched.retain(written);
-            }
             if !matched.is_empty() {
-                for symbol in matched {
+                let binds_declaration = matched.iter().any(written);
+                for symbol in matched.iter().filter(|symbol| !binds_declaration || written(symbol)) {
                     let name = Name { name: public.clone(), kind: symbol.kind.to_owned(),
                         at: relative(self.root, file), line: symbol.line,
                         signature: crate::dependency_namespace::text(&utf16, symbol.signature.as_ref()),
@@ -117,7 +124,7 @@ impl Reader<'_> {
                 }
             } else if let Some((request, imported)) = module.imports.get(local) {
                 if let Some(target) = self.target(file, request) {
-                    for mut name in self.names(&target).into_iter().filter(|name| &name.name == imported) {
+                    for mut name in self.named(&target, imported).iter().cloned() {
                         name.name = public.clone();
                         names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
                     }
@@ -143,7 +150,7 @@ impl Reader<'_> {
                 for request in &module.forwarded {
                     if let Some(target) = self.target(file, &request) {
                         for name in self.names(&target) {
-                            names.entry((name.name.clone(), name.kind.clone())).or_insert(name);
+                            names.entry((name.name.clone(), name.kind.clone())).or_insert_with(|| name.clone());
                         }
                     }
                 }
@@ -154,13 +161,13 @@ impl Reader<'_> {
 
     fn target(&mut self, from: &Path, specifier: &str) -> Option<PathBuf> {
         let answer = self.resolver.declaration_resolution(from, specifier)?;
-        if !boundary::permits(self.package.as_deref(), answer.package_json().map(|manifest| manifest.path()), answer.path(), specifier) { return None; }
+        if !boundary::permits(self.resolver, self.package.as_deref(), answer.package_json().map(|manifest| manifest.path()), answer.path(), specifier) { return None; }
         if let Some(manifest) = answer.package_json() { self.sources.insert(manifest.path().to_owned()); }
         Some(answer.path().to_owned())
     }
 }
 pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Resolvers, files: &Files, previous: Option<&Api>) -> (Api, bool) {
-    let runtime_resolution = resolver.resolution(importer, specifier);
+    let runtime_resolution = resolver.resolution(root, importer, specifier);
     let declaration_resolution = resolver.declaration_resolution(importer, specifier);
     let runtime = runtime_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));
     let declarations = declaration_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));
@@ -190,7 +197,7 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
         if let Some(manifest) = resolution.package_json() { reader.sources.insert(manifest.path().to_owned()); }
     }
     if let Some(manifest) = declaration.package_json() { reader.sources.insert(manifest.path().to_owned()); }
-    let names = reader.names(declaration.path());
+    let names = reader.names(declaration.path()).to_vec();
     let sources = reader.sources.iter().filter_map(|path|
         Some(Source { at: relative(root, path), digest: files.digest(path)? })).collect();
     let unavailable = names.is_empty().then(|| format!("the declarations for `{specifier}` publish no names this reader can enumerate"));
@@ -206,14 +213,35 @@ mod tests {
     use crate::resolve::{Resolvers, Tsconfig};
 
     #[test]
+    fn a_local_export_keeps_the_declaration_its_statement_binds() {
+        let root = std::env::temp_dir().join(format!("sense-local-export-{}", std::process::id()));
+        let kit = root.join("node_modules/kit");
+        std::fs::create_dir_all(&kit).unwrap();
+        std::fs::write(kit.join("package.json"), r#"{"name":"kit","types":"index.d.ts","main":"index.js"}"#).unwrap();
+        std::fs::write(kit.join("index.js"), "").unwrap();
+        std::fs::write(kit.join("index.d.ts"), "export interface Shared {}\ndeclare const Shared: true;\nexport { Shared as Alias };\n").unwrap();
+        let resolver = Resolvers::new(Tsconfig::Auto, None);
+        let (entry, _) = api(&root, &root.join("app.ts"), "kit", &resolver, &super::Files::default(), None);
+        let names = entry.names.unwrap();
+        let lines = |spelling: &str| {
+            let mut lines: Vec<_> = names.iter().filter(|name| name.name == spelling).map(|name| name.line).collect();
+            lines.sort_unstable();
+            lines
+        };
+        assert_eq!(lines("Shared"), [1]);
+        assert_eq!(lines("Alias"), [1, 2]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn shared_declarations_keep_each_entrys_cycles_aliases_and_package_boundary() {
         let root = std::env::temp_dir().join(format!("sense-shared-declarations-{}", std::process::id()));
         let files = [
             ("package.json", r#"{"name":"app"}"#),
             ("node_modules/kit/package.json", r#"{"name":"kit","version":"1","exports":{"./a":"./a.d.ts","./b":"./b.d.ts"}}"#),
             ("node_modules/kit/a.d.ts", "export * from './shared'; export * from './cycle-a'; export * from 'other';"),
-            ("node_modules/kit/b.d.ts", "export { shared as renamed } from './shared'; export * from './cycle-b';"),
-            ("node_modules/kit/shared.d.ts", "export declare const shared: true;"),
+            ("node_modules/kit/b.d.ts", "import { shared } from './shared'; export { shared as local }; export { shared as renamed } from './shared'; export * from './cycle-b';"),
+            ("node_modules/kit/shared.d.ts", "export interface shared {} export declare const shared: true;"),
             ("node_modules/kit/cycle-a.d.ts", "export * from './cycle-b'; export declare const a: true;"),
             ("node_modules/kit/cycle-b.d.ts", "export * from './cycle-a'; export declare const b: true;"),
             ("node_modules/other/package.json", r#"{"name":"other","version":"1","types":"index.d.ts"}"#),
@@ -227,7 +255,10 @@ mod tests {
         let resolver = Resolvers::new(Tsconfig::Auto, None);
         let importer = root.join("app.ts");
         let files = super::Files::default();
-        for (specifier, expected) in [("kit/a", vec!["a", "b", "shared"]), ("kit/b", vec!["a", "b", "renamed"])] {
+        for (specifier, expected) in [
+            ("kit/a", vec!["a", "b", "shared", "shared"]),
+            ("kit/b", vec!["a", "b", "local", "local", "renamed", "renamed"]),
+        ] {
             let (value, reused) = api(&root, &importer, specifier, &resolver, &files, None);
             assert!(!reused);
             assert_eq!(value.names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), expected);
@@ -235,4 +266,42 @@ mod tests {
         }
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    #[cfg(unix)]
+    fn declaration_walk_keeps_physical_boundaries_and_new_refreshes_see_retargeted_links() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(directory.path()).unwrap();
+        let kit = root.join("node_modules/kit");
+        for (file, text) in [
+            ("package.json", r#"{"name":"consumer"}"#),
+            ("node_modules/kit/package.json", r#"{"name":"kit","version":"1","types":"index.d.ts","main":"index.js"}"#),
+            ("node_modules/kit/index.js", "export {};"),
+            ("node_modules/kit/index.d.ts", "export * from './inside'; export * from './outside'; export * from './node_modules/nested'; export * from './missing';"),
+            ("node_modules/kit/allowed.d.ts", "export declare const inside: true;"),
+            ("node_modules/kit/changed.d.ts", "export declare const changed: true;"),
+            ("node_modules/kit/node_modules/nested.d.ts", "export declare const nested: true;"),
+            ("node_modules/away/package.json", r#"{"name":"away","version":"1"}"#),
+            ("node_modules/away/away.d.ts", "export declare const escaped: true;"),
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        std::os::unix::fs::symlink("allowed.d.ts", kit.join("inside.d.ts")).unwrap();
+        std::os::unix::fs::symlink("../away/away.d.ts", kit.join("outside.d.ts")).unwrap();
+        let read = || {
+            let resolver = Resolvers::new(Tsconfig::Auto, None);
+            let (value, reused) = api(&root, &root.join("app.ts"), "kit", &resolver, &super::Files::default(), None);
+            assert!(!reused);
+            value
+        };
+        let first = read();
+        assert_eq!(first.names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), ["inside"]);
+        assert!(first.sources.unwrap().iter().all(|source| !source.at.contains("/away/") && !source.at.contains("/node_modules/nested")));
+        std::fs::remove_file(kit.join("inside.d.ts")).unwrap();
+        std::os::unix::fs::symlink("changed.d.ts", kit.join("inside.d.ts")).unwrap();
+        assert_eq!(read().names.unwrap().iter().map(|name| name.name.as_str()).collect::<Vec<_>>(), ["changed"]);
+    }
+
 }

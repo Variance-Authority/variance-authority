@@ -24,17 +24,21 @@ use std::collections::BTreeSet;
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::chain_lookup::{fold, At};
 use crate::dependency_lexicon::purposes::{asked_run, code_stems, near, phrase_run, writes_run};
 
 use crate::compact::Layer;
 use crate::help_declared_candidates::{candidates, sure, Said};
+use crate::harvest::is_bound;
 use crate::help_usage::kind_of;
 use crate::name_table::Item;
 use crate::orient_map_read::beside;
-use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::owners;
 use crate::text_cut;
+
+#[path = "help_declared_scope.rs"]
+mod scope;
+use scope::joined_crossings;
+pub(crate) use scope::crossings;
 
 /// One declaration no export of its file binds: at its top level, inside a
 /// function, or a member of a container.
@@ -171,27 +175,13 @@ type Hit<'a> = (usize, &'a str, Row, Option<Held>);
 /// A file described by its name and module doc: its layer, its parse row, and how it was held.
 type FileHit<'a> = (usize, &'a str, usize, Held);
 
-/// The files of the chain, in `files` when they are named, by file in code units, each joined to its parse.
-pub(crate) fn crossings<'a>(layers: &[Layer], folded: &'a std::collections::HashMap<&'a str, At>, files: Option<&[String]>) -> Vec<Crossing<'a>> {
-    let wanted: Option<std::collections::HashSet<&str>> = files.map(|files| files.iter().map(String::as_str).collect());
-    let mut crossings: Vec<Crossing> = folded
-        .iter()
-        .filter(|(file, _)| wanted.as_ref().is_none_or(|wanted| wanted.contains(*file)))
-        .map(|(&file, &at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None })
-        .collect();
-    crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
-    join_parses(layers, &mut crossings);
-    crossings
-}
-
 /// The distinct search terms of every top-level name the chain harvested, in
 /// `files` when they are named, sorted by their UTF-8 bytes as the search
 /// file's dictionary is: what the loose pass looks a word up in for the names
 /// no export list holds. A name its file exports is cut too, and
 /// [`Matching::Terms`] passes it over as [`declared`] passes over any.
 pub(crate) fn declared_terms(layers: &[Layer], files: Option<&[String]>) -> Vec<String> {
-    let folded = fold(layers);
-    let terms: BTreeSet<String> = crossings(layers, &folded, files)
+    let terms: BTreeSet<String> = crossings(layers, files)
         .par_iter()
         .filter_map(|crossing| crossing.parse)
         .filter(|&(layer, row)| layers[layer].parses.harvested[row] == 1)
@@ -205,17 +195,77 @@ pub(crate) fn declared_terms(layers: &[Layer], files: Option<&[String]>) -> Vec<
     terms.into_iter().collect()
 }
 
-/// Every top-level declaration on the chain, every one in a Rust inline
-/// module, and, asked `Exact` or `Containing`, every function a function's body
-/// declares, and asked `Containing`, every member, whose name `matching` admits for `query`, or whose doc does when it
-/// is `Containing` or `Described`, in `files` when they are named, less the
-/// ones its file exports, under that name or another, which the export list
-/// already answers. A name
-/// declared twice in one file, as an interface and a const, is one entry: the
-/// first.
-pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matching, files: Option<&[String]>) -> Declared {
-    let folded = fold(layers);
-    let crossings = crossings(layers, &folded, files);
+/// One harvested file's searchable private-name presence and requested-stem
+/// matches. A file without a harvested parse has no row.
+pub(crate) struct PrivateWords {
+    pub(crate) at: String,
+    pub(crate) declares: bool,
+    pub(crate) named: Vec<u32>,
+}
+
+/// Which files hold a searchable private name, and the requested stems their
+/// distinct top-level private names hold. Read only the published parses.
+pub(crate) fn private_words(layers: &[Layer], live: &[(&str, crate::chain_lookup::At)], stems: &[String]) -> Vec<PrivateWords> {
+    let mut crossings = scope::joined(layers, live.iter().copied());
+    crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
+    crossings
+        .par_iter()
+        .filter_map(|crossing| {
+            let (layer, row) = crossing.parse?;
+            let (text, parses) = (&layers[layer].stored, &layers[layer].parses);
+            if parses.harvested[row] != 1 { return None }
+            let own = exported_locals(&layers[layer], row);
+            let names: BTreeSet<&str> = parses.symbols.range(row)
+                .map(|symbol| text.text(parses.symbol_name.at(symbol)))
+                .filter(|name| !own.contains(name))
+                .collect();
+            let declares = names.iter().any(|name| crate::help_search::name_has_terms(name));
+            let named = names.iter().flat_map(|name| held_in(stems, name)).collect();
+            Some(PrivateWords { at: crossing.file.to_owned(), declares, named })
+        })
+        .collect()
+}
+
+/// Local names bound by an export, including renamed exports. Both private
+/// matching and searchable-name presence use this boundary.
+pub(crate) fn exported_locals<'a>(layer: &'a Layer<'a>, row: usize) -> BTreeSet<&'a str> {
+    let (text, parses) = (&layer.stored, &layer.parses);
+    if parses.exports_present[row] != 1 { return BTreeSet::new() }
+    parses.exports.range(row)
+        .filter(|&export| text.optional(parses.export_from.at(export)).is_none())
+        .filter_map(|export| text.optional(parses.export_local.at(export)))
+        .collect()
+}
+
+/// A declaration location, without package ownership or presentation fields.
+#[napi(object)]
+pub struct DeclarationLocation {
+    pub name: String,
+    pub at: String,
+    pub line: u32,
+}
+
+/// Exact declarations only, including exported locals and nested names, with
+/// the same candidate and matching rules as the full declaration answer.
+pub(crate) fn declaration_locations(layers: &[Layer], query: &str) -> Vec<DeclarationLocation> {
+    let (hits, _, _) = matched(layers, query, Matching::Exact, None, |_| true);
+    hits.into_iter().filter_map(|(layer, at, row, _)| {
+        let (text, parses) = (&layers[layer].stored, &layers[layer].parses);
+        let (name, line, kind) = match row {
+            Row::Symbol(row) => (text.text(parses.symbol_name.at(row)), parses.symbol_line.at(row), text.text(parses.symbol_kind.at(row))),
+            Row::Nested(row) => (text.text(parses.nested_name.at(row)), parses.nested_line.at(row), text.text(parses.nested_kind.at(row))),
+            Row::Member(_) => return None,
+        };
+        (name == query && !is_bound(kind)).then(|| DeclarationLocation { name: name.to_owned(), at: at.to_owned(), line })
+    }).collect()
+}
+
+/// The matching shared by a full declaration answer and its location projection.
+fn matched<'a>(layers: &'a [Layer<'a>], query: &str, matching: Matching, files: Option<&[String]>, admits: impl Fn(bool) -> bool + Sync) -> (Vec<Hit<'a>>, Vec<FileHit<'a>>, Vec<String>) {
+    let exact = matches!(matching, Matching::Exact);
+    let crossings = crate::stages::timed("declared/crossings", || {
+        if exact { joined_crossings(layers, files) } else { crossings(layers, files) }
+    });
     // Cut once for every doc; a question of one stem is no phrase, and no doc is cut for it.
     let run = matches!(matching, Matching::Containing).then(|| phrase_run(query)).flatten();
     // The stem pairs `near` counts: a doc whose words lack a stem of every pair is near nothing, and is not read for it.
@@ -223,7 +273,8 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
         Matching::Described { query, .. } => asked_run(query).windows(2).map(|pair| [pair[0].1.clone(), pair[1].1.clone()]).collect(),
         _ => Vec::new(),
     };
-    let picked: Vec<_> = layers.par_iter().map(|layer| candidates(layer, query, &matching, run.as_deref())).collect();
+    let picked: Vec<_> = crate::stages::timed("declared/candidates", || layers.par_iter().map(|layer| candidates(layer, query, &matching, run.as_deref())).collect());
+    let matching_stage = crate::stages::start("declared/matching", &crate::stages::NONE);
     let found: Vec<FileHits> = crossings
         .par_iter()
         .map(|crossing| {
@@ -260,14 +311,7 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
             };
             if parses.harvested[row] != 1 { return (Vec::new(), Some(crossing.file), file) }
             if !picked.parse(row) { return (Vec::new(), None, file) }
-            let own: Vec<&str> = if parses.exports_present[row] == 1 {
-                parses.exports.range(row)
-                    .filter(|&export| text.optional(parses.export_from.at(export)).is_none())
-                    .filter_map(|export| text.optional(parses.export_local.at(export)))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let own = exported_locals(&layers[layer], row);
             let doc_holds = |said: Option<Said>| {
                 let Some(mut said) = said else { return false };
                 if said.words.contains(query) { return true }
@@ -275,11 +319,13 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
                 said.may_hold(run.iter().map(|(_, stem)| stem.as_str()))
                     && said.written().is_some_and(|written| writes_run(run, written).is_some())
             };
-            let mut named: Vec<&str> = Vec::new();
+            let mut named: Vec<(&str, bool)> = Vec::new();
             let mut hits = Vec::new();
             for symbol in parses.symbols.range(row).filter(|&symbol| picked.symbol(symbol)) {
                 let name = text.text(parses.symbol_name.at(symbol));
-                if own.contains(&name) || named.contains(&name) { continue }
+                let bound = is_bound(text.text(parses.symbol_kind.at(symbol)));
+                let held = named.iter().position(|&(held, _)| held == name);
+                if !admits(own.contains(&name)) || held.is_some_and(|at| bound || !named[at].1) { continue }
                 let doc_text = parses.doc_of_symbol(text, symbol);
                 let doc = names[Item::Symbol as usize].doc(symbol);
                 let described = match &matching {
@@ -298,10 +344,12 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
                     }
                     _ => continue,
                 };
-                named.push(name);
+                // A binding does not stand for a declaration of its name.
+                if let Some(at) = held { named.remove(at); hits.remove(at); }
+                named.push((name, bound));
                 hits.push((layer, crossing.file, Row::Symbol(symbol), described));
             }
-            if matches!(matching, Matching::Exact) {
+            if exact {
                 // Each is its own declaration, under its own holder: none stands for another.
                 hits.extend(parses.nested.range(row).filter(|&at| picked.nested(at) && text.text(parses.nested_name.at(at)) == query).map(|at| (layer, crossing.file, Row::Nested(at), None)));
             }
@@ -321,6 +369,7 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
         })
         .collect();
 
+    matching_stage.end();
     let mut unread: Vec<String> = found.iter().filter_map(|(_, unread, _)| unread.map(str::to_owned)).collect();
     unread.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
     let (mut hits, mut files): (Vec<Hit>, Vec<FileHit>) = (Vec::new(), Vec::new());
@@ -328,12 +377,29 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
         hits.extend(found);
         files.extend(file);
     }
+    if exact {
+        // Stable for declarations in the same file, which the matcher already orders.
+        crate::stages::timed("declared/order", || hits.sort_by(|a, b| crate::order::code_unit(a.1, b.1)));
+    }
+    (hits, files, unread)
+}
+
+/// Every top-level declaration on the chain, every one in a Rust inline
+/// module, and, asked `Exact` or `Containing`, every function a function's body
+/// declares, and asked `Containing`, every member, whose name `matching` admits for `query`, or whose doc does when it
+/// is `Containing` or `Described`, in `files` when they are named, less the
+/// ones its file exports, under that name or another, which the export list
+/// already answers. A name twice in one file, as an interface and a const, is
+/// one entry: the first declaration, or a binding where the file declares none.
+pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matching, files: Option<&[String]>) -> Declared {
+    let (hits, files, unread) = matched(layers, query, matching, files, |exported| !exported);
     if hits.is_empty() && files.is_empty() { return Declared { names: Vec::new(), unread, files: Vec::new() } }
 
     // Who owns a file is a question about every manifest above it, so the
     // manifests are read only above the files that matched.
-    let paths = beside(root, hits.iter().map(|&(_, at, _, _)| at).chain(files.iter().map(|&(_, at, _, _)| at)));
-    let owners = owners(root, &paths);
+    let paths = crate::stages::timed("declared/manifests", || beside(root, hits.iter().map(|&(_, at, _, _)| at).chain(files.iter().map(|&(_, at, _, _)| at))));
+    let owners = crate::stages::timed("declared/owners", || owners(root, &paths));
+    let format_stage = crate::stages::start("declared/format", &crate::stages::NONE);
     let files = files
         .into_iter()
         .map(|(layer, at, row, (held, named, near, doc_length))| {
@@ -377,6 +443,7 @@ pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matc
             }
         })
         .collect();
+    format_stage.end();
     Declared { names, unread, files }
 }
 

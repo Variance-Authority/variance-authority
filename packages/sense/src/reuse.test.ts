@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -264,6 +264,140 @@ describe('a scan that remembers the last one', () => {
     expect(built).toContain('src/Clock.tsx');
   });
 
+  it.each([
+    ['src/Clock.tsx', "import 'fixture/dual';", '.', 'runtime/value.js', 'imports'],
+    ['src/theme.scss', "@use 'sheet/sheet';", 'packages/sheet', 'runtime/theme.scss', 'asset'],
+    ['src/Clock.tsx', "import 'fixture/alternate';", '.', 'runtime/alternate.js', 'imports'],
+  ] as const)('restores the ordinary target of %s %s when it returns in another directory', async (importer, statement, provider, entry, kind) => {
+    const root = await realpath(await repository());
+    await write(root, join(provider, 'package.json'), JSON.stringify({
+      name: provider === '.' ? 'fixture' : 'sheet',
+      exports: {
+        './dual': { source: './types.d.ts', import: './runtime/value.js' },
+        './sheet': { source: './types.d.ts', import: './runtime/theme.scss' },
+        './alternate': { source: './preferred/value.js', import: './runtime/alternate.js' },
+      },
+    }));
+    if (provider !== '.') {
+      await mkdir(join(root, 'node_modules'));
+      await symlink(join(root, provider), join(root, 'node_modules/sheet'), 'dir');
+    }
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { 'fixture/alternate': ['./types.d.ts'] } } }));
+    await write(root, join(provider, 'types.d.ts'), 'export interface Value {}');
+    await write(root, importer, statement);
+    await write(root, join(provider, 'runtime/marker.js'), 'export {};');
+    await write(root, 'preferred/marker.js', 'export {};');
+    const target = join(provider, entry);
+    const implementation = target.endsWith('.scss') ? '.theme {}' : 'export const value = 1;';
+    await write(root, target, implementation);
+    const reuse = memoryRecordCache();
+    const tsconfig = entry === 'runtime/alternate.js' ? join(root, 'tsconfig.json') : undefined;
+    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse, tsconfig }))
+      .find((record) => record.file === importer)?.edges;
+    const edge = [{ to: target, kind }];
+    expect(await scan()).toEqual(edge);
+    await unlink(join(root, target));
+    expect(await scan()).toBeUndefined();
+    await write(root, target, implementation);
+    expect(await scan()).toEqual(edge);
+    if (entry === 'runtime/alternate.js') {
+      await write(root, 'preferred/value.js', implementation);
+      expect(await scan()).toEqual([{ to: 'preferred/value.js', kind }]);
+    }
+  });
+
+  it.each([
+    ['src/Clock.tsx', "import 'fixture/value';", 'js', 'imports'],
+    ['src/theme.scss', "@use 'fixture/value';", 'scss', 'asset'],
+  ] as const)('prefers the ordinary %s target as it appears and disappears after a root fallback', async (file, statement, extension, kind) => {
+    const root = await realpath(await repository());
+    const ordinary = `runtime/value.${extension}`;
+    const conditional = `source/value.${extension}`;
+    await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+      './value': { workspace: `./${conditional}`, import: `./${ordinary}` },
+    } }));
+    const mapped = `mapped/value.${extension}`;
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: {
+      customConditions: ['workspace'], paths: { 'fixture/value': [`./${mapped}`] },
+    } }));
+    await write(root, file, statement);
+    await write(root, mapped, '');
+    await write(root, 'runtime/marker.js', '');
+    await write(root, 'source/marker.js', '');
+    const reuse = memoryRecordCache();
+    const scan = async () => (await scanRelations({ root, dirs: ['src'], reuse })).find((row) => row.file === file)?.edges;
+    expect(await scan()).toEqual([{ to: mapped, kind }]);
+    await write(root, conditional, '');
+    expect(await scan()).toEqual([{ to: conditional, kind }]);
+    await write(root, ordinary, '');
+    expect(await scan()).toEqual([{ to: ordinary, kind }]);
+    await unlink(join(root, ordinary));
+    expect(await scan()).toEqual([{ to: conditional, kind }]);
+    await unlink(join(root, conditional));
+    expect(await scan()).toEqual([{ to: mapped, kind }]);
+  });
+
+  it('re-resolves an ordinary package import when its missing target appears', async () => {
+    const root = await repository();
+    await write(root, 'package.json', JSON.stringify({ imports: { '#implementation': { import: './providers/impl.js', default: './other/value.js' } } }));
+    await write(root, 'tsconfig.json', '{}');
+    await write(root, 'src/Clock.tsx', "import '#implementation';");
+    await write(root, 'providers/marker.js', '');
+    await write(root, 'other/value.js', '');
+    const reuse = memoryRecordCache();
+    const edge = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache }))
+      .find((record) => record.file === 'src/Clock.tsx')?.edges;
+    expect(await edge(reuse)).toBeUndefined();
+    await write(root, 'providers/impl.js', '');
+    expect(await edge()).toEqual([{ to: 'providers/impl.js', kind: 'imports' }]);
+    expect(await edge(reuse)).toEqual([{ to: 'providers/impl.js', kind: 'imports' }]);
+  });
+
+  it('re-resolves an emitted package target when its source appears', async () => {
+    const root = await realpath(await repository());
+    await write(root, 'package.json', JSON.stringify({ name: 'fixture', exports: {
+      '.': { source: './types.d.ts', import: './dist/feature/entry.js', default: './fallback.js' },
+    } }));
+    await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions: { rootDir: './src', outDir: './dist' } }));
+    await write(root, 'src/Clock.tsx', "import 'fixture';");
+    await write(root, 'types.d.ts', '');
+    await write(root, 'fallback.js', '');
+    await write(root, 'src/feature/keep.ts', '');
+    const reuse = memoryRecordCache();
+    const edge = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache }))
+      .find((record) => record.file === 'src/Clock.tsx')?.edges;
+    expect(await edge(reuse)).toEqual([{ to: 'fallback.js', kind: 'imports' }]);
+    await write(root, 'src/feature/entry.ts', '');
+    const expected = [{ to: 'src/feature/entry.ts', kind: 'imports' }];
+    expect(await edge()).toEqual(expected);
+    expect(await edge(reuse)).toEqual(expected);
+  });
+
+  it('restores a preferred package main field after a successful ordinary or root-conditional lookup', async () => {
+    const root = await realpath(await repository());
+    await write(root, 'package.json', JSON.stringify({ imports: { '#provider': { workspace: 'provider', import: './ordinary/missing.js' } } }));
+    await write(root, 'ordinary/marker.js', '');
+    await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
+    await write(root, 'packages/provider/package.json', '{"name":"provider","source":"./preferred/value.js","main":"./legacy/value.js"}');
+    await write(root, 'packages/provider/preferred/marker.js', '');
+    await write(root, 'packages/provider/legacy/value.js', '');
+    await mkdir(join(root, 'node_modules'));
+    await symlink(join(root, 'packages/provider'), join(root, 'node_modules/provider'), 'dir');
+    await write(root, 'src/Clock.tsx', "import '#provider';");
+    await write(root, 'src/Direct.ts', "import 'provider';");
+    const reuse = memoryRecordCache();
+    const targets = async (cache?: RecordCache) => {
+      const rows = await scanRelations({ root, dirs: ['src'], reuse: cache });
+      return ['src/Clock.tsx', 'src/Direct.ts'].map((file) => rows.find((row) => row.file === file)?.edges?.[0]?.to);
+    };
+    const first = 'packages/provider/legacy/value.js';
+    const preferred = 'packages/provider/preferred/value.js';
+    expect(await targets(reuse)).toEqual([first, first]);
+    await write(root, preferred, '');
+    expect(await targets()).toEqual([preferred, preferred]);
+    expect(await targets(reuse)).toEqual([preferred, preferred]);
+  });
+
   it('re-resolves a file that did not move, when a file it names appears', async () => {
     const root = await repository();
     const reuse = memoryRecordCache();
@@ -285,28 +419,36 @@ describe('a scan that remembers the last one', () => {
   });
 
   it.each([
-    ['paths', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
+    ['paths', { paths: { '@alias/*': ['preferred/*', 'mapped/*'] } }, 'mapped'],
     ['baseUrl fallback', { baseUrl: 'base', paths: { '@alias/*': ['missing/*'] } }, 'base/@alias'],
     ['stylesheet fallback', { paths: { '@alias/*': ['mapped/*'] } }, 'mapped'],
-  ] as const)('re-resolves a missing %s target when it appears under default settings', async (name, compilerOptions, target) => {
+  ] as const)('re-resolves a missing %s target under automatic and named projects', async (name, compilerOptions, target) => {
     const root = await realpath(await repository());
     const importer = name === 'stylesheet fallback' ? 'src/theme.scss' : 'src/Clock.tsx';
     await write(root, 'tsconfig.json', JSON.stringify({ compilerOptions, files: [importer] }));
     await write(root, importer, name === 'stylesheet fallback' ? '@use "@alias/later";\n' : 'import "@alias/later";\n');
     await write(root, `${target}/marker.ts`, 'export const marker = 1;\n');
-    const reuse = memoryRecordCache();
-    const scan = () => scanRelations({ root, dirs: ['src'], reuse });
-    const before = await scan();
-    expect(before.find((record) => record.file === importer)?.edges).toBeUndefined();
-
-    await write(root, `${target}/later.ts`, 'export const later = 1;\n');
-    const cold = await scanRelations({ root, dirs: ['src'] });
-    expect(cold.find((record) => record.file === importer)?.edges)
-      .toEqual([{ to: `${target}/later.ts`, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }]);
-    const after = await scan();
-    expect(after.find((record) => record.file === importer)?.edges)
-      .toEqual([{ to: `${target}/later.ts`, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }]);
-    expect(after).toEqual(cold);
+    for (const tsconfig of [undefined, join(root, 'tsconfig.json')]) {
+      const reuse = memoryRecordCache();
+      const edges = async (cache?: RecordCache) => (await scanRelations({ root, dirs: ['src'], reuse: cache, tsconfig }))
+        .find((record) => record.file === importer)?.edges;
+      expect(await edges(reuse)).toBeUndefined();
+      const to = `${target}/later.ts`;
+      await write(root, to, 'export const later = 1;\n');
+      const expected = tsconfig === undefined && name === 'baseUrl fallback'
+        ? undefined : [{ to, kind: name === 'stylesheet fallback' ? 'asset' : 'imports' }];
+      expect(await edges()).toEqual(expected);
+      expect(await edges(reuse)).toEqual(expected);
+      if (name === 'paths') {
+        const preferred = 'preferred/later.ts';
+        await write(root, preferred, '');
+        expect(await edges(reuse)).toEqual([{ to: preferred, kind: 'imports' }]);
+        await unlink(join(root, preferred));
+        expect(await edges(reuse)).toEqual(expected);
+      }
+      await unlink(join(root, to));
+      expect(await edges(reuse)).toBeUndefined();
+    }
   });
 
   it('re-resolves a file that did not move, when a file it names is deleted', async () => {

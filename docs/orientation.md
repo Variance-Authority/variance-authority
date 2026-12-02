@@ -75,8 +75,10 @@ top folder at the widest. A string in a YAML, JSON, Markdown or shell file no
 code imports — prose, configuration, workflows and logs — is `rg`'s. When you
 cannot tell which kind of file holds it, run both at once: each reads files the
 other does not. An `ask grep` that comes back empty is either a true answer
-about the files it searched or a sign that something you assumed is wrong. Widen
-its start point one step to find out which.
+about the files it searched or a sign that something you assumed is wrong. Asked
+with one start point and no `limit` or `offset`, it answers from the nearest
+folder around that path with a match. Where it finds one, the string was
+outside what you assumed held it.
 
 ## What Variance searches
 
@@ -136,12 +138,12 @@ it takes.
 | --- | --- | --- |
 | Nothing yet, in a repository you do not know | `variance ask orient` | The code map: the repository's packages in areas, each with its size, its dependency layers and the packages the rest of the repository imports most from it; `--area <id>` opens one area |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg -n <text> .` | Current files containing that text |
-| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
+| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first, or, past 20 of them and with no `limit` or `offset` said, the first 10, then the folders and files they are all in with how many lines each holds, or, where one path not found or reaching no match is all that was asked from, those of the nearest folder around it with one; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
 | An exact string in a committed tree | `git grep -n <text> <tree>` | Committed files containing that text |
-| Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | Each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line narrows the calls to the function holding it |
+| Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | What each file declares at its top level, with lines and a class's members, each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line names the declarations it is in, whether or not a test ran it, and narrows the calls to the function it is in |
 | Words for a source name | `variance ask search --query <words>` | Candidate names, not every match |
 | Words plus a file or directory | Add `--from <path>` or `--to <path>` | Matching names inside the related module area |
-| An exact exported name | `variance ask symbol --name <name>` | Its declaration, signature, documentation, the members of an interface, type alias or class, and consumers; for a name only a member declares, each container and its `file:line`, pointing to `uses` |
+| An exact exported name, or several | `variance ask symbol --name <name>[,...]` | Its declaration, signature, documentation, the members of an interface, type alias or class, and consumers; for a name only a member declares, each container and its `file:line`, pointing to `uses` |
 | A name whose examples you need | `variance ask uses --name <name> --from <path>` | Exact import sites, inside the declaring package and from other packages apart, ordered near the path, each with the lines that use it, the lines of the declaring file that use it, then the interface or class members by that name, the lines that use each through a value whose type they write, the classes that implement each, and the declaration to ask its language's find-references and go-to-implementation about for the rest |
 | Several facts about the file you want | `variance ask discover --from <path> --imports <module#name> --declares <regex>` | The files every fact holds for, each fact checked against every file rather than its nearest fifty, with the line behind each fact |
 | Two questions you could ask alone, and want where they agree | `variance ask intersection '<question>' '<question>'` | The files every question answers, each question read whole rather than its first fifty, with the lines that put each file in each |
@@ -231,8 +233,8 @@ variance index
 variance ask search --query createStore --from src/checkout/
 ```
 
-Every answer prints when its workspace generation was produced and that the
-checkout was not compared with it. If no generation exists, the question
+Every answer prints when its workspace generation was produced and that it
+may miss later changes. If no generation exists, the question
 refuses in one line that names `variance index`. [The source index](source-index.md)
 explains production, incremental reuse and CI caching.
 

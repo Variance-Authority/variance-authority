@@ -206,6 +206,39 @@ pub struct Deleted<'a> {
     pub directories: &'a [String],
 }
 
+/// Each group collects independently. Merge the smaller set into the larger
+/// so fewer strings are rehashed. The dictionary assigns IDs after the merge
+/// in code-unit order.
+fn row_strings<'s, P: ParseRow>(parses: &[(&'s str, &'s P)], records: &[(&'s str, &'s Indexed)], groups: usize) -> Collected<'s> {
+    if groups > 1 {
+        let left = groups / 2;
+        let (left_parses, right_parses) = parses.split_at(parses.len() * left / groups);
+        let (left_records, right_records) = records.split_at(records.len() * left / groups);
+        let (mut larger, mut smaller) = rayon::join(
+            || row_strings(left_parses, left_records, left),
+            || row_strings(right_parses, right_records, groups - left),
+        );
+        if smaller.len() > larger.len() {
+            std::mem::swap(&mut larger, &mut smaller);
+        }
+        for value in smaller {
+            larger.insert(value);
+        }
+        return larger;
+    }
+    let mut values = Collected::default();
+    for (key, row) in parses {
+        let (digest, way) = key_parts(key);
+        values.insert(digest);
+        values.insert(way);
+        row.strings(&mut values);
+    }
+    for (file, held) in records {
+        record_strings(file, held, &mut values);
+    }
+    values
+}
+
 /// The segment bytes, dictionary first: every string any part names, once.
 pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
     encode_generation_carrying(generation, Vec::new())
@@ -216,20 +249,15 @@ pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
 /// encode. Carrying a listing into a segment already encoded copies the whole
 /// segment twice more, and a cold build's segment is the largest there is.
 pub fn encode_generation_carrying<P: ParseRow>(generation: &Generation<P>, trailing: Vec<Column>) -> Vec<u8> {
-    let mut values = Collected::default();
+    // Keep at least 1,024 rows together and bound the sets that can hold
+    // the same strings before merging, even on a many-core machine.
+    let rows = generation.parses.len().max(generation.records.len());
+    let groups = (rows / 1024).clamp(1, rayon::current_num_threads().min(4));
+    let mut values = row_strings(generation.parses, generation.records, groups);
     values.extend(generation.config);
     for (path, digest) in generation.directories {
         values.insert(path);
         values.insert(digest);
-    }
-    for (key, row) in generation.parses {
-        let (digest, way) = key_parts(key);
-        values.insert(digest);
-        values.insert(way);
-        row.strings(&mut values);
-    }
-    for (file, held) in generation.records {
-        record_strings(file, held, &mut values);
     }
     let deleted = generation.deleted;
     for key in deleted.parses {

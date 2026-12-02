@@ -175,12 +175,35 @@ pub(crate) fn read(
     crossings.par_sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
     let mut files: Vec<File> = crossings.par_iter().map(|crossing| requests(layers, crossing)).collect();
+    let mut counted: HashMap<&str, usize> = files.iter().enumerate().map(|(at, file)| (file.path, at)).collect();
+    let offering: Vec<&crate::package_owners::Package> = by_name.iter().map(|&owner| &owners.packages[owner as usize]).collect();
+    let owner_of_file: Vec<u32> = files.iter().map(|file| file.owner).collect();
+    let mut entries = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, resolvers);
     let made = made();
     if !made.is_empty() {
-        files.retain(|file| !made.contains(file.path));
+        // Entries use the unfiltered table's positions. Keep the same files
+        // and translate those positions before roots or counts consume them.
+        let mut positions = vec![None; files.len()];
+        let (mut old, mut next) = (0, 0);
+        files.retain(|file| {
+            let keep = !made.contains(file.path);
+            if keep {
+                positions[old] = Some(next);
+                next += 1;
+            }
+            old += 1;
+            keep
+        });
+        let keep_position = |at: &mut usize| match positions[*at] {
+            Some(next) => { *at = next; true }
+            None => false,
+        };
+        counted.retain(|_, at| keep_position(at));
+        for entry in &mut entries {
+            entry.retain_mut(|at| keep_position(at));
+        }
     }
     let unread = files.iter().filter(|file| !file.parsed).count() as u32;
-    let counted: HashMap<&str, usize> = files.iter().enumerate().map(|(at, file)| (file.path, at)).collect();
 
     let named_by_path: Vec<bool> = files
         .par_iter()
@@ -190,9 +213,6 @@ pub(crate) fn read(
             by_path.is_match(file.path) || inside.is_some_and(|inside| stories_inside.is_match(inside))
         })
         .collect();
-    let offering: Vec<&crate::package_owners::Package> = by_name.iter().map(|&owner| &owners.packages[owner as usize]).collect();
-    let owner_of_file: Vec<u32> = files.iter().map(|file| file.owner).collect();
-    let mut entries = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, resolvers);
     // A package whose own directory is the tests' by its path is a fixture: its
     // manifest says what it offers the test that loads it, not what ships.
     for (package, entries) in packages.iter().zip(entries.iter_mut()) {

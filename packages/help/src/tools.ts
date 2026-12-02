@@ -5,6 +5,7 @@ import { snapshotLine } from './caught-up.js';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
 import { classify } from './tools/classify.js';
+import { concurrent } from './tools/concurrent.js';
 import { containment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { entrypoint } from './tools/entrypoint.js';
@@ -13,6 +14,7 @@ import { gaps } from './tools/gaps.js';
 import { grep } from './tools/grep.js';
 import { intersectionOf } from './tools/intersection.js';
 import { journeyMapTool } from './tools/journey-map.js';
+import { testClaimsTool } from './tools/test-claims.js';
 import { testCompositionTool } from './tools/test-composition.js';
 import { orient } from './tools/orient.js';
 import { packages } from './tools/packages.js';
@@ -27,9 +29,10 @@ import { uses } from './tools/uses.js';
 /**
  * `tool`, its answer dated by the workspace generation it was read from. With
  * `unseen`, that generation was never compared with the checkout: the date says
- * so, and a refusal adds that the name may only be newer than it. An invocation's
- * `unseen` is the reason a host has for this one call. Each answer is one
- * question to the source index, which it opens once however many readers ask it.
+ * it may miss later changes, under an answer and under a refusal alike. An
+ * invocation's `unseen` is the reason a host has for this one call.
+ * Each answer is one question to the source index, which it opens once however
+ * many readers ask it.
  */
 function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
   return {
@@ -60,14 +63,14 @@ function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
  * call names, so no workspace value is read before one is asked and no
  * generation dates its answer.
  */
-export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool];
+export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool];
 
 /**
  * The questions that are asked alone, in the order they are meant to be asked in.
  * `HELP_TOOLS` is this order with `docs_intersection`, which crosses them.
  */
 const ALONE: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, gaps];
 
 /** Every question above, crossed; built over the list so a question that joins it can be an operand. */
 const intersection = intersectionOf<Help>(ALONE);
@@ -115,11 +118,11 @@ const intersection = intersectionOf<Help>(ALONE);
  *
  * `docs_slowest_tests` is about the suite rather than the source: which test
  * files the latest recorded run says took longest, as the runner timed them.
- * It sits here because it reads the same recording `docs_orient` reads.
- * `docs_journey_map` reads it too, around one file: the code the tests that
- * entered that file went on to enter, nearest first. `docs_test_composition`
- * reads it around one test: the smaller tests inside it, the larger ones
- * holding it, and what none of its pieces entered. `docs_containment` reads git.
+ * It sits here because it reads the recording `docs_orient` reads.
+ * `docs_journey_map` reads it around one file, nearest first;
+ * `docs_test_composition` around one test: its pieces, its wholes, and what no
+ * piece entered; `docs_test_claims` sets that test's name and recorded steps
+ * beside what it ran, adds and passed by. `docs_containment` reads git.
  *
  * `docs_stack` answers what a location may import that nobody wrote: the
  * third-party packages its owning manifest declares, read from the published
@@ -131,7 +134,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * told a name is undocumented is the agent best placed to write the paragraph.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, stack, gaps];
 
 
 export const SERVER_NAME = 'variance-authority-help';
@@ -146,11 +149,12 @@ export const HELP: Served<Help> = {
 
 /**
  * The same, for a server that answers from the published generation without
- * comparing it with the checkout: every answer's date says so.
+ * comparing it with the checkout: every answer's date says it may miss later changes.
  */
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
-export { classify, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testCompositionTool, uses };
+export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
@@ -164,9 +168,13 @@ export type {
   SearchQuestion,
 } from './tools/search-matches.js';
 export { searchNames } from './tools/search-answer.js';
+export type { CandidateMap, CandidateGroup, CandidateFile, CandidateEvidence } from './tools/search-map.js';
 export { importingOf, type ImportingOf, type ImportingOne, type InArea, type PublishedMatch } from './tools/published-match.js';
+export { declarationLookupsOf } from './tools/declaration-key.js';
+export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
 export { audience, block, importing, line, reach, said } from './tools/format.js';
+export { firstSentence } from './tools/held-sentence.js';
 export { sharedSegments } from './tools/shared-segments.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

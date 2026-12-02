@@ -1,5 +1,5 @@
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
-import { openSourceTree, sourceTreeOf, updateSourceIndex, type SourceTree } from '@variance-authority/sense';
+import { openSourceTree, sourceTreeOf, updateSourceIndex, type ScopedGrep, type SourceTree, type SourceWalk } from '@variance-authority/sense';
 import { relative } from 'node:path';
 import { encodeSourceTree } from './source-tree-format.js';
 
@@ -22,6 +22,8 @@ export interface Tree {
    * `root`; a file a walk names is opened from here.
    */
   readonly graphRoot?: string;
+  /** The lines a pattern matches in the area a start point reaches, as the answer says them. */
+  scopedGrep(request: ScopedGrep): string;
   /** How many files the tree holds a coordinate for. */
   readonly size: number;
   /** Whether the tree holds a file at `file`, repo-relative, forward slashes, compared whole. */
@@ -47,6 +49,18 @@ export interface Tree {
    * walk against the arrows, under the same rules.
    */
   reaching(seeds: Iterable<string>): ReadonlySet<string>;
+  /**
+   * The walk itself, held by the addon, from these along the imports or, when
+   * `against`, against them: a question the addon answers over every file it
+   * reached hands it this, and nothing the walk's size crosses here.
+   */
+  walk(seeds: Iterable<string>, against: boolean): SourceWalk;
+  /**
+   * How many files import each of `files` directly, in their order, each
+   * importer counted once; zero for a file the tree does not hold. Only the
+   * counts cross, one per file asked.
+   */
+  importers(files: readonly string[]): readonly number[];
   /** Minimum import distance from the seeds to every reachable file: a seed is at zero and every arrow adds one. */
   distanceFrom(seeds: Iterable<string>): ReadonlyMap<string, number>;
   /** The same minimum distance against the arrows. */
@@ -115,18 +129,21 @@ function treeAt(native: SourceTree, root: string, graphRoot?: string): Tree {
   return {
     root,
     ...(graphRoot === undefined ? {} : { graphRoot }),
+    scopedGrep: (request) => native.scopedGrep({ ...request, root, graphRoot: graphRoot ?? root }),
     size: native.size,
     has: (file) => native.has(file),
     *files() {
       for (let from = 0; from < native.size; from += PAGE) yield* native.paths(from, PAGE);
     },
     entries: (said, width) => native.entries(said, width),
+    walk,
     reachedFrom: (seeds) => new Set(walk(seeds, false).files()),
     reaching: (seeds) => new Set(walk(seeds, true).files()),
     distanceFrom: (seeds) => distances(walk(seeds, false)),
     distanceTo: (seeds) => distances(walk(seeds, true)),
     unknownAmong: (among) => native.unknownAmong([...among]),
     unknownFiles: () => native.unknownFiles(),
+    importers: (files) => native.importers([...files]),
     chainsTo(seeds) {
       const walked = walk(seeds, true);
       return {

@@ -6,13 +6,81 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
+use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
 
 use super::{Emitted, Known, Origin};
 
 pub(super) fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
+}
+
+pub(crate) fn file_metadata_stamp(meta: &std::fs::Metadata) -> String {
+    let len = meta.len();
+    match meta.modified().map(|at| at.duration_since(UNIX_EPOCH)) {
+        Ok(Ok(since)) => format!("{}:{len}", since.as_nanos()),
+        Ok(Err(before)) => format!("-{}:{len}", before.duration().as_nanos()),
+        Err(_) => format!("unknown:{len}"),
+    }
+}
+
+type ProjectStamps = Arc<DashMap<PathBuf, String>>;
+
+#[derive(Default)]
+struct ProjectFiles {
+    root: PathBuf,
+    view: Emitted,
+    stamps: ProjectStamps,
+}
+
+impl ProjectFiles {
+    fn before(&self, path: &Path) -> &Emitted {
+        // Canonicalization walks down from the filesystem root. The checkout already identifies its ancestors.
+        if path == self.root || !self.root.starts_with(path) {
+            self.stamps.entry(path.to_owned()).or_insert_with(|| self.view.project_stamp(&self.root, path));
+        }
+        &self.view
+    }
+}
+
+impl FileSystem for ProjectFiles {
+    fn new() -> Self { Self::default() }
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> { self.before(path).read(path) }
+    fn read_to_string(&self, path: &Path) -> io::Result<String> { self.before(path).read_to_string(path) }
+    fn metadata(&self, path: &Path) -> io::Result<FileMetadata> { self.before(path).metadata(path) }
+    fn symlink_metadata(&self, path: &Path) -> io::Result<FileMetadata> { self.before(path).symlink_metadata(path) }
+    fn read_link(&self, path: &Path) -> Result<PathBuf, ResolveError> { self.before(path).read_link(path) }
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> { self.before(path).canonicalize(path) }
+}
+
+impl Emitted {
+    /// Retain the first stamp for each path before OXC reads it, through the same emitted view.
+    pub(crate) fn observing_projects(root: &Path) -> (Self, ProjectStamps) {
+        let view = Self::default();
+        let stamps = ProjectStamps::default();
+        let files = ProjectFiles { root: root.to_owned(), view: view.clone(), stamps: Arc::clone(&stamps) };
+        (Self { project_files: Some(Arc::new(files)), ..view }, stamps)
+    }
+
+    /// What a retained project lookup can read at this spelling. The contents of a directory
+    /// are probed by name, so its existence is enough. An emitted file is stamped at its source.
+    pub(crate) fn project_stamp(&self, root: &Path, path: &Path) -> String {
+        let logical = root.join(path);
+        let file = match self.origin(&logical) {
+            Origin::Disk => logical,
+            Origin::Source(source) => source,
+            Origin::Directory => return "directory".to_owned(),
+            Origin::Nowhere => return "absent".to_owned(),
+        };
+        let Ok(meta) = std::fs::metadata(&file) else { return "absent".to_owned() };
+        if meta.is_dir() { return "directory".to_owned(); }
+        let real = file.canonicalize().unwrap_or(file);
+        let name = real.strip_prefix(root).unwrap_or(&real).to_string_lossy();
+        format!("{}:{}", file_metadata_stamp(&meta), name.replace('\\', "/"))
+    }
 }
 
 /// A listed path is no link: git keeps nothing beneath one, and lists one as
@@ -26,6 +94,10 @@ pub(super) fn listed(known: Known) -> io::Result<FileMetadata> {
 }
 
 impl FileSystem for Emitted {
+    fn tsconfig_file_system(&self) -> Option<Arc<dyn FileSystem>> {
+        self.project_files.clone()
+    }
+
     fn new() -> Self {
         Self::default()
     }

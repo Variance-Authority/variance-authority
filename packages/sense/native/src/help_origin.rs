@@ -21,8 +21,8 @@
 use napi_derive::napi;
 
 use crate::compact::Layer;
-use crate::chain_lookup::record;
-use crate::package_graph::{join_parses, passed_on, Crossing};
+use crate::chain_lookup::{parse, record};
+use crate::package_graph::{join_parses, passed_exports, passed_on, Crossing};
 use crate::package_owners::NO_OWNER;
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
 
@@ -139,16 +139,14 @@ pub(crate) struct ExportRow<'a> {
     pub local: Option<&'a str>,
     pub imported: Option<&'a str>,
     pub from: Option<&'a str>,
+    pub target: Option<&'a str>,
     pub line: u32,
     pub signature: Option<&'a str>,
     pub doc: Option<&'a str>,
 }
 
-/// One request of a parse: what it asks for, how, the file it resolved to,
-/// and each binding it writes as `(imported, local)`.
+/// One import's target and its bindings as `(imported, local)`.
 pub(crate) struct RequestRow<'a> {
-    pub value: &'a str,
-    pub kind: &'a str,
     pub target: Option<&'a str>,
     pub bindings: Vec<(&'a str, &'a str)>,
 }
@@ -159,13 +157,14 @@ impl<'a> Parsed<'a> {
     /// none of them.
     pub(crate) fn of(layers: &'a [Layer<'a>], file: &str) -> Option<Self> {
         let (file, at) = record(layers, file)?;
-        let mut crossings = [Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }];
-        join_parses(layers, &mut crossings);
-        let (layer, row) = crossings[0].parse?;
         let (stored, records) = (&layers[at.0].stored, &layers[at.0].records);
         if records.targets_present[at.1] != 1 {
             return None;
         }
+        let digest = stored.optional(records.digest.at(at.1))?;
+        // Re-export resolution visits files one at a time. A batch join would
+        // rebuild a layer-wide parse-key map at every visit.
+        let (layer, row) = parse(layers, digest, &crate::index::way(file))?;
         let resolved: Vec<Option<&str>> = records.targets.range(at.1).map(|target| stored.optional(records.target_path.at(target))).collect();
         let layer = &layers[layer];
         if resolved.len() != layer.parses.requests.range(row).len() {
@@ -204,24 +203,34 @@ impl<'a> Parsed<'a> {
     pub(crate) fn exports(&self) -> impl Iterator<Item = ExportRow<'a>> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let rows = if parses.exports_present[self.row] == 1 { parses.exports.range(self.row) } else { 0..0 };
+        let mut targets = std::collections::HashMap::new();
+        for (request, &target) in parses.requests.range(self.row).zip(&self.resolved) {
+            let Some(target) = target else { continue };
+            if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
+                for export in passed_exports(self.layer, self.row, request).into_iter().flatten() {
+                    targets.insert(export, target);
+                }
+            }
+        }
         rows.map(move |export| ExportRow {
             exported: text.optional(parses.export_exported.at(export)),
             local: text.optional(parses.export_local.at(export)),
             imported: text.optional(parses.export_imported.at(export)),
             from: text.optional(parses.export_from.at(export)),
+            target: targets.get(&export).copied(),
             line: parses.export_line.at(export),
             signature: parses.signature_of_export(text, export),
             doc: parses.doc_of_export(text, export),
         })
     }
 
-    /// Every request of the file, in the order the parse wrote them.
-    pub(crate) fn requests(&self) -> impl Iterator<Item = RequestRow<'a>> + '_ {
+    /// Requests that bind imports locally, in the order the parse wrote them.
+    pub(crate) fn import_requests(&self) -> impl Iterator<Item = RequestRow<'a>> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let first = parses.requests.at(self.row) as usize;
-        parses.requests.range(self.row).map(move |request| RequestRow {
-            value: text.text(parses.request_value.at(request)),
-            kind: text.text(parses.request_kind.at(request)),
+        parses.requests.range(self.row).filter(move |&request| {
+            parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports"
+        }).map(move |request| RequestRow {
             target: self.resolved[request - first],
             bindings: parses
                 .request_bindings
@@ -281,9 +290,7 @@ impl<'a> Parsed<'a> {
         let mut passes = Passes { named: None, stars: Vec::new() };
         let first = parses.requests.at(self.row) as usize;
         for request in parses.requests.range(self.row) {
-            // A re-export that carries only types is recorded as a `type` request;
-            // its exports say which of those requests pass a name on.
-            if !matches!(text.text(parses.request_kind.at(request)), "reexports" | "type") {
+            if parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports" {
                 continue;
             }
             let to = self.resolved[request - first];
