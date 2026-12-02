@@ -100,7 +100,10 @@ reached. Today's record joined to an old commit is a projection onto today's
 area, and the answer calls it that; it is never history's proof. A file renamed
 inside the window is two paths to the history reader, so an area that crosses a
 rename is answered as partial, naming the cut. Its cost is one `git log` per
-window and one diff per kept commit. No figure
+window and two diffs per kept commit, each limited to the area's files: the
+commit against its parent, which `changeOfDiff` reads, and the commit against
+today's tree, which `changeInRecord` needs to carry those lines into today's
+numbers. No figure
 combines these into a health score, and none becomes a demand for tests.
 
 ## Order and gates
