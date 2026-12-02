@@ -42,7 +42,7 @@ export type LandedRecord =
       readonly unsure: readonly RecordRegion[];
       /** Changed files the record cannot say anything of: it holds no row of them. */
       readonly unknown: readonly string[];
-      /** Commits of the window the record's commit does not hold, newest first: no case of it ran their lines. Absent when git could not tell. */
+      /** Commits of the window the record's commit does not hold, newest first. Ancestry alone: a run can record text before it is committed, so whether a case ran their lines is not said. Absent when git could not tell. */
       readonly after?: readonly string[];
     };
 
@@ -105,14 +105,14 @@ function casesSaid(row: string, one: RecordRegion): string {
   return [`${row}, ${plural(one.cases, 'case')}:`, ...named.map((name) => `    ${name}`), ...(rest > 0 ? [`    and ${String(rest)} more`] : [])].join('\n');
 }
 
-/** The window's regions written after the record's commit: no case of the record ran them, whatever it reached. */
+/** The window's regions written in commits the record's commit does not hold: what ancestry proves, and no more about what ran. */
 function afterSaid(read: Landed, after: readonly string[] | undefined): readonly string[] {
   if (after === undefined) return ['  which of the window\'s commits the record\'s commit holds is not known: git could not read it here.'];
   if (after.length === 0) return [];
   const later = new Set(after);
   const regions = read.regions.filter(({ commits }) => commits.some((commit) => later.has(commit)));
   return [
-    `  changed after the record, so no case of it ran these lines, ${plural(regions.length, 'region')}:`,
+    `  written in commits the record's commit does not hold, ${plural(regions.length, 'region')}:`,
     ...regions.slice(0, SHOWN).map((one) => `  ${at(one)} by ${one.commits.filter((commit) => later.has(commit)).map(short).join(', ')}`),
     ...more(regions.length, 'region'),
   ];

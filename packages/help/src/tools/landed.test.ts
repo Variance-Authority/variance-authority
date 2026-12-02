@@ -34,6 +34,13 @@ describe('windowStart', () => {
     expect(windowStart('2026-11-01', now)).toBe('2026-11-01');
   });
 
+  it('reads a month back from a day its target month lacks as that month\'s last day', () => {
+    expect(windowStart('1m', new Date('2026-03-31T12:00:00Z'))).toBe('2026-02-28');
+    expect(windowStart('1m', new Date('2028-03-31T12:00:00Z'))).toBe('2028-02-29');
+    expect(windowStart('1m', new Date('2026-12-31T12:00:00Z'))).toBe('2026-11-30');
+    expect(windowStart('13m', new Date('2026-03-31T12:00:00Z'))).toBe('2025-02-28');
+  });
+
   it('refuses a window it cannot read, and a span of none', () => {
     expect(() => windowStart('3y', now)).toThrow('`--after` takes a date');
     expect(() => windowStart('0d', now)).toThrow('`--after` takes a date');
@@ -60,7 +67,8 @@ describe('formatLanded', () => {
     expect(out).toContain('  src/a.ts:3-5 parse, 3 cases:\n    parses a date (a.test.ts)\n    parses a span (a.test.ts)\n    and 1 more');
     expect(out).toContain('reached by no case, 1:\n  src/a.ts:9 the module\'s own lines');
     expect(out).toContain('not known to be reached, 1:\n  src/a.ts:12-14 load, loaded');
-    expect(out).toContain('  changed after the record, so no case of it ran these lines, 1 region:\n  src/a.ts:3-5 by aaaaaaaaaa');
+    expect(out).toContain('  written in commits the record\'s commit does not hold, 1 region:\n  src/a.ts:3-5 by aaaaaaaaaa');
+    expect(out).not.toContain('no case of it ran');
     expect(out).toContain('Record of e2e at bbbbbbbbbb, a projection:');
     expect(out).toContain('  which of the window\'s commits the record\'s commit holds is not known: git could not read it here.');
     expect(out).toContain('Record of browser: unavailable, nothing is recorded.');

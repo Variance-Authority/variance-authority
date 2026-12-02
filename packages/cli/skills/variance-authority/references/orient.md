@@ -270,7 +270,8 @@ each recorded region they fall in as `covering` reads its reach: reached by a
 case, with how many and the first two by name; reached by no case; or not known to be reached, with why.
 The record was written at one commit and the change spans many, so the join is
 a projection and says so, and the regions written by commits the record's
-commit does not hold are listed: no case of it ran them. A suite with no record
+commit does not hold are listed. That is ancestry alone: a run can record text
+before it is committed, so it does not say no case ran them. A suite with no record
 says why. The `docs_landed` tool reads no record, and says so.
 
 The answer is `complete`, or `partial` with the reason: a file the window moved

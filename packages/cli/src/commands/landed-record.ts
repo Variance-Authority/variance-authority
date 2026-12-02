@@ -7,8 +7,9 @@
  * in and cut to the asked lines, so nothing the mainline did not land is asked
  * about: not the branch's commits, nor an edit not committed. The record,
  * written at one commit, is joined to lines that many commits wrote: a
- * projection, and said as one. The regions written after the record's commit
- * are named, since no case of it ran them. Which regions a case reached is
+ * projection, and said as one. The regions written in commits the record's
+ * commit does not hold are named: ancestry says no more, since a run can record
+ * text before it is committed. Which regions a case reached is
  * `covering`'s reading, `unrunOf` and `outermostOf`, so the two never disagree.
  */
 
