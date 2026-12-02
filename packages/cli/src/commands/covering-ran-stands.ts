@@ -6,7 +6,6 @@
  * file it is judged on it ran over (`ranOver`).
  */
 
-import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { lastRunsOf, ranOver, type CasesLastRan, type ExecutionTest, type HeldNames, type NotHeld, type RanOver, type TestPlace } from '@variance-authority/sense/test-selection';
 import { regionVerdict, type Evidence, type Region } from './covering-ran-evidence.js';
@@ -138,30 +137,6 @@ export function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: E
 export interface Bases {
   readonly names: ReadonlyMap<string, HeldNames>;
   readonly evidence: Evidence;
-}
-
-/**
- * Each asked file the diff's base holds, by the names `ranOver` tells a text
- * by, as the held text's are: git's blob name there, the rows' digest where
- * the record's rows were cut from that blob (`cut`), and the digest of its
- * text where it was read, which it is wherever it is not the held text. And
- * the evidence, with `ranOther` read against the base's texts.
- */
-export function basesOf(
-  evidence: Evidence,
-  base: string,
-  cut: ReadonlyMap<string, { readonly blob: string; readonly digest: string }>,
-  ranOther: ReadonlyMap<string, readonly string[]> | undefined,
-): Bases {
-  const texts = evidence.committed.get(base);
-  const names = new Map(
-    [...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => {
-      const text = texts?.get(file);
-      const rows = cut.get(file);
-      return [file, { blob, digest: rows?.blob === blob ? rows.digest : undefined, ...(text === undefined ? {} : { own: digestString(text) }) }] as const;
-    }),
-  );
-  return { names, evidence: { ...evidence, ranOther } };
 }
 
 /** Why a test file's runs ran over different texts of `file` leave its cases' text not known. */

@@ -23,11 +23,12 @@ import {
 } from '@variance-authority/sense/test-selection';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
-import { basesOf, standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
+import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
-import { heldTexts, namesOf, type Names } from './covering-ran-names.js';
+import { heldTexts, namesOf, textNames, type Names } from './covering-ran-names.js';
+import type { RowsCut } from './record-rows-text.js';
 
 /** When the runs a stand's test files last ran in landed, and how many there were when the record says. */
 export interface Landed {
@@ -260,15 +261,14 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
   // Under `--since` a test file that read a changed file only as a precondition is judged on it as one.
   const holding = answer.changed === undefined || held.size === 0 ? undefined : heldAsPrecondition(snapshot, [...held.keys()], held);
   const readers = readersOf(answer, { tests, named, index: question.index, holding });
-  const { names, rows, cut } = held.size === 0 ? { names: new Map(), rows: new Map(), cut: new Map() } : await namesOf(question, snapshot, held);
+  const { names, rows, cuts } = held.size === 0 ? { names: new Map(), rows: new Map(), cuts: new Map() } : await namesOf(question, snapshot, held);
   const judged = (test: string): Judged => new Map([...held].flatMap(([file, text]) => {
     const as = readers.get(test)?.get(file);
     return as === undefined ? [] : [[file, { text, names: names.get(file)!, precondition: as === 'precondition' }] as const];
   }));
   const writers = writing === undefined ? [] : writing.tests.flatMap((test) => unitsOf(places.get(test)!, test, writing.cases.get(test)));
   const byName = new Map([...names].flatMap(([file, one]) => ('unknown' in one ? [] : [[file, one] as const])));
-  // Only a diff has a base: a question about one file holds one text.
-  const base = answer.changed === undefined ? undefined : question.base;
+  const { base } = question;
   const evidence = held.size === 0
     ? undefined
     : await evidenceOf([...units, ...writers].flatMap((unit) => unit.runs), byName, {
@@ -283,7 +283,7 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const bases = evidence === undefined || base === undefined ? undefined : basesAt(evidence, base, cut, held, holding === undefined ? undefined : snapshot);
+  const bases = evidence === undefined || base === undefined ? undefined : basesAt(evidence, base, cuts, held, holding === undefined ? undefined : snapshot);
   const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));
@@ -296,15 +296,18 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
 }
 
 /**
- * The diff's base, as the reading asks `ranOver` of it: its names, and, where
+ * The diff's base, as the reading asks `ranOver` of it: each asked file it
+ * holds by the names the held text is told by ({@link textNames}), and, where
  * a test file holds a changed file as a precondition of the record at
  * `snapshot`, the test files whose row records another text than the base's,
  * read as `heldAsPrecondition` reads them against the held text. A file whose
  * base text was not read is the held text there.
  */
-function basesAt(evidence: Evidence, base: string, cut: Parameters<typeof basesOf>[2], held: ReadonlyMap<string, string>, snapshot: string | undefined): Bases {
-  const texts = new Map([...held].map(([file, text]) => [file, evidence.committed.get(base)?.get(file) ?? text] as const));
-  return basesOf(evidence, base, cut, snapshot === undefined ? evidence.ranOther : heldAsPrecondition(snapshot, [...held.keys()], texts)?.ranOther);
+function basesAt(evidence: Evidence, base: string, cuts: ReadonlyMap<string, RowsCut>, held: ReadonlyMap<string, string>, snapshot: string | undefined): Bases {
+  const atBase = evidence.committed.get(base);
+  const names = new Map([...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => [file, textNames(blob, cuts.get(file), atBase?.get(file))] as const));
+  const texts = new Map([...held].map(([file, text]) => [file, atBase?.get(file) ?? text] as const));
+  return { names, evidence: { ...evidence, ranOther: snapshot === undefined ? evidence.ranOther : heldAsPrecondition(snapshot, [...held.keys()], texts)?.ranOther } };
 }
 
 /**
