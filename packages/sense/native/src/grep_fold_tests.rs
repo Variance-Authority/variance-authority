@@ -120,6 +120,20 @@ fn a_signature_rules_out_a_name_its_file_cannot_hold() {
     assert!(!Folded::of("loaduser").unwrap().passes(&signature(b"")), "an empty file holds no name");
 }
 
+#[test]
+fn a_name_asks_something_of_a_signature_only_where_one_can_rule_it_out() {
+    for query in ["loaduser", "load", "loadusr", "ab loaduser"] {
+        let folded = Folded::of(query).unwrap();
+        assert!(folded.asks(), "{query}");
+        assert!(!folded.passes(&signature(b"")), "{query}: an empty file rules it out");
+    }
+    for query in ["files", "loadus", "ab", "ab cd"] {
+        let folded = Folded::of(query).unwrap();
+        assert!(!folded.asks(), "{query}");
+        assert!(folded.passes(&signature(b"")), "{query}: no file rules it out");
+    }
+}
+
 /// The fewest edits — a change, a drop, an add, a swap of neighbours — that turn `word` into a part of `text` ending at `end`.
 fn naive(word: &[u8], text: &[u8], end: usize) -> usize {
     (0..=end).map(|start| distance(word, &text[start..end])).min().unwrap()

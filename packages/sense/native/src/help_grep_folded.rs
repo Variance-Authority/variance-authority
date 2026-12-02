@@ -5,13 +5,15 @@
 //! A list of at least [`FOLDED_CROSSOVER`] files opens git's store, and with
 //! it each unchanged file's blob: a file whose blob's signature
 //! (`grep_signatures.rs`) rules the name out is never read, and the files left
-//! are read out of that store, which the lookup already paid for. Every other
-//! file — changed since it was recorded, untracked, larger than the store
-//! inflates, or in a checkout whose `ident` attribute may rewrite it — is read
-//! as the store reads it: out of the store where it proves the bytes, off the
-//! disk where not. A line is shown as ripgrep shows it; a file holding a NUL is
-//! binary and shows none, and one opening with a UTF-16 byte-order mark is read
-//! as the text it encodes, as ripgrep reads them.
+//! are read out of that store, which the lookup already paid for. Each file is
+//! looked up once, its entry before its signature, and a name no signature can
+//! rule out looks no signature up. Every other file — changed since it was
+//! recorded, untracked, larger than the store inflates, or in a checkout whose
+//! `ident` attribute may rewrite it — is read as the store reads it: out of the
+//! store where it proves the bytes, off the disk where not. A line is shown as
+//! ripgrep shows it; a file holding a NUL is binary and shows none, and one
+//! opening with a UTF-16 byte-order mark is read as the text it encodes, as
+//! ripgrep reads them.
 
 // compass: variance-authority.report.agent-surface
 
@@ -20,10 +22,11 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
+use rayon::ThreadPool;
 
 use crate::acquire::opening_pool;
 use crate::checkout_layers::Layers;
-use crate::git_store::{Store, STORE_CROSSOVER};
+use crate::git_store::{Fresh, Store, STORE_CROSSOVER};
 use crate::grep_fold::Folded;
 use crate::grep_signatures::{Signatures, FILE};
 use crate::help_grep::{shown, Grepped};
@@ -66,8 +69,9 @@ fn signature_stores(root: &Path) -> Vec<String> {
 }
 
 /// What a search cost, apart: the files signatures ruled out and the time
-/// looking them up took; the files read out of the store and off the disk, and
-/// their bytes; the time reading and matching took; the store's open.
+/// looking every file up took, its entry and then its signature; the files read
+/// out of the store and off the disk, and their bytes; the time reading and
+/// matching took; the store's open.
 #[derive(Debug, Default)]
 pub(crate) struct Tally {
     pub opening: Duration,
@@ -84,11 +88,11 @@ type Searched = (Result<Vec<(u32, String, bool)>, String>, Option<(u64, bool)>);
 
 /// The search, and what it cost: a file the signatures in `signatures` rule
 /// out is not read, and none is looked up when `files` is under `crossover`,
-/// which opens no store.
+/// which opens no store, or when no signature can rule the name out.
 fn search(root: &Path, folded: &Folded, files: &[String], crossover: usize, signatures: &[String]) -> Result<(FoldedFound, Tally), String> {
     let began = Instant::now();
     let store = if files.len() >= crossover { Store::open(root) } else { None };
-    let signed = store.as_ref().map(|_| Signatures::open(signatures));
+    let signed = store.as_ref().filter(|_| folded.asks()).and_then(|_| Signatures::open(signatures));
     let mut tally = Tally { opening: began.elapsed(), ..Tally::default() };
     let (searched, rewritten) = std::thread::scope(|scope| {
         let below = store.as_ref().map(|store| scope.spawn(|| store.rewritten_below(files)));
@@ -124,33 +128,38 @@ fn search(root: &Path, folded: &Folded, files: &[String], crossover: usize, sign
 }
 
 /// Each file of `files` matched, but for one whose signature rules the name
-/// out: the lookups first, every one, then the reads of the files left.
+/// out: every file looked up first, once, then the files left read.
 fn each(root: &Path, folded: &Folded, files: &[String], store: Option<&Store>, signed: Option<&Signatures>, tally: &mut Tally) -> Vec<Searched> {
+    // Every look stats a file, and every read opens one or inflates its blob, at the disk reader's width.
+    let pool = opening_pool(None, files.len()).ok();
     let began = Instant::now();
-    let kept: Vec<bool> = match store.zip(signed) {
-        Some((store, signed)) => files
-            .par_iter()
-            .map(|file| {
-                let signature = store.blob_of(file).and_then(|blob| signed.of(blob.as_slice().try_into().ok()?));
-                signature.is_none_or(|signature| folded.passes(&signature))
-            })
-            .collect(),
-        None => vec![true; files.len()],
+    // A file's entry, as the store reads it, and whether its signature leaves it to read.
+    let looked: Vec<(Option<Fresh>, bool)> = match store {
+        Some(store) => within(pool.as_ref(), || {
+            files
+                .par_iter()
+                .map(|file| {
+                    let Some(record) = store.recorded(file) else { return (None, true) };
+                    let signature = signed.filter(|_| store.verbatim()).and_then(|signed| signed.of(record.0.as_slice().try_into().ok()?));
+                    (store.fresh(record), signature.is_none_or(|signature| folded.passes(&signature)))
+                })
+                .collect()
+        }),
+        None => files.iter().map(|_| (None, true)).collect(),
     };
     tally.filtering = began.elapsed();
-    tally.ruled_out = kept.iter().filter(|&&kept| !kept).count();
+    tally.ruled_out = looked.iter().filter(|(_, kept)| !kept).count();
     let began = Instant::now();
     let search = || -> Vec<Searched> {
         files
             .par_iter()
-            .zip(&kept)
+            .zip(&looked)
             .map_init(
                 || store.map(Store::reader),
-                |reader, (file, &kept)| {
+                |reader, (file, (fresh, kept))| {
                     if !kept {
                         return (Ok(Vec::new()), None);
                     }
-                    let fresh = store.and_then(|store| store.checked_out(file));
                     let stored = fresh.as_ref().zip(reader.as_mut()).and_then(|(fresh, reader)| reader.checkout_bytes(fresh));
                     let (bytes, stored) = match stored {
                         Some(bytes) => (Cow::Borrowed(bytes), true),
@@ -164,13 +173,17 @@ fn each(root: &Path, folded: &Folded, files: &[String], store: Option<&Store>, s
             )
             .collect()
     };
-    // Every read opens its file or inflates its blob, at the disk reader's width.
-    let searched = match opening_pool(None, files.len()) {
-        Ok(pool) => pool.install(search),
-        Err(_) => search(),
-    };
+    let searched = within(pool.as_ref(), search);
     tally.reading = began.elapsed();
     searched
+}
+
+/// `work` on `pool`, or on the global pool when it could not be built.
+fn within<T: Send>(pool: Option<&ThreadPool>, work: impl FnOnce() -> T + Send) -> T {
+    match pool {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
 }
 
 /// The lines of `bytes` that hold the name, as ripgrep shows them.

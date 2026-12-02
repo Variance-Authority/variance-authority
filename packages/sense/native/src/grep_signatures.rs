@@ -208,14 +208,15 @@ pub(crate) struct Signatures {
 
 impl Signatures {
     /// The stores at `paths`, newest segment first; one that cannot be read, or a segment that is not one, holds nothing.
-    pub(crate) fn open(paths: &[String]) -> Signatures {
+    /// `None` when no segment opens: a search with nothing to look up looks nothing up.
+    pub(crate) fn open(paths: &[String]) -> Option<Signatures> {
         let mut segments = Vec::new();
         for path in paths {
             let Some((references, _)) = std::fs::read(path).ok().and_then(|bytes| manifest_references_of(&bytes)) else { continue };
             let directory = format!("{path}.segments");
             segments.extend(references.iter().rev().filter_map(|reference| Segment::open(&file_name(&directory, &reference.digest))));
         }
-        Signatures { segments }
+        (!segments.is_empty()).then_some(Signatures { segments })
     }
 
     /// The signature of `blob`, or `None` when no store holds it.

@@ -99,3 +99,19 @@ fn folded_search_cost() {
         }
     }
 }
+
+#[test]
+#[ignore = "manual measurement; FOLDED_ROOT, run with --release --ignored --nocapture"]
+fn signing_cost() {
+    let root = PathBuf::from(std::env::var("FOLDED_ROOT").expect("FOLDED_ROOT"));
+    let texts: Vec<Vec<u8>> = tracked(&root).iter().filter_map(|file| std::fs::read(root.join(file)).ok()).collect();
+    let began = std::time::Instant::now();
+    // A blob's row in the store: its name, where its words end, then the words.
+    let stored: usize = texts.iter().map(|text| 24 + signature(text).len() * 4).sum();
+    println!(
+        "files={} text_bytes={} signature_bytes={stored} sign_ms_one_thread={}",
+        texts.len(),
+        texts.iter().map(Vec::len).sum::<usize>(),
+        began.elapsed().as_millis(),
+    );
+}

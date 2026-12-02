@@ -24,7 +24,7 @@ fn a_parsed_blob_is_signed_by_its_git_identity_alone() {
 
     let store = super::beside(&parses).unwrap();
     assert!(store.ends_with("signatures.bin"));
-    let read = Signatures::open(&[store]);
+    let read = Signatures::open(&[store]).expect("a segment");
     assert_eq!(read.of(&signed), Some(vec![7, 9]));
     assert_eq!(read.of(&unsigned), None, "a blob parsed without a signature is read, never ruled out");
 }
@@ -39,7 +39,7 @@ fn past_its_segments_the_store_is_written_as_one_and_keeps_every_blob() {
 
     let (references, _) = manifest_references_of(&std::fs::read(&store).unwrap()).unwrap();
     assert!(references.len() <= SEGMENTS, "{} segments", references.len());
-    let read = Signatures::open(&[store]);
+    let read = Signatures::open(&[store]).expect("a segment");
     for (at, blob) in blobs.iter().enumerate() {
         assert_eq!(read.of(blob), Some(vec![at as u32, 1]), "blob {at}");
     }

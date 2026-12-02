@@ -220,20 +220,25 @@ impl Store {
     /// `file`, relative to the root this store was opened at, when the index
     /// holds it as a regular file unchanged since it was recorded.
     pub(crate) fn checked_out(&self, file: &str) -> Option<Fresh> {
-        let (id, size) = self.recorded(file)?;
+        self.recorded(file).and_then(|record| self.fresh(record))
+    }
+
+    /// A file the index records as `record`, as this store reads it: `None`
+    /// when it is larger than the store inflates.
+    pub(crate) fn fresh(&self, (id, size): (ObjectId, u64)) -> Option<Fresh> {
         (size <= STORE_LARGEST).then_some(Fresh { id, size, ident: self.ident })
     }
 
-    /// The blob `file` was checked out from, at any size, when the index holds
-    /// it as a regular file unchanged since it was recorded; `None` wherever an
-    /// attributes source names `ident`, which may have rewritten the checkout.
-    pub(crate) fn blob_of(&self, file: &str) -> Option<ObjectId> {
-        (!self.ident).then(|| self.recorded(file).map(|(id, _)| id)).flatten()
+    /// Whether a blob the index records is its file's bytes as checked out:
+    /// not wherever an attributes source names `ident`, which may have
+    /// rewritten the checkout.
+    pub(crate) fn verbatim(&self) -> bool {
+        !self.ident
     }
 
-    /// The blob the index records for `file` and the file's length, when the
-    /// worktree's file is that entry, unchanged.
-    fn recorded(&self, file: &str) -> Option<(ObjectId, u64)> {
+    /// The blob the index records for `file` and the file's length, at any
+    /// size, when the worktree's file is that entry, unchanged.
+    pub(crate) fn recorded(&self, file: &str) -> Option<(ObjectId, u64)> {
         let path = format!("{}{file}", self.prefix);
         let entry = self.index.entry_by_path_and_stage(path.as_bytes().into(), Stage::Unconflicted)?;
         if entry.mode != Mode::FILE && entry.mode != Mode::FILE_EXECUTABLE {

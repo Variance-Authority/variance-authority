@@ -132,6 +132,13 @@ impl Folded {
         (!words.is_empty()).then_some(Folded { words })
     }
 
+    /// Whether a signature can rule the name out: some word every piece of
+    /// which holds a run. A word of five or six letters asked one edit off
+    /// has a half under three letters, which asks nothing.
+    pub(crate) fn asks(&self) -> bool {
+        self.words.iter().any(|word| word.pieces().iter().all(|piece| piece.len() >= 3))
+    }
+
     /// Whether a file signed `signature` may hold every word: all of a word's
     /// runs, or for a word one edit off, all of one half's.
     pub(crate) fn passes(&self, signature: &[u32]) -> bool {
