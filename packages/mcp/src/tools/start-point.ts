@@ -218,30 +218,21 @@ export function saysStartPoint(input: Readonly<Record<string, unknown>>): boolea
 }
 
 /**
- * What a tool says about `from` and `to` in its own schema.
- *
- * One rule about what a path means, said once and sent in every `tools/list`.
- *
- * A path is read from the root down, whole segment for whole segment, case
- * included, against the files the repository holds; one that is not there is
- * rejected as not found, and the root as the root (`refusalFor`). A `*` anywhere
- * but the last segment is a pattern and is refused. One string is one path,
- * spaces and all; an array is several entry points taken together. Nothing
- * outside the closure is answered from, but by `docs_grep`, which names the
- * folder around the path it answers from.
+ * The `from` and `to` schema every start-point tool sends. A path matches whole
+ * segments, case included; a missing one or a `*` before the last segment is
+ * refused (`refusalFor`), and a bare `src/x` no file has is the folder. `from`
+ * with `to` is answered side by side; only `docs_grep` answers outside the closure.
  */
 export const START_POINT_SCHEMA = {
   from: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Repo-relative paths, exact case: `src/a.ts` a file, `src/x/*` its own files, `src/x/` ' +
-      '(or a bare `src/x` no file has) all under it; no other globs; a path not in the repository is rejected. ' +
+      'Optional. Repo paths: `src/a.ts` a file, `src/x/*` its own files, `src/x/` all under it. ' +
       'Scope: what it imports, at any depth.',
   },
   to: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Path forms as `from`. Scope: what imports it, at any depth. ' +
-      'With `from`, answered side by side, not intersected.',
+      'Optional. Paths as `from`. Scope: what imports it, at any depth; beside `from`, not intersected.',
   },
 } as const;
