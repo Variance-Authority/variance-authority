@@ -67,6 +67,7 @@ impl Layers {
 /// The parse stores of the checkout `root` is in, its own cache's first, then
 /// its primary checkout's; `null` where its layers cannot be found. An update
 /// in JavaScript asks it, so the stores it fills are the ones `ask grep` reads.
+/// bound: at most two stores
 #[napi(js_name = "parseStorePaths")]
 pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()
