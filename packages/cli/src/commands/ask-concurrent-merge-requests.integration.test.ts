@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { asked, edit, gh, home, mergeRequests, primary, worktree } from './ask-concurrent.fixture.js';
+import { asked, edit, gh, glab, home, mergeRequests, primary, worktree } from './ask-concurrent.fixture.js';
 
 /** `variance ask concurrent` over the open merge requests a stub `glab` lists, when the mainline's remote is on a GitLab host. */
 
@@ -33,5 +33,18 @@ describe('variance ask concurrent, with merge requests', () => {
     const out = await asked(mine);
     expect(out).toContain('merge request !3 (theirs)\n  same file: src/a.ts');
     expect(readFileSync(join(home, 'glab-asked'), 'utf8')).toContain('api --hostname gitlab.com projects/acme%2Fgroup%2Fapp/merge_requests?state=opened');
+  });
+
+  it('answers the worktrees and names the merge requests as not read when `glab` owns the host and its API fails', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    glab('case "$*" in "auth status --hostname gitlab.example") exit 0 ;; *) exit 1 ;; esac');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).toContain('Open merge requests were not read: `glab api` failed (exit 1).');
   });
 });
