@@ -1,0 +1,133 @@
+import { execFileSync } from 'node:child_process';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { digestString } from '@variance-authority/core/format';
+import { HELD_NOT, HOUR, MINUTE, PAY, UNREAD, iso, oneRun, recordFixture } from './covering-record.fixture.js';
+
+// `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
+vi.mock('ci-info', () => ({ isCI: false }));
+
+/**
+ * Under `--since`, where and when the test files of a change's regions last
+ * ran, and which text of each changed file they read they ran over, from the
+ * runs record beside the snapshot.
+ */
+
+const { checkout, ask } = recordFixture();
+
+describe('a covering answer under --since says when the test files it names last ran, and over which text', () => {
+  it('dates the review reading by where the test files of its regions last ran, over the changed file\'s text', async () => {
+    const { at, commit } = await checkout({ runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(Date.now() - 6 * MINUTE), ['src/pay.test.ts']) }) });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    // `--since` reads its diff in the working directory, which is the checkout the record is of.
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json).toMatchObject({ at: commit, ran: { stands: [{ commit, text: 'other', other: ['src/pay.ts'] }] } });
+    expect(text).toContain(`Read from the record, recorded at ${commit!}.\n`);
+    expect(json['from']).toEqual(expect.stringMatching(/coverage\.bin$/u));
+    expect(text).not.toContain(String(json['from']));
+    expect(text).toContain('src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 6 minutes ago.\n');
+  });
+
+  it('claims no text of a changed file that is not on disk, and says it is not', async () => {
+    const edited = PAY.replace('return amount;', 'return amount + 0;');
+    const { at } = await checkout({
+      ranOver: edited,
+      setup: 'export const setup = 1;\n',
+      runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(Date.now() - 6 * MINUTE), ['src/pay.test.ts'], { 'src/pay.ts': digestString(edited) }) }),
+    });
+    await writeFile(join(at, 'src/pay.ts'), edited);
+    await rm(join(at, 'src/setup.ts'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json).toMatchObject({ ran: { unheld: ['src/setup.ts'], stands: [{ tests: ['src/pay.test.ts'], text: 'held' }] } });
+    expect(text).toContain('src/setup.ts is not on disk, so no text of it is held.\n');
+    expect(text).toContain('src/pay.ts is the text the test file named here ran over, in a run that landed 6 minutes ago.\n');
+  });
+
+  it('judges a test file only on the changed files it read: one its runs never loaded is neither another text nor one that did not exist', async () => {
+    const now = Date.now();
+    const edited = PAY.replace('return amount;', 'return amount + 0;');
+    const { at, commit } = await checkout({
+      second: { committed: now - HOUR },
+      ranOver: edited,
+      runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/pay.test.ts'], { 'src/pay.ts': digestString(edited) }) }),
+    });
+    // Both were on disk before the run landed, and it loaded neither: the run's texts name only what it read.
+    await writeFile(join(at, 'src/pay.ts'), edited);
+    await writeFile(join(at, 'src/other.ts'), 'export const other = 2;\n');
+    await writeFile(join(at, 'src/extra.ts'), 'export const extra = 1;\n');
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toEqual({ stands: [{ commit, tests: ['src/pay.test.ts'], landed: expect.any(Object), files: ['src/pay.ts'], text: 'held' }] });
+    expect(text).toContain('src/pay.ts is the text src/pay.test.ts ran over, in a run that landed 6 minutes ago.\n');
+    expect(text).not.toContain('another text of');
+    expect(text).not.toContain('did not exist');
+  });
+
+  it('dates a change no test file read by the test files it was read from, and judges none of them on it', async () => {
+    const { at, commit } = await checkout({ runs: (_, recorded) => ({ commit: recorded, ...oneRun(iso(Date.now() - 6 * MINUTE), ['src/pay.test.ts']) }) });
+    await writeFile(join(at, 'src/extra.ts'), 'export const extra = 1;\n');
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.'], { cwd: at });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'extra'], { cwd: at });
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD~1').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toEqual({ named: 'read', stands: [{ commit, tests: ['src/pay.test.ts'], landed: expect.any(Object) }] });
+    expect(text).toContain('The test file read here last ran in a run that landed 6 minutes ago.\n');
+    expect(text).not.toContain('did not exist');
+  });
+
+  it('says which file\'s text is not known beside a file a test file ran another text of, judging each on the files it read', async () => {
+    const now = Date.now();
+    const foreign = 'f'.repeat(40);
+    const { at } = await checkout({
+      fee: true,
+      setup: 'export const setup = 1;\n',
+      runs: (_, recorded) => ({
+        commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/fee.test.ts']),
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(PAY) } }],
+      }),
+    });
+    // `src/pay.test.ts` holds `src/setup.ts` as a precondition, and `src/fee.test.ts` never loaded it.
+    await writeFile(join(at, 'src/setup.ts'), 'export const setup = 2;\n');
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json['ran']).toMatchObject({
+      stands: [{
+        commit: foreign, tests: ['src/pay.test.ts'], text: 'other', other: ['src/pay.ts'],
+        unknown: expect.stringMatching(UNREAD('src/setup.ts')),
+      }, { tests: ['src/fee.test.ts'], files: ['src/pay.ts'], text: 'other', other: ['src/pay.ts'] }],
+    });
+    expect((json['ran'] as { stands: object[] }).stands[0]).not.toHaveProperty('files');
+    expect(text).toContain([
+      'src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 2 hours ago.',
+      'Whether src/pay.test.ts ran over src/setup.ts as it is now, in a run that landed 2 hours ago, is not known: ' +
+      `git could not give the text of src/setup.ts where that run stood: ${HELD_NOT}.`,
+      'src/fee.test.ts ran over another text of src/pay.ts, in a run that landed 6 minutes ago.',
+    ].join('\n  '));
+    expect(text).not.toContain('another text of src/pay.ts and src/setup.ts');
+  });
+
+  it('says in the review reading\'s heading that the record names no commit', async () => {
+    const { at } = await checkout({ recordedAt: null });
+    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
+    const cwd = process.cwd();
+    process.chdir(at);
+    const { text, json } = await ask(at, '--since', 'HEAD').finally(() => process.chdir(cwd));
+
+    expect(json).not.toHaveProperty('at');
+    expect(text).toContain('Read from a record that names no commit.\n');
+  });
+});
