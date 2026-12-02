@@ -22,7 +22,7 @@ import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
 import { changedLines, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, hunksByFile, type ChangeRead } from './test-selection/placed.js';
-import { joined, sharingOf, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
+import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
 export interface ListedPullRequest {
@@ -183,17 +183,21 @@ function pullChange(root: string, head: string, mainline: string): Candidate['re
   return change === undefined ? { filesOnly: 'lines-unread' } : { change };
 }
 
-interface Candidate {
-  readonly places: UnmergedPlace[];
+/** One place a change was seen, and what of it can be read there. */
+interface Reading {
+  readonly place: UnmergedPlace;
   readonly read: { readonly change: ReadChange } | { readonly filesOnly: FilesOnly };
-  /** The pull request as its host lists it, when the change is one. */
+  /** The pull request as its host lists it, when the place is one. */
   readonly pull?: ListedPullRequest;
+}
+
+interface Candidate extends Reading {
   /**
    * The pull requests that joined this change, each read on its own commit and
    * by its own file list: a worktree may have undone part of one, or moved past
    * it, and each stays open.
    */
-  readonly pulled: Omit<Candidate, 'places' | 'pulled'>[];
+  readonly pulled: Reading[];
 }
 
 /** Whether a branch name is the mainline's: the local branch `mainline` resolves to, or a remote's copy of it. */
@@ -255,7 +259,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
       unread.push(tree.path);
       continue;
     }
-    const candidate: Candidate = { places: [{ kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }], read: { change }, pulled: [] };
+    const candidate: Candidate = { place: { kind: 'worktree', path: tree.path, ...(tree.branch === undefined ? {} : { branch: tree.branch }) }, read: { change }, pulled: [] };
     // Each worktree holds its own change, edits included: a second one on the same commit is keyed by its path.
     byHead.set(byHead.has(tree.head) ? `${tree.head} ${tree.path}` : tree.head, candidate);
     if (tree.branch !== undefined) byBranch.set(tree.branch, candidate);
@@ -271,11 +275,8 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     const read = commits.get(pull.head) ?? pullChange(here, pull.head, mainline);
     commits.set(pull.head, read);
     const seen = named ?? byHead.get(pull.head);
-    if (seen === undefined) byHead.set(pull.head, { places: [place], read, pull, pulled: [] });
-    else {
-      seen.places.push(place);
-      seen.pulled.push({ read, pull });
-    }
+    if (seen === undefined) byHead.set(pull.head, { place, read, pull, pulled: [] });
+    else seen.pulled.push({ place, read, pull });
   }
 
   const sharing: Sharing[] = [];
@@ -287,17 +288,19 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: re
     const readings = [candidate, ...candidate.pulled]
       .filter(({ read }) => !('change' in read) || filesOf(read.change).size > 0);
     if (readings.length === 0) continue;
-    let shared: Sharing | undefined;
-    for (const { read, pull } of readings) {
+    const shared: Sharing[] = [];
+    for (const { place, read, pull } of readings) {
       const against = readAgainst(here, mine, read, pull?.files ?? []);
       if (against.filesOnly !== undefined && pull !== undefined) {
         if (pull.filesCut === true) filesCut.push(pull.number);
         if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ number: pull.number, base: pull.base });
       }
-      shared = joined(shared, sharingOf(mine.lines, candidate.places, against.theirs, against.carried, against.filesOnly));
+      const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
+      if (one !== undefined) shared.push(one);
     }
-    if (shared === undefined) apart += 1;
-    else sharing.push(shared);
+    // Each place is named with what its own reading shares: places of one change that share the same are named together.
+    if (shared.length === 0) apart += 1;
+    else sharing.push(...together(shared));
   }
   return { mainline, base: mine.base, files: filesOf(mine).size, sharing, apart, unread, filesCut, otherBase };
 }

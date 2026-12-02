@@ -53,16 +53,20 @@ export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
   return out;
 }
 
-/** What one change shares by either of two readings of it: a worktree's, and its pull request's own commit. */
-export function joined(one: Sharing | undefined, other: Sharing | undefined): Sharing | undefined {
-  if (one === undefined || other === undefined) return one ?? other;
-  const files = [...new Set([...one.files, ...one.lines.keys(), ...other.files, ...other.lines.keys()])].sort();
-  const lines = new Map(files.flatMap((file) => {
-    const ranges = [...(one.lines.get(file) ?? []), ...(other.lines.get(file) ?? [])];
-    return ranges.length === 0 ? [] : [[file, merged(ranges)] as const];
-  }));
-  const filesOnly = other.filesOnly ?? one.filesOnly;
-  return { places: one.places, files: files.filter((file) => !lines.has(file)), lines, ...(filesOnly === undefined ? {} : { filesOnly }) };
+/** The readings of one change, those that share the same files, lines and reason named together, in the order first read. */
+export function together(readings: readonly Sharing[]): readonly Sharing[] {
+  const out: Sharing[] = [];
+  for (const one of readings) {
+    const same = out.findIndex((seen) => sameShare(seen, one));
+    if (same === -1) out.push(one);
+    else out[same] = { ...out[same]!, places: [...out[same]!.places, ...one.places] };
+  }
+  return out;
+}
+
+function sameShare(one: Sharing, other: Sharing): boolean {
+  const spans = (sharing: Sharing): string => JSON.stringify([sharing.files, [...sharing.lines], sharing.filesOnly ?? null]);
+  return spans(one) === spans(other);
 }
 
 /**

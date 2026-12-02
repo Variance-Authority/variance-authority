@@ -226,10 +226,12 @@ pull request `gh` lists. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
 branch; the `docs_concurrent` tool, which cannot select one, always uses the
 remote's head branch and names it — with untracked files read as additions. A
-change that is both a worktree and a pull request is listed once with both
-places, matched by head commit, or by branch for a pull request from this
-repository; the pull request's own commit is read beside the worktree, so work
-the worktree has undone since still counts. For each it names the lines both changed or changed next to each
+change that is both a worktree and a pull request is matched by branch for a
+pull request from this repository, else by head commit, and each place is read
+on its own: the worktree with its uncommitted edits, the pull request on its own
+commit. Places that share the same are listed once together; where they differ,
+each is listed with what it shares, so work the worktree has undone still counts
+for the pull request. For each it names the lines both changed or changed next to each
 other, as git's merge conflicts on, in the numbers of this change's merge base;
 and apart from them the files both changed. The changes that share nothing are
 counted, not listed.

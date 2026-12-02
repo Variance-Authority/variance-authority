@@ -33,7 +33,24 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 5;'); // undone, uncommitted: the pull request still changes it
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
-    expect(await asked(mine)).toContain(`worktree ${theirs} (theirs), pull request #7 (theirs)\n  same lines: src/a.ts 5`);
+    const out = await asked(mine);
+    expect(out).toContain('pull request #7 (theirs)\n  same lines: src/a.ts 5');
+    expect(out).not.toContain(`worktree ${theirs}`);
+  });
+
+  it('names the worktree alone when only its uncommitted edits share, not the pull request it pushed', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    edit(theirs, 'src/b.ts', 9, 'export const line9 = 900;');
+    commit(theirs, 'theirs: nine');
+    pullRequests([{ number: 7, headRefOid: git(['rev-parse', 'HEAD'], theirs).trim(), headRefName: 'theirs', files: [{ path: 'src/b.ts' }] }]);
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;'); // uncommitted, not in the pull request
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 5`);
+    expect(out).not.toContain('pull request #7');
   });
 
   it('says a pull request listed with as many files as `gh` gives may share more', async () => {
@@ -58,15 +75,18 @@ describe('variance ask concurrent, with pull requests', () => {
   it('knows a pull request by its branch before its commit, when worktrees share the commit', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
-    const one = worktree(root, 'one');
     const two = worktree(root, 'two');
-    edit(one, 'src/c.ts', 5, 'export const line5 = 5000;');
     edit(two, 'src/a.ts', 5, 'export const line5 = 500;');
+    commit(two, 'two: five');
+    const one = worktree(root, 'one', 'two'); // on two's commit
+    edit(one, 'src/c.ts', 5, 'export const line5 = 5000;');
     pullRequests([{ number: 5, headRefOid: git(['rev-parse', 'HEAD'], two).trim(), headRefName: 'two', files: [] }]);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     commit(mine, 'mine: five');
 
-    expect(await asked(mine)).toContain(`worktree ${two} (two), pull request #5 (two)\n  same lines: src/a.ts 5`);
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${two} (two), pull request #5 (two)\n  same lines: src/a.ts 5`);
+    expect(out).toContain(`worktree ${one} (one)\n  same lines: src/a.ts 5`);
   });
 
   it('compares each of the pull requests that share a head by its own files', async () => {
@@ -80,7 +100,9 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).toContain('pull request #7 (seven), pull request #8 (eight), pull request #9 (nine)\n  same file: src/a.ts');
+    expect(out).toContain('pull request #9 (nine)\n  same file: src/a.ts');
+    expect(out).not.toContain('#7 (seven)');
+    expect(out).not.toContain('#8 (eight)');
     expect(out).toContain('#9: `gh` lists its files against `release`');
   });
 
@@ -105,7 +127,8 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('#3');
-    expect(out).toContain(`worktree ${theirs} (theirs), pull request #4 (theirs)`);
+    expect(out).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 5-7`);
+    expect(out).toContain('pull request #4 (theirs)\n  same lines: src/a.ts 5-6');
     expect(out.match(/pull request #4/gu)).toHaveLength(1);
     expect(out).not.toContain('shares nothing');
   });

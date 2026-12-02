@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joined, meeting, merged, sharingOf, type UnmergedPlace } from './unmerged-sharing.js';
+import { meeting, merged, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
 
 const place: UnmergedPlace = { kind: 'pull-request', number: 7, branch: 'seven' };
 const at = (start: number, end = start) => ({ start, end });
@@ -36,15 +36,27 @@ describe('sharingOf', () => {
   });
 });
 
-describe('joined', () => {
-  it('takes a file shared by line in either reading by line, its ranges merged', () => {
-    const one = { places: [place], files: ['a.ts'], lines: new Map([['b.ts', [at(2)]]]) };
-    const other = { places: [place], files: [], lines: new Map([['a.ts', [at(4)]], ['b.ts', [at(3)]]]), filesOnly: 'lines-unread' as const };
-    expect(joined(one, other)).toEqual({ places: [place], files: [], lines: new Map([['a.ts', [at(4)]], ['b.ts', [at(2, 3)]]]), filesOnly: 'lines-unread' });
+describe('together', () => {
+  const pull = (number: number): UnmergedPlace => ({ kind: 'pull-request', number, branch: String(number) });
+
+  it('names together the places whose readings share the same, and apart those that do not', () => {
+    const five = new Map([['a.ts', [at(5)]]]);
+    const readings = [
+      { places: [pull(1)], files: [], lines: five },
+      { places: [pull(2)], files: ['a.ts'], lines: new Map() },
+      { places: [pull(3)], files: [], lines: new Map([['a.ts', [at(5)]]]) },
+    ];
+    expect(together(readings)).toEqual([
+      { places: [pull(1), pull(3)], files: [], lines: five },
+      { places: [pull(2)], files: ['a.ts'], lines: new Map() },
+    ]);
   });
 
-  it('is the reading there is when the other shares nothing', () => {
-    const one = { places: [place], files: ['a.ts'], lines: new Map() };
-    expect(joined(undefined, one)).toBe(one);
+  it('keeps apart readings that share the same lines for different reasons', () => {
+    const readings = [
+      { places: [pull(1)], files: ['a.ts'], lines: new Map() },
+      { places: [pull(2)], files: ['a.ts'], lines: new Map(), filesOnly: 'head-not-held' as const },
+    ];
+    expect(together(readings)).toHaveLength(2);
   });
 });
