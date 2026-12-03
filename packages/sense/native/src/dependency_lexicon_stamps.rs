@@ -2,8 +2,7 @@
 //!
 //! The catalogue is a function of the checkout's manifests and of the installed packages. A refresh that finds
 //! every path it read where it left it, and the source index where the sites file left it, has nothing to do,
-//! so it reads none of them: not a manifest, not the git tree, and not a package. Git is asked which manifests it
-//! tracks only once its index file moved since it last answered.
+//! so it reads none of them: not a manifest, not the git tree, and not a package.
 //!
 //! Each path is held as the source publications hold what they read: a file by its bytes, a directory by its
 //! names, and a path with nothing there as missing, each with the stamp taken before it was read. A stamp that

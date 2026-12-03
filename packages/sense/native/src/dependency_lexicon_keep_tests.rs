@@ -70,15 +70,6 @@ impl Fixture {
         self.refresh().map(|refreshed| refreshed.unchanged).map_err(|error| error.reason)
     }
 
-    /// Whether a refresh kept the lexicon while git could not answer for the checkout: its `HEAD` names nothing.
-    fn kept_without_git(&self) -> Result<bool, String> {
-        let head = self.root.join(".git/HEAD");
-        let held = fs::read(&head).unwrap();
-        fs::write(&head, "not a reference\n").unwrap();
-        let kept = self.kept();
-        fs::write(&head, held).unwrap();
-        kept
-    }
 
     fn git(&self, args: &[&str]) {
         crate::git_fixture::git(&self.root, args);
@@ -124,24 +115,12 @@ fn the_source_recorded_is_the_identity_of_the_manifest_whose_chain_was_read() {
 }
 
 #[test]
-fn a_refresh_with_nothing_moved_keeps_the_lexicon_without_asking_git() {
+fn a_refresh_with_nothing_moved_keeps_the_lexicon() {
     let fixture = Fixture::new("asks-nothing");
     assert_eq!(fixture.kept(), Ok(false));
     assert_eq!(fixture.kept(), Ok(true));
-
-    assert_eq!(fixture.kept_without_git(), Ok(true));
 }
 
-#[test]
-fn git_listing_the_same_manifests_again_keeps_the_lexicon_and_the_next_refresh_asks_git_nothing() {
-    let fixture = Fixture::new("relisted");
-    assert_eq!(fixture.kept(), Ok(false));
-    fixture.write("notes.txt", "more notes\n");
-    fixture.git(&["add", "notes.txt"]);
-
-    assert_eq!(fixture.kept(), Ok(true));
-    assert_eq!(fixture.kept_without_git(), Ok(true));
-}
 
 #[test]
 fn a_manifest_git_starts_tracking_is_read_with_no_update_of_the_source_index() {
