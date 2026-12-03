@@ -33,8 +33,14 @@ impl Fixture {
     fn carry(&self) {
         let before = fs::read(&self.index).unwrap();
         let (refs, working) = crate::index_chain::manifest_references_of(&before).unwrap();
+        let chain = crate::index_chain::read_chain(&self.index).unwrap().unwrap();
+        let layer = crate::compact::Layer::open(chain.segments.last().unwrap()).unwrap();
+        let config = layer.config.unwrap();
+        let empty = crate::generation::encode_generation::<crate::read::Read>(&crate::generation::Generation {
+            config: Some(config), directories: &[], parses: &[], records: &[], deleted: crate::generation::Deleted::default(),
+        });
         let kept: Vec<_> = refs.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
-        assert!(crate::log::written_same_content(&self.index, &before, &kept, &[], &[], working).unwrap());
+        assert!(crate::log::written_same_content(&self.index, &before, &kept, &[&empty], &[], working + 1).unwrap());
     }
 
     fn mention(&self) -> String {
@@ -43,24 +49,35 @@ impl Fixture {
         let mentions = store.u32s("pub.mentionText").unwrap();
         (0..mentions.len()).filter_map(|row| store.optional(mentions.at(row))).collect::<Vec<_>>().join("\n")
     }
+
+    fn body(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
+        let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
+        store.columns().into_iter().filter(|(name, _, _)| *name != "head" && !name.starts_with("head.")).map(|(name, _, bytes)| (name.to_owned(), bytes.to_vec())).collect()
+    }
 }
 
 #[test]
-fn metadata_only_publication_keeps_questions_and_real_source_edits_invalidate_them() {
+fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_source_edits_invalidate_them() {
     let fixture = Fixture::new();
-    let before = fs::read(format!("{}.help.bin", fixture.index)).unwrap();
+    let legacy = fs::read(&fixture.index).unwrap();
+    assert!(serde_json::from_slice::<serde_json::Value>(&legacy[12..]).unwrap().get("content").is_none());
+    assert_eq!(crate::index_chain::content_identity(&legacy), Some(graph_digest(&legacy)), "legacy manifests already identify published answers by their bytes");
+    let before = fixture.body();
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
-    assert_eq!(fs::read(format!("{}.help.bin", fixture.index)).unwrap(), before);
+    let head = read_head(&mut File::open(format!("{}.help.bin", fixture.index)).unwrap()).unwrap();
+    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
+    assert_eq!(fixture.body(), before);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "export const Replacement = 3;\n").unwrap();
     fixture.refresh();
     assert!(fixture.publish().starts_with("questions: published"));
-    let before = fs::read(format!("{}.help.bin", fixture.index)).unwrap();
-    let identity = crate::publication_identity::read(&fixture.index);
+    let before = fixture.body();
+    let identity = crate::index_chain::source_identity(&fixture.index);
     assert!(crate::ready_index::readied(&fixture.index).unwrap());
-    assert_eq!(crate::publication_identity::read(&fixture.index), identity);
+    assert_eq!(crate::index_chain::source_identity(&fixture.index), identity);
     assert!(fixture.publish().starts_with("questions: kept"));
-    assert_eq!(fs::read(format!("{}.help.bin", fixture.index)).unwrap(), before);
+    assert_eq!(fixture.body(), before);
 }
 
 #[test]
@@ -77,11 +94,29 @@ fn metadata_only_publication_keeps_lexicon_but_package_inputs_and_source_edits_i
     fixture.carry();
     assert!(refresh().unchanged);
     assert_eq!([fs::read(&path).unwrap(), fs::read(&sites).unwrap()], before);
+    fs::create_dir_all(Path::new(&fixture.root).join("added")).unwrap();
+    fs::write(Path::new(&fixture.root).join("added/package.json"), r#"{"name":"new-internal-package"}"#).unwrap();
+    assert!(std::process::Command::new("git").args(["add", "added/package.json"]).current_dir(&fixture.root).output().unwrap().status.success());
+    assert!(!refresh().unchanged, "a newly tracked manifest changes the inventory without changing old file stamps");
     fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/index.ts","dependencies":{"not-installed":"1"}}"#).unwrap();
     assert!(!refresh().unchanged);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "import value from 'not-installed'; export const Widget = value;\n").unwrap();
     fixture.refresh();
     assert!(!refresh().unchanged);
+}
+
+#[test]
+fn publication_input_identity_includes_private_target_sets() {
+    let fixture = Fixture::new();
+    fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/index.ts","workspaces":["packages/*"]}"#).unwrap();
+    fixture.publish();
+    let before = manifests::read(Path::new(&fixture.root)).unwrap().digest;
+    fs::create_dir_all(Path::new(&fixture.root).join("packages/private")).unwrap();
+    fs::write(Path::new(&fixture.root).join("packages/private/package.json"), r#"{"name":"@fixture/private","private":true}"#).unwrap();
+    let after = manifests::read(Path::new(&fixture.root)).unwrap();
+    assert!(after.targets[1].iter().any(|name| name == "@fixture/private"));
+    assert_ne!(before, after.digest, "unentered private targets are inputs even when public offerings stay the same");
+    assert!(fixture.publish().starts_with("questions: published"));
 }
 
 #[test]

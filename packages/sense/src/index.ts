@@ -274,7 +274,7 @@ export {
   readHelp,
   restampHelpStore,
   sourcePublicationIdentity,
-  helpPublicationInputsCurrent,
+  reusableHelpPublication,
   ripgrepNative,
   type Alias,
   type ContainerMember,

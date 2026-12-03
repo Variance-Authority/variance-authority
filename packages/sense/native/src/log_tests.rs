@@ -92,12 +92,28 @@ fn metadata_only_writes_preserve_publication_identity_but_not_writer_identity() 
     let path = path.to_str().unwrap();
     publish(path, &[], &[b"facts and old listing"], &[]).unwrap();
     let before = std::fs::read(path).unwrap();
-    let identity = crate::publication_identity::of(&before);
+    let identity = crate::index_chain::content_identity(&before);
     assert!(super::written_same_content(path, &before, &[], &[b"facts and new listing"], &[named(b"facts and old listing")], 0).unwrap());
     let after = std::fs::read(path).unwrap();
     assert_ne!(before, after, "writer comparisons still detect the new generation");
-    assert_eq!(crate::publication_identity::of(&after), identity);
+    assert_eq!(crate::index_chain::content_identity(&after), identity);
     assert!(!super::written_same_content(path, &before, &[], &[b"stale writer"], &[], 0).unwrap());
     publish(path, &[], &[b"different source facts"], &[named(b"facts and new listing")]).unwrap();
-    assert_ne!(crate::publication_identity::of(&std::fs::read(path).unwrap()), identity);
+    assert_ne!(crate::index_chain::content_identity(&std::fs::read(path).unwrap()), identity);
+}
+
+#[test]
+fn legacy_manifest_identity_is_supported_but_a_malformed_preserved_identity_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("legacy.bin");
+    publish(path.to_str().unwrap(), &[], &[b"legacy facts"], &[]).unwrap();
+    let bytes = std::fs::read(path).unwrap();
+    assert_eq!(crate::index_chain::content_identity(&bytes), Some(crate::help_store::graph_digest(&bytes)));
+    let mut manifest: serde_json::Value = serde_json::from_slice(&bytes[12..]).unwrap();
+    manifest["content"] = serde_json::json!("not-a-source-identity");
+    let json = serde_json::to_vec(&manifest).unwrap();
+    let mut malformed = b"VAIDXLSM".to_vec();
+    malformed.extend((json.len() as u32).to_le_bytes());
+    malformed.extend(json);
+    assert_eq!(crate::index_chain::content_identity(&malformed), None, "a refused manifest never becomes a different identity");
 }

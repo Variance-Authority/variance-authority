@@ -22,7 +22,7 @@ use crate::compact::Layer;
 use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
-use crate::orient_map_read::{read, Read};
+use crate::orient_map_read::Read;
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::emitted::{Emitted, Listing};
 use std::sync::Arc;
@@ -34,8 +34,12 @@ const FORMAT: u32 = 7;
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
     format: u32,
-    /// Identity of the source facts the map was folded from.
+    /// Full-byte digest of the manifest this publication describes.
     pub(crate) index: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inputs: Option<String>,
     /// sha256 over the path and blob id of every manifest and `.gitattributes`
     /// git listed; absent when git listed nothing.
     listed: Option<String>,
@@ -72,6 +76,8 @@ pub(crate) struct Placed {
 #[derive(Deserialize)]
 struct Kept {
     index: String,
+    content: Option<String>,
+    inputs: Option<String>,
     listed: Option<String>,
     workspaces: bool,
     unmarked: bool,
@@ -104,7 +110,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn manifest_digest(index: &str) -> Option<String> {
-    crate::publication_identity::read(index)
+    Some(crate::help_store::graph_digest(&std::fs::read(index).ok()?))
 }
 
 /// The bytes kept at `path` when they are a map of this format.
@@ -171,7 +177,7 @@ pub struct OrientMapPrepared {
     /// again for it.
     pub relisted: bool,
     /// The map kept beside the index was folded from this index and these
-    /// manifests, so it was kept as it is and nothing was read or folded.
+    /// effective inputs, so its answers were kept without decoding requests or folding.
     pub kept: bool,
 }
 
@@ -259,72 +265,9 @@ impl GitTree {
     }
 }
 
-/// Fold the index at `index` into the code map and write it beside the index.
-/// When there is no package to fold, what is written beside the index is why,
-/// so a question is answered with the reason rather than with a map left from
-/// before. A kept map folded from this index and these manifests is kept as
-/// it is, so an index with nothing changed costs no fold.
-fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
-    // The reason alone: the caller says what was not prepared.
-    let fail = napi::Error::from_reason;
-    let path = map_path(index);
-    let walked = snapshot.is_none();
-    let listed = snapshot.as_ref().and_then(listing);
-    // The writer's source identity keeps listing-only rewrites from moving
-    // the key. Checking it reads the manifest alone, before any segment.
-    if let (Some(_), Some(digest)) = (&listed, manifest_digest(index)) {
-        let kept = kept_bytes(&path).map_err(fail)?.and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
-        let kept = kept.filter(|kept| kept.index == digest && kept.listed == listed && kept.workspaces == workspaces && crate::orient_map_shipped::kept(index, &digest));
-        if let Some(kept) = kept {
-            return Ok(Some(OrientMapPrepared { map: kept.made.map(Into::into), unmade: kept.unmade, walked, unmarked: kept.unmarked, relisted, kept: true }));
-        }
-    }
-    let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
-    let digest = crate::publication_identity::of(chain.published());
-    // Git owns the file list and the generated and vendored marks. Outside a
-    // checkout git answers neither: the files are then the ones the index
-    // holds, nothing is marked, and the result says so.
-    let layers_read: Vec<Layer> = chain
-        .segments
-        .iter()
-        .enumerate()
-        .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
-        .collect::<Result<_, _>>()
-        .map_err(fail)?;
-    let emitted = Emitted::listed(&crate::resolve::checkout_root(std::path::Path::new(root)), snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)));
-    let resolvers = Resolvers::over(tsconfig, None, emitted);
-    let mut unmarked = false;
-    let read = std::thread::scope(|scope| {
-        let marks = scope.spawn(|| {
-            snapshot.as_ref().and_then(|_| {
-                crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None)
-            })
-        });
-        read(root, &layers_read, snapshot.as_ref().map(|snapshot| snapshot.paths), &resolvers, || {
-            let made = marks.join().ok().flatten();
-            unmarked = !walked && made.is_none();
-            made.unwrap_or_default()
-                .split(|&byte| byte == 0)
-                .filter(|path| !path.is_empty())
-                .map(|path| String::from_utf8_lossy(path).into_owned())
-                .collect()
-        })
-    });
-    let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
-    let stored = match folded {
-        Ok((made, pages, placed)) => Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: Some(made), unmade: None, pages, placed },
-        Err(unmade) => {
-            Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: None, unmade: Some(unmade.to_owned()), pages: Vec::new(), placed: Vec::new() }
-        }
-    };
-    let text = serde_json::to_vec(&stored).map_err(|error| fail(error.to_string()))?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| fail(format!("{path} was not written: {error}")))?;
-    crate::orient_map_shipped::write(index, &stored.index, &read.shipped, &read.catalogued).map_err(fail)?;
-    Ok(Some(OrientMapPrepared { map: stored.made.map(Into::into), unmade: stored.unmade, walked, unmarked, relisted, kept: false }))
-}
+#[path = "orient_map_publish.rs"]
+mod publication;
+use publication::prepare;
 
 /// The map's pages and what they hold, or why there is nothing to fold.
 fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>), &'static str> {

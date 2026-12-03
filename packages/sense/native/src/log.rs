@@ -113,16 +113,16 @@ pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[
 /// says, and `working` of the segments named the working layer. `false`, with
 /// nothing written, when another writer moved the chain after it was read.
 pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
-    write(path, over, kept, segments, replaced, working, false)
+    write(path, over, kept, segments, replaced, working, None)
 }
 
 /// A proven metadata-only rewrite or compaction. The exact expected manifest
 /// still guards the write; only derived publications retain their identity.
 pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
-    write(path, Over::Published(expected), kept, segments, replaced, working, true)
+    write(path, Over::Published(expected), kept, segments, replaced, working, crate::index_chain::content_identity(expected))
 }
 
-fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, same_content: bool) -> io::Result<bool> {
+fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<bool> {
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
     let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
@@ -154,7 +154,7 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
         segments: &next,
         working,
         generation: now.as_deref().map_or(0, generation_of) + 1,
-        content: same_content.then(|| now.as_deref().map(crate::publication_identity::of)).flatten(),
+        content,
     })
     .map_err(io::Error::other)?;
     let mut scratch_files = Scratch(Vec::new());

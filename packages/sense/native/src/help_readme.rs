@@ -37,8 +37,8 @@ pub(crate) fn readmes_with_inputs<'a>(root: &Path, files: impl Iterator<Item = &
         }
     }
     // `existsSync`: anything there, a directory included, is the README the walk then reads.
-    let inputs: Vec<Input> = asked.into_par_iter().map(|from| Input::read(root, from)).collect();
-    let there: HashSet<String> = inputs.iter().filter(|input| input.present()).map(|input| input.path.clone()).collect();
+    let inputs: Vec<Input> = asked.into_par_iter().map(|path| Input { state: crate::publication_inputs::state(root, &path), path }).collect();
+    let there: HashSet<String> = inputs.iter().filter(|input| matches!(input.state, crate::publication_inputs::State::Present(_))).map(|input| input.path.clone()).collect();
     let mut nearest_ones: HashSet<String> = HashSet::new();
     for file in &files {
         if let Some(from) = candidates(file).find(|from| there.contains(from)) {

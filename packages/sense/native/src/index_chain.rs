@@ -34,6 +34,7 @@ struct Manifest {
     /// How many of the last segments are the working layer (`log.rs`).
     #[serde(default)]
     working: usize,
+    content: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -162,6 +163,12 @@ fn read_chain_once(path: &str) -> Result<Option<Chain>, String> {
 /// `decodeManifest` and `manifestIsValid`: the header's length is the rest of
 /// the file, and every reference is a `v1:` digest with a length.
 fn manifest(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
+    let parsed = decoded_manifest(bytes)?;
+    let working = parsed.working.min(parsed.segments.len());
+    Some((parsed.segments, working))
+}
+
+fn decoded_manifest(bytes: &[u8]) -> Option<Manifest> {
     let length = u32::from_le_bytes(bytes.get(MAGIC.len()..HEADER_BYTES)?.try_into().ok()?) as usize;
     if length != bytes.len() - HEADER_BYTES {
         return None;
@@ -171,9 +178,23 @@ fn manifest(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
         let hex = reference.digest.strip_prefix("v1:").unwrap_or("");
         hex.len() == 32 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     });
-    let working = parsed.working.min(parsed.segments.len());
-    (parsed.format == "variance-authority-immutable-log" && parsed.version == 1 && digests).then_some((parsed.segments, working))
+    let content = parsed.content.as_ref().is_none_or(|value| value.len() == 64 && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+    (parsed.format == "variance-authority-immutable-log" && parsed.version == 1 && digests && content).then_some(parsed)
 }
+
+/// Legacy segments/manifests use their original byte identity. A current
+/// manifest may carry a writer-proven equivalent identity; malformed logs refuse.
+pub(crate) fn content_identity(bytes: &[u8]) -> Option<String> {
+    if !bytes.starts_with(MAGIC) { return Some(crate::help_store::graph_digest(bytes)); }
+    let parsed = decoded_manifest(bytes)?;
+    Some(parsed.content.unwrap_or_else(|| crate::help_store::graph_digest(bytes)))
+}
+
+pub(crate) fn source_identity(path: &str) -> Option<String> { content_identity(&std::fs::read(path).ok()?) }
+
+/// Identity of source facts, retained only across writer-proven equivalent rewrites.
+#[napi_derive::napi]
+pub fn source_publication_identity(index: String) -> Option<String> { source_identity(&index) }
 
 /// The segments the manifest at `path` names, oldest first: their digests are the chain's identity, read
 /// without opening a segment, with how many of the last are the working layer. A missing file, a legacy

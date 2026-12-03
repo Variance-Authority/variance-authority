@@ -15,7 +15,6 @@ use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
 use crate::orient_map::{self, OrientMapPrepared};
 use crate::resolve::Tsconfig;
-use crate::source_query::SourceTree;
 use crate::source_tree::Mocking;
 use crate::source_update::Updated;
 
@@ -397,12 +396,12 @@ fn publish(
 ) -> Result<String, String> {
     let at = format!("{index}.help.bin");
     let missing = || format!("the value read back from {at} is not the one this run wrote");
-    let manifest = match fs::read(index) {
-        Ok(bytes) => crate::publication_identity::of(&bytes),
+    let (manifest, source) = match fs::read(index) {
+        Ok(bytes) => (graph_digest(&bytes), crate::index_chain::content_identity(&bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(missing()),
         Err(error) => return Err(format!("{index}: {error}")),
     };
-    if let Some(generation) = kept(root, index, &at, &manifest, &manifests.digest) {
+    if let Some(generation) = source.as_deref().and_then(|source| crate::help_publication_reuse::kept(root, root, index, index, &manifest, source, &manifests.digest)) {
         return Ok(format!(
             "questions: kept at {generation}, because the index and the manifests are the ones it was published from"
         ));
@@ -414,6 +413,7 @@ fn publish(
         generated_at: generation.clone(),
         read_started_at: started,
         index_digest: Some(manifest),
+        source_identity: source,
         packages_digest: manifests.digest.clone(),
         readme_root: root.to_owned(),
         unreadable: manifests.unreadable.clone(),
@@ -439,26 +439,6 @@ fn publish(
         return Err(missing());
     }
     Ok(format!("questions: published at {at}"))
-}
-
-fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Option<String> {
-    let [Some(owner), Some(graph_root), Some(graph), Some(generation), Some(_), _, _, Some(index_digest), Some(packages_digest)] =
-        read_head(&mut File::open(at).ok()?).ok()?
-    else {
-        return None;
-    };
-    if owner != root
-        || graph_root != root
-        || index_digest != manifest
-        || packages_digest != packages
-        || graph.len() != 64
-        || !graph.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || !crate::publication_inputs::help_publication_inputs_current(root.to_owned(), at.to_owned())
-    {
-        return None;
-    }
-    let bytes = fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
-    (graph_digest(&bytes) == graph && SourceTree::read(&bytes, "").is_ok()).then_some(generation)
 }
 
 #[cfg(test)]

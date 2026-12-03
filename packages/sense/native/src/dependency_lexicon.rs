@@ -134,26 +134,28 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
             Some((catalogue, inputs))
         }).unzip();
     let state = held_sites.as_deref().and_then(State::read);
-    let source = crate::publication_identity::read(&index);
+    let source = crate::index_chain::source_identity(&index);
     let seen_end = state.as_ref().map_or(0, |state| state.end);
     let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|
         state.seen.as_ref().is_some_and(|seen| seen.iter().copied().eq(chain[base..].iter().map(|reference| reference.digest.as_str()))));
     let held_stamps = catalogue.as_ref().map(Catalogue::stamps).unwrap_or_default();
     let moved = if catalogue.is_some() { stamps::moved(root_path, &held_stamps) } else { Vec::new() };
+    // Stamps of old files cannot notice a newly tracked package manifest.
+    let listed = wanted::manifests(&root).ok_or_else(|| failed(format!("git could not list the checkout at {root}")))?;
     let refreshed = |summary: [u32; 4], unchanged: bool, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
         path: path.clone(), sites: sites_path.clone(), packages: summary[0], entrypoints: summary[1], reused,
         unavailable: summary[3], unresolved, unchanged, appended, rebuilt,
     };
     if let (Some(catalogue), Some(state)) = (catalogue.as_ref(), state.as_ref()) {
         let same_source = source.as_deref().is_some_and(|source| state.source == Some(source));
-        if ((based(state) && seen(state)) || same_source) && moved.is_empty() {
+        let same_manifests = catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str));
+        if same_source && same_manifests && moved.is_empty() {
             let summary = catalogue.summary();
             return Ok(refreshed(summary, true, 0, false, summary[2], None));
         }
     }
 
-    let listed = wanted::manifests(&root).ok_or_else(|| failed(format!("git could not list the checkout at {root}")))?;
     let manifest_moved = moved.iter().any(|at| *at == "package.json" || listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok());
     let kept = catalogue.as_ref().filter(|catalogue| !manifest_moved && catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str)));
     let (owners, internal): (Vec<Owner>, Vec<String>) = match kept {

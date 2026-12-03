@@ -40,20 +40,3 @@ fn a_readme_farther_than_the_nearest_is_not_read() {
     let held = read.unwrap();
     assert_eq!(nearest(&held, "a/file.ts").map(|readme| readme.from.as_str()), Some("a/README.md"));
 }
-
-#[test]
-fn publication_inputs_notice_readme_edits_additions_and_deletions() {
-    let root = tempfile::tempdir().unwrap();
-    std::fs::create_dir(root.path().join("nested")).unwrap();
-    std::fs::write(root.path().join("README.md"), "old documentation").unwrap();
-    let (_, inputs) = readmes_with_inputs(root.path(), ["nested/file.ts"].into_iter()).unwrap();
-    assert!(crate::publication_inputs::current(root.path(), &inputs));
-    std::fs::write(root.path().join("README.md"), "new documentation").unwrap();
-    assert!(!crate::publication_inputs::current(root.path(), &inputs));
-    let (_, inputs) = readmes_with_inputs(root.path(), ["nested/file.ts"].into_iter()).unwrap();
-    std::fs::write(root.path().join("nested/README.md"), "nearer documentation").unwrap();
-    assert!(!crate::publication_inputs::current(root.path(), &inputs));
-    let (_, inputs) = readmes_with_inputs(root.path(), ["nested/file.ts"].into_iter()).unwrap();
-    std::fs::remove_file(root.path().join("nested/README.md")).unwrap();
-    assert!(!crate::publication_inputs::current(root.path(), &inputs));
-}

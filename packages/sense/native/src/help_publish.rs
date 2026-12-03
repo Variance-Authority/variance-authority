@@ -84,9 +84,10 @@ pub struct HelpPublish {
     pub generated_at: String,
     /// When the read behind the value began, before any of it was read.
     pub read_started_at: String,
-    /// Identity of the source facts read, retained across proven metadata-only
-    /// rewrites; absent for a value no published index describes, such as taints.
+    /// Full-byte digest of the source manifest this value describes.
     pub index_digest: Option<String>,
+    /// Writer-proven identity used only to reuse answers, never as freshness provenance.
+    pub source_identity: Option<String>,
     /// What `packagesDigest` states of the manifests the value was joined against.
     pub packages_digest: String,
     /// The directory every recorded path is relative to, under which READMEs are read.
@@ -348,7 +349,7 @@ pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
     let packages = Joined::new(skeleton, &walked.names, &walked.uses, &mentions).map_err(napi::Error::from_reason)?;
     let deep = [&walked.deep, &walked.by_path, &walked.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let input = StoreRef { packages: &packages, deep, unreadable: &walked.unreadable };
-    let (store, _) = encode(&input, &walked.exported, None, None);
+    let (store, _) = encode(&input, &walked.exported, None, None, None, None);
     Ok(store.into())
 }
 
@@ -386,7 +387,7 @@ impl Held {
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, _) = crate::help_store::encode_with_inputs(&input, &self.exported, Some(&meta), None, Some(&inputs));
+        let (store, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
         drop(input);
         drop(packages);
         drop(mentions);

@@ -6,7 +6,8 @@ import {
   sourceIndexPath,
   stepped,
   updateSourceIndex,
-  helpPublicationInputsCurrent,
+  sourcePublicationIdentity,
+  reusableHelpPublication,
   type Progress,
 } from '@variance-authority/sense';
 
@@ -20,11 +21,8 @@ import {
 import {
   hexDigestOf,
   indexManifestDigest,
-  publishedHead,
   publishStore,
   workspaceGeneration,
-  workspaceTreeOpens,
-  workspaceSnapshotPath,
 } from './snapshot.js';
 import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
@@ -76,14 +74,11 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   }
   const indexDigest = await indexManifestDigest(index);
   if (indexDigest === undefined) return undefined;
-  // A value published from this very manifest over these manifests is what this publish would write: an index that did
-  // not move costs nothing, while the tree beside it still opens.
-  const held = publishedHead(where, own);
-  if (
-    held !== undefined && held.indexDigest === indexDigest
-    && held.packagesDigest === packagesDigest(scope.root, offerings) && await workspaceTreeOpens(held, own)
-    && helpPublicationInputsCurrent(scope.root, workspaceSnapshotPath(own))
-  ) return { generation: held.generatedAt, kept: true };
+  const sourceIdentity = sourcePublicationIdentity(index);
+  const kept = sourceIdentity === undefined ? undefined : await reusableHelpPublication(
+    realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
+  );
+  if (kept !== undefined) return { generation: kept, kept: true };
   const help = await publishHelp({
     workspace: where,
     root: scope.root,
@@ -132,6 +127,7 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
   // The manifest the value is read from names it, so the next index over the same manifest writes nothing; a tree handed
   // in, such as one a caller's taints joined, holds what no manifest says.
   const indexDigest = publication.tree === undefined ? await indexManifestDigest(index) : undefined;
+  const sourceIdentity = indexDigest === undefined ? undefined : sourcePublicationIdentity(index);
   const sources = offerings.flatMap((offering) => offering.entrypoints.map((entry) => ({ offering, entry })));
   const entries = sources.map(({ offering, entry }) => ({ key: `${offering.name} ${entry.subpath}`, file: pathOf(root, entry.source) }));
   const reading = await stepped(progress, 'reading what each file imports and exports, from the index', () =>
@@ -147,7 +143,8 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
       generatedAt: new Date().toISOString(),
       readStartedAt: publication.readStartedAt,
       ...(indexDigest === undefined ? {} : { indexDigest }),
-      packagesDigest: packagesDigest(root, offerings),
+      ...(sourceIdentity === undefined ? {} : { sourceIdentity }),
+      packagesDigest: packagesDigest(root, offerings, targets),
       readmeRoot: where,
       unreadable: offerings.flatMap((offering) => offering.unreadable ?? []),
       // In the order of `entries`: the addon pairs each opening with the names the reading read for it.
@@ -172,10 +169,10 @@ function pathOf(root: string, file: string): string {
 
 /**
  * The offerings a value is documented from, as a digest: names, declarations,
- * whether each declares an entry, and openings. The store keeps it in its head,
- * so a refresh compares manifests without keeping them.
+ * entry status, openings, physical entry files, classification targets and
+ * unreadable inputs. The store keeps it in its head for later reuse checks.
  */
-export function packagesDigest(root: string, offerings: readonly Offering[]): string {
+export function packagesDigest(root: string, offerings: readonly Offering[], targets: ImportTargets): string {
   const shape = offerings.map((offering) => ({
     name: offering.name,
     declared: offering.declared,
@@ -185,5 +182,7 @@ export function packagesDigest(root: string, offerings: readonly Offering[]): st
       source: relative(root, entry.source),
     })),
   }));
-  return digestString(JSON.stringify(shape));
+  const entered = offerings.flatMap((offering) => offering.entrypoints.map((entry) => [`${offering.name} ${entry.subpath}`, pathOf(root, entry.source)]));
+  const targetSets = [targets.published, targets.unentered, targets.declared].map((set) => [...set].sort());
+  return digestString(JSON.stringify([shape, targetSets, entered, offerings.flatMap((offering) => offering.unreadable ?? [])]));
 }

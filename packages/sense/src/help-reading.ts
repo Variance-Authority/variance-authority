@@ -136,8 +136,10 @@ export interface HelpPublish {
   readonly generatedAt: string;
   /** When the read behind the value began, before any of it was read. */
   readonly readStartedAt: string;
-  /** Identity of the published source facts; absent for a value no published index describes. */
+  /** Full-byte source manifest digest; absent for a value no published index describes. */
   readonly indexDigest?: string;
+  /** Writer-proven identity used to reuse payloads while retaining raw-manifest provenance. */
+  readonly sourceIdentity?: string;
   /** What the package manifests the value was joined against state, as the store keeps it. */
   readonly packagesDigest: string;
   /** The directory every recorded path is relative to, under which READMEs are read. */
@@ -247,7 +249,7 @@ export interface NativeHelp {
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
   sourcePublicationIdentity?(index: string): string | null;
-  helpPublicationInputsCurrent?(root: string, store: string): boolean;
+  reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
@@ -340,9 +342,9 @@ export function sourcePublicationIdentity(index: string): string | undefined {
   return entry('sourcePublicationIdentity')(index) ?? undefined;
 }
 
-/** Whether the questions' observed README inputs, including absent files, still stand. */
-export function helpPublicationInputsCurrent(root: string, store: string): boolean {
-  return entry('helpPublicationInputsCurrent')(root, store);
+/** Keep a proven equivalent publication and rebind its source-manifest provenance when needed. */
+export async function reusableHelpPublication(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | undefined> {
+  return await entry('reusableHelpPublication')(root, graphRoot, index, sourceIndex, manifest, source, packages) ?? undefined;
 }
 
 /**

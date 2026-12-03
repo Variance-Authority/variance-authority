@@ -21,7 +21,8 @@ use crate::chain_lookup::fold;
 use crate::compact::Layer;
 use crate::orient_map_closure::{closures, Closure, Nodes};
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owner_of, owners, parent, shown, NO_OWNER};
+use crate::package_owners::{owner_of, parent};
+use crate::orient_map_inputs::{start, Start};
 use crate::resolve::Resolvers;
 
 /// One package: a manifest with a name. A second manifest declaring a name
@@ -127,27 +128,20 @@ pub(crate) fn read(
     resolvers: &Resolvers,
     made: impl FnOnce() -> HashSet<String>,
 ) -> Read {
-    let by_path = Regex::new(TEST_BY_PATH).expect("the pattern is fixed");
-    let stories_inside = Regex::new(STORIES_INSIDE).expect("the pattern is fixed");
-    let folded = fold(layers);
-    let records = folded.len() as u32;
     let beside_them;
     let paths = match listed {
         Some(paths) => paths,
-        None => {
-            beside_them = beside(root, folded.keys().copied());
-            &beside_them[..]
-        }
+        None => { beside_them = beside(root, fold(layers).keys().copied()); &beside_them }
     };
-    let owners = owners(root, paths);
+    finish(layers, start(root, layers, paths, resolvers), made)
+}
 
-    let (order, shown) = shown(&owners);
-    let mut by_name: Vec<u32> = (0..owners.packages.len() as u32).collect();
-    by_name.sort_by(|&a, &b| crate::order::code_unit(&shown[a as usize], &shown[b as usize]));
-    let mut index = vec![0u32; owners.packages.len()];
-    for (at, &owner) in by_name.iter().enumerate() {
-        index[owner as usize] = at as u32;
-    }
+/// The expensive request and closure reading starts only after the independent
+/// package-entry inputs have been checked by the publisher.
+pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> Read {
+    let Start { owners, mut crossings, mut entries, records, order, shown, by_name, index } = start;
+    let by_path = Regex::new(TEST_BY_PATH).expect("the pattern is fixed");
+    let stories_inside = Regex::new(STORIES_INSIDE).expect("the pattern is fixed");
     let packages: Vec<Named> = by_name
         .iter()
         .map(|&owner| Named { name: shown[owner as usize].clone(), directory: owners.packages[owner as usize].directory.clone() })
@@ -164,21 +158,9 @@ pub(crate) fn read(
         owners.packages.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
     let owner_of = |path: &str| -> Option<u32> { owner_of(&owners, &directories, path).map(|owner| index[owner as usize]) };
 
-    // A counted file is tracked, owned, and not output.
-    let mut crossings: Vec<Crossing> = folded
-        .into_par_iter()
-        .filter_map(|(path, at)| {
-            let &(owner, _) = owners.files.get(path)?;
-            (owner != NO_OWNER).then(|| Crossing { file: path, owner: index[owner as usize], others: Vec::new(), at, parse: None })
-        })
-        .collect();
-    crossings.par_sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
     let mut files: Vec<File> = crossings.par_iter().map(|crossing| requests(layers, crossing)).collect();
     let mut counted: HashMap<&str, usize> = files.iter().enumerate().map(|(at, file)| (file.path, at)).collect();
-    let offering: Vec<&crate::package_owners::Package> = by_name.iter().map(|&owner| &owners.packages[owner as usize]).collect();
-    let owner_of_file: Vec<u32> = files.iter().map(|file| file.owner).collect();
-    let mut entries = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, resolvers);
     let made = made();
     if !made.is_empty() {
         // Entries use the unfiltered table's positions. Keep the same files
