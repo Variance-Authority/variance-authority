@@ -20,7 +20,7 @@
 // compass: variance-authority.reach.source-index
 
 import { existsSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { FileRecord, Uses } from '@variance-authority/core/relate';
 import type { Digest } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -32,8 +32,8 @@ import { placesOf, type Progress } from './progress.js';
 import { sourceIndexPath } from './source-index.js';
 import { updateNatively, type OtherIndex } from './native-update.js';
 import { parseStoresFor } from './parse-store.js';
-import { listWorktrees, markCheckout } from './test-selection/cache-layers.js';
-import { repositoryRoot } from './test-selection/repository-root.js';
+import { native as addon } from './addon.js';
+import { markCheckout } from './test-selection/cache-layers.js';
 import { openSourceIndexFile, type SourceIndexState } from './source-index-file.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 import { dropSourceIndex, fetchedSourceIndexPath, sourceIndexWrittenIn, sweepFetchedSourceIndexes } from './source-index-copy.js';
@@ -236,7 +236,7 @@ export async function updateSourceIndex(
   // A checkout with none to stand on — missing, damaged, another release's — starts from another checkout's, and reads what differs from it.
   // Asked while the tree is listed, as the stores are: only the addon knows whether this checkout's own chain stands.
   // A missing index waits for the answer before the listing, to say what it will read; only the addon knows whether one fits.
-  const beside = cached ? indexesBeside(where, basename(path)) : undefined;
+  const beside = cached ? indexesBeside(where) : undefined;
   // Started before the listing: a fetch is the slowest thing an update can wait on, and the listing does not need it.
   // Dropped when another checkout's index fits: the update starts from that one, and waits on no download.
   const into = fetchedSourceIndexPath(path);
@@ -302,23 +302,12 @@ async function standingOf(path: string): Promise<'stands' | 'other' | 'damaged'>
 }
 
 /**
- * The index named `name` as every other checkout of the repository keeps it for `where`, the primary first, where one does,
- * with the parse store that checkout fills: its records are proven against that store, where this run would find it.
+ * The source index every other checkout of the repository keeps for `where`, the primary first, where one does, with the
+ * parse store that checkout fills: its records are proven against that store, where this run would find it. The addon
+ * lists them (`native/src/checkout_layers.rs`), as it does for the native CLI. None without the addon.
  */
-async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
-  const repository = repositoryRoot(where);
-  const here = realPath(repository);
-  const inside = relative(repository, where);
-  const listed = await listWorktrees(repository) ?? [];
-  const others = listed
-    .filter((checkout) => realPath(checkout) !== here)
-    .map((checkout) => resolve(checkout, inside))
-    .map((checkout) => ({ checkout, index: resolve(dirname(sourceIndexPath(checkout)), name) }))
-    .filter(({ index }) => existsSync(index));
-  return Promise.all(others.map(async ({ checkout, index }) => {
-    const store = (await parseStoresFor(checkout))?.[0];
-    return store === undefined ? { index } : { index, store };
-  }));
+async function indexesBeside(where: string): Promise<readonly OtherIndex[]> {
+  return await addon()?.indexesBeside(realPath(where)) ?? [];
 }
 
 /** The refusal a reader gives in CI when the index it reads was never published. */
