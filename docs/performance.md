@@ -244,8 +244,9 @@ whether the open is allowed — the Sandbox, Endpoint Security and the entitleme
 checks — and almost none of it is APFS. What grows with width is two of the
 Sandbox's pattern matches. The one for an unregistered app bundle walks up
 through the opened file's parent directories, and every sample of that walk is
-inside it; the one for any home directory is where nearly all of the shared-lock
-releases are, 2.1% of the samples at one reader and 7.2% at eight. So the old
+inside it; the one for any home directory holds most of the shared-lock
+releases, which are 2.1% of the samples at one reader and 7.2% at eight, and
+nearly all of them at eight. So the old
 explanation, contention over the vnode and name caches, is right only in part:
 the walk to the parent directory does grow from 6.0% to 20.7%, but the policy
 asks for it on every open, and finding the file is not what is slow. Which lock
