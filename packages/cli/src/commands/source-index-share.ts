@@ -3,26 +3,15 @@
  * The source index CI built, carried beside the mainline's record, for a
  * repository that opted in with `share.sourceIndex`.
  *
- * A release that changes the index's format makes the next update on every
- * checkout read every file, and in a large repository that is minutes. CI pays
- * it once on the mainline anyway, so `share --suite` publishes that index on
- * the mainline as one more entry, its segments cut into pieces that are the
- * entry's images. The share stores an image once, so a commit sends only the
- * pieces no commit before it sent: the segments its update wrote. An update
- * with no index, or over one another release wrote, fetches it as it starts,
- * places it beside its own, starts from it as it starts from another
- * checkout's, and reads only the files that differ; the mainline's record never
- * waits on it, and an update that finds another checkout's index of this
- * release drops it unawaited.
- *
- * An index this release wrote is layered over the mainline's again only once
- * the checkout's merge base moves past the commit it was layered over: the
- * fetch downloads only the segments the index does not hold, and the update
- * reads again only what the checkout changed since. Until then the update it
- * already has is the cheaper read, and the share is not asked.
- *
- * The checkout that bumps `variance` before CI has published an index in the
- * new format finds none, and reads every file, as it does without the setting.
+ * Building the index from nothing is minutes in a large repository, and CI pays
+ * it on the mainline anyway, so `share --suite` publishes that index as one
+ * more entry, its segments cut into pieces that are the entry's images: a
+ * commit sends only the pieces no commit before it sent. An update with no
+ * index, over another release's, or whose merge base moved past the commit its
+ * index was layered over, fetches it as it starts, downloads only the segments
+ * it does not hold, and reads only the files that differ. The share is not
+ * asked while the merge base stays, and a checkout that bumps `variance` before
+ * CI publishes in the new format reads every file.
  */
 
 import type { ShareEntry } from '@variance-authority/core/share';
@@ -66,22 +55,14 @@ export async function sourceIndexEntryOf(
 
 /**
  * {@link SourceFetch}: places the mainline's index at `into` and says whose it
- * is. The update asks it as it starts, so it runs while the checkout is listed,
- * and a command that does not update the index never starts it. Undefined, with
- * nothing placed and git not asked, when the repository did not opt in. An
- * opted-in repository is told on stderr that the download starts, and why
- * nothing was placed when the share holds no index in this release's format,
- * cannot be read, or holds one that does not check out against its digests.
- * Once `signal` aborts, another checkout's index fits: it reads no further
- * piece, places nothing, and says nothing more.
- *
- * Over an index that stands, it places one only when the share holds an index
- * at a commit other than the one this index was last layered over, and says
- * nothing when it does not: the checkout's own update is the read then. It asks
- * the share nothing while the merge base is the commit that index was at.
+ * is. Undefined, git not asked, when the repository did not opt in. Says on
+ * stderr that the download starts, and why nothing was placed when it was
+ * wanted; once `signal` aborts it reads no further piece and says nothing more.
+ * Over an index that stands, it places one only at a commit other than the one
+ * that index was layered over, and asks nothing while the merge base is it.
  */
 export const fetchFromMainline: SourceFetch = async (root, into, signal, over) => {
-  // Loaded here: every reader of the index imports this, and the update asks only over another release's.
+  // Loaded here: every reader of the index imports this, and a repository that did not opt in loads nothing more.
   const { rootShare } = await import('./mainline-selected.js');
   const { cacheRootFor, rootConfig } = await import('@variance-authority/sense/test-selection');
   // The opt-in first: a repository that did not opt in asks git nothing, and a share section that does not parse opts in to nothing.

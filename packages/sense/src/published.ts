@@ -163,13 +163,12 @@ export interface SourceUpdateOptions {
  * undefined when it placed none. `over` names the index the update writes, and
  * whether it is one this release wrote.
  */
-export type SourceFetch = (root: string, into: string, signal: AbortSignal, over: SourceFetchOver) => Promise<string | undefined>;
-
-/** The index a {@link SourceFetch} is asked over: where it is, and whether this release wrote it. */
-export interface SourceFetchOver {
-  readonly index: string;
-  readonly stands: boolean;
-}
+export type SourceFetch = (
+  root: string,
+  into: string,
+  signal: AbortSignal,
+  over: { readonly index: string; readonly stands: boolean },
+) => Promise<string | undefined>;
 
 /** What one update read and what it published. */
 export interface SourceUpdate {
