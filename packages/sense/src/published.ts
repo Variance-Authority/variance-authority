@@ -145,18 +145,31 @@ export interface SourceUpdateOptions {
    */
   readonly dirs?: readonly string[];
   /**
-   * Asked only when the index is another release's: places at `into` one CI
-   * published, such as the mainline's, and says whose it is. The update
-   * asks it as it starts, lists the checkout meanwhile, and offers the addon what
-   * it placed to start from; the addon writes the index, and `into` is removed.
-   * `signal` aborts when another checkout's index fits, which the update starts
-   * from without waiting: the fetch then stops and places nothing.
+   * Asked unless the index is damaged: places at `into` one CI published, such
+   * as the mainline's, and says whose it is. The update asks it as it starts,
+   * lists the checkout meanwhile, and offers the addon what it placed to start
+   * from; the addon writes the index, and `into` is removed. Over an index this
+   * release wrote, the fetch places one only once the mainline's base moved past
+   * the one the index was layered over, and the addon writes the checkout's own
+   * part over it. `signal` aborts when another checkout's index fits an update
+   * with none to stand on, which starts from it without waiting: the fetch then
+   * stops and places nothing.
    */
   readonly fetch?: SourceFetch;
 }
 
-/** {@link SourceUpdateOptions.fetch}: whose index it placed at `into`, or undefined when it placed none. */
-export type SourceFetch = (root: string, into: string, signal: AbortSignal) => Promise<string | undefined>;
+/**
+ * {@link SourceUpdateOptions.fetch}: whose index it placed at `into`, or
+ * undefined when it placed none. `over` names the index the update writes, and
+ * whether it is one this release wrote.
+ */
+export type SourceFetch = (root: string, into: string, signal: AbortSignal, over: SourceFetchOver) => Promise<string | undefined>;
+
+/** The index a {@link SourceFetch} is asked over: where it is, and whether this release wrote it. */
+export interface SourceFetchOver {
+  readonly index: string;
+  readonly stands: boolean;
+}
 
 /** What one update read and what it published. */
 export interface SourceUpdate {
@@ -229,12 +242,14 @@ export async function updateSourceIndex(
   // Dropped when another checkout's index fits: the update starts from that one, and waits on no download.
   const into = fetchedSourceIndexPath(path);
   const dropped = new AbortController();
-  const over = options.fetch === undefined || missing ? undefined : overAnotherRelease(path);
-  const fetching = over?.then(async (yes) => {
-    if (!yes) return undefined;
+  const standing = options.fetch === undefined ? undefined : missing ? Promise.resolve('none' as const) : standingOf(path);
+  // Whether the update has no chain of its own: only then does another checkout's index stand in for CI's.
+  const over = standing?.then((state) => state !== 'stands');
+  const fetching = standing?.then(async (state) => {
+    if (state === 'damaged') return undefined;
     await sweepFetchedSourceIndexes(path);
     // Dropped while the sweep ran: the download is not started at all.
-    return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal);
+    return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, { index: path, stands: state === 'stands' });
   }).catch(() => undefined);
   // Removed once the fetch ends, whenever that is: `into` is this update's alone, so a fetch that outlives it removes nothing of another's.
   const removed = fetching?.then(() => dropSourceIndex(into)).catch(() => undefined);
@@ -277,14 +292,14 @@ export async function updateSourceIndex(
 }
 
 /**
- * Whether the index at `path` is another release's: the one an update fetches
- * CI's over. One this release wrote updates by what changed, which is cheaper
- * than any fetch, and one that is damaged is the primary checkout's to stand in
- * for, by `others`.
+ * What the index at `path` is to a fetch: one this release wrote, which CI's is
+ * layered under only once the mainline's base moved past it; another release's,
+ * which CI's replaces; or one that is damaged, which is the primary checkout's
+ * to stand in for, by `others`, and never CI's.
  */
-async function overAnotherRelease(path: string): Promise<boolean> {
+async function standingOf(path: string): Promise<'stands' | 'other' | 'damaged'> {
   const written = await sourceIndexWrittenIn(path);
-  return written !== undefined && written !== SOURCE_INDEX_VERSION;
+  return written === undefined ? 'damaged' : written === SOURCE_INDEX_VERSION ? 'stands' : 'other';
 }
 
 /**

@@ -1750,10 +1750,14 @@ checkout, was itself started this way, the stores it started from are listed
 after it. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
-published: it is asked only when the index is another release's, as the update
-starts, and places that index at the path it is given while the checkout is
-listed. When another checkout's index of this release opens, the update starts
-from that one, aborts the `signal` it gave `fetch`, and does not wait for it.
+published: it is asked as the update starts, unless the index is damaged, and
+places that index at the path it is given while the checkout is listed. Its
+fourth argument names the index the update writes and whether it `stands`, as
+one this release wrote: over one that stands, `fetch` places an index only when
+the one it was layered over is out of date, and the addon writes the checkout's
+own part over the placed one. When another checkout's index of this release
+opens for an update with none of its own, the update starts from that one,
+aborts the `signal` it gave `fetch`, and does not wait for it.
 The addon tries a fetched index after every other checkout's, and trusts a record
 of it without the parse store wherever the tree names the record's digest: the
 index keys a file git calls changed by the bytes it read, so an edit CI made
@@ -1764,9 +1768,10 @@ that name its manifest and each segment's pieces of `SOURCE_INDEX_PIECE` bytes
 by their SHA-256, the names of those pieces once in `pieces`, and `piece(name)`
 to read one. A segment never changes under its digest, so the names of its
 pieces are kept beside the chain, and a carry hashes only the segments no carry
-before it hashed. `placeSourceIndex(into, bytes, piece)` places such an index from
+before it hashed. `placeSourceIndex(into, bytes, piece, held)` places such an index from
 those bytes and a reader of each piece by name; no segment is held whole, and
-one whose length or digest is not its own leaves nothing placed; `fetchedSourceIndexPath(path)` names a place beside
+one whose length or digest is not its own leaves nothing placed; a segment the
+chain at `held` already holds is linked from there, and none of its pieces is read; `fetchedSourceIndexPath(path)` names a place beside
 `path` for one update to have it placed, another on every call, so a download an
 update dropped without waiting removes only its own when it ends, and the next
 update that fetches removes those of a process `processAlive(pid)` says has ended; and

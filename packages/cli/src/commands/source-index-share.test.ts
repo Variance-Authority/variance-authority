@@ -326,7 +326,7 @@ describe('`variance index` over an index another release wrote', () => {
     const clone = await laptopOnOlderRelease(origin);
     const into = fetchedSourceIndexPath(sourceIndexPath(clone));
 
-    const said = await stderrOf(() => fetchFromMainline(clone, into, new AbortController().signal));
+    const said = await stderrOf(() => fetchFromMainline(clone, into, new AbortController().signal, { index: sourceIndexPath(clone), stands: false }));
 
     expect(said.out).toBeUndefined();
     expect(said.lines.at(-1)).toMatch(/^variance: CI's source index was not fetched, so every file is read: a segment of main's at \w{12} is missing or not what its digest says\n$/);
@@ -338,7 +338,7 @@ describe('`variance index` over an index another release wrote', () => {
     const clone = await laptopOnOlderRelease(origin);
     asked.fails = new Error('the share refused the connection');
 
-    const said = await stderrOf(() => fetchFromMainline(clone, fetchedSourceIndexPath(sourceIndexPath(clone)), new AbortController().signal));
+    const said = await stderrOf(() => fetchFromMainline(clone, fetchedSourceIndexPath(sourceIndexPath(clone)), new AbortController().signal, { index: sourceIndexPath(clone), stands: false }));
 
     expect(said.out).toBeUndefined();
     expect(said.lines).toEqual([`variance: CI's source index was not fetched, so every file is read: the share refused the connection\n`]);
@@ -351,7 +351,7 @@ describe('`variance index` over an index another release wrote', () => {
     const fits = new AbortController();
     fits.abort();
 
-    const said = await stderrOf(() => fetchFromMainline(clone, into, fits.signal));
+    const said = await stderrOf(() => fetchFromMainline(clone, into, fits.signal, { index: sourceIndexPath(clone), stands: false }));
 
     expect(said).toEqual({ out: undefined, lines: [] });
     expect(await sourceIndexChain(into)).toBeUndefined();
@@ -362,7 +362,7 @@ describe('`variance index` over an index another release wrote', () => {
     await mkdir(root, { recursive: true });
     await writeFile(join(root, 'variance.config.json'), JSON.stringify({ share: { kind: 'nowhere', sourceIndex: true } }));
 
-    const said = await stderrOf(() => fetchFromMainline(root, fetchedSourceIndexPath(sourceIndexPath(root)), new AbortController().signal));
+    const said = await stderrOf(() => fetchFromMainline(root, fetchedSourceIndexPath(sourceIndexPath(root)), new AbortController().signal, { index: sourceIndexPath(root), stands: false }));
 
     expect(said).toEqual({ out: undefined, lines: [] });
     expect(asked.names).toEqual([]);

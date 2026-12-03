@@ -266,9 +266,11 @@ from one that was itself started this way, the primary checkout included, reads
 the stores that one started from too. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
-no index in any checkout, the first `variance index` reads
-every file, and parses only the ones whose parse is not already in the cache's
-parse store.
+no index in any checkout, the first `variance index` starts from the one CI
+published, in a repository that opted in with
+[`share.sourceIndex`](sharing.md), and reads only the files that differ from
+it. Otherwise it reads every file, and parses only the ones whose parse is not
+already in the cache's parse store.
 `sourceIndexPath(root)` returns the path for a checkout. Cache the whole
 `<cache>` directory and you do not need to compute either.
 

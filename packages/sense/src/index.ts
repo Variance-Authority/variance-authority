@@ -70,6 +70,7 @@ export {
   type PublishedSources,
   type PublishedSourcesOptions,
   type SourceFetch,
+  type SourceFetchOver,
   type SourceUpdate,
   type SourceUpdateOptions,
 } from './published.js';

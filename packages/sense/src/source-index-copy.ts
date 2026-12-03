@@ -22,7 +22,7 @@
 // compass: variance-authority.reach.source-index
 
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
 import { digestPieces, sha256Hex } from './digest.js';
@@ -171,17 +171,23 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
  * the bytes carry no chain, a segment or a piece is missing, or a segment is not
  * what its digest says. Whether the chain opens under this release is the
  * addon's to say.
+ *
+ * A segment the chain at `held` already holds under its digest is linked from
+ * there, and none of its pieces is asked for: a checkout whose merge base moved
+ * downloads only what the mainline wrote since its index was layered.
  */
 export async function placeSourceIndex(
   into: string,
   bytes: Uint8Array,
   piece: (name: string) => Promise<Uint8Array | undefined>,
+  held?: string,
 ): Promise<boolean> {
   const carried = carriedOf(bytes);
   const manifest = carried === undefined ? undefined : Buffer.from(carried.manifest, 'base64');
   const segments = manifest === undefined ? undefined : manifestOf(manifest);
   if (carried === undefined || manifest === undefined || segments === undefined || segments.length === 0) return false;
   for (const { digest, length } of segments) {
+    if (held !== undefined && await linkedSegment(segmentPath(held, digest), segmentPath(into, digest), length)) continue;
     const names = Object.hasOwn(carried.segments, digest) ? carried.segments[digest] : undefined;
     const pieces = names === undefined ? undefined : (async function* () {
       for (const name of names) yield await piece(name);
@@ -281,6 +287,18 @@ async function readPiece(at: Piece): Promise<Uint8Array> {
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * Whether the segment at `from`, of `length` bytes, now stands at `file` too: a
+ * segment never changes under its digest, and the addon writes one only whole,
+ * so one of the length its manifest names is the one named. Copied where the
+ * file system links nothing across.
+ */
+async function linkedSegment(from: string, file: string, length: number): Promise<boolean> {
+  if ((await stat(from).catch(() => undefined))?.size !== length) return false;
+  await mkdir(dirname(file), { recursive: true });
+  return link(from, file).catch(() => copyFile(from, file)).then(() => true, () => false);
 }
 
 /** One segment written from its pieces beside `file`, and moved there only once its length and digest are its own. */

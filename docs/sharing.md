@@ -783,12 +783,19 @@ every checkout those minutes:
 
 - **A mainline's publish adds the index CI built** as one more entry beside the
   record, at the same commit.
-- **An update over an index a release in another format wrote fetches it** as
-  it starts, while it lists the checkout; the mainline's record never waits for
-  it. The update reads only the files that differ from CI's index. An index in
-  this release's format is never replaced. When another checkout on the
-  machine has an index in this release's format that opens, the update starts
-  from that one and drops the download without waiting for it.
+- **An update with no index, or over one a release in another format wrote,
+  fetches it** as it starts, while it lists the checkout; the mainline's record
+  never waits for it. The update reads only the files that differ from CI's
+  index. When another checkout on the machine has an index in this release's
+  format that opens, the update starts from that one and drops the download
+  without waiting for it. A download that stops part way places nothing, and
+  the next update asks again.
+- **An index in this release's format is layered again only when the merge base
+  moves.** The share is not asked while the checkout's merge base with the
+  mainline is the commit its index was layered over. Once it moves past it and
+  the share holds an index at a newer commit, the update downloads only the
+  segments its own index does not hold, and reads again only the files the
+  checkout changed.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
   is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
   the share stores each piece once by its content, however many commits name

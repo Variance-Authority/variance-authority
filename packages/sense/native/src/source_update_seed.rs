@@ -20,6 +20,13 @@ pub(super) fn chosen(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool
     if let Some((other, chain)) = found {
         return (Some((other.index.clone(), chain)), false, other.store.clone());
     }
+    moved(o)
+}
+
+/// The index an update over a chain that stands starts from instead: CI's, which
+/// the caller hands it only once the mainline's base moved past what this chain
+/// was layered over. Never another checkout's: this one's chain is nearer.
+pub(super) fn moved(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool, Option<String>) {
     (other(o.published.as_deref().unwrap_or_default(), &o.config).map(|(path, chain)| (path.clone(), chain)), true, None)
 }
 
