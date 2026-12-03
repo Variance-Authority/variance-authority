@@ -45,8 +45,8 @@ impl Layers {
     }
 
     /// Where this checkout's parse stores lie: its own cache's, then its
-    /// primary checkout's, then the one its own store started from
-    /// (`started_from`). The primary is the one the checkout's top names, so
+    /// primary checkout's, then the ones its own store started from
+    /// (`started_through`). The primary is the one the checkout's top names, so
     /// a root below a worktree's top reads the store its primary checkout fills.
     pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
         let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
@@ -56,9 +56,8 @@ impl Layers {
         if primary_cache != self.cache {
             stores.push(store(&primary_cache)?);
         }
-        if let Some(from) = std::fs::read_to_string(format!("{}{STARTED_FROM}", stores[0])).ok().filter(|from| Path::new(from).is_absolute() && !stores.contains(from)) {
-            stores.push(from);
-        }
+        let own = stores[0].clone();
+        started_through(&own, &mut stores);
         Some(stores)
     }
 
@@ -84,11 +83,23 @@ pub(crate) fn started_from(own: &str, other: &str) {
     let _ = crate::journey_output::replace(&at, other.as_bytes());
 }
 
+/// Add to `stores` the stores `store` started from, nearest first: a checkout
+/// seeded from one that was itself seeded parsed nothing either, so its parses
+/// are where that one's record points. A store already listed ends the walk.
+/// bound: one store per checkout seeded in turn
+pub(crate) fn started_through(store: &str, stores: &mut Vec<String>) {
+    let mut at = store.to_owned();
+    while let Some(from) = std::fs::read_to_string(format!("{at}{STARTED_FROM}")).ok().filter(|from| Path::new(from).is_absolute() && !stores.contains(from)) {
+        stores.push(from.clone());
+        at = from;
+    }
+}
+
 /// The parse stores of the checkout `root` is in, its own cache's first, then
-/// its primary checkout's, then the one its own started from; `null` where its
+/// its primary checkout's, then the ones its own started from; `null` where its
 /// layers cannot be found. An update in JavaScript asks it, so the stores it
 /// fills are the ones `ask grep` reads.
-/// bound: at most three stores
+/// bound: two stores, and one per checkout seeded in turn
 #[napi(js_name = "parseStorePaths")]
 pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()

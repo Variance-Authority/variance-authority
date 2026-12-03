@@ -260,7 +260,9 @@ blob, so a file the other checkout edited without telling git is read again
 here. That store is read where this run would find it, and never written, and a file
 resolved again here takes its parse from it. The worktree records that store
 beside its own, so its later updates and `variance ask grep` read it after their
-own, and `ask grep` skips a file its signatures rule out. An index that
+own, and `ask grep` skips a file its signatures rule out. A checkout started from
+one that was itself started this way reads the stores that one started from
+too. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
 no index in any checkout, the first `variance index` reads

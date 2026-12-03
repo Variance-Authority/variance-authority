@@ -29,7 +29,7 @@ export interface NativeSourceIndexes {
    * transferred while it is open.
    */
   openSourceIndexReader(segments: Uint8Array[]): NativeSourceIndexReader;
-  /** The parse stores of the checkout `root` is in, its own cache's first, then its primary checkout's, then the one its index started from; `null` where its cache layers cannot be found (`native/src/checkout_layers.rs`). */
+  /** The parse stores of the checkout `root` is in, its own cache's first, then its primary checkout's, then the ones its index started from; `null` where its cache layers cannot be found (`native/src/checkout_layers.rs`). */
   parseStorePaths(root: string): string[] | null;
   /** Drop what no chain in `chains` names from the parse store at `store`, past `graceMs`; how many parses went (`native/src/parse_store.rs`). */
   pruneParseStore(store: string, chains: string[], graceMs: number): number;

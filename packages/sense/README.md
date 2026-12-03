@@ -1744,7 +1744,8 @@ read again. That store is read, never written, and a file resolved again
 here takes its parse from it as from this checkout's own. The checkout records
 that store beside its own, so `parseStoresFor` lists it after its own and its
 primary checkout's, for later updates and for `variance ask grep`, which skips a
-file its signatures rule out. With no such index, it reads
+file its signatures rule out. When that checkout was itself started this way,
+the stores it started from are listed after it. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
 published: it is asked only when the index is another release's, as the update
