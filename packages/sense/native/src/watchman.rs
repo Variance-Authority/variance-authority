@@ -158,22 +158,28 @@ pub(crate) fn settled(watch: &Watch) -> bool {
 /// What moved below the watch's root since its clock, leaving out `excluded`:
 /// directories relative to that root whose writes are the update's or git's.
 pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
-    changed(watch, excluded, true)
+    // A directory is in no listing; a file that moved in one is reported on its own.
+    let mut expression = vec![json!("allof"), json!(["not", ["type", "d"]])];
+    expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
+    moved(watch, json!(["name"]), Some(Value::Array(expression)))
 }
 
-/// Changes including directories: a renamed or replaced ancestor invalidates its subtree.
-pub(crate) fn changed(watch: &Watch, excluded: &[String], files_only: bool) -> Option<Since> {
+/// What moved below the watch's root since its clock, directories included: a
+/// renamed or replaced ancestor invalidates its subtree.
+pub(crate) fn changed(watch: &Watch) -> Option<Since> {
+    moved(watch, json!(["name", "type", "exists", "new"]), None)
+}
+
+/// The names a `since` query of `fields`, narrowed by `expression`, answers.
+fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Since> {
     // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
-    let mut query = json!({ "since": watch.clock, "fields": ["name"], "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
-    if !files_only { query["fields"] = json!(["name", "type", "exists", "new"]); }
+    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative {
         query["relative_root"] = json!(relative);
     }
-    // A directory is in no listing; a file that moved in one is reported on its own.
-    let mut expression = vec![json!("allof")];
-    if files_only { expression.push(json!(["not", ["type", "d"]])); }
-    expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
-    if expression.len() > 1 { query["expression"] = Value::Array(expression); }
+    if let Some(expression) = expression {
+        query["expression"] = expression;
+    }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
     let files = answer

@@ -41,7 +41,7 @@ export const grep: Tool<unknown> = {
     properties: {
       query: {
         type: 'string',
-        description: 'A ripgrep regular expression, passed unchanged; a name it misses is retried folded.',
+        description: 'A ripgrep regular expression, passed unchanged; without `test`, a name it misses is retried folded.',
       },
       from: START_POINT_SCHEMA.from,
       to: START_POINT_SCHEMA.to,

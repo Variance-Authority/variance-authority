@@ -85,7 +85,7 @@ fn signed_rows_skip_only_when_the_watch_still_covers_their_history() {
             framed.offsets("offsets", 2, framed.u32s("words").unwrap().len()).unwrap();
             let current = watchman::watch(&watch.socket, root.to_str().unwrap()).expect("fake watch is readable");
             assert_eq!(Watch { clock: watch.clock.clone(), ..current }, *watch);
-            let changes = watchman::changed(watch, &[], false).expect("fake change history is readable");
+            let changes = watchman::changed(watch).expect("fake change history is readable");
             assert_eq!(changes.fresh, fresh);
             std::fs::write(&at, bytes).unwrap();
             let index = Index::open(root, &at, &tree);

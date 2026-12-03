@@ -101,7 +101,7 @@ impl Folded {
 
     /// Whether a line the matcher found holds the name only with an edit.
     pub(crate) fn edited(&self, line: &[u8]) -> bool {
-        !self.in_order(&fold(line), false)
+        !self.in_order(&fold(line), |_| 0)
     }
 
     /// The first line of `text` that holds every word in order, as its span
@@ -140,7 +140,8 @@ impl Folded {
             let from = memchr::memrchr(b'\n', &folded[..at]).map_or(0, |end| end + 1);
             let to = memchr::memchr(b'\n', &folded[at..]).map_or(folded.len(), |end| at + end);
             let line = &folded[from..to];
-            if self.in_order(line, false) || self.in_order(line, true) {
+            // As written first: a find costs less than the table, and most lines an anchor is on hold the name as written.
+            if self.in_order(line, |_| 0) || self.in_order(line, |word| word.edits) {
                 return Some(memchr::memchr_iter(b'\n', &folded[..from]).count());
             }
             checked = to;
@@ -148,12 +149,11 @@ impl Folded {
         None
     }
 
-    /// Whether `line` holds every word in order, each as written or, when `loose`, as many edits off as it may be.
-    fn in_order(&self, line: &[u8], loose: bool) -> bool {
+    /// Whether `line` holds every word in order, each at most `edits` of it off.
+    fn in_order(&self, line: &[u8], edits: impl Fn(&Word) -> usize) -> bool {
         let mut from = 0;
         self.words.iter().all(|word| {
-            let edits = if loose { word.edits } else { 0 };
-            match nearest_end(&word.text, &line[from..], edits) {
+            match nearest_end(&word.text, &line[from..], edits(word)) {
                 Some(end) => {
                     from += end;
                     true

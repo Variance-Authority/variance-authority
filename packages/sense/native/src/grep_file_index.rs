@@ -42,7 +42,7 @@ impl Index {
         if Path::new(&meta.root) != root || meta.paths_key != tree.paths_key() || meta.signature_magic != *crate::grep_signatures::MAGIC { return None; }
         let now = watchman::watch(&meta.watch.socket, root.to_str()?)?;
         if (Watch { clock: meta.watch.clock.clone(), ..now.clone() }) != meta.watch { return None; }
-        let moved = watchman::changed(&meta.watch, &[], false)?;
+        let moved = watchman::changed(&meta.watch)?;
         if moved.fresh { return None; }
         let known = stored.u8s("known").ok()?;
         if known.len() != tree.index_paths().count() || known.iter().any(|&known| known > 1) { return None; }
