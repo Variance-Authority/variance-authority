@@ -20,16 +20,6 @@ pub(crate) struct Start<'a> {
     pub(crate) index: Vec<u32>,
 }
 
-impl Start<'_> {
-    /// Effective inputs outside the immutable source facts: manifest contents,
-    /// tracked ownership, and actual resolver answers, including missing entries.
-    pub(crate) fn identity(&self, marks: &[u8]) -> String {
-        let packages: Vec<_> = self.owners.packages.iter().map(|p| (&p.directory, &p.name, &p.depends, &p.develops, &p.offers)).collect();
-        let files: Vec<_> = self.crossings.iter().map(|c| (c.file, c.owner)).collect();
-        crate::help_store::graph_digest(&serde_json::to_vec(&(packages, files, &self.entries, marks)).expect("map input tuples serialize"))
-    }
-}
-
 pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String], resolvers: &Resolvers) -> Start<'a> {
     let folded = fold(layers);
     let records = folded.len() as u32;

@@ -29,7 +29,7 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-const FORMAT: u32 = 7;
+const FORMAT: u32 = 8;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -38,8 +38,9 @@ pub(crate) struct Stored {
     pub(crate) index: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     content: Option<String>,
+    /// What the fold read outside the source facts; absent where nothing can vouch for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    inputs: Option<String>,
+    inputs: Option<Inputs>,
     /// sha256 over the path and blob id of every manifest and `.gitattributes`
     /// git listed; absent when git listed nothing.
     listed: Option<String>,
@@ -77,12 +78,23 @@ pub(crate) struct Placed {
 struct Kept {
     index: String,
     content: Option<String>,
-    inputs: Option<String>,
+    inputs: Option<Inputs>,
     listed: Option<String>,
     workspaces: bool,
     unmarked: bool,
     made: Option<Made>,
     unmade: Option<String>,
+}
+
+/// What a fold read outside the source facts and the manifests git lists: the
+/// variables git reads, the config the resolvers were made under, and every
+/// question asked of the disk and of git's listing, each with its answer.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Inputs {
+    env: String,
+    tsconfig: String,
+    disk: Vec<crate::publication_inputs::Input>,
+    listed: Vec<crate::publication_inputs::Asked>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

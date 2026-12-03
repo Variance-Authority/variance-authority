@@ -25,6 +25,8 @@ use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
 use serde_json::{Map, Value};
 
+use crate::publication_inputs::{Look, Seen};
+
 /// What one config file says by itself: its `compilerOptions`, and the files
 /// its `extends` names, the last first.
 struct Config {
@@ -41,6 +43,8 @@ struct Config {
 pub struct Configs {
     /// One cell per file, so resolvers asking at once read it once.
     files: Arc<DashMap<PathBuf, Arc<OnceLock<Option<Arc<Config>>>>, FxBuildHasher>>,
+    /// Where a publication notes what it read, when one does.
+    pub(crate) seen: Option<Arc<Seen>>,
 }
 
 impl Configs {
@@ -76,11 +80,14 @@ impl Configs {
     fn config(&self, path: &Path) -> Option<Arc<Config>> {
         let known = self.files.get(path).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.files.entry(path.to_owned()).or_default()));
-        cell.get_or_init(|| read(path).map(Arc::new)).clone()
+        cell.get_or_init(|| {
+            if let Some(seen) = &self.seen { seen.disk(path, Look::Whole) }
+            read(path, self.seen.as_deref()).map(Arc::new)
+        }).clone()
     }
 }
 
-fn read(path: &Path) -> Option<Config> {
+fn read(path: &Path, seen: Option<&Seen>) -> Option<Config> {
     let mut bytes = std::fs::read(path).ok()?;
     if bytes.starts_with(b"\xEF\xBB\xBF") {
         bytes.drain(..3);
@@ -96,7 +103,7 @@ fn read(path: &Path) -> Option<Config> {
         Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
         _ => Vec::new(),
     };
-    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base)).collect();
+    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base, seen)).collect();
     let options = match config.get_mut("compilerOptions").map(Value::take) {
         Some(Value::Object(options)) => options,
         _ => Map::new(),
@@ -106,26 +113,33 @@ fn read(path: &Path) -> Option<Config> {
 
 /// The file an `extends` entry names: a path, or a package under a
 /// `node_modules` above the config. A `#` import is not followed.
-fn extended(directory: &Path, specifier: &str) -> Option<PathBuf> {
+fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>) -> Option<PathBuf> {
     // FIXME: a package `extends` is read as the path `node_modules/<specifier>`
     // and never through the package's `exports`, which `oxc_resolver` follows
     // for the governing module resolver. A base published only behind
     // `exports` is missed here and found there, so conditions and resolution can read one
     // `tsconfig` under different bases.
     if specifier.starts_with('/') || specifier.starts_with('.') {
-        return config_file(&normalize(&directory.join(specifier)));
+        return looked_for(&normalize(&directory.join(specifier)), seen);
     }
     if specifier.starts_with('#') || specifier.is_empty() {
         return None;
     }
     directory
         .ancestors()
-        .find_map(|at| config_file(&at.join("node_modules").join(specifier)))
+        .find_map(|at| looked_for(&at.join("node_modules").join(specifier), seen))
 }
 
 /// The order `oxc_resolver` loads an extended config in: the file, a
 /// directory's `tsconfig.json`, then the name with `.json` added.
 pub(crate) fn config_file(path: &Path) -> Option<PathBuf> {
+    looked_for(path, None)
+}
+
+/// [`config_file`], noting in `seen` each path it asks about before it asks.
+fn looked_for(path: &Path, seen: Option<&Seen>) -> Option<PathBuf> {
+    let note = |at: &Path| if let Some(seen) = seen { seen.disk(at, Look::Whole) };
+    note(path);
     if path.is_file() {
         return Some(path.to_owned());
     }
@@ -136,6 +150,7 @@ pub(crate) fn config_file(path: &Path) -> Option<PathBuf> {
         named.push(".json");
         PathBuf::from(named)
     };
+    note(&chosen);
     chosen.is_file().then_some(chosen)
 }
 

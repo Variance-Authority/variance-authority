@@ -450,3 +450,58 @@ fn metadata_only_publication_checks_effective_git_marks() {
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     assert_ne!(before["placed"], after["placed"], "new generated marks change the map's counted files");
 }
+
+#[test]
+fn a_map_kept_over_an_unchanged_checkout_or_a_metadata_refresh_opens_no_segment() {
+    let (_fixture, root, index) = indexed("kept-unopened");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let before = payload(&index);
+    // With the segments out of reach, only a keep that reads none of them answers.
+    let segments = format!("{index}.segments");
+    let away = format!("{segments}.away");
+    let kept = |index: &str| {
+        std::fs::rename(&segments, &away).unwrap();
+        let prepared = carried(&scanned, &root, index);
+        std::fs::rename(&away, &segments).unwrap();
+        prepared.unwrap().unwrap().kept
+    };
+    assert!(kept(&index), "nothing moved");
+    refresh_metadata(&index);
+    assert!(kept(&index), "the manifest's bytes moved, its content did not");
+    assert_eq!(payload(&index), before);
+    assert!(orient_map_page(index, None).unwrap().unwrap().current);
+}
+
+#[test]
+fn a_config_base_git_ignores_folds_the_map_again_when_it_changes_and_keeps_it_when_only_touched() {
+    let (fixture, root, index) = indexed("ignored-base");
+    let package = fixture.0.join("packages/ui/ui0");
+    // `@t/ui-0` offers its build output; its listed config takes the layout from a base git ignores.
+    std::fs::write(package.join("package.json"), r#"{"name": "@t/ui-0", "exports": {"./*": "./dist/*.js"}}"#).unwrap();
+    std::fs::write(package.join("tsconfig.json"), r#"{"extends": "./tsconfig.base.json"}"#).unwrap();
+    std::fs::write(package.join(".gitignore"), "tsconfig.base.json\n").unwrap();
+    let base = package.join("tsconfig.base.json");
+    std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src"}}"#).unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    let undeclared = |index: &str| {
+        let packages = crate::orient_map_layers::orient_layers(index.to_owned()).unwrap().unwrap().packages.unwrap();
+        packages.iter().find(|package| package.package == "@t/ui-0").unwrap().undeclared
+    };
+    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    assert!(undeclared(&index), "no outDir, so the output maps to nothing");
+    // The same bytes written again keep the map.
+    std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src"}}"#).unwrap();
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base's bytes did not change");
+    std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src", "outDir": "dist"}}"#).unwrap();
+    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base now maps the output to the source");
+    assert!(!undeclared(&index));
+    let folded = payload(&index);
+    std::fs::remove_file(map_path(&index)).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!(payload(&index), folded, "the map folded again is the one a fresh fold makes");
+}

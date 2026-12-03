@@ -13,6 +13,7 @@ use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
 
 use super::{Emitted, Known, Origin};
+use crate::publication_inputs::Look;
 
 pub(super) fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
@@ -105,8 +106,14 @@ impl FileSystem for Emitted {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         match self.origin(path) {
             Origin::Disk if self.known(path).map_or_else(|| self.absent(path), |known| known != Known::File) => Err(not_found()),
-            Origin::Disk => std::fs::read(path),
-            Origin::Source(source) => std::fs::read(source),
+            Origin::Disk => {
+                self.see(path, Look::Whole);
+                std::fs::read(path)
+            }
+            Origin::Source(source) => {
+                self.see(&source, Look::Whole);
+                std::fs::read(source)
+            }
             Origin::Directory | Origin::Nowhere => Err(not_found()),
         }
     }
@@ -129,7 +136,10 @@ impl FileSystem for Emitted {
             Origin::Disk => match self.known(path) {
                 Some(known) => listed(known),
                 None if self.absent(path) => Err(not_found()),
-                None => FileSystemOs::symlink_metadata(path),
+                None => {
+                    self.see(path, Look::Link);
+                    FileSystemOs::symlink_metadata(path)
+                }
             },
             _ => self.metadata(path),
         }
@@ -139,7 +149,10 @@ impl FileSystem for Emitted {
         match self.origin(path) {
             Origin::Disk => match self.known(path) {
                 None if self.absent(path) => Err(not_found().into()),
-                None => FileSystemOs::read_link(path),
+                None => {
+                    self.see(path, Look::Link);
+                    FileSystemOs::read_link(path)
+                }
                 Some(Known::Absent) => Err(not_found().into()),
                 Some(_) => Err(io::Error::from(io::ErrorKind::InvalidInput).into()),
             },
@@ -152,7 +165,10 @@ impl FileSystem for Emitted {
             // A listed path is spelled under the canonical root with no link in it.
             Origin::Disk => match self.known(path) {
                 None if self.absent(path) => Err(not_found()),
-                None => FileSystemOs::canonicalize(path),
+                None => {
+                    self.see(path, Look::Canonical);
+                    FileSystemOs::canonicalize(path)
+                }
                 Some(Known::Absent) => Err(not_found()),
                 Some(_) => Ok(path.to_owned()),
             },

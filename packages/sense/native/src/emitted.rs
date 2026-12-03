@@ -58,6 +58,7 @@ use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 
 use crate::conditions::{normalize, Configs};
+use crate::publication_inputs::{Look, Seen};
 pub(crate) use crate::listing::{Entry, Known, Listing};
 
 /// What TypeScript emits, and the sources each is emitted from, in the order
@@ -153,6 +154,33 @@ impl Emitted {
         Self { listed, ..Self::default() }
     }
 
+    /// This view, noting in `seen` each question it asks of the disk and of
+    /// git's listing, before it uses the answer.
+    pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
+        self.configs.seen = Some(seen);
+        self
+    }
+
+    pub(crate) fn see(&self, path: &Path, look: Look) {
+        if let Some(seen) = &self.configs.seen { seen.disk(path, look) }
+    }
+
+    /// The listing's answer to `question` about `path`, spelled as [`Seen`] keeps it; `None` for a question it is never asked.
+    pub(crate) fn answer(&self, path: &Path, question: char) -> Option<String> {
+        let (root, listing) = match &self.listed { Some((root, listing)) => (Some(root.as_path()), Some(listing.as_ref())), None => (None, None) };
+        Some(match question {
+            'k' => format!("{:?}", self.known_now(path)),
+            'v' => self.vouched_now(path).to_string(),
+            'd' => spelled_names(names_listed(root.zip(listing), path)),
+            's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
+            _ => return None,
+        })
+    }
+
+    fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
+        if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
+    }
+
     pub(crate) fn exact_names(&self, root: &Path) -> Self {
         Self { exact_root: Some(Arc::from(root)), ..self.clone() }
     }
@@ -204,7 +232,9 @@ impl Emitted {
     /// What git lists at a path spelled from the listed root, or `None` with
     /// no listing, or one git did not answer.
     pub(crate) fn spelled(&self, spelled: &str) -> Option<Entry> {
-        self.listed.as_ref()?.1.spelled(spelled)
+        let entry = self.listed.as_ref().and_then(|(_, listing)| listing.spelled(spelled));
+        self.saw(Path::new(spelled), 's', || format!("{entry:?}"));
+        entry
     }
 
     /// Whether a path lies in a build's output, where what is there is read
@@ -262,6 +292,12 @@ impl Emitted {
 
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
+        let known = self.known_now(path);
+        self.saw(path, 'k', || format!("{known:?}"));
+        known
+    }
+
+    fn known_now(&self, path: &Path) -> Option<Known> {
         let (root, listing) = self.listed.as_ref()?;
         listing.known(path.strip_prefix(root).ok()?)
     }
@@ -271,7 +307,10 @@ impl Emitted {
         match self.known(path) {
             Some(known) => listed(known),
             None if self.absent(path) => Err(not_found()),
-            None => FileSystemOs::metadata(path),
+            None => {
+                self.see(path, Look::Whole);
+                FileSystemOs::metadata(path)
+            }
         }
     }
 
@@ -300,11 +339,20 @@ impl Emitted {
     fn directory_names_match(&self, directory: &Path, matches: impl FnOnce(&Names) -> bool) -> bool {
         let known = self.entries.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.entries.entry(directory.to_owned()).or_default()));
-        cell.get_or_init(|| Names::of(directory)).as_deref().is_some_and(matches)
+        cell.get_or_init(|| {
+            self.see(directory, Look::Whole);
+            Names::of(directory)
+        }).as_deref().is_some_and(matches)
     }
 
     /// Whether git vouches the path is a regular file.
     pub fn vouched(&self, path: &Path) -> bool {
+        let vouched = self.vouched_now(path);
+        self.saw(path, 'v', || vouched.to_string());
+        vouched
+    }
+
+    fn vouched_now(&self, path: &Path) -> bool {
         self.listed
             .as_ref()
             .is_some_and(|(root, listing)| path.strip_prefix(root).is_ok_and(|rest| listing.is_file(rest)))
@@ -327,32 +375,40 @@ impl Emitted {
             real = real.parent().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         }
         let rest = path.strip_prefix(real).map_err(|_| io::Error::from(io::ErrorKind::NotFound))?;
+        self.see(real, Look::Canonical);
         Ok(FileSystemOs::canonicalize(real)?.join(rest))
     }
 }
 
 fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listing)>) -> Vec<Layout> {
-    let under = listed.and_then(|(root, listing)| Some((listing, directory.strip_prefix(root).ok()?)));
-    if let Some((listing, rest)) = under {
-        // Git keeps nothing beneath a symlink, so a directory it lists is its
-        // own real path, and holds what git lists in it.
-        if let Some(names) = listing.directories.get(rest) {
-            return declare(configs, directory, directory, names);
-        }
+    let seen = configs.seen.as_deref();
+    let names_at = |path: &Path| {
+        let names = names_listed(listed, path);
+        if let Some(seen) = seen { seen.listed(path, 'd', || spelled_names(names)) }
+        names
+    };
+    let see = |path: &Path, look| if let Some(seen) = seen { seen.disk(path, look) };
+    // Git keeps nothing beneath a symlink, so a directory it lists is its
+    // own real path, and holds what git lists in it.
+    if let Some(names) = names_at(directory) {
+        return declare(configs, directory, directory, names);
     }
-    if !directory.join("package.json").is_file() {
+    let manifest = directory.join("package.json");
+    see(&manifest, Look::Whole);
+    if !manifest.is_file() {
         return Vec::new();
     }
+    see(directory, Look::Canonical);
     let Ok(real) = std::fs::canonicalize(directory) else {
         return Vec::new();
     };
     if published(&real) {
         return Vec::new();
     }
-    let listing = listed.and_then(|(root, listing)| listing.directories.get(real.strip_prefix(root).ok()?));
-    if let Some(names) = listing {
+    if let Some(names) = names_at(&real) {
         return declare(configs, directory, &real, names);
     }
+    see(&real, Look::Whole);
     let Ok(entries) = std::fs::read_dir(&real) else {
         return Vec::new();
     };
@@ -361,6 +417,19 @@ fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listi
         return Vec::new();
     }
     declare(configs, directory, &real, &names)
+}
+
+/// The declaration names git lists in `directory`, when it lists it.
+fn names_listed<'a>(listed: Option<(&Path, &'a Listing)>, directory: &Path) -> Option<&'a Vec<OsString>> {
+    let (root, listing) = listed?;
+    listing.directories.get(directory.strip_prefix(root).ok()?)
+}
+
+/// Names as [`Seen`] keeps them: sorted, since the listing holds them in no order.
+fn spelled_names(names: Option<&Vec<OsString>>) -> String {
+    let mut names: Option<Vec<&OsString>> = names.map(|names| names.iter().collect());
+    if let Some(names) = &mut names { names.sort() }
+    format!("{names:?}")
 }
 
 /// The layouts a package directory declares, from the names in it; `real` is

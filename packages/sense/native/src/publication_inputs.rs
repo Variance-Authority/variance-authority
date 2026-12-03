@@ -5,7 +5,10 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use dashmap::DashMap;
+use rustc_hash::FxBuildHasher;
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -144,6 +147,63 @@ pub(crate) fn env_digest(vars: impl IntoIterator<Item = (OsString, OsString)>) -
 /// [`env_digest`] of this process's variables.
 pub(crate) fn env() -> String {
     env_digest(std::env::vars_os())
+}
+
+/// How a fresh path looked at a path on disk.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Look {
+    /// Read it, listed it, or asked what is there through links: [`observed`].
+    Whole,
+    /// Asked what is there without following a link: a link is where it resolves.
+    Link,
+    /// Asked where it resolves: [`canonical`].
+    Canonical,
+}
+
+/// One question a fresh path asked of git's listing, as its answer was spelled.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Asked { pub path: String, pub question: char, pub answer: String }
+
+/// What a fresh path asked of the disk and of git's listing, each the first
+/// time it asked and before it used the answer, so a keep can ask the same
+/// again before it reads anything else.
+#[derive(Default)]
+pub(crate) struct Seen {
+    disk: DashMap<(PathBuf, Look), State, FxBuildHasher>,
+    listed: DashMap<(PathBuf, char), String, FxBuildHasher>,
+}
+
+impl Seen {
+    /// Before the disk is asked about `path`.
+    pub(crate) fn disk(&self, path: &Path, look: Look) {
+        let key = (path.to_owned(), look);
+        if self.disk.contains_key(&key) { return }
+        self.disk.entry(key).or_insert_with(|| match look {
+            Look::Whole => observed(path),
+            Look::Link => match probed(path, false) {
+                State::Kind(Kind::Symlink) => canonical(path),
+                other => other,
+            },
+            Look::Canonical => canonical(path),
+        });
+    }
+
+    /// The listing answered `answer` to `question` about `path`.
+    pub(crate) fn listed(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
+        let key = (path.to_owned(), question);
+        if self.listed.contains_key(&key) { return }
+        self.listed.entry(key).or_insert_with(answer);
+    }
+
+    /// Everything seen, each path spelled under `root` where it lies there, in code-unit order of path.
+    pub(crate) fn taken(&self, root: &Path) -> (Vec<Input>, Vec<Asked>) {
+        let spelled = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+        let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: seen.value().clone() }).collect();
+        disk.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
+        let mut listed: Vec<Asked> = self.listed.iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
+        listed.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));
+        (disk, listed)
+    }
 }
 
 pub(crate) const COLUMN: &str = "publication.inputs";
