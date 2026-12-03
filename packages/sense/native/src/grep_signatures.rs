@@ -105,40 +105,15 @@ pub(crate) fn probes(run: u32, bits: usize) -> [usize; 2] {
     [first % bits, first.wrapping_add(step) % bits]
 }
 
+#[path = "grep_signature_builder.rs"]
+mod builder;
+pub(crate) use builder::Signature;
+
 /// The signature of a file's `bytes`: no words when its lines hold no run.
 pub(crate) fn signature(bytes: &[u8]) -> Vec<u32> {
-    // The runs the lines hold, each once, read in one pass over the bytes: the
-    // key rolls the last three places in, and a break starts a run again.
-    let mut held = [0u64; RUNS.div_ceil(64)];
-    let (mut distinct, mut key, mut length) = (0, 0, 0);
-    for &byte in bytes {
-        match KEPT[byte as usize] {
-            0 => {}
-            b'\n' | BREAK => length = 0,
-            kept => {
-                key = (key * PLACES + place(kept)) % RUNS;
-                length += 1;
-                if length >= 3 {
-                    let (word, bit) = (key / 64, 1u64 << (key % 64));
-                    distinct += usize::from(held[word] & bit == 0);
-                    held[word] |= bit;
-                }
-            }
-        }
-    }
-    let mut words = vec![0u32; (distinct * BITS_PER_RUN).div_ceil(32)];
-    let bits = words.len() * 32;
-    for (at, &each) in held.iter().enumerate() {
-        let mut rest = each;
-        while rest != 0 {
-            let key = at * 64 + rest.trailing_zeros() as usize;
-            rest &= rest - 1;
-            for bit in probes(key as u32, bits) {
-                words[bit / 32] |= 1 << (bit % 32);
-            }
-        }
-    }
-    words
+    let mut signature = Signature::new();
+    signature.saw(bytes);
+    signature.finish()
 }
 
 /// Whether `signature` may hold the run `three`, three folded letters or digits.
@@ -150,7 +125,7 @@ pub(crate) fn holds(signature: &[u32], three: &[u8]) -> bool {
 /// The store's name, beside `parses.bin`.
 pub(crate) const FILE: &str = "signatures.bin";
 
-const MAGIC: &[u8; 8] = b"VASIGN01";
+pub(crate) const MAGIC: &[u8; 8] = b"VASIGN01";
 
 /// Bytes before a segment's names: the magic and the count.
 const HEAD: usize = 12;

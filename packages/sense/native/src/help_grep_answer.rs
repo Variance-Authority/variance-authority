@@ -3,7 +3,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::Path;
 
@@ -25,6 +25,7 @@ pub(crate) struct Scope {
     pub entries: usize,
     pub unresolved: usize,
     pub files: Vec<(String, u32)>,
+    pub ids: Vec<u32>,
 }
 
 /// The page a question said; an answer it would not all fit is collapsed when neither is said.
@@ -56,25 +57,7 @@ fn scope(tree: &SourceTree, root: &str, from: Vec<String>, to: Vec<String>) -> R
 }
 
 pub(crate) fn resolve(tree: &SourceTree, root: &str, from: Vec<String>, to: Vec<String>) -> Result<Scope, String> {
-    let (down, missed_down) = seeds(tree, root, &from);
-    let (up, missed_up) = seeds(tree, root, &to);
-    let unmatched: Vec<_> = missed_down.into_iter().chain(missed_up).collect();
-    if !unmatched.is_empty() {
-        return Err(refusal(root, &unmatched));
-    }
-    let entries = down.iter().chain(&up).collect::<HashSet<_>>().len();
-    let mut distances = HashMap::<String, u32>::new();
-    for (paths, reversed) in [(down, false), (up, true)] {
-        if paths.is_empty() {
-            continue;
-        }
-        let walk = tree.walk(paths.into_iter().collect(), reversed);
-        for (file, hops) in walk.files().into_iter().zip(walk.depths()) {
-            distances.entry(file).and_modify(|held| *held = (*held).min(hops)).or_insert(hops);
-        }
-    }
-    let unresolved = tree.unknown_among(distances.keys().cloned().collect()).len();
-    Ok(Scope { from, to, entries, unresolved, files: distances.into_iter().collect() })
+    crate::stages::timed("grep/scope", || tree.scope_for(root, from, to))
 }
 
 pub(crate) fn seeds<'a>(tree: &SourceTree, root: &str, terms: &'a [String]) -> (HashSet<String>, Vec<&'a str>) {
@@ -93,7 +76,7 @@ pub(crate) fn seeds<'a>(tree: &SourceTree, root: &str, terms: &'a [String]) -> (
     (files, unmatched)
 }
 
-fn under_root(term: &str, root: &str) -> Option<String> {
+pub(crate) fn under_root(term: &str, root: &str) -> Option<String> {
     if !Path::new(term).is_absolute() {
         return Some(term.to_owned());
     }
@@ -114,7 +97,7 @@ fn segments(path: &str) -> impl Iterator<Item = &str> {
     path.split(['/', '\\']).filter(|segment| !segment.is_empty())
 }
 
-fn width_of(path: &str) -> Option<&'static str> {
+pub(crate) fn width_of(path: &str) -> Option<&'static str> {
     let mut parts = segments(path).peekable();
     let mut count = 0;
     while let Some(part) = parts.next() {
@@ -211,7 +194,7 @@ fn read<T>(tree: &SourceTree, roots: &Roots, query: &str, from: Vec<String>, to:
     }
     let asked = from.first().or(to.first()).cloned().unwrap_or_default();
     // One reader for the question, so git's store is opened once whatever it reads.
-    let reader = Reader::new(roots.graph, STORE_CROSSOVER);
+    let reader = Reader::indexed(roots.graph, roots.workspace, tree, STORE_CROSSOVER);
     let start = scope(tree, root, from, to);
     let (first, opening) = match &start {
         Ok(area) => {
@@ -292,13 +275,19 @@ fn around(term: &str, root: &str) -> Vec<String> {
 /// The lines of an area that hold the query as written, or where `folded` is
 /// said, that hold the name it asks folded or a letter off.
 fn search<'a>(reader: &Reader, query: &str, area: &'a Scope, folded: Option<&Folded>) -> Result<Found<'a>, String> {
-    let mut ranked = area.files.clone();
-    ranked.sort_unstable_by(|(left, left_hops), (right, right_hops)| left_hops.cmp(right_hops).then_with(|| code_unit(left, right)));
-    let (files, hops): (Vec<String>, Vec<u32>) = ranked.into_iter().unzip();
+    let mut ranked: Vec<usize> = (0..area.files.len()).collect();
+    ranked.sort_unstable_by(|&left, &right| {
+        let (left, lh) = &area.files[left];
+        let (right, rh) = &area.files[right];
+        lh.cmp(rh).then_with(|| code_unit(left, right))
+    });
+    let files: Vec<String> = ranked.iter().map(|&at| area.files[at].0.clone()).collect();
+    let hops = ranked.iter().map(|&at| area.files[at].1).collect();
+    let ids: Vec<u32> = ranked.iter().map(|&at| area.ids[at]).collect();
     let (hits, loose) = match folded {
-        None => (reader.exact(query, &files)?.lines, None),
+        None => (reader.exact_ids(query, &files, &ids)?.lines, None),
         Some(folded) => {
-            let found = reader.folded(folded, &files);
+            let found = reader.folded_ids(folded, &files, &ids);
             let loose = found.edited.iter().filter(|&&edited| edited).count();
             (found.lines, Some(loose))
         }

@@ -75,6 +75,8 @@ mod grammar;
 mod graph_dominators;
 mod graph_index;
 mod grep_fold;
+#[cfg(unix)]
+mod grep_file_index;
 mod grep_signatures;
 mod harvest;
 mod chain_lookup;

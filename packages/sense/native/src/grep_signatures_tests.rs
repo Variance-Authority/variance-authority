@@ -157,3 +157,14 @@ fn a_segment_whose_counts_its_bytes_cannot_hold_is_no_segment() {
     std::fs::write(&segment, &whole[..whole.len() - 4]).unwrap();
     assert!(Signatures::open(&[store]).is_none(), "words cut short");
 }
+
+#[test]
+fn streamed_signature_is_independent_of_chunk_boundaries() {
+    let bytes = b"ab_cd-ef\nOther Thing\n\xffXYZ012345";
+    let expected = signature(bytes);
+    for size in 1..=bytes.len() {
+        let mut streamed = super::Signature::new();
+        for chunk in bytes.chunks(size) { streamed.saw(chunk); }
+        assert_eq!(streamed.finish(), expected, "chunk size {size}");
+    }
+}
