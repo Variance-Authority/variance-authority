@@ -283,17 +283,19 @@ BitLocker and LUKS sit in the same place.
 **An endpoint security agent does not.** Falcon, Defender, any filter driver or
 kernel extension that inspects file access is asked about an `open` before the
 filesystem does its own work, and it is asked inside the contended path. That
-makes it a multiplier on the thing that already costs everything rather than a
-tax on the thing that costs nothing. The profile above already puts Endpoint
-Security at 7.9% of an `open` at one reader and 15.9% at eight on the machine
-these were measured on. An agent such as Falcon adds its own work on every open
-on top of that: **a managed machine, or a CI image with an agent installed, has
-more in that path than the machine these were measured on.** What it comes to is your image, your agent and your policy, so
-the numbers above are not transferable and the sweep that produced
-them is committed for exactly that reason — run it where the answer matters.
-What an agent in the path changes is not mainly which width to pick. It is how
-much a descriptor is worth not buying at all, which is where this ends up
-anyway.
+part is measured: the profile above puts Endpoint Security at 7.9% of an `open`
+at one reader and 15.9% at eight on the machine these were measured on, and the
+share grows with width like the rest of the policy check. What an agent such as
+Falcon adds on top of that is not measured here, and whether any client was
+listening on this machine is not established: it follows from where the agent sits, a multiplier on the thing that already
+costs everything rather than a tax on the thing that costs nothing. **A managed
+machine, or a CI image with an agent installed, should have more in that path
+than the machine these were measured on.** What it comes to is your image, your
+agent and your policy, so the numbers above are not transferable and the sweep
+and the profile that produced them are committed for exactly that reason — run
+them where the answer matters. What an agent in the path changes is not mainly
+which width to pick. It is how much a descriptor is worth not buying at all,
+which is where this ends up anyway.
 
 ## The bytes are free; the descriptor is not
 
