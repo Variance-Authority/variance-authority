@@ -129,10 +129,11 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let mut looked: Vec<String> = o.stores.clone().unwrap_or_default();
     if let Some(store) = beside.filter(|store| !looked.is_empty() && !looked.contains(store)) {
         crate::checkout_layers::started_from(&looked[0], &store);
-        looked.push(store.clone());
-        // A donor that was itself seeded holds its records' parses where its own record points.
-        crate::checkout_layers::started_through(&store, &mut looked);
+        looked.push(store);
     }
+    // A donor that was itself seeded holds its records' parses where its own record points, the
+    // primary's donor among them, whose store the caller listed already.
+    crate::checkout_layers::started_through(&mut looked);
     let stores = Stores::read(&looked);
     let store = stores.open();
     let unsigned = crate::grep_signatures::Unsigned::beside(&looked);

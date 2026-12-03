@@ -45,7 +45,7 @@ impl Layers {
     }
 
     /// Where this checkout's parse stores lie: its own cache's, then its
-    /// primary checkout's, then the ones its own store started from
+    /// primary checkout's, then the ones either of those started from
     /// (`started_through`). The primary is the one the checkout's top names, so
     /// a root below a worktree's top reads the store its primary checkout fills.
     pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
@@ -56,8 +56,7 @@ impl Layers {
         if primary_cache != self.cache {
             stores.push(store(&primary_cache)?);
         }
-        let own = stores[0].clone();
-        started_through(&own, &mut stores);
+        started_through(&mut stores);
         Some(stores)
     }
 
@@ -67,36 +66,51 @@ impl Layers {
     }
 }
 
-/// Beside a checkout's own parse store: the path of the other checkout's store its
-/// index started from, whose parses and signatures stand for the records it took.
+/// Beside a parse store: the paths, one to a line, of the other checkouts' stores
+/// the indexes beside it started from, whose parses and signatures stand for the
+/// records they took. A store can be shared by checkouts seeded from different
+/// donors, so the record is a set.
 const STARTED_FROM: &str = ".started-from";
+
+/// The stores the record beside `store` names, in the order they were added.
+fn started_of(store: &str) -> Vec<String> {
+    std::fs::read_to_string(format!("{store}{STARTED_FROM}")).map(|held| held.lines().map(str::to_owned).collect()).unwrap_or_default()
+}
 
 /// Record that the own store `own` started from `other`, so every later reader
 /// of this checkout, an update or `ask grep`, reads `other` after its own and
-/// never writes it. Only the checkout's own layer is written; a record that
-/// cannot be written leaves those readers to open the files themselves.
+/// never writes it. `other` is added to the stores already named, never put in
+/// their place. Only the checkout's own layer is written; a record that cannot
+/// be written leaves those readers to open the files themselves.
 pub(crate) fn started_from(own: &str, other: &str) {
-    let at = format!("{own}{STARTED_FROM}");
-    if std::fs::read_to_string(&at).is_ok_and(|held| held == other) {
+    let mut held = started_of(own);
+    if held.iter().any(|from| from == other) {
         return;
     }
-    let _ = crate::journey_output::replace(&at, other.as_bytes());
+    held.push(other.to_owned());
+    let _ = crate::journey_output::replace(&format!("{own}{STARTED_FROM}"), held.join("\n").as_bytes());
 }
 
-/// Add to `stores` the stores `store` started from, nearest first: a checkout
-/// seeded from one that was itself seeded parsed nothing either, so its parses
-/// are where that one's record points. A store already listed ends the walk.
+/// Add to `stores` the stores each listed one started from, nearest first, the
+/// ones added included: a checkout seeded from one that was itself seeded parsed
+/// nothing either, so its parses are where that one's record points, and a
+/// store listed for any reason, the primary's among them, may have started from
+/// another. A store already listed is not added again.
 /// bound: one store per checkout seeded in turn
-pub(crate) fn started_through(store: &str, stores: &mut Vec<String>) {
-    let mut at = store.to_owned();
-    while let Some(from) = std::fs::read_to_string(format!("{at}{STARTED_FROM}")).ok().filter(|from| Path::new(from).is_absolute() && !stores.contains(from)) {
-        stores.push(from.clone());
-        at = from;
+pub(crate) fn started_through(stores: &mut Vec<String>) {
+    let mut next = 0;
+    while next < stores.len() {
+        for from in started_of(&stores[next]) {
+            if Path::new(&from).is_absolute() && !stores.contains(&from) {
+                stores.push(from);
+            }
+        }
+        next += 1;
     }
 }
 
 /// The parse stores of the checkout `root` is in, its own cache's first, then
-/// its primary checkout's, then the ones its own started from; `null` where its
+/// its primary checkout's, then the ones either started from; `null` where its
 /// layers cannot be found. An update in JavaScript asks it, so the stores it
 /// fills are the ones `ask grep` reads.
 /// bound: two stores, and one per checkout seeded in turn
@@ -189,5 +203,26 @@ pub(crate) fn seen_from(checkout: &Path, cache: &Path) -> PathBuf {
         relative
     } else {
         checkout.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{started_from, started_through};
+
+    #[test]
+    fn a_store_two_checkouts_share_lists_the_store_each_of_them_started_from() {
+        let at = std::env::temp_dir().join(format!("sense-started-from-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        let own = at.join("parses.bin").to_string_lossy().into_owned();
+        let (first, second) = ("/first/parses.bin".to_owned(), "/second/parses.bin".to_owned());
+
+        started_from(&own, &first);
+        started_from(&own, &second);
+        started_from(&own, &first);
+        let mut stores = vec![own.clone()];
+        started_through(&mut stores);
+
+        assert_eq!(stores, [own, first, second], "a checkout seeded later does not take the other's store away");
     }
 }

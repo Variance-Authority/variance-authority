@@ -271,6 +271,23 @@ describe('the published source index', () => {
     }, true);
   });
 
+  // The primary checkout parses nothing when it starts from a worktree's index, so a worktree that starts
+  // from the primary's reaches those parses through the store the primary started from.
+  it("starts a worktree's index from a primary checkout that was itself seeded, through the store the primary started from", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      try {
+        expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+        expect(await updateSourceIndex(root)).toMatchObject({ from: sourceIndexPath(first!), parsed: 0 });
+        await rm(dirname(sourceIndexPath(first!)), { recursive: true, force: true });
+        const seeded = await updateSourceIndex(second!);
+        expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(root), files: 5, reread: 0, parsed: 0 });
+        expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+      } finally {
+        await rm(join(root, 'node_modules'), { recursive: true, force: true });
+      }
+    }, true);
+  });
+
   // A file added beside others moves its directory, so every record that listed it is resolved again;
   // their parses are the other worktree's, kept and signed in its store, so only the added file is parsed.
   it("takes the parses of the files a seeded worktree resolves again from the other worktree's store", async () => {
