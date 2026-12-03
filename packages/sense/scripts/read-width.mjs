@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * How many threads may be inside the filesystem at once, and what decides it.
+ * How many threads may open files at once, and what decides it.
  *
  * The scanner reads at one width and parses at another, and the read width is a
  * constant — `READERS` in `native/src/batch.rs`. A constant invites the question
@@ -22,8 +22,8 @@
  * wall clock. Contention raises it, and past the ceiling sixteen threads finish
  * a large repository later than one does.
  *
- * What that ceiling is belongs to the machine — its filesystem, and how many
- * threads that filesystem lets into a path lookup at once. It is worth
+ * What that ceiling is belongs to the machine — on macOS, the security policy
+ * every `open` is checked against, which `open-profile.mjs` names. It is worth
  * re-running here before trusting the constant on a kernel or a mount this
  * project has not measured.
  *

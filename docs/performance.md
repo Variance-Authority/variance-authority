@@ -217,23 +217,49 @@ the per-call cost flat: the wall clock stops improving because each caller
 waits longer, not because each call costs more. Here the call itself gets more
 expensive, sixteen threads paying eleven times the kernel time of one for
 exactly the same 27,748 `open` calls. The readers are not queueing behind the work.
-They are making each other's work more expensive. Which lock they contend for
-was not profiled here: the sweep prices the call, not what is inside it. The
-nearest outside profile is Devon Govett's, of a Parcel benchmark that spends 54%
-of its time in `open()` on macOS. In [his kernel
-profile](https://x.com/devongovett/status/2128553144162611352) the reads stop
-getting faster after about four threads, and most of that time is spin-locked
-in the security sandbox, not in the filesystem. His reading of it, which he had
-no source to check against, is that every open checks the file's code-signing
-attributes again, searches each parent directory for an app bundle, and
-resolves Endpoint Security details with no client listening. Daniel Lemire
-[gets a similar
+They are making each other's work more expensive, and the profile says what
+work. `open-profile.mjs` holds the read pool at one reader and then at eight
+over Material UI for five seconds each, and samples the kernel with `spindump`
+every millisecond, as root with System Integrity Protection on. Of the samples
+inside `open()`, this is the share spent inside each part of the kernel — the
+parts nest, so the rows do not add up:
+
+| Inside `open()` | 1 reader | 8 readers |
+| --- | ---: | ---: |
+| Samples | 2,432 | 23,744 |
+| MAC policy check, `mac_vnode_check_open` | 86.0% | 92.0% |
+| Sandbox evaluation | 77.8% | 75.9% |
+| Sandbox: app-bundle pattern match | 10.9% | 27.9% |
+| Sandbox: home-directory pattern match | 7.2% | 18.7% |
+| Endpoint Security | 7.9% | 15.9% |
+| Entitlement and code-signing checks | 10.1% | 9.8% |
+| Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.0% | 20.7% |
+| APFS, the filesystem itself | 8.1% | 2.3% |
+
+Almost all of the time inside `open()` is the kernel's security policy deciding
+whether the open is allowed — the Sandbox, Endpoint Security and the entitlement
+checks — and almost none of it is APFS. What grows with width is two of the
+Sandbox's pattern matches, one for an unregistered app bundle and one for any
+home directory, and the walk up through the opened file's parent directories
+that the policy makes to build the path it matches against; that walk takes a
+shared lock, and releasing it alone grows from 2.1% of the samples to 7.2%.
+So the vnode and name caches are contended, but because the policy asks them
+for a path on every open, not because finding the file is slow. About a quarter
+of the samples end in kernel frames `spindump` could not name, and whether an
+Endpoint Security client is installed on this machine is not established, so
+the Endpoint Security row is what this machine pays and no more.
+
+Devon Govett [found the same
+thing](https://x.com/devongovett/status/2128553144162611352) profiling a Parcel
+benchmark that spends 54% of its time in `open()` on macOS: reads that stop
+getting faster after about four threads, with most of that time in the security
+sandbox rather than the filesystem, and parent directories searched for an app
+bundle on every open. Daniel Lemire [gets a similar
 ceiling](https://lemire.me/blog/2025/03/01/how-fast-can-you-open-1000-files/)
 from nothing but opening and closing empty files on an Apple M2, fastest at two
 threads, and Jarred Sumner
 [reported it in Bun](https://x.com/jarredsumner/status/1893195526427779112) and
-put it on a lock taken in `openat`. The sweep fits that profile, and cannot tell
-those causes apart.
+put it on a lock taken in `openat`.
 
 Contention, not saturation. A saturated device is widened by a faster device.
 This is not.
@@ -258,12 +284,11 @@ BitLocker and LUKS sit in the same place.
 kernel extension that inspects file access is asked about an `open` before the
 filesystem does its own work, and it is asked inside the contended path. That
 makes it a multiplier on the thing that already costs everything rather than a
-tax on the thing that costs nothing. If Govett's reading of his profile is
-right, macOS resolves Endpoint Security details on every open with no client
-listening, so the figures here already pay part of that cost. An agent such as
-Falcon is a client, and adds its own work on every open on top of it: **a
-managed machine, or a CI image with an agent installed, has more in that path
-than the machine these were measured on.** What it comes to is your image, your agent and your policy, so
+tax on the thing that costs nothing. The profile above already puts Endpoint
+Security at 7.9% of an `open` at one reader and 15.9% at eight on the machine
+these were measured on. An agent such as Falcon adds its own work on every open
+on top of that: **a managed machine, or a CI image with an agent installed, has
+more in that path than the machine these were measured on.** What it comes to is your image, your agent and your policy, so
 the numbers above are not transferable and the sweep that produced
 them is committed for exactly that reason — run it where the answer matters.
 What an agent in the path changes is not mainly which width to pick. It is how
@@ -335,10 +360,10 @@ look obvious, and neither is worth shipping:
   106,971 files sit in 23,759 directories, one for every 4.5 files, so `openat`
   makes 22% more `open` calls there than plain opens do, one extra for each
   directory's descriptor. Material UI's 27,748 files sit in 1,161 directories,
-  4% more calls. A short path saves only the walk down from the root, so a
-  check that searches up from the opened file through its parent directories,
-  as Govett's reading has it, costs the same either way, and this does not rule
-  it out.
+  4% more calls. A short path saves only the walk down from the root, and the
+  [profile](#opening-the-files-in-parallel-makes-them-slower) puts the growing
+  cost in the walk up from the opened file that the security policy makes,
+  which costs the same either way.
 - **Sorting by directory is worth at most 5%.** Sorting reads by parent
   directory, so that threads share a vnode instead of colliding over one, lost
   on Material UI at every width worth using: the checkout's 1,161 directory
@@ -937,6 +962,8 @@ disk-against-store waves with the store opened once are the median of seven,
 each run a different sample of Kibana's files, under a load near 26; and each
 opening of the store is the median of nine, the scan's under a load of 9 and the
 search's under 14.
+The profile of `open()` is one `spindump` per width, five seconds at one sample
+a millisecond, taken as root with System Integrity Protection on.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
@@ -946,7 +973,8 @@ timings span 2,103 ms to 2,144, and the four-file run's 2,277 ms to 2,584.
 The committed scripts are under `packages/sense/scripts`, and each runs against
 a clone of either checkout: `source-index.mjs` for the floor table, the
 incremental table and Material UI's git rows, `read-width.mjs` for the width
-sweep, `scan-cost.mjs` for ripgrep. The rest come from harnesses that are not
+sweep, `open-profile.mjs` for the profile of `open()`, `scan-cost.mjs` for
+ripgrep. The rest come from harnesses that are not
 in the repository. On both repositories, that is the probes, the chunk sweep,
 the pack table, the `cat-file` start-up, the pack-against-disk scans, the
 store's crossover, the scan's wave and the `ask grep` figures. On
