@@ -2,11 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { appendFile, readdir, rm, utimes } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { openImmutableLog } from './immutable-log.js';
 import { parseStorePath, pruneParseStore } from './parse-store.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
-import { git, parseStoreCases, write } from './test-support/parse-store-fixture.js';
+import { git, parseStoreCases, signedBlobs, write } from './test-support/parse-store-fixture.js';
 
 /**
  * What the parse store a cache keeps reclaims: a parse, and the signature of
@@ -33,26 +32,18 @@ describe('the parse store, pruned', () => {
     expect(new Set(await storedKeys())).toEqual(named);
   });
 
-  /** The git blobs the signatures beside the parse store hold, by name. */
-  async function signedBlobs(): Promise<readonly string[]> {
-    const log = await openImmutableLog(join(dirname(parseStorePath(cache())), 'signatures.bin'));
-    return log.segments.flatMap((segment) =>
-      Array.from({ length: segment.readUInt32LE(8) }, (_, at) => segment.subarray(12 + at * 20, 32 + at * 20).toString('hex')),
-    );
-  }
-
   it('reclaims the signature of a blob only a removed root parsed, and keeps the one a standing root parsed', async () => {
     const root = await checkout();
     const blob = (file: string) => execFileSync('git', ['rev-parse', `HEAD:${file}`], { cwd: root }).toString().trim();
     await updateSourceIndex(join(root, 'packages/a'));
     await updateSourceIndex(join(root, 'packages/b'));
     const [kept, gone] = [blob('packages/a/src/lens.ts'), blob('packages/b/src/only.ts')];
-    expect(await signedBlobs()).toEqual(expect.arrayContaining([kept, gone]));
+    expect(await signedBlobs(cache())).toEqual(expect.arrayContaining([kept, gone]));
 
     await rm(dirname(sourceIndexPath(join(root, 'packages/b'))), { recursive: true, force: true });
     await pruneParseStore(cache(), { graceMs: 0 });
 
-    const signed = await signedBlobs();
+    const signed = await signedBlobs(cache());
     expect(signed).toContain(kept);
     expect(signed).not.toContain(gone);
   });
