@@ -446,8 +446,9 @@ London and Mathur** (*Effect of Test Set Minimization on Fault Detection
 Effectiveness*, ICSE 1995) shrank test sets with coverage held constant and
 found little or no loss of fault detection. **Rothermel, Harrold, Ostrin and
 Hong** (*An Empirical Study of the Effects of Minimization on the Fault
-Detection Capabilities of Test Suites*, ICSM 1998, extended in STVR 2002) asked
-the same question on other suites and found that minimization can severely
+Detection Capabilities of Test Suites*, ICSM 1998; with von Ronne in place of
+Ostrin, *Empirical Studies of Test-Suite Reduction*, STVR 2002) asked the same
+question on other suites and found that minimization can severely
 compromise it. Coverage kept is not detection kept, and
 [`on-testing.md`](../on-testing.md#coverage-opens-the-question-it-does-not-close-it)
 tells its reader so.
@@ -461,7 +462,7 @@ projects, 261,235 tests and 3,590 commits.
 
 **What it means here.** What one test adds over the tests inside it is
 [ADR 0086](adr/0086-a-subject-is-read-as-the-narrower-subjects-inside-it.md)'s
-`own` and `reached` pieces, which that ADR sets against minimization, and
+`own` / `reached` split, which that ADR sets against minimization, and
 whether a suite can lose a test is checked by removing one candidate at a time
 and seeing that the rest still fail for its risks, as
 [`own-fewer-tests.md`](../own-fewer-tests.md) tells its reader. Neither reads
@@ -481,13 +482,14 @@ Replay for JavaScript Applications*, NSDI 2010) is the published form. It logs
 the events and nondeterministic inputs of a running JavaScript page in an
 unmodified browser, so a past execution can be replayed exactly, and reported
 20–80 KB of log a minute and a slowdown of about 7% for games with high event
-rates. It was built to replay a failure for its root cause, not to test a
-change.
+rates. It was built to replay an execution for debugging and analysis, not to
+test a change.
 
 **Meticulous** turns the same capture into regression testing, and its own
 documentation states the mechanism. A script tag on development and staging
-environments, or an agent, records sessions: user events, browser storage, and
-every request and response body. It keeps a set of sessions chosen to cover the
+environments records the sessions people and agents run there, with their
+user events, browser storage, and every request and response body, and agents
+generate more sessions where coverage is thin. It keeps a set of sessions chosen to cover the
 code they ran together, and replaces sessions that "no longer add unique
 coverage". On a pull request it replays the sessions that run the changed code
 on base and head with "no live backend": each request is answered from the
