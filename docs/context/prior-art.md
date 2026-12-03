@@ -437,9 +437,11 @@ is the nearest place that changes.
 ### Reduction: what a test adds alone
 
 **Harrold, Gupta and Soffa** (*A Methodology for Controlling the Size of a Test
-Suite*, TOSEM 1993) started the field: keep the smallest subset of a suite that
-meets the suite's requirements, and drop a test whose requirements the others
-already meet. Their requirement was coverage, shown with data-flow testing.
+Suite*, TOSEM 1993) started the field: keep a representative subset of a suite
+that meets every requirement the whole suite meets, and drop a test whose
+requirements the others already meet. The smallest such subset is hard to find,
+so a heuristic approximates it. A requirement is anything mapped to the tests
+that satisfy it, and they showed it with data-flow testing.
 
 What that costs was measured twice, with opposite answers. **Wong, Horgan,
 London and Mathur** (*Effect of Test Set Minimization on Fault Detection
@@ -458,7 +460,11 @@ Test-suite Reduction*, FSE 2014) changed the requirement and the yardstick. A
 test is kept for the mutants it kills, a reduced suite may give up some
 requirements for size (*inadequate* reduction), and a reduction is judged over
 the versions after the one it was cut on. They compared reductions on 18
-projects, 261,235 tests and 3,590 commits.
+projects, 261,235 tests and 3,590 commits. Reduction by statement coverage cut
+suites by 62.9% on average and lost up to 20.5% of killed mutants; reduction by
+killed mutants lost none, with reduced suites 11.9 percentage points larger.
+The reductions held across the later versions, whichever requirement they
+used.
 
 **What it means here.** What one test adds over the tests inside it is
 [ADR 0086](adr/0086-a-subject-is-read-as-the-narrower-subjects-inside-it.md)'s
@@ -470,10 +476,13 @@ redundancy from coverage alone, and Rothermel et al. measured what that would
 cost.
 [#2039](https://github.com/Variance-Authority/variance-authority/issues/2039)
 proposes reading a test as unique or redundant by the breaks it alone notices,
-which is Shi et al.'s requirement over the tests a team already has, naming a
-candidate rather than deleting one. Shi et al.'s yardstick is the check that
-reading would not make: a test that notices nothing alone at one commit may be
-the only one that notices the next change.
+over the tests a team already has, naming a candidate rather than deleting one.
+That is Shi et al.'s redundancy with killed mutants as the requirement: a test
+is redundant when the others kill every mutant it kills, so two tests that kill
+the same mutant are each redundant, and a suite can lose only one of them. Shi
+et al.'s yardstick is the check that reading would not make: whether a
+reduction cut at one commit still loses nothing at the next. In their projects
+it did.
 
 ### Recorded sessions in place of tests
 
@@ -487,20 +496,22 @@ test a change.
 
 **Meticulous** turns the same capture into regression testing, and its own
 documentation states the mechanism. A script tag on development and staging
-environments records the sessions people and agents run there, with their
-user events, browser storage, and every request and response body, and agents
-generate more sessions where coverage is thin. It keeps a set of sessions chosen to cover the
-code they ran together, and replaces sessions that "no longer add unique
-coverage". On a pull request it replays the sessions that run the changed code
-on base and head with "no live backend": each request is answered from the
+environments, or on every environment including production, records the sessions
+people and agents run there, with their user events, browser storage, and every
+request and response body, and agents generate more sessions where coverage is
+thin. It keeps a set of sessions chosen to cover the code they ran together, and
+replaces sessions that "no longer add unique coverage". On a pull request it
+replays the sessions that run the changed code on base and head with "no live
+backend": by default each request the browser makes is answered from the
 recording, and a recording that no longer matches is patched from a newer
-response of the same shape. It compares the screenshots pixel by pixel, in a
-browser it describes as deterministic at every layer. Its figures (runs under
-two minutes, noise down "a couple orders of magnitude") name no codebase and
-no baseline, and a co-founder's case for replacing hand-written tests
-(Quentin Spencer-Harper, *Testing Frontend — Lessons from over a million lines
-of TypeScript at Palantir*, meticulous.ai, January 2025) is argued, not
-measured.
+response of the same shape. A team can choose which requests pass through to the
+running app, and a Next.js App Router app passes its server-component requests
+through by default. It compares the screenshots pixel by pixel, in a browser it
+describes as deterministic at every layer. Its figures (runs under two minutes,
+noise down "a couple orders of magnitude") name no codebase and no baseline, and
+a co-founder's case for replacing hand-written tests (Quentin Spencer-Harper,
+*Testing Frontend — Lessons from over a million lines of TypeScript at
+Palantir*, meticulous.ai, January 2025) is argued, not measured.
 
 **What it means here.** Meticulous replaces a team's tests with recorded
 sessions, where this project reads the tests a team has, and the session
