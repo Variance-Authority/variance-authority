@@ -362,7 +362,7 @@ export interface NativeDependencyLexicon {
   /** Refresh all installed third-party public declarations on the Rust side, resolving under `tsconfig` as the scan did. */
   refreshDependencyLexicon(root: string, index: string, path: string, sites: string, tsconfig?: string | false): Promise<{
     readonly path: string; readonly sites: string; readonly packages: number; readonly entrypoints: number;
-    readonly reused: number; readonly unavailable: number; readonly unresolved?: number; readonly unchanged: boolean;
+    readonly reused: number; readonly unavailable: number; readonly unresolved?: number;
     /** The source files whose requests this refresh recorded. */
     readonly appended: number;
     /** The requests file was written whole, because its base or the names a request is internal to moved. */

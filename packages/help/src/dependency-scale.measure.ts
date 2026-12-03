@@ -139,9 +139,9 @@ for (const corpus of CORPORA) {
           answers.map((answer) => `${answer.ask} ${answer.ms.toFixed(0)} ms`).join(', '),
       );
       expect(cold.value.reused).toBe(0);
-      expect(nothing.value.unchanged, 'the unchanged refresh read nothing').toBe(true);
+      expect(nothing.value.outcome, 'the unchanged refresh read nothing').toBe('unchanged');
       expect(nothing.ms, 'unchanged refresh').toBeLessThan(UNCHANGED_BUDGET_MS);
-      expect(edit.value.unchanged, 'an edit is not nothing').toBe(false);
+      expect(edit.value.outcome, 'an edit is not nothing').not.toBe('unchanged');
       expect(edit.ms, 'refresh after one edited file').toBeLessThan(EDIT_BUDGET_MS);
       expect(merged, 'the catalogue after an edit is the one a refresh from nothing gives').toBe(full);
       expect(warm.value.entrypoints - warm.value.reused - unresolved, 'entries recomputed on an unchanged install').toBeLessThanOrEqual(corpus.recomputed);

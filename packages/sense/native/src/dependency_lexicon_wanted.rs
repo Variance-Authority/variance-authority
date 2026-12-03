@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use super::catalogue::Catalogue;
@@ -10,6 +10,7 @@ use super::sites::{sites, State};
 use super::view::Owning;
 use super::Owner;
 use crate::package_owners::{is_manifest, parent, read_manifests, Manifest, NO_OWNER};
+use crate::publication_inputs::State as Observed;
 
 /// The `package.json` paths git tracks under `root`, in code-unit order. A manifest that is not yet added is
 /// not listed: the walk for untracked files costs half a second on a checkout the size of Kibana, and a
@@ -62,12 +63,19 @@ pub(super) fn internal(owners: &[Owner]) -> Vec<String> {
     named.into_iter().map(|(_, name)| name.to_owned()).collect()
 }
 
-/// Whether each of `moved`, manifests git lists, reads as the owner row `catalogue` holds for it. Only they are read.
-pub(super) fn held(root: &Path, catalogue: &Catalogue, moved: &[&str]) -> bool {
-    moved.iter().all(|at| {
-        let now = std::fs::read(root.join(at)).ok().filter(|_| is_manifest(at)).and_then(|bytes| read(at, &bytes));
-        now == catalogue.owner_of(at)
-    })
+/// What each of `moved`, manifests git lists, was observed as when it read as the owner row `catalogue` holds
+/// for it; none when one reads otherwise. Only they are read, each once by `reader`, so a stamp taken from the
+/// answer vouches for the bytes compared and an edit landing after the comparison is a miss the next refresh sees.
+pub(super) fn held(root: &Path, catalogue: &Catalogue, moved: &[&str], reader: impl Fn(&Path) -> std::io::Result<(Vec<u8>, Observed)>)
+    -> Option<HashMap<String, Observed>> {
+    moved.iter().map(|at| {
+        let (bytes, observed) = match reader(&root.join(at)) {
+            Ok((bytes, observed)) => (Some(bytes), observed),
+            Err(_) => (None, crate::publication_inputs::observed(&root.join(at))),
+        };
+        let now = bytes.filter(|_| is_manifest(at)).and_then(|bytes| read(at, &bytes));
+        (now == catalogue.owner_of(at)).then(|| ((*at).to_owned(), observed))
+    }).collect()
 }
 
 /// A manifest's owner row; none when it is not JSON, where the package owner reads no name either.

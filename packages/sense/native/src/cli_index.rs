@@ -404,7 +404,7 @@ mod lexicon_line_tests {
 
     fn refreshed(outcome: &str, appended: u32, restamped: u32) -> LexiconRefresh {
         LexiconRefresh { path: "lexicon".to_owned(), sites: "sites".to_owned(), packages: 3, entrypoints: 2, reused: 1, unavailable: 0,
-            unresolved: (outcome == "made").then_some(0), unchanged: outcome == "unchanged", appended, rebuilt: false, restamped, outcome: outcome.to_owned() }
+            unresolved: (outcome == "made").then_some(0), appended, rebuilt: false, restamped, outcome: outcome.to_owned() }
     }
 
     #[test]

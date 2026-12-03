@@ -68,7 +68,7 @@ impl Fixture {
 
     /// Whether a refresh kept the lexicon, or why it failed.
     fn kept(&self) -> Result<bool, String> {
-        self.refresh().map(|refreshed| refreshed.unchanged).map_err(|error| error.reason)
+        self.refresh().map(|refreshed| refreshed.outcome == "unchanged").map_err(|error| error.reason)
     }
 
 
@@ -155,7 +155,7 @@ fn a_manifest_edit_no_owner_reads_resolves_nothing_again_and_answers_as_cold() {
     fixture.write("package.json", r#"{"name":"app","version":"2.0.0","description":"An app.","dependencies":{"kit":"2"}}"#);
 
     let settled = fixture.refresh().unwrap();
-    assert_eq!((settled.unchanged, settled.unresolved, settled.restamped), (false, None, 1), "the catalogue is only stamped again");
+    assert_eq!((settled.outcome.as_str(), settled.unresolved, settled.restamped), ("restamped", None, 1), "the catalogue is only stamped again");
     assert_eq!(fixture.kept(), Ok(true), "the edit is settled once");
     let warm = fs::read(&fixture.catalogue).unwrap();
     fs::remove_file(&fixture.catalogue).unwrap();
@@ -283,4 +283,24 @@ fn an_owner_manifest_a_mapped_specifier_failed_to_resolve_through_is_read_again_
 
     fixture.refresh().unwrap();
     assert!(fixture.answers_as_cold(), "the warm catalogue is the cold one, byte for byte");
+}
+
+#[test]
+fn a_moved_manifest_is_stamped_from_the_bytes_its_owner_row_was_compared_on() {
+    let fixture = Fixture::new("saved-twice");
+    fixture.refresh().unwrap();
+    let held = fs::read(&fixture.catalogue).unwrap();
+    let catalogue = super::catalogue::Catalogue::open(&held).unwrap();
+    fixture.write("package.json", r#"{"name":"app","description":"Saved once.","dependencies":{"kit":"1"}}"#);
+    let manifest = fixture.root.join("package.json");
+
+    // A second save lands between the comparison's read and the stamp.
+    let compared = super::wanted::held(&fixture.root, &catalogue, &["package.json"], |path| {
+        let read = crate::publication_inputs::read(path);
+        fs::write(path, r#"{"name":"app","description":"Saved twice, after the comparison.","dependencies":{"kit":"1"}}"#).unwrap();
+        read
+    }).expect("the owner row is the one held");
+
+    let stamp = &compared["package.json"];
+    assert!(!crate::publication_inputs::stands(&manifest, stamp), "the stamp vouches for the bytes compared, not the second save");
 }

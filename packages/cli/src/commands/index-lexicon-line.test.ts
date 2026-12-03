@@ -11,7 +11,7 @@ function refreshed(outcome: LexiconRefresh['outcome'], appended: number, restamp
   return {
     path: 'lexicon', sites: 'sites', packages: 3, entrypoints: 2, reused: 1, unavailable: 0,
     ...(outcome === 'made' ? { unresolved: 0 } : {}),
-    unchanged: outcome === 'unchanged', appended, rebuilt: false, restamped, outcome,
+    appended, rebuilt: false, restamped, outcome,
   };
 }
 
