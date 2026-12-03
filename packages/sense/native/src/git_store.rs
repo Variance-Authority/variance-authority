@@ -322,6 +322,19 @@ impl Reader {
         (data.kind == Kind::Blob && !crate::lfs::pointer(data.data)).then_some(data.data)
     }
 
+    /// The id and mode `name` has in the tree `id` names, or `None` where the
+    /// store holds no tree by it or the tree holds no entry so named.
+    pub(crate) fn tree_entry(&mut self, id: &ObjectId, name: &[u8]) -> Option<(ObjectId, gix_object::tree::EntryMode)> {
+        let data = self.objects.try_find(id, &mut self.buffer).ok()??;
+        if data.kind != Kind::Tree {
+            return None;
+        }
+        gix_object::TreeRefIter::from_bytes(data.data, gix_hash::Kind::Sha1)
+            .filter_map(Result::ok)
+            .find(|entry| AsRef::<[u8]>::as_ref(entry.filename) == name)
+            .map(|entry| (entry.oid.to_owned(), entry.mode))
+    }
+
     /// The bytes `fresh` was checked out from, or `None` to read the worktree,
     /// as for a blob holding `$Id` where `ident` may have rewritten it.
     pub(crate) fn checkout_bytes(&mut self, fresh: &Fresh) -> Option<&[u8]> {

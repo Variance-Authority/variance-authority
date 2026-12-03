@@ -17,7 +17,8 @@ import { main } from '../bin.js';
  * Three checkouts of one commit, each with its own cache so none starts from
  * another's index: a full clone, a clone sparse in the cone `packages/a`, and
  * a `blob:none` partial clone sparse in the same cone, whose objects hold no
- * blob of `packages/b` or `packages/c`. No Watchman serves them.
+ * blob of `packages/b` or `packages/c`; and a clone whose sparse index holds
+ * each directory outside the cone as one entry, not a file's. No Watchman serves them.
  */
 
 const FILES: Readonly<Record<string, string>> = {
@@ -62,12 +63,12 @@ function git(at: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { cwd: at, stdio: 'pipe' });
 }
 
-/** A clone of the fixture's commit made with `options`, then sparse in `packages/a` when `cone`. */
-function clone(name: string, options: readonly string[], cone: boolean): string {
+/** A clone of the fixture's commit made with `options`, then sparse in `packages/a` with `cone`'s flags, unless it is `false`. */
+function clone(name: string, options: readonly string[], cone: false | readonly string[]): string {
   const at = temporary(`va-sparse-${name}-`);
   git(at, 'clone', '--quiet', ...options, `file://${origin}`, 'checkout');
   const root = join(at, 'checkout');
-  if (cone) git(root, 'sparse-checkout', 'set', '--cone', 'packages/a');
+  if (cone !== false) git(root, 'sparse-checkout', 'set', '--cone', ...cone, 'packages/a');
   return root;
 }
 
@@ -117,13 +118,21 @@ describe('a sparse checkout asked about paths outside its cone', () => {
     unwatched();
     const full = await answers(clone('full', [], false));
     unwatched();
-    const sparse = await answers(clone('sparse', [], true));
+    const sparse = await answers(clone('sparse', [], []));
+    expect(sparse).toEqual(full);
+  });
+
+  it('answers every question as a full checkout does where its index holds the cone as directories', { timeout: 120_000 }, async () => {
+    unwatched();
+    const full = await answers(clone('full', [], false));
+    unwatched();
+    const sparse = await answers(clone('sparse-index', [], ['--sparse-index']));
     expect(sparse).toEqual(full);
   });
 
   it('says a file is not held where a partial clone holds no blob for it', { timeout: 120_000 }, async () => {
     unwatched();
-    const root = clone('partial', ['--filter=blob:none', '--sparse'], true);
+    const root = clone('partial', ['--filter=blob:none', '--sparse'], []);
     const said = await answers(root);
     expect(said['ask uses --name computeTotal']).toMatch(/packages\/b\/src\/total\.ts is not held|are not held: .*packages\/b\/src\/total\.ts/);
   });

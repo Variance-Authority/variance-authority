@@ -18,7 +18,8 @@ export function checkoutTexts(root: string, files: readonly string[]): readonly 
     throw new Error(`reading the checkout's texts needs the native scanner: ${nativeRefusal() ?? 'build the scanner again'}`);
   }
   return scanner.checkoutTexts(root, [...files]).map((read) => {
-    if (read == null) return undefined;
-    return read.text == null ? { unread: read.unread ?? 'git holds no blob for it' } : { text: read.text };
+    if (read?.text != null) return { text: read.text };
+    if (read?.unread != null) return { unread: read.unread };
+    return undefined;
   });
 }

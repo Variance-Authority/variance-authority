@@ -457,15 +457,18 @@ sparse indexes with `ls-files`. A file edited back to its indexed contents
 returns to the indexed digest.
 
 A sparse checkout leaves tracked files out of the working tree, and the commit
-still holds them. Every reader takes such a file from the blob Git's index names
-for it — the source scan, the code map's package manifests, the resolver,
-`ask uses --consumer`, `ask grep` and `ask orient` — and a file's record is the
-same whatever number of files a run reads. The workspace's member list is still
-read from the disk, so a member the cone leaves out is not yet named as a
-package of its own. A partial clone
-made with `--filter=blob:none` may hold no blob for a file outside its cone:
-nothing is fetched, the file's record says it is not held, and an answer that
-would rest on it names it.
+still holds them. Such a file is read from the blob Git's index names for it,
+or, under a sparse index, from the tree of the directory the index holds whole.
+The source scan reads it so, and its record is the same whatever number of
+files a run reads. The package manifests that say which package owns a file,
+the resolver, the use lines of `ask uses --consumer`, `ask grep` and
+`ask orient` read it so too. The workspace's member list is read from the
+disk, so a member the cone leaves out is not a package of its own.
+
+A partial clone made with `--filter=blob:none` may hold no blob for a file
+outside its cone, and nothing is fetched. The file's record says it is not
+held; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
+`ask uses` finds nothing, it names the files that are not held.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.

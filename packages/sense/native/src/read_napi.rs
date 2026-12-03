@@ -67,7 +67,8 @@ pub struct CheckoutText {
 
 /// Each of `files`' text, relative to `root`, as the checkout holds it, in the
 /// order asked: off the disk, or for a file a sparse checkout leaves out, its
-/// committed blob; the reason where git holds no blob for it either, and
+/// committed blob; the reason where git holds no blob for it either, or the
+/// disk refuses it, and
 /// `null` where neither the disk nor git holds the file. Bytes that are not
 /// UTF-8 read as U+FFFD.
 /// bound: the files the caller names
@@ -90,7 +91,7 @@ pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Opti
                 Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
                 None => None,
             }),
-            Err(error) => Err(napi::Error::from_reason(format!("`{file}`: {error}"))),
+            Err(error) => Ok(Some(CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) })),
         })
         .collect()
 }

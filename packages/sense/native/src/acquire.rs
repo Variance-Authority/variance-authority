@@ -68,11 +68,15 @@ pub(crate) struct TreeObjects {
     held: Mutex<(usize, Option<Option<Arc<Objects>>>)>,
     /// Whether reaching the crossover opens the store.
     crossover: bool,
+    /// The store opened for a file the disk does not hold, before the
+    /// crossover, or under a tree that never crosses: it reads those files
+    /// alone, never one the disk holds.
+    absent: std::sync::OnceLock<Option<Arc<Objects>>>,
 }
 
 impl Default for TreeObjects {
     fn default() -> Self {
-        TreeObjects { held: Mutex::new((0, None)), crossover: true }
+        TreeObjects { held: Mutex::new((0, None)), crossover: true, absent: std::sync::OnceLock::new() }
     }
 }
 
@@ -97,8 +101,10 @@ impl TreeObjects {
     /// The store, opened whatever the tree has read: a sparse checkout leaves
     /// a tracked file out of the disk and in git's objects alone.
     pub(crate) fn held(&self, root: &Path) -> Option<Arc<Objects>> {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.1.get_or_insert_with(|| Objects::open(root).map(Arc::new)).clone()
+        if let Some(Some(objects)) = &self.held.lock().unwrap_or_else(PoisonError::into_inner).1 {
+            return Some(Arc::clone(objects));
+        }
+        self.absent.get_or_init(|| Objects::open(root).map(Arc::new)).clone()
     }
 }
 
