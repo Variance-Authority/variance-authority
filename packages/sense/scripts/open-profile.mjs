@@ -2,12 +2,12 @@
 
 /**
  * What the kernel spends an `open` on, at one reader and at several: holds the
- * read pool at each width, samples it with macOS's `spindump` (root only), and
- * counts the share of `open` inside each part of the kernel. `--read` counts
- * kept dumps again.
+ * read pool at each width as you, samples it with macOS's `spindump` under
+ * `sudo`, and counts the share of `open` inside each part of the kernel.
+ * `--read` counts kept dumps again.
  *
  * ```sh
- * sudo "$(command -v node)" packages/sense/scripts/open-profile.mjs --root ~/dev/material-ui --widths 1,8 --seconds 5
+ * node packages/sense/scripts/open-profile.mjs --root ~/dev/material-ui --widths 1,8 --seconds 5
  * node packages/sense/scripts/open-profile.mjs --read spin-1.txt spin-8.txt
  * ```
  */
@@ -36,6 +36,7 @@ const PARTS = [
   ['shared lock release', /^lck_rw_unlock_shared$/u],
 ];
 const UNNAMED = 'unnamed leaf frames';
+const RUNNING = 'running on a core';
 
 const argued = new Map();
 const rest = [];
@@ -54,10 +55,6 @@ if (rest.length > 0) {
     console.error('spindump is macOS’s: this profile is macOS only');
     process.exit(1);
   }
-  if (process.getuid?.() !== 0) {
-    console.error('spindump samples kernel stacks only as root: run this under sudo');
-    process.exit(1);
-  }
   const root = resolve(argued.get('root') ?? '.');
   const seconds = Number(argued.get('seconds') ?? 5);
   const widths = (argued.get('widths') ?? '1,8').split(',').map(Number);
@@ -65,9 +62,10 @@ if (rest.length > 0) {
   const { native } = await import('../dist/addon.js');
   const addon = native();
   if (addon === undefined) throw new Error('no native scanner built — run `node native/build.mjs` first');
-  // Under sudo the checkout belongs to somebody else, which git refuses to read without this.
-  const listed = await run('git', ['-c', 'safe.directory=*', 'ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
+  const listed = await run('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
   const files = listed.stdout.split('\0').filter((path) => MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
+  // Only the sampler is root: the policy an `open` is checked against depends on who makes it.
+  await new Promise((settle) => spawn('sudo', ['-v'], { stdio: 'inherit' }).once('exit', settle));
   const into = await mkdtemp(join(tmpdir(), 'open-profile-'));
   const paths = [];
   for (const width of widths) {
@@ -75,7 +73,7 @@ if (rest.length > 0) {
     const path = join(into, `spin-${width}.txt`);
     // Sampling starts once the warm pass has returned; the loop below blocks this
     // thread, so the sampler is waited for only after it.
-    const sampler = spawn('spindump', [String(process.pid), String(seconds), '1', '-o', path, '-onlyTarget', '-noProcessingWhileSampling'], { stdio: 'ignore' });
+    const sampler = spawn('sudo', ['-n', 'spindump', String(process.pid), String(seconds), '1', '-o', path, '-onlyTarget', '-noProcessingWhileSampling'], { stdio: 'ignore' });
     const sampled = new Promise((settle) => sampler.once('exit', settle));
     for (const end = Date.now() + (seconds + 1) * 1000; Date.now() < end; ) {
       addon.readBatch(root, files, NO_CAP, false, width);
@@ -88,7 +86,7 @@ if (rest.length > 0) {
 
 /** Of the samples inside `open`, how many are inside each part, counted once per stack. */
 async function count(path) {
-  const inside = new Map([...PARTS.map(([name]) => [name, 0]), [UNNAMED, 0]]);
+  const inside = new Map([...PARTS.map(([name]) => [name, 0]), [UNNAMED, 0], [RUNNING, 0]]);
   let total = 0;
   let open;
   let last;
@@ -99,8 +97,9 @@ async function count(path) {
     const [, indent, star, samples, name] = frame;
     const depth = indent.length + star.length;
     // The frame before this one was a leaf when this one is not below it.
-    if (last !== undefined && depth <= last.depth && last.name.startsWith('???')) {
-      inside.set(UNNAMED, inside.get(UNNAMED) + last.samples);
+    if (last !== undefined && depth <= last.depth) {
+      if (last.name.startsWith('???')) inside.set(UNNAMED, inside.get(UNNAMED) + last.samples);
+      if (last.line.endsWith('(running)')) inside.set(RUNNING, inside.get(RUNNING) + last.samples);
     }
     last = undefined;
     while (stack.length > 0 && stack.at(-1).depth >= depth) stack.pop();
@@ -110,7 +109,7 @@ async function count(path) {
       open = depth;
       total += Number(samples);
     } else if (open !== undefined) {
-      last = { depth, name, samples: Number(samples) };
+      last = { depth, name, line: line.trimEnd(), samples: Number(samples) };
       for (const part of parts) {
         if (!stack.some((above) => above.parts.includes(part))) inside.set(part, inside.get(part) + Number(samples));
       }
@@ -123,7 +122,7 @@ async function count(path) {
 function print(counts, paths) {
   console.log(['inside open'.padEnd(24), ...paths.map((path) => path.split('/').at(-1).padStart(14))].join(''));
   console.log(['samples'.padEnd(24), ...counts.map(({ total }) => String(total).padStart(14))].join(''));
-  for (const part of [...PARTS.map(([name]) => name), UNNAMED]) {
+  for (const part of [...PARTS.map(([name]) => name), UNNAMED, RUNNING]) {
     console.log(
       [
         part.padEnd(24),

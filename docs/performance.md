@@ -222,7 +222,9 @@ exactly the same 27,748 `open` calls. The readers are not queueing behind the wo
 They are making each other's work more expensive, and the profile says what
 work. `open-profile.mjs` holds the read pool at one reader and then at eight
 over Material UI for five seconds each, and samples the kernel with `spindump`
-every millisecond, as root with System Integrity Protection on. Of the samples
+every millisecond, with System Integrity Protection on; in the run below the
+read pool itself ran as root, which [the method](#what-these-were-measured-on)
+says more about. Of the samples
 inside `open()`, this is the share spent inside each part of the kernel — the
 parts nest, so the rows do not add up:
 
@@ -238,9 +240,12 @@ parts nest, so the rows do not add up:
 | Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.0% | 20.7% |
 | APFS, the filesystem itself | 8.1% | 2.3% |
 | Unnamed kernel frames, where samples end | 27.5% | 31.1% |
+| On a core when sampled, not blocked | 97.7% | 95.0% |
 
-Almost all of the time inside `open()` is the kernel's security policy deciding
-whether the open is allowed — the Sandbox, Endpoint Security and the entitlement
+Almost every sample inside `open()` caught its thread on a core rather than
+blocked, so these shares are processor time, the kernel column above, and
+almost all of it is the kernel's security policy deciding whether the open is
+allowed — the Sandbox, Endpoint Security and the entitlement
 checks — and almost none of it is APFS. What grows with width is two of the
 Sandbox's pattern matches. The one for an unregistered app bundle walks up
 through the opened file's parent directories, and every sample of that walk is
@@ -973,7 +978,10 @@ each run a different sample of Kibana's files, under a load near 26; and each
 opening of the store is the median of nine, the scan's under a load of 9 and the
 search's under 14.
 The profile of `open()` is one `spindump` per width, five seconds at one sample
-a millisecond, taken as root with System Integrity Protection on.
+a millisecond, with System Integrity Protection on. The read pool it sampled ran
+as root; the committed script holds it as the user who runs it and makes only
+the sampler root, because the policy an `open` is checked against depends on who
+makes it, and that run is not yet taken.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
