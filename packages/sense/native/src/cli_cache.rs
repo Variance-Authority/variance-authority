@@ -42,13 +42,4 @@ impl Layers {
             })
             .collect()
     }
-
-    pub(super) fn parse_stores(&self) -> Option<Vec<String>> {
-        let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
-        let mut stores = vec![store(&self.cache)?];
-        if self.primary_cache != self.cache {
-            stores.push(store(&self.primary_cache)?);
-        }
-        Some(stores)
-    }
 }

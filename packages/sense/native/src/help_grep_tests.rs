@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
-use super::search;
+use super::Reader;
 use crate::git_fixture::{commit, git, repository, settle, write};
 
 /// Each hit as `file:line:text`, then each error, for a comparison that names what differs.
 fn answer(root: &Path, pattern: &str, files: &[String], crossover: usize) -> (Vec<String>, usize) {
-    let (found, stored) = search(root, pattern, files, crossover).unwrap();
+    let found = Reader::new(root, crossover).exact(pattern, files).unwrap();
+    let (found, stored) = (found.lines, found.read.stored);
     let mut lines: Vec<String> =
         (0..found.file.len()).map(|at| format!("{}:{}:{}", files[found.file[at] as usize], found.line[at], found.text[at])).collect();
     lines.extend(found.errors.iter().map(|error| format!("error {error}")));
@@ -194,4 +195,32 @@ fn a_checkout_core_autocrlf_rewrote_is_searched_from_the_worktree() {
     assert_eq!(read, 1, "only the file checkout left as its blob");
     assert_eq!(stored, worktree);
     assert!(worktree.iter().any(|line| line.starts_with("a.txt:1:")), "the checkout's CRLF: {worktree:?}");
+}
+
+#[test]
+fn exact_literal_prunes_negative_signatures_but_still_reads_an_edited_file() {
+    use crate::grep_signatures::{add, signature, Signatures};
+    let source = b"const PAGE_REUSE_KILLSWITCH = true;\n";
+    let root = repository("grep-literal-signed", &[("a.ts", source), ("b.ts", b"const unrelated = true;\n")]);
+    let path = root.join("signatures.bin").to_string_lossy().into_owned();
+    let oid = |file: &str| crate::git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{file}")]).as_bytes()).unwrap();
+    let yes = signature(source);
+    let no = vec![0u32; 4];
+    add(&path, vec![(oid("a.ts"), &yes), (oid("b.ts"), &no)]);
+    let files = vec!["a.ts".to_owned(), "b.ts".to_owned()];
+    let reader = || {
+        let reader = Reader::new(&root, 0);
+        assert!(reader.signed_at.set(vec![path.clone()]).is_ok());
+        assert!(reader.signatures.set(Signatures::open(&[path.clone()])).is_ok());
+        reader
+    };
+    let first = reader().exact("PAGE_REUSE_KILLSWITCH", &files).unwrap();
+    assert_eq!(first.read.ruled_out, 1);
+    assert_eq!(first.lines.file, vec![0]);
+    write(&root, "b.ts", source);
+    let edited = reader().exact("PAGE_REUSE_KILLSWITCH", &files).unwrap();
+    assert_eq!(edited.lines.file, vec![0, 1]);
+    assert!(edited.read.disk >= 1);
+    assert_eq!(edited.read.ruled_out, 0);
+    std::fs::remove_dir_all(root).unwrap();
 }
