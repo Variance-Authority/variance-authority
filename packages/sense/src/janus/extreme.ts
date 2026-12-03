@@ -89,7 +89,7 @@ export interface ExtremeAsk {
 }
 
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
-interface Asked {
+export interface Asked {
   readonly region: ExtremeRegion;
   readonly mode: WalkMode | undefined;
   /** The recorded block's {@link regionKey} and digest; undefined when the recording holds no one block at the region's lines. */
@@ -191,7 +191,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
  * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
  * the run recorded no such test, its record does not read, or it does not say.
  */
-function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
   try {
     let stopped: boolean | undefined;
     let entered = false;
@@ -223,7 +223,7 @@ function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoo
 }
 
 /** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */
-function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
+export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
   const suites = testsRan(root, file, name);
   const named = suites.filter((suite) => suite.ran.test != null);
   const test = named[0]?.ran.test;
@@ -280,14 +280,14 @@ function identityOf(coverage: TestCoverageView, blocks: readonly number[], regio
 }
 
 /** One file as the checkout holds it now, cut as a seam under the recording's probes would cut it. */
-interface Cut {
+export interface Cut {
   readonly path: string;
   readonly source: string;
   /** Each row the cut makes at the file's own lines, beside the block it was made from and its {@link regionKey}. */
   readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly key: string }[];
 }
 
-async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | undefined> {
+export async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | undefined> {
   const path = await realpath(join(root, file)).catch(() => undefined);
   if (path === undefined) return undefined;
   const source = await readFile(path, 'utf8');
@@ -307,7 +307,7 @@ async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | 
  * block is the one row of today's cut that carries the recorded region's
  * {@link regionKey} and digest; a region whose digest moved is not broken.
  */
-function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { text: string; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
+export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { text: string; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
   const named = cut.rows.filter(({ key }) => key === identity.key);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.

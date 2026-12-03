@@ -11,18 +11,24 @@
  * why.
  */
 
-import { EXTREME, extremeBreaks, repositoryRoot } from '@variance-authority/sense/test-selection';
+import { EXTREME, extremeBreaks, protectionOf, repositoryRoot } from '@variance-authority/sense/test-selection';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedProves } from '../proves-args.js';
 import type { Streams } from './configless.js';
-import { provesText } from './proves-format.js';
+import { protectionText, provesText } from './proves-format.js';
 
 /** How many regions one ask breaks, fewest other tests first: each costs one run of the command. */
 const CAP = 20;
 
 /** Run `parsed`'s command under each break, and print which the test survived. */
-export async function runProves({ file, name, run }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
+export async function runProves({ file, name, run, source }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
+  if (source !== undefined) {
+    const protection = await protectionOf({ root, source, file, command: run, cwd });
+    if ('refused' in protection) throw new OperatorError(`\`proves\`: ${protection.refused}`);
+    streams.out(protectionText(protection));
+    return EXIT_CLEAN;
+  }
   const answer = await extremeBreaks({ root, file, ...(name === undefined ? {} : { name }), command: run, cwd, limit: CAP, policy: EXTREME });
   if ('refused' in answer) throw new OperatorError(`\`proves\`: ${answer.refused}`);
   streams.out(provesText(answer, CAP));

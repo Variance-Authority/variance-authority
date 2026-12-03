@@ -5,10 +5,13 @@
  */
 
 import { regionPlace } from '@variance-authority/help/tools';
-import type { ExtremeAnswer, ExtremeRegion } from '@variance-authority/sense/test-selection';
+import type { ExtremeAnswer, ExtremeRegion, Protection } from '@variance-authority/sense/test-selection';
 
 /** What a survivor can mean, said under every answer. */
 const LIMIT = 'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.';
+
+/** How many surviving tests a region's row names. */
+const SHOWN = 3;
 
 const place = (region: ExtremeRegion): string => regionPlace(region.file, region);
 const broken = (region: ExtremeRegion): string => `  ${place(region)}  ${region.kind === 'function' ? 'returns nothing' : 'skipped'}`;
@@ -32,4 +35,20 @@ export function provesText(answer: ExtremeAnswer, cap: number): string {
     LIMIT,
     '',
   ].join('\n');
+}
+
+/**
+ * A source file's answer, one row per region: how many of the tests that
+ * entered it noticed its break, and the names of those that did not.
+ */
+export function protectionText({ source, tests, regions, runs, took }: Protection): string {
+  const rows = regions.map(({ region, verdicts, unbroken }) => {
+    if (unbroken !== undefined) return `  ${place(region)}  not broken: ${unbroken}`;
+    const all = [...verdicts];
+    const noticed = all.filter(([, verdict]) => verdict === 'noticed').length;
+    const survivors = all.filter(([, verdict]) => verdict === 'survived').map(([name]) => name);
+    const others = all.length - noticed - survivors.length;
+    return `  ${place(region)}  ${region.kind === 'function' ? 'returns nothing' : 'skipped'}  ${noticed}/${all.length} noticed${others === 0 ? '' : `, ${others} not judged`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
+  });
+  return [`${source}  ${tests} ${tests === 1 ? 'test' : 'tests'}, ${regions.length} regions, ${runs} runs in ${((took.record + took.verify) / 1000).toFixed(1)} s`, '', ...rows, '', LIMIT, ''].join('\n');
 }

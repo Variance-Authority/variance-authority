@@ -125,6 +125,30 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  it('asked for a source file, names for each region how many of the file\'s tests noticed its break, in one run per region', async () => {
+    const root = await recorded();
+    const before = snapshot(root);
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--source', 'src/log.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
+      'src/log.mjs  1 test, 1 regions, 1 runs in N s',
+      '',
+      '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
+      '',
+      'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
+      '',
+    ]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('refuses --name together with --source, which ask one test and every test', async () => {
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', 'true']);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('--name or --source')]);
+  });
+
   it('breaks a region where it stands now, in a file edited since the recording', async () => {
     const root = await recorded();
     writeFileSync(join(root, 'src/total.mjs'), `// written since\n\n${SOURCES['src/total.mjs']}`);

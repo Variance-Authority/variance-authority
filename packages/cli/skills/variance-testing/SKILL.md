@@ -368,6 +368,21 @@ holds no one region at its lines, or no process the command started read
 the file, which happens when a bundler or the browser reads it rather than
 Node; the regions past the cap are counted there too.
 
+### See which tests protect a source file
+
+```bash
+variance proves --file src/permissions.test.ts --source src/permissions.ts -- <command>...
+```
+
+With `<command>` the command that runs that test file, it breaks each region of
+`--source` that a test of the file entered, once, and reads every test's own
+record of the run: a row per region, with how many of the tests that entered it
+noticed its break and which did not. That is one run per region, where `--name`
+costs one per region per test. A region no test of the file noticed is one the
+file does not protect; it is the file's answer, so a test of another file may.
+The rest reads as above. Measured on this repository: 14 regions of 28 tests in
+5 s, 39 regions of 18 tests in 9 s with four runs at a time.
+
 ## Rules
 
 - **Absent is not empty.** A refusal, an `unmeasured` distance or a `hole` is
