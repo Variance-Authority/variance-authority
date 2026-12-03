@@ -96,7 +96,7 @@ fn stored(name: &str) -> (Fixture, String, super::Stored) {
     let read = read(&root.0.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
     let (made, pages, placed) = fold(&read, false).ok().expect("named packages to fold");
     let digest = super::manifest_digest(&index).unwrap();
-    let stored = super::Stored { format: super::FORMAT, index: digest, listed: None, workspaces: false, unmarked: false, made: Some(made), unmade: None, pages, placed };
+    let stored = super::Stored { format: super::FORMAT, index: digest, content: crate::index_chain::content_identity(chain.published()), inputs: None, listed: None, workspaces: false, unmarked: false, made: Some(made), unmade: None, pages, placed };
     (root, index, stored)
 }
 
@@ -252,12 +252,9 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     let first = carried(&scanned, &root, &index).unwrap().unwrap();
     assert!(!first.walked && !first.relisted && !first.kept && first.map.is_some());
     let folded = inode(&map_path(&index));
-    // The key is the manifest and the listing, so a kept map reads no segment of the chain.
-    let segments = format!("{index}.segments");
-    let aside = format!("{index}.aside");
-    std::fs::rename(&segments, &aside).unwrap();
+    // Reuse reads the path table to verify actual entry-resolution inputs,
+    // while skipping request decoding and runtime closure computation.
     let again = carried(&scanned, &root, &index).unwrap().unwrap();
-    std::fs::rename(&aside, &segments).unwrap();
     assert_eq!(inode(&map_path(&index)), folded, "nothing moved, so nothing was written");
     assert!(again.kept);
     assert_eq!(again.map.map(|map| (map.packages, map.areas)), Some((20, 4)));
@@ -302,6 +299,28 @@ fn in_git_an_index_published_again_folds_the_map_again_with_the_listing_and_the_
     assert!(!again.kept);
     assert_ne!(inode(&map_path(&index)), folded, "the manifest moved, so the map was folded again");
     assert_eq!(again.map.map(|map| (map.packages, map.areas)), Some((20, 4)));
+}
+
+#[test]
+fn metadata_only_publication_keeps_the_map_and_its_current_marker() {
+    let (_fixture, root, index) = indexed("metadata-only");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let before = std::fs::read(map_path(&index)).unwrap();
+    let published = std::fs::read(&index).unwrap();
+    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
+    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
+    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    assert!(!orient_map_page(index.clone(), None).unwrap().unwrap().current, "readers retain the raw manifest freshness guard until inputs are checked");
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let mut before: serde_json::Value = serde_json::from_slice(&before).unwrap();
+    let mut after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
+    before.as_object_mut().unwrap().remove("index");
+    after.as_object_mut().unwrap().remove("index");
+    assert_eq!(before, after, "rebinding changes provenance, not map answers");
+    assert!(orient_map_page(index, None).unwrap().unwrap().current);
 }
 
 #[test]
@@ -383,4 +402,23 @@ fn in_git_a_config_git_ignores_in_a_listed_directory_declares_no_output_for_the_
     assert!(declares("config-listed", false));
     // The scan reads the same directory from the listing, so the map agrees with it.
     assert!(!declares("config-ignored", true));
+}
+
+#[test]
+fn metadata_only_publication_checks_effective_git_marks() {
+    let (_fixture, root, index) = indexed("external-attributes");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let before: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
+    let published = std::fs::read(&index).unwrap();
+    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
+    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
+    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    std::fs::write(std::path::Path::new(&root).join(".git/global-attributes"), "*.ts linguist-generated\n").unwrap();
+    git(&root, &["config", "core.attributesFile", ".git/global-attributes"]);
+    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
+    assert_ne!(before["placed"], after["placed"], "new generated marks change the map's counted files");
 }

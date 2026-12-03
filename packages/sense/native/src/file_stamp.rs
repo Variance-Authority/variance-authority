@@ -16,6 +16,10 @@ pub(crate) struct Stamp {
 
 pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
     let metadata = std::fs::metadata(path).ok()?;
+    of(&metadata)
+}
+
+pub(crate) fn of(metadata: &std::fs::Metadata) -> Option<Stamp> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

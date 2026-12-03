@@ -23,7 +23,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use napi_derive::napi;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -50,57 +49,9 @@ use reach::Reached;
 #[path = "source_update_seed.rs"]
 mod seed;
 
-/// What an update needs that only the caller knows.
-#[napi(object)]
-#[derive(Clone)]
-pub struct UpdateOptions {
-    pub root: String,
-    pub index: String,
-    /// `TreeShape.config`: how resolution is configured, as `reuse.ts` digests it.
-    pub config: String,
-    pub largest_file: Option<u32>,
-    pub readers: Option<u32>,
-    pub tsconfig: Option<napi::Either<String, bool>>,
-    pub condition_names: Option<Vec<String>>,
-    pub builtins: Vec<String>,
-    pub code_extensions: Vec<String>,
-    /// `READABLE`: the extensions an edge is followed for.
-    pub readable: Vec<String>,
-    /// The parse stores a file is looked up in before it is opened, the first
-    /// the one this update adds its parses to (`parse_store.rs`). With them, an
-    /// index that does not exist yet is started here.
-    pub stores: Option<Vec<String>>,
-    /// `false` reads every file off the working tree, never out of Git's object store.
-    pub packs: Option<bool>,
-    /// This index as the repository's other checkouts keep it, the primary
-    /// first. One this update cannot stand on — none yet, or one damaged or
-    /// another release's — starts from the first of them that reads whole under
-    /// the same configuration, and reads only what differs from it.
-    pub others: Option<Vec<String>>,
-    /// This index as CI published it, tried after `others`: a row stands where the tree names its digest.
-    pub published: Option<Vec<String>>,
-}
-
-/// What an update did.
-#[napi(object)]
-pub struct Updated {
-    /// Files the index holds after the update.
-    pub files: u32,
-    /// Files opened to make it.
-    pub reread: u32,
-    /// Modules parsed to make it: the files opened that no store answered.
-    pub parsed: u32,
-    /// Whether records were published; an unchanged tree publishes none, and writes only a listing it carries.
-    pub published: bool,
-    /// What the file system refused, when it did: the index is then as it was.
-    pub refused: Option<String>,
-    /// Why a chain on disk was rebuilt rather than updated: `damaged`, or `other-version` when another release wrote it.
-    pub rebuilt: Option<String>,
-    /// The format version that release wrote, when `rebuilt` is `other-version`.
-    pub written: Option<u32>,
-    /// The index of another checkout this one started from, when it had none to stand on.
-    pub from: Option<String>,
-}
+#[path = "source_update_types.rs"]
+mod types;
+pub use types::{UpdateOptions, Updated};
 
 /// The tree an update is made against.
 pub(crate) struct Tree<'t> {
@@ -449,7 +400,10 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             };
             encoding.end();
             writing.push(&working);
-            return match crate::stages::timed("write", || { let done = written(&o.index, published, &references[..own], &writing, &replaced, layered); storing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)); done }) {
+            return match crate::stages::timed("write", || { let done = match (seeded, &published) {
+                (false, Over::Published(expected)) => crate::log::written_same_content(&o.index, expected, &references[..own], &writing, &replaced, layered),
+                _ => written(&o.index, published, &references[..own], &writing, &replaced, layered),
+            }; storing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)); done }) {
                 Ok(still) => Ok((Updated { files, reread, parsed, published: seeded && still, refused: None, rebuilt, written: version, from }, !still)),
                 Err(error) => Ok((Updated { files, reread, parsed, published: false, refused: Some(format!("{}: {error}", o.index)), rebuilt, written: version, from }, false)),
             };

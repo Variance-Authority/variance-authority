@@ -35,7 +35,7 @@ export interface StoreHead {
   readonly readStartedAt: string;
   /** The export list as a set, as `encodeHelpStore` states it. */
   readonly exportedDigest: string;
-  /** The index manifest the value was refreshed from; absent when it was read another way. */
+  /** The source manifest the value describes; absent when the value was read another way. */
   readonly indexDigest?: string;
   /** The package manifests the value was joined against, as `packagesDigest` states them. */
   readonly packagesDigest?: string;
