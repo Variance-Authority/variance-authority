@@ -4,7 +4,7 @@
  * What the kernel spends an `open` on, at one reader and at several: holds the
  * read pool at each width as you, samples it with macOS's `spindump` under
  * `sudo`, and counts the share of `open` inside each part of the kernel. Each
- * dump is kept, and named in the header of its column.
+ * dump is kept, in the directory it prints, and named in the header of its column.
  *
  * ```sh
  * node packages/sense/scripts/open-profile.mjs --root ~/dev/material-ui --widths 1,8 --seconds 5
@@ -56,6 +56,7 @@ for (const width of widths) {
   paths.push(path);
 }
 const counts = await Promise.all(paths.map((path) => sharesOfOpen(createInterface({ input: createReadStream(path) }))));
+console.log(`dumps kept in ${into}`);
 print(counts, paths);
 
 function print(counts, paths) {
