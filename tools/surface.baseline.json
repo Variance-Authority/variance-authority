@@ -2875,6 +2875,7 @@
     "names": {
       ".": {
         "Alias": "interface",
+        "AreaLines": "interface",
         "AreasAsked": "interface",
         "AskedLine": "interface",
         "BINDING": "const",
