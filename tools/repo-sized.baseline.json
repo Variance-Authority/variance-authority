@@ -544,10 +544,6 @@
     "count": 1
   },
   {
-    "at": "packages/sense/src/parse-store.ts rewritesParsed",
-    "count": 2
-  },
-  {
     "at": "packages/sense/src/reuse.ts shapeOf",
     "count": 1
   },
