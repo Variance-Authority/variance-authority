@@ -48,11 +48,15 @@ describe('variance proves --source', () => {
       expect(answered.out).toContain('1 more region not tried: one ask breaks at most 20, fewest other tests first\n');
     });
 
-    it('refuses a source file no test of the file entered, and a test file the record does not hold', async () => {
+    it('refuses a source file no test of the file entered, a test file the record does not hold, and either outside the checkout', async () => {
       await recorded();
 
       const unentered = await asks('test/total.check.mjs', 'src/ready.mjs', records('adds', 'test/total.check.mjs'));
       const unrecorded = await asks('test/nothing.check.mjs', 'src/log.mjs', records('adds', 'test/total.check.mjs'));
+      const sourceOutside = await asks('test/total.check.mjs', '../src/log.mjs', records('adds', 'test/total.check.mjs'));
+      const fileOutside = await run(['proves', '--file', '../test/total.check.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
+
+      for (const outside of [sourceOutside, fileOutside]) expect([outside.code, outside.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('is outside the checkout')]);
 
       expect([unentered.code, unentered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('the recording holds no region of src/ready.mjs that a test of test/total.check.mjs entered')]);
       expect([unrecorded.code, unrecorded.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('the recording holds no test declared in test/nothing.check.mjs')]);
