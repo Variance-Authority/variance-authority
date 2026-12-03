@@ -35,6 +35,7 @@ const ROWS: u8 = 2;
 const DELETED: u8 = 3;
 const TO_BASE: u8 = 4;
 const SEEN: u8 = 5;
+const SOURCE: u8 = 6;
 
 /// One request a file writes.
 pub(super) struct Site<'a> {
@@ -76,6 +77,7 @@ pub(super) struct State<'a> {
     /// The latest record past the base for each file it names: rows, or `None` for a tombstone.
     overrides: HashMap<&'a str, Option<Rows<'a>>>,
     pub seen: Option<Vec<&'a str>>,
+    pub source: Option<&'a str>,
     /// Where the last whole record ends.
     pub end: usize,
 }
@@ -105,10 +107,17 @@ impl<'a> State<'a> {
             if state.is_some() || record.u32()? != VERSION { return None; }
             let base = record.list(In::str)?;
             let internal = record.str()?;
-            *state = Some(State { base, internal, based: HashMap::new(), overrides: HashMap::new(), seen: None, end: 0 });
+            *state = Some(State { base, internal, based: HashMap::new(), overrides: HashMap::new(), seen: None, source: None, end: 0 });
             return record.done().then_some(());
         }
         let held = state.as_mut()?;
+        if kind == SOURCE && *based {
+            let source = record.str()?;
+            if !record.done() { return None; }
+            held.source = Some(source);
+            return Some(());
+        }
+        held.source = None;
         match kind {
             BASE_END if !*based => *based = true,
             ROWS => {
@@ -176,6 +185,12 @@ impl Writer {
     }
 
     pub fn bytes(&self) -> &[u8] { &self.out.bytes }
+}
+
+pub(super) fn source_marker(source: &str) -> Vec<u8> {
+    let mut writer = Writer::default();
+    writer.record(|out| { out.u8(SOURCE); out.str(source); });
+    writer.bytes().to_vec()
 }
 
 fn open_layers(segments: &[Vec<u8>]) -> Option<Vec<Layer<'_>>> {

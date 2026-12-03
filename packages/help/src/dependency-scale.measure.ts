@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ import { refreshDependencyLexicon } from './dependency-lexicon.js';
  * Each corpus is indexed once through the CLI into a cache of its own, so every
  * question reads a published generation the way a user's does. The catalogue is
  * then refreshed cold (no lexicon on disk), again over the unchanged install and index, and once more
- * with the root manifest's modification time moved, so it reads again what its stamps no longer vouch for. Four answers are timed end to end, node start
+ * with a byte added to the root manifest, so it reads again what it no longer holds. Four answers are timed end to end, node start
  * included, and each must come in under a second warm; `ask packages` is one of them because it needs no
  * argument, so nothing narrows what it reads. So is `orient` over the start point, which reads
  * the package graph, the external requests and the recorded cases. Its cost is the working-tree reading,
@@ -82,18 +82,19 @@ for (const corpus of CORPORA) {
       removed();
       const cold = await awaited(() => refreshDependencyLexicon(corpus.root));
       const nothing = await awaited(() => refreshDependencyLexicon(corpus.root));
-      // The stamps are what let a refresh do nothing. One that moves sends it to read everything again and
-      // reuse what it can, which is the path a changed install takes.
+      // What the catalogue read is what lets a refresh do nothing, and a time moved with the bytes unchanged
+      // keeps it. A manifest whose bytes changed sends it to read everything again and reuse what it can,
+      // which is the path a changed install takes.
       const manifest = join(corpus.root, 'package.json');
-      const { atime, mtime } = statSync(manifest);
+      const held = readFileSync(manifest);
       let warm: { ms: number; value: Awaited<ReturnType<typeof refreshDependencyLexicon>> };
       try {
-        utimesSync(manifest, atime, new Date(mtime.getTime() + 1000));
+        writeFileSync(manifest, Buffer.concat([held, Buffer.from('\n')]));
         warm = await awaited(() => refreshDependencyLexicon(corpus.root));
       } finally {
-        utimesSync(manifest, atime, mtime);
+        writeFileSync(manifest, held);
       }
-      // Restoring the time moved the stamp back, which the next refresh reads again; it is not the edit's.
+      // Restoring the bytes is a change too, which the next refresh reads again; it is not the edit's.
       await refreshDependencyLexicon(corpus.root);
       // One source file gains an import. The index gains a segment, and the refresh appends that file's
       // requests to the sites it kept; the catalogue must be the one a refresh from nothing gives.

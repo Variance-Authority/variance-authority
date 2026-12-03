@@ -31,6 +31,7 @@ pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
 const META: usize = 9;
 const GENERATED_AT: usize = 3;
+const INDEX: usize = 7;
 
 pub(crate) fn graph_digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
@@ -143,20 +144,21 @@ pub fn encode_help_store(store: HelpStore, exported: Vec<NamedExport>, meta: Opt
     let deep = [&store.deep, &store.by_path, &store.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let packages: Vec<PackageRef> = store.packages.iter().map(PackageRef::from).collect();
     let input = StoreRef { packages: &packages, deep, unreadable: &store.unreadable };
-    let (bytes, digest) = encode(&input, &exported, meta.as_ref(), None);
+    let (bytes, digest) = encode(&input, &exported, meta.as_ref(), None, None, None);
     EncodedStore { bytes: bytes.into(), exported: digest }
 }
 
 /// The same store with a new `generatedAt`: every column but the head's is copied as it is.
 #[napi(catch_unwind)]
 pub fn restamp_help_store(bytes: Buffer, generated_at: String) -> napi::Result<Buffer> {
-    restamped(&bytes, &generated_at).map(Into::into).map_err(napi::Error::from_reason)
+    restamped(&bytes, &generated_at, None).map(Into::into).map_err(napi::Error::from_reason)
 }
 
-fn restamped(bytes: &[u8], generated_at: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn restamped<'a>(bytes: &'a [u8], generated_at: &'a str, index: Option<&'a str>) -> Result<Vec<u8>, String> {
     let stored = Stored::open_as(bytes, FORMAT, VERSION)?;
     let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
     meta[GENERATED_AT] = Some(generated_at);
+    if let Some(index) = index { meta[INDEX] = Some(index); }
     let mut columns = Vec::from(head_columns(&meta));
     columns.extend(stored.columns().into_iter().filter(|(name, _, _)| !is_head(name)).map(|(name, width, bytes)| segment::column(name.to_owned(), width, bytes.to_vec())));
     Ok(segment::encode_as(FORMAT, VERSION, columns))
@@ -374,7 +376,7 @@ use crate::help_store_encode::body_of;
 
 /// The store's bytes and the digest of `exported`: `digest` when the caller
 /// holds it, computed beside the body when not.
-pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>) -> (Vec<u8>, String) {
+pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>) -> (Vec<u8>, String) {
     let (body, digest) = rayon::join(|| body_of(input, exported),|| digest.map_or_else(|| exported_digest(exported), str::to_owned));
     let meta: [Option<&str>; META] = match meta {
         Some(held) => [
@@ -385,6 +387,10 @@ pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&S
         None => [None, None, None, None, None, Some(&digest), None, None, None],
     };
     let mut columns = Vec::from(head_columns(&meta));
+    if let Some(inputs) = inputs {
+        columns.push(segment::u8s(crate::publication_inputs::COLUMN, serde_json::to_vec(inputs).expect("file input stamps serialize")));
+    }
+    if let Some(source) = source { columns.push(segment::u8s(crate::publication_inputs::SOURCE, source.as_bytes().to_vec())); }
     columns.extend(body);
     (segment::encode_as(FORMAT, VERSION, columns), digest)
 }

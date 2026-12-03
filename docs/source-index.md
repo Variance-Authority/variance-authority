@@ -50,8 +50,12 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 - **The index.** How many files it holds, how many it read again, and where it
   is.
 - **The code map.** The map `variance ask orient` prints, built from the index
-  and written beside it as `source-index.bin.map`. With the index and the
-  manifests unchanged, the kept map stands. With nothing to fold, the line
+  and written beside it as `source-index.bin.map`. The kept map stands while
+  the index's content and the manifests stand, git answers each listing
+  question its fold asked as it did, and every file its fold read outside the
+  index, such as a tsconfig or a git attributes file, still holds what it held. An update that rewrote only the index's
+  metadata, such as a compaction or a file touched without a change, keeps the
+  map and binds it to the new index. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none
@@ -74,9 +78,10 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 - **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written. With the index and the manifests unchanged, the
-  questions published last are kept, and their line prints
-  `questions: kept at <time>` with the reason.
+  could not be written. With the index's content, the manifests, the READMEs
+  and the other files they were read from unchanged, the questions published
+  last are kept, and their line prints `questions: kept at <time>` with the
+  reason. The dependencies are kept the same way.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live

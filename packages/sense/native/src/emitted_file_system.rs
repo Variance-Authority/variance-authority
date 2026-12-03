@@ -4,6 +4,8 @@
 
 // compass: variance-authority.reach.source-scan
 
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,8 +13,10 @@ use std::time::UNIX_EPOCH;
 
 use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
+use rustc_hash::FxBuildHasher;
 
 use super::{Emitted, Known, Origin};
+use crate::publication_inputs::Look;
 
 pub(super) fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
@@ -105,8 +109,14 @@ impl FileSystem for Emitted {
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         match self.origin(path) {
             Origin::Disk if self.known(path).map_or_else(|| self.absent(path), |known| known != Known::File) => Err(not_found()),
-            Origin::Disk => std::fs::read(path),
-            Origin::Source(source) => std::fs::read(source),
+            Origin::Disk => {
+                self.see(path, Look::Whole);
+                std::fs::read(path)
+            }
+            Origin::Source(source) => {
+                self.see(&source, Look::Whole);
+                std::fs::read(source)
+            }
             Origin::Directory | Origin::Nowhere => Err(not_found()),
         }
     }
@@ -129,7 +139,10 @@ impl FileSystem for Emitted {
             Origin::Disk => match self.known(path) {
                 Some(known) => listed(known),
                 None if self.absent(path) => Err(not_found()),
-                None => FileSystemOs::symlink_metadata(path),
+                None => {
+                    self.see(path, Look::Link);
+                    FileSystemOs::symlink_metadata(path)
+                }
             },
             _ => self.metadata(path),
         }
@@ -139,7 +152,10 @@ impl FileSystem for Emitted {
         match self.origin(path) {
             Origin::Disk => match self.known(path) {
                 None if self.absent(path) => Err(not_found().into()),
-                None => FileSystemOs::read_link(path),
+                None => {
+                    self.see(path, Look::Link);
+                    FileSystemOs::read_link(path)
+                }
                 Some(Known::Absent) => Err(not_found().into()),
                 Some(_) => Err(io::Error::from(io::ErrorKind::InvalidInput).into()),
             },
@@ -152,12 +168,47 @@ impl FileSystem for Emitted {
             // A listed path is spelled under the canonical root with no link in it.
             Origin::Disk => match self.known(path) {
                 None if self.absent(path) => Err(not_found()),
-                None => FileSystemOs::canonicalize(path),
+                None => {
+                    self.see(path, Look::Canonical);
+                    FileSystemOs::canonicalize(path)
+                }
                 Some(Known::Absent) => Err(not_found()),
                 Some(_) => Ok(path.to_owned()),
             },
             Origin::Nowhere => Err(not_found()),
             Origin::Directory | Origin::Source(_) => self.canonical(path),
         }
+    }
+}
+
+/// The names one directory holds, and each folded to lower case, for a disk
+/// that may ignore it. A name outside ASCII may be held, unless held exactly:
+/// a disk may open it through another Unicode spelling, as APFS opens a
+/// decomposed name through the composed one, and the disk is asked.
+pub(super) struct Names {
+    pub(super) exact: HashSet<OsString, FxBuildHasher>,
+    folded: HashSet<String, FxBuildHasher>,
+}
+
+impl Names {
+    /// A directory that is not there, or is a file, holds nothing.
+    pub(super) fn of(directory: &Path) -> Option<Arc<Self>> {
+        let entries = match std::fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                return Some(Arc::new(Self { exact: HashSet::default(), folded: HashSet::default() }));
+            }
+            Err(_) => return None,
+        };
+        let mut exact = HashSet::default();
+        for entry in entries {
+            exact.insert(entry.ok()?.file_name());
+        }
+        let folded = exact.iter().map(|name: &OsString| name.to_string_lossy().to_lowercase()).collect();
+        Some(Arc::new(Self { exact, folded }))
+    }
+
+    pub(super) fn may_hold(&self, name: &OsStr) -> bool {
+        self.exact.contains(name) || !name.is_ascii() || self.folded.contains(&name.to_string_lossy().to_lowercase())
     }
 }

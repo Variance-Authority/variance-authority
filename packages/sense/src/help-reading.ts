@@ -136,8 +136,10 @@ export interface HelpPublish {
   readonly generatedAt: string;
   /** When the read behind the value began, before any of it was read. */
   readonly readStartedAt: string;
-  /** The digest of the index manifest the reading was made from; absent when the value holds what no manifest says. */
+  /** Full-byte source manifest digest; absent for a value no published index describes. */
   readonly indexDigest?: string;
+  /** Writer-proven identity used to reuse payloads while retaining raw-manifest provenance. */
+  readonly sourceIdentity?: string;
   /** What the package manifests the value was joined against state, as the store keeps it. */
   readonly packagesDigest: string;
   /** The directory every recorded path is relative to, under which READMEs are read. */
@@ -246,6 +248,8 @@ export interface NativeHelp {
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
+  sourcePublicationIdentity?(manifest: Uint8Array): string | null;
+  reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
@@ -331,6 +335,16 @@ export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport
 /** The same store with a new `generatedAt`: the body is copied as it is. */
 export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8Array {
   return entry('restampHelpStore')(bytes, generatedAt);
+}
+
+/** Identity of the source facts the manifest bytes `manifest` name, retained when a writer proves only metadata changed. */
+export function sourcePublicationIdentity(manifest: Uint8Array): string | undefined {
+  return entry('sourcePublicationIdentity')(manifest) ?? undefined;
+}
+
+/** Keep a proven equivalent publication and rebind its source-manifest provenance when needed. */
+export async function reusableHelpPublication(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | undefined> {
+  return await entry('reusableHelpPublication')(root, graphRoot, index, sourceIndex, manifest, source, packages) ?? undefined;
 }
 
 /**

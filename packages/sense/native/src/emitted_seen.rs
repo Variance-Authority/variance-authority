@@ -1,0 +1,53 @@
+//! What a view notes of the questions it asks, so a kept publication can ask
+//! them again: the disk's answers in [`Seen`], and the listing's spelled as
+//! [`Seen`] keeps them.
+// compass: variance-authority.reach.source-scan
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::Arc;
+
+use super::{Emitted, Listing};
+use crate::publication_inputs::{Look, Seen};
+
+impl Emitted {
+    /// This view, noting in `seen` each question it asks of the disk and of
+    /// git's listing, before it uses the answer.
+    pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
+        self.configs.seen = Some(seen);
+        self
+    }
+
+    pub(crate) fn see(&self, path: &Path, look: Look) {
+        if let Some(seen) = &self.configs.seen { seen.disk(path, look) }
+    }
+
+    /// The listing's answer to `question` about `path`, spelled as [`Seen`] keeps it; `None` for a question it is never asked.
+    pub(crate) fn answer(&self, path: &Path, question: char) -> Option<String> {
+        let (root, listing) = match &self.listed { Some((root, listing)) => (Some(root.as_path()), Some(listing.as_ref())), None => (None, None) };
+        Some(match question {
+            'k' => format!("{:?}", self.known_now(path)),
+            'v' => self.vouched_now(path).to_string(),
+            'd' => spelled_names(names_listed(root.zip(listing), path)),
+            's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
+            _ => return None,
+        })
+    }
+
+    pub(super) fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
+        if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
+    }
+}
+
+/// The declaration names git lists in `directory`, when it lists it.
+pub(super) fn names_listed<'a>(listed: Option<(&Path, &'a Listing)>, directory: &Path) -> Option<&'a Vec<OsString>> {
+    let (root, listing) = listed?;
+    listing.directories.get(directory.strip_prefix(root).ok()?)
+}
+
+/// Names as [`Seen`] keeps them: sorted, since the listing holds them in no order.
+pub(super) fn spelled_names(names: Option<&Vec<OsString>>) -> String {
+    let mut names: Option<Vec<&OsString>> = names.map(|names| names.iter().collect());
+    if let Some(names) = &mut names { names.sort() }
+    format!("{names:?}")
+}

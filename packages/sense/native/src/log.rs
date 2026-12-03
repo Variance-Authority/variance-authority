@@ -58,6 +58,10 @@ struct Manifest<'a> {
     /// held still is never fooled by a writer republishing what it read, after
     /// another removed a segment it named.
     generation: u64,
+    /// An earlier manifest's source identity, only for a proven equivalent rewrite.
+    /// Ordinary writes omit it, so any other writer invalidates preserved identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
 }
 
 /// The `generation` a manifest carries, or none: a legacy or malformed file.
@@ -97,6 +101,34 @@ pub(crate) enum Over<'a> {
     Nothing,
     /// These bytes, as `Chain::published` read them.
     Published(&'a [u8]),
+    /// A derived publication names the exact manifest by its full-byte SHA-256.
+    Digest(&'a str),
+}
+
+/// A writer's lock and the manifest it checked while holding it. Derived
+/// publishers keep the same guard through their metadata replacement.
+pub(crate) struct Locked {
+    _lock: File,
+    published: Option<Vec<u8>>,
+}
+
+impl Locked {
+    pub(crate) fn at(path: &str, over: Over) -> io::Result<Option<Self>> {
+        let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
+        lock.lock()?;
+        let now = match fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        let still = match over {
+            Over::Anything => true,
+            Over::Nothing => now.is_none(),
+            Over::Published(bytes) => now.as_deref() == Some(bytes),
+            Over::Digest(digest) => now.as_deref().is_some_and(|bytes| crate::help_store::graph_digest(bytes) == digest),
+        };
+        Ok(still.then_some(Self { _lock: lock, published: now }))
+    }
 }
 
 /// Write `segments`, then a manifest at `path` naming `kept` and them, in
@@ -112,23 +144,19 @@ pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[
 /// says, and `working` of the segments named the working layer. `false`, with
 /// nothing written, when another writer moved the chain after it was read.
 pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, over, kept, segments, replaced, working, None)
+}
+
+/// A proven metadata-only rewrite or compaction. The exact expected manifest
+/// still guards the write; only derived publications retain their identity.
+pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, Over::Published(expected), kept, segments, replaced, working, crate::index_chain::content_identity(expected))
+}
+
+fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<bool> {
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
-    let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
-    lock.lock()?;
-    let now = match fs::read(path) {
-        Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
-    let still = match over {
-        Over::Anything => true,
-        Over::Nothing => now.is_none(),
-        Over::Published(bytes) => now.as_deref() == Some(bytes),
-    };
-    if !still {
-        return Ok(false);
-    }
+    let Some(held) = Locked::at(path, over)? else { return Ok(false) };
     let added: Vec<LogSegment> = segments
         .iter()
         .map(|bytes| LogSegment {
@@ -142,7 +170,8 @@ pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&
         version: 1,
         segments: &next,
         working,
-        generation: now.as_deref().map_or(0, generation_of) + 1,
+        generation: held.published.as_deref().map_or(0, generation_of) + 1,
+        content,
     })
     .map_err(io::Error::other)?;
     let mut scratch_files = Scratch(Vec::new());

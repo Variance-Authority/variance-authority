@@ -46,7 +46,6 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -58,6 +57,7 @@ use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 
 use crate::conditions::{normalize, Configs};
+use crate::publication_inputs::Look;
 pub(crate) use crate::listing::{Entry, Known, Listing};
 
 /// What TypeScript emits, and the sources each is emitted from, in the order
@@ -204,7 +204,9 @@ impl Emitted {
     /// What git lists at a path spelled from the listed root, or `None` with
     /// no listing, or one git did not answer.
     pub(crate) fn spelled(&self, spelled: &str) -> Option<Entry> {
-        self.listed.as_ref()?.1.spelled(spelled)
+        let entry = self.listed.as_ref().and_then(|(_, listing)| listing.spelled(spelled));
+        self.saw(Path::new(spelled), 's', || format!("{entry:?}"));
+        entry
     }
 
     /// Whether a path lies in a build's output, where what is there is read
@@ -262,6 +264,12 @@ impl Emitted {
 
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
+        let known = self.known_now(path);
+        self.saw(path, 'k', || format!("{known:?}"));
+        known
+    }
+
+    fn known_now(&self, path: &Path) -> Option<Known> {
         let (root, listing) = self.listed.as_ref()?;
         listing.known(path.strip_prefix(root).ok()?)
     }
@@ -271,7 +279,10 @@ impl Emitted {
         match self.known(path) {
             Some(known) => listed(known),
             None if self.absent(path) => Err(not_found()),
-            None => FileSystemOs::metadata(path),
+            None => {
+                self.see(path, Look::Whole);
+                FileSystemOs::metadata(path)
+            }
         }
     }
 
@@ -300,11 +311,20 @@ impl Emitted {
     fn directory_names_match(&self, directory: &Path, matches: impl FnOnce(&Names) -> bool) -> bool {
         let known = self.entries.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.entries.entry(directory.to_owned()).or_default()));
-        cell.get_or_init(|| Names::of(directory)).as_deref().is_some_and(matches)
+        cell.get_or_init(|| {
+            self.see(directory, Look::Whole);
+            Names::of(directory)
+        }).as_deref().is_some_and(matches)
     }
 
     /// Whether git vouches the path is a regular file.
     pub fn vouched(&self, path: &Path) -> bool {
+        let vouched = self.vouched_now(path);
+        self.saw(path, 'v', || vouched.to_string());
+        vouched
+    }
+
+    fn vouched_now(&self, path: &Path) -> bool {
         self.listed
             .as_ref()
             .is_some_and(|(root, listing)| path.strip_prefix(root).is_ok_and(|rest| listing.is_file(rest)))
@@ -327,32 +347,40 @@ impl Emitted {
             real = real.parent().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         }
         let rest = path.strip_prefix(real).map_err(|_| io::Error::from(io::ErrorKind::NotFound))?;
+        self.see(real, Look::Canonical);
         Ok(FileSystemOs::canonicalize(real)?.join(rest))
     }
 }
 
 fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listing)>) -> Vec<Layout> {
-    let under = listed.and_then(|(root, listing)| Some((listing, directory.strip_prefix(root).ok()?)));
-    if let Some((listing, rest)) = under {
-        // Git keeps nothing beneath a symlink, so a directory it lists is its
-        // own real path, and holds what git lists in it.
-        if let Some(names) = listing.directories.get(rest) {
-            return declare(configs, directory, directory, names);
-        }
+    let seen = configs.seen.as_deref();
+    let names_at = |path: &Path| {
+        let names = names_listed(listed, path);
+        if let Some(seen) = seen { seen.listed(path, 'd', || spelled_names(names)) }
+        names
+    };
+    let see = |path: &Path, look| if let Some(seen) = seen { seen.disk(path, look) };
+    // Git keeps nothing beneath a symlink, so a directory it lists is its
+    // own real path, and holds what git lists in it.
+    if let Some(names) = names_at(directory) {
+        return declare(configs, directory, directory, names);
     }
-    if !directory.join("package.json").is_file() {
+    let manifest = directory.join("package.json");
+    see(&manifest, Look::Whole);
+    if !manifest.is_file() {
         return Vec::new();
     }
+    see(directory, Look::Canonical);
     let Ok(real) = std::fs::canonicalize(directory) else {
         return Vec::new();
     };
     if published(&real) {
         return Vec::new();
     }
-    let listing = listed.and_then(|(root, listing)| listing.directories.get(real.strip_prefix(root).ok()?));
-    if let Some(names) = listing {
+    if let Some(names) = names_at(&real) {
         return declare(configs, directory, &real, names);
     }
+    see(&real, Look::Whole);
     let Ok(entries) = std::fs::read_dir(&real) else {
         return Vec::new();
     };
@@ -433,42 +461,13 @@ fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Optio
     }))
 }
 
-/// The names one directory holds, and each folded to lower case, for a disk
-/// that may ignore it. A name outside ASCII may be held, unless held exactly:
-/// a disk may open it through another Unicode spelling, as APFS opens a
-/// decomposed name through the composed one, and the disk is asked.
-struct Names {
-    exact: HashSet<OsString, FxBuildHasher>,
-    folded: HashSet<String, FxBuildHasher>,
-}
-
-impl Names {
-    /// A directory that is not there, or is a file, holds nothing.
-    fn of(directory: &Path) -> Option<Arc<Self>> {
-        let entries = match std::fs::read_dir(directory) {
-            Ok(entries) => entries,
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-                return Some(Arc::new(Self { exact: HashSet::default(), folded: HashSet::default() }));
-            }
-            Err(_) => return None,
-        };
-        let mut exact = HashSet::default();
-        for entry in entries {
-            exact.insert(entry.ok()?.file_name());
-        }
-        let folded = exact.iter().map(|name: &OsString| name.to_string_lossy().to_lowercase()).collect();
-        Some(Arc::new(Self { exact, folded }))
-    }
-
-    fn may_hold(&self, name: &OsStr) -> bool {
-        self.exact.contains(name) || !name.is_ascii() || self.folded.contains(&name.to_string_lossy().to_lowercase())
-    }
-}
+#[path = "emitted_seen.rs"]
+mod seen;
+use seen::{names_listed, spelled_names};
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
-pub(crate) use file_system::file_metadata_stamp;
-use file_system::{listed, not_found};
+use file_system::{listed, not_found, Names};
 
 #[cfg(all(test, unix))]
 #[path = "emitted_tests.rs"]

@@ -128,8 +128,13 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                 .collect(),
         })
         .collect();
-    let digest = crate::digest::of_string(&serde_json::to_string(&shape).ok()?);
-    let targets = [published, unentered, declared].map(|set| set.into_iter().collect());
+    let targets: [Vec<String>; 3] = [published, unentered, declared].map(|set| {
+        let mut names: Vec<_> = set.into_iter().collect();
+        names.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+        names
+    });
+    let entered: Vec<_> = entries.iter().map(|entry| (&entry.key, &entry.file)).collect();
+    let digest = crate::digest::of_string(&serde_json::to_string(&(shape, &targets, entered, &unreadable)).ok()?);
     Some(Manifests { workspaces, packages, entries, targets, digest, unreadable })
 }
 

@@ -2353,9 +2353,11 @@ recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
 dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
-could not be written. An unchanged index and unchanged manifests keep the
-questions published last, and their line prints `questions: kept at <time>`
-with the reason. On Unix, under a Watchman watch that has caught up, a
+could not be written. The code map, the dependencies and the questions are each
+kept while the index's content and every file they were read
+from outside it stand, after a compaction or a file touched without a change
+too, and the questions line then prints `questions: kept at <time>` with the
+reason. On Unix, under a Watchman watch that has caught up, a
 `grep index:` line follows a published or kept questions line and says how many
 files the [grep index](https://variance-authority.dev/docs/source-index#publishing-it)
 has signed. An index the file system refuses

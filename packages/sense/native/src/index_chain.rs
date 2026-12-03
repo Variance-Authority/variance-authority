@@ -34,6 +34,7 @@ struct Manifest {
     /// How many of the last segments are the working layer (`log.rs`).
     #[serde(default)]
     working: usize,
+    content: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -162,6 +163,12 @@ fn read_chain_once(path: &str) -> Result<Option<Chain>, String> {
 /// `decodeManifest` and `manifestIsValid`: the header's length is the rest of
 /// the file, and every reference is a `v1:` digest with a length.
 fn manifest(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
+    let parsed = decoded_manifest(bytes)?;
+    let working = parsed.working.min(parsed.segments.len());
+    Some((parsed.segments, working))
+}
+
+fn decoded_manifest(bytes: &[u8]) -> Option<Manifest> {
     let length = u32::from_le_bytes(bytes.get(MAGIC.len()..HEADER_BYTES)?.try_into().ok()?) as usize;
     if length != bytes.len() - HEADER_BYTES {
         return None;
@@ -171,21 +178,38 @@ fn manifest(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
         let hex = reference.digest.strip_prefix("v1:").unwrap_or("");
         hex.len() == 32 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     });
-    let working = parsed.working.min(parsed.segments.len());
-    (parsed.format == "variance-authority-immutable-log" && parsed.version == 1 && digests).then_some((parsed.segments, working))
+    let content = parsed.content.as_ref().is_none_or(|value| value.len() == 64 && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+    (parsed.format == "variance-authority-immutable-log" && parsed.version == 1 && digests && content).then_some(parsed)
 }
 
-/// The segments the manifest at `path` names, oldest first: their digests are the chain's identity, read
-/// without opening a segment, with how many of the last are the working layer. A missing file, a legacy
-/// single-segment file and a malformed manifest have none, and a refresh that finds none reads the chain.
-pub(crate) fn manifest_references(path: &str) -> Option<(Vec<Reference>, usize)> {
-    manifest_references_of(&std::fs::read(path).ok()?)
+/// Legacy segments/manifests use their original byte identity. A current
+/// manifest may carry a writer-proven equivalent identity; malformed logs refuse.
+pub(crate) fn content_identity(bytes: &[u8]) -> Option<String> {
+    if !bytes.starts_with(MAGIC) { return Some(crate::help_store::graph_digest(bytes)); }
+    let parsed = decoded_manifest(bytes)?;
+    Some(parsed.content.unwrap_or_else(|| crate::help_store::graph_digest(bytes)))
 }
 
-/// `manifest_references` over manifest bytes a caller already read.
+pub(crate) fn source_identity(path: &str) -> Option<String> { content_identity(&std::fs::read(path).ok()?) }
+
+/// Identity of the source facts the manifest `manifest` names, retained only across writer-proven equivalent rewrites.
+#[napi_derive::napi]
+pub fn source_publication_identity(manifest: napi::bindgen_prelude::Buffer) -> Option<String> { content_identity(&manifest) }
+
+/// The segments the manifest `bytes` name, oldest first: their digests are the chain's identity, read
+/// without opening a segment, with how many of the last are the working layer. A legacy single-segment
+/// file and a malformed manifest have none, and a refresh that finds none reads the chain.
 pub(crate) fn manifest_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
     if !bytes.starts_with(MAGIC) { return None; }
     manifest(bytes)
+}
+
+/// `manifest_references_of` and `content_identity` of the same bytes: the chain a reader follows and the
+/// identity it records are one manifest's, however the file moves between reads. A file with no chain has
+/// neither.
+pub(crate) fn sourced_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usize, String)> {
+    let (references, working) = manifest_references_of(bytes)?;
+    Some((references, working, content_identity(bytes)?))
 }
 
 /// The segments of `chain` past its first `known`, for a reader that already holds the first `known`, each
@@ -283,8 +307,22 @@ mod tests {
     }
 
     fn segment_file(path: &str) -> std::path::PathBuf {
-        let (references, _) = manifest_references(path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(path).unwrap()).unwrap();
         std::path::PathBuf::from(crate::log::file_name(&format!("{path}.segments"), &references[0].digest))
+    }
+
+    #[test]
+    fn the_chain_and_the_identity_read_from_one_manifests_bytes_are_that_manifests() {
+        let (directory, path, _) = published("sourced");
+        let first = std::fs::read(&path).unwrap();
+        crate::log::publish(&path, &[], &[b"replaced".as_slice()], &[]).unwrap();
+        assert_ne!(source_identity(&path), content_identity(&first), "the file moved on after its bytes were read");
+        let named = |references: Vec<Reference>| references.into_iter().map(|reference| reference.digest).collect::<Vec<_>>();
+        let (references, working) = manifest_references_of(&first).unwrap();
+        let sourced = sourced_references_of(&first).map(|(references, working, identity)| (named(references), working, identity));
+        assert_eq!(sourced, Some((named(references), working, content_identity(&first).unwrap())));
+        assert!(sourced_references_of(b"a legacy single segment").is_none(), "a file with no chain has no identity for one");
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -293,7 +331,7 @@ mod tests {
         let mut changed = segment.clone();
         *changed.last_mut().unwrap() ^= 1;
         std::fs::write(segment_file(&path), &changed).unwrap();
-        let (references, _) = manifest_references(&path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
         let read = read_chain_once(&path).unwrap().unwrap();
         assert_eq!((read.dropped, read.segments), (0, vec![changed.clone()]));
         assert_eq!(read_tail(&path, &references, 0), Some(vec![changed]));
@@ -304,7 +342,7 @@ mod tests {
     fn a_segment_of_another_length_ends_the_chain() {
         let (directory, path, segment) = published("short");
         std::fs::write(segment_file(&path), &segment[1..]).unwrap();
-        let (references, _) = manifest_references(&path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(read_chain_once(&path).unwrap().unwrap().dropped, 1);
         assert_eq!(read_tail(&path, &references, 0), None);
         std::fs::remove_dir_all(directory).unwrap();

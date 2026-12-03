@@ -1,0 +1,214 @@
+//! What a fresh publication saw of files outside source facts, absent nearer
+//! READMEs included, and whether each of those observations still stands.
+// compass: variance-authority.report.agent-surface
+
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use dashmap::DashMap;
+use rustc_hash::FxBuildHasher;
+
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::file_stamp::{self, Stamp};
+use crate::help_store::graph_digest;
+
+/// What a probe found at a path that was there.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Kind { File, Directory, Symlink }
+
+/// One observation, as narrow as what the fresh path used: a probe keeps only
+/// the kind, a read the bytes and a listing the names, each with its kind and,
+/// for a link, where it points. A stamp is taken before the read it vouches
+/// for, so a change racing the read is a miss, never a keep.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum State {
+    Missing,
+    Kind(Kind),
+    Read { stamp: Stamp, digest: String },
+    Names { stamp: Stamp, digest: String },
+    Canonical(String),
+    Unknown,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Input { pub path: String, pub state: State }
+
+/// What is at `path`: through a link when `follow`, the link itself otherwise.
+pub(crate) fn probed(path: &Path, follow: bool) -> State {
+    let found = if follow { fs::metadata(path) } else { fs::symlink_metadata(path) };
+    match found {
+        Ok(metadata) if metadata.file_type().is_symlink() => State::Kind(Kind::Symlink),
+        Ok(metadata) if metadata.is_dir() => State::Kind(Kind::Directory),
+        Ok(_) => State::Kind(Kind::File),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => State::Missing,
+        Err(_) => State::Unknown,
+    }
+}
+
+/// `path`'s bytes, and the observation that holds while they stay the same.
+pub(crate) fn read(path: &Path) -> io::Result<(Vec<u8>, State)> {
+    let stamp = file_stamp::stamp(path);
+    let bytes = fs::read(path)?;
+    let state = stamp.map_or(State::Unknown, |stamp| State::Read { stamp, digest: graph_digest(&bytes) });
+    Ok((bytes, state))
+}
+
+/// The names in directory `path`, sorted, and the observation that holds
+/// while the same names are there as the same kinds, each link pointing where
+/// it pointed.
+pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
+    let stamp = file_stamp::stamp(path);
+    let (listed, digest) = listing(path)?;
+    let state = stamp.map_or(State::Unknown, |stamp| State::Names { stamp, digest });
+    Ok((listed, state))
+}
+
+fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
+    let mut entries = fs::read_dir(path)?.map(|entry| {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        // A link renamed over another of the same name moves where a name resolves, and nothing else in the listing.
+        let target = if kind.is_symlink() { Some(fs::read_link(entry.path())?.into_os_string()) } else { None };
+        Ok((entry.file_name(), if kind.is_symlink() { b'l' } else if kind.is_dir() { b'd' } else { b'f' }, target))
+    }).collect::<io::Result<Vec<_>>>()?;
+    entries.sort();
+    let mut joined = Vec::new();
+    for (name, kind, target) in &entries {
+        joined.extend_from_slice(name.as_encoded_bytes());
+        joined.extend([0, *kind]);
+        joined.extend(target.iter().flat_map(|target| target.as_encoded_bytes().iter().copied()));
+        joined.push(0);
+    }
+    Ok((entries.iter().map(|(name, ..)| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
+}
+
+/// What is at `path` as a read or a listing of it vouches for: a file's bytes, a directory's names, or that
+/// nothing is there.
+pub(crate) fn observed(path: &Path) -> State {
+    match probed(path, true) {
+        State::Kind(Kind::File) => read(path).map_or(State::Unknown, |(_, state)| state),
+        State::Kind(Kind::Directory) => names(path).map_or(State::Unknown, |(_, state)| state),
+        other => other,
+    }
+}
+
+/// Where `path` resolves, links on the way followed.
+pub(crate) fn canonical(path: &Path) -> State {
+    match fs::canonicalize(path) {
+        Ok(resolved) => State::Canonical(resolved.to_string_lossy().into_owned()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => State::Missing,
+        Err(_) => State::Unknown,
+    }
+}
+
+/// Whether what `input` saw under `root` still stands. A stamp that moved is
+/// settled by the bytes or names it vouched for; `Unknown` never holds.
+pub(crate) fn holds(root: &Path, input: &Input) -> bool {
+    stands(&root.join(&input.path), &input.state)
+}
+
+/// Whether `state`, observed at `path`, still stands.
+pub(crate) fn stands(path: &Path, state: &State) -> bool {
+    match state {
+        State::Missing | State::Kind(Kind::File | Kind::Directory) => probed(path, true) == *state,
+        State::Kind(Kind::Symlink) => probed(path, false) == *state,
+        State::Read { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || fs::read(path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
+        State::Names { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || listing(path).is_ok_and(|(_, listed)| listed == *digest),
+        State::Canonical(_) => canonical(path) == *state,
+        State::Unknown => false,
+    }
+}
+
+/// Whether every one of `inputs` holds, checked on every core at once.
+pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
+    let check = || inputs.par_iter().all(|input| holds(root, input));
+    match crate::acquire::opening_pool(None, inputs.len()) {
+        Ok(pool) => pool.install(check),
+        Err(_) => check(),
+    }
+}
+
+/// The variables that say which index, configuration and repository git reads, as one digest: the `GIT_` ones,
+/// `HOME` and `XDG_CONFIG_HOME`. What git answered under one digest is not taken for its answer under another.
+pub(crate) fn env_digest(vars: impl IntoIterator<Item = (OsString, OsString)>) -> String {
+    let mut read: Vec<(OsString, OsString)> = vars.into_iter().filter(|(name, _)| {
+        let name = name.as_encoded_bytes();
+        name.starts_with(b"GIT_") || name == b"HOME" || name == b"XDG_CONFIG_HOME"
+    }).collect();
+    read.sort();
+    let joined: Vec<u8> = read.iter().flat_map(|(name, value)| [name.as_encoded_bytes(), &[0], value.as_encoded_bytes(), &[0]].concat()).collect();
+    graph_digest(&joined)
+}
+
+/// [`env_digest`] of this process's variables.
+pub(crate) fn env() -> String {
+    env_digest(std::env::vars_os())
+}
+
+/// How a fresh path looked at a path on disk.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Look {
+    /// Read it, listed it, or asked what is there through links: [`observed`].
+    Whole,
+    /// Asked what is there without following a link: a link is where it resolves.
+    Link,
+    /// Asked where it resolves: [`canonical`].
+    Canonical,
+}
+
+/// One question a fresh path asked of git's listing, as its answer was spelled.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Asked { pub path: String, pub question: char, pub answer: String }
+
+/// What a fresh path asked of the disk and of git's listing, each the first
+/// time it asked and before it used the answer, so a keep can ask the same
+/// again before it reads anything else.
+#[derive(Default)]
+pub(crate) struct Seen {
+    disk: DashMap<(PathBuf, Look), State, FxBuildHasher>,
+    listed: DashMap<(PathBuf, char), String, FxBuildHasher>,
+}
+
+impl Seen {
+    /// Before the disk is asked about `path`.
+    pub(crate) fn disk(&self, path: &Path, look: Look) {
+        let key = (path.to_owned(), look);
+        if self.disk.contains_key(&key) { return }
+        self.disk.entry(key).or_insert_with(|| match look {
+            Look::Whole => observed(path),
+            Look::Link => match probed(path, false) {
+                State::Kind(Kind::Symlink) => canonical(path),
+                other => other,
+            },
+            Look::Canonical => canonical(path),
+        });
+    }
+
+    /// The listing answered `answer` to `question` about `path`.
+    pub(crate) fn listed(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
+        let key = (path.to_owned(), question);
+        if self.listed.contains_key(&key) { return }
+        self.listed.entry(key).or_insert_with(answer);
+    }
+
+    /// Everything seen, each path spelled under `root` where it lies there, in code-unit order of path.
+    pub(crate) fn taken(&self, root: &Path) -> (Vec<Input>, Vec<Asked>) {
+        let spelled = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+        let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: seen.value().clone() }).collect();
+        disk.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
+        let mut listed: Vec<Asked> = self.listed.iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
+        listed.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));
+        (disk, listed)
+    }
+}
+
+pub(crate) const COLUMN: &str = "publication.inputs";
+pub(crate) const SOURCE: &str = "publication.source";
+
+#[cfg(test)]
+#[path = "publication_inputs_tests.rs"]
+mod tests;

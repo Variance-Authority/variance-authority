@@ -1,0 +1,148 @@
+//! An observation holds while what it saw stands: a stamp that moved with the
+//! bytes unchanged still holds, and a change the fresh path would see does not.
+
+use std::fs;
+use std::path::Path;
+
+use super::{canonical, env_digest, holds, names, probed, read, Input, Kind, State};
+
+/// Move `path`'s modification time a minute on, its bytes as they were.
+fn touch(path: &Path) {
+    let later = fs::metadata(path).unwrap().modified().unwrap() + std::time::Duration::from_secs(60);
+    fs::File::options().write(true).open(path).unwrap().set_modified(later).unwrap();
+}
+
+fn input(path: &str, state: State) -> Input {
+    Input { path: path.to_owned(), state }
+}
+
+#[test]
+fn a_read_file_touched_with_its_bytes_unchanged_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("README.md");
+    fs::write(&file, "text").unwrap();
+    let (bytes, state) = read(&file).unwrap();
+    assert_eq!(bytes, b"text");
+    let stamp = crate::file_stamp::stamp(&file);
+    touch(&file);
+    assert_ne!(crate::file_stamp::stamp(&file), stamp);
+
+    assert!(holds(root.path(), &input("README.md", state)));
+}
+
+#[test]
+fn a_read_file_edited_or_deleted_does_not_hold() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("README.md");
+    fs::write(&file, "text").unwrap();
+    let (_, state) = read(&file).unwrap();
+    let observed = input("README.md", state);
+    fs::write(&file, "next").unwrap();
+    assert!(!holds(root.path(), &observed));
+    fs::remove_file(&file).unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn a_file_looked_for_holds_while_it_is_missing_and_not_once_it_is_there() {
+    let root = tempfile::tempdir().unwrap();
+    let observed = input("README.md", probed(&root.path().join("README.md"), true));
+    assert_eq!(observed.state, State::Missing);
+    assert!(holds(root.path(), &observed));
+    fs::write(root.path().join("README.md"), "text").unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn a_probe_holds_over_an_edit_and_not_over_a_change_of_kind() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("README.md");
+    fs::write(&file, "text").unwrap();
+    let observed = input("README.md", probed(&file, true));
+    assert_eq!(observed.state, State::Kind(Kind::File));
+    fs::write(&file, "next").unwrap();
+    assert!(holds(root.path(), &observed));
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn a_link_probed_without_following_holds_while_it_is_a_link() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("target"), "text").unwrap();
+    std::os::unix::fs::symlink("target", root.path().join("link")).unwrap();
+    let observed = input("link", probed(&root.path().join("link"), false));
+    assert_eq!((observed.state.clone(), probed(&root.path().join("link"), true)), (State::Kind(Kind::Symlink), State::Kind(Kind::File)));
+    assert!(holds(root.path(), &observed));
+    fs::remove_file(root.path().join("link")).unwrap();
+    fs::write(root.path().join("link"), "text").unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn a_listed_directory_holds_over_a_touch_and_not_once_it_gains_an_entry() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("src")).unwrap();
+    fs::write(root.path().join("src/a.ts"), "").unwrap();
+    let (listed, state) = names(&root.path().join("src")).unwrap();
+    assert_eq!(listed, ["a.ts"]);
+    let observed = input("src", state);
+    // An entry made and removed moves the directory's stamp and leaves its names.
+    fs::write(root.path().join("src/b.ts"), "").unwrap();
+    fs::remove_file(root.path().join("src/b.ts")).unwrap();
+    assert!(holds(root.path(), &observed));
+    fs::write(root.path().join("src/b.ts"), "").unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn a_canonical_path_holds_until_a_link_on_the_way_moves() {
+    let root = tempfile::tempdir().unwrap();
+    for directory in ["one", "two"] {
+        fs::create_dir(root.path().join(directory)).unwrap();
+        fs::write(root.path().join(directory).join("package.json"), "{}").unwrap();
+    }
+    std::os::unix::fs::symlink("one", root.path().join("linked")).unwrap();
+    let observed = input("linked/package.json", canonical(&root.path().join("linked/package.json")));
+    assert!(holds(root.path(), &observed));
+    fs::remove_file(root.path().join("linked")).unwrap();
+    std::os::unix::fs::symlink("two", root.path().join("linked")).unwrap();
+    assert!(!holds(root.path(), &observed));
+}
+
+#[test]
+fn what_could_not_be_told_never_holds() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("README.md"), "text").unwrap();
+    assert!(!holds(root.path(), &input("README.md", State::Unknown)));
+}
+
+#[test]
+fn the_environment_moves_with_what_says_which_index_and_configuration_git_reads_and_nothing_else() {
+    use std::ffi::OsString;
+    let digest = |vars: &[(&str, &str)]| env_digest(vars.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))));
+    let base = [("HOME", "/home/a"), ("PATH", "/bin")];
+    let held = digest(&base);
+
+    assert_eq!(digest(&[("PATH", "/usr/bin"), ("HOME", "/home/a"), ("EDITOR", "vi")]), held);
+    assert_ne!(digest(&[("HOME", "/home/b"), ("PATH", "/bin")]), held);
+    assert_ne!(digest(&[("HOME", "/home/a"), ("GIT_INDEX_FILE", "/elsewhere")]), held);
+    assert_ne!(digest(&[("HOME", "/home/a"), ("XDG_CONFIG_HOME", "/config")]), held);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_listed_directory_does_not_hold_once_an_entry_of_the_same_name_points_elsewhere() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    for target in ["one", "two"] { fs::create_dir(root.join(target)).unwrap(); }
+    fs::create_dir(root.join("listed")).unwrap();
+    std::os::unix::fs::symlink("../one", root.join("listed/entry")).unwrap();
+    let (_, state) = names(&root.join("listed")).unwrap();
+    let input = Input { path: "listed".to_owned(), state };
+    fs::remove_file(root.join("listed/entry")).unwrap();
+    std::os::unix::fs::symlink("../two", root.join("listed/entry")).unwrap();
+
+    assert!(!holds(root, &input));
+}
