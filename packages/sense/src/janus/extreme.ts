@@ -317,6 +317,12 @@ function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { tex
   const { row, block } = match;
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
   const broken = breakText(cut.path, cut.source, block);
+  if ('reason' in broken) return broken;
+  // A region of the key already in the form this one is broken to would hold its digest in the broken run: the run would not say which was entered.
+  const emptied = broken.text.slice(block.start, block.end + broken.text.length - cut.source.length);
+  if (named.some((each) => each !== match && cut.source.slice(each.block.start, each.block.end) === emptied)) {
+    return { reason: 'another region the walk names alike already holds the broken form, so which of the two a run enters cannot be told' };
+  }
   const apart = new Set(named.filter((each) => each !== match).map((each) => each.row.digest));
-  return 'reason' in broken ? broken : { text: broken.text, line: row.startLine, endLine: row.endLine, apart };
+  return { text: broken.text, line: row.startLine, endLine: row.endLine, apart };
 }

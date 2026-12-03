@@ -83,6 +83,9 @@ const SOURCES: Record<string, string> = {
   // Two callbacks alike in name and in what they hold, in one statement.
   'src/twin.mjs': 'export function twin(xs) {\n  return xs.map((x) => x + 1)[0] + xs.map((x) => x + 1)[0];\n}\n',
   'test/twin.check.mjs': "import { twin } from '../src/twin.mjs';\nif (twin([1]) !== 4) process.exit(1);\n",
+  // Two callbacks the walk names alike, one of them already the form the other is broken to.
+  'src/mirror.mjs': 'export function mirror(xs) {\n  const a = xs.map((x) => (undefined));\n  const b = xs.map((x) => x + 1);\n  return a.length + b.length;\n}\n',
+  'test/mirror.check.mjs': "import { mirror } from '../src/mirror.mjs';\nif (mirror([1]) !== 2) process.exit(1);\n",
 };
 
 /** The tests that entered each region, by the region's name and path as the walk cuts the file. */
@@ -90,6 +93,7 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/both.mjs': { 'both entry': [5], 'both/map.arg0 entry': [5] },
   'src/log.mjs': { 'log entry': [0] },
   'src/noop.mjs': { 'noop entry': [7] },
+  'src/mirror.mjs': { 'mirror entry': [10], 'mirror/map.arg0 entry': [10] },
   'src/pair.mjs': { 'pair entry': [9], 'pair/map.arg0 entry': [9] },
   'src/twin.mjs': { 'twin entry': [8], 'twin/map.arg0 entry': [8] },
   'src/many.mjs': Object.fromEntries(MANY.map((name) => [`${name} entry`, [3]])),
@@ -198,6 +202,16 @@ describe('variance proves', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toMatch(/Not reached, [^\n]*\n {2}src\/pair\.mjs:2 [^\n]*returns nothing\n/);
     expect(answered.out).not.toMatch(/Survived[^\n]*\n(?: {2}[^\n]*\n)*? {2}src\/pair\.mjs:2 /);
+  });
+
+  it('leaves unbroken a region whose break is the form a callback the walk names alike already holds, which the record cannot tell apart', async () => {
+    await recorded();
+
+    const answered = await run(['proves', '--file', 'test/mirror.check.mjs', '--name', 'mirrors', '--', ...records('mirrors', 'test/mirror.check.mjs')]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('src/mirror.mjs:3  function mirror/map.arg0  another region the walk names alike already holds the broken form, so which of the two a run enters cannot be told\n');
+    expect(answered.out).not.toMatch(/(?:Survived|Not reached)[^\n]*\n(?: {2}[^\n]*\n)*? {2}src\/mirror\.mjs:3 /);
   });
 
   it('leaves unbroken a region no row of the file as it is now carries', async () => {
@@ -389,6 +403,7 @@ async function recorded(extra: Readonly<Record<string, string>> = {}): Promise<s
     { id: 'n', file: 'test/noop.check.mjs', name: 'calls noop' },
     { id: 'i', file: 'test/twin.check.mjs', name: 'twins' },
     { id: 'p', file: 'test/pair.check.mjs', name: 'pairs' },
+    { id: 'r', file: 'test/mirror.check.mjs', name: 'mirrors' },
   ];
   const files = tests.map(({ file }) => file);
   const fileOf = (test: number) => tests[test]?.file ?? '';

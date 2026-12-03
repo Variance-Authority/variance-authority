@@ -10,12 +10,27 @@ const SOURCES: Record<string, string> = {
   branch: ['export function pick(flag) {', '  if (flag) {', '    const a = 1;', '    return a;', '  } else {', '    const b = 2;', '    return b;', '  }', '}', ''].join('\n'),
   handler: ['export function guard(run) {', '  try {', '    return run();', '  } catch (error) {', '    const kept = error;', '    return kept;', '  }', '}', ''].join('\n'),
   continuation: ['export async function load(read) {', '  const first = await read();', '  const second = first', '    + 1;', '  return second;', '}', ''].join('\n'),
+  params: ['export function handle(err, req, res = {}, next) {', '  return err;', '}', 'export const add = (a, b = 1) => a + b;', ''].join('\n'),
   crlf: 'export function a() {\r\n  return 1;\r\n}\r\nexport const b = 2;\r\n',
 };
 
 const lines = (text: string): string[] => text.split('\n');
 
 describe('breakText', () => {
+  it('keeps a function\'s parameter list, so its length and defaults stay as they were', () => {
+    const source = SOURCES.params!;
+    const cut = sourceCut(source, 'params.js', 'presence');
+    const [declared, arrow] = (cut?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const brokenOf = (block: NonNullable<typeof declared>): string => {
+      const broken = breakText('params.js', source, block);
+      if ('reason' in broken) throw new Error(broken.reason);
+      return broken.text.slice(block.start);
+    };
+
+    expect(brokenOf(declared!)).toMatch(/^\(err, req, res = \{\}, next\) \{/);
+    expect(brokenOf(arrow!)).toMatch(/^\(a, b = 1\) => \(/);
+  });
+
   const spans = Object.entries(SOURCES).flatMap(([name, source]) => {
     const cut = sourceCut(source, `${name}.js`, 'presence');
     return (cut?.blocks ?? []).map((block) => ({ name, source, block }));
