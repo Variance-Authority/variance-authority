@@ -12,6 +12,9 @@
 
 // compass: variance-authority.reach.relations
 
+use std::collections::HashMap;
+
+use crate::bytes_codec::{In, Out};
 use crate::orient_map_closure::{closures, Closure, Nodes};
 use crate::orient_map_read::{Named, Read};
 use crate::orient_map_tables::{sums, Table};
@@ -52,6 +55,25 @@ impl Graph {
         self.catalogued = catalogued.iter().filter_map(|path| paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
         (self.test, self.roots) = (test, roots);
         self.close();
+    }
+
+    /// Number the leaves again as first met in file order, keeping only those
+    /// a file still loads: what a fold of the same files numbers.
+    pub(crate) fn renumber(&mut self) {
+        let counted = self.paths.len() as u32;
+        let mut numbered: HashMap<u32, u32> = HashMap::new();
+        let mut keys: Vec<String> = Vec::new();
+        for loads in &mut self.loads {
+            for node in loads.iter_mut().filter(|node| **node >= counted) {
+                let next = keys.len() as u32;
+                let at = *numbered.entry(*node).or_insert(next);
+                if at == next {
+                    keys.push(std::mem::take(&mut self.leaves[(*node - counted) as usize]));
+                }
+                *node = counted + at;
+            }
+        }
+        self.leaves = keys;
     }
 
     /// Size each package's runtime closure again.
@@ -107,157 +129,109 @@ fn state_path(index: &str) -> String {
 /// The state kept beside the index at `index`, when it is the one stamped `stamp`.
 pub(crate) fn read(index: &str, stamp: &str) -> Option<State> {
     let bytes = std::fs::read(state_path(index)).ok()?;
-    let mut from = Reader { bytes: &bytes, at: 0 };
-    (from.text()? == stamp).then_some(())?;
+    let mut from = In::new(&bytes);
+    (from.str()? == stamp).then_some(())?;
     decode(&mut from)
 }
 
 pub(crate) fn write(index: &str, stamp: &str, state: &State) -> Result<(), String> {
-    let mut to = Writer(Vec::new());
-    to.text(stamp);
+    let mut to = Out::default();
+    to.str(stamp);
     encode(&mut to, state);
-    crate::journey_output::replace(&state_path(index), &to.0)
+    crate::journey_output::replace(&state_path(index), &to.bytes)
 }
 
-struct Writer(Vec<u8>);
-
-impl Writer {
-    fn number(&mut self, value: u32) {
-        self.0.extend_from_slice(&value.to_le_bytes());
-    }
-    fn wide(&mut self, value: u64) {
-        self.0.extend_from_slice(&value.to_le_bytes());
-    }
-    fn text(&mut self, value: &str) {
-        self.number(value.len() as u32);
-        self.0.extend_from_slice(value.as_bytes());
-    }
-    fn texts(&mut self, values: &[String]) {
-        self.number(values.len() as u32);
-        values.iter().for_each(|value| self.text(value));
-    }
-    fn numbers(&mut self, values: impl ExactSizeIterator<Item = u32>) {
-        self.number(values.len() as u32);
-        values.for_each(|value| self.number(value));
-    }
-    fn lists(&mut self, lists: &[Vec<usize>]) {
-        self.number(lists.len() as u32);
-        lists.iter().for_each(|list| self.numbers(list.iter().map(|&at| at as u32)));
-    }
+fn texts(to: &mut Out, values: &[String]) {
+    to.list(values, |to, value| to.str(value));
 }
 
-struct Reader<'b> {
-    bytes: &'b [u8],
-    at: usize,
+fn numbers(to: &mut Out, values: &[u32]) {
+    to.list(values, |to, &value| to.u32(value));
 }
 
-impl Reader<'_> {
-    fn take(&mut self, length: usize) -> Option<&[u8]> {
-        let taken = self.bytes.get(self.at..self.at.checked_add(length)?)?;
-        self.at += length;
-        Some(taken)
-    }
-    fn number(&mut self) -> Option<u32> {
-        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
-    }
-    fn wide(&mut self) -> Option<u64> {
-        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
-    }
-    fn text(&mut self) -> Option<String> {
-        let length = self.number()? as usize;
-        String::from_utf8(self.take(length)?.to_vec()).ok()
-    }
-    fn texts(&mut self) -> Option<Vec<String>> {
-        (0..self.number()?).map(|_| self.text()).collect()
-    }
-    fn numbers(&mut self) -> Option<Vec<u32>> {
-        (0..self.number()?).map(|_| self.number()).collect()
-    }
-    fn lists(&mut self) -> Option<Vec<Vec<usize>>> {
-        (0..self.number()?).map(|_| Some(self.numbers()?.into_iter().map(|at| at as usize).collect())).collect()
-    }
+fn positions(to: &mut Out, values: &[usize]) {
+    to.list(values, |to, &at| to.u32(at as u32));
+}
+
+fn read_texts(from: &mut In) -> Option<Vec<String>> {
+    from.list(In::string)
+}
+
+fn read_numbers(from: &mut In) -> Option<Vec<u32>> {
+    from.list(In::u32)
+}
+
+fn read_positions(from: &mut In) -> Option<Vec<usize>> {
+    from.list(|from| from.u32().map(|at| at as usize))
 }
 
 /// `u32::MAX` stands for a file with no stored size.
 const UNSIZED: u32 = u32::MAX;
 
-fn encode(to: &mut Writer, state: &State) {
-    to.number(state.records);
-    to.number(state.shown.len() as u32);
-    for (named, package) in state.shown.iter().zip(&state.manifests) {
-        to.text(&named.name);
-        to.text(&package.directory);
-        to.text(&package.name);
-        to.texts(&package.depends);
-        to.texts(&package.develops);
-        to.texts(&package.offers);
-    }
+fn encode(to: &mut Out, state: &State) {
+    to.u32(state.records);
+    let packages: Vec<(&Named, &Package)> = state.shown.iter().zip(&state.manifests).collect();
+    to.list(&packages, |to, (named, package)| {
+        to.str(&named.name);
+        to.str(&package.directory);
+        to.str(&package.name);
+        texts(to, &package.depends);
+        texts(to, &package.develops);
+        texts(to, &package.offers);
+    });
     let graph = &state.graph;
-    to.texts(&graph.paths);
-    to.numbers(graph.owner.iter().copied());
-    to.numbers(graph.lines.iter().map(|lines| lines.unwrap_or(UNSIZED)));
-    to.numbers(graph.parsed.iter().zip(&graph.named).zip(&graph.test).map(|((&parsed, &named), &test)| u32::from(parsed) | u32::from(named) << 1 | u32::from(test) << 2));
-    to.lists(&graph.out);
-    to.number(graph.loads.len() as u32);
-    graph.loads.iter().for_each(|loads| to.numbers(loads.iter().copied()));
-    to.texts(&graph.leaves);
-    to.lists(&graph.entries);
-    to.numbers(graph.roots.iter().map(|&at| at as u32));
-    to.numbers(graph.catalogued.iter().map(|&at| at as u32));
-    for closure in &graph.closures {
-        to.wide(closure.lines);
-        to.wide(closure.own);
-        to.number(closure.files);
-        to.number(closure.unsized_files);
-    }
-    for table in &state.tables {
-        to.number(table.source);
-        to.number(table.unread);
-        to.numbers(table.edges.iter().flat_map(|&(b, files)| [b, files]).collect::<Vec<_>>().into_iter());
-        to.numbers(table.tested.iter().flat_map(|&(b, files)| [b, files]).collect::<Vec<_>>().into_iter());
-        to.number(table.uses.len() as u32);
-        for (b, name, files) in &table.uses {
-            to.number(*b);
-            to.text(name);
-            to.number(*files);
-        }
-    }
+    texts(to, &graph.paths);
+    numbers(to, &graph.owner);
+    to.list(&graph.lines, |to, lines| to.u32(lines.unwrap_or(UNSIZED)));
+    let flags: Vec<u32> = graph.parsed.iter().zip(&graph.named).zip(&graph.test).map(|((&parsed, &named), &test)| u32::from(parsed) | u32::from(named) << 1 | u32::from(test) << 2).collect();
+    numbers(to, &flags);
+    to.list(&graph.out, |to, out| positions(to, out));
+    to.list(&graph.loads, |to, loads| numbers(to, loads));
+    texts(to, &graph.leaves);
+    to.list(&graph.entries, |to, entries| positions(to, entries));
+    positions(to, &graph.roots);
+    positions(to, &graph.catalogued);
+    to.list(&graph.closures, |to, closure| {
+        to.u64(closure.lines);
+        to.u64(closure.own);
+        to.u32(closure.files);
+        to.u32(closure.unsized_files);
+    });
+    to.list(&state.tables, |to, table| {
+        to.u32(table.source);
+        to.u32(table.unread);
+        to.list(&table.edges, |to, &(b, files)| { to.u32(b); to.u32(files); });
+        to.list(&table.tested, |to, &(b, files)| { to.u32(b); to.u32(files); });
+        to.list(&table.uses, |to, (b, name, files)| { to.u32(*b); to.str(name); to.u32(*files); });
+    });
 }
 
-fn decode(from: &mut Reader) -> Option<State> {
-    let records = from.number()?;
-    let n = from.number()? as usize;
-    let (mut shown, mut manifests) = (Vec::with_capacity(n), Vec::with_capacity(n));
-    for _ in 0..n {
-        let name = from.text()?;
-        let directory = from.text()?;
-        let declared = from.text()?;
-        let (depends, develops, offers) = (from.texts()?, from.texts()?, from.texts()?);
-        shown.push(Named { name, directory: directory.clone() });
-        manifests.push(Package { directory, name: declared, depends, develops, offers });
-    }
-    let paths = from.texts()?;
-    let owner = from.numbers()?;
-    let lines = from.numbers()?.into_iter().map(|lines| (lines != UNSIZED).then_some(lines)).collect();
-    let flags = from.numbers()?;
-    let out = from.lists()?;
-    let loads = (0..from.number()?).map(|_| from.numbers()).collect::<Option<Vec<_>>>()?;
-    let leaves = from.texts()?;
-    let entries = from.lists()?;
-    let roots = from.numbers()?.into_iter().map(|at| at as usize).collect();
-    let catalogued = from.numbers()?.into_iter().map(|at| at as usize).collect();
-    let closures = (0..n)
-        .map(|_| Some(Closure { lines: from.wide()?, own: from.wide()?, files: from.number()?, unsized_files: from.number()? }))
-        .collect::<Option<Vec<_>>>()?;
-    let pairs = |list: Vec<u32>| list.as_chunks::<2>().0.iter().map(|&[a, b]| (a, b)).collect();
-    let tables = (0..n)
-        .map(|_| {
-            let (source, unread) = (from.number()?, from.number()?);
-            let (edges, tested) = (pairs(from.numbers()?), pairs(from.numbers()?));
-            let uses = (0..from.number()?).map(|_| Some((from.number()?, from.text()?, from.number()?))).collect::<Option<Vec<_>>>()?;
-            Some(Table { source, unread, edges, tested, uses })
-        })
-        .collect::<Option<Vec<_>>>()?;
+fn decode(from: &mut In) -> Option<State> {
+    let records = from.u32()?;
+    let packages = from.list(|from| {
+        let (name, directory, declared) = (from.string()?, from.string()?, from.string()?);
+        let (depends, develops, offers) = (read_texts(from)?, read_texts(from)?, read_texts(from)?);
+        Some((Named { name, directory: directory.clone() }, Package { directory, name: declared, depends, develops, offers }))
+    })?;
+    let (shown, manifests): (Vec<Named>, Vec<Package>) = packages.into_iter().unzip();
+    let paths = read_texts(from)?;
+    let owner = read_numbers(from)?;
+    let lines = from.list(|from| from.u32().map(|lines| (lines != UNSIZED).then_some(lines)))?;
+    let flags = read_numbers(from)?;
+    let out = from.list(read_positions)?;
+    let loads = from.list(read_numbers)?;
+    let leaves = read_texts(from)?;
+    let entries = from.list(read_positions)?;
+    let roots = read_positions(from)?;
+    let catalogued = read_positions(from)?;
+    let closures = from.list(|from| Some(Closure { lines: from.u64()?, own: from.u64()?, files: from.u32()?, unsized_files: from.u32()? }))?;
+    let pair = |from: &mut In| Some((from.u32()?, from.u32()?));
+    let tables = from.list(|from| {
+        let (source, unread) = (from.u32()?, from.u32()?);
+        let (edges, tested) = (from.list(pair)?, from.list(pair)?);
+        let uses = from.list(|from| Some((from.u32()?, from.string()?, from.u32()?)))?;
+        Some(Table { source, unread, edges, tested, uses })
+    })?;
     let graph = Graph {
         paths,
         owner,
@@ -273,5 +247,5 @@ fn decode(from: &mut Reader) -> Option<State> {
         catalogued,
         closures,
     };
-    (from.at == from.bytes.len()).then_some(State { records, shown, manifests, graph, tables })
+    from.done().then_some(State { records, shown, manifests, graph, tables })
 }

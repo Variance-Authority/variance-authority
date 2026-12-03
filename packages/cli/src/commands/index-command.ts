@@ -329,20 +329,7 @@ async function codeMap(cwd: string, update: SourceUpdate): Promise<string> {
 }
 
 function mapped({ prepared }: PreparedCodeMap): string {
-  if (prepared === undefined) return 'code map: not prepared: there is no source index';
-  const notes = [
-    prepared.walked ? 'git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them' : '',
-    prepared.unmarked ? 'git could not say which files are generated or vendored, so none were set aside' : '',
-    prepared.relisted ? 'no scan\'s listing of the checkout was carried, so git listed it again for the map' : '',
-    prepared.kept ? 'kept, because what it reads of the index and the manifests is what it was folded from' : '',
-    typeof prepared.derived === 'number'
-      ? `updated from what moved: packages derived again: ${prepared.derived}, pages written: ${prepared.written ?? 0}`
-      : '',
-  ].filter((note) => note !== '');
-  const map = prepared.map;
-  if (map === undefined || map === null) return [`code map: none, because ${prepared.unmade ?? 'there is no package to fold'}`, ...notes].join('; ');
-  const unread = map.unread === 0 ? [] : [`${map.unread} files could not be read against their parse, so the names they take are not on it`];
-  return [`code map: ${map.packages} packages in ${map.areas} areas, ${map.levels} deep, over ${map.layers} dependency layers`, ...unread, ...notes].join('; ');
+  return prepared === undefined ? 'code map: not prepared: there is no source index' : prepared.line;
 }
 
 function describe(update: SourceUpdate): string {

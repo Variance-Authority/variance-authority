@@ -61,9 +61,11 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   it offers, updates the map from what moved: only those files are read
   again, only the packages they sit in are derived again, the steps over the
   whole package graph run only when a package's sums or its declared
-  dependencies moved, and a `package.json` field the map does not read writes
-  nothing. The line then says how much, as `updated from what moved:
-  packages derived again: 1, pages written: 0`. A file added, deleted or no
+  dependencies moved, and a `package.json` field the map does not read
+  rewrites only the head that names the payloads. The map is one file, so a
+  page that changed, or a package's closure, rewrites it whole. The line then
+  says how much, as `updated from what moved: packages derived again: 1,
+  pages changed: 0, files rewritten: map, state, head`. A file added, deleted or no
   longer counted, a package added or renamed, and a git attributes file that
   changed fold the map again. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the

@@ -115,11 +115,3 @@ pub(crate) fn opens(path: &str, format: Option<u32>, stamp: &str) -> bool {
     let mut start = vec![0u8; expected.len()];
     std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok() && start == expected.as_bytes()
 }
-
-/// Write `bytes` at `path`, replacing what was there in one rename.
-pub(crate) fn replace(path: &str, bytes: &[u8]) -> Result<(), String> {
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, bytes)
-        .and_then(|()| std::fs::rename(&written, path))
-        .map_err(|error| format!("{path} was not written: {error}"))
-}

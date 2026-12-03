@@ -23,6 +23,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     // The reason alone: the caller says what was not prepared.
     let fail = napi::Error::from_reason;
     let path = map_path(index);
+    readable(&path).map_err(fail)?;
     let walked = snapshot.is_none();
     let listed = snapshot.as_ref().and_then(listing);
     let checkout = crate::resolve::checkout_root(Path::new(root));
@@ -98,14 +99,11 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
     };
     let stored = Stored { index: String::new(), unmarked, made, unmade: unmade.clone(), pages, placed };
-    crate::orient_map_head::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &digest, &stored).map_err(fail)?).map_err(fail)?;
+    crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &digest, &stored).map_err(fail)?).map_err(fail)?;
     crate::orient_map_shipped::write(index, &digest, &read.shipped, &read.catalogued).map_err(fail)?;
     // Only a listed checkout's map is updated, so only it leaves the state an update starts from.
     let (base, rows) = match snapshot.as_ref().zip(chain.base()) {
-        Some((snapshot, (base, at))) => match super::part::rows(&layers_read, at, snapshot) {
-            Some(rows) => (Some(base), rows),
-            None => (None, Vec::new()),
-        },
+        Some((snapshot, (base, at))) => (Some(base), super::part::rows(&layers_read, at, snapshot)),
         None => (None, Vec::new()),
     };
     let state = match base.is_some() && listed.is_some() {
@@ -130,7 +128,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         rows,
     };
     crate::orient_map_head::write(index, &head).map_err(fail)?;
-    Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, written: None }))
+    Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, changed: None, rewritten: None, line: String::new() }))
 }
 
 /// The kept map, its head now naming the manifest whose bytes are `manifest`,
@@ -150,7 +148,17 @@ pub(super) fn rebound(index: &str, mut head: Head, manifest: &[u8], rows: Option
         }
         crate::orient_map_head::write(index, &head)?;
     }
-    Ok(Some(OrientMapPrepared { map: head.made.map(Into::into), unmade: head.unmade, walked, unmarked: head.unmarked, relisted, kept: true, derived: None, written: None }))
+    Ok(Some(OrientMapPrepared { map: head.made.map(Into::into), unmade: head.unmade, walked, unmarked: head.unmarked, relisted, kept: true, derived: None, changed: None, rewritten: None, line: String::new() }))
+}
+
+/// Whether the map at `path` is absent or opens as a file, asked before
+/// anything is folded: a map that cannot be read is not written over either.
+fn readable(path: &str) -> Result<(), String> {
+    use std::io::Read;
+    match std::fs::File::open(path).and_then(|mut file| file.read(&mut [0u8; 1])) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("the code map at {path} did not read: {error}")),
+        _ => Ok(()),
+    }
 }
 
 /// What a kept map is checked against.

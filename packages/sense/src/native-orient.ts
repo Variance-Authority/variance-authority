@@ -270,7 +270,11 @@ export interface NativeOrientMapPrepared {
   /** When the map was updated from the files and manifests that moved, the packages whose table was derived again; absent when it was kept or folded whole. */
   readonly derived?: number | null;
   /** When the map was updated, the pages that came out other than they were. */
-  readonly written?: number | null;
+  readonly changed?: number | null;
+  /** When the map was updated, the files beside the index written again: `map`, `shipped list`, `state` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
+  readonly rewritten?: readonly string[] | null;
+  /** The line `variance index` prints for this map. */
+  readonly line: string;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */

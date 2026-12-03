@@ -14,7 +14,7 @@ use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
 use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
-use crate::orient_map::{self, OrientMapPrepared};
+use crate::orient_map;
 use crate::resolve::Tsconfig;
 use crate::source_tree::Mocking;
 use crate::source_update::Updated;
@@ -202,7 +202,7 @@ fn run(
                 orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
             });
             let map = match result {
-                Ok(prepared) => map_line(prepared),
+                Ok(prepared) => orient_map::said(prepared.as_ref()),
                 Err(error) => format!("code map: not prepared: {}", error.reason),
             };
             let walks = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
@@ -334,44 +334,6 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
         _ if update.from.is_some() => format!("source index built{from}: {count}, {reread} read again, at {index}"),
         _ => format!("source index built: {count}, at {index}"),
     }
-}
-
-fn map_line(prepared: Option<OrientMapPrepared>) -> String {
-    let Some(prepared) = prepared else { return "code map: not prepared: there is no source index".to_owned() };
-    let (first, unread) = match prepared.map {
-        Some(map) => (
-            format!(
-                "code map: {} packages in {} areas, {} deep, over {} dependency layers",
-                map.packages, map.areas, map.levels, map.layers
-            ),
-            (map.unread != 0).then(|| {
-                format!(
-                    "{} files could not be read against their parse, so the names they take are not on it",
-                    map.unread
-                )
-            }),
-        ),
-        None => (
-            format!("code map: none, because {}", prepared.unmade.as_deref().unwrap_or("there is no package to fold")),
-            None,
-        ),
-    };
-    let notes = [
-        (prepared.walked, "git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them"),
-        (prepared.unmarked, "git could not say which files are generated or vendored, so none were set aside"),
-        (prepared.relisted, "no scan's listing of the checkout was carried, so git listed it again for the map"),
-        (prepared.kept, "kept, because what it reads of the index and the manifests is what it was folded from"),
-    ];
-    let updated = prepared.derived.map(|derived| {
-        format!("updated from what moved: packages derived again: {derived}, pages written: {}", prepared.written.unwrap_or(0))
-    });
-    [first]
-        .into_iter()
-        .chain(unread)
-        .chain(notes.into_iter().filter_map(|(show, text)| show.then(|| text.to_owned())))
-        .chain(updated)
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {

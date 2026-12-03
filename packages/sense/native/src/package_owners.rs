@@ -196,15 +196,20 @@ pub(crate) fn directory_owner<'a>(directory: &'a str, named: &HashMap<&str, u32>
     owner
 }
 
+/// The packages shallowest first, then in code-unit order of directory: the
+/// order in which the first to declare a name keeps it.
+pub(crate) fn shallowest_first(packages: &[Package]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..packages.len() as u32).collect();
+    let depth = |at: u32| packages[at as usize].directory.split('/').filter(|part| !part.is_empty()).count();
+    order.sort_by(|&a, &b| depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&packages[a as usize].directory, &packages[b as usize].directory)));
+    order
+}
+
 /// Each package's name as a reader is shown it, and the packages shallowest
 /// first. The shallowest manifest keeps a name two declare; a deeper one is
 /// shown with its directory.
 pub(crate) fn shown(owners: &Owners) -> (Vec<u32>, Vec<String>) {
-    let mut order: Vec<u32> = (0..owners.packages.len() as u32).collect();
-    let depth = |at: u32| owners.packages[at as usize].directory.split('/').filter(|part| !part.is_empty()).count();
-    order.sort_by(|&a, &b| {
-        depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&owners.packages[a as usize].directory, &owners.packages[b as usize].directory))
-    });
+    let order = shallowest_first(&owners.packages);
     let mut claimed: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut shown: Vec<String> = vec![String::new(); owners.packages.len()];
     for &at in &order {
@@ -220,6 +225,12 @@ pub(crate) fn owner_of(owners: &Owners, directories: &HashMap<&str, u32>, path: 
     if let Some(&(owner, _)) = owners.files.get(path) {
         return (owner != NO_OWNER).then_some(owner);
     }
+    nearest(directories, path)
+}
+
+/// The package of `path`'s nearest named directory, walked up from it.
+/// `directories` maps each package's directory to it.
+pub(crate) fn nearest(directories: &HashMap<&str, u32>, path: &str) -> Option<u32> {
     let mut directory = parent(path);
     loop {
         if let Some(&owner) = directories.get(directory) {

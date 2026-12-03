@@ -41,7 +41,7 @@ pub(crate) fn kept(index: &str, digest: &str) -> bool {
 /// was there in one rename.
 pub(crate) fn write(index: &str, digest: &str, files: &[String], catalogued: &[String]) -> Result<(), String> {
     let stored = Stored { index: String::new(), files: files.to_vec(), catalogued: Some(catalogued.to_vec()) };
-    crate::orient_map_head::replace(&shipped_path(index), &crate::orient_map_head::payload(None, digest, &stored)?)
+    crate::journey_output::replace(&shipped_path(index), &crate::orient_map_head::payload(None, digest, &stored)?)
 }
 
 #[napi(object)]

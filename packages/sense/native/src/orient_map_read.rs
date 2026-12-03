@@ -219,10 +219,7 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
 pub(crate) fn context<'c>(paths: &'c [String], owner: &'c [u32], test: &'c [bool], manifests: &'c [Package]) -> Context<'c> {
     let directories = manifests.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
     // The shallowest manifest declaring a name answers a bare specifier of it.
-    let depth = |at: usize| manifests[at].directory.split('/').filter(|part| !part.is_empty()).count();
-    let mut order: Vec<usize> = (0..manifests.len()).collect();
-    order.sort_by(|&a, &b| depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&manifests[a].directory, &manifests[b].directory)));
-    let named = order.iter().rev().map(|&at| (manifests[at].name.as_str(), at as u32)).collect();
+    let named = crate::package_owners::shallowest_first(manifests).into_iter().rev().map(|at| (manifests[at as usize].name.as_str(), at)).collect();
     Context { paths, owner, test, directories, named }
 }
 

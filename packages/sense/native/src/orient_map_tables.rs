@@ -54,16 +54,7 @@ impl Context<'_> {
 
     /// Any path's package, tracked or not: its nearest named directory.
     pub(crate) fn owner_of(&self, path: &str) -> Option<u32> {
-        let mut directory = crate::package_owners::parent(path);
-        loop {
-            if let Some(&owner) = self.directories.get(directory) {
-                return Some(owner);
-            }
-            if directory.is_empty() {
-                return None;
-            }
-            directory = crate::package_owners::parent(directory);
-        }
+        crate::package_owners::nearest(&self.directories, path)
     }
 }
 

@@ -10,7 +10,9 @@
 //! whose side flipped, are derived again (`orient_map_tables.rs`). The steps
 //! over the whole package graph run over the tables, and only when a table or
 //! a manifest's declared names moved; when none did, the pages stand and only
-//! the closures each package's place carries are written again.
+//! the closures each package's place carries are written again. The map is
+//! one file, so any page that moved rewrites it; the state is rewritten only
+//! when what it holds moved.
 //!
 //! What this does not carry folds: a file added, deleted or no longer counted,
 //! a manifest added, removed or changing its name or what it offers, and a
@@ -31,12 +33,11 @@ use crate::orient_map_read::{context, file, loads_of, out_of, Leaves};
 use crate::orient_map_tables::{table, Table};
 
 /// Every file the working layers from `at` on name, with what the map reads of it.
-pub(super) fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Option<Rows> {
-    let files = crate::chain_lookup::working_files(layers, at)?;
-    Some(files.into_par_iter().map(|path| {
+pub(super) fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Rows {
+    crate::chain_lookup::working_files(layers, at).into_par_iter().map(|path| {
         let row = crate::orient_map_rows::row(layers, &path, snapshot.lists(&path));
         (path, row)
-    }).collect())
+    }).collect()
 }
 
 /// Each working file's path with what the map reads of it, its row.
@@ -51,7 +52,7 @@ fn moved(head: &Head, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Opt
     if head.base.as_ref() != Some(&base) {
         return None;
     }
-    let now = rows(layers, at, snapshot)?;
+    let now = rows(layers, at, snapshot);
     let before: HashMap<&str, &str> = head.rows.iter().map(|(path, row)| (path.as_str(), row.as_str())).collect();
     let named: HashSet<&str> = now.iter().map(|(path, _)| path.as_str()).collect();
     let based = |path: &str| crate::orient_map_rows::row(&layers[..at], path, snapshot.lists(path));
@@ -80,14 +81,14 @@ pub(super) fn update(
 ) -> Result<Option<OrientMapPrepared>, String> {
     let Some((now, moved)) = moved(&head, chain, layers, snapshot) else { return Ok(None) };
     let Some(before) = head.manifests.as_ref() else { return Ok(None) };
-    let Some(changed) = changed(before, manifests) else { return Ok(None) };
+    let Some(manifested) = changed(before, manifests) else { return Ok(None) };
     let stamp = crate::help_store::graph_digest(chain.published());
-    if moved.is_empty() && changed.is_empty() {
+    if moved.is_empty() && manifested.is_empty() {
         head.content = crate::index_chain::content_identity(chain.published());
         return super::publication::rebound(index, head, chain.published(), Some(now), walked, relisted);
     }
     let Some(mut state) = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)) else { return Ok(None) };
-    let Some(declared) = redeclare(&mut state, root, &changed) else { return Ok(None) };
+    let Some(declared) = redeclare(&mut state, root, &manifested) else { return Ok(None) };
     let Some(derived) = refile(&mut state, layers, snapshot, &moved) else { return Ok(None) };
     let tables = derived.tables;
 
@@ -98,14 +99,15 @@ pub(super) fn update(
     let path = map_path(index);
     let Some(bytes) = kept_bytes(&path)? else { return Ok(None) };
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
-    let mut written = 0;
+    let mut changed = 0;
+    let mut rewritten = Vec::new();
     if tables || declared {
         let before: HashMap<String, Vec<u8>> = stored.pages.iter().map(|page| (page.id.clone(), serde_json::to_vec(page).unwrap_or_default())).collect();
         let (made, unmade, pages, placed) = match fold(&state.read(), head.workspaces) {
             Ok((made, pages, placed)) => (Some(made), None, pages, placed),
             Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
         };
-        written = pages.iter().filter(|page| before.get(&page.id) != Some(&serde_json::to_vec(page).unwrap_or_default())).count() as u32;
+        changed = pages.iter().filter(|page| before.get(&page.id) != Some(&serde_json::to_vec(page).unwrap_or_default())).count() as u32;
         (stored.made, stored.unmade, stored.pages, stored.placed) = (made, unmade, pages, placed);
     } else {
         for (placed, closure) in stored.placed.iter_mut().zip(&state.graph.closures) {
@@ -113,17 +115,24 @@ pub(super) fn update(
         }
     }
     if tables || declared || derived.closures {
-        crate::orient_map_head::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored)?)?;
+        crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored)?)?;
         head.folded = stamp.clone();
+        rewritten.push("map".to_owned());
     }
     if derived.shipped {
         let shipped = state.read();
         crate::orient_map_shipped::write(index, &stamp, &shipped.shipped, &shipped.catalogued)?;
         head.shipped = stamp.clone();
+        rewritten.push("shipped list".to_owned());
     }
-    crate::orient_map_state::write(index, &stamp, &state)?;
+    // A state nothing moved in stands under the stamp it was written with.
+    if tables || declared || derived.graph {
+        crate::orient_map_state::write(index, &stamp, &state)?;
+        head.state = Some(stamp.clone());
+        rewritten.push("state".to_owned());
+    }
+    rewritten.push("head".to_owned());
     // The head goes last: until it names these payloads, no keep stands on them.
-    head.state = Some(stamp.clone());
     head.index = stamp;
     head.content = crate::index_chain::content_identity(chain.published());
     head.rows = now;
@@ -138,7 +147,9 @@ pub(super) fn update(
         relisted,
         kept: false,
         derived: Some(derived.packages),
-        written: Some(written),
+        changed: Some(changed),
+        rewritten: Some(rewritten),
+        line: String::new(),
     }))
 }
 
@@ -184,6 +195,9 @@ fn redeclare(state: &mut State, root: &str, changed: &[String]) -> Option<bool> 
 struct Derived {
     /// Packages whose table was derived again.
     packages: u32,
+    /// Whether what a moved file imports, loads, counts or parses came out
+    /// other than the graph held it.
+    graph: bool,
     /// Whether a table came out other than it was.
     tables: bool,
     closures: bool,
@@ -207,11 +221,15 @@ fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[Strin
         }
     }
     graph.leaves = leaves.keys;
-    let (mut imports, mut loads) = (false, false);
+    let (mut imports, mut loads, mut parses) = (false, false, false);
     for (at, out, load, lines, parsed) in read {
         imports |= graph.out[at] != out;
         loads |= graph.loads[at] != load || graph.lines[at] != lines;
+        parses |= graph.parsed[at] != parsed;
         (graph.out[at], graph.loads[at], graph.lines[at], graph.parsed[at]) = (out, load, lines, parsed);
+    }
+    if loads {
+        graph.renumber();
     }
     let (test, catalogued, closures) = (graph.test.clone(), graph.catalogued.clone(), graph.closures.clone());
     if imports {
@@ -246,6 +264,7 @@ fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[Strin
     }
     Some(Derived {
         packages: owners.len() as u32,
+        graph: imports || loads || parses,
         tables,
         closures: closures != graph.closures,
         shipped: !flipped.is_empty() || catalogued != graph.catalogued,

@@ -18,7 +18,6 @@ use napi_derive::napi;
 use crate::off_thread::{off_thread, OffThread};
 use serde::{Deserialize, Serialize};
 
-
 use crate::compact::Layer;
 use crate::index_chain::read_chain;
 use crate::GitTree;
@@ -179,8 +178,55 @@ pub struct OrientMapPrepared {
     /// folded whole.
     pub derived: Option<u32>,
     /// When the map was updated, the pages that came out other than they were.
-    pub written: Option<u32>,
+    pub changed: Option<u32>,
+    /// When the map was updated, the files beside the index written again:
+    /// `map`, `shipped list`, `state` and `head`, in that order. The map is
+    /// one file, so a page that changed rewrites it whole.
+    pub rewritten: Option<Vec<String>>,
+    /// The line `variance index` prints for this map, whoever prints it.
+    pub line: String,
 }
+
+/// The line `variance index` prints for a prepared map, or for none.
+pub(crate) fn said(prepared: Option<&OrientMapPrepared>) -> String {
+    let Some(prepared) = prepared else { return "code map: not prepared: there is no source index".to_owned() };
+    let (first, unread) = match &prepared.map {
+        Some(map) => (
+            format!(
+                "code map: {} packages in {} areas, {} deep, over {} dependency layers",
+                map.packages, map.areas, map.levels, map.layers
+            ),
+            (map.unread != 0).then(|| {
+                format!(
+                    "{} files could not be read against their parse, so the names they take are not on it",
+                    map.unread
+                )
+            }),
+        ),
+        None => (
+            format!("code map: none, because {}", prepared.unmade.as_deref().unwrap_or("there is no package to fold")),
+            None,
+        ),
+    };
+    let notes = [
+        (prepared.walked, "git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them"),
+        (prepared.unmarked, "git could not say which files are generated or vendored, so none were set aside"),
+        (prepared.relisted, "no scan's listing of the checkout was carried, so git listed it again for the map"),
+        (prepared.kept, "kept, because what it reads of the index and the manifests is what it was folded from"),
+    ];
+    let updated = prepared.derived.map(|derived| {
+        let rewritten = prepared.rewritten.as_deref().unwrap_or_default().join(", ");
+        format!("updated from what moved: packages derived again: {derived}, pages changed: {}, files rewritten: {rewritten}", prepared.changed.unwrap_or(0))
+    });
+    [first]
+        .into_iter()
+        .chain(unread)
+        .chain(notes.into_iter().filter(|(show, _)| *show).map(|(_, text)| text.to_owned()))
+        .chain(updated)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 
 #[napi(object)]
 pub struct OrientMapMade {
@@ -268,7 +314,15 @@ impl GitTree {
 
 #[path = "orient_map_publish.rs"]
 mod publication;
-use publication::prepare;
+
+/// The map prepared, with the line that says what was done.
+fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
+    let mut prepared = publication::prepare(root, index, snapshot, relisted, workspaces, tsconfig)?;
+    if let Some(prepared) = prepared.as_mut() {
+        prepared.line = said(Some(prepared));
+    }
+    Ok(prepared)
+}
 #[path = "orient_map_part.rs"]
 mod part;
 
