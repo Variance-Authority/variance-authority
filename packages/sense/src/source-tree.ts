@@ -53,11 +53,24 @@ export interface ScopedGrep {
 }
 
 /**
+ * The lines a scoped grep prints from the area it was asked about, uncapped:
+ * each as its file, from the graph root, and its line, and one complaint per
+ * file that could not be read.
+ */
+export interface AreaLines {
+  readonly file: string[];
+  readonly line: number[];
+  readonly errors: string[];
+}
+
+/**
  * The tree as one workspace sees it. Its own files are said from it; a seed
  * is its file when it holds one at that path, else the graph's.
  */
 export interface SourceTree {
   scopedGrep(request: ScopedGrep & { readonly root: string; readonly graphRoot: string }): string;
+  /** The lines {@link SourceTree.scopedGrep} prints from the area asked about, read as it reads them; none where it answers from a folder around the start. */
+  scopedGrepLines(request: Pick<ScopedGrep, 'query' | 'from' | 'to'> & { readonly root: string; readonly graphRoot: string }): AreaLines;
   /** How many files the workspace holds. */
   readonly size: number;
   has(file: string): boolean;

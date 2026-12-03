@@ -2209,6 +2209,7 @@ dependencies = [
  "gix-status",
  "gix-utils",
  "gix-worktree",
+ "grep-matcher",
  "grep-regex",
  "grep-searcher",
  "jiff",

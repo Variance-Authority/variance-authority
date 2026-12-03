@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::change_tree::{change_tree, disk_tree};
 use crate::help_publish::{self, HelpPublish};
+use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
 use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
@@ -401,10 +402,9 @@ fn publish(
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(missing()),
         Err(error) => return Err(format!("{index}: {error}")),
     };
-    if let Some(generation) = source.as_deref().and_then(|source| crate::help_publication_reuse::kept(root, root, index, index, &manifest, source, &manifests.digest)) {
-        return Ok(format!(
-            "questions: kept at {generation}, because the index and the manifests are the ones it was published from"
-        ));
+    if let Some((generation, tree)) = source.as_deref().and_then(|source| crate::help_publication_reuse::kept(root, root, index, index, &manifest, source, &manifests.digest)) {
+        let grep = grep_prepared(root, index, &tree);
+        return Ok(format!("questions: kept at {generation}, because the index and the manifests are the ones it was published from{}", grep.map_or_else(String::new, |line| format!("\n{line}"))));
     }
     let generation = timestamp();
     let options = HelpPublish {
@@ -438,8 +438,19 @@ fn publish(
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
     }
-    Ok(format!("questions: published at {at}"))
+    let grep = SourceTree::read(&tree, "").ok().and_then(|tree| grep_prepared(root, index, &tree));
+    Ok(format!("questions: published at {at}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
 }
+
+fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {
+    #[cfg(unix)] {
+        let prepared = crate::grep_file_index::prepare(Path::new(root), Path::new(index), tree)?;
+        let state = if prepared.kept { "kept" } else { "prepared" };
+        Some(format!("grep index: {state}, {} of {} files signed; live changes are read directly", prepared.ready, prepared.files))
+    }
+    #[cfg(not(unix))] { let _ = (root, index, tree); None }
+}
+
 
 #[cfg(test)]
 #[path = "cli_publication_tests.rs"]
