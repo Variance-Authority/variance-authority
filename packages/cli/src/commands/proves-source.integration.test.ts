@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -57,6 +57,30 @@ describe('variance proves --source', () => {
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out).toContain('0 runs');
       expect(answered.out).toContain('not broken: its source changed since the recording, so the record says nothing about it as it is now');
+    });
+
+    it('leaves unbroken every region of a source file the checkout no longer holds, and does not run it', async () => {
+      const root = await recorded();
+      rmSync(join(root, 'src/log.mjs'));
+
+      const answered = await asks('test/total.check.mjs', 'src/log.mjs', records('adds', 'test/total.check.mjs'));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('0 runs');
+      expect(answered.out).toContain('not broken: the checkout no longer holds the file, or the instrumenter does not cut it');
+    });
+
+    it('leaves unbroken a region whose broken run the command could not be started for', async () => {
+      const root = await recorded();
+      // A command that runs once: the unbroken run starts it, and it removes itself, so no broken run can.
+      const once = join(root, 'once.sh');
+      writeFileSync(once, `#!/bin/sh\nrm -- "$0"\nexec ${records('adds', 'test/total.check.mjs').map((part) => `'${part}'`).join(' ')}\n`);
+      chmodSync(once, 0o755);
+
+      const answered = await asks('test/total.check.mjs', 'src/total.mjs', [once]);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('not broken: the command could not be started');
     });
 
     it('names a region whose break the command was still running at its deadline as hung, and one whose file no process read as not broken', async () => {
