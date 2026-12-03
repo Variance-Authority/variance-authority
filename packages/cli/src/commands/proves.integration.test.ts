@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
-import { recorded, records, run, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
+import { run } from './ask-packages.fixture.js';
+import { recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
 
 /** `variance proves`, through the command a person types, over a recorded test and a command that runs it. */
 

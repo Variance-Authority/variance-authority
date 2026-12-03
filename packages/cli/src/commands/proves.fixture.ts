@@ -33,8 +33,6 @@ export function useProvesEnvironment(): void {
   });
 }
 
-export { run } from './ask-packages.fixture.js';
-
 /**
  * A command that runs `check` and records how it went as the test `name`
  * (declared in `file` when that is not the check): what a runner under
