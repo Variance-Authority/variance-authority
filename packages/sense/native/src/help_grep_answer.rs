@@ -3,7 +3,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::Path;
 
@@ -54,25 +54,7 @@ fn scope(tree: &SourceTree, root: &str, from: Vec<String>, to: Vec<String>) -> R
 }
 
 pub(crate) fn resolve(tree: &SourceTree, root: &str, from: Vec<String>, to: Vec<String>) -> Result<Scope, String> {
-    let (down, missed_down) = seeds(tree, root, &from);
-    let (up, missed_up) = seeds(tree, root, &to);
-    let unmatched: Vec<_> = missed_down.into_iter().chain(missed_up).collect();
-    if !unmatched.is_empty() {
-        return Err(refusal(root, &unmatched));
-    }
-    let entries = down.iter().chain(&up).collect::<HashSet<_>>().len();
-    let mut distances = HashMap::<String, u32>::new();
-    for (paths, reversed) in [(down, false), (up, true)] {
-        if paths.is_empty() {
-            continue;
-        }
-        let walk = tree.walk(paths.into_iter().collect(), reversed);
-        for (file, hops) in walk.files().into_iter().zip(walk.depths()) {
-            distances.entry(file).and_modify(|held| *held = (*held).min(hops)).or_insert(hops);
-        }
-    }
-    let unresolved = tree.unknown_among(distances.keys().cloned().collect()).len();
-    Ok(Scope { from, to, entries, unresolved, files: distances.into_iter().collect() })
+    crate::stages::timed("grep/scope", || tree.scope_for(root, from, to))
 }
 
 pub(crate) fn seeds<'a>(tree: &SourceTree, root: &str, terms: &'a [String]) -> (HashSet<String>, Vec<&'a str>) {
@@ -91,7 +73,7 @@ pub(crate) fn seeds<'a>(tree: &SourceTree, root: &str, terms: &'a [String]) -> (
     (files, unmatched)
 }
 
-fn under_root(term: &str, root: &str) -> Option<String> {
+pub(crate) fn under_root(term: &str, root: &str) -> Option<String> {
     if !Path::new(term).is_absolute() {
         return Some(term.to_owned());
     }
@@ -112,7 +94,7 @@ fn segments(path: &str) -> impl Iterator<Item = &str> {
     path.split(['/', '\\']).filter(|segment| !segment.is_empty())
 }
 
-fn width_of(path: &str) -> Option<&'static str> {
+pub(crate) fn width_of(path: &str) -> Option<&'static str> {
     let mut parts = segments(path).peekable();
     let mut count = 0;
     while let Some(part) = parts.next() {

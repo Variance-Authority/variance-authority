@@ -36,6 +36,8 @@ use crate::acquire::opening_pool;
 use crate::checkout_layers::Layers;
 use crate::git_store::{Store, STORE_CROSSOVER};
 use crate::grep_fold::Folded;
+#[path = "grep_literal.rs"]
+mod literal;
 use crate::grep_signatures::{beside, Signatures};
 
 /// Characters of a matching line kept before the cut.
@@ -139,7 +141,10 @@ impl<'r> Reader<'r> {
             .ban_byte(Some(b'\0'))
             .build(pattern)
             .map_err(|error| format!("ripgrep refused the pattern: {error}"))?;
-        Ok(self.read(&matcher, files))
+        Ok(match literal::Literal::of(pattern, &matcher) {
+            Some(literal) => self.read(&literal, files),
+            None => self.read(&matcher, files),
+        })
     }
 
     /// The lines of `files` that hold `folded`, and which of them an edit off.
@@ -171,14 +176,14 @@ impl<'r> Reader<'r> {
     }
 
     fn read<R: Reading>(&self, reading: &R, files: &[String]) -> Found {
-        let store = self.store(files);
+        let store = crate::stages::timed("grep/store", || self.store(files));
         // A blob is its file's bytes only where no `ident` may have rewritten the checkout.
-        let signed = store.filter(|store| store.verbatim() && reading.signed()).and_then(|_| self.signatures());
-        let (searched, rewritten) = std::thread::scope(|scope| {
+        let signed = crate::stages::timed("grep/signatures", || store.filter(|store| store.verbatim() && reading.signed()).and_then(|_| self.signatures()));
+        let (searched, rewritten) = crate::stages::timed("grep/files", || std::thread::scope(|scope| {
             let below = store.map(|store| scope.spawn(|| store.rewritten_below(files)));
             let searched = each(self.root, reading, files, store, signed);
             (searched, below.is_some_and(|below| below.join().unwrap_or(true)))
-        });
+        }));
         // A rewrite the store cannot see makes its every answer suspect, a signature's too.
         let searched = if rewritten { each(self.root, reading, files, None, None) } else { searched };
         let mut found = Found { lines: Grepped { file: Vec::new(), line: Vec::new(), text: Vec::new(), errors: Vec::new() }, edited: Vec::new(), read: Read::default() };
@@ -200,6 +205,7 @@ impl<'r> Reader<'r> {
                 Err(error) => found.lines.errors.push(error),
             }
         }
+        if crate::stages::on() { eprintln!("variance grep reads: stored {}, disk {}, ruled out {}", found.read.stored, found.read.disk, found.read.ruled_out); }
         found
     }
 }

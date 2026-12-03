@@ -96,7 +96,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             discover::answer(root.to_str()?, &index, &tree, request)?
         }
         Question::Grep(request) => {
-            let tree = published_tree(&root, &index, &published)?;
+            let tree = crate::stages::timed("grep/graph", || published_tree(&root, &index, &published))?;
             let said = Said { offset: request.offset, limit: request.limit };
             let roots = Roots { workspace: &root, graph: &published.graph_root };
             let asked = help_grep_answer::Asked { query: request.query, from: request.from, to: request.to, said };
