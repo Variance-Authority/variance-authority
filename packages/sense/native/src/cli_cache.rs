@@ -43,8 +43,7 @@ impl Layers {
             .collect()
     }
 
-    pub(super) fn parse_stores(&self, root: &str) -> Option<Vec<String>> {
-        (!rewrites_parsed(root)).then_some(())?;
+    pub(super) fn parse_stores(&self) -> Option<Vec<String>> {
         let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
         let mut stores = vec![store(&self.cache)?];
         if self.primary_cache != self.cache {
@@ -52,38 +51,4 @@ impl Layers {
         }
         Some(stores)
     }
-}
-
-fn rewrites_parsed(root: &str) -> bool {
-    let git = |args: &[&str]| crate::git::git(root, args, None);
-    let config = git(&["config", "--type=bool-or-str", "--get-regexp", r"^core\.(autocrlf|eol)$"])
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let get = |key| {
-        config.lines().find_map(|line| {
-            let mut parts = line.split_whitespace();
-            (parts.next() == Some(key)).then(|| parts.next()).flatten()
-        })
-    };
-    let autocrlf = get("core.autocrlf");
-    if autocrlf == Some("true") {
-        return true;
-    }
-    let eol = get("core.eol").unwrap_or("native");
-    let crlf = autocrlf != Some("input") && (eol == "crlf" || (eol == "native" && cfg!(windows)));
-    let mut eol_args = vec!["ls-files", "-z", "--", ":(top,attr:eol=crlf)"];
-    if crlf {
-        eol_args.extend([":(top,attr:text)", ":(top,attr:text=auto)", ":(top,attr:crlf)"]);
-    }
-    let readable = |bytes: Vec<u8>| {
-        bytes
-            .split(|&byte| byte == 0)
-            .any(|file| std::str::from_utf8(file).is_ok_and(|path| crate::read_any::language_of(path).is_some()))
-    };
-    let (line_endings, filters) = rayon::join(
-        || git(&eol_args),
-        || git(&["ls-files", "-z", "--", ":(top)", ":(top,exclude,attr:!filter !ident !working-tree-encoding)"]),
-    );
-    line_endings.is_none_or(readable) || filters.is_none_or(readable)
 }

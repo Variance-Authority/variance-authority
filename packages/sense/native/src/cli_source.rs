@@ -75,7 +75,7 @@ pub(super) fn refresh(
     };
     Some(tree.update_index_with_reuse(options, |options| {
         if let Some(layers) = layers {
-            options.stores = tree.disk.is_none().then(|| layers.parse_stores(root)).flatten();
+            options.stores = tree.disk.is_none().then(|| layers.parse_stores()).flatten();
             let others = layers.indexes_beside(Path::new(root));
             options.others = (!others.is_empty()).then_some(others);
         }
