@@ -287,7 +287,7 @@ fn search<'a>(reader: &Reader, query: &str, area: &'a Scope, folded: Option<&Fol
     let (hits, loose) = match folded {
         None => (reader.exact_ids(query, &files, Some(&ids))?.lines, None),
         Some(folded) => {
-            let found = reader.folded_ids(folded, &files, Some(&ids));
+            let found = reader.folded(folded, &files, Some(&ids));
             let loose = found.edited.iter().filter(|&&edited| edited).count();
             (found.lines, Some(loose))
         }

@@ -158,7 +158,8 @@ describe('the checkouts a parse store answers', () => {
     const alone = await records(right);
     expect((await openSourceIndexFile(sourceIndexPath(right))).stored.records.get(entry)?.record.edges)
       .toContainEqual({ to: 'packages/a/src/rght.ts', kind: 'imports' });
-    // A signature is of the blob's bytes, and the filtered file's are not: `ask grep` would skip `rght` in it.
+    // A signature is named by its blob, and this file's bytes are not the blob's: signed from them, it would
+    // rule `entry.ts` out of a search for `left` in any checkout that holds the blob as committed.
     const signed = await signedBlobs(aloneCache);
     expect(signed).not.toContain(blob(right).trim());
     expect(signed).toContain(execFileSync('git', ['rev-parse', 'HEAD:packages/a/src/rght.ts'], { cwd: right, encoding: 'utf8' }).trim());
