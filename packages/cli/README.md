@@ -2352,19 +2352,22 @@ A suite with no recording prints `not prepared: nothing is recorded at …`. A
 recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
-last two lines are what `variance ask` answers from, and each prints why when it
+dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
 could not be written. An unchanged index and unchanged manifests keep the
 questions published last, and their line prints `questions: kept at <time>`
-with the reason. An index the file system refuses
+with the reason. On Unix, under a Watchman watch that has caught up, a
+`grep index:` line follows a published or kept questions line and says how many
+files the [grep index](https://variance-authority.dev/docs/source-index#publishing-it)
+has signed. An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and a `follow-ups:` line names that process and the file its lines go to. The
 next `variance` command that reads any of them waits for it, and prints that on
 stderr, so no answer comes from a map older than the index. `variance select`
 reads none of them, and waits only while the process brings the index up to
-date and folds its working layer into its base, which it does before the four. A process that ended before it
+date and folds its working layer into its base, which it does before the follow-ups. A process that ended before it
 finished is not waited on: the next command that reads them makes them itself
 and prints their lines. `--wait` waits for that process before `index` returns, and
 prints its lines and exits as it did, which is what it always does in CI.
