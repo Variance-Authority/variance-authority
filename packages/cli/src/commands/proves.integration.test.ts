@@ -110,7 +110,7 @@ describe('variance proves', () => {
       'Noticed, the test failed with the region broken:',
       '  src/total.mjs:1-3  function total  returns nothing',
       '',
-      'A survivor is an assertion that does not read the region or passes on what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
+      'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
     ]);
     expect(snapshot(root)).toEqual(before);

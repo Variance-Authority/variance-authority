@@ -28,16 +28,8 @@ import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
 import { breakText } from './break-text.js';
+import { type ExtremePolicy, type RunEnd } from './extreme-policy.js';
 import { servedRun } from './serve-base.js';
-
-/** The kinds of region a break is made in: not a loop body, since emptying one can leave the loop running for ever. */
-const BROKEN = new Set(['function', 'branch', 'continuation', 'handler']);
-
-/** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
-const DEADLINE_FACTOR = 5;
-const DEADLINE_FLOOR = 2_000;
-/** The run with nothing broken is stopped past ten minutes, so it leads a process group like every break. */
-const UNBROKEN_DEADLINE = 600_000;
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -92,6 +84,8 @@ export interface ExtremeAsk {
   readonly cwd: string;
   /** How many breaks to run, fewest other tests first. */
   readonly limit: number;
+  /** Which regions are broken, how long a run may take and what its end says. */
+  readonly policy: ExtremePolicy;
 }
 
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
@@ -109,8 +103,8 @@ interface Asked {
  * configuration names a cache root the command's runs would record into;
  * when the command cannot start; and when it fails with nothing broken.
  */
-export async function extremeBreaks({ root, file, name, command, cwd, limit }: ExtremeAsk): Promise<ExtremeAnswer | ExtremeRefusal> {
-  const asked = enteredRegions(root, file, name);
+export async function extremeBreaks({ root, file, name, command, cwd, limit, policy }: ExtremeAsk): Promise<ExtremeAnswer | ExtremeRefusal> {
+  const asked = enteredRegions(root, file, name, policy.broken);
   if ('refused' in asked) return asked;
   if (configuredCacheRoot(root) !== undefined) {
     return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
@@ -123,18 +117,18 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
     const stdio: StdioOptions = ['ignore', 2, 2];
     const ran = async (files: Readonly<Record<string, string>>, deadline: number) => {
       const cache = await mkdtemp(join(scratch, 'run-'));
-      const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, stdio, deadline });
+      const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, supervision: { stdio, deadline } });
       return { served, cache };
     };
     const begun = performance.now();
-    const { served: unbrokenRun, cache: unbrokenCache } = await ran({}, UNBROKEN_DEADLINE);
+    const { served: unbrokenRun, cache: unbrokenCache } = await ran({}, policy.unbrokenDeadline);
     if (unbrokenRun === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (unbrokenRun.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
     const unbrokenEnd = judgedBy(root, file, name, unbrokenCache);
     await rm(unbrokenCache, { recursive: true, force: true });
     if (unbrokenEnd.stopped === undefined) return { refused: `the command leaves no record of how the test ended (exit ${unbrokenRun.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
     if (unbrokenEnd.stopped) return { refused: `the test stops with nothing broken (the command exits ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
-    const deadline = Math.max(DEADLINE_FLOOR, Math.ceil((performance.now() - begun) * DEADLINE_FACTOR));
+    const deadline = policy.deadlineAfter(performance.now() - begun);
     const survived: ExtremeRegion[] = [];
     const noticed: ExtremeRegion[] = [];
     const notReached: ExtremeRegion[] = [];
@@ -186,10 +180,10 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
       if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });
       else if (served.late) hung.push(now);
       else {
-        // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-        const end = judgedBy(root, file, name, cache, { module: region.file, key: identity.key });
-        if (end.stopped === undefined) unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
-        else (end.stopped ? noticed : end.entered ? survived : notReached).push(now);
+        const end: RunEnd = judgedBy(root, file, name, cache, { module: region.file, key: identity.key });
+        const verdict = policy.verdict(end);
+        if (verdict === 'unjudged') unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
+        else ({ noticed, survived, notReached })[verdict].push(now);
       }
       await rm(cache, { recursive: true, force: true });
     }
@@ -233,7 +227,7 @@ function judgedBy(root: string, file: string, name: string | undefined, cacheRoo
 }
 
 /** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */
-function enteredRegions(root: string, file: string, name: string | undefined): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
+function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
   const suites = testsRan(root, file, name);
   const named = suites.filter((suite) => suite.ran.test != null);
   const test = named[0]?.ran.test;
@@ -247,7 +241,7 @@ function enteredRegions(root: string, file: string, name: string | undefined): {
       const walked = mode === 'loads' ? undefined : mode;
       for (const { file: module, regions: ranRegions } of ran.modules) {
         const blocks = recordedBlocks(coverage, module);
-        for (const region of ranRegions.filter(breakable)) {
+        for (const region of ranRegions.filter((region) => breakable(region, broken))) {
           const identity = identityOf(coverage, blocks, region);
           const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
           const held = regions.get(key);
@@ -261,7 +255,7 @@ function enteredRegions(root: string, file: string, name: string | undefined): {
   return { test, regions: [...regions.values()].sort(order) };
 }
 
-const breakable = (region: NativeRanRegion): boolean => region.entered && region.source && BROKEN.has(region.kind);
+const breakable = (region: NativeRanRegion, broken: ReadonlySet<string>): boolean => region.entered && region.source && broken.has(region.kind);
 
 function placed(file: string, region: NativeRanRegion): ExtremeRegion {
   const { kind, line, end, others } = region;

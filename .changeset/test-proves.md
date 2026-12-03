@@ -8,12 +8,14 @@ Add `variance proves --file <path> --name <name> -- <command>`: it breaks each
 region one recorded test entered in the extreme, fewest other tests first, and
 runs the command under each break. A function returns nothing; a branch,
 continuation or handler is skipped. Each break is served to the processes the
-command starts, so `variance` writes no file of the checkout, and the command
-records to a scratch directory, so the record is left as it was; what the
-command itself writes in the checkout stays there. The answer names the
+command starts, so `variance` itself writes no file of the checkout, and the
+command records to a scratch directory, so the record is left as it was. What
+the command writes in the checkout, such as a test's own output files, stays
+there.
+The answer names the
 regions the test survived broken and the ones it noticed, and says that a
-survivor is an assertion that does not read the region or passes on what its
-break gives, or a break nothing can observe, such as code its break is
+survivor is an assertion that does not read the region or reads it and accepts
+what its break gives, or a break nothing can observe, such as code its break is
 equivalent to. Each run is judged by the record it leaves of how the test
 ended, in a scratch record directory of its own, never by the command's exit
 code: a test that passed a break whose run never entered the region is named
@@ -34,5 +36,5 @@ recording was made with; a region whose source changed since the recording is
 left unbroken with the reason. Every run, the one with nothing broken too,
 leads its own process group, which is stopped with it: at its deadline, and
 killed at an interrupt and at its end. One ask runs at most twenty breaks
-and counts the regions it did not try. `extremeBreaks` is exported from
+and counts the regions it did not try. `extremeBreaks` and its policy `EXTREME` are exported from
 `@variance-authority/sense/test-selection`.

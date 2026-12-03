@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { StdioOptions } from 'node:child_process';
 import { started } from '../test-selection/job-recording.js';
+import { supervised } from './supervised.js';
 
 /** `NODE_OPTIONS` flags that load both preloads, each path quoted. */
 const PRELOAD = `--require ${JSON.stringify(fileURLToPath(new URL('./serve-fs.cjs', import.meta.url)))} --import ${JSON.stringify(new URL('./serve-modules.mjs', import.meta.url).href)}`;
@@ -31,11 +32,10 @@ export interface OptionedRun extends ServedRun {
   late: boolean;
 }
 
-/** What a served run starts with besides its files: the environment it adds to this one, where its streams go, and how many milliseconds it may run. */
+/** What a served run starts with besides its files: the environment it adds to this one, and, to end it when it has not answered, where its streams go and how many milliseconds it may run. */
 interface ServedOptions {
   readonly env?: Readonly<Record<string, string>>;
-  readonly stdio?: StdioOptions;
-  readonly deadline?: number;
+  readonly supervision?: { readonly stdio: StdioOptions; readonly deadline: number };
 }
 
 /**
@@ -51,7 +51,7 @@ export function serveBase(files: Readonly<Record<string, string | null>>, delete
 }
 
 /** {@link serveBase}, started with `options` besides its files. */
-export async function servedRun(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string, { env: added = {}, stdio, deadline }: ServedOptions = {}): Promise<OptionedRun | undefined> {
+export async function servedRun(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string, { env: added = {}, supervision }: ServedOptions = {}): Promise<OptionedRun | undefined> {
   const [program, ...args] = command;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-janus-'));
   try {
@@ -67,7 +67,9 @@ export async function servedRun(files: Readonly<Record<string, string | null>>, 
       VARIANCE_JANUS_READS: notes,
     };
     let late = false;
-    const exit = await started(program, args, cwd, env, stdio, deadline === undefined ? undefined : { after: deadline, stopped: () => (late = true) });
+    const exit = await (supervision === undefined
+      ? started(program, args, cwd, env)
+      : supervised(program, args, cwd, env, supervision.stdio, { after: supervision.deadline, stopped: () => (late = true) }));
     if (exit === undefined) return undefined;
     const read = new Set<string>();
     for (const note of await readdir(notes)) for (const file of (await readFile(join(notes, note), 'utf8')).split('\n')) if (file !== '') read.add(file);

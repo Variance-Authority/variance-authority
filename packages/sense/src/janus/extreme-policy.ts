@@ -1,0 +1,41 @@
+// compass: variance-authority.reach
+/**
+ * What `extremeBreaks` is told rather than decides: which regions are broken,
+ * how long a run may take, and what a run's end says of the break. The
+ * mechanism runs the breaks; this is the policy it takes as a parameter.
+ */
+
+/** What a run's own record says of the asked test after a break. */
+export interface RunEnd {
+  /** Whether the test stopped, undefined when the record does not say. */
+  readonly stopped: boolean | undefined;
+  /** Whether the test entered the broken region in that run. */
+  readonly entered: boolean;
+}
+
+/** What the test did under a break that ran and was judged. */
+export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
+
+export interface ExtremePolicy {
+  /** The kinds of region a break is made in. */
+  readonly broken: ReadonlySet<string>;
+  /** Milliseconds the run with nothing broken may take before it is stopped. */
+  readonly unbrokenDeadline: number;
+  /** Milliseconds a break may take, given how long the run with nothing broken took. */
+  readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
+  /** What a break's run end says of the break. */
+  readonly verdict: (end: RunEnd) => Verdict;
+}
+
+/** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
+const DEADLINE_FACTOR = 5;
+const DEADLINE_FLOOR = 2_000;
+
+export const EXTREME: ExtremePolicy = {
+  // Not a loop body: emptying one can leave the loop running for ever.
+  broken: new Set(['function', 'branch', 'continuation', 'handler']),
+  unbrokenDeadline: 600_000,
+  deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
+  // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
+  verdict: ({ stopped, entered }) => (stopped === undefined ? 'unjudged' : stopped ? 'noticed' : entered ? 'survived' : 'notReached'),
+};
