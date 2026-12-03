@@ -12,11 +12,13 @@
 //! a manifest's declared names moved; when none did, the pages stand and only
 //! the closures each package's place carries are written again. The map is
 //! one file, so any page that moved rewrites it; the state is rewritten only
-//! when what it holds moved.
+//! when what it holds moved. The basis (`orient_map_head.rs`) takes the new
+//! working rows and blobs, and the head is written last.
 //!
-//! What this does not carry folds: a file added, deleted or no longer counted,
-//! a manifest added, removed or changing its name or what it offers, and a
-//! `.gitattributes` that moved.
+//! What this does not carry folds, and the line says which it was (`Refused`):
+//! a file added, deleted or no longer counted, a manifest added, removed,
+//! changing its name or what it offers, or naming a package where it named
+//! none, and a `.gitattributes` that moved.
 
 // compass: variance-authority.reach.relations
 
@@ -27,7 +29,7 @@ use rayon::prelude::*;
 
 use super::*;
 use crate::index_chain::Chain;
-use crate::orient_map_head::Head;
+use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_state::State;
 use crate::orient_map_read::{context, file, loads_of, out_of, Leaves};
 use crate::orient_map_tables::{table, Table};
@@ -44,16 +46,16 @@ pub(super) fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Rows {
 type Rows = Vec<(String, String)>;
 
 /// The working layer's rows, with every file whose reading moved since the
-/// head's fold, when the map was folded over the same base: a file the head's
-/// rows name against its row there, and any other against the base, which is
-/// what the head's fold read of it.
-fn moved(head: &Head, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Option<(Rows, Vec<String>)> {
-    let (base, at) = chain.base()?;
-    if head.base.as_ref() != Some(&base) {
-        return None;
+/// basis's fold, when the map was folded over the same base: a file the
+/// basis's rows name against its row there, and any other against the base,
+/// which is what that fold read of it.
+fn moved(basis: &Basis, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Result<(Rows, Vec<String>), Refused> {
+    let (base, at) = chain.base().ok_or(Refused::Unbased)?;
+    if basis.base.as_ref() != Some(&base) {
+        return Err(Refused::Rebased);
     }
     let now = rows(layers, at, snapshot);
-    let before: HashMap<&str, &str> = head.rows.iter().map(|(path, row)| (path.as_str(), row.as_str())).collect();
+    let before: HashMap<&str, &str> = basis.rows.iter().map(|(path, row)| (path.as_str(), row.as_str())).collect();
     let named: HashSet<&str> = now.iter().map(|(path, _)| path.as_str()).collect();
     let based = |path: &str| crate::orient_map_rows::row(&layers[..at], path, snapshot.lists(path));
     let mut moved: Vec<String> = now
@@ -61,35 +63,118 @@ fn moved(head: &Head, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Opt
         .filter(|(path, row)| before.get(path.as_str()).map_or_else(|| based(path) != *row, |kept| kept != row))
         .map(|(path, _)| path.clone())
         .collect();
-    moved.par_extend(head.rows.par_iter().filter(|(path, row)| !named.contains(path.as_str()) && based(path) != *row).map(|(path, _)| path.clone()));
-    Some((now, moved))
+    moved.par_extend(basis.rows.par_iter().filter(|(path, row)| !named.contains(path.as_str()) && based(path) != *row).map(|(path, _)| path.clone()));
+    Ok((now, moved))
+}
+
+/// Why an update was refused and the map folded whole, said as a clause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Refused {
+    Unbased,
+    Rebased,
+    Unlisted,
+    Listing,
+    Attributes,
+    Stateless,
+    Named,
+    Unread,
+    Renamed,
+    Added,
+    Deleted,
+    Unparsed,
+    Moving,
+    Map,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
+        to.write_str(match self {
+            Refused::Unbased => "the index has no base under its working layer",
+            Refused::Rebased => "the index's base moved",
+            Refused::Unlisted => "the last fold had no listing of the manifests",
+            Refused::Listing => "a manifest or a .gitattributes was added or removed",
+            Refused::Attributes => "a .gitattributes moved",
+            Refused::Stateless => "the last fold left no state",
+            Refused::Named => "a manifest the map does not show names a package",
+            Refused::Unread => "a manifest did not read",
+            Refused::Renamed => "a package's name or what it offers moved",
+            Refused::Added => "a file was added or is no longer counted",
+            Refused::Deleted => "a file was deleted",
+            Refused::Unparsed => "a file did not read from the index",
+            Refused::Moving => "the index moved during the update",
+            Refused::Map => "the kept map did not read",
+        })
+    }
+}
+
+/// What stops an update: a refusal, which folds the map whole, or a failure.
+enum Stop {
+    Refused(Refused),
+    Failed(String),
+}
+
+impl From<Refused> for Stop {
+    fn from(why: Refused) -> Self {
+        Stop::Refused(why)
+    }
+}
+
+impl From<String> for Stop {
+    fn from(error: String) -> Self {
+        Stop::Failed(error)
+    }
 }
 
 /// The map updated from the head's fold to the chain, when everything that
-/// moved is something an update carries; `None` when the map is folded.
+/// moved is something an update carries; otherwise why not, and the map is
+/// folded whole.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     index: &str,
     root: &str,
-    mut head: Head,
+    head: Head,
+    basis: Basis,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
     manifests: &[(String, String)],
     walked: bool,
     relisted: bool,
-) -> Result<Option<OrientMapPrepared>, String> {
-    let Some((now, moved)) = moved(&head, chain, layers, snapshot) else { return Ok(None) };
-    let Some(before) = head.manifests.as_ref() else { return Ok(None) };
-    let Some(manifested) = changed(before, manifests) else { return Ok(None) };
+) -> Result<Result<OrientMapPrepared, Refused>, String> {
+    match updated(index, root, head, basis, chain, layers, snapshot, manifests, walked, relisted) {
+        Ok(Some(prepared)) => Ok(Ok(prepared)),
+        // The index moved again since it was read: it is folded, as the questions are.
+        Ok(None) => Ok(Err(Refused::Moving)),
+        Err(Stop::Refused(why)) => Ok(Err(why)),
+        Err(Stop::Failed(error)) => Err(error),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn updated(
+    index: &str,
+    root: &str,
+    mut head: Head,
+    mut basis: Basis,
+    chain: &Chain,
+    layers: &[Layer],
+    snapshot: &Listed,
+    manifests: &[(String, String)],
+    walked: bool,
+    relisted: bool,
+) -> Result<Option<OrientMapPrepared>, Stop> {
+    let (now, moved) = moved(&basis, chain, layers, snapshot)?;
+    let before = basis.manifests.as_ref().ok_or(Refused::Unlisted)?;
+    let manifested = changed(before, manifests)?;
     let stamp = crate::help_store::graph_digest(chain.published());
+    (basis.rows, basis.manifests) = (now, Some(manifests.to_vec()));
     if moved.is_empty() && manifested.is_empty() {
         head.content = crate::index_chain::content_identity(chain.published());
-        return super::publication::rebound(index, head, chain.published(), Some(now), walked, relisted);
+        return Ok(super::publication::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }
-    let Some(mut state) = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)) else { return Ok(None) };
-    let Some(declared) = redeclare(&mut state, root, &manifested) else { return Ok(None) };
-    let Some(derived) = refile(&mut state, layers, snapshot, &moved) else { return Ok(None) };
+    let mut state = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)).ok_or(Refused::Stateless)?;
+    let declared = redeclare(&mut state, root, &manifested)?;
+    let derived = refile(&mut state, layers, snapshot, &moved)?;
     let tables = derived.tables;
 
     // The source index moved under this update: it is folded again, as the questions are.
@@ -97,17 +182,16 @@ pub(super) fn update(
         return Ok(None);
     };
     let path = map_path(index);
-    let Some(bytes) = kept_bytes(&path)? else { return Ok(None) };
+    let bytes = kept_bytes(&path)?.ok_or(Refused::Map)?;
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
     let mut changed = 0;
     let mut rewritten: Vec<&str> = Vec::new();
     if tables || declared {
-        let before: HashMap<String, Vec<u8>> = stored.pages.iter().map(|page| (page.id.clone(), serde_json::to_vec(page).unwrap_or_default())).collect();
         let (made, unmade, pages, placed) = match fold(&state.read(), head.workspaces) {
             Ok((made, pages, placed)) => (Some(made), None, pages, placed),
             Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
         };
-        changed = pages.iter().filter(|page| before.get(&page.id) != Some(&serde_json::to_vec(page).unwrap_or_default())).count() as u32;
+        changed = pages_changed(&stored.pages, &pages);
         (stored.made, stored.unmade, stored.pages, stored.placed) = (made, unmade, pages, placed);
     } else {
         for (placed, closure) in stored.placed.iter_mut().zip(&state.graph.closures) {
@@ -131,12 +215,13 @@ pub(super) fn update(
         head.state = Some(stamp.clone());
         rewritten.push("state");
     }
-    rewritten.push("head");
+    // The working rows or a manifest's blob moved, or nothing would have been updated.
+    crate::orient_map_head::write_basis(index, &stamp, &basis)?;
+    head.basis = Some(stamp.clone());
+    rewritten.extend(["basis", "head"]);
     // The head goes last: until it names these payloads, no keep stands on them.
     head.index = stamp;
     head.content = crate::index_chain::content_identity(chain.published());
-    head.rows = now;
-    head.manifests = Some(manifests.to_vec());
     (head.made, head.unmade) = (stored.made, stored.unmade.clone());
     crate::orient_map_head::write(index, &head)?;
     Ok(Some(OrientMapPrepared {
@@ -149,46 +234,67 @@ pub(super) fn update(
         derived: Some(derived.packages),
         changed: Some(changed),
         rewritten: Some(rewritten.join(", ")),
+        refused: None,
         line: String::new(),
     }))
 }
 
+/// How many pages came out other than they were: added, moved, or gone.
+pub(super) fn pages_changed(before: &[Page], after: &[Page]) -> u32 {
+    let bytes = |page: &Page| serde_json::to_vec(page).unwrap_or_default();
+    let before: HashMap<&str, Vec<u8>> = before.iter().map(|page| (page.id.as_str(), bytes(page))).collect();
+    let now: HashSet<&str> = after.iter().map(|page| page.id.as_str()).collect();
+    let moved = after.iter().filter(|page| before.get(page.id.as_str()) != Some(&bytes(page))).count();
+    (moved + before.keys().filter(|id| !now.contains(*id)).count()) as u32
+}
+
 /// The manifests whose blob moved, when git lists the same ones and no
 /// `.gitattributes` moved.
-fn changed(before: &[(String, String)], now: &[(String, String)]) -> Option<Vec<String>> {
+fn changed(before: &[(String, String)], now: &[(String, String)]) -> Result<Vec<String>, Refused> {
     if before.len() != now.len() {
-        return None;
+        return Err(Refused::Listing);
     }
     let mut changed = Vec::new();
     for ((path, oid), (now_path, now_oid)) in before.iter().zip(now) {
-        if path != now_path || (oid != now_oid && !crate::package_owners::is_manifest(path)) {
-            return None;
+        if path != now_path {
+            return Err(Refused::Listing);
         }
         if oid != now_oid {
+            if !crate::package_owners::is_manifest(path) {
+                return Err(Refused::Attributes);
+            }
             changed.push(path.clone());
         }
     }
-    Some(changed)
+    Ok(changed)
 }
 
 /// Read each changed manifest again; whether what it declares it takes moved.
-/// `None` when one names no package where it named one, or one other than
-/// it named, or offers other files: the packages themselves moved.
-fn redeclare(state: &mut State, root: &str, changed: &[String]) -> Option<bool> {
+/// A manifest that names no package, before and after, moves nothing the map
+/// reads. Refused when one names a package where it named none, or none where
+/// it named one, or one other than it named, or offers other files: the
+/// packages themselves moved.
+fn redeclare(state: &mut State, root: &str, changed: &[String]) -> Result<bool, Refused> {
     let mut moved = false;
     for path in changed {
         let directory = crate::package_owners::parent(path);
-        let at = state.manifests.iter().position(|package| package.directory == directory)?;
-        let bytes = std::fs::read(Path::new(root).join(path)).ok()?;
-        let read = crate::package_owners::package(path, &bytes)?;
+        let bytes = std::fs::read(Path::new(root).join(path)).map_err(|_| Refused::Unread)?;
+        let read = crate::package_owners::package(path, &bytes);
+        let Some(at) = state.manifests.iter().position(|package| package.directory == directory) else {
+            if read.is_none() {
+                continue;
+            }
+            return Err(Refused::Named);
+        };
+        let read = read.ok_or(Refused::Renamed)?;
         let kept = &mut state.manifests[at];
         if read.name != kept.name || read.offers != kept.offers {
-            return None;
+            return Err(Refused::Renamed);
         }
         moved |= read.depends != kept.depends || read.develops != kept.develops;
         (kept.depends, kept.develops) = (read.depends, read.develops);
     }
-    Some(moved)
+    Ok(moved)
 }
 
 /// What putting the moved files back into the graph moved.
@@ -206,17 +312,20 @@ struct Derived {
 }
 
 /// Read each moved file again and put it back into the graph, walk what its
-/// reading moved, and derive again the tables that read it. `None` when a
+/// reading moved, and derive again the tables that read it. Refused when a
 /// moved file is not a counted file that stays counted.
-fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[String]) -> Option<Derived> {
+fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[String]) -> Result<Derived, Refused> {
     let graph = &mut state.graph;
     let mut leaves = Leaves::of(std::mem::take(&mut graph.leaves));
     let mut read = Vec::with_capacity(moved.len());
     {
         let context = context(&graph.paths, &graph.owner, &graph.test, &state.manifests);
         for path in moved {
-            let at = context.counted(path).filter(|_| snapshot.lists(path))?;
-            let now = file(layers, path, graph.owner[at])?;
+            let at = context.counted(path).ok_or(Refused::Added)?;
+            if !snapshot.lists(path) {
+                return Err(Refused::Deleted);
+            }
+            let now = file(layers, path, graph.owner[at]).ok_or(Refused::Unparsed)?;
             read.push((at, out_of(&now, at, &context), loads_of(&now, &context, &mut leaves), now.lines, now.parsed));
         }
     }
@@ -256,13 +365,14 @@ fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[Strin
             let read: Vec<_> = own.iter().map(|&at| Some((at, file(layers, &graph.paths[at], a)?))).collect::<Option<_>>()?;
             Some((a, table(a, read.iter().map(|(at, file)| (*at, file)), &context)))
         })
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or(Refused::Unparsed)?;
     let mut tables = false;
     for (a, table) in derived {
         tables |= state.tables[a as usize] != table;
         state.tables[a as usize] = table;
     }
-    Some(Derived {
+    Ok(Derived {
         packages: owners.len() as u32,
         graph: imports || loads || parses,
         tables,

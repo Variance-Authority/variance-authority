@@ -1,13 +1,14 @@
 //! The code map's head: which index the map answers for, what its fold read,
 //! and the change set it is compared against, kept apart from the pages.
 //!
-//! The pages, the shipped list and the state an update starts from
-//! (`orient_map_state.rs`) are each written stamped with the digest of the
-//! manifest they were written for. The head is written last and names each
-//! stamp beside the manifest the map answers for now (`index`), so an update
-//! that rewrites none of them moves the map to a new index by writing the head
-//! alone, and a run stopped before its head leaves payloads no reader takes for
-//! current.
+//! The pages, the shipped list, the state an update starts from
+//! (`orient_map_state.rs`) and the basis a keep compares (`Basis`) are each
+//! written stamped with the digest of the manifest they were written for. The
+//! head is written last and names each stamp beside the manifest the map
+//! answers for now (`index`), so an update that rewrites none of them moves the
+//! map to a new index by writing the head alone, and a run stopped before its
+//! head leaves payloads no reader takes for current. The head holds stamps and
+//! counts alone: a question reads it beside its page.
 
 // compass: variance-authority.reach.relations
 
@@ -20,38 +21,63 @@ pub(crate) struct Head {
     pub(crate) format: u32,
     /// Full-byte digest of the manifest the map answers for now.
     pub(crate) index: String,
-    /// The stamps of the pages, the shipped list and the state.
+    /// The stamps of the pages, the shipped list, the state and the basis.
     pub(crate) folded: String,
     pub(crate) shipped: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) content: Option<String>,
-    /// What the fold read outside the source facts; absent where nothing can vouch for it.
+    pub(crate) basis: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) inputs: Option<Inputs>,
-    /// Every manifest that may name a package and every `.gitattributes` git
-    /// listed, with its blob id (`listing` in `orient_map.rs`); absent when
-    /// git listed nothing or gave one no blob id.
-    pub(crate) manifests: Option<Vec<(String, String)>>,
+    pub(crate) content: Option<String>,
     /// Whether the root declared workspaces when the map was folded.
     pub(crate) workspaces: bool,
     /// The pages' own, copied so a keep reports without reading them.
     pub(crate) unmarked: bool,
     pub(crate) made: Option<Made>,
     pub(crate) unmade: Option<String>,
+}
+
+/// What the map was folded from beside the source facts, which only a keep
+/// and an update compare: lists as long as the repository, so a question,
+/// which reads the head, never reads them.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Basis {
+    /// The stamp, written in the opening (`payload`).
+    #[serde(default, skip_serializing)]
+    pub(crate) index: String,
+    /// What the fold read outside the source facts; absent where nothing can vouch for it.
+    pub(crate) inputs: Option<Inputs>,
+    /// Every manifest that may name a package and every `.gitattributes` git
+    /// listed, with its blob id (`listing` in `orient_map.rs`); absent when
+    /// git listed nothing or gave one no blob id.
+    pub(crate) manifests: Option<Vec<(String, String)>>,
     /// The digests of the base segments the map was folded over, oldest
     /// first; absent when the working layer's files cannot stand for what changed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) base: Option<Vec<String>>,
     /// Every file the working layer puts or deletes, with the digest of what
     /// the map read of it (`orient_map_rows.rs`), in code-unit order of path.
-    #[serde(default)]
     pub(crate) rows: Vec<(String, String)>,
 }
 
 fn head_path(index: &str) -> String {
     format!("{index}.map.head")
+}
+
+fn basis_path(index: &str) -> String {
+    format!("{index}.map.basis")
+}
+
+/// The basis the head names, when it is the one kept beside the index.
+pub(crate) fn basis(index: &str, head: &Head) -> Option<Basis> {
+    let stamp = head.basis.as_deref()?;
+    let basis: Basis = serde_json::from_slice(&std::fs::read(basis_path(index)).ok()?).ok()?;
+    (basis.index == stamp).then_some(basis)
+}
+
+/// Write `basis` stamped `stamp`; the head is written after it to name it.
+pub(crate) fn write_basis(index: &str, stamp: &str, basis: &Basis) -> Result<(), String> {
+    crate::journey_output::replace(&basis_path(index), &payload(None, stamp, basis)?)
 }
 
 /// The head kept beside the index at `index`, when it is one of this format.
@@ -70,11 +96,18 @@ pub(crate) fn write(index: &str, head: &Head) -> Result<(), String> {
     crate::journey_output::replace(&head_path(index), &text)
 }
 
-/// The digest of the manifest a payload stamped `stamp` answers for now: the
-/// head's, when the head names that payload; `stamp` otherwise, which is
-/// current only if nothing has been published since.
-pub(crate) fn answering(index: &str, stamp: &str) -> String {
-    /// The head's names alone: a question reads no more of it.
+/// The payloads a question reads, each named in the head by its own stamp.
+#[derive(Clone, Copy)]
+pub(crate) enum Payload {
+    Pages,
+    Shipped,
+}
+
+/// The digest of the manifest the `payload` stamped `stamp` answers for now:
+/// the head's, when the head names that stamp for that payload; `stamp`
+/// otherwise, which is current only if nothing has been published since.
+pub(crate) fn answering(index: &str, payload: Payload, stamp: &str) -> String {
+    /// The head's names alone.
     #[derive(Deserialize)]
     struct Names {
         format: u32,
@@ -83,8 +116,9 @@ pub(crate) fn answering(index: &str, stamp: &str) -> String {
         shipped: String,
     }
     let names = std::fs::read(head_path(index)).ok().and_then(|bytes| serde_json::from_slice::<Names>(&bytes).ok());
+    let names = names.filter(|names| names.format == FORMAT);
     match names {
-        Some(names) if names.format == FORMAT && (names.folded == stamp || names.shipped == stamp) => names.index,
+        Some(names) if stamp == match payload { Payload::Pages => &names.folded, Payload::Shipped => &names.shipped } => names.index,
         _ => stamp.to_owned(),
     }
 }

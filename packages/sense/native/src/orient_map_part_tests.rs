@@ -90,7 +90,7 @@ fn update(index: &str, base: &[crate::log::LogSegment], files: &[Put]) {
 
 /// The payload a fold of the index as it stands writes from nothing kept.
 fn fresh(scanned: &crate::GitTree, root: &str, index: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-    for kept in [map_path(index), format!("{index}.shipped"), format!("{index}.map.head"), format!("{index}.map.state")] {
+    for kept in [map_path(index), format!("{index}.shipped"), format!("{index}.map.head"), format!("{index}.map.state"), format!("{index}.map.basis")] {
         std::fs::remove_file(kept).unwrap();
     }
     assert!(!carried(scanned, root, index).unwrap().unwrap().kept);
@@ -145,8 +145,8 @@ fn a_body_edit_that_adds_lines_derives_its_package_alone_and_writes_no_page() {
 
     // Its package's table holds no line, so it stops there: the closures that load it are sized again, and no page moves.
     assert_eq!((updated.kept, updated.derived, updated.changed), (false, Some(1), Some(0)));
-    assert_eq!(updated.rewritten, rewritten(&["map", "state", "head"]), "the closures are in the map's one file");
-    assert!(updated.line.ends_with("updated from what moved: packages derived again: 1, pages changed: 0, files rewritten: map, state, head"), "{}", updated.line);
+    assert_eq!(updated.rewritten, rewritten(&["map", "state", "basis", "head"]), "the closures are in the map's one file");
+    assert!(updated.line.ends_with("updated from what moved: packages derived again: 1, pages changed: 0, files rewritten: map, state, basis, head"), "{}", updated.line);
     assert_eq!(inode(&format!("{index}.shipped")), shipped, "the shipped list did not move");
     let updated = payload(&index);
     assert_ne!(updated, before);
@@ -215,6 +215,7 @@ fn a_file_the_last_fold_did_not_count_folds_the_map_a_fresh_fold_makes() {
     let folded = carried(&scanned, &root, &index).unwrap().unwrap();
 
     assert_eq!((folded.kept, folded.derived), (false, None), "an added file is not carried, so the map is folded");
+    assert!(folded.line.ends_with("; folded whole, because a file was added or is no longer counted"), "{}", folded.line);
     as_fresh(&scanned, &root, &index);
 }
 
@@ -334,4 +335,63 @@ fn a_request_left_unresolved_and_dropped_again_leaves_the_state_a_fresh_fold_wri
     update(&index, &base, &[Put { loose: &["./lost"], ..member(1, "e2", 10) }]);
     assert_eq!(carried(&scanned, &root, &index).unwrap().unwrap().derived, Some(1));
     as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn the_head_a_question_reads_names_no_file_however_many_moved() {
+    let (_fixture, root, index, scanned) = listed("part-head");
+    let base = base(&index);
+    update(&index, &base, &[member(1, "e1", 11), member(2, "e2", 11), member(3, "e3", 11)]);
+    assert_eq!(carried(&scanned, &root, &index).unwrap().unwrap().derived, Some(3));
+    // A question reads the head beside the page it asks for: it holds stamps, never a list as long as the repository.
+    let head = std::fs::read_to_string(format!("{index}.map.head")).unwrap();
+    assert!(!head.contains("package.json") && !head.contains("src/index.ts"), "{head}");
+    assert!(orient_map_page(index.clone(), None).unwrap().unwrap().current);
+}
+
+#[test]
+fn an_area_a_merge_drops_is_a_page_changed() {
+    let (_fixture, _, stored) = stored("part-dropped");
+    let mut merged: Vec<crate::orient_map_pages::Page> = serde_json::from_slice(&serde_json::to_vec(&stored.pages).unwrap()).unwrap();
+    merged.retain(|page| page.id != "4");
+    assert_eq!(crate::orient_map::part::pages_changed(&stored.pages, &merged), 1, "the dropped page is gone from the map");
+}
+
+#[test]
+fn pages_that_carry_the_shipped_lists_stamp_do_not_answer_for_the_head() {
+    let (_fixture, root, index, scanned) = listed("part-kinds");
+    let base = base(&index);
+    let folded = std::fs::read(map_path(&index)).unwrap();
+    update(&index, &base, &[member(1, "e1", 11)]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(!updated.rewritten.unwrap().contains("shipped list"), "the shipped list keeps the fold's stamp");
+    // The fold's pages again: their stamp is the shipped list's, never the pages' the head names.
+    std::fs::write(map_path(&index), folded).unwrap();
+    assert!(!orient_map_page(index.clone(), None).unwrap().unwrap().current);
+    assert!(!crate::orient_map_layers::orient_layers(index).unwrap().unwrap().current);
+}
+
+#[test]
+fn a_workspace_glob_edited_in_a_root_that_names_no_package_moves_nothing_the_map_reads() {
+    let (fixture, root, index) = indexed("part-glob");
+    let manifest = fixture.0.join("package.json");
+    std::fs::write(&manifest, r#"{"private": true, "workspaces": ["packages/*/*"]}"#).unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let prepare = || prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    prepare();
+    std::fs::write(&manifest, r#"{"private": true, "workspaces": ["packages/ui/*", "packages/server/*", "packages/data/*", "packages/tools/*"]}"#).unwrap();
+    git(&root, &["add", "-A"]);
+
+    let updated = prepare();
+
+    // The map reads no glob, and the root names no package before or after.
+    assert_eq!((updated.kept, updated.derived, updated.refused), (false, Some(0), None), "{}", updated.line);
+    assert_eq!(updated.rewritten.as_deref(), Some("basis, head"));
+    let kept = payload(&index);
+    for file in [map_path(&index), format!("{index}.shipped"), format!("{index}.map.head"), format!("{index}.map.state"), format!("{index}.map.basis")] {
+        std::fs::remove_file(file).unwrap();
+    }
+    prepare();
+    assert_eq!(payload(&index), kept);
 }

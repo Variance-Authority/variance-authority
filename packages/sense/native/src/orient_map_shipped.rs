@@ -67,6 +67,6 @@ pub fn orient_shipped(index: String) -> napi::Result<Option<OrientShipped>> {
     };
     let stored: Stored =
         serde_json::from_slice(&bytes).map_err(|error| napi::Error::from_reason(format!("{path} did not read: {error}")))?;
-    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, &stored.index));
+    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Shipped, &stored.index));
     Ok(Some(OrientShipped { current, files: stored.files, catalogued: stored.catalogued }))
 }

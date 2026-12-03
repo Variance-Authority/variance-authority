@@ -64,7 +64,7 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
     let Some(bytes) = kept_bytes(&path).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let stored: Stored = serde_json::from_slice(&bytes)
         .map_err(|error| napi::Error::from_reason(format!("the code map at {path} did not read: {error}")))?;
-    let answering = crate::orient_map_head::answering(&index, &stored.index);
+    let answering = crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Pages, &stored.index);
     let current = manifest_digest(&index).as_deref() == Some(answering.as_str());
     // A page lists only the packages no area inside it took, so each package
     // is listed on exactly one page.

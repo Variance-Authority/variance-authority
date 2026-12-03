@@ -180,9 +180,12 @@ pub struct OrientMapPrepared {
     /// When the map was updated, the pages that came out other than they were.
     pub changed: Option<u32>,
     /// When the map was updated, the files beside the index written again,
-    /// joined: of `map`, `shipped list`, `state` and `head`, in that order.
-    /// The map is one file, so a page that changed rewrites it whole.
+    /// joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that
+    /// order. The map is one file, so a page that changed rewrites it whole.
     pub rewritten: Option<String>,
+    /// When an update from what moved was refused and the map folded whole,
+    /// why, as a clause: `a file was added or is no longer counted`.
+    pub refused: Option<String>,
     /// The line `variance index` prints for this map, whoever prints it.
     pub line: String,
 }
@@ -218,15 +221,16 @@ pub(crate) fn said(prepared: Option<&OrientMapPrepared>) -> String {
         let rewritten = prepared.rewritten.as_deref().unwrap_or_default();
         format!("updated from what moved: packages derived again: {derived}, pages changed: {}, files rewritten: {rewritten}", prepared.changed.unwrap_or(0))
     });
+    let refused = prepared.refused.as_ref().map(|why| format!("folded whole, because {why}"));
     [first]
         .into_iter()
         .chain(unread)
         .chain(notes.into_iter().filter(|(show, _)| *show).map(|(_, text)| text.to_owned()))
         .chain(updated)
+        .chain(refused)
         .collect::<Vec<_>>()
         .join("; ")
 }
-
 
 #[napi(object)]
 pub struct OrientMapMade {
@@ -439,7 +443,7 @@ pub fn orient_map_page(index: String, area: Option<String>) -> napi::Result<Opti
     let Some(bytes) = kept_bytes(&path).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let stored: Stored = serde_json::from_slice(&bytes)
         .map_err(|error| napi::Error::from_reason(format!("the code map at {path} did not read: {error}")))?;
-    let current = manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, &stored.index));
+    let current = manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Pages, &stored.index));
     let wanted = area.unwrap_or_default();
     let share = |(name, files): (String, u32)| OrientMapShare { name, files };
     let page = stored.pages.into_iter().find(|page| page.id == wanted).map(|page| OrientMapPage {
