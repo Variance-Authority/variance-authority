@@ -182,7 +182,13 @@ fn a_tree_opens_the_store_once_its_scans_have_read_the_crossover_and_keeps_it() 
 /// checkout leaves it; without its loose object too when `lost`, as a
 /// `blob:none` clone leaves it. The record of `out.ts` through `store`.
 fn left_out(name: &str, lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
-    let root = repository(name, &[("in.ts", b"export const kept = 1;\n"), ("out.ts", b"export const left = 2;\n")]);
+    left_out_beside(name, &[], lost, store)
+}
+
+/// As [`left_out`], with `beside` committed too.
+fn left_out_beside(name: &str, beside: &[(&str, &[u8])], lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
+    let files = [&[("in.ts", b"export const kept = 1;\n".as_slice()), ("out.ts", b"export const left = 2;\n".as_slice())], beside].concat();
+    let root = repository(name, &files);
     git(&root, &["update-index", "--skip-worktree", "out.ts"]);
     std::fs::remove_file(root.join("out.ts")).unwrap();
     let hex = git(&root, &["rev-parse", "HEAD:out.ts"]);
@@ -235,4 +241,19 @@ fn a_file_left_out_where_the_objects_cannot_be_read_keeps_the_disk_answer() {
 
     assert_eq!(outcome, Outcome::Failed);
     assert!(!record.contains("is not held"), "a store this scan cannot read says nothing of what git holds: {record}");
+}
+
+#[test]
+fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_not_read_whatever_the_run_read() {
+    let attributes: &[(&str, &[u8])] = &[(".gitattributes", b"out.ts ident\n")];
+    let below = left_out_beside("acquire-rewrite-below", attributes, false, |_| TreeObjects::default());
+    let above = left_out_beside("acquire-rewrite-above", attributes, false, |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
+    assert_eq!(below.1, Outcome::Failed, "the blob is not the bytes a checkout writes");
+    assert!(below.0.contains("out.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through ident"), "{}", below.0);
 }

@@ -324,3 +324,20 @@ fn a_file_the_sparse_checkout_leaves_out_is_its_blob_and_one_it_holds_is_the_dis
     assert!(left_out.read("in/a.ts").is_none(), "a file the checkout holds is not left out");
     assert_eq!(left_out.bytes(&root.join("out/c.ts")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
 }
+
+#[test]
+fn a_file_left_out_whose_checkout_would_filter_its_blob_is_not_read() {
+    let root = repository("git-store-left-out-filtered", &[(".gitattributes", b"out/*.ts filter=upper\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["config", "filter.upper.smudge", "tr a-z A-Z"]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+
+    let left_out = super::LeftOutLazily::new(&root);
+    let read = left_out.read("out/b.ts");
+    let bytes = left_out.bytes(&root.join("out/b.ts"));
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Some(super::Committed::Rewritten(why)) = read else { panic!("a blob checkout filters is not the file's bytes") };
+    assert_eq!(why, "out/b.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through the `upper` filter, which this scan does not apply");
+    assert_eq!(bytes.unwrap_err().kind(), std::io::ErrorKind::NotFound, "a reader by path keeps the disk's answer");
+}

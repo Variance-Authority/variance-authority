@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
 
 use crate::digest;
 use crate::git::Oid;
-use crate::git_store::{Objects, Reader, STORE_CROSSOVER};
+use crate::git_store::{Objects, Reader, Rewrites, STORE_CROSSOVER};
 use crate::read::Read;
 use crate::read_any::read_file;
 
@@ -72,11 +72,13 @@ pub(crate) struct TreeObjects {
     /// crossover, or under a tree that never crosses: it reads those files
     /// alone, never one the disk holds.
     absent: std::sync::OnceLock<Option<Arc<Objects>>>,
+    /// What a checkout may rewrite, asked once a store is open.
+    rewrites: std::sync::OnceLock<Rewrites>,
 }
 
 impl Default for TreeObjects {
     fn default() -> Self {
-        TreeObjects { held: Mutex::new((0, None)), crossover: true, absent: std::sync::OnceLock::new() }
+        TreeObjects { held: Mutex::new((0, None)), crossover: true, absent: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
     }
 }
 
@@ -150,6 +152,7 @@ pub(crate) fn read_git(
             },
         )
         .collect::<Vec<Named>>();
+    rewritten_off_disk(store, at, &files, &oids, &mut read, largest, wanted, symbols);
     absent(store, &root, &files, |row| oids[row], &mut read, largest_file, digests, symbols);
     read.into_iter().unzip()
 }
@@ -179,69 +182,6 @@ fn read_blob(
         Some(source) => (parsed(file, source, digests, symbols), true),
         None => open_and_parse(root, file, Some(oid), largest, digests, symbols),
     }
-}
-
-/// Answer again, out of git's objects, every file of `read` the disk failed
-/// because it does not hold it and `oid_of` names a blob for: a sparse
-/// checkout leaves such a file out of the working tree, and its record is the
-/// one a full checkout of the same commit writes. A blob the objects lack too,
-/// as a `blob:none` clone leaves one, is not held, and the record says so.
-#[allow(clippy::too_many_arguments, reason = "one read's whole request")]
-pub(crate) fn absent(
-    store: &TreeObjects,
-    root: &str,
-    files: &[String],
-    oid_of: impl Fn(usize) -> Option<Oid>,
-    read: &mut [Named],
-    largest_file: Option<u32>,
-    digests: Option<bool>,
-    symbols: bool,
-) {
-    let at = Path::new(root);
-    let missing: Vec<(usize, Oid)> = read
-        .iter()
-        .enumerate()
-        .filter(|(_, ((_, _, outcome), _))| *outcome == Outcome::Failed)
-        .filter_map(|(row, _)| Some((row, oid_of(row)?)))
-        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| error.kind() == ErrorKind::NotFound))
-        .collect();
-    if missing.is_empty() {
-        return;
-    }
-    // A store this scan cannot read says nothing of what git holds, and the
-    // disk's answer stands.
-    let Some(objects) = store.held(at) else { return };
-    let mut reader = objects.reader();
-    let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
-    for (row, oid) in missing {
-        read[row] = committed(&files[row], &oid, &mut reader, largest, digests.unwrap_or(false), symbols);
-    }
-}
-
-/// A file the disk does not hold, read from the blob `oid` names as a
-/// checkout would have written it, or not held.
-fn committed(file: &str, oid: &Oid, reader: &mut Reader, largest: u64, digests: bool, symbols: bool) -> Named {
-    let id = ObjectId::from_bytes_or_panic(oid);
-    let declined = |unknown: String| ((Read { unknown: Some(unknown), ..Read::default() }, String::new(), Outcome::Declined), false);
-    match reader.size(&id) {
-        None => return not_held(file),
-        Some(size) if size > largest => return declined(too_large(file, size, largest)),
-        Some(_) => {}
-    }
-    let Some(bytes) = reader.blob(&id) else {
-        // `blob` refuses an LFS pointer, which checkout would have smudged.
-        return ((Read { unknown: Some(crate::lfs::checked_out(file)), ..Read::default() }, String::new(), Outcome::Failed), false);
-    };
-    match String::from_utf8(bytes.to_vec()) {
-        Ok(source) => (parsed(file, source, digests, symbols), true),
-        // The words `read_to_string` gives the same bytes on the disk.
-        Err(_) => declined(format!("{file} is not UTF-8, so this scan does not parse it: stream did not contain valid UTF-8")),
-    }
-}
-
-/// The record of a tracked file neither the disk nor git's objects hold.
-pub(crate) fn not_held(file: &str) -> Named {
-    ((Read { unknown: Some(crate::git_store::not_held(file)), ..Read::default() }, String::new(), Outcome::Failed), false)
 }
 
 fn open_and_parse(
@@ -484,6 +424,11 @@ pub(crate) fn declined_for_size(file: &str, unknown: &str) -> bool {
 pub(crate) fn still_too_large(root: &Path, file: &str, largest: u64) -> bool {
     fs::metadata(root.join(file)).is_ok_and(|held| held.len() > largest)
 }
+
+#[path = "acquire_left_out.rs"]
+mod left_out;
+pub(crate) use left_out::{absent, left_out_readable};
+use left_out::rewritten_off_disk;
 
 #[cfg(test)]
 #[path = "acquire_tests.rs"]

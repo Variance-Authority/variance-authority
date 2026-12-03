@@ -89,6 +89,7 @@ pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Opti
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(match left_out.read(file) {
                 Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
                 Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
+                Some(Committed::Rewritten(why)) => Some(CheckoutText { text: None, unread: Some(why) }),
                 None => None,
             }),
             Err(error) => Ok(Some(CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) })),

@@ -428,6 +428,9 @@ fn few_packs(objects: &Path) -> bool {
 #[path = "git_store_left_out.rs"]
 mod left_out;
 pub(crate) use left_out::{not_held, Committed, Lazy as LeftOutLazily};
+#[path = "git_store_rewrites.rs"]
+mod rewrites;
+pub(crate) use rewrites::Rewrites;
 
 #[cfg(test)]
 #[path = "git_store_tests.rs"]

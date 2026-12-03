@@ -465,6 +465,12 @@ package owns a file, the resolver, the use lines of `ask uses --consumer`,
 `ask grep` and `ask orient` read it the same way too. The workspace's member list is read from the
 disk, so a member the cone leaves out is not a package of its own.
 
+Checkout writes some blobs other than as committed: through a smudge filter,
+a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
+`core.autocrlf` or `core.eol` asks for. Such a file the cone leaves out is not
+read, and its record and `ask grep` and `ask orient` say why, since its blob is
+not the file a full checkout holds.
+
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
 held; `ask grep` and `ask orient` say so of it; and when `ask symbol` or

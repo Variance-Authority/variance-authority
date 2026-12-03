@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use gix_index::entry::{Flags, Mode, Stage};
 
-use super::{git, replaced, Objects};
+use super::{git, replaced, Objects, Rewrites};
 
 /// What git holds of a file the checkout leaves out of the working tree.
 pub(crate) enum Committed {
@@ -22,6 +22,8 @@ pub(crate) enum Committed {
     Blob(Vec<u8>),
     /// No blob: the store does not hold it, as a `blob:none` clone leaves it.
     NotHeld,
+    /// A blob checkout would not write as committed, and why.
+    Rewritten(String),
 }
 
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
@@ -35,6 +37,8 @@ pub(crate) struct LeftOut {
     index: gix_index::File,
     /// Where the root lies in the checkout, as `--show-prefix` spells it.
     prefix: String,
+    root: PathBuf,
+    rewrites: Rewrites,
 }
 
 impl LeftOut {
@@ -46,13 +50,15 @@ impl LeftOut {
         let (prefix, format, index, objects) = (lines.next()?, lines.next()?, lines.next()?, lines.next()?);
         let objects = Objects::at(format, &root.join(objects), replaced(root)?)?;
         let index = gix_index::File::at(root.join(index), gix_hash::Kind::Sha1, false, Default::default()).ok()?;
-        Some(LeftOut { objects, index, prefix: prefix.to_owned() })
+        let rewrites = Rewrites::asked(root, &objects);
+        Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites })
     }
 
     /// What git holds of `file`, relative to the root this was opened at, or
     /// `None` where the index does not leave it out of the working tree as a
     /// regular file, or git holds it as a git-LFS pointer, whose bytes a
-    /// checkout would have smudged.
+    /// checkout would have smudged. A blob checkout would rewrite otherwise is
+    /// not read.
     pub(crate) fn read(&self, file: &str) -> Option<Committed> {
         let path = format!("{}{file}", self.prefix);
         let mut reader = self.objects.reader();
@@ -61,6 +67,9 @@ impl LeftOut {
             Some(_) => return None,
             None => self.below_sparse_directory(&mut reader, &path)?,
         };
+        if let Some(why) = self.rewrites.of(&self.root, &[file]).pop().flatten() {
+            return Some(Committed::Rewritten(why));
+        }
         let bytes = reader.blob(&id).map(<[u8]>::to_vec);
         match bytes {
             Some(bytes) => Some(Committed::Blob(bytes)),
