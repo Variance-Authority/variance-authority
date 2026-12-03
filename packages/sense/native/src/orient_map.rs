@@ -329,6 +329,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
 }
 #[path = "orient_map_part.rs"]
 mod part;
+#[path = "orient_map_written.rs"]
+mod written;
 
 /// The map's pages and what they hold, or why there is nothing to fold.
 fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>), &'static str> {
