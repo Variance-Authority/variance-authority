@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 /**
- * What `extremeBreaks` is told rather than decides: which regions are broken,
+ * What `protectionOf` is told rather than decides: which regions are broken,
  * how long a run may take, and what a run's end says of the break. The
  * mechanism runs the breaks; this is the policy it takes as a parameter.
  */
@@ -25,6 +25,12 @@ export interface ExtremePolicy {
   readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
+  /**
+   * Why a test's breaks cannot be judged, given whether it stopped in each run
+   * with nothing broken, run at once as wide as the breaks; undefined when they
+   * can be.
+   */
+  readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
 }
 
 /** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
@@ -39,4 +45,12 @@ export const EXTREME: ExtremePolicy = {
   deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
   verdict: ({ stopped, entered }) => (stopped === undefined ? 'unjudged' : stopped ? 'noticed' : entered ? 'survived' : 'notReached'),
+  leftOut: (stopped, exit) => {
+    if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
+    const stops = stopped.filter(Boolean).length;
+    if (stops === 0) return undefined;
+    if (stops === stopped.length) return `it stops with nothing broken (exit ${exit})`;
+    // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
+    return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
+  },
 };

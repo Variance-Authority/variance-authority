@@ -36,5 +36,5 @@ recording was made with; a region whose source changed since the recording is
 left unbroken with the reason. Every run, the one with nothing broken too,
 leads its own process group, which is stopped with it: at its deadline, and
 killed at an interrupt and at its end. One ask runs at most twenty breaks
-and counts the regions it did not try. `extremeBreaks` and its policy `EXTREME` are exported from
+and counts the regions it did not try. `protectionOf` and its policy `EXTREME` are exported from
 `@variance-authority/sense/test-selection`.
