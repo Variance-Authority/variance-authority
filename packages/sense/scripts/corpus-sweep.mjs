@@ -48,7 +48,7 @@ const scripts = dirname(fileURLToPath(import.meta.url));
 const root = join(work, name);
 mkdirSync(out, { recursive: true });
 
-const git = (...args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+const git = (...args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 2 ** 30 });
 if (!existsSync(join(root, '.git'))) {
   mkdirSync(root, { recursive: true });
   git('init', '--quiet');
