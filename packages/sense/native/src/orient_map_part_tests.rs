@@ -432,3 +432,53 @@ fn a_working_layer_readied_into_the_base_folds_the_map_and_says_so() {
     assert_eq!(readied.refused.as_deref(), Some("the index's working layer was folded into its base"));
     as_fresh(&scanned, &root, &index);
 }
+
+/// The fixture's first interface member, which git stops listing and lists again.
+const MEMBER: &str = "packages/ui/ui1/src/index.ts";
+
+/// Git stops listing `MEMBER`, which stays on disk and in the index.
+fn unlist(fixture: &Fixture, root: &str) -> crate::GitTree {
+    std::fs::write(fixture.0.join(".gitignore"), format!("{MEMBER}\n")).unwrap();
+    git(root, &["add", ".gitignore"]);
+    git(root, &["rm", "-q", "--cached", MEMBER]);
+    crate::git_tree(root.to_owned()).unwrap()
+}
+
+#[test]
+fn a_file_git_stops_listing_leaves_the_map_a_fresh_fold_makes() {
+    let (fixture, root, index, _) = listed("part-unlisted");
+    let scanned = unlist(&fixture, &root);
+
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!(again.refused.as_deref(), Some("git started or stopped listing a file the index holds"), "the map counted a file git no longer lists");
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_file_git_lists_that_the_index_does_not_hold_keeps_the_map() {
+    let (fixture, root, index, _) = listed("part-notes");
+    let folded = inode(&map_path(&index));
+    std::fs::write(fixture.0.join("notes.md"), "notes\n").unwrap();
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert!(again.kept, "{}", again.line);
+    assert_eq!(inode(&map_path(&index)), folded);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_file_git_starts_listing_leaves_the_map_a_fresh_fold_makes() {
+    let (fixture, root, index, _) = listed("part-relisted");
+    let unlisted = unlist(&fixture, &root);
+    fresh(&unlisted, &root, &index);
+    git(&root, &["add", "-f", MEMBER]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!(again.refused.as_deref(), Some("git started or stopped listing a file the index holds"), "the map left out a file git lists now");
+    as_fresh(&scanned, &root, &index);
+}

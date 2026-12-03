@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 
 use super::*;
+use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
 use crate::publication_inputs::{self, Look, Seen};
 
@@ -40,8 +41,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         let keep = Keep { index, path: &path, checkout: &checkout, snapshot, workspaces, configured: &configured, env: &env };
         if let Some((head, basis)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
-            if content.is_some() && head.content == content && basis.manifests == listed {
-                if let Some(kept) = rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
+            let tracked = Some(super::part::tracked(snapshot));
+            if content.is_some() && head.content == content && basis.manifests == listed && basis.tracked == tracked {
+                if let Some(kept) = super::written::rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
                     return Ok(Some(kept));
                 }
             } else if head.made.is_some() {
@@ -102,65 +104,43 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
     };
     let stored = Stored { index: String::new(), unmarked, made, unmade: unmade.clone(), pages, placed };
-    let stamp = crate::orient_map_head::publication(&digest);
-    crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored).map_err(fail)?).map_err(fail)?;
-    crate::orient_map_shipped::write(index, &stamp, &read.shipped, &read.catalogued).map_err(fail)?;
     // Only a listed checkout's map is updated, so only it leaves the state an update starts from.
     let (base, rows) = match snapshot.as_ref().zip(chain.base()) {
         Some((snapshot, (base, at))) => (Some(base), super::part::rows(&layers_read, at, snapshot)),
         None => (None, Vec::new()),
     };
-    let state = match base.is_some() && listed.is_some() {
-        true => { crate::orient_map_state::write(index, &stamp, &state).map_err(fail)?; Some(stamp.clone()) }
-        false => None,
-    };
+    let stated = base.is_some() && listed.is_some();
     // Only a listed checkout is kept or updated, so only it leaves a basis to compare.
-    let basis = match listed.is_some() {
-        true => {
-            let basis = Basis { index: String::new(), inputs, manifests: listed, base, rows };
-            crate::orient_map_head::write_basis(index, &stamp, &basis).map_err(fail)?;
-            Some(stamp.clone())
-        }
-        false => None,
-    };
-    // The head goes last: until it names these payloads, no keep stands on them.
-    let head = Head {
+    let basis = snapshot.as_ref().filter(|_| listed.is_some()).map(|snapshot| Basis {
+        index: String::new(),
+        inputs,
+        manifests: listed,
+        tracked: Some(super::part::tracked(snapshot)),
+        unlisted: super::part::unlisted(&layers_read, snapshot),
+        base,
+        rows,
+    });
+    let mut head = Head {
         format: FORMAT,
-        index: digest,
-        folded: stamp.clone(),
-        shipped: stamp,
-        state,
-        basis,
+        index: String::new(),
+        folded: String::new(),
+        shipped: String::new(),
+        state: None,
+        basis: None,
         content,
         workspaces,
         unmarked,
         made,
         unmade: unmade.clone(),
     };
-    crate::orient_map_head::write(index, &head).map_err(fail)?;
+    let payloads = Payloads {
+        map: Some(&stored),
+        shipped: Some((&read.shipped, &read.catalogued)),
+        state: stated.then_some(&state),
+        basis: basis.as_ref(),
+    };
+    super::written::publish(index, &digest, &mut head, payloads).map_err(fail)?;
     Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, changed: None, rewritten: None, refused, line: String::new() }))
-}
-
-/// The kept map, its head now naming the manifest whose bytes are `manifest`,
-/// with `basis` written again when what it compares moved. The manifest is held
-/// still while the head is written, so a reader sees a current map; `None`
-/// when it moved again since it was read, and the map is folded.
-pub(super) fn rebound(index: &str, mut head: Head, manifest: &[u8], basis: Option<Basis>, walked: bool, relisted: bool) -> Result<Option<OrientMapPrepared>, String> {
-    let digest = crate::help_store::graph_digest(manifest);
-    if head.index != digest || basis.is_some() {
-        // An index that moved since it was read is folded again, as the questions are.
-        let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
-            return Ok(None);
-        };
-        if let Some(basis) = basis {
-            let stamp = crate::orient_map_head::publication(&digest);
-            crate::orient_map_head::write_basis(index, &stamp, &basis)?;
-            head.basis = Some(stamp);
-        }
-        head.index = digest;
-        crate::orient_map_head::write(index, &head)?;
-    }
-    Ok(Some(OrientMapPrepared { map: head.made.map(Into::into), unmade: head.unmade, walked, unmarked: head.unmarked, relisted, kept: true, derived: None, changed: None, rewritten: None, refused: None, line: String::new() }))
 }
 
 /// Whether the map at `path` is absent or opens as a file, asked before

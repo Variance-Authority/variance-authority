@@ -18,7 +18,8 @@
 //! What this does not carry folds, and the line says which it was (`Refused`):
 //! a file added, deleted or no longer counted, a manifest added, removed,
 //! changing its name or what it offers, or naming a package where it named
-//! none, and a `.gitattributes` that moved.
+//! none, a `.gitattributes` that moved, and git starting or stopping
+//! listing a file the index holds.
 
 // compass: variance-authority.reach.relations
 
@@ -29,6 +30,7 @@ use rayon::prelude::*;
 
 use super::*;
 use crate::index_chain::Chain;
+use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_state::State;
 use crate::orient_map_read::{context, file, loads_of, out_of, Leaves};
@@ -40,6 +42,29 @@ pub(super) fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Rows {
         let row = crate::orient_map_rows::row(layers, &path, snapshot.lists(&path));
         (path, row)
     }).collect()
+}
+
+/// The digest of every path git listed, in its order: a file git starts or
+/// stops listing moves it, whatever the index holds.
+pub(super) fn tracked(snapshot: &Listed) -> String {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    for path in snapshot.paths {
+        digest.update(path.as_bytes());
+        digest.update([0]);
+    }
+    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Every file the index holds that git does not list, in code-unit order:
+/// the map counts none of them.
+pub(super) fn unlisted(layers: &[Layer], snapshot: &Listed) -> Vec<String> {
+    let mut files: Vec<String> = crate::chain_lookup::live_records(layers).into_par_iter()
+        .filter(|(path, _)| !snapshot.lists(path))
+        .map(|(path, _)| path.to_owned())
+        .collect();
+    files.par_sort_unstable_by(|left, right| crate::order::code_unit(left, right));
+    files
 }
 
 /// Each working file's path with what the map reads of it, its row.
@@ -72,6 +97,7 @@ fn moved(basis: &Basis, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> R
 pub(super) enum Refused {
     Unbased,
     Rebased,
+    Tracked,
     Unlisted,
     Listing,
     Attributes,
@@ -91,6 +117,7 @@ impl std::fmt::Display for Refused {
         to.write_str(match self {
             Refused::Unbased => "the index has no base under its working layer",
             Refused::Rebased => "the index's working layer was folded into its base",
+            Refused::Tracked => "git started or stopped listing a file the index holds",
             Refused::Unlisted => "the last fold had no listing of the manifests",
             Refused::Listing => "a manifest or a .gitattributes was added or removed",
             Refused::Attributes => "a .gitattributes moved",
@@ -166,11 +193,16 @@ fn updated(
     let (now, moved) = moved(&basis, chain, layers, snapshot)?;
     let before = basis.manifests.as_ref().ok_or(Refused::Unlisted)?;
     let manifested = changed(before, manifests)?;
+    // Git's listing moved: the map stands only if no file the index holds was listed or unlisted by it.
+    let tracked = tracked(snapshot);
+    if basis.tracked.as_ref() != Some(&tracked) && (basis.tracked.is_none() || unlisted(layers, snapshot) != basis.unlisted) {
+        return Err(Refused::Tracked.into());
+    }
     let digest = crate::help_store::graph_digest(chain.published());
-    (basis.rows, basis.manifests) = (now, Some(manifests.to_vec()));
+    (basis.rows, basis.manifests, basis.tracked) = (now, Some(manifests.to_vec()), Some(tracked));
     if moved.is_empty() && manifested.is_empty() {
         head.content = crate::index_chain::content_identity(chain.published());
-        return Ok(super::publication::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
+        return Ok(super::written::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }
     let mut state = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)).ok_or(Refused::Stateless)?;
     let declared = redeclare(&mut state, root, &manifested)?;
@@ -181,12 +213,10 @@ fn updated(
     let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
         return Ok(None);
     };
-    let stamp = crate::orient_map_head::publication(&digest);
     let path = map_path(index);
     let bytes = kept_bytes(&path)?.ok_or(Refused::Map)?;
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
     let mut changed = 0;
-    let mut rewritten: Vec<&str> = Vec::new();
     if tables || declared {
         let (made, unmade, pages, placed) = match fold(&state.read(), head.workspaces) {
             Ok((made, pages, placed)) => (Some(made), None, pages, placed),
@@ -199,32 +229,18 @@ fn updated(
             (placed.lines, placed.own, placed.files, placed.unsized_files) = (closure.lines, closure.own, closure.files, closure.unsized_files);
         }
     }
-    if tables || declared || derived.closures {
-        crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored)?)?;
-        head.folded = stamp.clone();
-        rewritten.push("map");
-    }
-    if derived.shipped {
-        let shipped = state.read();
-        crate::orient_map_shipped::write(index, &stamp, &shipped.shipped, &shipped.catalogued)?;
-        head.shipped = stamp.clone();
-        rewritten.push("shipped list");
-    }
-    // A state nothing moved in stands under the stamp it was written with.
-    if tables || declared || derived.graph {
-        crate::orient_map_state::write(index, &stamp, &state)?;
-        head.state = Some(stamp.clone());
-        rewritten.push("state");
-    }
-    // The working rows or a manifest's blob moved, or nothing would have been updated.
-    crate::orient_map_head::write_basis(index, &stamp, &basis)?;
-    head.basis = Some(stamp.clone());
-    rewritten.extend(["basis", "head"]);
-    // The head goes last: until it names these payloads, no keep stands on them.
-    head.index = digest;
+    let shipped = derived.shipped.then(|| state.read());
+    // A state nothing moved in stands under the stamp it was written with; the
+    // working rows or a manifest's blob moved, or nothing would have been updated.
+    let payloads = Payloads {
+        map: (tables || declared || derived.closures).then_some(&stored),
+        shipped: shipped.as_ref().map(|read| (read.shipped.as_slice(), read.catalogued.as_slice())),
+        state: (tables || declared || derived.graph).then_some(&state),
+        basis: Some(&basis),
+    };
     head.content = crate::index_chain::content_identity(chain.published());
     (head.made, head.unmade) = (stored.made, stored.unmade.clone());
-    crate::orient_map_head::write(index, &head)?;
+    let rewritten = super::written::publish(index, &digest, &mut head, payloads)?;
     Ok(Some(OrientMapPrepared {
         map: stored.made.map(Into::into),
         unmade: stored.unmade,

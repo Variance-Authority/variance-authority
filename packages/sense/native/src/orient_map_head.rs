@@ -55,6 +55,14 @@ pub(crate) struct Basis {
     /// listed, with its blob id (`listing` in `orient_map.rs`); absent when
     /// git listed nothing or gave one no blob id.
     pub(crate) manifests: Option<Vec<(String, String)>>,
+    /// The digest of every path git listed, in its order (`tracked` in
+    /// `orient_map_part.rs`); absent where nothing listed the checkout.
+    #[serde(default)]
+    pub(crate) tracked: Option<String>,
+    /// Every file the index holds that git does not list, which the map does
+    /// not count, in code-unit order: what a listing that moved is compared by.
+    #[serde(default)]
+    pub(crate) unlisted: Vec<String>,
     /// The digests of the base segments the map was folded over, oldest
     /// first; absent when the working layer's files cannot stand for what changed.
     pub(crate) base: Option<Vec<String>>,

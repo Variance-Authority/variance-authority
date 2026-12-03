@@ -67,8 +67,9 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   closure, rewrites it whole. The line then says how much, as `updated from
   what moved: packages derived again: 1, pages changed: 0, files rewritten:
   map, state, basis, head`. A file added, deleted or no longer counted, a
-  package added or renamed, a git attributes file that changed, and an index
-  whose working layer was folded into its base fold the map again, and the
+  package added or renamed, a git attributes file that changed, git starting
+  or stopping listing a file the index holds, and an index whose working
+  layer was folded into its base fold the map again, and the
   line says which, as `folded whole, because a file was added or is no longer
   counted`. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
