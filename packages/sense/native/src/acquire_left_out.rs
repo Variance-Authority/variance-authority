@@ -10,7 +10,7 @@ use std::path::Path;
 
 use gix_hash::ObjectId;
 
-use super::{open_and_parse, parsed, too_large, Named, Outcome, TreeObjects, LARGEST_FILE};
+use super::{parsed, too_large, Named, Outcome, TreeObjects, LARGEST_FILE};
 use crate::git::Oid;
 use crate::git_store::{committed, Committed, Rewrites};
 use crate::read::Read;
@@ -76,29 +76,4 @@ fn recorded(file: &str, committed: Committed, largest: u64, digests: bool, symbo
         Committed::Pointer => unread(crate::lfs::checked_out(file), Outcome::Failed),
         Committed::Rewritten(why) => unread(why, Outcome::Failed),
     }
-}
-
-/// Read again off the disk every row of `read` the store answered from a blob
-/// checkout would rewrite: the disk holds the file as checked out, and one it
-/// does not hold is declined after (`absent`). Nothing is asked where nothing
-/// in the checkout's configuration or attributes can rewrite a blob.
-#[allow(clippy::too_many_arguments, reason = "one read's whole request")]
-pub(super) fn rewritten_off_disk(store: &TreeObjects, at: &Path, files: &[String], oids: &[Option<Oid>], read: &mut [Named], largest: u64, digests: bool, symbols: bool) {
-    let Some(rewrites) = store.rewrites(at) else { return };
-    let rows: Vec<usize> = (0..files.len()).filter(|row| oids[*row].is_some() && read[*row].1).collect();
-    let asked: Vec<&str> = rows.iter().map(|row| files[*row].as_str()).collect();
-    for (row, why) in rows.into_iter().zip(rewrites.of(at, &asked)) {
-        if why.is_some() {
-            read[row] = open_and_parse(at, &files[row], oids[row].as_ref(), largest, digests, symbols);
-        }
-    }
-}
-
-/// Of `asked`, each a file the disk does not hold and its id, whether its
-/// blob is what a scan of it reads: held, a regular blob and not one checkout
-/// would rewrite. A parse kept for one that is not stands for nothing here.
-pub(crate) fn left_out_readable(store: &TreeObjects, root: &Path, asked: &[(&str, Oid)]) -> Vec<bool> {
-    let (Some(objects), Some(rewrites)) = (store.held(root), store.rewrites(root)) else { return vec![false; asked.len()] };
-    let asked: Vec<(&str, ObjectId)> = asked.iter().map(|(file, oid)| (*file, ObjectId::from_bytes_or_panic(oid))).collect();
-    committed(&objects, rewrites, root, &asked, u64::MAX).into_iter().map(|committed| matches!(committed, Committed::Blob(_))).collect()
 }

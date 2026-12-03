@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use rayon::ThreadPoolBuilder;
 
 use super::GraphOptions;
-use crate::acquire::{absent, left_out_readable, read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
+use crate::acquire::{absent, read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
 use crate::emitted::{Emitted, Listing};
 use crate::git::{self, Oid};
 use crate::parse_origin::FromBlob;
@@ -292,8 +292,9 @@ pub(super) fn read_held(
 }
 
 /// Every hit, but one for a file the disk does not hold whose blob a scan of
-/// it would not parse (`acquire::left_out_readable`): that one is read again,
-/// so its record never depends on what a cache held.
+/// it would not parse — not held, not a regular blob, or one checkout would
+/// rewrite: that one is read again, so its record never depends on what a
+/// cache held.
 fn confirmed(root: &str, store: &TreeObjects, files: &[String], hits: Vec<Option<(crate::read::Read, String, bool)>>) -> Vec<Option<(crate::read::Read, String)>> {
     let asked: Vec<(usize, Oid)> = hits
         .iter()
@@ -307,9 +308,14 @@ fn confirmed(root: &str, store: &TreeObjects, files: &[String], hits: Vec<Option
     if asked.is_empty() {
         return hits;
     }
-    let pairs: Vec<(&str, Oid)> = asked.iter().map(|(row, oid)| (files[*row].as_str(), *oid)).collect();
-    for ((row, _), readable) in asked.iter().zip(left_out_readable(store, Path::new(root), &pairs)) {
-        if !readable {
+    let at = Path::new(root);
+    let pairs: Vec<(&str, gix_hash::ObjectId)> = asked.iter().map(|(row, oid)| (files[*row].as_str(), gix_hash::ObjectId::from_bytes_or_panic(oid))).collect();
+    let read = match (store.held(at), store.rewrites(at)) {
+        (Some(objects), Some(rewrites)) => crate::git_store::committed(&objects, rewrites, at, &pairs, u64::MAX),
+        _ => Vec::new(),
+    };
+    for (at, (row, _)) in asked.iter().enumerate() {
+        if !matches!(read.get(at), Some(crate::git_store::Committed::Blob(_))) {
             hits[*row] = None;
         }
     }

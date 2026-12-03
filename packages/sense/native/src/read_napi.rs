@@ -37,67 +37,53 @@ pub fn read_language(_language: String, _source: String) -> Option<String> {
     None
 }
 
-/// Bytes as text: what is not UTF-8 reads as U+FFFD, as
-/// `readFileSync(path, 'utf8')` reads it.
-fn text(bytes: Vec<u8>) -> String {
-    String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
-}
-
-/// Each of `paths` read off the disk on every core, in the order asked, and
-/// what `missing` makes of one the disk does not hold.
-fn read_each<T: Send>(paths: &[String], at: impl Fn(&str) -> std::path::PathBuf + Sync, missing: impl Fn(&str) -> T + Sync, read: impl Fn(&str, std::io::Result<String>) -> T + Sync) -> Vec<T> {
-    use rayon::prelude::*;
-    paths
-        .par_iter()
-        .map(|path| match std::fs::read(at(path)) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => missing(path),
-            bytes => read(path, bytes.map(text)),
-        })
-        .collect()
-}
-
-/// Each file's text, read on every core, in the order asked: `null` where no
-/// file is there, as `readFileSync`'s `ENOENT`. Bytes that are not UTF-8 read as
-/// U+FFFD, as `readFileSync(path, 'utf8')` reads them; any other failure to
-/// read is an error naming the file.
-/// bound: the paths the caller names
-#[napi(catch_unwind)]
-pub fn read_texts(paths: Vec<String>) -> napi::Result<Vec<Option<String>>> {
-    read_each(&paths, |path: &str| std::path::PathBuf::from(path), |_: &str| Ok(None), |path: &str, read: std::io::Result<String>| read.map(Some).map_err(|error| napi::Error::from_reason(format!("`{path}`: {error}"))))
-        .into_iter()
-        .collect()
-}
-
-/// One file as the checkout holds it: its text, or why it is not read.
+/// One file's text, or why it is not read.
 #[napi(object)]
 pub struct CheckoutText {
     pub text: Option<String>,
     pub unread: Option<String>,
 }
 
-/// Each of `files`' text, relative to `root`, as the checkout holds it, in the
-/// order asked: off the disk, or for a file a sparse checkout leaves out, its
-/// committed blob; the reason where git holds no blob for it either, or the
-/// disk refuses it, and
-/// `null` where neither the disk nor git holds the file. Bytes that are not
-/// UTF-8 read as U+FFFD.
-/// bound: the files the caller names
+/// Each of `paths`' text, read on every core, in the order asked. Bytes that
+/// are not UTF-8 read as U+FFFD, as `readFileSync(path, 'utf8')` reads them.
+///
+/// Without `root`, each path is read off the disk alone: `null` where no file
+/// is there, as `readFileSync`'s `ENOENT`, and any other failure to read is an
+/// error naming the file. With `root`, each is a file under it, read as the
+/// checkout holds it: off the disk, or for a file a sparse checkout leaves
+/// out, its committed blob; the reason where git holds no blob for it either,
+/// or the disk refuses it, and `null` where neither the disk nor git holds it.
+/// bound: the paths the caller names
 #[napi(catch_unwind)]
-pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Option<CheckoutText>>> {
+pub fn read_texts(paths: Vec<String>, root: Option<String>) -> napi::Result<Vec<Option<CheckoutText>>> {
     use crate::git_store::{not_held, Committed, LeftOutLazily};
-    let root = std::path::Path::new(&root);
-    let left_out = LeftOutLazily::new(root);
-    let missing = |file: &str| match left_out.read(file) {
-        Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
-        Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
-        Some(Committed::Rewritten(why)) => Some(CheckoutText { text: None, unread: Some(why) }),
-        Some(Committed::Pointer | Committed::Large(_)) | None => None,
+    use rayon::prelude::*;
+    use std::io::ErrorKind::NotFound;
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    let read = |text: String| Some(CheckoutText { text: Some(text), unread: None });
+    let unread = |why: String| Some(CheckoutText { text: None, unread: Some(why) });
+    let Some(root) = root.map(std::path::PathBuf::from) else {
+        return paths
+            .par_iter()
+            .map(|path| match std::fs::read(path) {
+                Ok(bytes) => Ok(read(text(bytes))),
+                Err(error) if error.kind() == NotFound => Ok(None),
+                Err(error) => Err(napi::Error::from_reason(format!("`{path}`: {error}"))),
+            })
+            .collect();
     };
-    let read = |file: &str, read: std::io::Result<String>| {
-        Some(match read {
-            Ok(text) => CheckoutText { text: Some(text), unread: None },
-            Err(error) => CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) },
+    let left_out = LeftOutLazily::new(&root);
+    Ok(paths
+        .par_iter()
+        .map(|file| match std::fs::read(root.join(file)) {
+            Ok(bytes) => read(text(bytes)),
+            Err(error) if error.kind() == NotFound => match left_out.read(file) {
+                Some(Committed::Blob(bytes)) => read(text(bytes)),
+                Some(Committed::NotHeld) => unread(not_held(file)),
+                Some(Committed::Rewritten(why)) => unread(why),
+                Some(Committed::Pointer | Committed::Large(_)) | None => None,
+            },
+            Err(error) => unread(format!("{file} could not be read: {error}")),
         })
-    };
-    Ok(read_each(&files, |file| root.join(file), missing, read))
+        .collect())
 }

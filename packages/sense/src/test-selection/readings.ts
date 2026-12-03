@@ -22,6 +22,7 @@ import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { native, nativeRefusal } from '../addon.js';
+import { readTexts } from '../checkout-texts.js';
 import { captureModule, heldOriginal, pathOf } from './captured-modules.js';
 import type { CapturedModule } from './instrumented-modules.js';
 import { sameCut } from './region-landing.js';
@@ -142,7 +143,8 @@ export function ownCut(root: string, mode: InstrumentMode | undefined, run: Read
     const text = readTexts(rest);
     const texts = new Map(rest.map((path, at) => [path, text[at]]));
     return paths.map((path, at) => {
-      const disk = texts.get(path) ?? undefined;
+      const read = texts.get(path);
+      const disk = read !== undefined && 'text' in read ? read.text : undefined;
       return held[at] ?? (disk === undefined ? undefined : captureModule(root, path, disk, () => true, mode, heldOriginal(path, disk))?.module);
     });
   };
@@ -151,11 +153,8 @@ export function ownCut(root: string, mode: InstrumentMode | undefined, run: Read
 /** Each path's text digest, read by the addon on every core; `null` where no file is there. */
 const digests = (paths: readonly string[]): readonly (string | null)[] => perFile('readDigests')([...paths]);
 
-/** Each path's text, read by the addon on every core; `null` where no file is there. */
-const readTexts = (paths: readonly string[]): readonly (string | null)[] => perFile('readTexts')([...paths]);
-
 /** The addon's reader of every path at once, or a refusal that says why it cannot read them. */
-function perFile(name: 'readDigests' | 'readTexts'): (paths: string[]) => (string | null)[] {
+function perFile(name: 'readDigests'): (paths: string[]) => (string | null)[] {
   const read = native()?.[name];
   if (read === undefined) {
     throw new Error(`cutting each file read twice requires the Sense native addon: ${nativeRefusal() ?? `the loaded addon has no \`${name}\``}`);

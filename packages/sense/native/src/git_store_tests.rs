@@ -425,3 +425,27 @@ fn a_file_left_out_reads_core_autocrlf_as_git_does() {
         .collect();
     assert_eq!(spellings, [("yes", true), ("on", true), ("1", true), ("input", false), ("off", false)]);
 }
+
+/// Git's default `core.eol` is `native`: a file marked `text` checks out with
+/// CRLF where the platform's line ending is CRLF, and as committed where it is
+/// LF. The platform is passed in, so every platform runs both.
+#[test]
+fn a_file_left_out_marked_text_is_rewritten_where_the_native_line_ending_is_crlf() {
+    let root = repository("git-store-left-out-native-eol", &[(".gitattributes", b"*.ts text\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    let objects = super::Objects::open(&root).unwrap();
+    let mut seen = Vec::new();
+    for eol in ["unset", "native", "lf"] {
+        if eol != "unset" {
+            git(&root, &["config", "core.eol", eol]);
+        }
+        for native_crlf in [true, false] {
+            let why = super::Rewrites::asked_on(&root, &objects, native_crlf).of(&root, &["out/b.ts"]).pop().flatten();
+            seen.push((eol, native_crlf, why.is_some()));
+        }
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(seen, [("unset", true, true), ("unset", false, false), ("native", true, true), ("native", false, false), ("lf", true, false), ("lf", false, false)]);
+}

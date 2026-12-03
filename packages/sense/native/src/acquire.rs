@@ -62,51 +62,46 @@ pub(crate) const LARGEST_FILE: u32 = 1024 * 1024;
 /// it, because a scan from the JavaScript side crosses once per wave. It opens
 /// under the root of the read that reaches the crossover, which is the tree's.
 /// A tracked file the disk does not hold opens it at any count
-/// ([`TreeObjects::held`]), so where its record comes from never depends on
-/// how many files the run read.
+/// ([`TreeObjects::held`]), and it is the same store, so where its record
+/// comes from never depends on how many files the run read.
 pub(crate) struct TreeObjects {
-    held: Mutex<(usize, Option<Option<Arc<Objects>>>)>,
-    /// Whether reaching the crossover opens the store.
-    crossover: bool,
-    /// The store opened for a file the disk does not hold, before the
-    /// crossover, or under a tree that never crosses: it reads those files
-    /// alone, never one the disk holds.
-    absent: std::sync::OnceLock<Option<Arc<Objects>>>,
+    /// How many files the tree's scans have read.
+    read: Mutex<usize>,
+    /// The count from which a file the disk holds comes from the store:
+    /// `STORE_CROSSOVER`, or never for a tree read off the disk.
+    crossover: usize,
+    /// The store, opened once; one that cannot open is not asked again.
+    store: std::sync::OnceLock<Option<Arc<Objects>>>,
     /// What a checkout may rewrite, asked once a store is open.
     rewrites: std::sync::OnceLock<Rewrites>,
 }
 
 impl Default for TreeObjects {
     fn default() -> Self {
-        TreeObjects { held: Mutex::new((0, None)), crossover: true, absent: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
+        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
     }
 }
 
 impl TreeObjects {
-    /// A store the crossover never opens: every file the disk holds comes off it.
+    /// A store no count reaches: every file the disk holds comes off it.
     pub(crate) fn disk() -> Self {
-        TreeObjects { crossover: false, ..TreeObjects::default() }
+        TreeObjects { crossover: usize::MAX, ..TreeObjects::default() }
     }
 
     /// The store a read of `files` under `root` comes from, or `None` for the
-    /// disk; a store that cannot open is not asked again.
+    /// disk.
     pub(crate) fn objects(&self, root: &Path, files: usize) -> Option<Arc<Objects>> {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let (read, objects) = &mut *held;
-        *read += files;
-        if self.crossover && objects.is_none() && *read >= STORE_CROSSOVER {
-            *objects = Some(Objects::open(root).map(Arc::new));
-        }
-        objects.clone()?
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        *read = read.saturating_add(files);
+        let crossed = *read >= self.crossover;
+        drop(read);
+        if crossed { self.held(root) } else { None }
     }
 
     /// The store, opened whatever the tree has read: a sparse checkout leaves
     /// a tracked file out of the disk and in git's objects alone.
     pub(crate) fn held(&self, root: &Path) -> Option<Arc<Objects>> {
-        if let Some(Some(objects)) = &self.held.lock().unwrap_or_else(PoisonError::into_inner).1 {
-            return Some(Arc::clone(objects));
-        }
-        self.absent.get_or_init(|| Objects::open(root).map(Arc::new)).clone()
+        self.store.get_or_init(|| Objects::open(root).map(Arc::new)).clone()
     }
 }
 
@@ -152,7 +147,17 @@ pub(crate) fn read_git(
             },
         )
         .collect::<Vec<Named>>();
-    rewritten_off_disk(store, at, &files, &oids, &mut read, largest, wanted, symbols);
+    // A blob checkout would rewrite is not the file: the disk holds it as
+    // checked out, and one it does not hold is declined after (`absent`).
+    if let Some(rewrites) = store.rewrites(at) {
+        let rows: Vec<usize> = (0..files.len()).filter(|row| oids[*row].is_some() && read[*row].1).collect();
+        let asked: Vec<&str> = rows.iter().map(|row| files[*row].as_str()).collect();
+        for (row, why) in rows.into_iter().zip(rewrites.of(at, &asked)) {
+            if why.is_some() {
+                read[row] = open_and_parse(at, &files[row], oids[row].as_ref(), largest, wanted, symbols);
+            }
+        }
+    }
     absent(store, &root, &files, |row| oids[row], &mut read, largest_file, digests, symbols);
     read.into_iter().unzip()
 }
@@ -427,8 +432,7 @@ pub(crate) fn still_too_large(root: &Path, file: &str, largest: u64) -> bool {
 
 #[path = "acquire_left_out.rs"]
 mod left_out;
-pub(crate) use left_out::{absent, left_out_readable};
-use left_out::rewritten_off_disk;
+pub(crate) use left_out::absent;
 
 #[cfg(test)]
 #[path = "acquire_tests.rs"]

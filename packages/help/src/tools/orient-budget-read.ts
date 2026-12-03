@@ -12,7 +12,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { extname } from 'node:path';
-import { caseBody, checkoutTexts, type CheckoutText, conditionDefinitions, linesThen, pathsThrough, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import { caseBody, type CheckoutText, conditionDefinitions, linesThen, pathsThrough, readTexts, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
 import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { PackAsk, PackItem } from './orient-budget.js';
 
@@ -27,7 +27,7 @@ interface AskedLine {
 export function budgetAsks(root: string, asks: readonly AskedLine[], held: readonly LineHeld[], journeys: readonly JourneysAround[] | string): readonly PackAsk[] {
   const texts = new Map<string, CheckoutText | undefined>();
   const readOf = (file: string): CheckoutText | undefined => {
-    if (!texts.has(file)) texts.set(file, checkoutTexts(root, [file])[0]);
+    if (!texts.has(file)) texts.set(file, readTexts([file], root)[0]);
     return texts.get(file);
   };
   const textOf = (file: string): readonly string[] | undefined => {

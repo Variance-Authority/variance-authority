@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::process::{Command, Stdio};
 
-use super::{attributes, git, Objects};
+use super::{attributes, git, named, read, Objects};
 
 /// What a checkout's configuration and attributes may rewrite.
 pub(crate) struct Rewrites {
@@ -20,8 +20,9 @@ pub(crate) struct Rewrites {
     /// whose pointers the blob reader already refuses.
     drivers: Vec<String>,
     autocrlf: bool,
-    /// `core.eol` is `crlf`.
-    crlf: bool,
+    /// The CRLF line ending `core.eol` asks for, as said: `crlf`, or `native`,
+    /// its default, on a platform whose native line ending is CRLF.
+    eol: Option<&'static str>,
     /// Whether any rewrite may apply at all; where none can, no file is asked.
     may: bool,
     /// Whether the configuration or the attributes could not be read: every
@@ -45,7 +46,7 @@ const UNSET: [&str; 3] = ["unspecified", "unset", "set"];
 
 impl Rewrites {
     fn unread() -> Rewrites {
-        Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: true, unread: true, top: PathBuf::new(), directories: Mutex::default() }
+        Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, may: true, unread: true, top: PathBuf::new(), directories: Mutex::default() }
     }
 
     /// What the checkout `root` lies in may rewrite: its configuration, and
@@ -54,10 +55,36 @@ impl Rewrites {
     /// names a rewrite. One on the disk is read for the files asked
     /// ([`Rewrites::of`]).
     pub(crate) fn asked(root: &Path, objects: &Objects) -> Rewrites {
+        Rewrites::asked_on(root, objects, cfg!(windows))
+    }
+
+    /// [`Rewrites::asked`] on a platform whose native line ending is CRLF, or
+    /// is not.
+    pub(crate) fn asked_on(root: &Path, objects: &Objects, native_crlf: bool) -> Rewrites {
         let asked = || {
-            let rewrites = Rewrites::configured(root)?;
+            let rewrites = Rewrites::configured(root, native_crlf)?;
             let top = PathBuf::from(git(root, &["rev-parse", "--show-toplevel"])?.trim_end_matches('\n'));
-            Some(Rewrites { may: rewrites.may || named(root, &top, objects)?, top, ..rewrites })
+            // The system and global files (`core.attributesFile`), resolved from
+            // the top of the worktree, `info/attributes`, and every committed
+            // `.gitattributes`, read from `objects` where the checkout leaves it out.
+            let info = git(root, &["rev-parse", "--git-path", "info/attributes"])?;
+            let [system, global] = attributes(root)?;
+            let outside: Vec<PathBuf> = [system, global]
+                .into_iter()
+                .map(|path| if path.is_empty() { PathBuf::new() } else { top.join(path) })
+                .chain([root.join(info.trim_end_matches('\n'))])
+                .collect();
+            let listed = git(&top, &["ls-files", "-z", "-s", "--", ".gitattributes", ":(glob)**/.gitattributes"])?;
+            let entries = listed
+                .split('\0')
+                .filter(|entry| !entry.is_empty())
+                .map(|entry| {
+                    let (meta, path) = entry.split_once('\t')?;
+                    Some((path.as_bytes(), gix_hash::ObjectId::from_hex(meta.split(' ').nth(1)?.as_bytes()).ok()?))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            let named = named(entries.iter().map(|(path, id)| (*path, id)), &top, objects, &outside);
+            Some(Rewrites { may: rewrites.may || named.rewrites(), top, ..rewrites })
         };
         asked().unwrap_or_else(Rewrites::unread)
     }
@@ -69,14 +96,12 @@ impl Rewrites {
         files.iter().any(|file| {
             let path = root.join(file);
             path.ancestors().skip(1).take_while(|directory| directory.starts_with(&self.top)).any(|directory| {
-                *directories
-                    .entry(directory.to_owned())
-                    .or_insert_with(|| std::fs::read(directory.join(".gitattributes")).is_ok_and(|bytes| names(&bytes)))
+                *directories.entry(directory.to_owned()).or_insert_with(|| read(&directory.join(".gitattributes")).rewrites())
             })
         })
     }
 
-    fn configured(root: &Path) -> Option<Rewrites> {
+    fn configured(root: &Path, native_crlf: bool) -> Option<Rewrites> {
         let output = Command::new("git")
             .args(["config", "--null", "--get-regexp", r"^(filter\..*\.(smudge|process)|core\.autocrlf|core\.eol)$"])
             .current_dir(root)
@@ -87,7 +112,8 @@ impl Rewrites {
             Some(0) => output.stdout,
             _ => return None,
         };
-        let mut rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: false, unread: false, top: PathBuf::new(), directories: Mutex::default() };
+        let mut rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, may: false, unread: false, top: PathBuf::new(), directories: Mutex::default() };
+        let (mut autocrlf, mut eol) = (None, None);
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let entry = std::str::from_utf8(entry).ok()?;
             // A key with no value is a boolean set.
@@ -95,12 +121,22 @@ impl Rewrites {
             match key.strip_prefix("filter.").and_then(|rest| rest.rsplit_once('.')) {
                 Some((name, _)) if name != "lfs" => rewrites.drivers.push(name.to_owned()),
                 Some(_) => {}
-                // `input` converts only on the way into the index.
-                None if key == "core.autocrlf" => rewrites.autocrlf = boolean(value).unwrap_or(false),
-                None => rewrites.crlf = value.is_some_and(|value| value.eq_ignore_ascii_case("crlf")),
+                None if key == "core.autocrlf" => autocrlf = Some(value),
+                None => eol = value,
             }
         }
-        rewrites.may = !rewrites.drivers.is_empty() || rewrites.autocrlf || rewrites.crlf;
+        // `input` converts only on the way into the index.
+        let input = autocrlf.flatten().is_some_and(|value| value.eq_ignore_ascii_case("input"));
+        rewrites.autocrlf = autocrlf.is_some_and(|value| boolean(value).unwrap_or(false));
+        // Git ignores `core.eol` where `core.autocrlf` is `true` or `input`.
+        rewrites.eol = match eol.map(str::to_ascii_lowercase).as_deref() {
+            _ if rewrites.autocrlf || input => None,
+            Some("crlf") => Some("core.eol=crlf"),
+            Some("native") if native_crlf => Some("core.eol=native, whose line ending is CRLF here"),
+            None if native_crlf => Some("core.eol's default, native, whose line ending is CRLF here"),
+            _ => None,
+        };
+        rewrites.may = !rewrites.drivers.is_empty() || rewrites.autocrlf || rewrites.eol.is_some();
         Some(rewrites)
     }
 
@@ -142,7 +178,7 @@ impl Rewrites {
         if self.autocrlf {
             return Some("core.autocrlf=true".to_owned());
         }
-        (self.crlf && (text == "set" || text == "auto")).then(|| "core.eol=crlf".to_owned())
+        self.eol.filter(|_| text == "set" || text == "auto").map(str::to_owned)
     }
 }
 
@@ -189,31 +225,4 @@ fn boolean(value: Option<&str>) -> Option<bool> {
     }
     let digits = value.strip_suffix(['k', 'K', 'm', 'M', 'g', 'G']).unwrap_or(value);
     digits.parse::<i64>().ok().map(|number| number != 0)
-}
-
-/// Whether an attributes file's bytes name a rewrite an attribute alone
-/// turns on: a `working-tree-encoding`, `ident` or a CRLF line ending.
-fn names(bytes: &[u8]) -> bool {
-    ["working-tree-encoding", "ident", "crlf"].iter().any(|word| memchr::memmem::find(bytes, word.as_bytes()).is_some())
-}
-
-/// Whether an attributes source names a rewrite: the system and global files
-/// (`core.attributesFile`), `info/attributes`, and every `.gitattributes` the
-/// index holds, as committed; a committed one the store does not hold names
-/// one.
-fn named(root: &Path, top: &Path, objects: &Objects) -> Option<bool> {
-    let on_disk = |path: &Path| std::fs::read(path).is_ok_and(|bytes| names(&bytes));
-    let info = git(root, &["rev-parse", "--git-path", "info/attributes"])?;
-    let [system, global] = attributes(root)?;
-    let outside = [system, global].into_iter().filter(|path| !path.is_empty()).map(|path| top.join(path)).chain([root.join(info.trim_end_matches('\n'))]);
-    if outside.into_iter().any(|path| on_disk(&path)) {
-        return Some(true);
-    }
-    let listed = git(top, &["ls-files", "-z", "-s", "--", ".gitattributes", ":(glob)**/.gitattributes"])?;
-    let mut reader = objects.reader();
-    Some(listed.split('\0').filter(|entry| !entry.is_empty()).any(|entry| {
-        let Some((meta, path)) = entry.split_once('\t') else { return true };
-        let Some(id) = meta.split(' ').nth(1).and_then(|hex| gix_hash::ObjectId::from_hex(hex.as_bytes()).ok()) else { return true };
-        on_disk(&top.join(path)) || reader.blob(&id).is_none_or(names)
-    }))
 }
