@@ -73,6 +73,10 @@ const SOURCES: Record<string, string> = {
   // Two callbacks the walk names alike: the test reads what the first returns, and only how many the second does.
   'src/both.mjs': 'export function both(xs) {\n  const up = xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return up[0] + down.length;\n}\n',
   'test/both.check.mjs': "import { both } from '../src/both.mjs';\nif (both([1]) !== 3) process.exit(1);\n",
+  // Two callbacks the walk names alike, the first of which the test reaches on its first run only.
+  'src/pair.mjs': 'export function pair(xs, again) {\n  const up = again ? [] : xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return down.length + up.length;\n}\n',
+  'test/pair.check.mjs':
+    "import { existsSync, writeFileSync } from 'node:fs';\nimport { pair } from '../src/pair.mjs';\nconst again = existsSync(process.argv[2]);\nwriteFileSync(process.argv[2], '');\nif (pair([1], again) < 1) process.exit(1);\n",
   // A function with nothing in it to break.
   'src/noop.mjs': 'export function noop() {}\n',
   'test/noop.check.mjs': "import { noop } from '../src/noop.mjs';\nnoop();\n",
@@ -86,6 +90,7 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/both.mjs': { 'both entry': [5], 'both/map.arg0 entry': [5] },
   'src/log.mjs': { 'log entry': [0] },
   'src/noop.mjs': { 'noop entry': [7] },
+  'src/pair.mjs': { 'pair entry': [9], 'pair/map.arg0 entry': [9] },
   'src/twin.mjs': { 'twin entry': [8], 'twin/map.arg0 entry': [8] },
   'src/many.mjs': Object.fromEntries(MANY.map((name) => [`${name} entry`, [3]])),
   'src/ready.mjs': { 'ready entry': [2, 6] },
@@ -182,6 +187,17 @@ describe('variance proves', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('Hung');
     expect(answered.out).toContain('Not broken:\n  src/ready.mjs:1-3  function ready  no process the command started read the file, so the break was not run\n');
+  });
+
+  it('names a break whose run enters only the other of two regions the walk names alike as not reached, not as a survivor', async () => {
+    await recorded();
+    const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-pair-')), 'ran');
+
+    const answered = await run(['proves', '--file', 'test/pair.check.mjs', '--name', 'pairs', '--', ...records('pairs', 'test/pair.check.mjs', { args: [marker] })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toMatch(/Not reached, [^\n]*\n {2}src\/pair\.mjs:2 [^\n]*returns nothing\n/);
+    expect(answered.out).not.toMatch(/Survived[^\n]*\n(?: {2}[^\n]*\n)*? {2}src\/pair\.mjs:2 /);
   });
 
   it('leaves unbroken a region no row of the file as it is now carries', async () => {
@@ -372,6 +388,7 @@ async function recorded(extra: Readonly<Record<string, string>> = {}): Promise<s
     { id: 't', file: 'test/stall.check.mjs', name: 'stalls' },
     { id: 'n', file: 'test/noop.check.mjs', name: 'calls noop' },
     { id: 'i', file: 'test/twin.check.mjs', name: 'twins' },
+    { id: 'p', file: 'test/pair.check.mjs', name: 'pairs' },
   ];
   const files = tests.map(({ file }) => file);
   const fileOf = (test: number) => tests[test]?.file ?? '';

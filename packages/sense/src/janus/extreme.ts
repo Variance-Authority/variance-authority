@@ -99,7 +99,7 @@ interface Asked {
 /**
  * Break each region the asked test entered, fewest other tests first, and
  * run the command under each break. Refused when the record names no such
- * test, or different tests in different suites; when the checkout's
+ * test, or more than one suite recorded it; when the checkout's
  * configuration names a cache root the command's runs would record into;
  * when the command cannot start; and when it fails with nothing broken.
  */
@@ -136,18 +136,14 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
     const unjudged: Unbroken[] = [];
     const unbroken: Unbroken[] = [];
     const cuts = new Map<string, Cut | undefined>();
-    const tried = new Set<string>();
-    const pastCap = new Set<string>();
-    const brokenKeys = new Set<string>();
-    // A region another suite's recording let the ask break is not listed as unbroken.
-    const skipped: { key: string; entry: Unbroken }[] = [];
+    let tried = 0;
+    let pastCap = 0;
     for (const { region, mode, identity } of asked.regions) {
-      const named = `${region.file}\0${identity?.key ?? `${region.kind}\0${region.line}\0${region.end}`}`;
-      if (tried.size >= limit) {
-        if (!brokenKeys.has(named)) pastCap.add(named);
+      if (tried >= limit) {
+        pastCap += 1;
         continue;
       }
-      const reason = (why: string): void => void skipped.push({ key: named, entry: { region, reason: why } });
+      const reason = (why: string): void => void unbroken.push({ region, reason: why });
       if (mode === undefined) {
         reason('its recording was made by probes this build does not cut, so no region of the file can be matched to it');
         continue;
@@ -168,11 +164,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
         reason(broken.reason);
         continue;
       }
-      brokenKeys.add(named);
-      // Two suites can record one region under two kinds of probe: it is the block in today's text that is broken, once.
-      const block = `${cut.path}\0${broken.start}\0${broken.end}`;
-      if (tried.has(block)) continue;
-      tried.add(block);
+      tried += 1;
       const now = { ...region, line: broken.line, end: broken.endLine };
       const { served, cache } = await ran({ [cut.path]: broken.text }, deadline);
       if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
@@ -180,15 +172,14 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
       if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });
       else if (served.late) hung.push(now);
       else {
-        const end: RunEnd = judgedBy(root, file, name, cache, { module: region.file, key: identity.key });
+        const end: RunEnd = judgedBy(root, file, name, cache, { module: region.file, key: identity.key, apart: broken.apart });
         const verdict = policy.verdict(end);
         if (verdict === 'unjudged') unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
         else ({ noticed, survived, notReached })[verdict].push(now);
       }
       await rm(cache, { recursive: true, force: true });
     }
-    unbroken.push(...skipped.filter(({ key }) => !brokenKeys.has(key)).map(({ entry }) => entry));
-    return { test: asked.test, survived, noticed, notReached, hung, unjudged, unbroken, pastCap: pastCap.size };
+    return { test: asked.test, survived, noticed, notReached, hung, unjudged, unbroken, pastCap };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -196,10 +187,11 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
 
 /**
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
- * whether the test entered `region` in that run. `stopped` is undefined when
+ * whether the test entered `region` in that run. `apart` holds the digests of
+ * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
  * the run recorded no such test, its record does not read, or it does not say.
  */
-function judgedBy(root: string, file: string, name: string | undefined, cacheRoot: string, region?: { module: string; key: string }): { stopped: boolean | undefined; entered: boolean } {
+function judgedBy(root: string, file: string, name: string | undefined, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
   try {
     let stopped: boolean | undefined;
     let entered = false;
@@ -214,8 +206,11 @@ function judgedBy(root: string, file: string, name: string | undefined, cacheRoo
         for (const { file: module, regions } of ran.modules) {
           if (module !== region.module) continue;
           const blocks = recordedBlocks(coverage, module);
-          // Emptying a region keeps its row and key and changes only its digest, so the key alone says it is the one.
-          entered ||= regions.some((each) => each.entered && each.source && identityOf(coverage, blocks, each)?.key === region.key);
+          // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
+          entered ||= regions.some((each) => {
+            const held = each.entered && each.source ? identityOf(coverage, blocks, each) : undefined;
+            return held?.key === region.key && !region.apart.has(held.digest);
+          });
         }
       });
     }
@@ -232,8 +227,7 @@ function enteredRegions(root: string, file: string, name: string | undefined, br
   const named = suites.filter((suite) => suite.ran.test != null);
   const test = named[0]?.ran.test;
   if (test == null) return { refused: suites.map((suite) => suite.ran.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' };
-  const other = named.map((suite) => suite.ran.test!).find((each) => each.file !== test.file || each.name !== test.name);
-  if (other !== undefined) return { refused: `the suites name different tests for it, \`${test.name}\` and \`${other.name}\`: ask by the whole name` };
+  if (named.length > 1) return { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' };
   const regions = new Map<string, Asked>();
   for (const { ran, recording } of named) {
     askCoverageFile(recording, (coverage) => {
@@ -312,7 +306,7 @@ async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | 
  * block is the one row of today's cut that carries the recorded region's
  * {@link regionKey} and digest; a region whose digest moved is not broken.
  */
-function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { text: string; start: number; end: number; line: number; endLine: number } | { reason: string } {
+function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { text: string; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
   const named = cut.rows.filter(({ key }) => key === identity.key);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.
@@ -323,5 +317,6 @@ function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { tex
   const { row, block } = match;
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
   const broken = breakText(cut.path, cut.source, block);
-  return 'reason' in broken ? broken : { text: broken.text, start: block.start, end: block.end, line: row.startLine, endLine: row.endLine };
+  const apart = new Set(named.filter((each) => each !== match).map((each) => each.row.digest));
+  return 'reason' in broken ? broken : { text: broken.text, line: row.startLine, endLine: row.endLine, apart };
 }

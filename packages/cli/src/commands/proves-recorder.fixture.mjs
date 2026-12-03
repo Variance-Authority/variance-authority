@@ -7,7 +7,7 @@
 // not): the test stopped when the check exited non-zero, and it entered the
 // regions among the ones `PROVES_REGIONS` declares (`{ "src/x.mjs": ["name
 // path", ...] }`) whose function V8 saw called, or whose module it saw loaded
-// when it names no such function. A module the run did not load has no row. The command itself exits with `--exit` when
+// when it names no such function, and for a callback the one starting on its line. A module the run did not load has no row. The command itself exits with `--exit` when
 // given, so a test can part the command's exit code from what its record says,
 // and with `--once` records only the first time it runs, as the marker file
 // says, so a test can have a run that leaves no record.
@@ -42,13 +42,23 @@ const seen = new Map();
 for (const entry of readdirSync(coverage)) {
   for (const { url, functions } of JSON.parse(readFileSync(join(coverage, entry), 'utf8')).result) {
     if (url.startsWith('file:') && functions.some(({ ranges }) => ranges.some(({ count }) => count > 0))) {
-      seen.set(relative(root, fileURLToPath(url)), new Map(functions.map(({ functionName, ranges }) => [functionName, ranges[0].count > 0])));
+      const module = relative(root, fileURLToPath(url));
+      const text = readFileSync(join(root, module), 'utf8');
+      const lineAt = (offset) => text.slice(0, offset).split('\n').length;
+      seen.set(module, {
+        named: new Map(functions.map(({ functionName, ranges }) => [functionName, ranges[0].count > 0])),
+        // The callbacks V8 names nothing, by the line each starts on.
+        anonymous: new Map(functions.filter(({ functionName }) => functionName === '').map(({ ranges }) => [lineAt(ranges[0].startOffset), ranges[0].count > 0])),
+      });
     }
   }
 }
 const wasEntered = (module, row) => {
   const functions = seen.get(module);
-  return functions !== undefined && (functions.get(row.name.split('/')[0]) ?? true);
+  if (functions === undefined) return false;
+  // A callback is entered when the function that starts on its line was called, and by its enclosing function when none does.
+  if (row.name.includes('/') && functions.anonymous.has(row.startLine)) return functions.anonymous.get(row.startLine);
+  return functions.named.get(row.name.split('/')[0]) ?? true;
 };
 
 if (!recording) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
