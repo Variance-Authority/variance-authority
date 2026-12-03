@@ -81,11 +81,7 @@ pub(crate) fn started_from(own: &str, other: &str) {
     if std::fs::read_to_string(&at).is_ok_and(|held| held == other) {
         return;
     }
-    let written = format!("{at}.{}", std::process::id());
-    let _ = Path::new(&at).parent().map(std::fs::create_dir_all);
-    if std::fs::write(&written, other).and_then(|()| std::fs::rename(&written, &at)).is_err() {
-        let _ = std::fs::remove_file(&written);
-    }
+    let _ = crate::journey_output::replace(&at, other.as_bytes());
 }
 
 /// The parse stores of the checkout `root` is in, its own cache's first, then
