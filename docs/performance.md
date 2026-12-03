@@ -28,7 +28,7 @@ are public and pinned: [Material UI](https://github.com/mui/material-ui) at
 Kibana has about four times as many modules as Material UI, 105,900 against
 24,519 in the first table below, and its average module is about four times the
 size, 4.4 KB against 1.0 KB. The
-two figures that come from somewhere else say so where they appear. [The closing
+figures that come from somewhere else say so where they appear. [The closing
 section](#what-these-were-measured-on) is the full stamp, and it is also where
 the different counts of each repository are reconciled, because the tables below
 are not all charged per the same one.
@@ -56,6 +56,12 @@ xychart-beta horizontal
   bar [0, 0]
 ```
 
+[oxc](https://oxc.rs) parses every module in the checkout in 155 ms. Handing it
+the files costs more than twice that, on the same thread, off a warm page
+cache, with no syntax tree built and nothing resolved. Whatever else a scan
+does, it cannot go below this pair, and the larger half of the pair is not
+parsing.
+
 ```mermaid
 xychart-beta horizontal
   accTitle: Milliseconds on one thread for Kibana's 105,900 modules
@@ -66,12 +72,6 @@ xychart-beta horizontal
   bar [0, 0]
   bar [0, 0]
 ```
-
-[oxc](https://oxc.rs) parses every module in the checkout in 155 ms. Handing it
-the files costs more than twice that, on the same thread, off a warm page
-cache, with no syntax tree built and nothing resolved. Whatever else a scan
-does, it cannot go below this pair, and the larger half of the pair is not
-parsing.
 
 On Kibana the larger half is the parse: 3,336 ms against 2,148 ms of reading.
 Per file, the parse costs about five times what it costs on Material UI, 31.5 µs
@@ -180,7 +180,17 @@ system time rises tenfold across its 106,971 `open` calls, from 2,455 ms to
 24,721 ms, and the per-file kernel cost with it, from 23.0 µs to 231.1 µs. At
 every width a Kibana file costs the kernel more than a Material UI file does.
 
-Drawn, Material UI's wall clock bottoms out at six readers and Kibana's at four:
+```mermaid
+xychart-beta
+  accTitle: Kernel microseconds per file for Material UI and Kibana, by number of readers
+  x-axis "readers" ["1", "2", "3", "4", "6", "8", "12", "16"]
+  y-axis "microseconds" 0 --> 250
+  line "Material UI" [16.5, 20.0, 26.4, 31.0, 42.8, 59.5, 131.0, 190.8]
+  line "Kibana" [23.0, 29.2, 39.4, 45.6, 63.9, 90.1, 174.6, 231.1]
+```
+
+The wall clock falls before it climbs. Material UI's bottoms out at six
+readers, 271.4 ms, and at sixteen it is slower than one reader:
 
 ```mermaid
 xychart-beta
@@ -190,6 +200,9 @@ xychart-beta
   line [449.6, 310.9, 301.3, 280.7, 271.4, 281.3, 398.6, 480.8]
 ```
 
+Kibana's bottoms out at four readers, 1,947.8 ms, and at sixteen it is slower
+than one reader too:
+
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds to read Kibana's 106,971 files, by number of readers
@@ -198,27 +211,29 @@ xychart-beta
   line [2792.5, 2130.2, 2053.4, 1947.8, 1971.9, 2119.9, 2658.9, 2864.5]
 ```
 
-What the kernel spends on one file climbs the whole way on both, Material UI in
-orange and Kibana in grey:
-
-```mermaid
-xychart-beta
-  accTitle: Kernel microseconds per file for Material UI and Kibana, by number of readers
-  x-axis "readers" ["1", "2", "3", "4", "6", "8", "12", "16"]
-  y-axis "microseconds" 0 --> 250
-  line [16.5, 20.0, 26.4, 31.0, 42.8, 59.5, 131.0, 190.8]
-  line [23.0, 29.2, 39.4, 45.6, 63.9, 90.1, 174.6, 231.1]
-```
-
 The kernel column is the finding, and it is what separates the two explanations.
 A saturated device — one serving as fast as it can while callers queue — holds
 the per-call cost flat: the wall clock stops improving because each caller
 waits longer, not because each call costs more. Here the call itself gets more
 expensive, sixteen threads paying eleven times the kernel time of one for
 exactly the same 27,748 `open` calls. The readers are not queueing behind the work.
-They are making each other's work more expensive, because an `open` walks the
-path under locks on directory vnodes and the name cache, and those locks are
-shared.
+They are making each other's work more expensive. Which lock they contend for
+was not profiled here: the sweep prices the call, not what is inside it. The
+nearest outside profile is Devon Govett's, of a Parcel benchmark that spends 54%
+of its time in `open()` on macOS. In [his kernel
+profile](https://x.com/devongovett/status/2128553144162611352) the reads stop
+getting faster after about four threads, and most of that time is spin-locked
+in the security sandbox, not in the filesystem. His reading of it, which he had
+no source to check against, is that every open checks the file's code-signing
+attributes again, searches each parent directory for an app bundle, and
+resolves Endpoint Security details with no client listening. Daniel Lemire
+[gets the same
+ceiling](https://lemire.me/blog/2025/03/01/how-fast-can-you-open-1000-files/)
+from nothing but opening and closing empty files on an Apple M2, fastest at two
+threads, and Jarred Sumner
+[reported it in Bun](https://x.com/jarredsumner/status/1893195526427779112) and
+put it on a lock taken in `openat`. The sweep fits that profile, and cannot tell
+those causes apart.
 
 Contention, not saturation. A saturated device is widened by a faster device.
 This is not.
@@ -243,9 +258,13 @@ BitLocker and LUKS sit in the same place.
 kernel extension that inspects file access is asked about an `open` before the
 filesystem does its own work, and it is asked inside the contended path. That
 makes it a multiplier on the thing that already costs everything rather than a
-tax on the thing that costs nothing, and **a managed machine or a CI image has
-more of it in that path than that one did.** What it comes to is your image, your agent and your
-policy, so the numbers above are not transferable and the sweep that produced
+tax on the thing that costs nothing. If Govett's reading of his profile is
+right, macOS resolves Endpoint Security details on every open with no client
+listening, so the figures here already pay part of that cost. An agent such as
+Falcon is a client, and adds its own work on every open on top of it: **a
+managed machine or a CI image has more in that path than the machine these were
+measured on.** What it comes to is your image, your agent and your policy, so
+the numbers above are not transferable and the sweep that produced
 them is committed for exactly that reason — run it where the answer matters.
 What an agent in the path changes is not mainly which width to pick. It is how
 much a descriptor is worth not buying at all, which is where this ends up
@@ -279,31 +298,28 @@ it. Thirty megabytes is not a small cost here. It is a cost that does not
 survive the noise of the thing it is sitting on top of, and twenty-seven
 thousand `open` calls is that thing.
 
+```mermaid
+xychart-beta
+  accTitle: Milliseconds for open then read, and open then close, over Material UI's files, by number of threads
+  x-axis "threads" ["1", "2", "4", "6", "8", "16"]
+  y-axis "milliseconds" 0 --> 750
+  line "open then read" [350, 211, 198, 190, 237, 622]
+  line "open then close" [354, 201, 150, 170, 258, 705]
+```
+
 Kibana has nearly fifteen times Material UI's bytes, 446.0 MiB. At one, two and
 four threads, reading all of them costs 6.8%, 5.5% and 2.2% more than opening
 and closing the same files. At the other three of the six widths, six, eight and
 sixteen, the version that reads every byte finishes ahead, by 0.4%, 0.1% and
 1.2%.
 
-`open` then `read` and `open` then `close` drawn for each repository, the first
-in orange and the second in grey, Material UI first:
-
-```mermaid
-xychart-beta
-  accTitle: Milliseconds for open then read, and open then close, over Material UI's files, by number of threads
-  x-axis "threads" ["1", "2", "4", "6", "8", "16"]
-  y-axis "milliseconds" 0 --> 750
-  line [350, 211, 198, 190, 237, 622]
-  line [354, 201, 150, 170, 258, 705]
-```
-
 ```mermaid
 xychart-beta
   accTitle: Milliseconds for open then read, and open then close, over Kibana's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 4000
-  line [1941.0, 1185.3, 1154.0, 1293.6, 1966.3, 3862.5]
-  line [1817.7, 1123.7, 1129.3, 1298.2, 1968.2, 3908.8]
+  line "open then read" [1941.0, 1185.3, 1154.0, 1293.6, 1966.3, 3862.5]
+  line "open then close" [1817.7, 1123.7, 1129.3, 1298.2, 1968.2, 3908.8]
 ```
 
 The same probes give three more findings. The last two are optimizations that
@@ -319,7 +335,10 @@ look obvious, and neither is worth shipping:
   106,971 files sit in 23,759 directories, one for every 4.5 files, so `openat`
   makes 22% more `open` calls there than plain opens do, one extra for each
   directory's descriptor. Material UI's 27,748 files sit in 1,161 directories,
-  4% more calls.
+  4% more calls. A short path saves only the walk down from the root, so a
+  check that searches up from the opened file through its parent directories,
+  as Govett's reading has it, costs the same either way, and this does not rule
+  it out.
 - **Sorting by directory is worth at most 5%.** Sorting reads by parent
   directory, so that threads share a vnode instead of colliding over one, lost
   on Material UI at every width worth using: the checkout's 1,161 directory
@@ -368,9 +387,11 @@ admitted there — the sweep above bottoms out at six, which is the shipped
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-ext4 and XFS admit more; an overlay filesystem in a container, or anything over
-a network, usually admits fewer. The parse width is the performance
-core count's, and on a large machine it is the larger lever of the two: over a
+None of it was measured on Linux, where Lemire's thread pool is fastest at eight
+threads, so ext4 and XFS may admit more. An overlay filesystem in a container,
+or anything over a network, usually admits fewer. The parse width is the
+performance core count's, and on a large machine it is the larger lever of the
+two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
 parser threads finish in 8.8 s where fourteen take 10.9, and spend a third less
 CPU doing it. The arithmetic accounts for it: six readers plus fourteen parsers
@@ -403,9 +424,10 @@ Every `open` in the sections above took the long way round to bytes that a
 process one pipe away had indexed under an id the scan was already holding.
 
 A reader opens that pack once, and every object after that is a seek and an
-inflate: no path walk, no name cache, no vnode lock shared with five other
-readers, and nothing for a filter driver to intercept. Objects written since the
-last repack are loose rather than packed and cost one open each, which is the
+inflate: no path walk, no security check per file, no lock shared with five
+other readers, and nothing for a filter driver to intercept. Objects written
+since the last repack are loose rather than packed and cost one open each,
+which is the
 worktree price for the handful of files that have it — the same lookup answers
 for both and the caller never learns which it got. The figures in this section
 up to the wave threshold were taken with `cat-file --batch`, the reader the scan
@@ -452,12 +474,13 @@ files take 2.53 ms against 3.71, 500 take 7.83 against 10.34, 800 take 12.54
 against 15.59, and 2,000 take 28.91 against 38.41. That saving, about 5 µs a
 file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
-against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache, and a
-machine whose endpoint agent inspects every open, are where the store should
-win most, and neither is measured here. Below the crossover a scan reads from
-disk, where the chunked pipeline overlaps the next open with the current
-parse. Both give the same answers, and the incremental table below is all
-below it.
+against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
+machine whose endpoint agent inspects every open are where the store should win
+most; Linux, where Lemire measured a cheaper `open`, is where it should win
+least. None of the three is measured here. Below the crossover a scan reads
+from disk, where the chunked pipeline overlaps the next open with the current
+parse. Both give the same answers, and the incremental table below is all below
+it.
 
 Nothing changes for dirty or untracked files. Those are hashed with
 `hash-object`, which does not write the object, so the store holds nothing by
@@ -799,34 +822,32 @@ Milliseconds throughout:
 | Kibana | 8 | 2,310.0 | 330 | 18,110 | 2,148.4 | 11,400 | 12,646 |
 | Kibana | 16 | 4,920.0 | 540 | 66,320 | 3,060.7 | 13,427 | 26,087 |
 
-The two wall columns drawn for each repository, sense in orange and ripgrep in
-grey, Material UI first:
-
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds for sense and ripgrep over Material UI's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 600
-  line [594.1, 315.8, 285.5, 218.2, 293.6, 430.8]
-  line [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
+  line "sense" [594.1, 315.8, 285.5, 218.2, 293.6, 430.8]
+  line "ripgrep" [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
 ```
+
+On Material UI both wall columns bottom out at six, both climb again, and both
+spend almost everything they spend in the kernel.
 
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds for sense and ripgrep over Kibana's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 5500
-  line [5479.4, 2360.2, 1870.6, 1543.8, 2148.4, 3060.7]
-  line [2980.0, 1610.0, 1400.0, 1580.0, 2310.0, 4920.0]
+  line "sense" [5479.4, 2360.2, 1870.6, 1543.8, 2148.4, 3060.7]
+  line "ripgrep" [2980.0, 1610.0, 1400.0, 1580.0, 2310.0, 4920.0]
 ```
 
-Two curves, one shape. On Material UI both bottom out at six, both climb again,
-and both spend almost everything they spend in the kernel. On Kibana ripgrep
-bottoms out at four and sense at six, and both climb again. That is what the
-table is here for:
-a program with no parser, no resolver, no tree and no index collapses at width
-on the same machine, which is what makes the collapse the machine's rather than
-the scanner's.
+On Kibana ripgrep bottoms out at four and sense at six, and both climb again.
+Two curves, one shape, and that is what the table is here for: a program with
+no parser, no resolver, no tree and no index collapses at width on the same
+machine, which is what makes the collapse the machine's rather than the
+scanner's.
 
 The two user columns are the control, and this is the one table on the page that
 can carry them, because here the thread count is set per process before either
@@ -853,8 +874,9 @@ against 1,400, and 38% ahead at sixteen.
 
 Every millisecond above was taken on an Apple M4 Max (Mac16,9) — 12 performance
 cores, 4 efficiency, 64 GB, macOS 27.0 on arm64, Node v26.7.0, Yarn 4.18.0,
-ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. Two things above
-are not from that machine and say so where they appear: the 306,694-file scan,
+ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. No figure on this
+page was taken on Linux. Two things above are not from that machine and say so
+where they appear: the 306,694-file scan,
 stamped with the M4 Pro it was taken on, and the 200,000-blob row, which is a
 generated repository rather than a real one. A warm cache makes the rest of it
 the fast end of the range and a floor rather than a budget: size a CI container
