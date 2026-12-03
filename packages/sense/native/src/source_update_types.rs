@@ -23,7 +23,8 @@ pub struct UpdateOptions {
     /// the one this update adds its parses to (`parse_store.rs`). With them, an
     /// index that does not exist yet is started here.
     pub stores: Option<Vec<String>>,
-    /// `false` reads every file off the working tree, never out of Git's object store.
+    /// `false` reads every file the working tree holds off it, never out of
+    /// Git's object store; a tracked file it does not hold is still its blob.
     pub packs: Option<bool>,
     /// This index as the repository's other checkouts keep it, the primary
     /// first. One this update cannot stand on — none yet, or one damaged or

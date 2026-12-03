@@ -307,3 +307,20 @@ fn any_git_call_that_failed_keeps_the_store_shut() {
         assert!(Store::answered(&root, answers).is_none(), "{failed}");
     }
 }
+
+#[test]
+fn a_file_the_sparse_checkout_leaves_out_is_its_blob_and_one_it_holds_is_the_disk() {
+    let root = repository("git-store-left-out", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n"), ("out/c.ts", b"export const c = 3;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts", "out/c.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    std::fs::remove_file(root.join("out/c.ts")).unwrap();
+    let lost = git(&root, &["rev-parse", "HEAD:out/c.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&lost[..2]).join(&lost[2..])).unwrap();
+
+    let left_out = super::LeftOutLazily::new(&root);
+    assert_eq!(left_out.bytes(&root.join("out/b.ts")).unwrap(), b"export const b = 2;\n");
+    assert_eq!(left_out.bytes(&root.join("in/a.ts")).unwrap(), A);
+    assert!(matches!(left_out.read("out/c.ts"), Some(super::Committed::NotHeld)), "a blob git never fetched is not held");
+    assert!(left_out.read("in/a.ts").is_none(), "a file the checkout holds is not left out");
+    assert_eq!(left_out.bytes(&root.join("out/c.ts")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+}

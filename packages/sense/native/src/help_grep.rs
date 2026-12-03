@@ -31,7 +31,7 @@ use rayon::prelude::*;
 
 use crate::acquire::opening_pool;
 use crate::checkout_layers::Layers;
-use crate::git_store::{Store, STORE_CROSSOVER};
+use crate::git_store::{Committed, LeftOutLazily, Store, STORE_CROSSOVER};
 use crate::grep_fold::Folded;
 #[path = "grep_literal.rs"]
 mod literal;
@@ -290,8 +290,10 @@ impl<R: Reading> Sink for TextLines<'_, R> {
 }
 
 /// Each file of `files` searched, out of `store` where it proves the bytes,
-/// but for one whose signature among `signed` rules the reading out.
+/// but for one whose signature among `signed` rules the reading out; one the
+/// sparse checkout leaves out of the disk, in its committed blob.
 fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&Store>, signed: Option<&Signatures>) -> Vec<Searched> {
+    let left_out = LeftOutLazily::new(root);
     let search = || -> Vec<Searched> {
         files
             .par_iter()
@@ -313,7 +315,15 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
                     let source = if stored.is_some() { Source::Store } else { Source::Disk };
                     let searched = match stored {
                         Some(bytes) => searcher.search_reader(reading, bytes, &mut hits),
-                        None => searcher.search_path(reading, root.join(file), &mut hits),
+                        None => match searcher.search_path(reading, root.join(file), &mut hits) {
+                            // A file a sparse checkout leaves out is searched in its committed blob.
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => match left_out.read(file) {
+                                Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits),
+                                Some(Committed::NotHeld) => return (Err(crate::git_store::not_held(file)), source),
+                                None => Err(error),
+                            },
+                            searched => searched,
+                        },
                     };
                     match searched {
                         Ok(()) => (Ok(hits.rows), source),

@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use rayon::ThreadPoolBuilder;
 
 use super::GraphOptions;
-use crate::acquire::{read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
+use crate::acquire::{absent, read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
 use crate::emitted::{Emitted, Listing};
 use crate::git::{self, Oid};
 use crate::parse_origin::FromBlob;
@@ -238,7 +238,7 @@ pub(super) fn read_kept(
     let (fresh, named) = if unread.is_empty() {
         (Vec::new(), Vec::new())
     } else {
-        read_git(store.objects(Path::new(root), unread.len()).as_deref(), root.to_owned(), unread.clone(), unread_oids.clone(), largest_file, digests, readers, true)
+        read_git(store, root.to_owned(), unread.clone(), unread_oids.clone(), largest_file, digests, readers, true)
     };
     for ((file, oid), named) in unread.iter().zip(&unread_oids).zip(named) {
         if let Some(oid) = oid {
@@ -250,9 +250,11 @@ pub(super) fn read_kept(
 
 /// Read `files` off the disk, answering from `kept` every one `identities`
 /// names content it holds for, checking working bytes for Git identities; with each answer,
-/// whether `kept` gave it.
+/// whether `kept` gave it. A file the disk does not hold is the blob its Git identity names.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read_held(
     root: &str,
+    store: &TreeObjects,
     files: &[String],
     identities: &[String],
     largest_file: Option<u32>,
@@ -268,8 +270,20 @@ pub(super) fn read_held(
             Some((held(root, file, identity, largest_file, kept)?, identity.clone()))
         })
         .collect();
-    let unread: Vec<String> = files.iter().zip(&hits).filter(|(_, hit)| hit.is_none()).map(|(file, _)| file.clone()).collect();
-    let fresh = if unread.is_empty() { Vec::new() } else { read_all(root.to_owned(), unread, largest_file, digests, readers, true) };
+    let (unread, oids): (Vec<String>, Vec<Option<Oid>>) = files
+        .iter()
+        .enumerate()
+        .zip(&hits)
+        .filter(|(_, hit)| hit.is_none())
+        .map(|((row, file), _)| (file.clone(), identities.get(row).and_then(|identity| git::parse_oid(identity.strip_prefix("git:")?.as_bytes()))))
+        .unzip();
+    let fresh = if unread.is_empty() {
+        Vec::new()
+    } else {
+        let mut read: Vec<_> = read_all(root.to_owned(), unread.clone(), largest_file, digests, readers, true).into_iter().map(|answer| (answer, false)).collect();
+        absent(store, root, &unread, |row| oids[row], &mut read, largest_file, digests, true);
+        read.into_iter().map(|(answer, _)| answer).collect()
+    };
     around(hits, fresh)
 }
 
@@ -289,7 +303,12 @@ fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept:
     }
     if let Some(hex) = identity.strip_prefix("git:") {
         let oid = git::parse_oid(hex.as_bytes())?;
-        let file = std::fs::File::open(path).ok()?;
+        // A file the disk does not hold is the blob its identity names (`acquire::absent`).
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(read),
+            Err(_) => return None,
+        };
         let mut source = Vec::new();
         file.take(limit + 1).read_to_end(&mut source).ok()?;
         if source.len() as u64 > limit || !crate::parse_origin::names(&oid, &source) {

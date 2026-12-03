@@ -136,6 +136,9 @@ pub struct Emitted {
     declared: Memo<Arc<OnceLock<Arc<[Arc<Layout>]>>>>,
     /// The canonical root and what git lists under it.
     listed: Option<(PathBuf, Arc<Listing>)>,
+    /// What a sparse checkout leaves out of the disk under the listed root:
+    /// a listed file is read from it where the disk does not hold it.
+    left_out: Option<Arc<crate::git_store::LeftOutLazily>>,
     /// The names each directory under the root holds, read once; `None` for
     /// one that could not be read, whose paths are each looked at.
     entries: Memo<Arc<OnceLock<Option<Arc<Names>>>>>,
@@ -149,8 +152,9 @@ impl Emitted {
     /// entry's [`crate::resolve::checkout_root`], the namespace the resolver
     /// asks in.
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
+        let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        Self { listed, ..Self::default() }
+        Self { listed, left_out, ..Self::default() }
     }
 
     pub(crate) fn exact_names(&self, root: &Path) -> Self {

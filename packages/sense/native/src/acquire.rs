@@ -39,7 +39,7 @@ impl Outcome {
 pub(crate) type Answer = (Read, String, Outcome);
 /// An answer, and whether the bytes it parsed are the blob its request named:
 /// read out of Git's object store, or off the disk and hashed to that name.
-type Named = (Answer, bool);
+pub(crate) type Named = (Answer, bool);
 
 /// Worktree opens peak before the machine's core count on APFS.
 const READERS: usize = 6;
@@ -61,35 +61,54 @@ pub(crate) const LARGEST_FILE: u32 = 1024 * 1024;
 /// scans have read to it, and every read after comes from it. The tree holds
 /// it, because a scan from the JavaScript side crosses once per wave. It opens
 /// under the root of the read that reaches the crossover, which is the tree's.
-#[derive(Default)]
-pub(crate) struct TreeObjects(Mutex<(usize, Option<Option<Arc<Objects>>>)>);
+/// A tracked file the disk does not hold opens it at any count
+/// ([`TreeObjects::held`]), so where its record comes from never depends on
+/// how many files the run read.
+pub(crate) struct TreeObjects {
+    held: Mutex<(usize, Option<Option<Arc<Objects>>>)>,
+    /// Whether reaching the crossover opens the store.
+    crossover: bool,
+}
+
+impl Default for TreeObjects {
+    fn default() -> Self {
+        TreeObjects { held: Mutex::new((0, None)), crossover: true }
+    }
+}
 
 impl TreeObjects {
-    /// A store that never opens: every read comes off the disk.
+    /// A store the crossover never opens: every file the disk holds comes off it.
     pub(crate) fn disk() -> Self {
-        TreeObjects(Mutex::new((0, Some(None))))
+        TreeObjects { crossover: false, ..TreeObjects::default() }
     }
 
     /// The store a read of `files` under `root` comes from, or `None` for the
     /// disk; a store that cannot open is not asked again.
     pub(crate) fn objects(&self, root: &Path, files: usize) -> Option<Arc<Objects>> {
-        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let (read, objects) = &mut *held;
         *read += files;
-        if objects.is_none() && *read >= STORE_CROSSOVER {
+        if self.crossover && objects.is_none() && *read >= STORE_CROSSOVER {
             *objects = Some(Objects::open(root).map(Arc::new));
         }
         objects.clone()?
     }
+
+    /// The store, opened whatever the tree has read: a sparse checkout leaves
+    /// a tracked file out of the disk and in git's objects alone.
+    pub(crate) fn held(&self, root: &Path) -> Option<Arc<Objects>> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.1.get_or_insert_with(|| Objects::open(root).map(Arc::new)).clone()
+    }
 }
 
-/// Read `files` out of `objects` by `oids`, each file's id or `None` for an
-/// untracked one, and off the disk wherever the store answers nothing; with
-/// each answer, whether its bytes are the blob its id names. No store reads
-/// every file off the disk.
+/// Read `files` by `oids`, each file's id or `None` for an untracked one: out
+/// of the tree's store once it is open, and off the disk wherever the store
+/// answers nothing; with each answer, whether its bytes are the blob its id
+/// names. A tracked file the disk does not hold is its blob either way.
 #[allow(clippy::too_many_arguments, reason = "one read's whole request")]
 pub(crate) fn read_git(
-    objects: Option<&Objects>,
+    store: &TreeObjects,
     root: String,
     files: Vec<String>,
     oids: Vec<Option<Oid>>,
@@ -100,31 +119,33 @@ pub(crate) fn read_git(
 ) -> (Vec<Answer>, Vec<bool>) {
     // Without a store the chunked disk pipeline overlaps the next open with the
     // current parse. Both paths give the same answers.
-    let Some(objects) = objects else {
-        return read_disk(root, files, &oids, largest_file, digests, readers, symbols).into_iter().unzip();
+    let Some(objects) = store.objects(Path::new(&root), files.len()) else {
+        let mut read = read_disk(root.clone(), files.clone(), &oids, largest_file, digests, readers, symbols);
+        absent(store, &root, &files, |at| oids[at], &mut read, largest_file, digests, symbols);
+        return read.into_iter().unzip();
     };
     let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     let wanted = digests.unwrap_or(false);
-    let root = Path::new(&root);
+    let at = Path::new(&root);
     // A blob is decoded and parsed in memory, so the store path runs on every
     // core rather than at the disk reader's width: on Kibana (115,177 files)
     // the whole index took 6.4 s at six threads and 5.7 s at ten or more. The
     // few files the store does not hold open off the disk among them.
-    files
+    let mut read = files
         .par_iter()
         .zip(&oids)
         .map_init(
             || objects.reader(),
             |reader, (file, oid)| {
                 crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                    Some(oid) => read_blob(root, file, oid, reader, largest, wanted, symbols),
-                    None => open_and_parse(root, file, None, largest, wanted, symbols),
+                    Some(oid) => read_blob(at, file, oid, reader, largest, wanted, symbols),
+                    None => open_and_parse(at, file, None, largest, wanted, symbols),
                 })
             },
         )
-        .collect::<Vec<Named>>()
-        .into_iter()
-        .unzip()
+        .collect::<Vec<Named>>();
+    absent(store, &root, &files, |row| oids[row], &mut read, largest_file, digests, symbols);
+    read.into_iter().unzip()
 }
 
 #[allow(clippy::too_many_arguments, reason = "one read's whole request")]
@@ -152,6 +173,71 @@ fn read_blob(
         Some(source) => (parsed(file, source, digests, symbols), true),
         None => open_and_parse(root, file, Some(oid), largest, digests, symbols),
     }
+}
+
+/// Answer again, out of git's objects, every file of `read` the disk failed
+/// because it does not hold it and `oid_of` names a blob for: a sparse
+/// checkout leaves such a file out of the working tree, and its record is the
+/// one a full checkout of the same commit writes. A blob the objects lack too,
+/// as a `blob:none` clone leaves one, is not held, and the record says so.
+#[allow(clippy::too_many_arguments, reason = "one read's whole request")]
+pub(crate) fn absent(
+    store: &TreeObjects,
+    root: &str,
+    files: &[String],
+    oid_of: impl Fn(usize) -> Option<Oid>,
+    read: &mut [Named],
+    largest_file: Option<u32>,
+    digests: Option<bool>,
+    symbols: bool,
+) {
+    let at = Path::new(root);
+    let missing: Vec<(usize, Oid)> = read
+        .iter()
+        .enumerate()
+        .filter(|(_, ((_, _, outcome), _))| *outcome == Outcome::Failed)
+        .filter_map(|(row, _)| Some((row, oid_of(row)?)))
+        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| error.kind() == ErrorKind::NotFound))
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    let objects = store.held(at);
+    let mut reader = objects.as_deref().map(Objects::reader);
+    let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
+    for (row, oid) in missing {
+        let file = &files[row];
+        read[row] = match reader.as_mut() {
+            Some(reader) => committed(file, &oid, reader, largest, digests.unwrap_or(false), symbols),
+            None => not_held(file),
+        };
+    }
+}
+
+/// A file the disk does not hold, read from the blob `oid` names as a
+/// checkout would have written it, or not held.
+fn committed(file: &str, oid: &Oid, reader: &mut Reader, largest: u64, digests: bool, symbols: bool) -> Named {
+    let id = ObjectId::from_bytes_or_panic(oid);
+    let declined = |unknown: String| ((Read { unknown: Some(unknown), ..Read::default() }, String::new(), Outcome::Declined), false);
+    match reader.size(&id) {
+        None => return not_held(file),
+        Some(size) if size > largest => return declined(too_large(file, size, largest)),
+        Some(_) => {}
+    }
+    let Some(bytes) = reader.blob(&id) else {
+        // `blob` refuses an LFS pointer, which checkout would have smudged.
+        return ((Read { unknown: Some(crate::lfs::checked_out(file)), ..Read::default() }, String::new(), Outcome::Failed), false);
+    };
+    match String::from_utf8(bytes.to_vec()) {
+        Ok(source) => (parsed(file, source, digests, symbols), true),
+        // The words `read_to_string` gives the same bytes on the disk.
+        Err(_) => declined(format!("{file} is not UTF-8, so this scan does not parse it: stream did not contain valid UTF-8")),
+    }
+}
+
+/// The record of a tracked file neither the disk nor git's objects hold.
+pub(crate) fn not_held(file: &str) -> Named {
+    ((Read { unknown: Some(crate::git_store::not_held(file)), ..Read::default() }, String::new(), Outcome::Failed), false)
 }
 
 fn open_and_parse(

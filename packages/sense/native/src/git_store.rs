@@ -412,6 +412,10 @@ fn few_packs(objects: &Path) -> bool {
     entries.flatten().filter(|entry| entry.path().extension().is_some_and(|extension| extension == "pack")).count() <= PACK_LIMIT
 }
 
+#[path = "git_store_left_out.rs"]
+mod left_out;
+pub(crate) use left_out::{not_held, Committed, Lazy as LeftOutLazily};
+
 #[cfg(test)]
 #[path = "git_store_tests.rs"]
 mod tests;

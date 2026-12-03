@@ -300,7 +300,34 @@ pub(crate) fn nowhere(name: &str, published: &[&str], layers: &[crate::compact::
     blocks.extend(stop);
     blocks.push("A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.".to_owned());
     blocks.extend(unread_line(unread));
+    blocks.extend(not_held_line(layers, unread));
     blocks.join(" ")
+}
+
+/// Which of `unread` the checkout does not hold at all: left out of the
+/// working tree, with no blob in git's objects, as a `blob:none` sparse clone
+/// leaves one. Its record says so (`acquire::absent`).
+pub(crate) fn not_held_line(layers: &[crate::compact::Layer], unread: &[String]) -> Option<String> {
+    let held_not: Vec<&str> = unread
+        .iter()
+        .map(String::as_str)
+        .filter(|file| {
+            let unknown = crate::chain_lookup::record(layers, file).and_then(|(_, (layer, row))| layers[layer].records.unknown_of(&layers[layer].stored, row));
+            unknown.is_some_and(|unknown| unknown == crate::git_store::not_held(file))
+        })
+        .collect();
+    match held_not.as_slice() {
+        [] => None,
+        [one] => Some(format!("{}.", crate::git_store::not_held(one))),
+        many => {
+            let rest = if many.len() > 3 { format!(" and {} more", many.len() - 3) } else { String::new() };
+            Some(format!(
+                "{} files are not held: the checkout leaves them out of the working tree, and git's objects hold no blob for them: {}{rest}.",
+                many.len(),
+                many[..many.len().min(3)].join(", ")
+            ))
+        }
+    }
 }
 
 /// For a dotted name, why no file is said to declare it: a member is declared

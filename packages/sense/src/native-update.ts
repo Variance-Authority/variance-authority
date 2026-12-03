@@ -87,7 +87,7 @@ export interface NativelyUpdated {
 /**
  * Update the index at `index` over `dirs` of the checkout at `root` in the addon.
  * `reading` names the read as progress says it: an index started from the stores has no last index to read the changes since.
- * `packs: false` reads every file off the working tree rather than out of Git's object store.
+ * `packs: false` reads every file the working tree holds off it rather than out of Git's object store; a tracked file it does not hold, as a sparse checkout leaves one out, is still its blob.
  * `others` is this index as the repository's other checkouts keep it, asked while the tree is listed: one with none to stand on starts from the first that fits.
  * `published` is one CI published, fetched while the tree is listed: tried after `others`, and waited on only when none of
  * them fits, since one on this machine needs no download; when one does, the download is dropped.

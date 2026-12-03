@@ -57,3 +57,40 @@ pub fn read_texts(paths: Vec<String>) -> napi::Result<Vec<Option<String>>> {
         })
         .collect()
 }
+
+/// One file as the checkout holds it: its text, or why it is not read.
+#[napi(object)]
+pub struct CheckoutText {
+    pub text: Option<String>,
+    pub unread: Option<String>,
+}
+
+/// Each of `files`' text, relative to `root`, as the checkout holds it, in the
+/// order asked: off the disk, or for a file a sparse checkout leaves out, its
+/// committed blob; the reason where git holds no blob for it either, and
+/// `null` where neither the disk nor git holds the file. Bytes that are not
+/// UTF-8 read as U+FFFD.
+/// bound: the files the caller names
+#[napi(catch_unwind)]
+pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Option<CheckoutText>>> {
+    use crate::git_store::{not_held, Committed, LeftOutLazily};
+    use rayon::prelude::*;
+    let root = std::path::Path::new(&root);
+    let left_out = LeftOutLazily::new(root);
+    let text = |bytes: Vec<u8>| match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    };
+    files
+        .par_iter()
+        .map(|file| match std::fs::read(root.join(file)) {
+            Ok(bytes) => Ok(Some(CheckoutText { text: Some(text(bytes)), unread: None })),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(match left_out.read(file) {
+                Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
+                Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
+                None => None,
+            }),
+            Err(error) => Err(napi::Error::from_reason(format!("`{file}`: {error}"))),
+        })
+        .collect()
+}

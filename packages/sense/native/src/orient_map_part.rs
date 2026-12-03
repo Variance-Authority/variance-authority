@@ -277,9 +277,10 @@ fn changed(before: &[(String, String)], now: &[(String, String)]) -> Result<Vec<
 /// packages themselves moved.
 fn redeclare(state: &mut State, root: &str, changed: &[String]) -> Result<bool, Refused> {
     let mut moved = false;
+    let left_out = crate::git_store::LeftOutLazily::new(Path::new(root));
     for path in changed {
         let directory = crate::package_owners::parent(path);
-        let bytes = std::fs::read(Path::new(root).join(path)).map_err(|_| Refused::Unread)?;
+        let bytes = left_out.bytes(&Path::new(root).join(path)).map_err(|_| Refused::Unread)?;
         let read = crate::package_owners::package(path, &bytes);
         let Some(at) = state.manifests.iter().position(|package| package.directory == directory) else {
             if read.is_none() {

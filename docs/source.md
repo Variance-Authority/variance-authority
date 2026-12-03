@@ -456,6 +456,17 @@ disk. Git handles monitors, untracked caches and sparse checkouts, and expands
 sparse indexes with `ls-files`. A file edited back to its indexed contents
 returns to the indexed digest.
 
+A sparse checkout leaves tracked files out of the working tree, and the commit
+still holds them. Every reader takes such a file from the blob Git's index names
+for it — the source scan, the code map's package manifests, the resolver,
+`ask uses --consumer`, `ask grep` and `ask orient` — and a file's record is the
+same whatever number of files a run reads. The workspace's member list is still
+read from the disk, so a member the cone leaves out is not yet named as a
+package of its own. A partial clone
+made with `--filter=blob:none` may hold no blob for a file outside its cone:
+nothing is fetched, the file's record says it is not held, and an answer that
+would rest on it names it.
+
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
 Outside a Git checkout, or when Git cannot answer, the scan reads and hashes

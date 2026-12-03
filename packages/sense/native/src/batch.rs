@@ -198,7 +198,7 @@ pub(crate) fn scan_batch_with_oids(
         Some(oids) => read_kept(&root, store, &files, oids, largest_file, digests, readers, kept, from_blob),
         None => {
             let identities = records.as_ref().and_then(|asked| asked.identities.as_deref()).unwrap_or_default();
-            read_held(&root, &files, identities, largest_file, digests, readers, kept)
+            read_held(&root, store, &files, identities, largest_file, digests, readers, kept)
         }
     };
     // A language that reads its neighbours takes the batch's own reads for the
