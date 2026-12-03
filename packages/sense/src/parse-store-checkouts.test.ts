@@ -10,6 +10,7 @@ import { realPath } from './resolve.js';
 import { openSourceIndexFile } from './source-index-file.js';
 import { sourceIndexPath } from './source-index.js';
 import { CACHE_VARIABLE } from './test-selection/cache-layers.js';
+import { signedBlobs } from './test-support/parse-store-fixture.js';
 
 /**
  * Which checkouts one parse store answers: a worktree reads its primary
@@ -151,11 +152,16 @@ describe('the checkouts a parse store answers', () => {
     const blob = (root: string) => execFileSync('git', ['rev-parse', `HEAD:${entry}`], { cwd: root, encoding: 'utf8' });
     expect(blob(right)).toBe(blob(left));
 
-    process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-alone-');
+    const aloneCache = await temporary('variance-parse-store-alone-');
+    process.env[CACHE_VARIABLE] = aloneCache;
     await updateSourceIndex(right, options);
     const alone = await records(right);
     expect((await openSourceIndexFile(sourceIndexPath(right))).stored.records.get(entry)?.record.edges)
       .toContainEqual({ to: 'packages/a/src/rght.ts', kind: 'imports' });
+    // A signature is of the blob's bytes, and the filtered file's are not: `ask grep` would skip `rght` in it.
+    const signed = await signedBlobs(aloneCache);
+    expect(signed).not.toContain(blob(right).trim());
+    expect(signed).toContain(execFileSync('git', ['rev-parse', 'HEAD:packages/a/src/rght.ts'], { cwd: right, encoding: 'utf8' }).trim());
 
     process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-shared-');
     await updateSourceIndex(left, options);

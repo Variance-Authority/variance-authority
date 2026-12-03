@@ -9,17 +9,20 @@
 //! reader's opening pool, not on every core: past a few threads at once, each
 //! `open` costs more.
 //!
-//! The first list of at least `crossover` files a question asks opens git's
-//! object store (`git_store.rs`), once for the question: every reading after
-//! it reads each tracked file the index holds as unchanged out of the store
-//! and searches those bytes as a reader, which is what `rg` does with a file it
-//! opens: the same binary detection, the same BOM sniffing. Every other file is
-//! opened. An untracked attributes file below the root that can rewrite a
-//! checkout is looked for beside each search; finding one runs that search
-//! again from the worktree. A folded reading also looks each unchanged file's
-//! blob up among the signatures beside the parse store (`grep_signatures.rs`),
-//! where the store's blobs are the bytes checked out, and reads no file whose
-//! signature rules the name out.
+//! A reading that asks a signature (a name as written, `grep_literal.rs`, or
+//! folded) first narrows its files through the Watchman-dated snapshot
+//! `variance index` prepares (`grep_file_index.rs`), where one answers. The
+//! first list of at least `crossover` files a reading then has left opens
+//! git's object store (`git_store.rs`), once for the question: every reading
+//! after it reads each tracked file the index holds as unchanged out of the
+//! store and searches those bytes as a reader, which is what `rg` does with a
+//! file it opens: the same binary detection, the same BOM sniffing. Every other
+//! file is opened. An untracked attributes file below the root that can
+//! rewrite a checkout is looked for beside each search; finding one runs that
+//! search again from the worktree. With the store open, such a reading also
+//! looks each unchanged file's blob up among the signatures beside the parse
+//! store (`grep_signatures.rs`), where the store's blobs are the bytes checked
+//! out, and reads no file whose signature rules the name out.
 
 // compass: variance-authority.report.agent-surface
 
@@ -151,10 +154,11 @@ impl<'r> Reader<'r> {
 
     /// The lines of `files` that hold `pattern` as written.
     pub(crate) fn exact(&self, pattern: &str, files: &[String]) -> Result<Found, String> {
-        self.exact_ids(pattern, files, &[])
+        self.exact_ids(pattern, files, None)
     }
 
-    pub(crate) fn exact_ids(&self, pattern: &str, files: &[String], ids: &[u32]) -> Result<Found, String> {
+    /// As `exact`, with `ids` the files' graph IDs, one per file, where they are known.
+    pub(crate) fn exact_ids(&self, pattern: &str, files: &[String], ids: Option<&[u32]>) -> Result<Found, String> {
         let matcher = RegexMatcherBuilder::new()
             .multi_line(true)
             .line_terminator(Some(b'\n'))
@@ -168,19 +172,21 @@ impl<'r> Reader<'r> {
         })
     }
 
-    /// The lines of `files` that hold `folded`, and which of them an edit off.
-    pub(crate) fn folded(&self, folded: &Folded, files: &[String]) -> Found {
-        self.read(folded, files)
-    }
-
-    pub(crate) fn folded_ids(&self, folded: &Folded, files: &[String], ids: &[u32]) -> Found {
+    /// The lines of `files` that hold `folded`, and which of them an edit off;
+    /// `ids` are the files' graph IDs, one per file, where they are known.
+    pub(crate) fn folded_ids(&self, folded: &Folded, files: &[String], ids: Option<&[u32]>) -> Found {
         self.read_ids(folded, files, ids)
     }
 
-    fn read_ids<R: Reading>(&self, reading: &R, files: &[String], ids: &[u32]) -> Found {
+    /// The files the snapshot passes on, where the reading asks a signature,
+    /// the graph IDs are known and a snapshot answers for the watch; every
+    /// file otherwise. Either list goes to `read`, which opens the store by its
+    /// length.
+    fn read_ids<R: Reading>(&self, reading: &R, files: &[String], ids: Option<&[u32]>) -> Found {
         #[cfg(unix)]
-        if reading.signed() && ids.len() == files.len() {
-            if let Some((tree, path)) = &self.context {
+        if let Some(ids) = ids.filter(|_| reading.signed()) {
+            debug_assert_eq!(ids.len(), files.len(), "one graph ID per file");
+            if let (Some((tree, path)), true) = (&self.context, ids.len() == files.len()) {
                 let index = crate::stages::timed("grep/file-index", || self.file_index.get_or_init(|| crate::grep_file_index::Index::open(self.root, path, tree)));
                 if let Some(positions) = index.as_ref().and_then(|index| index.candidates(reading, ids)) {
                     let selected: Vec<String> = positions.iter().map(|&at| files[at].clone()).collect();
@@ -206,11 +212,12 @@ impl<'r> Reader<'r> {
     }
 
     /// The signatures beside the parse stores of the root's cache, opened once.
-    /// They are read where an update's rewrite check would refuse the parses
-    /// too: a signature is of a blob's bytes, a reading asks one only where the
-    /// store proves the checkout is the blob (`Store::open` refuses a filter or
-    /// an encoding, `verbatim` an `ident`), and the fold drops the `\r` an
-    /// `autocrlf` adds.
+    /// A signature is of a blob's bytes: an update signs only a parse whose
+    /// bytes it proved are the blob's (`source_update`), and a reading asks one
+    /// only where the store proves the checkout is the blob (`Store::open`
+    /// refuses a filter or an encoding, `verbatim` an `ident`, and a rewrite
+    /// below the files reads them again without it), while the fold drops the
+    /// `\r` an `autocrlf` adds.
     fn signatures(&self) -> Option<&Signatures> {
         let paths = self.signed_at.get_or_init(|| {
             let parses = Layers::found(self.root).ok().and_then(|layers| layers.parse_store_paths()).unwrap_or_default();

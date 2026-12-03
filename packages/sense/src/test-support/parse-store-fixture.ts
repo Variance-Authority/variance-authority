@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { openImmutableLog } from '../immutable-log.js';
 import { openSourceIndexFile } from '../source-index-file.js';
 import { parseStorePath } from '../parse-store.js';
 import { realPath } from '../resolve.js';
@@ -21,6 +22,14 @@ export async function write(root: string, file: string, text: string): Promise<v
 
 export function git(root: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, stdio: 'ignore' });
+}
+
+/** The git blobs the signatures beside the parse store of `cacheRoot` hold, by name. */
+export async function signedBlobs(cacheRoot: string): Promise<readonly string[]> {
+  const log = await openImmutableLog(join(dirname(parseStorePath(cacheRoot)), 'signatures.bin'));
+  return log.segments.flatMap((segment) =>
+    Array.from({ length: segment.readUInt32LE(8) }, (_, at) => segment.subarray(12 + at * 20, 32 + at * 20).toString('hex')),
+  );
 }
 
 export interface ParseStoreCases {
