@@ -20,7 +20,7 @@
 // compass: variance-authority.reach.source-index
 
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import type { FileRecord, Uses } from '@variance-authority/core/relate';
 import type { Digest } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -224,7 +224,7 @@ export async function updateSourceIndex(
   // A checkout with none to stand on — missing, damaged, another release's — starts from another checkout's, and reads what differs from it.
   // Asked while the tree is listed, as the stores are: only the addon knows whether this checkout's own chain stands.
   // A missing index waits for the answer before the listing, to say what it will read; only the addon knows whether one fits.
-  const beside = cached ? indexesBeside(where) : undefined;
+  const beside = cached ? indexesBeside(where, basename(path)) : undefined;
   // Started before the listing: a fetch is the slowest thing an update can wait on, and the listing does not need it.
   // Dropped when another checkout's index fits: the update starts from that one, and waits on no download.
   const into = fetchedSourceIndexPath(path);
@@ -288,12 +288,12 @@ async function overAnotherRelease(path: string): Promise<boolean> {
 }
 
 /**
- * The source index every other checkout of the repository keeps for `where`, the primary first, where one does, with the
+ * The index named `name` every other checkout of the repository keeps for `where`, the primary first, where one does, with the
  * parse store that checkout fills: its records are proven against that store, where this run would find it. The addon
  * lists them (`native/src/checkout_layers.rs`), as it does for the native CLI. None without the addon.
  */
-async function indexesBeside(where: string): Promise<readonly OtherIndex[]> {
-  return await addon()?.indexesBeside(realPath(where)) ?? [];
+async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
+  return await addon()?.indexesBeside(realPath(where), name) ?? [];
 }
 
 /** The refusal a reader gives in CI when the index it reads was never published. */

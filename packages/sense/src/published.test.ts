@@ -247,6 +247,17 @@ describe('the published source index', () => {
     }, 'cache');
   });
 
+  // `variance docs` keeps a workspace's index beside the checkout's own, under another name.
+  it("starts an index kept beside a checkout's own from the one another checkout keeps under the same name", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      const named = (checkout: string) => `${sourceIndexPath(checkout)}.workspace.bin`;
+      await updateSourceIndex(first!);
+      expect(await updateSourceIndex(first!, { index: named(first!) })).toMatchObject({ was: 'missing', parsed: 0 });
+      const seeded = await updateSourceIndex(second!, { index: named(second!) });
+      expect(seeded).toMatchObject({ was: 'missing', from: named(first!), files: 5, reread: 0, parsed: 0 });
+    }, 'cache');
+  });
+
   // Each checkout's cache is inside it, so the parses the first one read are in its store, not the second's or the primary's.
   it("starts a worktree's index from another worktree's that keeps its cache inside it, reading no file again", async () => {
     await worktrees(['first', 'second'], async ([first, second]) => {

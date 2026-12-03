@@ -60,12 +60,12 @@ impl Layers {
         Some(stores)
     }
 
-    /// The source index each other checkout of the repository keeps for `root`,
-    /// at the same place below its top, the primary first, then git's worktree
+    /// The source index named `name` each other checkout of the repository keeps
+    /// for `root`, at the same place below its top, the primary first, then git's worktree
     /// order, with the parse store that checkout fills where one is found: its
     /// records are proven against that store, where this run would find it.
     /// bound: one entry per worktree git lists
-    pub(crate) fn indexes_beside(&self, root: &Path) -> Vec<crate::source_update::OtherIndex> {
+    pub(crate) fn indexes_beside(&self, root: &Path, name: &str) -> Vec<crate::source_update::OtherIndex> {
         let (Some(checkout), Ok(inside)) = (self.checkout.to_str(), root.strip_prefix(&self.checkout)) else { return Vec::new() };
         let Some(list) = crate::git::git(checkout, &["worktree", "list", "--porcelain", "-z"], None) else { return Vec::new() };
         let Ok(list) = std::str::from_utf8(&list) else { return Vec::new() };
@@ -82,7 +82,7 @@ impl Layers {
             .filter_map(|other| {
                 let root = other.join(inside);
                 let layers = Layers::found(&root).ok()?;
-                let index = layers.top.join("source-index.bin");
+                let index = layers.top.join(name);
                 let index = index.is_file().then(|| index.into_os_string().into_string().ok()).flatten()?;
                 let store = layers.parse_store_paths().and_then(|stores| stores.into_iter().next());
                 Some(crate::source_update::OtherIndex { index, store })
@@ -157,17 +157,17 @@ pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()
 }
 
-/// The source index each other checkout of the repository keeps for `root`, the
-/// primary first, with the parse store that checkout fills; none where `root`'s
+/// The source index named `name` each other checkout of the repository keeps for
+/// `root`, the primary first, with the parse store that checkout fills; none where `root`'s
 /// layers cannot be found. Asked off the JavaScript thread, while git lists the
 /// tree: the one lister of other checkouts' indexes, for the library and the
 /// native CLI alike.
 /// bound: one entry per worktree git lists
 #[napi(js_name = "indexesBeside", ts_return_type = "Promise<OtherIndex[]>")]
-pub fn indexes_beside_of(root: String) -> napi::bindgen_prelude::AsyncTask<crate::off_thread::OffThread<Vec<crate::source_update::OtherIndex>>> {
+pub fn indexes_beside_of(root: String, name: String) -> napi::bindgen_prelude::AsyncTask<crate::off_thread::OffThread<Vec<crate::source_update::OtherIndex>>> {
     crate::off_thread::off_thread(move || {
         let root = physical(Path::new(&root));
-        Ok(Layers::found(&root).map(|layers| layers.indexes_beside(&root)).unwrap_or_default())
+        Ok(Layers::found(&root).map(|layers| layers.indexes_beside(&root, &name)).unwrap_or_default())
     })
 }
 
