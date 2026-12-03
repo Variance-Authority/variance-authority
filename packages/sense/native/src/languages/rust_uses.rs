@@ -186,9 +186,9 @@ impl<'a> Walker<'a> {
         self.imports.contains(name) || spaces.iter().any(|space| self.items[*space as usize].contains(name))
     }
 
-    /// Whether one of the file's top-level items has `name`, in any namespace.
-    fn item(&self, name: &str) -> bool {
-        self.items.iter().any(|names| names.contains(name))
+    /// Whether one of the file's top-level items names the value `name`.
+    fn valued(&self, name: &str) -> bool {
+        self.items[Space::Value as usize].contains(name)
     }
 
     fn found(&mut self, name: String, node: Node) {

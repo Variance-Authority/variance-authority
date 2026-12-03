@@ -275,3 +275,22 @@ fn an_imported_name_in_a_pattern_is_a_use_when_it_starts_upper_case_and_a_bindin
     // function, which a pattern cannot name, lower case.
     assert_eq!(found, vec![one("Ordering", 4), one("LIMIT", 6), one("LIMIT", 9), one("Less", 9)]);
 }
+
+#[test]
+fn an_item_of_another_namespace_leaves_an_imported_upper_case_pattern_a_use() {
+    let found = uses(concat!(
+        "use crate::limits::{LIMIT, SIZE};\n",
+        "macro_rules! LIMIT { () => { 1 } }\n",
+        "struct SIZE { n: u32 }\n",
+        "fn f(n: u32) -> u32 {\n",
+        "    match n {\n",
+        "        LIMIT => 0,\n",
+        "        SIZE => 1,\n",
+        "        _ => LIMIT + SIZE,\n",
+        "    }\n",
+        "}\n",
+    ));
+    // A pattern names a value, so a macro or a braced struct of the name
+    // leaves the imported `const` in the pattern.
+    assert_eq!(found, vec![one("LIMIT", 6), one("SIZE", 7), one("LIMIT", 8), one("SIZE", 8)]);
+}

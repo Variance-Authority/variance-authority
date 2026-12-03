@@ -68,7 +68,7 @@ impl<'a> Walker<'a> {
         match node.rust_kind() {
             "identifier" => {
                 let name = self.text(node);
-                if self.patterned.contains(name) || (!self.item(name) && name.starts_with(char::is_uppercase)) {
+                if self.patterned.contains(name) || (!self.valued(name) && name.starts_with(char::is_uppercase)) {
                     if let Some(item) = self.resolve(name, &[Space::Value]) {
                         return self.found(item, node);
                     }
