@@ -71,15 +71,14 @@ line holds as written, is answered as above.
 
 Where a signature can be read, a name is looked for only in the files that
 may hold it, as written or folded alike: a file's signature, the three-letter
-runs of its folded lines, rules out a file that cannot. A pattern, a name under
-three letters, or a name asked folded whose every word is under three letters
-or five or six letters long asks nothing of a signature, and is read in every
-file.
+runs of its folded lines, rules out a file that cannot. A pattern, a name with
+fewer than three ASCII letters and digits, or a name asked folded whose every
+word has fewer than three of them, or five or six, asks nothing of a signature,
+and is read in every file.
 
-On Unix, under a Watchman watch that has caught up, `variance index` keeps the
-[grep index](https://variance-authority.dev/docs/source-index#publishing-it): a
-signature for every file Watchman lists, dated by the watch's clock. A query
-skips a file the watch reports unchanged since whose signature cannot hold the
+On Unix, under a Watchman watch that has caught up, a query reads the
+[grep index](https://variance-authority.dev/docs/source-index#publishing-it)
+`variance index` keeps: signatures dated by the watch's clock. A query skips a file the watch reports unchanged since whose signature cannot hold the
 name, and passes on every file the watch reports moved and every file with no
 signature. A query the watch cannot answer for that clock reads as it does
 without a watch; a server that restarted, or a new watch, needs the next
@@ -93,7 +92,9 @@ ruled out where the signature `variance index` keeps by its git blob, beside its
 parses, cannot hold the name, and is read out of the store otherwise, at most 64
 KiB and the length of its blob; every other file is read from the worktree.
 Where an attributes file names `ident`, no signature kept by blob rules a file
-out, and a blob holding `$Id` is read from the worktree.
+out, and a blob holding `$Id` is read from the worktree. Where git's filters or
+encodings rewrite a file on checkout, or its objects cannot be read directly,
+the store stays closed and every file is read from the worktree.
 
 ```
 $ variance ask grep --query loaduser --from src/body.ts

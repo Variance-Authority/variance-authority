@@ -756,9 +756,8 @@ watchman watch-project .
 ```
 
 The same watch narrows `variance ask grep` through the
-[grep index](source-index.md#publishing-it). The process `variance index` starts
-after the index pays for its signing, not the update, and a query asks the
-server what moved since, waiting no longer than an update does.
+[grep index](source-index.md#publishing-it), and each question a query asks the
+server waits no longer than an update's does.
 
 ## The same wall, in somebody else’s program
 
