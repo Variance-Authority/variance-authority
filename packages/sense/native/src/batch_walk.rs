@@ -4,7 +4,6 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::{HashMap, HashSet};
-use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -72,8 +71,8 @@ pub(crate) type Kept<'k> = &'k (dyn Fn(&str, &str) -> Option<crate::read::Read> 
 /// reach a different closure. It does not enter a target `held` names: the
 /// seeds are read whatever they are, and the files the caller already holds a
 /// record for are the boundary of what a warm update has to open
-/// (`source_update.rs`). A file whose content `kept` answers reuses its parse
-/// after validating the working bytes for a Git identity. `world` is the caller's, built once per run
+/// (`source_update.rs`). A file whose content `kept` answers is not opened:
+/// its parse is the kept one. `world` is the caller's, built once per run
 /// over the same tree ([`neighbours`](super::neighbours)), so a warm update
 /// that walks round after round builds Rust's module tree, and parses every
 /// `.rs` file for it, once rather than every round. The tree is built before
@@ -206,7 +205,7 @@ where
 }
 
 /// Read `files` from Git, answering from `kept` every tracked one whose
-/// content it holds, after checking the working bytes; with each answer, whether `kept` gave it.
+/// content it holds rather than opening it; with each answer, whether `kept` gave it.
 /// `from_blob` is told of every tracked file read, and whether its bytes were the blob named.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn read_kept(
@@ -249,7 +248,7 @@ pub(super) fn read_kept(
 }
 
 /// Read `files` off the disk, answering from `kept` every one `identities`
-/// names content it holds for, checking working bytes for Git identities; with each answer,
+/// names content it holds for, rather than opening it; with each answer,
 /// whether `kept` gave it.
 pub(super) fn read_held(
     root: &str,
@@ -282,21 +281,8 @@ fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept:
     // default a fresh read applies (`acquire.rs`), not none.
     let limit = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     let bytes = read.size.as_ref().map(|size| u64::from(size.bytes));
-    let path = Path::new(root).join(file);
-    let over = bytes.or_else(|| std::fs::metadata(&path).ok().map(|entry| entry.len())).is_none_or(|bytes| bytes > limit);
-    if over {
-        return None;
-    }
-    if let Some(hex) = identity.strip_prefix("git:") {
-        let oid = git::parse_oid(hex.as_bytes())?;
-        let file = std::fs::File::open(path).ok()?;
-        let mut source = Vec::new();
-        file.take(limit + 1).read_to_end(&mut source).ok()?;
-        if source.len() as u64 > limit || !crate::parse_origin::names(&oid, &source) {
-            return None;
-        }
-    }
-    Some(read)
+    let over = bytes.or_else(|| std::fs::metadata(Path::new(root).join(file)).ok().map(|entry| entry.len())).is_none_or(|bytes| bytes > limit);
+    (!over).then_some(read)
 }
 
 /// Every row in order: a hit as `kept` gave it, a miss as `fresh` read it.
