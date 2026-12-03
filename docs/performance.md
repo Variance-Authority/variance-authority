@@ -21,8 +21,9 @@ last:
   query**, which is [its own page](scale.md).
 
 This is that sequence, in the order it was met. Almost every figure in it was
-measured on an M4 Max with twelve performance cores, four efficiency cores and a
-warm filesystem cache, over two repositories this project did not write. Both
+measured on macOS, on an M4 Max with twelve performance cores, four efficiency
+cores and a warm filesystem cache, over two repositories this project did not
+write. Both
 are public and pinned: [Material UI](https://github.com/mui/material-ui) at
 `8f19b1009b`, and [Kibana](https://github.com/elastic/kibana) at `df0daaddcc`.
 Kibana has about four times as many modules as Material UI, 105,900 against
@@ -227,7 +228,7 @@ in the security sandbox, not in the filesystem. His reading of it, which he had
 no source to check against, is that every open checks the file's code-signing
 attributes again, searches each parent directory for an app bundle, and
 resolves Endpoint Security details with no client listening. Daniel Lemire
-[gets the same
+[gets a similar
 ceiling](https://lemire.me/blog/2025/03/01/how-fast-can-you-open-1000-files/)
 from nothing but opening and closing empty files on an Apple M2, fastest at two
 threads, and Jarred Sumner
@@ -262,8 +263,8 @@ tax on the thing that costs nothing. If Govett's reading of his profile is
 right, macOS resolves Endpoint Security details on every open with no client
 listening, so the figures here already pay part of that cost. An agent such as
 Falcon is a client, and adds its own work on every open on top of it: **a
-managed machine or a CI image has more in that path than the machine these were
-measured on.** What it comes to is your image, your agent and your policy, so
+managed machine, or a CI image with an agent installed, has more in that path
+than the machine these were measured on.** What it comes to is your image, your agent and your policy, so
 the numbers above are not transferable and the sweep that produced
 them is committed for exactly that reason — run it where the answer matters.
 What an agent in the path changes is not mainly which width to pick. It is how
@@ -387,9 +388,10 @@ admitted there — the sweep above bottoms out at six, which is the shipped
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-None of it was measured on Linux, where Lemire's thread pool is fastest at eight
-threads, so ext4 and XFS may admit more. An overlay filesystem in a container,
-or anything over a network, usually admits fewer. The parse width is the
+None of it was measured on Linux, where Lemire's 64-core server opened files
+several times faster than his Mac did; what width ext4 or XFS admit is not
+measured here. An overlay filesystem in a container, or anything over a network,
+usually admits fewer. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
 two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
@@ -424,7 +426,7 @@ Every `open` in the sections above took the long way round to bytes that a
 process one pipe away had indexed under an id the scan was already holding.
 
 A reader opens that pack once, and every object after that is a seek and an
-inflate: no path walk, no security check per file, no lock shared with five
+inflate: no path walk, no `open` per file, no lock shared with five
 other readers, and nothing for a filter driver to intercept. Objects written
 since the last repack are loose rather than packed and cost one open each,
 which is the
@@ -831,8 +833,8 @@ xychart-beta
   line "ripgrep" [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
 ```
 
-On Material UI both wall columns bottom out at six, both climb again, and both
-spend almost everything they spend in the kernel.
+On Material UI both wall columns reach their lowest at six, ripgrep tied with
+four, both climb again, and both spend most of what they spend in the kernel.
 
 ```mermaid
 xychart-beta

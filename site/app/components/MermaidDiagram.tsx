@@ -61,8 +61,10 @@ function mermaid() {
       },
       // A chart here is a handful of horizontal bars; Mermaid's default
       // 500px height spends most of it on the gaps between them.
+      // A chart that names its series, `line "Kibana" [...]`, gets a legend.
       xyChart: {
         height: 150,
+        showLegend: true,
       },
       flowchart: {
         curve: "basis",
