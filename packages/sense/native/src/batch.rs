@@ -18,14 +18,18 @@ use crate::record::{records_json, RecordOptions, Settled};
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::world::World;
 
+#[path = "batch_kept.rs"]
+mod kept;
 #[path = "batch_neighbours.rs"]
 mod neighbours;
 #[path = "batch_walk.rs"]
 mod walk;
 
+use kept::{read_held, read_kept};
+pub(crate) use kept::Kept;
 pub(crate) use neighbours::{neighbours, texting, Neighbours};
-use walk::{read_held, read_kept, resolve_all};
-pub(crate) use walk::{walk_beyond, Kept, Reached, Walked};
+use walk::resolve_all;
+pub(crate) use walk::{walk_beyond, Reached, Walked};
 
 /// What a batch of files said, in columns rather than per-file objects.
 #[napi(object)]

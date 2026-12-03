@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use rustc_hash::FxHashMap;
 
-use super::walk::{read_kept, Kept};
+use super::kept::{read_kept, Kept};
 use crate::acquire::{Answer, TreeObjects};
 use crate::git::Oid;
 use crate::parse_origin::FromBlob;
