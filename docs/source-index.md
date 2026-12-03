@@ -47,8 +47,12 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
 - **The index.** How many files it holds, how many it read again, and where it
   is.
 - **The code map.** The map `variance ask orient` prints, built from the index
-  and written beside it as `source-index.bin.map`. With the index and the
-  manifests unchanged, the kept map stands. With nothing to fold, the line
+  and written beside it as `source-index.bin.map`. The kept map stands while
+  the index's content, the manifests and the files git tracks stand, and every
+  file its fold read outside the index, such as a tsconfig or a git attributes
+  file, still holds what it held. An update that rewrote only the index's
+  metadata, such as a compaction or a file touched without a change, keeps the
+  map and binds it to the new index. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none
@@ -58,7 +62,9 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
   written beside the index as `source-index.bin.<suite>.journeys`.
   `variance ask orient --files` reads it for a file's callers, its callees and
   the [package flows](orientation.md#choose-the-entrance-from-what-you-have)
-  its tests take. Unchanged inputs keep the journeys that are there. A suite
+  its tests take. With the index's content, the recording and the files the
+  walk read outside the index unchanged, the journeys that are there are
+  kept. A suite
   with no recording prints `not prepared: nothing is recorded at <path>`. A
   recording made at a commit this checkout cannot read, such as one a shallow
   clone stops short of, prints `not prepared:` with git's reason, and
@@ -71,9 +77,10 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
 - **The last two lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written. With the index and the manifests unchanged, the
-  questions published last are kept, and their line prints
-  `questions: kept at <time>` with the reason.
+  could not be written. With the index's content, the manifests, the READMEs
+  and the other files they were read from unchanged, the questions published
+  last are kept, and their line prints `questions: kept at <time>` with the
+  reason. The dependencies are kept the same way.
 
 On your machine the command returns once the index is written. The code map,
 the journeys and the last two lines are made by a process it starts for them,

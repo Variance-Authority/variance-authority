@@ -1,6 +1,7 @@
 ---
 "@variance-authority/sense": patch
 "@variance-authority/help": patch
+"@variance-authority/cli": patch
 ---
 
-Keep derived index publications across metadata-only source updates and compaction, while continuing to check documentation and publication-specific inputs. The dependency catalogue is kept the same way: a manifest, declaration or README touched with its bytes unchanged no longer rebuilds it, and a refresh with nothing moved asks git nothing.
+`variance index` keeps the code map, the journeys, the dependency lexicon and the questions when an update rewrote only the index's metadata, such as a compaction or a file touched without a change, and binds them to the new index. Each is still made again when a file it read outside the index changes, and keeping one checks only those files: a kept code map opens no part of the index.
