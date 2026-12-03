@@ -31,6 +31,7 @@ pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
 const META: usize = 9;
 const GENERATED_AT: usize = 3;
+const INDEX: usize = 7;
 
 pub(crate) fn graph_digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
@@ -157,7 +158,7 @@ pub(crate) fn restamped<'a>(bytes: &'a [u8], generated_at: &'a str, index: Optio
     let stored = Stored::open_as(bytes, FORMAT, VERSION)?;
     let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
     meta[GENERATED_AT] = Some(generated_at);
-    if let Some(index) = index { meta[7] = Some(index); }
+    if let Some(index) = index { meta[INDEX] = Some(index); }
     let mut columns = Vec::from(head_columns(&meta));
     columns.extend(stored.columns().into_iter().filter(|(name, _, _)| !is_head(name)).map(|(name, width, bytes)| segment::column(name.to_owned(), width, bytes.to_vec())));
     Ok(segment::encode_as(FORMAT, VERSION, columns))

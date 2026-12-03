@@ -48,9 +48,9 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
   is.
 - **The code map.** The map `variance ask orient` prints, built from the index
   and written beside it as `source-index.bin.map`. The kept map stands while
-  the index's content, the manifests and the files git tracks stand, and every
-  file its fold read outside the index, such as a tsconfig or a git attributes
-  file, still holds what it held. An update that rewrote only the index's
+  the index's content and the manifests stand, git answers each listing
+  question its fold asked as it did, and every file its fold read outside the
+  index, such as a tsconfig or a git attributes file, still holds what it held. An update that rewrote only the index's
   metadata, such as a compaction or a file touched without a change, keeps the
   map and binds it to the new index. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the

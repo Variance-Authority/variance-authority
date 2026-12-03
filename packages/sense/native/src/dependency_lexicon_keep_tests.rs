@@ -116,7 +116,7 @@ fn the_source_recorded_is_the_identity_of_the_manifest_whose_chain_was_read() {
 
 #[test]
 fn a_refresh_with_nothing_moved_keeps_the_lexicon() {
-    let fixture = Fixture::new("asks-nothing");
+    let fixture = Fixture::new("nothing-moved");
     assert_eq!(fixture.kept(), Ok(false));
     assert_eq!(fixture.kept(), Ok(true));
 }
