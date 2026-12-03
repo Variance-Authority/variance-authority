@@ -18,14 +18,13 @@ impl Layers {
     }
 
     /// The index each other checkout of the repository keeps for `root`, the
-    /// primary first, and beside each the parse store that checkout fills (empty where none is found).
-    pub(super) fn indexes_beside(&self, root: &Path) -> (Vec<String>, Vec<String>) {
-        let none = || (Vec::new(), Vec::new());
-        let (Some(root_text), Some(primary)) = (root.to_str(), self.primary.to_str()) else { return none() };
+    /// primary first, with the parse store that checkout fills where one is found.
+    pub(super) fn indexes_beside(&self, root: &Path) -> Vec<crate::source_update::OtherIndex> {
+        let (Some(root_text), Some(primary)) = (root.to_str(), self.primary.to_str()) else { return Vec::new() };
         let Some(list) = crate::git::git(root_text, &["worktree", "list", "--porcelain", "-z"], None) else {
-            return none();
+            return Vec::new();
         };
-        let Ok(list) = std::str::from_utf8(&list) else { return none() };
+        let Ok(list) = std::str::from_utf8(&list) else { return Vec::new() };
         let paths = list.split("\0\0").filter_map(|entry| {
             let mut fields = entry.split('\0');
             let path = fields.next()?.strip_prefix("worktree ")?;
@@ -43,8 +42,8 @@ impl Layers {
                 let index = super::source_index(&checkout)?;
                 let index = index.is_file().then(|| index.to_str().map(str::to_owned)).flatten()?;
                 let store = Layers::found(&checkout).ok().and_then(|layers| layers.parse_store_paths()?.into_iter().next());
-                Some((index, store.unwrap_or_default()))
+                Some(crate::source_update::OtherIndex { index, store })
             })
-            .unzip()
+            .collect()
     }
 }

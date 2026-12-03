@@ -51,7 +51,7 @@ mod seed;
 
 #[path = "source_update_types.rs"]
 mod types;
-pub use types::{UpdateOptions, Updated};
+pub use types::{OtherIndex, UpdateOptions, Updated};
 
 /// The tree an update is made against.
 pub(crate) struct Tree<'t> {
@@ -121,15 +121,17 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (Vec::new(), &[], 0),
     };
     let configured = configured || (seeded && !layers.is_empty());
-    // The other checkout's store is read after this one's and never written: its parses prove its
-    // records here. With no store of its own to write first, there is none to read after.
+    // The other checkout's store, and the signatures beside it, are read after this one's and never
+    // written: its parses prove its records here, and answer a file read again as its own would.
+    // The caller lists `stores` before the update chooses whose index it starts from, so it joins here.
+    // With no store of its own to write first, there is none to read after.
     let mut looked: Vec<String> = o.stores.clone().unwrap_or_default();
     if let Some(store) = beside.filter(|store| !looked.is_empty() && !looked.contains(store)) {
         looked.push(store);
     }
     let stores = Stores::read(&looked);
     let store = stores.open();
-    let unsigned = crate::grep_signatures::Unsigned::beside(o.stores.as_deref().unwrap_or_default());
+    let unsigned = crate::grep_signatures::Unsigned::beside(&looked);
     let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
     let mut held_directories: HashMap<&str, &str> = HashMap::new();
@@ -162,6 +164,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             let Some(&index) = tree.at.get(**file) else { return false };
             names_object(digest, &tree.oids[index as usize])
                 && (!seeded || clean || seed::proven(&layers, &store, file, digest))
+                // A file added or removed beside the ones a record listed can change what it resolves
+                // to, so a record that listed a moved directory is resolved again, its parse kept.
                 && (moved.is_empty() || !records.witnesses_of(stored, row).any(|directory| moved.contains(directory)))
                 // Git's object is the cleaned bytes and a decline was decided on
                 // the checked-out ones, so it holds while those are still over.

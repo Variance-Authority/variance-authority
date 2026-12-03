@@ -71,15 +71,13 @@ pub(super) fn refresh(
         stores: None,
         packs: no_git.then_some(false),
         others: None,
-        other_stores: None,
         published: None,
     };
     Some(tree.update_index_with_reuse(options, |options| {
         if let Some(layers) = layers {
             options.stores = tree.disk.is_none().then(|| layers.parse_store_paths()).flatten();
-            let (others, stores) = layers.indexes_beside(Path::new(root));
+            let others = layers.indexes_beside(Path::new(root));
             options.others = (!others.is_empty()).then_some(others);
-            options.other_stores = options.others.is_some().then_some(stores);
         }
     }))
 }

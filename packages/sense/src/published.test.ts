@@ -243,6 +243,19 @@ describe('the published source index', () => {
     }, true);
   });
 
+  // A file added beside others moves its directory, so every record that listed it is resolved again;
+  // their parses are the other worktree's, kept and signed in its store, so only the added file is parsed.
+  it("takes the parses of the files a seeded worktree resolves again from the other worktree's store", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      await writeFile(join(second!, 'lib/extra.ts'), 'export const extra = 3;\n');
+      execFileSync('git', ['add', 'lib/extra.ts'], { cwd: second! });
+      const seeded = await updateSourceIndex(second!);
+      expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 6, parsed: 1 });
+      expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+    }, true);
+  });
+
   it('publishes a file it could not read as unknown, rather than leaving it out', async () => {
     const bundled = await mkdtemp(join(tmpdir(), 'variance-published-unknown-'));
     try {

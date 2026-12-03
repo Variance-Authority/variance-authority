@@ -42,15 +42,15 @@ export interface NativeUpdateOptions {
   /** `false` reads every file off the working tree. */
   readonly packs?: boolean;
   /** This index as the repository's other checkouts keep it, read when this one has none to stand on. */
-  readonly others?: string[];
-  /** The parse store each of `others`' checkouts fills, in their order: the one started from proves its records. */
-  readonly otherStores?: string[];
+  readonly others?: OtherIndex[];
   /** This index as CI published it, read after `others`, its rows trusted where the tree names their digest. */
   readonly published?: string[];
 }
-/** This index as another checkout of the repository keeps it, and the parse store that checkout fills, where one is found. */
+
+/** This index as another checkout of the repository keeps it. */
 export interface OtherIndex {
   readonly index: string;
+  /** The parse store that checkout fills, where one is found: read and never written, it proves the records started from. */
   readonly store?: string;
 }
 
@@ -145,7 +145,7 @@ export async function updateNatively(
     readable: [...READABLE],
     ...(read === undefined ? {} : { stores: [...read] }),
     ...(packs === undefined ? {} : { packs }),
-    ...(starts.length === 0 ? {} : { others: starts.map((other) => other.index), otherStores: starts.map((other) => other.store ?? '') }),
+    ...(starts.length === 0 ? {} : { others: [...starts] }),
     ...(fetched === undefined ? {} : { published: [fetched] }),
   }));
   return {

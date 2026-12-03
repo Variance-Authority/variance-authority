@@ -16,15 +16,11 @@ use crate::parse_store::Opened;
 /// and the parse store its checkout fills: a checkout's first, since it is on
 /// this machine, then the one fetched, which no store of this machine filled.
 pub(super) fn chosen(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool, Option<String>) {
-    let others = o.others.as_deref().unwrap_or_default();
-    match other(others, &o.config) {
-        Some(other) => {
-            let at = others.iter().position(|path| *path == other.0);
-            let store = at.and_then(|at| o.other_stores.as_ref()?.get(at).filter(|store| !store.is_empty()).cloned());
-            (Some(other), false, store)
-        }
-        None => (other(o.published.as_deref().unwrap_or_default(), &o.config), true, None),
+    let found: Option<(&super::OtherIndex, Chain)> = other(o.others.as_deref().unwrap_or_default(), &o.config);
+    if let Some((other, chain)) = found {
+        return (Some((other.index.clone(), chain)), false, other.store.clone());
     }
+    (other(o.published.as_deref().unwrap_or_default(), &o.config).map(|(path, chain)| (path.clone(), chain)), true, None)
 }
 
 /// The first of `others` an update with no chain to stand on starts from under
@@ -32,18 +28,18 @@ pub(super) fn chosen(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool
 /// which it does not when another checkout's fits.
 #[napi(js_name = "sourceIndexSeed", catch_unwind)]
 pub fn source_index_seed(others: Vec<String>, config: String) -> Option<String> {
-    other(&others, &config).map(|(path, _)| path)
+    other(&others, &config).map(|(path, _)| path.clone())
 }
 
 /// The first of `others` whose every segment opens and whose last was made
-/// under `config`, and its path: one that does not is passed over for the next.
-pub(super) fn other(others: &[String], config: &str) -> Option<(String, Chain)> {
-    others.iter().find_map(|path| {
-        let chain = read_chain(path).ok().flatten().filter(|chain| chain.dropped == 0)?;
+/// under `config`, and its chain: one that does not is passed over for the next.
+pub(super) fn other<'o, T: AsRef<str>>(others: &'o [T], config: &str) -> Option<(&'o T, Chain)> {
+    others.iter().find_map(|other| {
+        let chain = read_chain(other.as_ref()).ok().flatten().filter(|chain| chain.dropped == 0)?;
         let layers = opened(&chain)?;
         (layers.last()?.config == Some(config)).then_some(())?;
         drop(layers);
-        Some((path.clone(), chain))
+        Some((other, chain))
     })
 }
 
