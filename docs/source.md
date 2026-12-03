@@ -467,8 +467,8 @@ disk, so a member the cone leaves out is not a package of its own.
 
 Checkout writes some blobs other than as committed: through a smudge filter,
 a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
-`core.autocrlf` or `core.eol` asks for. Such a file the cone leaves out is not
-read, and its record and `ask grep` and `ask orient` say why, since its blob is
+`core.autocrlf` or `core.eol` asks for, set by any attributes file Git
+applies, committed or untracked. Such a file the cone leaves out is not read, and its record and `ask grep` and `ask orient` say why, since its blob is
 not the file a full checkout holds.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file

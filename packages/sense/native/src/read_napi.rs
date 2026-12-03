@@ -90,7 +90,7 @@ pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Opti
                 Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
                 Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
                 Some(Committed::Rewritten(why)) => Some(CheckoutText { text: None, unread: Some(why) }),
-                None => None,
+                Some(Committed::Pointer | Committed::Large(_)) | None => None,
             }),
             Err(error) => Ok(Some(CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) })),
         })

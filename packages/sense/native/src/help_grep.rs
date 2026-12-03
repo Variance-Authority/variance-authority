@@ -321,7 +321,7 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
                                 Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits),
                                 Some(Committed::NotHeld) => return (Err(crate::git_store::not_held(file)), source),
                                 Some(Committed::Rewritten(why)) => return (Err(why), source),
-                                None => Err(error),
+                                Some(Committed::Pointer | Committed::Large(_)) | None => Err(error),
                             },
                             searched => searched,
                         },

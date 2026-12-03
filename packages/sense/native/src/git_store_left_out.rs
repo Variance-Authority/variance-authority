@@ -24,6 +24,34 @@ pub(crate) enum Committed {
     NotHeld,
     /// A blob checkout would not write as committed, and why.
     Rewritten(String),
+    /// A git-LFS pointer, whose bytes checkout would have smudged.
+    Pointer,
+    /// A blob larger than the caller reads, and its size.
+    Large(u64),
+}
+
+/// The one read of files the checkout leaves out, each by the blob id its
+/// caller holds — the listing's, or the index's ([`LeftOut::read`]): declined
+/// where checkout would rewrite it, not held where the store lacks it, and
+/// otherwise its bytes, up to `largest`.
+pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, asked: &[(&str, gix_hash::ObjectId)], largest: u64) -> Vec<Committed> {
+    let files: Vec<&str> = asked.iter().map(|(file, _)| *file).collect();
+    let mut reader = objects.reader();
+    asked
+        .iter()
+        .zip(rewrites.of(root, &files))
+        .map(|((_, id), why)| {
+            if let Some(why) = why {
+                return Committed::Rewritten(why);
+            }
+            match reader.size(id) {
+                None => Committed::NotHeld,
+                Some(size) if size > largest => Committed::Large(size),
+                // `blob` refuses an LFS pointer.
+                Some(_) => reader.blob(id).map_or(Committed::Pointer, |bytes| Committed::Blob(bytes.to_vec())),
+            }
+        })
+        .collect()
 }
 
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
@@ -54,11 +82,9 @@ impl LeftOut {
         Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites })
     }
 
-    /// What git holds of `file`, relative to the root this was opened at, or
-    /// `None` where the index does not leave it out of the working tree as a
-    /// regular file, or git holds it as a git-LFS pointer, whose bytes a
-    /// checkout would have smudged. A blob checkout would rewrite otherwise is
-    /// not read.
+    /// What git holds of `file`, relative to the root this was opened at, by
+    /// the id the index names for it ([`committed`]), or `None` where the
+    /// index does not leave it out of the working tree as a regular file.
     pub(crate) fn read(&self, file: &str) -> Option<Committed> {
         let path = format!("{}{file}", self.prefix);
         let mut reader = self.objects.reader();
@@ -67,15 +93,7 @@ impl LeftOut {
             Some(_) => return None,
             None => self.below_sparse_directory(&mut reader, &path)?,
         };
-        if let Some(why) = self.rewrites.of(&self.root, &[file]).pop().flatten() {
-            return Some(Committed::Rewritten(why));
-        }
-        let bytes = reader.blob(&id).map(<[u8]>::to_vec);
-        match bytes {
-            Some(bytes) => Some(Committed::Blob(bytes)),
-            None if reader.size(&id).is_some() => None,
-            None => Some(Committed::NotHeld),
-        }
+        committed(&self.objects, &self.rewrites, &self.root, &[(file, id)], u64::MAX).pop()
     }
 
     /// The blob id of `path` where a sparse index holds a directory above it
@@ -87,7 +105,7 @@ impl LeftOut {
             return None;
         }
         let (directory, entry) = path.match_indices('/').find_map(|(at, _)| {
-            let entry = self.index.entry_by_path(path[..=at].as_bytes().into())?;
+            let entry = self.index.entry_by_path(path.as_bytes()[..=at].into())?;
             entry.mode.is_sparse().then_some((at, entry))
         })?;
         let mut id = entry.id;

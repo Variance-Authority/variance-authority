@@ -6,8 +6,10 @@
 
 // compass: variance-authority.reach.source-index
 
+use std::collections::HashMap;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::process::{Command, Stdio};
 
 use super::{attributes, git, Objects};
@@ -25,6 +27,12 @@ pub(crate) struct Rewrites {
     /// Whether the configuration or the attributes could not be read: every
     /// file is then declined.
     unread: bool,
+    /// The top of the worktree, where the directories whose `.gitattributes`
+    /// apply to a file stop.
+    top: PathBuf,
+    /// Whether the `.gitattributes` on the disk in each directory asked names
+    /// a rewrite, tracked or not: git applies both.
+    directories: Mutex<HashMap<PathBuf, bool>>,
 }
 
 /// Why a file the checkout leaves out is not read: checkout would rewrite it.
@@ -35,13 +43,43 @@ pub(crate) fn rewritten(file: &str, how: &str) -> String {
 const UNSET: [&str; 3] = ["unspecified", "unset", "set"];
 
 impl Rewrites {
-    const UNREAD: Rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: true, unread: true };
+    fn unread() -> Rewrites {
+        Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: true, unread: true, top: PathBuf::new(), directories: Mutex::default() }
+    }
 
     /// What the checkout `root` lies in may rewrite: its configuration, and
-    /// whether any attributes source, read from `objects` where the checkout
-    /// leaves it out, names a rewrite.
+    /// whether an attributes source outside the worktree, or a committed
+    /// `.gitattributes`, read from `objects` where the checkout leaves it out,
+    /// names a rewrite. One on the disk is read for the files asked
+    /// ([`Rewrites::of`]).
     pub(crate) fn asked(root: &Path, objects: &Objects) -> Rewrites {
-        Rewrites::configured(root).and_then(|rewrites| Some(Rewrites { may: rewrites.may || named(root, objects)?, ..rewrites })).unwrap_or(Rewrites::UNREAD)
+        let asked = || {
+            let rewrites = Rewrites::configured(root)?;
+            let top = PathBuf::from(git(root, &["rev-parse", "--show-toplevel"])?.trim_end_matches('\n'));
+            Some(Rewrites { may: rewrites.may || named(root, &top, objects)?, top, ..rewrites })
+        };
+        asked().unwrap_or_else(Rewrites::unread)
+    }
+
+    /// Whether a `.gitattributes` on the disk in a directory of one of
+    /// `files`, between it and the top of the worktree, names a rewrite.
+    fn near(&self, root: &Path, files: &[&str]) -> bool {
+        let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
+        files.iter().any(|file| {
+            let path = root.join(file);
+            for directory in path.ancestors().skip(1).take_while(|directory| directory.starts_with(&self.top)) {
+                // A directory read before was read up to the top, and named nothing.
+                if let Some(false) = directories.get(directory) {
+                    return false;
+                }
+                let names = std::fs::read(directory.join(".gitattributes")).is_ok_and(|bytes| names(&bytes));
+                directories.insert(directory.to_owned(), names);
+                if names {
+                    return true;
+                }
+            }
+            false
+        })
     }
 
     fn configured(root: &Path) -> Option<Rewrites> {
@@ -55,7 +93,7 @@ impl Rewrites {
             Some(0) => output.stdout,
             _ => return None,
         };
-        let mut rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: false, unread: false };
+        let mut rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: false, unread: false, top: PathBuf::new(), directories: Mutex::default() };
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let entry = std::str::from_utf8(entry).ok()?;
             let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
@@ -70,15 +108,15 @@ impl Rewrites {
         Some(rewrites)
     }
 
-    /// Whether any blob may be rewritten at all.
-    pub(crate) fn may(&self) -> bool {
-        self.may
+    /// Whether any of `files` may be rewritten at all.
+    pub(crate) fn may(&self, root: &Path, files: &[&str]) -> bool {
+        self.may || self.near(root, files)
     }
 
     /// For each of `files`, relative to `root`, how checkout would rewrite its
     /// blob, as [`rewritten`] says it; `None` where it writes it as committed.
     pub(crate) fn of(&self, root: &Path, files: &[&str]) -> Vec<Option<String>> {
-        if !self.may || files.is_empty() {
+        if files.is_empty() || !self.may(root, files) {
             return vec![None; files.len()];
         }
         let unread = || files.iter().map(|file| Some(rewritten(file, "attributes this scan could not read"))).collect();
@@ -134,21 +172,25 @@ fn check_attr(root: &Path, files: &[&str]) -> Option<Vec<[String; 5]>> {
     }
     let fields: Vec<&[u8]> = output.stdout.split(|byte| *byte == 0).collect();
     let answered: Vec<[String; 5]> = fields
-        .chunks_exact(15)
+        .chunks(15)
+        .filter(|chunk| chunk.len() == 15)
         .map(|chunk| std::array::from_fn(|at| String::from_utf8_lossy(chunk[at * 3 + 2]).into_owned()))
         .collect();
     (answered.len() == files.len()).then_some(answered)
 }
 
-/// Whether any attributes source names a rewrite an attribute alone turns on:
-/// a `working-tree-encoding`, `ident` or a CRLF line ending. Every
-/// `.gitattributes` the index holds is read on the disk and as committed, and
-/// a committed one the store does not hold names one.
-fn named(root: &Path, objects: &Objects) -> Option<bool> {
-    let names = |bytes: &[u8]| ["working-tree-encoding", "ident", "crlf"].iter().any(|word| memchr::memmem::find(bytes, word.as_bytes()).is_some());
+/// Whether an attributes file's bytes name a rewrite an attribute alone
+/// turns on: a `working-tree-encoding`, `ident` or a CRLF line ending.
+fn names(bytes: &[u8]) -> bool {
+    ["working-tree-encoding", "ident", "crlf"].iter().any(|word| memchr::memmem::find(bytes, word.as_bytes()).is_some())
+}
+
+/// Whether an attributes source names a rewrite: the system and global files
+/// (`core.attributesFile`), `info/attributes`, and every `.gitattributes` the
+/// index holds, as committed; a committed one the store does not hold names
+/// one.
+fn named(root: &Path, top: &Path, objects: &Objects) -> Option<bool> {
     let on_disk = |path: &Path| std::fs::read(path).is_ok_and(|bytes| names(&bytes));
-    let top = git(root, &["rev-parse", "--show-toplevel"])?;
-    let top = Path::new(top.trim_end_matches('\n'));
     let info = git(root, &["rev-parse", "--git-path", "info/attributes"])?;
     let [system, global] = attributes(root)?;
     let outside = [system, global].into_iter().filter(|path| !path.is_empty()).map(|path| top.join(path)).chain([root.join(info.trim_end_matches('\n'))]);

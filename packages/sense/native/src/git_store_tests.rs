@@ -341,3 +341,49 @@ fn a_file_left_out_whose_checkout_would_filter_its_blob_is_not_read() {
     assert_eq!(why, "out/b.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through the `upper` filter, which this scan does not apply");
     assert_eq!(bytes.unwrap_err().kind(), std::io::ErrorKind::NotFound, "a reader by path keeps the disk's answer");
 }
+
+#[test]
+fn a_file_left_out_under_an_untracked_attributes_file_that_rewrites_it_is_not_read() {
+    let root = repository("git-store-left-out-untracked-attributes", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    write(&root, ".gitattributes", b"*.ts ident\n");
+
+    let read = super::LeftOutLazily::new(&root).read("out/b.ts");
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Some(super::Committed::Rewritten(why)) = read else { panic!("an untracked attributes file applies to checkout as a tracked one does") };
+    assert!(why.ends_with("would rewrite its blob through ident, which this scan does not apply"), "{why}");
+}
+
+/// The scan's read by the listing's id and a read by path, through the index,
+/// are one read: each left-out file answers alike through both.
+#[test]
+fn a_file_left_out_reads_alike_by_the_id_its_caller_holds_and_by_its_path() {
+    const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 20\n";
+    let root = repository("git-store-left-out-one-read", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n"), ("out/c.ts", b"export const c = 3;\n"), ("out/d.ts", POINTER)]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts", "out/c.ts", "out/d.ts"]);
+    for file in ["out/b.ts", "out/c.ts", "out/d.ts"] {
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+    let id = |file: &str| gix_hash::ObjectId::from_hex(git(&root, &["rev-parse", &format!("HEAD:{file}")]).as_bytes()).unwrap();
+    let lost = git(&root, &["rev-parse", "HEAD:out/c.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&lost[..2]).join(&lost[2..])).unwrap();
+    let asked = [("out/b.ts", id("out/b.ts")), ("out/c.ts", id("out/c.ts")), ("out/d.ts", id("out/d.ts"))];
+
+    let objects = super::Objects::open(&root).unwrap();
+    let by_id = super::committed(&objects, &super::Rewrites::asked(&root, &objects), &root, &asked, u64::MAX);
+    let left_out = super::LeftOutLazily::new(&root);
+    let by_path: Vec<_> = asked.iter().map(|(file, _)| left_out.read(file)).collect();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let spelled = |read: &super::Committed| match read {
+        super::Committed::Blob(bytes) => format!("blob {}", String::from_utf8_lossy(bytes)),
+        super::Committed::NotHeld => "not held".to_owned(),
+        super::Committed::Pointer => "pointer".to_owned(),
+        super::Committed::Large(size) => format!("large {size}"),
+        super::Committed::Rewritten(why) => why.clone(),
+    };
+    assert_eq!(by_id.iter().map(spelled).collect::<Vec<_>>(), ["blob export const b = 2;\n", "not held", "pointer"]);
+    assert_eq!(by_path.iter().map(|read| read.as_ref().map(spelled)).collect::<Vec<_>>(), by_id.iter().map(|read| Some(spelled(read))).collect::<Vec<_>>());
+}
