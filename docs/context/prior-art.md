@@ -18,7 +18,7 @@ Six fields touch this project, and only one of them is the one people assume.
 | Regression test selection | Which tests need to run for this change? | [`selecting.md`](../selecting.md), [`source.md`](../source.md) |
 | Flake detection | Is this failure about the change? | [`flakiness.md`](../flakiness.md) |
 | Fault localization | Which line caused it? | [`attribution.md`](../attribution.md) |
-| Coverage adequacy | Is this suite good enough? | [`better-tests.md`](../better-tests.md), [`tests.md`](../tests.md) |
+| Coverage adequacy | Is this suite good enough? | [`better-tests.md`](../better-tests.md), [`tests.md`](../tests.md), [`own-fewer-tests.md`](../own-fewer-tests.md) |
 | Codebase orientation for agents | Where should an agent read first? | [`orientation.md`](../orientation.md) |
 
 ## Test-to-code traceability
@@ -446,9 +446,11 @@ London and Mathur** (*Effect of Test Set Minimization on Fault Detection
 Effectiveness*, ICSE 1995) shrank test sets with coverage held constant and
 found little or no loss of fault detection. **Rothermel, Harrold, Ostrin and
 Hong** (*An Empirical Study of the Effects of Minimization on the Fault
-Detection Capabilities of Test Suites*, ICSM 1998) asked the same question on
-other suites and found that minimization can severely compromise it. Coverage
-kept is not detection kept.
+Detection Capabilities of Test Suites*, ICSM 1998, extended in STVR 2002) asked
+the same question on other suites and found that minimization can severely
+compromise it. Coverage kept is not detection kept, and
+[`on-testing.md`](../on-testing.md#coverage-opens-the-question-it-does-not-close-it)
+tells its reader so.
 
 **Shi, Gyori, Gligoric, Zaytsev and Marinov** (*Balancing Trade-offs in
 Test-suite Reduction*, FSE 2014) changed the requirement and the yardstick. A
@@ -457,16 +459,20 @@ requirements for size (*inadequate* reduction), and a reduction is judged over
 the versions after the one it was cut on. They compared reductions on 18
 projects, 261,235 tests and 3,590 commits.
 
-**What it means here.**
+**What it means here.** What one test adds over the tests inside it is
+[ADR 0086](adr/0086-a-subject-is-read-as-the-narrower-subjects-inside-it.md)'s
+`own` and `reached` pieces, which that ADR sets against minimization, and
+whether a suite can lose a test is checked by removing one candidate at a time
+and seeing that the rest still fail for its risks, as
+[`own-fewer-tests.md`](../own-fewer-tests.md) tells its reader. Neither reads
+redundancy from coverage alone, and Rothermel et al. measured what that would
+cost.
 [#2039](https://github.com/Variance-Authority/variance-authority/issues/2039)
-reads a test as unique or redundant by the breaks it alone notices, which is
-Shi et al.'s requirement over the tests a team already has, and it names a
-candidate rather than deleting one. Rothermel et al. are the reason it does not
-read it by coverage: two tests that run the same regions are not shown to
-protect the same thing, as [`own-fewer-tests.md`](../own-fewer-tests.md) tells
-its reader. Shi et al.'s yardstick is the check that reading does not make: a
-test that notices nothing alone at one commit may be the only one that notices
-the next change.
+proposes reading a test as unique or redundant by the breaks it alone notices,
+which is Shi et al.'s requirement over the tests a team already has, naming a
+candidate rather than deleting one. Shi et al.'s yardstick is the check that
+reading would not make: a test that notices nothing alone at one commit may be
+the only one that notices the next change.
 
 ### Recorded sessions in place of tests
 
@@ -482,24 +488,30 @@ change.
 documentation states the mechanism. A script tag on development and staging
 environments, or an agent, records sessions: user events, browser storage, and
 every request and response body. It keeps a set of sessions chosen to cover the
-code they ran together, and replaces a session that "no longer adds unique code
+code they ran together, and replaces sessions that "no longer add unique
 coverage". On a pull request it replays the sessions that run the changed code
 on base and head with "no live backend": each request is answered from the
 recording, and a recording that no longer matches is patched from a newer
 response of the same shape. It compares the screenshots pixel by pixel, in a
 browser it describes as deterministic at every layer. Its figures (runs under
 two minutes, noise down "a couple orders of magnitude") name no codebase and
-no baseline, and its founder's case for replacing hand-written tests
-(*Lessons from a decade*, meticulous.ai, 2025) is argued, not measured.
+no baseline, and a co-founder's case for replacing hand-written tests
+(Quentin Spencer-Harper, *Testing Frontend — Lessons from over a million lines
+of TypeScript at Palantir*, meticulous.ai, January 2025) is argued, not
+measured.
 
-**What it means here.** Meticulous answers the question
+**What it means here.** Meticulous replaces a team's tests with recorded
+sessions, where this project reads the tests a team has, and the session
+capture and recorded network replay it is built on are what
 [#2041](https://github.com/Variance-Authority/variance-authority/issues/2041)
-asks from the other side: it replaces a team's tests with recorded sessions,
-where this project reads the tests a team has. Two of its parts sit in fields
-above. Its retirement rule is reduction by coverage, the requirement Wong et al.
-and Rothermel et al. measured with opposite answers. Its answer to flakes is an
+lists as not this project's. Two of its parts sit in fields above. Its
+retirement rule is reduction by coverage, the requirement Wong et al. and
+Rothermel et al. measured with opposite answers. Its answer to flakes is an
 environment that cannot vary, where DeFlaker's is a judgement over what a run
-executed, and it publishes no flake rate to set beside either.
+executed, and it publishes no flake rate to set beside either. The nearest
+decision here is narrower: a visual session detects what one subject left
+behind for the next instead of rinsing the world between them
+([ADR 0009](adr/0009-sessions-detect-instead-of-rinse.md)).
 
 ## Codebase orientation for agents
 
