@@ -18,10 +18,10 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+const NO_CAP = 0xffffffff;
 
 /** The parts of the kernel counted, each a frame name or a family of them. */
 const PARTS = [
@@ -35,6 +35,7 @@ const PARTS = [
   ['parent directory walk', /^(vnode_getparent|vnode_getname)$/u],
   ['shared lock release', /^lck_rw_unlock_shared$/u],
 ];
+const UNNAMED = 'unnamed leaf frames';
 
 const argued = new Map();
 const rest = [];
@@ -46,76 +47,75 @@ for (let at = 2; at < process.argv.length; at += 1) {
   } else if (word.startsWith('--')) argued.set(word.slice(2), process.argv[(at += 1)]);
 }
 
-const root = resolve(argued.get('root') ?? '.');
-const seconds = Number(argued.get('seconds') ?? 5);
-
-if (argued.has('hold')) {
-  await hold(Number(argued.get('hold')), seconds);
-} else if (rest.length > 0) {
+if (rest.length > 0) {
   print(await Promise.all(rest.map((path) => count(path))), rest);
 } else {
+  if (process.platform !== 'darwin') {
+    console.error('spindump is macOS’s: this profile is macOS only');
+    process.exit(1);
+  }
   if (process.getuid?.() !== 0) {
     console.error('spindump samples kernel stacks only as root: run this under sudo');
     process.exit(1);
   }
+  const root = resolve(argued.get('root') ?? '.');
+  const seconds = Number(argued.get('seconds') ?? 5);
   const widths = (argued.get('widths') ?? '1,8').split(',').map(Number);
-  const into = await mkdtemp(join(tmpdir(), 'open-profile-'));
-  const paths = [];
-  for (const width of widths) paths.push(await sample(width, into));
-  print(await Promise.all(paths.map((path) => count(path))), paths);
-}
-
-/** Reads every module of the checkout at `width`, again and again, for `seconds`. */
-async function hold(width, seconds) {
   const { MODULE_EXTENSIONS } = await import('../dist/read.js');
   const { native } = await import('../dist/addon.js');
   const addon = native();
   if (addon === undefined) throw new Error('no native scanner built — run `node native/build.mjs` first');
-  const { stdout } = await run('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
-  const files = stdout.split('\0').filter((path) => MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
-  addon.readBatch(root, files, 0xffffffff, false, 6);
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
-    addon.readBatch(root, files, 0xffffffff, false, width);
+  // Under sudo the checkout belongs to somebody else, which git refuses to read without this.
+  const listed = await run('git', ['-c', 'safe.directory=*', 'ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
+  const files = listed.stdout.split('\0').filter((path) => MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
+  const into = await mkdtemp(join(tmpdir(), 'open-profile-'));
+  const paths = [];
+  for (const width of widths) {
+    addon.readBatch(root, files, NO_CAP, false, width);
+    const path = join(into, `spin-${width}.txt`);
+    // Sampling starts once the warm pass has returned; the loop below blocks this
+    // thread, so the sampler is waited for only after it.
+    const sampler = spawn('spindump', [String(process.pid), String(seconds), '1', '-o', path, '-onlyTarget', '-noProcessingWhileSampling'], { stdio: 'ignore' });
+    const sampled = new Promise((settle) => sampler.once('exit', settle));
+    for (const end = Date.now() + (seconds + 1) * 1000; Date.now() < end; ) {
+      addon.readBatch(root, files, NO_CAP, false, width);
+    }
+    await sampled;
+    paths.push(path);
   }
-}
-
-/** Holds the pool at `width` in a child, and spindumps it once it is warm. */
-async function sample(width, into) {
-  const path = join(into, `spin-${width}.txt`);
-  const child = spawn(
-    process.execPath,
-    [fileURLToPath(import.meta.url), '--root', root, '--hold', String(width), '--seconds', String(seconds + 3)],
-    { stdio: 'inherit' },
-  );
-  const done = new Promise((settle) => child.once('exit', settle));
-  await new Promise((settle) => setTimeout(settle, 2000));
-  await run('spindump', [String(child.pid), String(seconds), '1', '-o', path, '-onlyTarget', '-noProcessingWhileSampling']);
-  await done;
-  return path;
+  print(await Promise.all(paths.map((path) => count(path))), paths);
 }
 
 /** Of the samples inside `open`, how many are inside each part, counted once per stack. */
 async function count(path) {
-  const inside = new Map(PARTS.map(([name]) => [name, 0]));
+  const inside = new Map([...PARTS.map(([name]) => [name, 0]), [UNNAMED, 0]]);
   let total = 0;
   let open;
+  let last;
   const stack = [];
   for await (const line of createInterface({ input: createReadStream(path) })) {
-    const frame = /^( *)\*?(\d+)\s+(.+?)(?: \+ \d+)? \(/u.exec(line);
+    const frame = /^( *)(\*?)(\d+)\s+(.+?)(?: \+ \d+)? \(/u.exec(line);
     if (frame === null) continue;
-    const [, indent, samples, name] = frame;
-    while (stack.length > 0 && stack.at(-1).depth >= indent.length) stack.pop();
-    if (open !== undefined && indent.length <= open) open = undefined;
+    const [, indent, star, samples, name] = frame;
+    const depth = indent.length + star.length;
+    // The frame before this one was a leaf when this one is not below it.
+    if (last !== undefined && depth <= last.depth && last.name.startsWith('???')) {
+      inside.set(UNNAMED, inside.get(UNNAMED) + last.samples);
+    }
+    last = undefined;
+    while (stack.length > 0 && stack.at(-1).depth >= depth) stack.pop();
+    if (open !== undefined && depth <= open) open = undefined;
     const parts = PARTS.filter(([, pattern]) => pattern.test(name)).map(([part]) => part);
     if (open === undefined && name === '__open') {
-      open = indent.length;
+      open = depth;
       total += Number(samples);
     } else if (open !== undefined) {
+      last = { depth, name, samples: Number(samples) };
       for (const part of parts) {
         if (!stack.some((above) => above.parts.includes(part))) inside.set(part, inside.get(part) + Number(samples));
       }
     }
-    stack.push({ depth: indent.length, parts });
+    stack.push({ depth, parts });
   }
   return { total, inside };
 }
@@ -123,7 +123,7 @@ async function count(path) {
 function print(counts, paths) {
   console.log(['inside open'.padEnd(24), ...paths.map((path) => path.split('/').at(-1).padStart(14))].join(''));
   console.log(['samples'.padEnd(24), ...counts.map(({ total }) => String(total).padStart(14))].join(''));
-  for (const [part] of PARTS) {
+  for (const part of [...PARTS.map(([name]) => name), UNNAMED]) {
     console.log(
       [
         part.padEnd(24),

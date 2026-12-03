@@ -45,6 +45,8 @@ show it:
 | parse them with oxc | 155 ms | 3,336 ms |
 | **read and parse, back to back** | **476 ms** | **5,484 ms** |
 
+On Material UI the read is the longer of the two bars, twice the parse:
+
 ```mermaid
 xychart-beta horizontal
   accTitle: Milliseconds on one thread for Material UI's 24,519 modules
@@ -158,7 +160,7 @@ It does not go flat. Past four readers it goes back up, and keeps going up.
 
 Same files, same work, only the width moving. The width is the size of the
 addon's read pool — the parse pool stays at machine width in every row, so the
-only thing changing is how many threads are inside the filesystem at once.
+only thing changing is how many threads open files at once.
 `packages/sense/scripts/read-width.mjs` is a driver that calls into it, forty
 lines of JavaScript around `readBatch`, so what the table prices is the Rust:
 
@@ -235,19 +237,23 @@ parts nest, so the rows do not add up:
 | Entitlement and code-signing checks | 10.1% | 9.8% |
 | Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.0% | 20.7% |
 | APFS, the filesystem itself | 8.1% | 2.3% |
+| Unnamed kernel frames, where samples end | 27.5% | 31.1% |
 
 Almost all of the time inside `open()` is the kernel's security policy deciding
 whether the open is allowed — the Sandbox, Endpoint Security and the entitlement
 checks — and almost none of it is APFS. What grows with width is two of the
-Sandbox's pattern matches, one for an unregistered app bundle and one for any
-home directory, and the walk up through the opened file's parent directories
-that the policy makes to build the path it matches against; that walk takes a
-shared lock, and releasing it alone grows from 2.1% of the samples to 7.2%.
-So the vnode and name caches are contended, but because the policy asks them
-for a path on every open, not because finding the file is slow. About a quarter
-of the samples end in kernel frames `spindump` could not name, and whether an
-Endpoint Security client is installed on this machine is not established, so
-the Endpoint Security row is what this machine pays and no more.
+Sandbox's pattern matches. The one for an unregistered app bundle walks up
+through the opened file's parent directories, and every sample of that walk is
+inside it; the one for any home directory is where nearly all of the shared-lock
+releases are, 2.1% of the samples at one reader and 7.2% at eight. So the old
+explanation, contention over the vnode and name caches, is right only in part:
+the walk to the parent directory does grow from 6.0% to 20.7%, but the policy
+asks for it on every open, and finding the file is not what is slow. Which lock
+the readers wait on the profile does not name. Between a quarter and a third of
+the samples end in kernel frames `spindump` could not name, these are two widths
+and not a sweep, and whether an Endpoint Security client is installed on this
+machine is not established, so the Endpoint Security row is what this machine
+pays and no more.
 
 Devon Govett [found the same
 thing](https://x.com/devongovett/status/2128553144162611352) profiling a Parcel
@@ -282,20 +288,20 @@ BitLocker and LUKS sit in the same place.
 
 **An endpoint security agent does not.** Falcon, Defender, any filter driver or
 kernel extension that inspects file access is asked about an `open` before the
-filesystem does its own work, and it is asked inside the contended path. That
-part is measured: the profile above puts Endpoint Security at 7.9% of an `open`
-at one reader and 15.9% at eight on the machine these were measured on, and the
-share grows with width like the rest of the policy check. What an agent such as
-Falcon adds on top of that is not measured here, and whether any client was
-listening on this machine is not established: it follows from where the agent sits, a multiplier on the thing that already
-costs everything rather than a tax on the thing that costs nothing. **A managed
-machine, or a CI image with an agent installed, should have more in that path
-than the machine these were measured on.** What it comes to is your image, your
-agent and your policy, so the numbers above are not transferable and the sweep
-and the profile that produced them are committed for exactly that reason — run
-them where the answer matters. What an agent in the path changes is not mainly
-which width to pick. It is how much a descriptor is worth not buying at all,
-which is where this ends up anyway.
+filesystem does its own work, and it is asked inside the contended path. The
+part macOS does itself is measured: the profile above puts Endpoint Security at
+7.9% of an `open` at one reader and 15.9% at eight on the machine these were
+measured on. What an agent such as Falcon adds on top of that is not measured
+here, and whether any client was listening on this machine is not established.
+Where the agent sits is what makes it costly: it multiplies the thing that
+already costs everything, where it could have been a tax on the thing that costs
+nothing. **A managed machine, or a CI image with an agent installed, should have
+more in that path than the machine these were measured on.** What it comes to is
+your image, your agent and your policy, so the numbers above are not
+transferable, and the sweep and the profile that produced them are committed for
+exactly that reason — run them where the answer matters. What an agent in the
+path changes is not mainly which width to pick. It is how much a descriptor is
+worth not buying at all, which is where this ends up anyway.
 
 ## The bytes are free; the descriptor is not
 
@@ -850,6 +856,9 @@ Milliseconds throughout:
 | Kibana | 8 | 2,310.0 | 330 | 18,110 | 2,148.4 | 11,400 | 12,646 |
 | Kibana | 16 | 4,920.0 | 540 | 66,320 | 3,060.7 | 13,427 | 26,087 |
 
+On Material UI both wall columns reach their lowest at six, ripgrep tied with
+four, both climb again, and both spend most of what they spend in the kernel:
+
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds for sense and ripgrep over Material UI's files, by number of threads
@@ -859,8 +868,7 @@ xychart-beta
   line "ripgrep" [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
 ```
 
-On Material UI both wall columns reach their lowest at six, ripgrep tied with
-four, both climb again, and both spend most of what they spend in the kernel.
+On Kibana ripgrep bottoms out at four and sense at six, and both climb again:
 
 ```mermaid
 xychart-beta
@@ -871,7 +879,6 @@ xychart-beta
   line "ripgrep" [2980.0, 1610.0, 1400.0, 1580.0, 2310.0, 4920.0]
 ```
 
-On Kibana ripgrep bottoms out at four and sense at six, and both climb again.
 Two curves, one shape, and that is what the table is here for: a program with
 no parser, no resolver, no tree and no index collapses at width on the same
 machine, which is what makes the collapse the machine's rather than the
