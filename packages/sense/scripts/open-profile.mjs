@@ -1,26 +1,15 @@
 #!/usr/bin/env node
 
 /**
- * What the kernel does inside one `open`, at one reader and at several.
- *
- * `read-width.mjs` shows that an `open` costs the kernel more the more threads
- * make one at once. This names what it spends that on. It holds the scanner's
- * read pool at each width over a checkout for a few seconds, samples it with
- * macOS's `spindump`, and counts, of the samples inside `open`, the share that
- * is inside each part of the kernel: the MAC policy check, the Sandbox's
- * evaluation and two of its pattern matches, Endpoint Security, the
- * entitlement checks, APFS, and the walk up to the parent directory.
- *
- * `spindump` samples kernel stacks only as root. It is macOS's, so this is
- * macOS's answer and nobody else's.
+ * What the kernel spends an `open` on, at one reader and at several: holds the
+ * read pool at each width, samples it with macOS's `spindump` (root only), and
+ * counts the share of `open` inside each part of the kernel. `--read` counts
+ * kept dumps again.
  *
  * ```sh
- * sudo "$(command -v node)" packages/sense/scripts/open-profile.mjs --root ~/dev/material-ui
+ * sudo "$(command -v node)" packages/sense/scripts/open-profile.mjs --root ~/dev/material-ui --widths 1,8 --seconds 5
  * node packages/sense/scripts/open-profile.mjs --read spin-1.txt spin-8.txt
  * ```
- *
- * `--widths 1,8` and `--seconds 5` are the defaults. Each width's spindump is
- * kept, and named on the way out, so `--read` can count it again.
  */
 
 import { execFile, spawn } from 'node:child_process';
