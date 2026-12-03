@@ -62,9 +62,7 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
   written beside the index as `source-index.bin.<suite>.journeys`.
   `variance ask orient --files` reads it for a file's callers, its callees and
   the [package flows](orientation.md#choose-the-entrance-from-what-you-have)
-  its tests take. With the index's content, the recording and the files the
-  walk read outside the index unchanged, the journeys that are there are
-  kept. A suite
+  its tests take. Unchanged inputs keep the journeys that are there. A suite
   with no recording prints `not prepared: nothing is recorded at <path>`. A
   recording made at a commit this checkout cannot read, such as one a shallow
   clone stops short of, prints `not prepared:` with git's reason, and
