@@ -103,6 +103,7 @@ import trace from "../../../docs/trace.md?raw";
 import view from "../../../docs/view.md?raw";
 import janus from "../../../docs/janus.md?raw";
 import fileTracer from "../../../docs/file-tracer.md?raw";
+import isolation from "../../../docs/isolation.md?raw";
 import source from "../../../docs/source.md?raw";
 import stabilization from "../../../docs/stabilization.md?raw";
 import start from "../../../docs/start.md?raw";
@@ -227,6 +228,7 @@ const documents = [
   ["view", view, "docs/view.md"],
   ["janus", janus, "docs/janus.md"],
   ["file-tracer", fileTracer, "docs/file-tracer.md"],
+  ["isolation", isolation, "docs/isolation.md"],
   ["observability", observability, "docs/observability.md"],
   ["journeys", journeys, "docs/journeys.md"],
   ["jvm", jvm, "docs/jvm.md"],
