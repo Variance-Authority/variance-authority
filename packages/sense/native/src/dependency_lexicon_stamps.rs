@@ -115,6 +115,18 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
     inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
 }
 
+/// `held` with what is now at each of `moved`, when every one is a manifest git lists that no entry read: its owner
+/// row is then all the catalogue took from it, and the caller has found that row unchanged. None otherwise.
+pub(super) fn settled(root: &Path, held: &[(&str, &str)], moved: &[&str], listed: &[String], apis: &[super::Api]) -> Option<Vec<(String, String)>> {
+    let listed_only = moved.iter().all(|at| listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok());
+    let read = || apis.iter().flat_map(read_by).any(|path| moved.contains(&path.as_str()));
+    if !listed_only || read() { return None; }
+    Some(held.iter().map(|(at, seen)| {
+        let seen = if moved.contains(at) { encoded(&observed(&root.join(at))) } else { (*seen).to_owned() };
+        ((*at).to_owned(), seen)
+    }).collect())
+}
+
 /// The held paths where what was seen no longer stands.
 pub(super) fn moved<'a>(root: &Path, stamps: &[(&'a str, &'a str)]) -> Vec<&'a str> {
     stamps.par_iter().filter(|(at, held)| !serde_json::from_str(held).is_ok_and(|state| stands(&root.join(at), &state)))

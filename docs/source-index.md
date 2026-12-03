@@ -81,7 +81,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   could not be written. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
-  reason. The dependencies are kept the same way.
+  reason. The dependencies are kept the same way, and a manifest edit that
+  changes no workspace's name or declared dependencies keeps them too.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live

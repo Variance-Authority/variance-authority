@@ -16,7 +16,7 @@ use crate::segment::{encode_as, u32s, u8s, Collected, Column, Strings};
 use crate::stored::{same_length, Stored, U32s};
 
 use super::finds::{self, Finds};
-use super::Owner;
+use super::{Api, Owner};
 
 const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 2: a purpose holds stems cut to a fixed point, so a catalogue of one-pass stems is read again.
@@ -244,6 +244,33 @@ impl<'a> Catalogue<'a> {
     }
 
     pub fn summary(&self) -> [u32; 4] { [0, 1, 2, 3].map(|at| self.summary.at(at)) }
+
+    /// Every entry's reading, decoded; none when one does not read.
+    pub fn readings(&self) -> Option<Vec<Api>> {
+        (0..self.entries()).map(|row| super::codec::read_api(self.entry_blob(row))).collect()
+    }
+
+    /// This catalogue's rows to write again under `stamps`, each entry's blob carried as it is and `apis` its
+    /// [`Self::readings`] for the tables a question finds it by; none when the project inputs do not read.
+    pub fn restamped(&self, stamps: Vec<(String, String)>, apis: &[Api]) -> Option<Made> {
+        let (_, project_inputs) = serde_json::from_slice::<(String, Vec<(String, String)>)>(self.project).ok()?;
+        let entries: Vec<(String, Vec<u8>)> = (0..self.entries()).map(|row| (self.entry_id(row).to_owned(), self.entry_blob(row).to_vec())).collect();
+        Some(Made {
+            owners: self.owners(),
+            manifests: self.manifests().into_iter().map(str::to_owned).collect(),
+            internal: self.internal().into_iter().map(str::to_owned).collect(),
+            pairs: (0..self.pairs()).map(|row| {
+                let (owner, package, install) = self.pair(row);
+                MadePair { owner, package: package.to_owned(), install, issues: self.issues(row).map(str::to_owned).collect() }
+            }).collect(),
+            installs: (0..self.installs[0].len()).map(|row| MadeInstall {
+                key: self.text(&self.installs[0], row).to_owned(), package: self.text(&self.installs[1], row).to_owned(),
+                offers: self.offers(row).map(|(specifier, entry, opened)| (specifier.to_owned(), entry, opened)).collect(),
+            }).collect(),
+            finds: finds::Made::of(apis.iter().map(Some)),
+            entries, stamps, project_inputs, summary: self.summary(),
+        })
+    }
 
     /// The version this catalogue was written at, when it is older than the one this release writes: its columns
     /// read the same, and a refresh reuses nothing in it.

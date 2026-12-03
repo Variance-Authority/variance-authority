@@ -3,8 +3,8 @@
 //! The source index owns observed requests. Manifests own install intent, and the resolver owns availability.
 //! The lexicon is two files of its own: a catalogue of what the manifests ask for and what the installed
 //! packages offer, and the requests each source file writes, kept as a log. An edit appends its files' requests
-//! to the log, and the catalogue is written again only when a manifest, an installed package, or a specifier no
-//! request asked for before moves it.
+//! to the log, and the catalogue is made again only when an owner a manifest declares, an installed package, or a
+//! specifier no request asked for before moves it; a manifest edit that moves no owner only stamps it again.
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::{fs, path::Path};
 use napi_derive::napi;
@@ -71,7 +71,7 @@ struct Api {
     /// The agent skills the package ships in `skills/`, read from the installed package at refresh.
     skills: Option<Vec<Skill>>,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Owner { manifest: String, directory: String, name: String, declared: BTreeSet<String>, kinds: BTreeMap<String, &'static str> }
 
 #[napi(object)]
@@ -168,10 +168,16 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     }
 
     let manifest_moved = moved.iter().any(|at| *at == "package.json" || listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok());
-    let kept = catalogue.as_ref().filter(|catalogue| !manifest_moved && catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str)));
-    let (owners, internal): (Vec<Owner>, Vec<String>) = match kept {
-        Some(catalogue) => (catalogue.owners(), catalogue.internal().into_iter().map(str::to_owned).collect()),
-        None => wanted::owners(root_path, &listed),
+    let same_listing = |catalogue: &Catalogue| catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str));
+    let derived = (manifest_moved || !catalogue.as_ref().is_some_and(same_listing)).then(|| wanted::owners(root_path, &listed));
+    // An owner row is all the catalogue takes from a manifest no entry reads, so a description, a version or a
+    // range edited keeps it: the manifest is a file like any other, and its edit makes no pair again.
+    let kept = catalogue.as_ref().filter(|catalogue| same_listing(catalogue) && derived.as_ref().is_none_or(|(owners, internal)|
+        *owners == catalogue.owners() && internal.iter().map(String::as_str).eq(catalogue.internal())));
+    let (owners, internal): (Vec<Owner>, Vec<String>) = match (kept, derived) {
+        (Some(catalogue), _) => (catalogue.owners(), catalogue.internal().into_iter().map(str::to_owned).collect()),
+        (None, Some(derived)) => derived,
+        (None, None) => wanted::owners(root_path, &listed),
     };
     let internal_names: HashSet<&str> = internal.iter().map(String::as_str).collect();
     let digest = sites::internal_digest(&internal_names.iter().copied().collect::<Vec<_>>());
@@ -205,7 +211,10 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
             state.files().map(|(file, rows)| (file, sites::sites(rows).map(|site| (site.package, site.specifier)).collect())))),
         (Wrote::Held | Wrote::None, Some(_)) => true,
     };
-    if covered && kept.is_some() && moved.is_empty() {
+    let restamped = kept.filter(|_| covered && !moved.is_empty()).and_then(|catalogue| catalogue.readings().and_then(|apis|
+        stamps::settled(root_path, &held_stamps, &moved, &listed, &apis).and_then(|stamps| catalogue.restamped(stamps, &apis))));
+    if covered && kept.is_some() && (moved.is_empty() || restamped.is_some()) {
+        if let Some(made) = &restamped { sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?; }
         written(&wrote, sites_file, seen_end, source.as_deref())?;
         let summary = catalogue.as_ref().map(Catalogue::summary).unwrap_or_default();
         return Ok(refreshed(summary, false, appended, rebuilt_whole, summary[2], None));

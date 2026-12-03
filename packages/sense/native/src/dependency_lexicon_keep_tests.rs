@@ -147,6 +147,36 @@ fn files_touched_with_their_bytes_unchanged_and_a_directory_whose_entry_came_and
 }
 
 #[test]
+fn a_manifest_edit_no_owner_reads_resolves_nothing_again_and_answers_as_cold() {
+    let fixture = Fixture::new("described");
+    assert_eq!(fixture.kept(), Ok(false));
+    // A version, a description and a dependency's range: nothing an owner, a pair or an entry reads.
+    fixture.write("package.json", r#"{"name":"app","version":"2.0.0","description":"An app.","dependencies":{"kit":"2"}}"#);
+
+    let settled = fixture.refresh().unwrap();
+    assert_eq!((settled.unchanged, settled.unresolved), (false, None), "the catalogue is not made again");
+    assert_eq!(fixture.kept(), Ok(true), "the edit is settled once");
+    let warm = fs::read(&fixture.catalogue).unwrap();
+    fs::remove_file(&fixture.catalogue).unwrap();
+    fs::remove_file(&fixture.sites).unwrap();
+    fixture.refresh().unwrap();
+    assert!(warm == fs::read(&fixture.catalogue).unwrap(), "the warm catalogue is the cold one, byte for byte");
+}
+
+#[test]
+fn a_tracked_manifest_an_entry_reads_is_read_again_when_edited() {
+    let fixture = Fixture::new("vendored");
+    // Unnamed, so it is no internal package: `kit` still resolves to it, and its entry reads it.
+    fixture.write("node_modules/kit/package.json", r#"{"version":"1.0.0","main":"index.js","types":"index.d.ts"}"#);
+    fixture.git(&["add", "-f", "node_modules/kit/package.json"]);
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    fixture.write("node_modules/kit/package.json", r#"{"version":"1.0.0","description":"A kit.","main":"index.js","types":"index.d.ts"}"#);
+
+    assert!(fixture.refresh().unwrap().unresolved.is_some());
+}
+
+#[test]
 fn an_installed_declaration_edited_is_read_again() {
     let fixture = Fixture::new("edited");
     assert_eq!(fixture.kept(), Ok(false));
