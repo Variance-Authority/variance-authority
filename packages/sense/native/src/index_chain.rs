@@ -192,9 +192,9 @@ pub(crate) fn content_identity(bytes: &[u8]) -> Option<String> {
 
 pub(crate) fn source_identity(path: &str) -> Option<String> { content_identity(&std::fs::read(path).ok()?) }
 
-/// Identity of source facts, retained only across writer-proven equivalent rewrites.
+/// Identity of the source facts the manifest `manifest` names, retained only across writer-proven equivalent rewrites.
 #[napi_derive::napi]
-pub fn source_publication_identity(index: String) -> Option<String> { source_identity(&index) }
+pub fn source_publication_identity(manifest: napi::bindgen_prelude::Buffer) -> Option<String> { content_identity(&manifest) }
 
 /// The segments the manifest `bytes` name, oldest first: their digests are the chain's identity, read
 /// without opening a segment, with how many of the last are the working layer. A legacy single-segment

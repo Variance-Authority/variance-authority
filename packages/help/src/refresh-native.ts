@@ -6,7 +6,6 @@ import {
   sourceIndexPath,
   stepped,
   updateSourceIndex,
-  sourcePublicationIdentity,
   reusableHelpPublication,
   type Progress,
 } from '@variance-authority/sense';
@@ -20,7 +19,7 @@ import {
 } from '@variance-authority/package/help';
 import {
   hexDigestOf,
-  indexManifestDigest,
+  indexManifest,
   publishStore,
   workspaceGeneration,
 } from './snapshot.js';
@@ -72,9 +71,9 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
       ...(options.progress === undefined ? {} : { progress: options.progress }),
     });
   }
-  const indexDigest = await indexManifestDigest(index);
-  if (indexDigest === undefined) return undefined;
-  const sourceIdentity = sourcePublicationIdentity(index);
+  const manifest = await indexManifest(index);
+  if (manifest === undefined) return undefined;
+  const { digest: indexDigest, source: sourceIdentity } = manifest;
   const kept = sourceIdentity === undefined ? undefined : await reusableHelpPublication(
     realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
   );
@@ -126,8 +125,9 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
   const { workspace, root, offerings, targets, index, progress } = publication;
   // The manifest the value is read from names it, so the next index over the same manifest writes nothing; a tree handed
   // in, such as one a caller's taints joined, holds what no manifest says.
-  const indexDigest = publication.tree === undefined ? await indexManifestDigest(index) : undefined;
-  const sourceIdentity = indexDigest === undefined ? undefined : sourcePublicationIdentity(index);
+  const manifest = publication.tree === undefined ? await indexManifest(index) : undefined;
+  const indexDigest = manifest?.digest;
+  const sourceIdentity = manifest?.source;
   const sources = offerings.flatMap((offering) => offering.entrypoints.map((entry) => ({ offering, entry })));
   const entries = sources.map(({ offering, entry }) => ({ key: `${offering.name} ${entry.subpath}`, file: pathOf(root, entry.source) }));
   const reading = await stepped(progress, 'reading what each file imports and exports, from the index', () =>

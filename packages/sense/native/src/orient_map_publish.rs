@@ -119,8 +119,9 @@ impl Keep<'_> {
         }
         let digest = crate::help_store::graph_digest(manifest);
         if kept.index != digest {
+            // An index that moved since it was read is folded again, as the questions are.
             let Some(_source) = crate::log::Locked::at(self.index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
-                return Err("the source index moved while rebinding the map".to_owned());
+                return Ok(None);
             };
             let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
             let shipped = crate::orient_map_shipped::orient_shipped(self.index.to_owned()).map_err(|error| error.to_string())?.ok_or("the map's file list disappeared")?;

@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import { SegmentCutShort } from '@variance-authority/core/segment';
 import type { Help } from '@variance-authority/package/help';
-import { readSourceRecords, restampHelpStore, sourceIndexPath } from '@variance-authority/sense';
+import { readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity } from '@variance-authority/sense';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, openSearchIndex, type SearchIndex } from './search-index.js';
 import { storeHeadOf, type StoreHead } from './store-layout.js';
@@ -157,12 +157,13 @@ export async function readAgain(held: Help | undefined, root: string, options: {
 }
 
 /**
- * Full-byte digest of the published source manifest. This is freshness
- * provenance, including bookkeeping generations; absent when nothing is published.
+ * The published source manifest, read once: its full-byte digest, the freshness provenance that moves with
+ * bookkeeping generations too, and the identity of the source facts it names, which a metadata-only rewrite
+ * keeps. Absent when nothing is published.
  */
-export async function indexManifestDigest(index: string): Promise<string | undefined> {
+export async function indexManifest(index: string): Promise<{ readonly digest: string; readonly source: string | undefined } | undefined> {
   const bytes = await readFile(index).catch(() => undefined);
-  return bytes === undefined ? undefined : hexDigestOf(bytes);
+  return bytes === undefined ? undefined : { digest: hexDigestOf(bytes), source: sourcePublicationIdentity(bytes) };
 }
 
 /**

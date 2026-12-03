@@ -248,7 +248,7 @@ export interface NativeHelp {
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
-  sourcePublicationIdentity?(index: string): string | null;
+  sourcePublicationIdentity?(manifest: Uint8Array): string | null;
   reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
@@ -337,9 +337,9 @@ export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8A
   return entry('restampHelpStore')(bytes, generatedAt);
 }
 
-/** Identity of source facts, retained when a writer proves only metadata changed. */
-export function sourcePublicationIdentity(index: string): string | undefined {
-  return entry('sourcePublicationIdentity')(index) ?? undefined;
+/** Identity of the source facts the manifest bytes `manifest` name, retained when a writer proves only metadata changed. */
+export function sourcePublicationIdentity(manifest: Uint8Array): string | undefined {
+  return entry('sourcePublicationIdentity')(manifest) ?? undefined;
 }
 
 /** Keep a proven equivalent publication and rebind its source-manifest provenance when needed. */
