@@ -154,7 +154,7 @@ export const HELP: Served<Help> = {
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
 export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
-export { concurrentOf, formatConcurrent } from './tools/concurrent.js';
+export { concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';

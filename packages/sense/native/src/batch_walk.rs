@@ -4,6 +4,7 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::{HashMap, HashSet};
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -71,8 +72,8 @@ pub(crate) type Kept<'k> = &'k (dyn Fn(&str, &str) -> Option<crate::read::Read> 
 /// reach a different closure. It does not enter a target `held` names: the
 /// seeds are read whatever they are, and the files the caller already holds a
 /// record for are the boundary of what a warm update has to open
-/// (`source_update.rs`). A file whose content `kept` answers is not opened:
-/// its parse is the kept one. `world` is the caller's, built once per run
+/// (`source_update.rs`). A file whose content `kept` answers reuses its parse
+/// after validating the working bytes for a Git identity. `world` is the caller's, built once per run
 /// over the same tree ([`neighbours`](super::neighbours)), so a warm update
 /// that walks round after round builds Rust's module tree, and parses every
 /// `.rs` file for it, once rather than every round. The tree is built before
@@ -205,7 +206,7 @@ where
 }
 
 /// Read `files` from Git, answering from `kept` every tracked one whose
-/// content it holds rather than opening it; with each answer, whether `kept` gave it.
+/// content it holds, after checking the working bytes; with each answer, whether `kept` gave it.
 /// `from_blob` is told of every tracked file read, and whether its bytes were the blob named.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn read_kept(
@@ -248,7 +249,7 @@ pub(super) fn read_kept(
 }
 
 /// Read `files` off the disk, answering from `kept` every one `identities`
-/// names content it holds for, rather than opening it; with each answer,
+/// names content it holds for, checking working bytes for Git identities; with each answer,
 /// whether `kept` gave it.
 pub(super) fn read_held(
     root: &str,
@@ -281,8 +282,21 @@ fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept:
     // default a fresh read applies (`acquire.rs`), not none.
     let limit = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     let bytes = read.size.as_ref().map(|size| u64::from(size.bytes));
-    let over = bytes.or_else(|| std::fs::metadata(Path::new(root).join(file)).ok().map(|entry| entry.len())).is_none_or(|bytes| bytes > limit);
-    (!over).then_some(read)
+    let path = Path::new(root).join(file);
+    let over = bytes.or_else(|| std::fs::metadata(&path).ok().map(|entry| entry.len())).is_none_or(|bytes| bytes > limit);
+    if over {
+        return None;
+    }
+    if let Some(hex) = identity.strip_prefix("git:") {
+        let oid = git::parse_oid(hex.as_bytes())?;
+        let file = std::fs::File::open(path).ok()?;
+        let mut source = Vec::new();
+        file.take(limit + 1).read_to_end(&mut source).ok()?;
+        if source.len() as u64 > limit || !crate::parse_origin::names(&oid, &source) {
+            return None;
+        }
+    }
+    Some(read)
 }
 
 /// Every row in order: a hit as `kept` gave it, a miss as `fresh` read it.
@@ -368,128 +382,5 @@ pub(super) fn resolve_all(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    type Row = (String, Option<u8>);
-
-    /// Each file's row, kept flag and targets come from that file, in the wave's
-    /// order, whether the wave is one slice, a few, or slices that do not divide it.
-    #[test]
-    fn a_sliced_wave_keeps_every_file_on_its_own_row() {
-        let wave: Vec<String> = (0..7).map(|n| format!("f{n}.ts")).collect();
-        let oids: Vec<Option<Oid>> = (0..7u8).map(|n| (n % 2 == 0).then_some([n; 20])).collect();
-        let expected: Vec<Row> = wave.iter().zip(0u8..).map(|(file, n)| (file.clone(), (n % 2 == 0).then_some(n))).collect();
-        for slice in [1, 3, 7, 16] {
-            let reading = |files: &[String], oids: Vec<Option<Oid>>| {
-                assert_eq!(files.len(), oids.len());
-                let rows: Vec<Row> = files.iter().zip(&oids).map(|(file, oid)| (file.clone(), oid.map(|oid| oid[0]))).collect();
-                (rows, oids.iter().map(Option::is_some).collect())
-            };
-            let resolving = |files: &[String], rows: &[Row]| {
-                files.iter().zip(rows).map(|(file, (row, _))| vec![format!("{file} read {row}")]).collect()
-            };
-            let (read, kept, targets) = read_resolved(&wave, slice, oids.clone(), reading, resolving);
-            assert_eq!(read, expected, "slice {slice}");
-            assert_eq!(kept, oids.iter().map(Option::is_some).collect::<Vec<_>>(), "slice {slice}");
-            assert_eq!(targets, wave.iter().map(|file| vec![format!("{file} read {file}")]).collect::<Vec<_>>(), "slice {slice}");
-        }
-    }
-
-    /// macOS spells every temporary directory through a link, and the resolver
-    /// answers through links: a walk from a linked root lands its imports and
-    /// spells its alias candidates as from the canonical root.
-    #[cfg(unix)]
-    #[test]
-    fn a_walk_from_a_linked_root_lands_as_from_its_canonical_root() {
-        let base = std::env::temp_dir().join(format!("sense-walk-linked-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let real = base.join("real");
-        let files = [
-            ("tsconfig.json", r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "@app/*": ["src/*"] } } }"#),
-            ("src/a.ts", "import './b';\nimport type { Missing } from '@app/missing';\n"),
-            ("src/b.ts", "export {};\n"),
-        ];
-        for (file, text) in files {
-            std::fs::create_dir_all(real.join(file).parent().unwrap()).unwrap();
-            std::fs::write(real.join(file), text).unwrap();
-        }
-        let root = base.join("linked");
-        std::os::unix::fs::symlink(&real, &root).unwrap();
-        let known: HashMap<String, u32> = files.iter().map(|(file, _)| (*file).to_owned()).zip(0..).collect();
-        let parsing = |paths: &[&str]| {
-            let held = |path: &str| files.iter().find(|(file, _)| *file == path).map(|(_, text)| *text);
-            paths.iter().map(|path| held(path).map(|text| crate::read_any::read_file(path, text, &oxc_allocator::Allocator::default(), true))).collect()
-        };
-        let texting = |_: &str| None;
-        let world = World::new(Some(&known), None).reading(&parsing, &texting);
-        let options = GraphOptions {
-            root: root.to_string_lossy().into_owned(),
-            seeds: vec!["src/a.ts".to_owned()],
-            largest_file: None,
-            readers: None,
-            tsconfig: crate::resolve::Tsconfig::from_js(None),
-            condition_names: None,
-            include_parses: false,
-        };
-        let walked = walk_beyond(options, &HashMap::new(), &[], Arc::new(Listing::default()), &world, &Neighbours::default(), &|_| true, &|_, _| None, &FromBlob::default(), &TreeObjects::default());
-        let _ = std::fs::remove_dir_all(&base);
-        assert_eq!(walked.targets[0].first, ["src/b.ts", ""]);
-        assert!(walked.targets[0].candidates.contains(&"src/missing".to_owned()), "{:?}", walked.targets[0].candidates);
-    }
-
-    /// A warm update walks round after round over one tree: the world it is
-    /// handed reads every `.rs` file for Rust's module tree once, not per round.
-    #[cfg(feature = "grammars")]
-    #[test]
-    fn rounds_over_one_world_read_the_module_tree_once() {
-        use std::sync::Mutex;
-        let files = [("src/lib.rs", "mod a;\nmod b;\n"), ("src/a.rs", "use crate::b;\n"), ("src/b.rs", "pub fn b() {}\n")];
-        let root = std::env::temp_dir().join(format!("sense-walk-rounds-{}", std::process::id()));
-        for (file, text) in files {
-            std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
-            std::fs::write(root.join(file), text).unwrap();
-        }
-        let known: HashMap<String, u32> = files.iter().map(|(file, _)| (*file).to_owned()).zip(0..).collect();
-        let asked = Mutex::new(Vec::<String>::new());
-        let parsing = |paths: &[&str]| {
-            asked.lock().unwrap().extend(paths.iter().map(|path| (*path).to_owned()));
-            let held = |path: &str| files.iter().find(|(file, _)| *file == path).map(|(_, text)| *text);
-            paths.iter().map(|path| held(path).map(|text| crate::read_any::read_file(path, text, &oxc_allocator::Allocator::default(), true))).collect()
-        };
-        let texting = |_: &str| None;
-        let world = World::new(Some(&known), None).reading(&parsing, &texting);
-        let round = |seed: &str| {
-            let options = GraphOptions {
-                root: root.to_string_lossy().into_owned(),
-                seeds: vec![seed.to_owned()],
-                largest_file: None,
-                readers: None,
-                tsconfig: crate::resolve::Tsconfig::from_js(None),
-                condition_names: None,
-                include_parses: false,
-            };
-            let listing = Arc::new(Listing::default());
-            walk_beyond(options, &HashMap::new(), &[], listing, &world, &Neighbours::default(), &|_| true, &|_, _| None, &FromBlob::default(), &TreeObjects::default())
-        };
-        let (first, second) = (round("src/lib.rs"), round("src/a.rs"));
-        let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(first.targets[0].first, ["src/a.rs", "src/b.rs"]);
-        assert_eq!(second.targets[0].first, ["src/b.rs"]);
-        let mut asked = asked.into_inner().unwrap();
-        asked.sort_unstable();
-        assert_eq!(asked, ["src/a.rs", "src/b.rs", "src/lib.rs"]);
-    }
-
-    #[test]
-    fn an_empty_wave_reads_and_resolves_nothing() {
-        let (read, kept, targets) = read_resolved(
-            &[],
-            SLICE,
-            Vec::new(),
-            |_: &[String], _| -> (Vec<Row>, Vec<bool>) { panic!("nothing to read") },
-            |_: &[String], _: &[Row]| -> Vec<Vec<String>> { panic!("nothing to resolve") },
-        );
-        assert!(read.is_empty() && kept.is_empty() && targets.is_empty());
-    }
-}
+#[path = "batch_walk_tests.rs"]
+mod tests;

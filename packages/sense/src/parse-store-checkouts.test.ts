@@ -139,6 +139,31 @@ describe('the checkouts a parse store answers', () => {
     expect(await records(right)).toBe(alone);
   });
 
+  it.each([{}, { packs: false }])('checks actual bytes when a clean filter preserves their length and Git identity, with %o', async (options) => {
+    const left = await checkout('left');
+    const right = await checkout('rght', async (root) => {
+      await write(root, 'packages/a/src/rght.ts', 'export const side = 3;\n');
+      await write(root, '.gitattributes', 'entry.ts filter=same\n');
+      git(root, 'config', 'filter.same.clean', "sed 's/rght/left/g'");
+      git(root, 'config', 'filter.same.smudge', 'cat');
+    });
+    const entry = 'packages/a/src/entry.ts';
+    const blob = (root: string) => execFileSync('git', ['rev-parse', `HEAD:${entry}`], { cwd: root, encoding: 'utf8' });
+    expect(blob(right)).toBe(blob(left));
+
+    process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-alone-');
+    await updateSourceIndex(right, options);
+    const alone = await records(right);
+    expect((await openSourceIndexFile(sourceIndexPath(right))).stored.records.get(entry)?.record.edges)
+      .toContainEqual({ to: 'packages/a/src/rght.ts', kind: 'imports' });
+
+    process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-shared-');
+    await updateSourceIndex(left, options);
+    const shared = await updateSourceIndex(right, options);
+    expect(shared.parsed).toBeLessThan(shared.files);
+    expect(await records(right)).toBe(alone);
+  });
+
   // A wave this small is read off the disk, and each file's bytes are told from its blob as they are read.
   it('parses nothing again for a checkout of blobs another read off the disk', async () => {
     process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-shared-');

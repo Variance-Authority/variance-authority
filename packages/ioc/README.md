@@ -96,7 +96,7 @@ register hooks: Vitest's `setupFiles`, Jest's `setupFilesAfterEnv`, Mocha's
 call, below.
 
 The `afterEach` serves a party that keeps state per test rather than resetting
-it, as [the isolator](https://variance-authority.dev/reference/packages/isolator)
+it, as [the isolator](https://variance-authority.dev/docs/isolation)
 does: the driver tells it a file started when the setup runs, a test started
 before the handlers run, and a test ended after the `afterEach` hooks.
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, plannedIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
@@ -157,10 +157,10 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
 }
 
 /** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
-export async function concurrentSource(root: string): Promise<Answering> {
+export async function concurrentSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
   const selected = await selectMainline(root);
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
-  const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name));
-  return { answer: () => formatConcurrent(read), at: undefined };
+  const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name), plannedIn(input));
+  return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
 }

@@ -283,6 +283,7 @@ variance ask retried-tests              # the cases the runner retried whose att
 variance ask not-run                    # the checks a test declared and an attempt passed without executing
 variance ask containment --after 2026-01-01    # how far commits since that day reached across package boundaries
 variance ask concurrent                 # which other worktrees and open pull requests change what this checkout changes
+variance ask concurrent --files <path>:<first>-<last>   # before an edit: which of them change the files and lines you plan to change
 variance ask decisions --subject story:card   # what reviewers decided on it, read with the share token
 variance ask concerns --build ci-42           # what reviewers flagged as suspect on the subjects that build showed, and why
 ```
@@ -858,8 +859,11 @@ its cases entered or hold as a precondition, and under `--since` each changed
 file its cases are named for, entered or hold as a precondition. A file its
 runs never loaded says nothing of the text they ran over, so it is neither
 another text nor one that did not exist. The test files that ran over your text
-share one line. A group that ran over another text, or whose text is not known,
-is named. A file a group read that did not exist at the commit it ran at is
+share one line. Under `--since`, a group that ran over a changed file's text at
+the diff's base is said to, with its time, as in `src/pay.test.ts ran over
+src/pay.ts as it is at the diff's base`, since that is the text your change
+starts from and not another one. A group that ran over another text, or whose
+text is not known, is named. A file a group read that did not exist at the commit it ran at is
 said so, as in `src/extra.ts did not exist where src/fee.test.ts ran`, while a
 commit or a text this clone lacks leaves the text not known. Every file a group
 read is said: a group that ran over your text of one file and another text of
@@ -909,8 +913,10 @@ test file when that file is said part by part, `landed` with ISO `first` and
 `commit` and `landed` of each later run in part that may have run them: every
 one when no case is named, else each that does not say which cases it laid. `files` names the asked files they are compared on when fewer than
 all. Then `text` is `held` when they ran over your text of every file they are
-compared on, else `other`, with `other` naming the files they ran another text
-of, `absent` the ones that did not exist where they ran, `held` the ones whose
+compared on, under `--since` `base` when they ran over no other text and the
+diff's base text of some, else `other`, with `other` naming the files they ran
+another text of, `base` the changed files whose text at the diff's base they
+ran over, `absent` the ones that did not exist where they ran, `held` the ones whose
 text is yours when not every one is, and `region` as `same`, `changed`, `gone`
 or `{ "unknown": <why> }`. `unknown` says why the text of the files none of
 those name is not known, and `assumed: true` marks a group the record did not
@@ -962,7 +968,7 @@ src/checkout/total.test.ts
   a test file — 4 named cases declared here, which is what changed rather than what was reached:
     applies a percentage discount [total.test.ts::applies a percentage discount]
     ...
-src/checkout/total.test.ts ran over another text of src/checkout/total.ts, in a run that landed 2 hours ago.
+src/checkout/total.test.ts ran over src/checkout/total.ts as it is at the diff's base, in a run that landed 2 hours ago.
 ```
 
 Two of those lines are findings and neither is a percentage. A changed region
@@ -994,9 +1000,10 @@ and with `--suite`, or with no suites declared, it is refused. A ref that does
 not read as a diff is one `undiffed` refusal at exit 2, before any record is read.
 
 Under the regions, the answer says which changed files the test files it names
-ran over and when, as an answer about one file does, with no region. Record
-before you read: a case that ran another text of a changed file is evidence
-about that text, not about your change. A changed region a case ran over, where
+ran over and when, as an answer about one file does, with no region, and says
+which ran over a changed file's text at the diff's base. Record before you
+read: a case that ran another text of a changed file is evidence about that
+text, not about your change. A changed region a case ran over, where
 a run over another text has landed since, says which case ran it is not known.
 When no listed case covers it, the first line counts it as covered only in
 another text, apart from the regions nothing covered. When the record names no
@@ -2722,17 +2729,8 @@ commands is recorded by wrapping each. Only a suite of kind `job` can be recorde
 anything else is refused before the command runs, because the row replaces the
 suite's record.
 
-A job is atomic: it runs whole, from nothing, or not at all. Skipping belongs
-before it or to `variance select`, never inside it, so a job keeps no cache of its
-own and no output from an earlier run. Recording the same commit twice then names
-the same files. A step that finds its output current reads nothing, and the record
-comes out short.
-
-The record is of file access, not file use. A file the job opened counts whether
-or not it changed the output, which runs a job too often and never too rarely. What
-it reads through something else is not seen: a tool asking `git`, `watchman` or
-`variance` for an answer opens their stores, not your files. Declare those files
-under `before`.
+[The file tracer](https://variance-authority.dev/docs/file-tracer) explains what
+the record holds, why a job runs whole, and what it cannot see.
 
 It needs `strace`, so it records on Linux. On a Mac, start from Docker rather than
 waiting for CI: run the same commands in a Linux container with `strace`, in a
@@ -2751,11 +2749,6 @@ incomplete. A job with an
 incomplete record, or none, is selected. So is one whose command failed. A command
 that reports what it found by its exit names that exit with `--complete-on <exit>`:
 the record stays whole, and the exit is still the job's.
-
-Files outside the repository are not selected on, and a file the job has never
-read is not seen: a new page the build would pick up does not select it. Declare
-what the recorder cannot see under the suite's `before`: a server the job leaves
-running, or the workflow that starts it.
 
 ### `cargo`: record a Cargo suite
 
@@ -2792,9 +2785,9 @@ what a function is and what is not recorded.
 
 ### `janus`: the old tests on the new code
 
-A change that rewrites code and its tests together can pass because the tests
-were rewritten to agree. `variance janus` answers whether the tests as they stood
-before the change still pass on the code after it:
+`variance janus` runs the tests as they stood before a change on the code after
+it. [Janus](https://variance-authority.dev/docs/janus) explains why, and why a
+run of it can be trusted; this section is its reference:
 
 ```bash
 variance janus --since origin/main --file src/value.test.js -- <test command>
@@ -2809,8 +2802,7 @@ commit rolls back this way, its added and deleted files with its edits. A file
 neither side holds is refused, and so is a deleted file whose folder was
 deleted with it.
 
-Nothing is written: no checkout, no copy and no worktree, so the run starts as
-fast as the command does. Two preloads in `NODE_OPTIONS` serve the files through
+Two preloads in `NODE_OPTIONS` serve the files through
 `fs` and Node's module loader, in every Node process the command starts: their
 text, their existence, their stats, their place in a folder's listing and how a
 `require` or an `import` of a path resolves to them, past a hidden file to what
