@@ -1752,14 +1752,14 @@ every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
 published: it is asked as the update starts when the index is missing or
 another release's, and places that index at the path it is given while the
-checkout is listed. With `layer: true`, as `variance index` passes and readers
+checkout is listed. With `layer` true, as `variance index` passes and readers
 do not, it is also asked over an index of this release that an update started
 from a fetched one, with that index's path as its fourth argument, `held`:
 `fetch` places an index only when the merge base moved, and the addon writes
 the checkout's own part over it. What `fetch` returns names the base it was
 layered over, which the update keeps beside the index, as
 `sourceIndexLayered(path)` reads it, only once it started from the placed index;
-a rebuild or `dropSourceIndex` removes it. When another checkout's index of this release
+an update that rebuilds or drops the index removes it. When another checkout's index of this release
 opens for an update with none of its own, the update starts from that one,
 aborts the `signal` it gave `fetch`, and does not wait for it.
 The addon tries a fetched index after every other checkout's, and trusts a record
