@@ -15,7 +15,7 @@ fn rows(root: &Path, query: &str, files: &[String], signatures: &[String]) -> (V
     let folded = Folded::of(query).expect("a name");
     let reader = Reader::new(root, 0);
     reader.signed_at.set(signatures.to_vec()).unwrap();
-    let found = reader.folded(&folded, files);
+    let found = reader.folded(&folded, files, None);
     let hits = &found.lines;
     let lines = (0..hits.file.len())
         .map(|at| format!("{}:{}{}:{}", files[hits.file[at] as usize], hits.line[at], if found.edited[at] { "~" } else { "" }, hits.text[at]))
@@ -116,7 +116,7 @@ fn a_reading_from_below_a_linked_worktrees_top_rules_files_out_on_its_primary_ch
     grep_signatures::add(&signatures, rows.iter().map(|(blob, words)| (*blob, words.as_slice())).collect());
 
     let below = worktree.join("src");
-    let found = Reader::new(&below, 0).folded(&Folded::of("loaduser").expect("a name"), &["body.ts".to_owned(), "other.ts".to_owned()]);
+    let found = Reader::new(&below, 0).folded(&Folded::of("loaduser").expect("a name"), &["body.ts".to_owned(), "other.ts".to_owned()], None);
 
     assert_eq!(found.read, Read { stored: 1, disk: 0, ruled_out: 1 }, "the file the primary checkout's signature rules out is not read");
     assert_eq!(found.lines.text, ["  LoadUser(id);"]);
@@ -144,7 +144,7 @@ fn folded_search_cost() {
                 reader.signed_at.set(signed.to_vec()).unwrap();
                 reader.store(&files);
                 let began = std::time::Instant::now();
-                let found = reader.folded(&folded, &files);
+                let found = reader.folded(&folded, &files, None);
                 let Read { stored, disk, ruled_out } = found.read;
                 println!(
                     "query={query} way={way} run={run} files={} lines={} ruled_out={ruled_out} stored={stored} disk={disk} total_ms={}",
