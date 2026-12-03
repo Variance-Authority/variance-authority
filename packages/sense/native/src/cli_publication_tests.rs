@@ -158,3 +158,28 @@ fn preserved_source_identity_still_refreshes_edited_added_and_deleted_readmes() 
     fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/alternate.ts"}"#).unwrap();
     assert!(fixture.publish().starts_with("questions: published"));
 }
+
+#[test]
+fn a_readme_touched_with_its_bytes_unchanged_keeps_the_questions() {
+    let fixture = Fixture::new();
+    let readme = Path::new(&fixture.root).join("README.md");
+    let stamp = crate::file_stamp::stamp(&readme);
+    let later = fs::metadata(&readme).unwrap().modified().unwrap() + std::time::Duration::from_secs(60);
+    File::options().write(true).open(&readme).unwrap().set_modified(later).unwrap();
+    assert_ne!(crate::file_stamp::stamp(&readme), stamp);
+    fixture.carry();
+
+    assert!(fixture.publish().starts_with("questions: kept"));
+}
+
+#[test]
+fn a_readme_no_asked_file_reads_edited_keeps_the_questions() {
+    let fixture = Fixture::new();
+    fs::write(Path::new(&fixture.root).join("src/README.md"), "A nearer `Widget` description.\n").unwrap();
+    assert!(fixture.publish().starts_with("questions: published"));
+    // The root's README is looked for above `src/index.ts`, and the nearer one is read.
+    fs::write(Path::new(&fixture.root).join("README.md"), "The `Widget` is described nearer to it.\n").unwrap();
+
+    assert!(fixture.publish().starts_with("questions: kept"));
+    assert_eq!(fixture.mention(), "A nearer `Widget` description.");
+}

@@ -6,10 +6,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
-use rayon::prelude::*;
 use crate::help_store::{self, graph_digest, read_head};
 use crate::off_thread::{off_thread, OffThread};
-use crate::publication_inputs::{self, Input, State};
+use crate::publication_inputs::{self, Input};
 
 pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str, manifest: &str, source: &str, packages: &str) -> Option<(String, crate::source_query::SourceTree)> {
     let at = format!("{index}.help.bin");
@@ -19,8 +18,7 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
     let [inputs, held_source] = crate::stored::read_sections(&mut file, help_store::FORMAT, help_store::VERSION, [(publication_inputs::COLUMN, 1), (publication_inputs::SOURCE, 1)]).ok()?;
     if held_source != source.as_bytes() { return None; }
     let inputs: Vec<Input> = serde_json::from_slice(&inputs).ok()?;
-    let check = || inputs.par_iter().all(|input| input.state != State::Unknown && publication_inputs::state(Path::new(graph_root), &input.path) == input.state);
-    if !match crate::acquire::opening_pool(None, inputs.len()) { Ok(pool) => pool.install(check), Err(_) => check() } { return None; }
+    if !publication_inputs::all_hold(Path::new(graph_root), &inputs) { return None; }
     let tree = std::fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
     if graph_digest(&tree) != graph { return None; }
     let tree = crate::source_query::SourceTree::read(&tree, "").ok()?;

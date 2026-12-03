@@ -1,23 +1,108 @@
-//! Files consulted outside source facts, including absent nearer READMEs.
+//! What a fresh publication saw of files outside source facts, absent nearer
+//! READMEs included, and whether each of those observations still stands.
 // compass: variance-authority.report.agent-surface
 
+use std::fs;
+use std::io;
 use std::path::Path;
+
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+
 use crate::file_stamp::{self, Stamp};
+use crate::help_store::graph_digest;
 
-#[derive(PartialEq, Serialize, Deserialize)]
-pub(crate) enum State { Missing, Present(Stamp), Unknown }
+/// What a probe found at a path that was there.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Kind { File, Directory, Symlink }
 
-#[derive(Serialize, Deserialize)]
+/// One observation, as narrow as what the fresh path used: a probe keeps only
+/// the kind, a read the bytes and a listing the names. A stamp is taken before
+/// the read it vouches for, so a change racing the read is a miss, never a keep.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum State {
+    Missing,
+    Kind(Kind),
+    Read { stamp: Stamp, digest: String },
+    Names { stamp: Stamp, digest: String },
+    Canonical(String),
+    Unknown,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Input { pub path: String, pub state: State }
 
-pub(crate) fn state(root: &Path, path: &str) -> State {
-    match std::fs::metadata(root.join(path)) {
-        Ok(metadata) => file_stamp::of(&metadata).map_or(State::Unknown, State::Present),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => State::Missing,
+/// What is at `path`: through a link when `follow`, the link itself otherwise.
+pub(crate) fn probed(path: &Path, follow: bool) -> State {
+    let found = if follow { fs::metadata(path) } else { fs::symlink_metadata(path) };
+    match found {
+        Ok(metadata) if metadata.file_type().is_symlink() => State::Kind(Kind::Symlink),
+        Ok(metadata) if metadata.is_dir() => State::Kind(Kind::Directory),
+        Ok(_) => State::Kind(Kind::File),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => State::Missing,
         Err(_) => State::Unknown,
+    }
+}
+
+/// `path`'s bytes, and the observation that holds while they stay the same.
+pub(crate) fn read(path: &Path) -> io::Result<(Vec<u8>, State)> {
+    let stamp = file_stamp::stamp(path);
+    let bytes = fs::read(path)?;
+    let state = stamp.map_or(State::Unknown, |stamp| State::Read { stamp, digest: graph_digest(&bytes) });
+    Ok((bytes, state))
+}
+
+/// The names in directory `path`, sorted, and the observation that holds
+/// while the same names are there.
+pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
+    let stamp = file_stamp::stamp(path);
+    let (listed, digest) = listing(path)?;
+    let state = stamp.map_or(State::Unknown, |stamp| State::Names { stamp, digest });
+    Ok((listed, state))
+}
+
+fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
+    let mut entries = fs::read_dir(path)?.map(|entry| entry.map(|entry| entry.file_name())).collect::<io::Result<Vec<_>>>()?;
+    entries.sort();
+    let joined: Vec<u8> = entries.iter().flat_map(|name| name.as_encoded_bytes().iter().copied().chain([0])).collect();
+    Ok((entries.iter().map(|name| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
+}
+
+/// Where `path` resolves, links on the way followed.
+pub(crate) fn canonical(path: &Path) -> State {
+    match fs::canonicalize(path) {
+        Ok(resolved) => State::Canonical(resolved.to_string_lossy().into_owned()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => State::Missing,
+        Err(_) => State::Unknown,
+    }
+}
+
+/// Whether what `input` saw under `root` still stands. A stamp that moved is
+/// settled by the bytes or names it vouched for; `Unknown` never holds.
+pub(crate) fn holds(root: &Path, input: &Input) -> bool {
+    let path = root.join(&input.path);
+    match &input.state {
+        State::Missing | State::Kind(Kind::File | Kind::Directory) => probed(&path, true) == input.state,
+        State::Kind(Kind::Symlink) => probed(&path, false) == input.state,
+        State::Read { stamp, digest } => file_stamp::stamp(&path).as_ref() == Some(stamp) || fs::read(&path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
+        State::Names { stamp, digest } => file_stamp::stamp(&path).as_ref() == Some(stamp) || listing(&path).is_ok_and(|(_, listed)| listed == *digest),
+        State::Canonical(_) => canonical(&path) == input.state,
+        State::Unknown => false,
+    }
+}
+
+/// Whether every one of `inputs` holds, checked on every core at once.
+pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
+    let check = || inputs.par_iter().all(|input| holds(root, input));
+    match crate::acquire::opening_pool(None, inputs.len()) {
+        Ok(pool) => pool.install(check),
+        Err(_) => check(),
     }
 }
 
 pub(crate) const COLUMN: &str = "publication.inputs";
 pub(crate) const SOURCE: &str = "publication.source";
+
+#[cfg(test)]
+#[path = "publication_inputs_tests.rs"]
+mod tests;
