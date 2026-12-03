@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { native } from './addon.js';
 import { openImmutableLog } from './immutable-log.js';
+import { parseStoresFor } from './parse-store.js';
 import {
   publishedSources,
   readPublishedSources,
@@ -195,6 +197,17 @@ describe('the published source index', () => {
     }
   }
 
+  /** Each file of the parse store `checkout` writes, and of the signatures beside it, by its digest; locks aside. */
+  async function storeOf(checkout: string): Promise<Record<string, string>> {
+    const at = dirname((await parseStoresFor(checkout))![0]!);
+    const files = (await readdir(at, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile() && !entry.name.endsWith('.lock'));
+    const digests = await Promise.all(files.map(async (entry) => {
+      const path = join(entry.parentPath, entry.name);
+      return [path, createHash('sha256').update(await readFile(path)).digest('hex')] as const;
+    }));
+    return Object.fromEntries(digests.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
+  }
+
   it("starts a worktree's index from its primary checkout's, reading only the files that differ", async () => {
     await worktrees(['same', 'edited', 'damaged'], async ([same, edited, damaged]) => {
       const primary = await updateSourceIndex(root);
@@ -237,8 +250,10 @@ describe('the published source index', () => {
   it("starts a worktree's index from another worktree's that keeps its cache inside it, reading no file again", async () => {
     await worktrees(['first', 'second'], async ([first, second]) => {
       expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      const donor = await storeOf(first!);
       const seeded = await updateSourceIndex(second!);
       expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 5, reread: 0, parsed: 0 });
+      expect(await storeOf(first!)).toEqual(donor);
       expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
     }, true);
   });
@@ -250,8 +265,13 @@ describe('the published source index', () => {
       expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
       await writeFile(join(second!, 'lib/extra.ts'), 'export const extra = 3;\n');
       execFileSync('git', ['add', 'lib/extra.ts'], { cwd: second! });
+      const donor = await storeOf(first!);
+      expect(Object.keys(donor).map((path) => basename(path))).toEqual(expect.arrayContaining(['parses.bin', 'signatures.bin']));
       const seeded = await updateSourceIndex(second!);
       expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 6, parsed: 1 });
+      // The added file's parse and signature are written to this worktree's store, never the other's.
+      expect(await storeOf(first!)).toEqual(donor);
+      expect(Object.keys(await storeOf(second!)).length).toBeGreaterThan(0);
       expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
     }, true);
   });

@@ -1738,7 +1738,7 @@ they import, rather than all of it. An index that is missing, damaged or another
 release's starts from the same index of another checkout of the repository, its
 primary checkout's first, and reads only the files that differ from it; `from`
 names that index. A record of it that holds a parse stands only where the
-parse store that checkout fills, in whichever cache it is, holds the same
+parse store that checkout fills, where this run would find it, holds the same
 parse of the blob, so a file the other checkout edited without telling git is
 read again. That store is read, never written, and a file resolved again
 here takes its parse from it as from this checkout's own. With no such index, it reads

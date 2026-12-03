@@ -289,7 +289,7 @@ async function overAnotherRelease(path: string): Promise<boolean> {
 
 /**
  * The index named `name` as every other checkout of the repository keeps it for `where`, the primary first, where one does,
- * with the parse store that checkout fills: its records are proven against that store, wherever its cache is.
+ * with the parse store that checkout fills: its records are proven against that store, where this run would find it.
  */
 async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
   const repository = repositoryRoot(where);

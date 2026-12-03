@@ -39,7 +39,7 @@ pub struct UpdateOptions {
 #[derive(Clone)]
 pub struct OtherIndex {
     pub index: String,
-    /// The parse store that checkout fills, wherever its cache is: read after
+    /// The parse store that checkout fills, where this run would find it: read after
     /// `stores` and never written, it proves the records started from.
     pub store: Option<String>,
 }
