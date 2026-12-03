@@ -224,3 +224,15 @@ fn a_file_neither_the_disk_nor_the_objects_hold_is_recorded_as_not_held() {
     assert_eq!(below.1, Outcome::Failed, "a blob fetched later is read then");
     assert!(below.0.contains("out.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it"), "{}", below.0);
 }
+
+#[test]
+fn a_file_left_out_where_the_objects_cannot_be_read_keeps_the_disk_answer() {
+    let (record, outcome) = left_out("acquire-sparse-replaced", false, |root| {
+        let (kept, left) = (git(root, &["rev-parse", "HEAD:in.ts"]), git(root, &["rev-parse", "HEAD:out.ts"]));
+        git(root, &["replace", &kept, &left]);
+        TreeObjects::default()
+    });
+
+    assert_eq!(outcome, Outcome::Failed);
+    assert!(!record.contains("is not held"), "a store this scan cannot read says nothing of what git holds: {record}");
+}

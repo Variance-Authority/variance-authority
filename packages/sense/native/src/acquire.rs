@@ -208,15 +208,13 @@ pub(crate) fn absent(
     if missing.is_empty() {
         return;
     }
-    let objects = store.held(at);
-    let mut reader = objects.as_deref().map(Objects::reader);
+    // A store this scan cannot read says nothing of what git holds, and the
+    // disk's answer stands.
+    let Some(objects) = store.held(at) else { return };
+    let mut reader = objects.reader();
     let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     for (row, oid) in missing {
-        let file = &files[row];
-        read[row] = match reader.as_mut() {
-            Some(reader) => committed(file, &oid, reader, largest, digests.unwrap_or(false), symbols),
-            None => not_held(file),
-        };
+        read[row] = committed(&files[row], &oid, &mut reader, largest, digests.unwrap_or(false), symbols);
     }
 }
 

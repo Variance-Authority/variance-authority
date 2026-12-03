@@ -458,11 +458,11 @@ returns to the indexed digest.
 
 A sparse checkout leaves tracked files out of the working tree, and the commit
 still holds them. Such a file is read from the blob Git's index names for it,
-or, under a sparse index, from the tree of the directory the index holds whole.
-The source scan reads it so, and its record is the same whatever number of
-files a run reads. The package manifests that say which package owns a file,
-the resolver, the use lines of `ask uses --consumer`, `ask grep` and
-`ask orient` read it so too. The workspace's member list is read from the
+or, under a sparse index, from the tree of the directory a sparse index lists
+as one entry. The source scan reads it the same way, and its record is the
+same whatever number of files a run reads. The package manifests that say which
+package owns a file, the resolver, the use lines of `ask uses --consumer`,
+`ask grep` and `ask orient` read it the same way too. The workspace's member list is read from the
 disk, so a member the cone leaves out is not a package of its own.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file
