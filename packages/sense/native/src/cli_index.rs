@@ -382,7 +382,13 @@ fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
             } else {
                 String::new()
             };
-            format!("dependency lexicon: {read}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
+            // A catalogue not made again counts no unresolved entry: its rows were kept, perhaps under new stamps.
+            let kept = match (one.unresolved, one.restamped) {
+                (Some(_), _) => String::new(),
+                (None, 0) => "kept: ".to_owned(),
+                (None, edited) => format!("kept, {edited} edited {} stamped again: ", if edited == 1 { "manifest" } else { "manifests" }),
+            };
+            format!("dependency lexicon: {read}{kept}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
         }
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
     }

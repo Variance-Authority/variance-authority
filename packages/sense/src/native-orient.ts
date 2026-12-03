@@ -367,6 +367,8 @@ export interface NativeDependencyLexicon {
     readonly appended: number;
     /** The requests file was written whole, because its base or the names a request is internal to moved. */
     readonly rebuilt: boolean;
+    /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
+    readonly restamped: number;
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;

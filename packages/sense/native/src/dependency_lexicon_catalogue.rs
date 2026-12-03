@@ -12,11 +12,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::segment::{encode_as, u32s, u8s, Collected, Column, Strings};
+use crate::segment::{column, encode_as, u32s, u8s, Collected, Column, Strings, NONE};
 use crate::stored::{same_length, Stored, U32s};
 
 use super::finds::{self, Finds};
-use super::{Api, Owner};
+use super::Owner;
 
 const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 2: a purpose holds stems cut to a fixed point, so a catalogue of one-pass stems is read again.
@@ -28,7 +28,11 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 const PROJECT: u8 = 7;
 /// 8: version 7 could pair a provider with a project input's stamp taken after the resolver read it.
 /// 9: a path is held by what was seen there, a file's bytes or a directory's names, not by its size and time.
-const VERSION: u8 = 9;
+/// 10: the stamps are text of their own, out of the dictionary, so a catalogue is stamped again by its bytes, and an
+/// owner row holds the name the package owner reads, so one manifest's edit is settled against its row alone.
+const VERSION: u8 = 10;
+/// The version that first wrote both. An older catalogue's are not read: a refresh reuses nothing in it.
+const SETTLED: u8 = 10;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the
@@ -72,6 +76,7 @@ impl Made {
         // Kept apart from the query dictionary, so a resolver probe never renumbers a published name.
         let inputs = serde_json::to_vec(&(project, &self.project_inputs)).expect("project inputs are strings");
         columns.push(u8s("project", inputs));
+        columns.extend(stamp_columns(&self.stamps));
         encode_as(FORMAT, VERSION, columns)
     }
 
@@ -80,6 +85,7 @@ impl Made {
         let mut collected = Collected::default();
         for owner in &self.owners {
             collected.extend([owner.manifest.as_str(), owner.directory.as_str(), owner.name.as_str()]);
+            collected.extend(owner.internal.as_deref());
             collected.extend(owner.kinds.keys().map(String::as_str));
         }
         collected.extend(self.manifests.iter().map(String::as_str));
@@ -90,10 +96,10 @@ impl Made {
             collected.extend(install.offers.iter().map(|offer| offer.0.as_str()));
         }
         collected.extend(self.entries.iter().map(|entry| entry.0.as_str()));
-        for (at, value) in &self.stamps { collected.extend([at.as_str(), value.as_str()]); }
         if finds { self.finds.collect(&mut collected); }
         let mut strings = Strings::of(collected);
-        let ids = |values: &mut dyn Iterator<Item = &str>| values.map(|value| strings.id(value)).collect::<Vec<_>>();
+        let owner_internal: Vec<u32> = self.owners.iter().map(|owner| owner.internal.as_deref().map_or(NONE, |name| strings.id(name))).collect();
+        let ids =|values: &mut dyn Iterator<Item = &str>| values.map(|value| strings.id(value)).collect::<Vec<_>>();
         let kinds: Vec<_> = self.owners.iter().flat_map(|owner| owner.kinds.iter()).collect();
         let offers: Vec<_> = self.installs.iter().flat_map(|install| install.offers.iter()).collect();
         let mut blob = Vec::new();
@@ -104,6 +110,7 @@ impl Made {
             u32s("owners.directory", ids(&mut self.owners.iter().map(|owner| owner.directory.as_str()))),
             u32s("owners.name", ids(&mut self.owners.iter().map(|owner| owner.name.as_str()))),
             u32s("owners.kinds", offsets(&self.owners, |owner| owner.kinds.len())),
+            u32s("owners.internal", owner_internal),
             u32s("kinds.package", ids(&mut kinds.iter().map(|(package, _)| package.as_str()))),
             u8s("kinds.kind", kinds.iter().map(|(_, kind)| KINDS.iter().position(|known| known == *kind).unwrap_or(3) as u8).collect()),
             u32s("manifests", ids(&mut self.manifests.iter().map(String::as_str))),
@@ -122,8 +129,6 @@ impl Made {
             u32s("entries.id", ids(&mut self.entries.iter().map(|entry| entry.0.as_str()))),
             u32s("entries.blob", blob_offsets),
             u8s("blob", blob),
-            u32s("stamps.path", ids(&mut self.stamps.iter().map(|stamp| stamp.0.as_str()))),
-            u32s("stamps.value", ids(&mut self.stamps.iter().map(|stamp| stamp.1.as_str()))),
             u32s("summary", self.summary.to_vec()),
         ];
         let found = if finds { self.finds.columns(&strings) } else { Vec::new() };
@@ -138,12 +143,23 @@ impl Made {
     pub fn encode_before_finds(&self) -> Vec<u8> { encode_as(FORMAT, FINDS - 1, self.columns(false)) }
 }
 
+/// The stamps as text of their own, with the offset of each path and each value in it. Written last, so a
+/// catalogue stamped again copies every column before them as it lies.
+fn stamp_columns(stamps: &[(String, String)]) -> [Column; 2] {
+    let mut text = Vec::new();
+    let mut ends = vec![0u32];
+    for value in stamps.iter().flat_map(|(at, seen)| [at, seen]) { text.extend_from_slice(value.as_bytes()); ends.push(text.len() as u32); }
+    [u8s("stamps.text", text), u32s("stamps.off", ends)]
+}
+
 /// A catalogue read in place.
 pub(super) struct Catalogue<'a> {
     pub project: &'a [u8],
     stored: Stored<'a>,
     written: u8,
     owners: [U32s<'a>; 4],
+    /// Each owner row's name as the package owner reads it, [`NONE`] for none; absent before [`SETTLED`].
+    owner_internal: Option<U32s<'a>>,
     kinds: (U32s<'a>, &'a [u8]),
     manifests: U32s<'a>,
     internal: U32s<'a>,
@@ -152,7 +168,8 @@ pub(super) struct Catalogue<'a> {
     installs: [U32s<'a>; 3],
     offers: (U32s<'a>, U32s<'a>, &'a [u8]),
     entries: (U32s<'a>, U32s<'a>, &'a [u8]),
-    stamps: (U32s<'a>, U32s<'a>),
+    /// Absent from a catalogue written before [`SETTLED`].
+    stamps: Option<(U32s<'a>, &'a [u8])>,
     summary: U32s<'a>,
     finds: Option<Finds<'a>>,
 }
@@ -172,6 +189,7 @@ impl<'a> Catalogue<'a> {
             project: if written >= PROJECT { stored.u8s("project")? } else { &[] },
             owners: [stored.u32s("owners.manifest")?, stored.u32s("owners.directory")?, stored.u32s("owners.name")?,
                 stored.offsets("owners.kinds", owner_rows, kinds.len())?],
+            owner_internal: if written >= SETTLED { Some(stored.u32s("owners.internal")?) } else { None },
             kinds: (kinds, stored.u8s("kinds.kind")?),
             manifests: stored.u32s("manifests")?,
             internal: stored.u32s("internal")?,
@@ -182,7 +200,7 @@ impl<'a> Catalogue<'a> {
                 stored.offsets("installs.offers", install_rows, offers.len())?],
             offers: (offers, stored.u32s("offers.entry")?, stored.u8s("offers.opened")?),
             entries: (stored.u32s("entries.id")?, stored.offsets("entries.blob", entry_rows, blob.len())?, blob),
-            stamps: (stored.u32s("stamps.path")?, stored.u32s("stamps.value")?),
+            stamps: if written >= SETTLED { Some(stamps(&stored)?) } else { None },
             summary: stored.u32s("summary")?,
             finds: if written >= FINDS { Some(Finds::open(&stored, entry_rows)?) } else { None },
             stored,
@@ -190,11 +208,11 @@ impl<'a> Catalogue<'a> {
         };
         let c = &catalogue;
         same_length(owner_rows, &[("owners.directory", c.owners[1].len()), ("owners.name", c.owners[2].len())])?;
+        if let Some(internal) = c.owner_internal { same_length(owner_rows, &[("owners.internal", internal.len())])?; }
         same_length(c.kinds.0.len(), &[("kinds.kind", c.kinds.1.len())])?;
         same_length(pair_rows, &[("pairs.package", c.pairs[1].len()), ("pairs.install", c.pairs[2].len())])?;
         same_length(install_rows, &[("installs.package", c.installs[1].len())])?;
         same_length(c.offers.0.len(), &[("offers.entry", c.offers.1.len()), ("offers.opened", c.offers.2.len())])?;
-        same_length(c.stamps.0.len(), &[("stamps.value", c.stamps.1.len())])?;
         same_length(4, &[("summary", c.summary.len())])?;
         let refers = (0..pair_rows).all(|row| (c.pairs[0].at(row) as usize) < owner_rows && (c.pairs[2].at(row) as usize) < install_rows)
             && (0..c.offers.1.len()).all(|row| (c.offers.1.at(row) as usize) < entry_rows);
@@ -204,13 +222,28 @@ impl<'a> Catalogue<'a> {
 
     fn text(&self, column: &U32s, row: usize) -> &'a str { self.stored.text(column.at(row)) }
 
-    pub fn owners(&self) -> Vec<Owner> {
-        (0..self.owners[0].len()).map(|row| {
-            let kinds: BTreeMap<String, &'static str> = self.owners[3].range(row)
-                .map(|at| (self.text(&self.kinds.0, at).to_owned(), KINDS[(self.kinds.1[at] as usize).min(3)])).collect();
-            Owner { manifest: self.text(&self.owners[0], row).to_owned(), directory: self.text(&self.owners[1], row).to_owned(),
-                name: self.text(&self.owners[2], row).to_owned(), declared: kinds.keys().cloned().collect(), kinds }
-        }).collect()
+    pub fn owners(&self) -> Vec<Owner> { (0..self.owners[0].len()).map(|row| self.owner(row)).collect() }
+
+    fn owner(&self, row: usize) -> Owner {
+        let kinds: BTreeMap<String, &'static str> = self.owners[3].range(row)
+            .map(|at| (self.text(&self.kinds.0, at).to_owned(), KINDS[(self.kinds.1[at] as usize).min(3)])).collect();
+        Owner { manifest: self.text(&self.owners[0], row).to_owned(), directory: self.text(&self.owners[1], row).to_owned(),
+            name: self.text(&self.owners[2], row).to_owned(), declared: kinds.keys().cloned().collect(), kinds,
+            internal: self.owner_internal.map(|internal| internal.at(row)).filter(|&id| id != NONE).map(|id| self.stored.text(id).to_owned()) }
+    }
+
+    /// The owner row of `manifest`, found by the order the rows are written in; none for a manifest that did not read.
+    pub fn owner_of(&self, manifest: &str) -> Option<Owner> {
+        let (mut low, mut high) = (0, self.owners[0].len());
+        while low < high {
+            let middle = (low + high) / 2;
+            match self.text(&self.owners[0], middle).cmp(manifest) {
+                std::cmp::Ordering::Less => low = middle + 1,
+                std::cmp::Ordering::Greater => high = middle,
+                std::cmp::Ordering::Equal => return Some(self.owner(middle)),
+            }
+        }
+        None
     }
 
     pub fn manifests(&self) -> Vec<&'a str> { (0..self.manifests.len()).map(|row| self.text(&self.manifests, row)).collect() }
@@ -239,37 +272,28 @@ impl<'a> Catalogue<'a> {
 
     pub fn entry_blob(&self, row: usize) -> &'a [u8] { &self.entries.2[self.entries.1.range(row)] }
 
+    /// Every path the catalogue was read from and what was seen there; none from a catalogue older than [`SETTLED`].
     pub fn stamps(&self) -> Vec<(&'a str, &'a str)> {
-        (0..self.stamps.0.len()).map(|row| (self.text(&self.stamps.0, row), self.text(&self.stamps.1, row))).collect()
+        let Some((ends, text)) = self.stamps else { return Vec::new() };
+        let at = |row: usize| std::str::from_utf8(&text[ends.range(row)]).expect("stamps were checked as text on open");
+        (0..ends.len().saturating_sub(1) / 2).map(|row| (at(2 * row), at(2 * row + 1))).collect()
     }
 
     pub fn summary(&self) -> [u32; 4] { [0, 1, 2, 3].map(|at| self.summary.at(at)) }
 
-    /// Every entry's reading, decoded; none when one does not read.
-    pub fn readings(&self) -> Option<Vec<Api>> {
-        (0..self.entries()).map(|row| super::codec::read_api(self.entry_blob(row))).collect()
+    /// The rows of the entries whose reading holds `text`, found in their bytes: none is decoded.
+    pub fn entries_holding(&self, text: &str) -> Vec<usize> {
+        let holds = |bytes: &[u8]| memchr::memmem::find(bytes, text.as_bytes()).is_some();
+        if !holds(self.entries.2) { return Vec::new(); }
+        (0..self.entries()).filter(|&row| holds(self.entry_blob(row))).collect()
     }
 
-    /// This catalogue's rows to write again under `stamps`, each entry's blob carried as it is and `apis` its
-    /// [`Self::readings`] for the tables a question finds it by; none when the project inputs do not read.
-    pub fn restamped(&self, stamps: Vec<(String, String)>, apis: &[Api]) -> Option<Made> {
-        let (_, project_inputs) = serde_json::from_slice::<(String, Vec<(String, String)>)>(self.project).ok()?;
-        let entries: Vec<(String, Vec<u8>)> = (0..self.entries()).map(|row| (self.entry_id(row).to_owned(), self.entry_blob(row).to_vec())).collect();
-        Some(Made {
-            owners: self.owners(),
-            manifests: self.manifests().into_iter().map(str::to_owned).collect(),
-            internal: self.internal().into_iter().map(str::to_owned).collect(),
-            pairs: (0..self.pairs()).map(|row| {
-                let (owner, package, install) = self.pair(row);
-                MadePair { owner, package: package.to_owned(), install, issues: self.issues(row).map(str::to_owned).collect() }
-            }).collect(),
-            installs: (0..self.installs[0].len()).map(|row| MadeInstall {
-                key: self.text(&self.installs[0], row).to_owned(), package: self.text(&self.installs[1], row).to_owned(),
-                offers: self.offers(row).map(|(specifier, entry, opened)| (specifier.to_owned(), entry, opened)).collect(),
-            }).collect(),
-            finds: finds::Made::of(apis.iter().map(Some)),
-            entries, stamps, project_inputs, summary: self.summary(),
-        })
+    /// These bytes with `stamps` in place of the ones they hold, every other column copied as it lies.
+    pub fn restamped(&self, stamps: &[(String, String)]) -> Vec<u8> {
+        let mut columns: Vec<Column> = self.stored.columns().into_iter().filter(|(name, _, _)| !name.starts_with("stamps."))
+            .map(|(name, width, bytes)| column(name.to_owned(), width, bytes.to_vec())).collect();
+        columns.extend(stamp_columns(stamps));
+        encode_as(FORMAT, self.written, columns)
     }
 
     /// The version this catalogue was written at, when it is older than the one this release writes: its columns
@@ -284,4 +308,13 @@ impl<'a> Catalogue<'a> {
 
     /// A string's id in the dictionary the finds tables are keyed by; none for a string the catalogue never wrote.
     pub fn id_of(&self, value: &str) -> Option<u32> { self.stored.id_of(value) }
+}
+
+/// The stamps' offsets and text, checked to hold whole text, a path and a value to a row.
+fn stamps<'a>(stored: &Stored<'a>) -> Result<(U32s<'a>, &'a [u8]), String> {
+    let text = stored.u8s("stamps.text")?;
+    let values = stored.u32s("stamps.off")?.len().saturating_sub(1);
+    let ends = stored.offsets("stamps.off", values, text.len())?;
+    let whole = values % 2 == 0 && (0..values).all(|row| std::str::from_utf8(&text[ends.range(row)]).is_ok());
+    if whole { Ok((ends, text)) } else { Err("stamps that are not a path and a value to a row".to_owned()) }
 }

@@ -82,7 +82,9 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
   reason. The dependencies are kept the same way, and a manifest edit that
-  changes no workspace's name or declared dependencies keeps them too.
+  changes no workspace's name or declared dependencies keeps them too. A kept
+  line says so, as `dependency lexicon: kept: …`, and names the manifests whose
+  edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live

@@ -46,7 +46,7 @@ fn made() -> Made {
     ];
     let kinds: BTreeMap<String, &'static str> = packages.iter().map(|package| (package.to_string(), "dependency")).collect();
     let owners = ["app", "lib"].map(|directory| Owner { manifest: format!("{directory}/package.json"), directory: directory.to_owned(),
-        name: directory.to_owned(), declared: kinds.keys().cloned().collect(), kinds: kinds.clone() });
+        name: directory.to_owned(), internal: Some(directory.to_owned()), declared: kinds.keys().cloned().collect(), kinds: kinds.clone() });
     let readings: Vec<Option<Api>> = entries.iter().map(|bytes| read_api(bytes)).collect();
     Made {
         finds: finds::Made::of(readings.iter().map(Option::as_ref)),

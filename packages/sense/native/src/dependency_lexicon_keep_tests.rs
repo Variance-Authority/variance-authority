@@ -154,8 +154,23 @@ fn a_manifest_edit_no_owner_reads_resolves_nothing_again_and_answers_as_cold() {
     fixture.write("package.json", r#"{"name":"app","version":"2.0.0","description":"An app.","dependencies":{"kit":"2"}}"#);
 
     let settled = fixture.refresh().unwrap();
-    assert_eq!((settled.unchanged, settled.unresolved), (false, None), "the catalogue is not made again");
+    assert_eq!((settled.unchanged, settled.unresolved, settled.restamped), (false, None, 1), "the catalogue is only stamped again");
     assert_eq!(fixture.kept(), Ok(true), "the edit is settled once");
+    let warm = fs::read(&fixture.catalogue).unwrap();
+    fs::remove_file(&fixture.catalogue).unwrap();
+    fs::remove_file(&fixture.sites).unwrap();
+    fixture.refresh().unwrap();
+    assert!(warm == fs::read(&fixture.catalogue).unwrap(), "the warm catalogue is the cold one, byte for byte");
+}
+
+#[test]
+fn a_manifest_edit_that_moves_only_the_name_the_package_owner_reads_makes_the_catalogue_again() {
+    let fixture = Fixture::new("renamed");
+    assert_eq!(fixture.kept(), Ok(false));
+    // The same owner row, but a name given twice is no name to the package owner.
+    fixture.write("package.json", r#"{"name":"app","name":"app","dependencies":{"kit":"1"}}"#);
+
+    assert_eq!(fixture.refresh().unwrap().restamped, 0);
     let warm = fs::read(&fixture.catalogue).unwrap();
     fs::remove_file(&fixture.catalogue).unwrap();
     fs::remove_file(&fixture.sites).unwrap();

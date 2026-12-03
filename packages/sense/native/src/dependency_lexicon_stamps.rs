@@ -18,6 +18,7 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
+use super::catalogue::Catalogue;
 use super::{Api, Owner};
 use crate::publication_inputs::{observed, stands, State};
 
@@ -90,6 +91,12 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
     paths.insert("package.json".to_owned());
     let mut paths: Vec<String> = paths.into_iter().collect();
     paths.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+    held_as(root, paths, read, held)
+}
+
+/// Each of `paths` with what was seen there: what the refresh's own read saw, or else what `held` says still
+/// stands, or else what is there now.
+pub(super) fn held_as(root: &Path, paths: Vec<String>, read: &HashMap<String, State>, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
     paths.into_par_iter().map(|at| {
         let seen = match (read.get(&at), held.get(at.as_str())) {
             (Some(state), _) => encoded(state),
@@ -115,16 +122,12 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
     inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
 }
 
-/// `held` with what is now at each of `moved`, when every one is a manifest git lists that no entry read: its owner
-/// row is then all the catalogue took from it, and the caller has found that row unchanged. None otherwise.
-pub(super) fn settled(root: &Path, held: &[(&str, &str)], moved: &[&str], listed: &[String], apis: &[super::Api]) -> Option<Vec<(String, String)>> {
-    let listed_only = moved.iter().all(|at| listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok());
-    let read = || apis.iter().flat_map(read_by).any(|path| moved.contains(&path.as_str()));
-    if !listed_only || read() { return None; }
-    Some(held.iter().map(|(at, seen)| {
-        let seen = if moved.contains(at) { encoded(&observed(&root.join(at))) } else { (*seen).to_owned() };
-        ((*at).to_owned(), seen)
-    }).collect())
+/// Whether no entry of `catalogue` read any of `moved`. Only an entry whose bytes hold one of the paths is decoded,
+/// since a path an entry read is written in its reading as it is.
+pub(super) fn unread(catalogue: &Catalogue, moved: &[&str]) -> bool {
+    moved.iter().all(|at| catalogue.entries_holding(at).into_iter().all(|row| {
+        super::codec::read_api(catalogue.entry_blob(row)).is_some_and(|api| !read_by(&api).iter().any(|path| path == at))
+    }))
 }
 
 /// The held paths where what was seen no longer stands.
