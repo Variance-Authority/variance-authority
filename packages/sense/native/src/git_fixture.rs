@@ -79,6 +79,7 @@ pub(crate) fn update_options(root: &Path, index: &Path) -> crate::source_update:
         stores: None,
         packs: Some(false),
         others: None,
+        other_stores: None,
         published: None,
     }
 }

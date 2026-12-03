@@ -30,7 +30,7 @@ import type { NativeGitTree } from './native.js';
 import { realPath } from './resolve.js';
 import { placesOf, type Progress } from './progress.js';
 import { sourceIndexPath } from './source-index.js';
-import { updateNatively } from './native-update.js';
+import { updateNatively, type OtherIndex } from './native-update.js';
 import { parseStoresFor } from './parse-store.js';
 import { listWorktrees, markCheckout } from './test-selection/cache-layers.js';
 import { repositoryRoot } from './test-selection/repository-root.js';
@@ -287,16 +287,24 @@ async function overAnotherRelease(path: string): Promise<boolean> {
   return written !== undefined && written !== SOURCE_INDEX_VERSION;
 }
 
-/** The index named `name` as every other checkout of the repository keeps it for `where`, the primary first, where one does. */
-async function indexesBeside(where: string, name: string): Promise<readonly string[]> {
+/**
+ * The index named `name` as every other checkout of the repository keeps it for `where`, the primary first, where one does,
+ * with the parse store that checkout fills: its records are proven against that store, wherever its cache is.
+ */
+async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
   const repository = repositoryRoot(where);
   const here = realPath(repository);
   const inside = relative(repository, where);
   const listed = await listWorktrees(repository) ?? [];
-  return listed
+  const others = listed
     .filter((checkout) => realPath(checkout) !== here)
-    .map((checkout) => resolve(dirname(sourceIndexPath(resolve(checkout, inside))), name))
-    .filter((index) => existsSync(index));
+    .map((checkout) => resolve(checkout, inside))
+    .map((checkout) => ({ checkout, index: resolve(dirname(sourceIndexPath(checkout)), name) }))
+    .filter(({ index }) => existsSync(index));
+  return Promise.all(others.map(async ({ checkout, index }) => {
+    const store = (await parseStoresFor(checkout))?.[0];
+    return store === undefined ? { index } : { index, store };
+  }));
 }
 
 /** The refusal a reader gives in CI when the index it reads was never published. */

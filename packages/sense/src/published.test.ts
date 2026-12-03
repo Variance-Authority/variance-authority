@@ -174,12 +174,16 @@ describe('the published source index', () => {
     expect(sourceIndexPath(link, cache)).toBe(sourceIndexPath(root, cache));
   });
 
-  /** `run` under a cache of its own, with `names` cut as worktrees of the fixture at its commit. */
-  async function worktrees(names: readonly string[], run: (paths: string[]) => Promise<void>): Promise<void> {
+  /**
+   * `run` under a cache of its own, with `names` cut as worktrees of the fixture at its commit.
+   * `own` leaves every checkout its default cache, inside it, as a checkout with no setting has.
+   */
+  async function worktrees(names: readonly string[], run: (paths: string[]) => Promise<void>, own = false): Promise<void> {
     const layers = await mkdtemp(join(tmpdir(), 'variance-published-layers-'));
     const paths = names.map((name) => join(layers, name));
     const cacheHome = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = join(layers, 'cache');
+    if (own) delete process.env['VARIANCE_AUTHORITY_CACHE'];
+    else process.env['VARIANCE_AUTHORITY_CACHE'] = join(layers, 'cache');
     try {
       for (const path of paths) git('worktree', 'add', '--quiet', '--detach', path);
       await run(paths);
@@ -227,6 +231,16 @@ describe('the published source index', () => {
       expect(primary).toMatchObject({ was: 'missing', files: 5, reread: 0, parsed: 0 });
       expect((await readPublishedSources(primary.path)).records).toEqual(await scanRelations({ root, dirs: ['.'] }));
     });
+  });
+
+  // Each checkout's cache is inside it, so the parses the first one read are in its store, not the second's or the primary's.
+  it("starts a worktree's index from another worktree's that keeps its cache inside it, reading no file again", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      const seeded = await updateSourceIndex(second!);
+      expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 5, reread: 0, parsed: 0 });
+      expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+    }, true);
   });
 
   it('publishes a file it could not read as unknown, rather than leaving it out', async () => {

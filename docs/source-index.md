@@ -255,8 +255,9 @@ A git worktree keeps its own index under
 index` starts from the index of another checkout of the repository, its primary
 checkout's first, and reads only the files that differ from it, as an update
 would, and says which index it started from. A record that holds a parse stands
-only where the cache's parse store holds the same parse of the blob, so a file
-the other checkout edited without telling git is read again here. An index that
+only where the parse store that checkout fills holds the same parse of the
+blob, so a file the other checkout edited without telling git is read again
+here. That store is read wherever its cache is, and never written. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
 no index in any checkout, the first `variance index` reads
@@ -290,10 +291,10 @@ variance index
 Cache the directory the file and its segments sit in, restore it, then run
 `variance index` before any command that reads it. Four rules decide whether a restored index is worth anything.
 
-**Restore it to the same absolute path it was written from.** The checkout root
-is one of the inputs to the digest every record is keyed under, so an index
-restored under a different checkout path keeps every parse and rebuilds every
-record. Runners that check out at a fixed workspace path keep both halves;
+**Restore it to the same absolute path it was written from.** A record holds no
+absolute path, but the index's directory is named for a digest of the checkout
+path, so an index restored under a different checkout path is not found there:
+the run keeps every parse and rebuilds every record. Runners that check out at a fixed workspace path keep both halves;
 runners that use a per-job directory keep the parses only.
 
 **Nothing about the branch or the commit belongs in the key for correctness.**

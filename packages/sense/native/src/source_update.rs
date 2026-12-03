@@ -111,7 +111,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (None, None),
     };
     let chain = if opened.is_some() { read.as_ref() } else { None };
-    let (other, clean) = if opened.is_none() && trusted { seed::chosen(&o) } else { (None, false) }; // and writes what differs over it
+    let (other, clean, beside) = if opened.is_none() && trusted { seed::chosen(&o) } else { (None, false, None) }; // and writes what differs over it
     let seeded = other.is_some();
     // `base`: how many of `segments` are the base, the rest the working layer.
     let (layers, segments, base): (Vec<Layer>, &[Vec<u8>], usize) = match (opened, chain, &other) {
@@ -121,7 +121,13 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (Vec::new(), &[], 0),
     };
     let configured = configured || (seeded && !layers.is_empty());
-    let stores = Stores::read(o.stores.as_deref().unwrap_or_default());
+    // The other checkout's store is read after this one's and never written: its parses prove its
+    // records here. With no store of its own to write first, there is none to read after.
+    let mut looked: Vec<String> = o.stores.clone().unwrap_or_default();
+    if let Some(store) = beside.filter(|store| !looked.is_empty() && !looked.contains(store)) {
+        looked.push(store);
+    }
+    let stores = Stores::read(&looked);
     let store = stores.open();
     let unsigned = crate::grep_signatures::Unsigned::beside(o.stores.as_deref().unwrap_or_default());
     let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();

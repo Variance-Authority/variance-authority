@@ -30,6 +30,10 @@ pub struct UpdateOptions {
     /// another release's — starts from the first of them that reads whole under
     /// the same configuration, and reads only what differs from it.
     pub others: Option<Vec<String>>,
+    /// The parse store each of `others`' checkouts fills, in their order. The
+    /// one started from is read after `stores`, never written: its records are
+    /// proven against the store their checkout filled, wherever that cache is.
+    pub other_stores: Option<Vec<String>>,
     /// This index as CI published it, tried after `others`: a row stands where the tree names its digest.
     pub published: Option<Vec<String>>,
 }

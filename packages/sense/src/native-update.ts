@@ -43,9 +43,17 @@ export interface NativeUpdateOptions {
   readonly packs?: boolean;
   /** This index as the repository's other checkouts keep it, read when this one has none to stand on. */
   readonly others?: string[];
+  /** The parse store each of `others`' checkouts fills, in their order: the one started from proves its records. */
+  readonly otherStores?: string[];
   /** This index as CI published it, read after `others`, its rows trusted where the tree names their digest. */
   readonly published?: string[];
 }
+/** This index as another checkout of the repository keeps it, and the parse store that checkout fills, where one is found. */
+export interface OtherIndex {
+  readonly index: string;
+  readonly store?: string;
+}
+
 /**
  * CI's index as an update fetches it: whether the update is over another
  * release's index, where it was placed, waited on only when asked, and how to
@@ -100,7 +108,7 @@ export async function updateNatively(
   stores?: Promise<readonly string[] | undefined>,
   reading = 'reading the files that changed since the last index',
   packs?: boolean,
-  others?: Promise<readonly string[]>,
+  others?: Promise<readonly OtherIndex[]>,
   published?: CiSourceIndex,
 ): Promise<NativelyUpdated> {
   const tree = await stepped(progress, `listing ${root}`, () => changeTreeOf(root, index, dirs));
@@ -122,8 +130,8 @@ export async function updateNatively(
   const beside = await others ?? [];
   // Asked once, before the download is waited on: the addon is then handed the answer, the one that fits or none.
   const asked = published !== undefined && beside.length > 0 && await published.over;
-  const seeded = asked ? addon.sourceIndexSeed([...beside], config) ?? undefined : undefined;
-  const starts = asked ? (seeded === undefined ? [] : [seeded]) : beside;
+  const seeded = asked ? addon.sourceIndexSeed(beside.map((other) => other.index), config) ?? undefined : undefined;
+  const starts = asked ? beside.filter((other) => other.index === seeded) : beside;
   if (seeded !== undefined) published?.drop();
   const fetched = seeded === undefined ? await published?.placed() : undefined;
   const done = await stepped(progress, reading, () => held.updateIndex({
@@ -137,7 +145,7 @@ export async function updateNatively(
     readable: [...READABLE],
     ...(read === undefined ? {} : { stores: [...read] }),
     ...(packs === undefined ? {} : { packs }),
-    ...(starts.length === 0 ? {} : { others: [...starts] }),
+    ...(starts.length === 0 ? {} : { others: starts.map((other) => other.index), otherStores: starts.map((other) => other.store ?? '') }),
     ...(fetched === undefined ? {} : { published: [fetched] }),
   }));
   return {

@@ -12,12 +12,18 @@ use crate::index::way;
 use crate::index_chain::{read_chain, Chain};
 use crate::parse_store::Opened;
 
-/// The index an update with none to stand on starts from, and whether it is
-/// CI's: a checkout's first, since it is on this machine, then the one fetched.
-pub(super) fn chosen(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool) {
-    match other(o.others.as_deref().unwrap_or_default(), &o.config) {
-        Some(other) => (Some(other), false),
-        None => (other(o.published.as_deref().unwrap_or_default(), &o.config), true),
+/// The index an update with none to stand on starts from, whether it is CI's,
+/// and the parse store its checkout fills: a checkout's first, since it is on
+/// this machine, then the one fetched, which no store of this machine filled.
+pub(super) fn chosen(o: &super::UpdateOptions) -> (Option<(String, Chain)>, bool, Option<String>) {
+    let others = o.others.as_deref().unwrap_or_default();
+    match other(others, &o.config) {
+        Some(other) => {
+            let at = others.iter().position(|path| *path == other.0);
+            let store = at.and_then(|at| o.other_stores.as_ref()?.get(at).filter(|store| !store.is_empty()).cloned());
+            (Some(other), false, store)
+        }
+        None => (other(o.published.as_deref().unwrap_or_default(), &o.config), true, None),
     }
 }
 
