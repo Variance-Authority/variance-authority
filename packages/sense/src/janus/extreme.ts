@@ -1,13 +1,11 @@
 // compass: variance-authority.reach
 /**
- * The steps `protectionOf` breaks a region with: the regions a recorded test
- * entered, the file cut as the recording's probes cut it, the region broken in
- * the extreme, each run in a scratch cache of its own, and how a run's own
- * record has a test end.
+ * What `protectionOf` reads and breaks: the regions a recorded test entered,
+ * the file cut as the recording's probes cut it, the region broken in the
+ * extreme, and how a run's own record has a test end.
  */
 
-import type { StdioOptions } from 'node:child_process';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
@@ -15,7 +13,6 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanRegion } from '../native-journeys.js';
-import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
@@ -25,8 +22,6 @@ import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
 import { breakText } from './break-text.js';
-import type { ExtremePolicy } from './extreme-policy.js';
-import { servedRun } from './serve-base.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -48,49 +43,11 @@ export interface ExtremeRefusal {
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
 export interface Asked {
   readonly region: ExtremeRegion;
+  /** What makes it one region however many tests entered it: its probes, its file, and its identity, or its kind and lines when it has none. */
+  readonly key: string;
   readonly mode: WalkMode | undefined;
   /** The recorded block's {@link regionKey} and digest; undefined when the recording holds no one block at the region's lines. */
   readonly identity: { readonly key: string; readonly digest: string } | undefined;
-}
-
-/** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
-export function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
-  if (configuredCacheRoot(root) !== undefined) {
-    return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
-  }
-  // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
-  if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
-  return undefined;
-}
-
-/**
- * Each run records into a cache of its own under `scratch`, so what a run's
- * record says is that run's: no break folds into the checkout's record or into
- * another run's.
- */
-export function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
-  const stdio: StdioOptions = ['ignore', 2, 2];
-  return async (files: Readonly<Record<string, string>>, deadline: number) => {
-    const cache = await mkdtemp(join(scratch, 'run-'));
-    const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, supervision: { stdio, deadline } });
-    return { served, cache };
-  };
-}
-
-/**
- * The run with nothing broken, and how each test ended in it: `stopped` is
- * undefined for a test the run's record does not say how it ended, which no
- * break can be judged for. Refused when the command cannot start or is still
- * running after the unbroken deadline. `deadline` is what a break may take.
- */
-export async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy): Promise<{ deadline: number; exit: number; stopped: (boolean | undefined)[] } | ExtremeRefusal> {
-  const begun = performance.now();
-  const { served, cache } = await ran({}, policy.unbrokenDeadline);
-  if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
-  if (served.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
-  const stopped = tests.map((test) => judgedBy(root, file, test, cache).stopped);
-  await rm(cache, { recursive: true, force: true });
-  return { deadline: policy.deadlineAfter(performance.now() - begun), exit: served.exit, stopped };
 }
 
 /**
@@ -148,15 +105,17 @@ export function enteredRegions(root: string, file: string, name: string | undefi
           const identity = identityOf(coverage, blocks, region);
           const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
           const held = regions.get(key);
-          if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), mode: walked, identity });
+          if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
         }
       }
     });
   }
-  const order = (a: Asked, b: Asked): number =>
-    a.region.others - b.region.others || codeUnitOrder(a.region.file, b.region.file) || a.region.line - b.region.line || a.region.end - b.region.end;
-  return { test, regions: [...regions.values()].sort(order) };
+  return { test, regions: [...regions.values()].sort(askedOrder) };
 }
+
+/** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */
+export const askedOrder = (a: Asked, b: Asked): number =>
+  a.region.others - b.region.others || codeUnitOrder(a.region.file, b.region.file) || a.region.line - b.region.line || a.region.end - b.region.end;
 
 const breakable = (region: NativeRanRegion, broken: ReadonlySet<string>): boolean => region.entered && region.source && broken.has(region.kind);
 

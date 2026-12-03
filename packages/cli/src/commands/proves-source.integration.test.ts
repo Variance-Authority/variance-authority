@@ -13,10 +13,10 @@ useProvesEnvironment();
 describe('variance proves --source', () => {
     const asks = (file: string, source: string, command: readonly string[]) => run(['proves', '--file', file, '--source', source, '--', ...command]);
 
-    it('names a row for each region of the file, the entry first, with the tests that survived its break', async () => {
+    it('names a row for each region of the file, the entry first, with the tests that survived its break, the source spelled as the record spells it', async () => {
       await recorded();
 
-      const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/sign.check.mjs'));
+      const answered = await asks('test/sign.check.mjs', './src/sign.mjs', records('signs', 'test/sign.check.mjs'));
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
@@ -26,6 +26,16 @@ describe('variance proves --source', () => {
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
         '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
       ]);
+    });
+
+    it('leaves out a test that stops only when its runs go at once, rather than counting a collision as noticing a break', async () => {
+      // The check holds a lock in the checkout while it runs: a second copy started meanwhile stops.
+      const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
+      await recorded({ 'test/locked.check.mjs': locked });
+
+      const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/locked.check.mjs', { file: 'test/sign.check.mjs' }));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('signs: it stops in 2 of 3 unbroken runs at once')]);
     });
 
     it('breaks no more than its cap of regions, and counts the ones past it', async () => {

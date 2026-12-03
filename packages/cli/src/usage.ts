@@ -205,7 +205,7 @@ export const USAGE = [
   'variance cargo   [--suite <name>] [-- <cargo test argument>...]',
   'variance python  [--suite <name>] [-- <pytest argument>...]',
   'variance janus   --since <ref> --file <path>... -- <command>...',
-  'variance proves  --file <path> [--name <name> | --source <path>] -- <command>...',
+  'variance proves  --file <path> [--name <name>] [--source <path>] -- <command>...',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',

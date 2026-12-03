@@ -12,16 +12,17 @@
  * test.
  */
 
+import type { StdioOptions } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { codeUnitOrder } from '@variance-authority/core/segment';
-import { testsRan } from '../journeys.js';
+import { checkoutPath } from '../checkout-path.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
-import { caseSectionsAt } from '../test-selection/case-record.js';
-import { decodeExecutionTests } from '../test-selection/execution-format.js';
-import { baselineOf, cutOf, enteredRegions, extremeBreak, judgedBy, refusedBeforeRuns, runIn, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
+import { recordedCaseNames } from '../recorded-case-names.js';
+import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
+import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import type { ExtremePolicy, Verdict } from './extreme-policy.js';
+import { servedRun } from './serve-base.js';
 
 /** One region, and what each asked test that entered it did when it was broken. */
 export interface ProtectedRegion {
@@ -69,7 +70,7 @@ export interface ProtectionAsk {
   readonly policy: ExtremePolicy;
 }
 
-/** How many breaks run at once: each is a whole run of the command in a scratch cache of its own. */
+/** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. */
 const CONCURRENCY = 4;
 
 interface Entering extends Asked {
@@ -84,8 +85,11 @@ interface Entering extends Asked {
  * configuration names a cache root the runs would record into; when the
  * command cannot start; and when no asked test ends with nothing broken.
  */
-export async function protectionOf({ root, file, name, source, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
+export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
+  const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
+  if (place !== undefined && 'outside' in place) return { refused: place.outside };
+  const source = place?.path;
   const asked = askedTests(root, file, name, policy.broken);
   if ('refused' in asked) return asked;
   const { left } = asked;
@@ -94,11 +98,9 @@ export async function protectionOf({ root, file, name, source, command, cwd, lim
   for (const { test, regions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const { identity, region } = each;
-      const key = `${each.mode ?? ''}\0${region.file}\0${identity === undefined ? `${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
-      const held = entering.get(key) ?? { ...each, tests: new Map() };
+      const held = entering.get(each.key) ?? { ...each, tests: new Map() };
       held.tests.set(test.name, test);
-      entering.set(key, held);
+      entering.set(each.key, held);
     }
   }
   if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
@@ -111,9 +113,7 @@ export async function protectionOf({ root, file, name, source, command, cwd, lim
   }
   const record = performance.now() - begun;
 
-  const order = (a: Entering, b: Entering): number =>
-    a.region.others - b.region.others || codeUnitOrder(a.region.file, b.region.file) || a.region.line - b.region.line || a.region.end - b.region.end;
-  const all = [...entering.values()].sort(order);
+  const all = [...entering.values()].sort(askedOrder);
   const answered = new Map<Entering, ProtectedRegion>();
   const plans: { readonly each: Entering; readonly cut: Cut; readonly identity: NonNullable<Entering['identity']>; readonly broken: Extract<ReturnType<typeof extremeBreak>, { text: string }> }[] = [];
   for (const each of all) {
@@ -155,12 +155,16 @@ export async function protectionOf({ root, file, name, source, command, cwd, lim
   try {
     const ran = runIn(scratch, command, cwd);
     const everyTest = [...new Map(planned.flatMap(({ each }) => [...each.tests])).entries()];
-    const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy);
+    const width = Math.min(CONCURRENCY, planned.length);
+    const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, width);
     if ('refused' in base) return base;
     const judged = new Set<string>();
     everyTest.forEach(([each], at) => {
-      if (base.stopped[at] === false) judged.add(each);
-      else left.push(`${each}: ${base.stopped[at] === undefined ? 'the command leaves no record of how it ended' : `it stops with nothing broken (exit ${base.exit})`}`);
+      const stops = base.stops[at];
+      if (stops === 0) judged.add(each);
+      else if (stops === undefined) left.push(`${each}: the command leaves no record of how it ended`);
+      else if (stops === width) left.push(`${each}: it stops with nothing broken (exit ${base.exit})`);
+      else left.push(`${each}: it stops in ${stops} of ${width} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`);
     });
     if (judged.size === 0) {
       return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${base.exit}), so no break can be judged: ${left.join('; ')}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
@@ -181,7 +185,7 @@ export async function protectionOf({ root, file, name, source, command, cwd, lim
       }
       await rm(cache, { recursive: true, force: true });
     };
-    for (let at = 0; at < planned.length; at += CONCURRENCY) await Promise.all(planned.slice(at, at + CONCURRENCY).map(settle));
+    for (let at = 0; at < planned.length; at += width) await Promise.all(planned.slice(at, at + width).map(settle));
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -210,13 +214,66 @@ function askedTests(root: string, file: string, name: string | undefined, broken
   return { tests, left };
 }
 
-/** The names of the tests the recording holds for a test file. */
+/** The names of the tests the record holds for a test file, in every suite. */
 function testNames(root: string, file: string): string[] | ExtremeRefusal {
+  const place = checkoutPath(root, file);
+  if ('outside' in place) return { refused: place.outside };
   const found = new Set<string>();
-  for (const { recording } of testsRan(root, file)) {
-    const index = caseSectionsAt(recording, ['index']).index;
-    if (index === undefined) continue;
-    for (const test of decodeExecutionTests(index)) if (test.file === file) found.add(test.name);
+  for (const suite of recordedCaseNames(root)) {
+    if ('cases' in suite) for (const each of suite.cases) if (each.file === place.path) found.add(each.name);
   }
   return found.size === 0 ? { refused: `the recording holds no test declared in ${file}` } : [...found];
+}
+
+/** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
+function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
+  if (configuredCacheRoot(root) !== undefined) {
+    return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
+  }
+  // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
+  if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
+  return undefined;
+}
+
+/**
+ * Each run records into a cache of its own under `scratch`, so what a run's
+ * record says is that run's: no break folds into the checkout's record or into
+ * another run's.
+ */
+function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
+  const stdio: StdioOptions = ['ignore', 2, 2];
+  return async (files: Readonly<Record<string, string>>, deadline: number) => {
+    const cache = await mkdtemp(join(scratch, 'run-'));
+    const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, supervision: { stdio, deadline } });
+    return { served, cache };
+  };
+}
+
+/**
+ * `width` runs with nothing broken, at once as the breaks run, and how each
+ * test ended in them: `stops` counts the runs a test stopped in, undefined when
+ * a run's record does not say how it ended, which no break can be judged for.
+ * Refused when the command cannot start or is still running after the
+ * unbroken deadline. `deadline` is what a break may take.
+ */
+async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ deadline: number; exit: number; stops: (number | undefined)[] } | ExtremeRefusal> {
+  const begun = performance.now();
+  const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
+  const elapsed = performance.now() - begun;
+  try {
+    if (runs.some(({ served }) => served === undefined)) return { refused: `\`${command[0]}\` could not be started: no such command` };
+    if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
+    const stops = tests.map((test) => {
+      let count: number | undefined = 0;
+      for (const { cache } of runs) {
+        const { stopped } = judgedBy(root, file, test, cache);
+        count = stopped === undefined || count === undefined ? undefined : count + (stopped ? 1 : 0);
+      }
+      return count;
+    });
+    const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
+    return { deadline: policy.deadlineAfter(elapsed), exit, stops };
+  } finally {
+    await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
+  }
 }

@@ -298,7 +298,8 @@ describe('variance proves', () => {
     await recorded();
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-once-')), 'ran');
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs', { once: marker })]);
+    // One region, so the unbroken run is the one run that records, and the break's leaves none.
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', ...records('adds', 'test/total.check.mjs', { once: marker })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');

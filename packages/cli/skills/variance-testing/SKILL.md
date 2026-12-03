@@ -340,7 +340,9 @@ first, up to 20: a function returns nothing, a branch, continuation or handler
 is skipped. `--name <name>` asks one test of the file, and `--source <path>`
 breaks only the regions of one source file; the two compose. One run serves
 every test that entered the region, and four runs go at once, so the asked
-tests must be safe to run in parallel from one directory. The break is served
+tests must be safe to run in parallel from one directory: the run with nothing
+broken goes as wide, and a test that stops in only some of its copies is left
+out, since its stop on a break could be the copies colliding. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. Each run
