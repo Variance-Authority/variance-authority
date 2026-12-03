@@ -222,9 +222,10 @@ exactly the same 27,748 `open` calls. The readers are not queueing behind the wo
 They are making each other's work more expensive, and the profile says what
 work. `open-profile.mjs` holds the read pool at one reader and then at eight
 over Material UI for five seconds each, and samples the kernel with `spindump`
-every millisecond, with System Integrity Protection on; in the run below the
-read pool itself ran as root, which [the method](#what-these-were-measured-on)
-says more about. Of the samples
+every millisecond, with System Integrity Protection on. In the run below the
+read pool itself ran as root, while the sweep above ran as the user, so the
+profile names the work for a root caller; the same run as the user is not yet
+taken, as [the method](#what-these-were-measured-on) says. Of the samples
 inside `open()`, this is the share spent inside each part of the kernel — the
 parts nest, so the rows do not add up:
 
