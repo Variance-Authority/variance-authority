@@ -790,12 +790,14 @@ every checkout those minutes:
   format that opens, the update starts from that one and drops the download
   without waiting for it. A download that stops part way places nothing, and
   the next update asks again.
-- **An index in this release's format is layered again only when the merge base
-  moves.** The share is not asked while the checkout's merge base with the
-  mainline is the commit its index was layered over. Once it moves past it and
-  the share holds an index at a newer commit, the update downloads only the
-  segments its own index does not hold, and reads again only the files the
-  checkout changed.
+- **`variance index` layers an index it fetched again once the merge base
+  moves.** It asks the share once for each merge base the checkout has with the
+  mainline, and not again while that base stays, so a CI that has not yet
+  published at it is not asked on every run. When the share holds an index at
+  or behind the new base, at a commit other than the one the index stands on,
+  the update downloads only the segments its own index does not hold, and
+  reads again only the files the checkout changed. Commands that only read the
+  index never ask, and an index no fetch was layered under is never replaced.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
   is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
   the share stores each piece once by its content, however many commits name

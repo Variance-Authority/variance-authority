@@ -36,7 +36,15 @@ import { native as addon } from './addon.js';
 import { markCheckout } from './test-selection/cache-layers.js';
 import { openSourceIndexFile, type SourceIndexState } from './source-index-file.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
-import { dropSourceIndex, fetchedSourceIndexPath, sourceIndexWrittenIn, sweepFetchedSourceIndexes } from './source-index-copy.js';
+import {
+  dropSourceIndex,
+  fetchedSourceIndexPath,
+  keepSourceIndexLayered,
+  sourceIndexLayered,
+  sourceIndexWrittenIn,
+  sweepFetchedSourceIndexes,
+  type SourceIndexLayered,
+} from './source-index-copy.js';
 import { usesOf } from './uses.js';
 
 /** One published generation, opened for reading. */
@@ -145,30 +153,37 @@ export interface SourceUpdateOptions {
    */
   readonly dirs?: readonly string[];
   /**
-   * Asked unless the index is damaged: places at `into` one CI published, such
-   * as the mainline's, and says whose it is. The update asks it as it starts,
-   * lists the checkout meanwhile, and offers the addon what it placed to start
-   * from; the addon writes the index, and `into` is removed. Over an index this
-   * release wrote, the fetch places one only once the mainline's base moved past
-   * the one the index was layered over, and the addon writes the checkout's own
-   * part over it. `signal` aborts when another checkout's index fits an update
-   * with none to stand on, which starts from it without waiting: the fetch then
-   * stops and places nothing.
+   * Asked when the index is missing or another release's: places at `into` one
+   * CI published, such as the mainline's, and says whose it is. The update asks
+   * it as it starts, lists the checkout meanwhile, and offers the addon what it
+   * placed to start from; the addon writes the index, and `into` is removed.
+   * `signal` aborts when another checkout's index fits, which the update starts
+   * from without waiting: the fetch then stops and places nothing.
    */
   readonly fetch?: SourceFetch;
+  /**
+   * Ask `fetch` over an index this release wrote too, once an update started
+   * it from a fetched index: `held` names it, and the addon writes the
+   * checkout's part over what `fetch` places. `variance index` asks; a reader
+   * that only brings the index up to date does not.
+   */
+  readonly layer?: boolean;
 }
 
 /**
- * {@link SourceUpdateOptions.fetch}: whose index it placed at `into`, or
- * undefined when it placed none. `over` names the index the update writes, and
- * whether it is one this release wrote.
+ * {@link SourceUpdateOptions.fetch}: whose index it placed at `into`, if any,
+ * and what to keep as the index's layered base: kept once the addon started
+ * from the placed index, and, over `held`, when nothing was placed. `held` is
+ * the index the update writes, given only when it stands, whose segments the
+ * fetch links rather than downloads and whose layered base it reads.
  */
-export type SourceFetch = (
-  root: string,
-  into: string,
-  signal: AbortSignal,
-  over: { readonly index: string; readonly stands: boolean },
-) => Promise<string | undefined>;
+export type SourceFetch = (root: string, into: string, signal: AbortSignal, held?: string) => Promise<SourceFetched | undefined>;
+
+/** What a {@link SourceFetch} placed, and the layered base it asks the update to keep. */
+export interface SourceFetched {
+  readonly whose?: string;
+  readonly layered: SourceIndexLayered;
+}
 
 /** What one update read and what it published. */
 export interface SourceUpdate {
@@ -241,14 +256,17 @@ export async function updateSourceIndex(
   // Dropped when another checkout's index fits: the update starts from that one, and waits on no download.
   const into = fetchedSourceIndexPath(path);
   const dropped = new AbortController();
-  const standing = options.fetch === undefined ? undefined : missing ? Promise.resolve('none' as const) : standingOf(path);
+  const standing = options.fetch === undefined ? undefined : missing ? Promise.resolve('missing' as const) : standingOf(path);
   // Whether the update has no chain of its own: only then does another checkout's index stand in for CI's.
   const over = standing?.then((state) => state !== 'stands');
   const fetching = standing?.then(async (state) => {
     if (state === 'damaged') return undefined;
+    // Over an index that stands, only one an update started from a fetched index is layered again, and only when asked.
+    const held = state === 'stands' ? path : undefined;
+    if (held !== undefined && (options.layer !== true || await sourceIndexLayered(held) === undefined)) return undefined;
     await sweepFetchedSourceIndexes(path);
     // Dropped while the sweep ran: the download is not started at all.
-    return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, { index: path, stands: state === 'stands' });
+    return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, held);
   }).catch(() => undefined);
   // Removed once the fetch ends, whenever that is: `into` is this update's alone, so a fetch that outlives it removes nothing of another's.
   const removed = fetching?.then(() => dropSourceIndex(into)).catch(() => undefined);
@@ -261,7 +279,7 @@ export async function updateSourceIndex(
     over,
     placed: async () => {
       waited = true;
-      return (await fetching) === undefined ? undefined : into;
+      return (await fetching)?.whose === undefined ? undefined : into;
     },
     drop: () => { dropped.abort(); },
   };
@@ -272,9 +290,10 @@ export async function updateSourceIndex(
       dropped.abort();
       if (waited) await removed;
     });
-  const whose = waited ? await fetching : undefined;
+  const answer = waited ? await fetching : undefined;
   if (options.index === undefined) markCheckout(realPath(where));
-  const fetched = whose !== undefined && natively.from === into ? whose : undefined;
+  const fetched = answer?.whose !== undefined && natively.from === into ? answer.whose : undefined;
+  await keepLayered(path, missing || natively.rebuilt !== undefined, natively.refused === undefined ? answer : undefined, fetched !== undefined);
   return {
     path,
     was: missing ? 'missing' : natively.rebuilt ?? 'published',
@@ -291,10 +310,23 @@ export async function updateSourceIndex(
 }
 
 /**
+ * Keep what the index at `path` is now layered over. An index the update
+ * started from the fetched one is layered over it; one that was built or
+ * rebuilt otherwise over none. Over one that stands, a fetch that placed
+ * nothing keeps the merge base it asked about; one the addon did not start
+ * from keeps nothing, so the next update asks again.
+ */
+async function keepLayered(path: string, built: boolean, answer: SourceFetched | undefined, started: boolean): Promise<void> {
+  if (started) await keepSourceIndexLayered(path, answer?.layered);
+  else if (built) await keepSourceIndexLayered(path, undefined);
+  else if (answer !== undefined && answer.whose === undefined) await keepSourceIndexLayered(path, answer.layered);
+}
+
+/**
  * What the index at `path` is to a fetch: one this release wrote, which CI's is
- * layered under only once the mainline's base moved past it; another release's,
- * which CI's replaces; or one that is damaged, which is the primary checkout's
- * to stand in for, by `others`, and never CI's.
+ * layered under again only once the merge base moved; another release's, which
+ * CI's replaces; or one that is damaged, which is the primary checkout's to
+ * stand in for, by `others`, and never CI's.
  */
 async function standingOf(path: string): Promise<'stands' | 'other' | 'damaged'> {
   const written = await sourceIndexWrittenIn(path);

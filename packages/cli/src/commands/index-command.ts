@@ -137,6 +137,7 @@ async function written(request: IndexRequest, alone: Alone): Promise<SourceUpdat
     ...(request.noGit ? { packs: false } : {}),
     ...(request.progress === undefined ? {} : { progress: request.progress }),
     fetch: fetchFromMainline,
+    layer: true,
   }));
   // A scan treats an unwritable cache as a cold next run. This step exists to
   // write it, so a refusal is the answer, and nothing after it has an index to read.

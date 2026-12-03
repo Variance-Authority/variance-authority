@@ -55,13 +55,14 @@ export async function sourceIndexEntryOf(
 
 /**
  * {@link SourceFetch}: places the mainline's index at `into` and says whose it
- * is. Undefined, git not asked, when the repository did not opt in. Says on
- * stderr that the download starts, and why nothing was placed when it was
- * wanted; once `signal` aborts it reads no further piece and says nothing more.
- * Over an index that stands, it places one only at a commit other than the one
- * that index was layered over, and asks nothing while the merge base is it.
+ * is. Undefined, git not asked, when the repository did not opt in. Without an
+ * index held, it says on stderr that the download starts, or why nothing was
+ * placed. Over the index `held`, it asks the share once per merge base, places
+ * only the entry the resolver finds at or behind a base other than the one
+ * last seen, and says nothing unless it downloads. Once `signal` aborts it
+ * reads no further piece and says nothing more.
  */
-export const fetchFromMainline: SourceFetch = async (root, into, signal, over) => {
+export const fetchFromMainline: SourceFetch = async (root, into, signal, held) => {
   // Loaded here: every reader of the index imports this, and a repository that did not opt in loads nothing more.
   const { rootShare } = await import('./mainline-selected.js');
   const { cacheRootFor, rootConfig } = await import('@variance-authority/sense/test-selection');
@@ -73,77 +74,47 @@ export const fetchFromMainline: SourceFetch = async (root, into, signal, over) =
     return undefined;
   }
   if (share?.sourceIndex !== true) return undefined;
+  // Over an index that stands, what stands is read whatever the share says, so nothing is told.
   const missed = (why: string): undefined => {
-    process.stderr.write(`variance: CI's source index was not fetched, so every file is read: ${why}\n`);
+    if (held === undefined) process.stderr.write(`variance: CI's source index was not fetched, so every file is read: ${why}\n`);
     return undefined;
   };
   try {
     const { readerMainline } = await import('../share-lines.js');
-    const chosen = await readerMainline({ share }, process.env, root);
-    const named = 'missing' in chosen ? undefined : chosen;
-    const layered = over.stands ? await layeredOver(over.index) : undefined;
-    // The index stands over the mainline's at the merge base itself: nothing newer can be nearer.
-    if (layered !== undefined && named?.name === layered.mainline && named.base === layered.commit) return undefined;
-    const { mainlineEntry } = await import('./mainline-entry.js');
+    const { sourceIndexLayered, placeSourceIndex } = await import('@variance-authority/sense');
     const name = await sourceIndexEntryName();
-    const found = await mainlineEntry({ share, cacheRoot: cacheRootFor(root) }, name, {
-      env: process.env,
-      cwd: root,
-      ...(named === undefined ? {} : { mainline: named.name, ...(named.base === undefined ? {} : { base: named.base }) }),
-    });
+    const chosen = await readerMainline({ share }, process.env, root);
+    if ('missing' in chosen) return missed(`the share holds no ${name} (unconfigured: nothing answered from ${chosen.missing.join(', ')})`);
+    const base = chosen.base === undefined ? {} : { base: chosen.base };
+    const record = held === undefined ? undefined : await sourceIndexLayered(held);
+    // Asked once per merge base: a CI that has not published at a new base yet is not asked again on every run.
+    if (held !== undefined && (record === undefined || (record.mainline === chosen.name && record.base === chosen.base))) return undefined;
+    const seen = record === undefined ? undefined : { layered: { mainline: record.mainline, commit: record.commit, ...base } };
+    const { mainlineEntry } = await import('./mainline-entry.js');
+    const found = await mainlineEntry({ share, cacheRoot: cacheRootFor(root) }, name, { env: process.env, cwd: root, mainline: chosen.name, ...base });
     signal.throwIfAborted();
-    // Over an index that stands, a share with nothing newer than what it stands on is no news, and none is told.
-    if ('miss' in found) {
-      return over.stands ? undefined : missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
-    }
-    const at = { mainline: found.at.mainline, commit: found.at.commit };
-    if (layered !== undefined && layered.mainline === at.mainline && layered.commit === at.commit) return undefined;
-    const whose = `${at.mainline}'s at ${at.commit.slice(0, 12)}`;
-    const why = !over.stands ? 'this checkout has none, or one another release wrote' : 'this checkout\'s merge base moved past the one its index was layered over';
+    if ('miss' in found) return seen ?? missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
+    const { mainline, commit, distance } = found.at;
+    // The resolver's own verdict: an entry at or behind the merge base, and not the one the index already stands on.
+    const nearer = distance !== undefined && distance >= 0 && (mainline !== seen?.layered.mainline || commit !== seen.layered.commit);
+    if (seen !== undefined && !nearer) return seen;
+    const whose = `${mainline}'s at ${commit.slice(0, 12)}`;
+    const why = held === undefined ? 'this checkout has none, or one another release wrote' : 'this checkout\'s merge base moved, and CI published nearer it';
     process.stderr.write(`variance: fetching ${whose} source index, since ${why}\n`);
     const carried = await found.held.bytes();
     if (!(carried instanceof Uint8Array)) return missed(`the manifest of ${whose} did not read`);
     const images = new Set(found.held.entry.images ?? []);
-    const { placeSourceIndex } = await import('@variance-authority/sense');
     const placed = await placeSourceIndex(into, carried, async (digest) => {
       signal.throwIfAborted();
       if (!images.has(digest)) return undefined;
       const bytes = await found.held.image(digest);
       return bytes instanceof Uint8Array ? bytes : undefined;
-    }, over.stands ? over.index : undefined);
+    }, held);
+    // A placement that failed records nothing, so the next run asks again.
     if (!placed) return missed(`a segment of ${whose} is missing or not what its digest says`);
-    await layeredAt(over.index, at);
-    return whose;
+    return { whose, layered: { mainline, commit, ...base } };
   } catch (error) {
     if (signal.aborted) return undefined;
     return missed(error instanceof Error ? error.message : String(error));
   }
 };
-
-/** The mainline's index an index was last layered over: which mainline, and the commit CI published it at. */
-interface LayeredOver {
-  readonly mainline: string;
-  readonly commit: string;
-}
-
-/** Kept beside the index, as its pieces are: the index's own, gone when nothing reads it. */
-function layeredPath(index: string): string {
-  return `${index}.mainline`;
-}
-
-/** What the index at `index` was last layered over, or undefined when no fetch placed one, or what it kept does not read. */
-async function layeredOver(index: string): Promise<LayeredOver | undefined> {
-  const { readFile } = await import('node:fs/promises');
-  try {
-    const kept = JSON.parse(await readFile(layeredPath(index), 'utf8')) as Partial<LayeredOver>;
-    return typeof kept.mainline === 'string' && typeof kept.commit === 'string' ? { mainline: kept.mainline, commit: kept.commit } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Keep that the index at `index` is layered over `at` next: a write that fails only makes the next update ask the share. */
-async function layeredAt(index: string, at: LayeredOver): Promise<void> {
-  const { writeCoverageBytes } = await import('@variance-authority/sense/test-selection');
-  await writeCoverageBytes(layeredPath(index), Buffer.from(JSON.stringify(at), 'utf8')).catch(() => undefined);
-}
