@@ -60,6 +60,36 @@ impl Layers {
         Some(stores)
     }
 
+    /// The source index each other checkout of the repository keeps for `root`,
+    /// at the same place below its top, the primary first, then git's worktree
+    /// order, with the parse store that checkout fills where one is found: its
+    /// records are proven against that store, where this run would find it.
+    /// bound: one entry per worktree git lists
+    pub(crate) fn indexes_beside(&self, root: &Path) -> Vec<crate::source_update::OtherIndex> {
+        let (Some(checkout), Ok(inside)) = (self.checkout.to_str(), root.strip_prefix(&self.checkout)) else { return Vec::new() };
+        let Some(list) = crate::git::git(checkout, &["worktree", "list", "--porcelain", "-z"], None) else { return Vec::new() };
+        let Ok(list) = std::str::from_utf8(&list) else { return Vec::new() };
+        let here = physical(&self.checkout);
+        let primary = primary_checkout(&self.checkout);
+        let listed = list.split("\0\0").filter_map(|entry| {
+            let mut fields = entry.split('\0');
+            let path = fields.next()?.strip_prefix("worktree ")?;
+            (!fields.any(|field| field.starts_with("prunable") || field == "bare")).then(|| physical(Path::new(path)))
+        });
+        std::iter::once(primary.clone())
+            .chain(listed.filter(|path| *path != primary))
+            .filter(|path| *path != here)
+            .filter_map(|other| {
+                let root = other.join(inside);
+                let layers = Layers::found(&root).ok()?;
+                let index = layers.top.join("source-index.bin");
+                let index = index.is_file().then(|| index.into_os_string().into_string().ok()).flatten()?;
+                let store = layers.parse_store_paths().and_then(|stores| stores.into_iter().next());
+                Some(crate::source_update::OtherIndex { index, store })
+            })
+            .collect()
+    }
+
     #[cfg(feature = "standalone-cli")]
     pub(crate) fn at(root: &Path) -> Option<Self> {
         Self::found(root).ok()
@@ -79,16 +109,24 @@ fn started_of(store: &str) -> Vec<String> {
 
 /// Record that the own store `own` started from `other`, so every later reader
 /// of this checkout, an update or `ask grep`, reads `other` after its own and
-/// never writes it. `other` is added to the stores already named, never put in
-/// their place. Only the checkout's own layer is written; a record that cannot
-/// be written leaves those readers to open the files themselves.
+/// never writes it. `other` is appended as one line in one write to a file
+/// opened for appending, so two checkouts sharing the store that seed at once
+/// both keep theirs, where reading the set and replacing it lost one; a store
+/// two of them add at once is named twice, and readers list it once. Only the
+/// checkout's own layer is written; a record that cannot be written leaves
+/// those readers to open the files themselves.
 pub(crate) fn started_from(own: &str, other: &str) {
-    let mut held = started_of(own);
-    if held.iter().any(|from| from == other) {
+    use std::io::Write;
+    if started_of(own).iter().any(|from| from == other) {
         return;
     }
-    held.push(other.to_owned());
-    let _ = crate::journey_output::replace(&format!("{own}{STARTED_FROM}"), held.join("\n").as_bytes());
+    let at = format!("{own}{STARTED_FROM}");
+    if let Some(parent) = Path::new(&at).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut record) = std::fs::OpenOptions::new().create(true).append(true).open(&at) {
+        let _ = record.write_all(format!("{other}\n").as_bytes());
+    }
 }
 
 /// Add to `stores` the stores each listed one started from, nearest first, the
@@ -117,6 +155,20 @@ pub(crate) fn started_through(stores: &mut Vec<String>) {
 #[napi(js_name = "parseStorePaths")]
 pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()
+}
+
+/// The source index each other checkout of the repository keeps for `root`, the
+/// primary first, with the parse store that checkout fills; none where `root`'s
+/// layers cannot be found. Asked off the JavaScript thread, while git lists the
+/// tree: the one lister of other checkouts' indexes, for the library and the
+/// native CLI alike.
+/// bound: one entry per worktree git lists
+#[napi(js_name = "indexesBeside", ts_return_type = "Promise<OtherIndex[]>")]
+pub fn indexes_beside_of(root: String) -> napi::bindgen_prelude::AsyncTask<crate::off_thread::OffThread<Vec<crate::source_update::OtherIndex>>> {
+    crate::off_thread::off_thread(move || {
+        let root = physical(Path::new(&root));
+        Ok(Layers::found(&root).map(|layers| layers.indexes_beside(&root)).unwrap_or_default())
+    })
 }
 
 fn unspelled(cache: &Path) -> String {
@@ -224,5 +276,32 @@ mod tests {
         started_through(&mut stores);
 
         assert_eq!(stores, [own, first, second], "a checkout seeded later does not take the other's store away");
+    }
+
+    #[test]
+    fn checkouts_sharing_a_store_that_seed_at_once_each_keep_the_store_they_started_from() {
+        let at = std::env::temp_dir().join(format!("sense-started-from-at-once-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        let own = at.join("parses.bin").to_string_lossy().into_owned();
+        let donors: Vec<String> = (0..16).map(|donor| format!("/donor-{donor}/parses.bin")).collect();
+
+        let start = std::sync::Barrier::new(donors.len());
+        std::thread::scope(|scope| {
+            for donor in &donors {
+                scope.spawn(|| {
+                    start.wait();
+                    started_from(&own, donor);
+                });
+            }
+        });
+        let mut stores = vec![own.clone()];
+        started_through(&mut stores);
+        let _ = std::fs::remove_dir_all(&at);
+
+        let mut kept = stores[1..].to_vec();
+        kept.sort();
+        let mut wanted = donors.clone();
+        wanted.sort();
+        assert_eq!(kept, wanted, "no checkout's addition takes another's away");
     }
 }
