@@ -13,10 +13,6 @@ name: open cost
 # file only provisions the runner, so the same command runs anywhere.
 
 on:
-  # TEMPORARY: a workflow GitHub has not seen on the default branch cannot be
-  # dispatched, so the branch that adds it runs it on push. Removed before merge.
-  push:
-    branches: [perf/2058-store-crossover-linux]
   workflow_dispatch:
     inputs:
       rounds:
@@ -53,7 +49,7 @@ jobs:
         uses: ./.github/actions/zigbuild
 
       - name: build sense
-        run: yarn workspace @variance-authority/sense build
+        run: yarn tsc --build packages/sense && node packages/sense/native/build.mjs
 
       # A kernel profile needs perf, and kernel symbols and stacks it may read.
       - name: perf
