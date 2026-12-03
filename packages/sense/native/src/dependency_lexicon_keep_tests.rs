@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::sites::State;
 use super::LexiconRefresh;
@@ -82,6 +83,23 @@ impl Fixture {
     fn git(&self, args: &[&str]) {
         crate::git_fixture::git(&self.root, args);
     }
+
+    /// `path` given a modification time a minute on, its bytes as they were.
+    fn touch(&self, path: &str) {
+        let later = fs::metadata(self.root.join(path)).unwrap().modified().unwrap() + Duration::from_secs(60);
+        fs::File::options().write(true).open(self.root.join(path)).unwrap().set_modified(later).unwrap();
+    }
+
+    /// `node_modules/kit` made a link to `target`, in place of what was there.
+    fn link(&self, target: &str) {
+        let at = self.root.join("node_modules/kit");
+        match fs::symlink_metadata(&at) {
+            Ok(found) if found.is_dir() => fs::remove_dir_all(&at).unwrap(),
+            Ok(_) => fs::remove_file(&at).unwrap(),
+            Err(_) => {}
+        }
+        std::os::unix::fs::symlink(target, at).unwrap();
+    }
 }
 
 #[test]
@@ -132,6 +150,42 @@ fn a_manifest_git_starts_tracking_is_read_with_no_update_of_the_source_index() {
     assert_eq!(fixture.kept(), Ok(false));
     assert_eq!(fixture.kept(), Ok(true));
     fixture.git(&["add", "added/package.json"]);
+
+    assert_eq!(fixture.kept(), Ok(false));
+}
+
+#[test]
+fn files_touched_with_their_bytes_unchanged_and_a_directory_whose_entry_came_and_went_keep_the_lexicon() {
+    let fixture = Fixture::new("touched");
+    assert_eq!(fixture.kept(), Ok(false));
+    for path in ["package.json", "node_modules/kit/package.json", "node_modules/kit/index.d.ts", "node_modules/kit/README.md"] {
+        fixture.touch(path);
+    }
+    fixture.write("node_modules/.passing", "");
+    fs::remove_file(fixture.root.join("node_modules/.passing")).unwrap();
+
+    assert_eq!(fixture.kept(), Ok(true));
+}
+
+#[test]
+fn an_installed_declaration_edited_is_read_again() {
+    let fixture = Fixture::new("edited");
+    assert_eq!(fixture.kept(), Ok(false));
+    fixture.write("node_modules/kit/index.d.ts", "export declare const made: number;\n");
+
+    assert_eq!(fixture.kept(), Ok(false));
+}
+
+#[test]
+fn a_package_linked_to_another_install_of_the_same_manifest_is_read_again() {
+    let fixture = Fixture::new("relinked");
+    fixture.install("store/kit-1", "1.0.0", "make");
+    // The same manifest and README: only the declarations the link now leads to say something else.
+    fixture.install("store/kit-2", "1.0.0", "remake");
+    fixture.link("../store/kit-1");
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    fixture.link("../store/kit-2");
 
     assert_eq!(fixture.kept(), Ok(false));
 }

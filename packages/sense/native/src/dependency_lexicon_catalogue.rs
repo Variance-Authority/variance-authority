@@ -27,7 +27,8 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 /// 7: refreshing compares the project selection and the inputs its resolver consulted.
 const PROJECT: u8 = 7;
 /// 8: version 7 could pair a provider with a project input's stamp taken after the resolver read it.
-const VERSION: u8 = 8;
+/// 9: a path is held by what was seen there, a file's bytes or a directory's names, not by its size and time.
+const VERSION: u8 = 9;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the

@@ -467,7 +467,6 @@ impl Names {
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
-pub(crate) use file_system::file_metadata_stamp;
 use file_system::{listed, not_found};
 
 #[cfg(all(test, unix))]

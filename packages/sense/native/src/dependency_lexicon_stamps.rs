@@ -5,25 +5,22 @@
 //! so it reads none of them: not a manifest, not the git tree, and not a package. Git is asked which manifests it
 //! tracks only once its index file moved since it last answered.
 //!
-//! An installed file is compared by the size and modification time the file system reports, the comparison git
-//! makes for its own index. The `node_modules` directories an owner resolves through are stamped too, because a
-//! package added, removed or relinked changes what a specifier means without touching a file the catalogue read.
+//! Each path is held as the source publications hold what they read: a file by its bytes, a directory by its
+//! names, and a path with nothing there as missing, each with the stamp taken before it was read. A stamp that
+//! moved is settled by the bytes or the names, so a file touched with its bytes unchanged keeps the catalogue.
+//! The `node_modules` directories an owner resolves through are held too, because a package added, removed or
+//! relinked changes what a specifier means without touching a file the catalogue read.
 
 // compass: variance-authority.reach.relations
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 
 use rayon::prelude::*;
 
 use super::{Api, Owner};
-
-/// The stamp the file system reports for `path`, or `absent`.
-pub(super) fn stamp(path: &Path) -> String {
-    let Ok(meta) = fs::metadata(path) else { return "absent".to_owned() };
-    crate::emitted::file_metadata_stamp(&meta)
-}
+use crate::publication_inputs::{observed, stands, State};
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
@@ -66,14 +63,14 @@ fn read_by(api: &Api) -> Vec<String> {
             paths.push(parent.join("README.md").to_string_lossy().into_owned());
         }
     }
-    // The directory's stamp moves when a skill folder is added or removed; each file's when one is edited.
+    // The directory's names change when a skill folder is added or removed; each file's bytes when one is edited.
     paths.extend(skill_homes(api).map(|home| home.to_string_lossy().into_owned()));
     paths.extend(api.skills.iter().flatten().map(|skill| skill.at.clone()));
     paths
 }
 
 /// A `SKILL.md` for every folder under the entry's `skills/`, read or not: one written into a folder that
-/// held none moves from `absent`, which the folder's own directory stamp does not show.
+/// held none is no longer missing, which the names of the folder above it do not show.
 fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     skill_homes(api).flat_map(|home| {
         fs::read_dir(root.join(&home)).into_iter().flatten().flatten()
@@ -82,8 +79,10 @@ fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     }).collect()
 }
 
-/// Every path a catalogue over `apis` and `owners` was read from, each with its stamp, in code-unit order.
-pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String]) -> Vec<(String, String)> {
+/// Every path a catalogue over `apis` and `owners` was read from, each with what was seen there, in code-unit
+/// order: what the refresh's own read saw, or else what the last catalogue saw where that still stood when the
+/// refresh began, or else what is there now.
+pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
     let mut paths: BTreeSet<String> = apis.iter().flat_map(|api| read_by(api)).collect();
     paths.extend(apis.par_iter().flat_map_iter(|api| skill_files(root, api)).collect::<Vec<_>>());
     paths.extend(directories(root, owners));
@@ -92,7 +91,18 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
     paths.insert("package.json".to_owned());
     let mut paths: Vec<String> = paths.into_iter().collect();
     paths.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
-    paths.into_par_iter().map(|at| { let held = stamp(&root.join(&at)); (at, held) }).collect()
+    paths.into_par_iter().map(|at| {
+        let seen = match (read.get(&at), held.get(at.as_str())) {
+            (Some(state), _) => encoded(state),
+            (None, Some(held)) => (*held).to_owned(),
+            (None, None) => encoded(&observed(&root.join(&at))),
+        };
+        (at, seen)
+    }).collect()
+}
+
+fn encoded(state: &State) -> String {
+    serde_json::to_string(state).expect("an observation serializes")
 }
 
 /// A project edit can redirect a re-export inside an otherwise unchanged installed entry.
@@ -106,7 +116,8 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
     inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
 }
 
-/// The stamped paths whose stamp is no longer the one held.
+/// The held paths where what was seen no longer stands.
 pub(super) fn moved<'a>(root: &Path, stamps: &[(&'a str, &'a str)]) -> Vec<&'a str> {
-    stamps.par_iter().filter(|(at, held)| stamp(&root.join(at)) != *held).map(|(at, _)| *at).collect()
+    stamps.par_iter().filter(|(at, held)| !serde_json::from_str(held).is_ok_and(|state| stands(&root.join(at), &state)))
+        .map(|(at, _)| *at).collect()
 }

@@ -130,3 +130,19 @@ fn the_environment_moves_with_what_says_which_index_and_configuration_git_reads_
     assert_ne!(digest(&[("HOME", "/home/a"), ("GIT_INDEX_FILE", "/elsewhere")]), held);
     assert_ne!(digest(&[("HOME", "/home/a"), ("XDG_CONFIG_HOME", "/config")]), held);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_listed_directory_does_not_hold_once_an_entry_of_the_same_name_points_elsewhere() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    for target in ["one", "two"] { fs::create_dir(root.join(target)).unwrap(); }
+    fs::create_dir(root.join("listed")).unwrap();
+    std::os::unix::fs::symlink("../one", root.join("listed/entry")).unwrap();
+    let (_, state) = names(&root.join("listed")).unwrap();
+    let input = Input { path: "listed".to_owned(), state };
+    fs::remove_file(root.join("listed/entry")).unwrap();
+    std::os::unix::fs::symlink("../two", root.join("listed/entry")).unwrap();
+
+    assert!(!holds(root, &input));
+}

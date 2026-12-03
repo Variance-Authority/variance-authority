@@ -18,8 +18,9 @@ use crate::help_store::graph_digest;
 pub(crate) enum Kind { File, Directory, Symlink }
 
 /// One observation, as narrow as what the fresh path used: a probe keeps only
-/// the kind, a read the bytes and a listing the names. A stamp is taken before
-/// the read it vouches for, so a change racing the read is a miss, never a keep.
+/// the kind, a read the bytes and a listing the names, each with its kind and,
+/// for a link, where it points. A stamp is taken before the read it vouches
+/// for, so a change racing the read is a miss, never a keep.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum State {
     Missing,
@@ -54,7 +55,8 @@ pub(crate) fn read(path: &Path) -> io::Result<(Vec<u8>, State)> {
 }
 
 /// The names in directory `path`, sorted, and the observation that holds
-/// while the same names are there.
+/// while the same names are there as the same kinds, each link pointing where
+/// it pointed.
 pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
     let stamp = file_stamp::stamp(path);
     let (listed, digest) = listing(path)?;
@@ -63,10 +65,32 @@ pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
 }
 
 fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
-    let mut entries = fs::read_dir(path)?.map(|entry| entry.map(|entry| entry.file_name())).collect::<io::Result<Vec<_>>>()?;
+    let mut entries = fs::read_dir(path)?.map(|entry| {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        // A link renamed over another of the same name moves where a name resolves, and nothing else in the listing.
+        let target = if kind.is_symlink() { Some(fs::read_link(entry.path())?.into_os_string()) } else { None };
+        Ok((entry.file_name(), if kind.is_symlink() { b'l' } else if kind.is_dir() { b'd' } else { b'f' }, target))
+    }).collect::<io::Result<Vec<_>>>()?;
     entries.sort();
-    let joined: Vec<u8> = entries.iter().flat_map(|name| name.as_encoded_bytes().iter().copied().chain([0])).collect();
-    Ok((entries.iter().map(|name| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
+    let mut joined = Vec::new();
+    for (name, kind, target) in &entries {
+        joined.extend_from_slice(name.as_encoded_bytes());
+        joined.extend([0, *kind]);
+        joined.extend(target.iter().flat_map(|target| target.as_encoded_bytes().iter().copied()));
+        joined.push(0);
+    }
+    Ok((entries.iter().map(|(name, ..)| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
+}
+
+/// What is at `path` as a read or a listing of it vouches for: a file's bytes, a directory's names, or that
+/// nothing is there.
+pub(crate) fn observed(path: &Path) -> State {
+    match probed(path, true) {
+        State::Kind(Kind::File) => read(path).map_or(State::Unknown, |(_, state)| state),
+        State::Kind(Kind::Directory) => names(path).map_or(State::Unknown, |(_, state)| state),
+        other => other,
+    }
 }
 
 /// Where `path` resolves, links on the way followed.
@@ -81,13 +105,17 @@ pub(crate) fn canonical(path: &Path) -> State {
 /// Whether what `input` saw under `root` still stands. A stamp that moved is
 /// settled by the bytes or names it vouched for; `Unknown` never holds.
 pub(crate) fn holds(root: &Path, input: &Input) -> bool {
-    let path = root.join(&input.path);
-    match &input.state {
-        State::Missing | State::Kind(Kind::File | Kind::Directory) => probed(&path, true) == input.state,
-        State::Kind(Kind::Symlink) => probed(&path, false) == input.state,
-        State::Read { stamp, digest } => file_stamp::stamp(&path).as_ref() == Some(stamp) || fs::read(&path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
-        State::Names { stamp, digest } => file_stamp::stamp(&path).as_ref() == Some(stamp) || listing(&path).is_ok_and(|(_, listed)| listed == *digest),
-        State::Canonical(_) => canonical(&path) == input.state,
+    stands(&root.join(&input.path), &input.state)
+}
+
+/// Whether `state`, observed at `path`, still stands.
+pub(crate) fn stands(path: &Path, state: &State) -> bool {
+    match state {
+        State::Missing | State::Kind(Kind::File | Kind::Directory) => probed(path, true) == *state,
+        State::Kind(Kind::Symlink) => probed(path, false) == *state,
+        State::Read { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || fs::read(path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
+        State::Names { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || listing(path).is_ok_and(|(_, listed)| listed == *digest),
+        State::Canonical(_) => canonical(path) == *state,
         State::Unknown => false,
     }
 }

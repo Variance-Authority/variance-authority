@@ -152,7 +152,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         state.seen.as_ref().is_some_and(|seen| seen.iter().copied().eq(chain[base..].iter().map(|reference| reference.digest.as_str()))));
     let held_stamps = catalogue.as_ref().map(Catalogue::stamps).unwrap_or_default();
     let moved = if catalogue.is_some() { stamps::moved(root_path, &held_stamps) } else { Vec::new() };
-    // Stamps of old files cannot notice a newly tracked package manifest, so git is asked which it tracks, but only
+    // What was seen of old files cannot notice a newly tracked package manifest, so git is asked which it tracks, but only
     // once its index moved since it last answered: a refresh with nothing changed asks it nothing.
     let held_listing = catalogue.as_ref().zip(state.as_ref())
         .and_then(|(catalogue, state)| Some((state.tracked?, wanted::still_tracked(&root, state.tracked?, catalogue.manifests())?)));
@@ -231,7 +231,8 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), tsconfig);
+    let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, tsconfig);
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file, seen_end, source.as_deref(), tracked.as_deref())?;
     Ok(refreshed(made.summary, false, appended, rebuilt_whole, reused, Some(unresolved)))
