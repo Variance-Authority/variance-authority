@@ -110,8 +110,15 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         }
         _ => (None, None),
     };
+    // An update with no chain starts from another's and writes what differs over it. Over a chain that
+    // stands, CI's is handed only once the mainline's base moved past it, and becomes the new base.
+    let (other, clean, beside) = match (&opened, trusted) {
+        (None, true) => seed::chosen(&o),
+        (Some(_), true) => seed::moved(&o),
+        _ => (None, false, None),
+    };
+    let opened = if other.is_some() { None } else { opened };
     let chain = if opened.is_some() { read.as_ref() } else { None };
-    let (other, clean, beside) = if opened.is_none() && trusted { seed::chosen(&o) } else { (None, false, None) }; // and writes what differs over it
     let seeded = other.is_some();
     // `base`: how many of `segments` are the base, the rest the working layer.
     let (layers, segments, base): (Vec<Layer>, &[Vec<u8>], usize) = match (opened, chain, &other) {
