@@ -125,6 +125,8 @@ export async function protectionOf({ root, source, file, command, cwd, limit }: 
   const scratch = await mkdtemp(join(tmpdir(), 'variance-protect-'));
   try {
     const ran = runIn(scratch, command, cwd);
+    // Nothing to break: the rows say why, and the command is not run for a baseline nothing is judged by.
+    if (planned.length === 0) return { source, tests: names.length, left, regions: all.map((each) => answered.get(each)!), pastCap: 0, runs, took: { record, verify: 0 } };
     const everyTest = [...new Map(planned.flatMap(({ each }) => [...each.tests])).entries()];
     const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy);
     if ('refused' in base) return base;

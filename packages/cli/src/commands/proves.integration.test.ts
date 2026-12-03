@@ -400,6 +400,77 @@ describe('variance proves', () => {
     expect(answered.out).not.toContain('Noticed');
     expect(answered.out).toContain('Not judged, the run left no record of how the test ended:\n  src/log.mjs:1-3  function log  the command exited 0\n');
   });
+
+  describe('--source', () => {
+    const asks = (file: string, source: string, command: readonly string[]) => run(['proves', '--file', file, '--source', source, '--', ...command]);
+
+    it('names a row for each region of the file, the entry first, with the tests that survived its break', async () => {
+      await recorded();
+
+      const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/sign.check.mjs'));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
+        'src/sign.mjs  1 test, 3 regions, 3 runs in N s',
+        '',
+        '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
+        '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
+        '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
+      ]);
+    });
+
+    it('breaks no more than its cap of regions, and counts the ones past it', async () => {
+      await recorded();
+
+      const answered = await asks('test/many.check.mjs', 'src/many.mjs', records('calls', 'test/many.check.mjs'));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('20 runs');
+      expect(answered.out).toContain('1 more region not tried: one ask breaks at most 20, fewest other tests first\n');
+    });
+
+    it('refuses a source file no test of the file entered, and a test file the record does not hold', async () => {
+      await recorded();
+
+      const unentered = await asks('test/total.check.mjs', 'src/ready.mjs', records('adds', 'test/total.check.mjs'));
+      const unrecorded = await asks('test/nothing.check.mjs', 'src/log.mjs', records('adds', 'test/total.check.mjs'));
+
+      expect([unentered.code, unentered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('the recording holds no region of src/ready.mjs that a test of test/total.check.mjs entered')]);
+      expect([unrecorded.code, unrecorded.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('the recording holds no test declared in test/nothing.check.mjs')]);
+    });
+
+    it('leaves unbroken a region whose source changed since the recording, and does not run it', async () => {
+      const root = await recorded();
+      writeFileSync(join(root, 'src/total.mjs'), SOURCES['src/total.mjs']!.replace('a + b', 'b + a'));
+
+      const answered = await asks('test/total.check.mjs', 'src/total.mjs', records('adds', 'test/total.check.mjs'));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('0 runs');
+      expect(answered.out).toContain('not broken: its source changed since the recording, so the record says nothing about it as it is now');
+    });
+
+    it('names a region whose break the command was still running at its deadline as hung, and one whose file no process read as not broken', async () => {
+      await recorded();
+      const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-stall-')), 'ran');
+
+      const hung = await asks('test/wait.check.mjs', 'src/ready.mjs', records('waits', 'test/wait.check.mjs'));
+      const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [marker] }));
+
+      expect(hung.out).toContain('0/1 noticed, 1 hung');
+      expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
+    });
+
+    it('refuses a command that cannot be started, and a checkout whose configuration names a cache root', async () => {
+      await recorded();
+      const missing = await asks('test/total.check.mjs', 'src/log.mjs', ['no-such-command-for-proves']);
+      await recorded({ 'variance.config.json': JSON.stringify({ cacheRoot: '.variance/cache' }) });
+      const configured = await asks('test/total.check.mjs', 'src/log.mjs', records('adds', 'test/total.check.mjs'));
+
+      expect([missing.code, missing.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`no-such-command-for-proves` could not be started: no such command')]);
+      expect([configured.code, configured.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('names a cache root')]);
+    });
+  });
 });
 
 /** Every file under `root` with its text, the record among them. */
