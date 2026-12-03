@@ -434,6 +434,73 @@ has to say which of the two it is beating it on. Nothing here slices to the
 assertion, and [spec 0035](../specs/0035-a-flake-is-what-the-run-did-not-execute.md)
 is the nearest place that changes.
 
+### Reduction: what a test adds alone
+
+**Harrold, Gupta and Soffa** (*A Methodology for Controlling the Size of a Test
+Suite*, TOSEM 1993) started the field: keep the smallest subset of a suite that
+meets the suite's requirements, and drop a test whose requirements the others
+already meet. Their requirement was coverage, shown with data-flow testing.
+
+What that costs was measured twice, with opposite answers. **Wong, Horgan,
+London and Mathur** (*Effect of Test Set Minimization on Fault Detection
+Effectiveness*, ICSE 1995) shrank test sets with coverage held constant and
+found little or no loss of fault detection. **Rothermel, Harrold, Ostrin and
+Hong** (*An Empirical Study of the Effects of Minimization on the Fault
+Detection Capabilities of Test Suites*, ICSM 1998) asked the same question on
+other suites and found that minimization can severely compromise it. Coverage
+kept is not detection kept.
+
+**Shi, Gyori, Gligoric, Zaytsev and Marinov** (*Balancing Trade-offs in
+Test-suite Reduction*, FSE 2014) changed the requirement and the yardstick. A
+test is kept for the mutants it kills, a reduced suite may give up some
+requirements for size (*inadequate* reduction), and a reduction is judged over
+the versions after the one it was cut on. They compared reductions on 18
+projects, 261,235 tests and 3,590 commits.
+
+**What it means here.**
+[#2039](https://github.com/Variance-Authority/variance-authority/issues/2039)
+reads a test as unique or redundant by the breaks it alone notices, which is
+Shi et al.'s requirement over the tests a team already has, and it names a
+candidate rather than deleting one. Rothermel et al. are the reason it does not
+read it by coverage: two tests that run the same regions are not shown to
+protect the same thing, as [`own-fewer-tests.md`](../own-fewer-tests.md) tells
+its reader. Shi et al.'s yardstick is the check that reading does not make: a
+test that notices nothing alone at one commit may be the only one that notices
+the next change.
+
+### Recorded sessions in place of tests
+
+**Mugshot** (Mickens, Elson and Howell, *Mugshot: Deterministic Capture and
+Replay for JavaScript Applications*, NSDI 2010) is the published form. It logs
+the events and nondeterministic inputs of a running JavaScript page in an
+unmodified browser, so a past execution can be replayed exactly, and reported
+20–80 KB of log a minute and a slowdown of about 7% for games with high event
+rates. It was built to replay a failure for its root cause, not to test a
+change.
+
+**Meticulous** turns the same capture into regression testing, and its own
+documentation states the mechanism. A script tag on development and staging
+environments, or an agent, records sessions: user events, browser storage, and
+every request and response body. It keeps a set of sessions chosen to cover the
+code they ran together, and replaces a session that "no longer adds unique code
+coverage". On a pull request it replays the sessions that run the changed code
+on base and head with "no live backend": each request is answered from the
+recording, and a recording that no longer matches is patched from a newer
+response of the same shape. It compares the screenshots pixel by pixel, in a
+browser it describes as deterministic at every layer. Its figures (runs under
+two minutes, noise down "a couple orders of magnitude") name no codebase and
+no baseline, and its founder's case for replacing hand-written tests
+(*Lessons from a decade*, meticulous.ai, 2025) is argued, not measured.
+
+**What it means here.** Meticulous answers the question
+[#2041](https://github.com/Variance-Authority/variance-authority/issues/2041)
+asks from the other side: it replaces a team's tests with recorded sessions,
+where this project reads the tests a team has. Two of its parts sit in fields
+above. Its retirement rule is reduction by coverage, the requirement Wong et al.
+and Rothermel et al. measured with opposite answers. Its answer to flakes is an
+environment that cannot vary, where DeFlaker's is a judgement over what a run
+executed, and it publishes no flake rate to set beside either.
+
 ## Codebase orientation for agents
 
 The field that asks where an agent should read before it edits. It splits into
