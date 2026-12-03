@@ -17,7 +17,7 @@ use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi_derive::napi;
 
 use crate::breadth_first::breadth_first;
-use crate::help_grep_answer::{self, Asked, Roots, Said};
+use crate::help_grep_answer::{self, AreaLines, Asked, Roots, Said};
 use crate::help_surface::Surface;
 use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
@@ -314,6 +314,16 @@ impl SourceTree {
         let roots = Roots { workspace: std::path::Path::new(&request.root), graph: std::path::Path::new(&request.graph_root) };
         let asked = Asked { query: &request.query, from: request.from, to: request.to, said };
         help_grep_answer::answered(self, &roots, asked, Surface(request.shell.as_deref())).map_err(napi::Error::from_reason)
+    }
+
+    /// The lines a scoped grep prints from the area asked about, uncapped,
+    /// each by its file: the set a question crossing grep's files reads.
+    ///
+    /// bound: the lines this question's query matches in the area its start points name, the count its printed answer gives
+    #[napi(catch_unwind)]
+    pub fn scoped_grep_lines(&self, request: ScopedGrep) -> napi::Result<AreaLines> {
+        let roots = Roots { workspace: std::path::Path::new(&request.root), graph: std::path::Path::new(&request.graph_root) };
+        help_grep_answer::area_lines(self, &roots, &request.query, request.from, request.to).map_err(napi::Error::from_reason)
     }
 
     /// The workspace's files from the `from`th, at most `limit` of them, said from it.

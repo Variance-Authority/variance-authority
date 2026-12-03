@@ -70,8 +70,11 @@ offered, since `discover` reads its text as written. A pattern, or a name some
 line holds as written, is answered as above. Over a few thousand files, each
 file `variance index` parsed carries a signature of the three-letter runs of its
 folded lines, kept by its git blob: a file unchanged since whose signature
-cannot hold the name is not read, and the rest are read out of git's object
-store.
+cannot hold the name is not read. The rest are read out of git's object store
+where git's index records the file unchanged, at most 64 KiB and the length of
+its blob, and from the worktree otherwise. Where an attributes file names
+`ident`, no signature rules a file out, and a blob holding `$Id` is read from
+the worktree.
 
 ```
 $ variance ask grep --query loaduser --from src/body.ts

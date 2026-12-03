@@ -7,6 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
 
+use napi_derive::napi;
+
 use crate::git_store::STORE_CROSSOVER;
 use crate::grep_fold::Folded;
 use crate::help_grep::{Grepped, Reader};
@@ -151,18 +153,49 @@ struct Found<'a> {
     loose: Option<usize>,
 }
 
-/// The answer of the area asked about, and where it holds nothing and no page
-/// was said, that of the nearest folder around it with a match. A name no line
-/// of the area or of any folder around any start point holds as written is
-/// read again folded, the area first and, where the walk is shown, the folders
-/// after, in the same order. A page or a second start point hides the walk's
-/// rows, never its check: where a folder holds the name as written, the area
-/// answers as it reads as written alone.
+/// The answer as the CLI and the tool print it: the lines [`read`] decides
+/// on, written, and a missing path refused with the folder's answer where one
+/// answers.
 pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: Surface) -> Result<String, String> {
     let Asked { query, from, to, said } = asked;
-    let root = roots.workspace.to_str().ok_or("the workspace's path is not UTF-8")?;
-    let against = from.is_empty();
     let shown = matches!((from.as_slice(), to.as_slice()), ([_], []) | ([], [_])) && said.limit.is_none() && said.offset.is_none();
+    let write = |found: Found, around: Option<Around>| written(roots, query, found, &said, around, surface);
+    read(tree, roots, query, from, to, shown, write).map_err(|(refused, folder)| folder.unwrap_or(refused))
+}
+
+/// The lines of the area [`answered`] prints, uncapped, each by its file as
+/// the walk names it: as written, or folded where it reads the name so, and
+/// none where it answers from a folder around the start. It refuses what
+/// `answered` refuses.
+pub(crate) fn area_lines(tree: &SourceTree, roots: &Roots, query: &str, from: Vec<String>, to: Vec<String>) -> Result<AreaLines, String> {
+    // Read with the walk not shown, every answer is the area's own.
+    let lines = |found: Found, _: Option<Around>| AreaLines {
+        file: found.hits.file.iter().map(|&at| found.files[at as usize].clone()).collect(),
+        line: found.hits.line,
+        errors: found.hits.errors,
+    };
+    read(tree, roots, query, from, to, false, lines).map_err(|(refused, _)| refused)
+}
+
+/// The lines of the area a scoped grep prints, each as its file and line, and one complaint per file that could not be read.
+#[napi(object)]
+pub struct AreaLines {
+    pub file: Vec<String>,
+    pub line: Vec<u32>,
+    pub errors: Vec<String>,
+}
+
+/// The answer of the area asked about, and where it holds nothing and the walk
+/// is `shown`, that of the nearest folder around it with a match, as `write`
+/// makes each. A name no line of the area or of any folder around any start
+/// point holds as written is read again folded, the area first and, where the
+/// walk is shown, the folders after, in the same order. A walk not shown hides
+/// its rows, never its check: where a folder holds the name as written, the
+/// area answers as it reads as written alone. A missing path is refused, with
+/// the folder's answer where one answers.
+fn read<T>(tree: &SourceTree, roots: &Roots, query: &str, from: Vec<String>, to: Vec<String>, shown: bool, write: impl Fn(Found, Option<Around>) -> T) -> Result<T, (String, Option<T>)> {
+    let root = roots.workspace.to_str().ok_or_else(|| ("the workspace's path is not UTF-8".to_owned(), None))?;
+    let against = from.is_empty();
     let folded = Folded::of(query);
     // The folders around every start point, each walked the way its start point reads.
     let mut folders: Vec<(String, bool)> = Vec::new();
@@ -182,22 +215,24 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
     let start = scope(tree, root, from, to);
     let (first, opening) = match &start {
         Ok(area) => {
-            let found = search(&reader, query, area, None)?;
+            let found = search(&reader, query, area, None).map_err(|error| (error, None))?;
             let (held, count) = (!found.hits.file.is_empty(), found.files.len());
-            let text = written(roots, query, found, &said, None, surface);
+            let answer = write(found, None);
             if held {
-                return Ok(text);
+                return Ok(answer);
             }
-            (Ok(text), format!("No match in the {count} {} {} `{asked}`. ", plural(count, "file", "files"), along(against)))
+            (Ok(answer), format!("No match in the {count} {} {} `{asked}`. ", plural(count, "file", "files"), along(against)))
         }
         Err(refused) => (Err(refused.clone()), format!("`{asked}` is not found. ")),
     };
     let elsewhere = |folder: &String, found: Found| {
         let start = Start { direction: if against { "to" } else { "from" }, path: folder };
         let place = format!(" {} `{folder}`", along(against));
-        let text = written(roots, query, found, &said, Some(Around { start, opening: &opening, place }), surface);
-        // A missing path is still refused, with the folder's answer.
-        if first.is_err() { Err(text) } else { Ok(text) }
+        let answer = write(found, Some(Around { start, opening: &opening, place }));
+        match &first {
+            Err(refused) => Err((refused.clone(), Some(answer))),
+            Ok(_) => Ok(answer),
+        }
     };
     let held = |found: &Found| !found.hits.file.is_empty();
     // Every folder around the start is read as written before any is read folded, each resolved once for both.
@@ -210,17 +245,17 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
         // Only a missing path meets a broken pattern here first, and it is refused as missing.
         if let Some(found) = search(&reader, query, &area, None).ok().filter(held) {
             // A walk not shown still says the name is written around the start: nothing is read folded.
-            return if shown { elsewhere(folder, found) } else { first };
+            return if shown { elsewhere(folder, found) } else { first.map_err(|refused| (refused, None)) };
         }
         if shown {
             areas.push((folder, area));
         }
     }
-    let Some(folded) = folded else { return first };
+    let Some(folded) = folded else { return first.map_err(|refused| (refused, None)) };
     if let Ok(area) = &start {
-        let found = search(&reader, query, area, Some(&folded))?;
+        let found = search(&reader, query, area, Some(&folded)).map_err(|error| (error, None))?;
         if held(&found) {
-            return Ok(written(roots, query, found, &said, None, surface));
+            return Ok(write(found, None));
         }
     }
     for (folder, area) in &areas {
@@ -229,7 +264,7 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
         }
     }
     // An area that holds the name in no notation answers as it would read as written alone.
-    first
+    first.map_err(|refused| (refused, None))
 }
 
 /// How the files of an area stand to its start point.

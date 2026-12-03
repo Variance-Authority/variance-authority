@@ -321,3 +321,11 @@ fn a_name_of_several_words_is_found_on_exactly_the_lines_that_hold_it() {
     }
     assert!(asked > 400, "too few names held to say anything: {asked}");
 }
+
+#[test]
+fn a_line_of_many_anchors_is_matched_whole_and_every_line_holding_the_name_is_found() {
+    // Each `load` of the crowd is an anchor of `loaduser` asked one letter off, and no name starts at one.
+    let crowded = "load ".repeat(2_000);
+    let text = format!("{crowded}\n{crowded}load_usr(id)\nloadUser(id); {crowded}\n{crowded}\nx = loadUser;\n");
+    assert_eq!(lines(&Folded::of("loaduser").unwrap(), text.as_bytes()), [(2, true), (3, false), (5, false)]);
+}

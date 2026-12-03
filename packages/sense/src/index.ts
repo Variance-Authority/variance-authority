@@ -301,6 +301,7 @@ export { answerSymbol, answerUses, type NameAnswer, type NameAsked } from './nat
 export {
   openSourceTree,
   sourceTreeOf,
+  type AreaLines,
   type SourceLink,
   type SourceTree,
   type ScopedGrep,

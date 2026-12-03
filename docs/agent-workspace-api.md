@@ -177,7 +177,8 @@ no line holds it as written:
   spaces, nothing else — and no line holds it as written in the files the
   start points reach, nor in any folder around each of them. That walk climbs
   to the start point's top folder, such as `src/`, and never to the
-  repository root. A `limit`, an `offset` or a second start point keeps the
+  repository root. A start point with a `.` or `..` part, or a `*` anywhere
+  but a final `/*`, has no folder around it. A `limit`, an `offset` or a second start point keeps the
   folders' lines out of the answer, not out of that check: where only a
   folder around holds the name as written, the answer is that nothing in the
   files asked matches, and nothing is read loosely.

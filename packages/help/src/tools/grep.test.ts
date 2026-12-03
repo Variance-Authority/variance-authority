@@ -116,6 +116,24 @@ describe('the files a grep names, for a question that intersects them', () => {
     expect(() => files({ query: 'needle' })).toThrow('none was given');
     expect(() => files({ query: 'needle', from: 'src/nope.ts' })).toThrow('`src/nope.ts` is not found');
   });
+
+  it('holds the file a name is printed from folded, where no line holds it as written', () => {
+    write('folded/start.ts', "import './spelled';\n");
+    write('folded/spelled.ts', 'export const tidy_up_baskets = 1;\n');
+    const folded = { tree: treeOf([reads('folded/start.ts', 'folded/spelled.ts'), reads('folded/spelled.ts')], root) };
+    const input = { query: 'tidyUpBaskets', from: 'folded/start.ts' };
+    expect(grep.run(undefined, input, folded)).toContain('\nfolded/spelled.ts:1: export const tidy_up_baskets = 1;\n');
+    expect(grep.files!(undefined, input, folded)).toEqual({ files: new Map([['folded/spelled.ts', [1]]]) });
+  });
+
+  it.each([{}, { limit: 5 }])('holds no file where a folder around holds the name as written, as the printed answer reads it: %o', (page) => {
+    write('folded-around/a/start.ts', 'const s = tidyUpBasketz;\n');
+    write('folded-around/b/sib.ts', 'export function tidyUpBaskets() {}\n');
+    const around = { tree: treeOf([reads('folded-around/a/start.ts'), reads('folded-around/b/sib.ts')], root) };
+    const input = { query: 'tidyUpBaskets', from: 'folded-around/a/start.ts', ...page };
+    expect(grep.run(undefined, input, around)).not.toContain('folded-around/a/start.ts:1:');
+    expect(grep.files!(undefined, input, around)).toEqual({ files: new Map() });
+  });
 });
 
 describe('grep over a closure', () => {

@@ -127,22 +127,23 @@ impl Folded {
 
     /// The first line of `folded`, numbered from zero, that holds every word
     /// in order, as written or as many edits off as each may be: only a line
-    /// an anchor is found on is matched.
+    /// an anchor is found on is matched, and only once, at its first anchor.
     fn first_in(&self, folded: &[u8]) -> Option<usize> {
         let mut found: Vec<usize> = self.anchors.iter().flat_map(|anchor| anchor.find_iter(folded)).collect();
         found.sort_unstable();
-        let mut matched = None;
+        // Where the last line checked ends: an anchor before it is on that line, so a line costs its length once.
+        let mut checked = 0;
         for at in found {
-            let from = memchr::memrchr(b'\n', &folded[..at]).map_or(0, |end| end + 1);
-            if matched == Some(from) {
+            if at < checked {
                 continue;
             }
-            matched = Some(from);
+            let from = memchr::memrchr(b'\n', &folded[..at]).map_or(0, |end| end + 1);
             let to = memchr::memchr(b'\n', &folded[at..]).map_or(folded.len(), |end| at + end);
             let line = &folded[from..to];
             if self.in_order(line, false) || self.in_order(line, true) {
                 return Some(memchr::memchr_iter(b'\n', &folded[..from]).count());
             }
+            checked = to;
         }
         None
     }
