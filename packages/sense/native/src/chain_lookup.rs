@@ -247,3 +247,30 @@ pub(crate) fn held_parses(layers: &[Layer], digests: &HashSet<&str>) -> HashSet<
     .map(|((digest, way), _)| (digest.to_owned(), way.to_owned()))
     .collect()
 }
+
+/// Every file the layers from `base` on put or delete, in code-unit order;
+/// `None` when a parse they put or delete is of a digest some record of
+/// another file holds, so a file outside them could read differently. A
+/// parse no other record holds, such as one an update pruned after the file
+/// that held it changed back, is read by none of them.
+pub(crate) fn working_files(layers: &[Layer], base: usize) -> Option<Vec<String>> {
+    let mut files: Vec<&str> = Vec::new();
+    let mut digests: HashSet<&str> = HashSet::new();
+    for layer in &layers[base..] {
+        let (stored, records, parsed) = (&layer.stored, &layer.records, &layer.parses);
+        files.extend((0..records.file.len()).map(|row| stored.text(records.file.at(row))));
+        files.extend((0..records.deleted.len()).map(|row| stored.text(records.deleted.at(row))));
+        digests.extend((0..parsed.key.len()).map(|row| stored.text(parsed.key.at(row))));
+        digests.extend((0..parsed.deleted.len()).map(|row| stored.text(parsed.deleted.at(row))));
+    }
+    files.sort_unstable_by(|a, b| code_unit(a, b));
+    files.dedup();
+    let named: HashSet<&str> = files.iter().copied().collect();
+    // A layer whose dictionary lacks a digest holds no record of it.
+    let foreign = layers.iter().any(|layer| {
+        let (stored, records) = (&layer.stored, &layer.records);
+        let ids: HashSet<u32> = digests.iter().filter_map(|digest| stored.id_of(digest)).collect();
+        !ids.is_empty() && (0..records.digest.len()).any(|row| ids.contains(&records.digest.at(row)) && !named.contains(stored.text(records.file.at(row))))
+    });
+    (!foreign).then(|| files.into_iter().map(str::to_owned).collect())
+}

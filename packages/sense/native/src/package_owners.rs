@@ -140,20 +140,24 @@ pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], 
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+/// The package the manifest at `manifest` names, read from its `bytes`;
+/// `None` when it names none.
+pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
+    let (name, parsed) = Manifest::named(bytes)?;
+    let offers = offered(&parsed);
+    let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
+        .into_iter().flat_map(declared).collect();
+    let develops = declared(&parsed.dev_dependencies).collect();
+    Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
+}
+
 /// Every path in `paths` given its package, reading each tracked
 /// `package.json` under `root` once. A manifest under a directory the index
 /// scan declines even where git lists it (`crate::path::excluded_when_listed`)
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // An unreadable or unnamed manifest defers to the nearest named parent.
-    let named = read_manifests(std::path::Path::new(root), paths, |manifest, bytes| {
-        let (name, parsed) = Manifest::named(bytes)?;
-        let offers = offered(&parsed);
-        let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
-            .into_iter().flat_map(declared).collect();
-        let develops = declared(&parsed.dev_dependencies).collect();
-        Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
-    });
+    let named = read_manifests(std::path::Path::new(root), paths, package);
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 

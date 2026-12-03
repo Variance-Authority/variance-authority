@@ -362,10 +362,14 @@ fn map_line(prepared: Option<OrientMapPrepared>) -> String {
         (prepared.relisted, "no scan's listing of the checkout was carried, so git listed it again for the map"),
         (prepared.kept, "kept, because what it reads of the index and the manifests is what it was folded from"),
     ];
+    let updated = prepared.derived.map(|derived| {
+        format!("updated from what moved: packages derived again: {derived}, pages written: {}", prepared.written.unwrap_or(0))
+    });
     [first]
         .into_iter()
         .chain(unread)
         .chain(notes.into_iter().filter_map(|(show, text)| show.then(|| text.to_owned())))
+        .chain(updated)
         .collect::<Vec<_>>()
         .join("; ")
 }

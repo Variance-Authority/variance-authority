@@ -1,12 +1,13 @@
 //! The code map's head: which index the map answers for, what its fold read,
 //! and the change set it is compared against, kept apart from the pages.
 //!
-//! The pages and the shipped list are written once per fold, each carrying the
-//! digest of the manifest it was folded under. The head is written last and
-//! names that digest (`folded`) beside the one the map answers for now
-//! (`index`), so a keep moves the map to a new index by writing a few
-//! kilobytes, and a fold stopped before its head leaves pages no reader takes
-//! for current.
+//! The pages, the shipped list and the state an update starts from
+//! (`orient_map_state.rs`) are each written stamped with the digest of the
+//! manifest they were written for. The head is written last and names each
+//! stamp beside the manifest the map answers for now (`index`), so an update
+//! that rewrites none of them moves the map to a new index by writing the head
+//! alone, and a run stopped before its head leaves payloads no reader takes for
+//! current.
 
 // compass: variance-authority.reach.relations
 
@@ -19,19 +20,20 @@ pub(crate) struct Head {
     pub(crate) format: u32,
     /// Full-byte digest of the manifest the map answers for now.
     pub(crate) index: String,
-    /// Full-byte digest of the manifest the pages and the shipped list were written under.
+    /// The stamps of the pages, the shipped list and the state.
     pub(crate) folded: String,
+    pub(crate) shipped: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) content: Option<String>,
     /// What the fold read outside the source facts; absent where nothing can vouch for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) inputs: Option<Inputs>,
-    /// sha256 over the path and blob id of every manifest and `.gitattributes`
-    /// git listed; absent when git listed nothing.
-    pub(crate) listed: Option<String>,
-    /// sha256 over every path git listed; absent when git listed nothing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) paths: Option<String>,
+    /// Every manifest that may name a package and every `.gitattributes` git
+    /// listed, with its blob id (`listing` in `orient_map.rs`); absent when
+    /// git listed nothing or gave one no blob id.
+    pub(crate) manifests: Option<Vec<(String, String)>>,
     /// Whether the root declared workspaces when the map was folded.
     pub(crate) workspaces: bool,
     /// The pages' own, copied so a keep reports without reading them.
@@ -68,30 +70,56 @@ pub(crate) fn write(index: &str, head: &Head) -> Result<(), String> {
     crate::journey_output::replace(&head_path(index), &text)
 }
 
-/// The digest of the manifest a payload written under `folded` answers for
-/// now: the head's, when the head names that payload; `folded` otherwise,
-/// which is current only if nothing has been published since.
-pub(crate) fn answering(index: &str, folded: &str) -> String {
+/// The digest of the manifest a payload stamped `stamp` answers for now: the
+/// head's, when the head names that payload; `stamp` otherwise, which is
+/// current only if nothing has been published since.
+pub(crate) fn answering(index: &str, stamp: &str) -> String {
     /// The head's names alone: a question reads no more of it.
     #[derive(Deserialize)]
     struct Names {
         format: u32,
         index: String,
         folded: String,
+        shipped: String,
     }
     let names = std::fs::read(head_path(index)).ok().and_then(|bytes| serde_json::from_slice::<Names>(&bytes).ok());
     match names {
-        Some(names) if names.format == FORMAT && names.folded == folded => names.index,
-        _ => folded.to_owned(),
+        Some(names) if names.format == FORMAT && (names.folded == stamp || names.shipped == stamp) => names.index,
+        _ => stamp.to_owned(),
     }
 }
 
-/// Whether the file at `path` opens with the JSON object `{"<field>":"<value>"`
-/// after the fields `before`, as this map's writer lays them out: the keep
-/// checks a payload names the head's fold without reading the payload whole.
-pub(crate) fn opens_with(path: &str, before: &str, field: &str, value: &str) -> bool {
+/// What a payload opens with: the map's format when it has one, then its stamp.
+fn opening(format: Option<u32>, stamp: &str) -> String {
+    match format {
+        Some(format) => format!("{{\"format\":{format},\"index\":\"{stamp}\","),
+        None => format!("{{\"index\":\"{stamp}\","),
+    }
+}
+
+/// A payload's bytes: its opening, then the fields of `body`, which has some.
+/// The one writer of the layout `opens` checks.
+pub(crate) fn payload(format: Option<u32>, stamp: &str, body: &impl Serialize) -> Result<Vec<u8>, String> {
+    let body = serde_json::to_vec(body).map_err(|error| error.to_string())?;
+    let fields = body.strip_prefix(b"{").filter(|fields| fields.len() > 1).ok_or("a payload holds fields")?;
+    let mut bytes = opening(format, stamp).into_bytes();
+    bytes.extend_from_slice(fields);
+    Ok(bytes)
+}
+
+/// Whether the payload at `path` was written stamped `stamp`, read from its
+/// first bytes alone.
+pub(crate) fn opens(path: &str, format: Option<u32>, stamp: &str) -> bool {
     use std::io::Read;
-    let expected = format!("{{{before}\"{field}\":\"{value}\"");
+    let expected = opening(format, stamp);
     let mut start = vec![0u8; expected.len()];
     std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok() && start == expected.as_bytes()
+}
+
+/// Write `bytes` at `path`, replacing what was there in one rename.
+pub(crate) fn replace(path: &str, bytes: &[u8]) -> Result<(), String> {
+    let written = format!("{path}.{}", std::process::id());
+    std::fs::write(&written, bytes)
+        .and_then(|()| std::fs::rename(&written, path))
+        .map_err(|error| format!("{path} was not written: {error}"))
 }

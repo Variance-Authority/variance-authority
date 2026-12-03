@@ -17,7 +17,7 @@ use napi_derive::napi;
 
 use crate::off_thread::{off_thread, OffThread};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
 
 use crate::compact::Layer;
 use crate::index_chain::read_chain;
@@ -34,9 +34,11 @@ pub(crate) const FORMAT: u32 = 9;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
-    pub(crate) format: u32,
     /// Full-byte digest of the manifest these pages were folded under; the
-    /// head (`orient_map_head.rs`) says which index they answer for now.
+    /// head (`orient_map_head.rs`) says which index they answer for now. It
+    /// opens the payload after the format (`payload` in `orient_map_head.rs`),
+    /// so both are written there; `kept_bytes` reads the format.
+    #[serde(skip_serializing)]
     pub(crate) index: String,
     pub(crate) unmarked: bool,
     /// What the fold made; absent when there was nothing to fold, and
@@ -130,23 +132,24 @@ impl<'a> From<&'a GitTree> for Listed<'a> {
     }
 }
 
+impl Listed<'_> {
+    /// Whether git lists `path` as a file.
+    fn lists(&self, path: &str) -> bool {
+        matches!(self.files.spelled(path), Some(crate::emitted::Entry::File | crate::emitted::Entry::Linked))
+    }
+}
+
 /// What the map is folded from beside the index, as git listed it: every
-/// manifest that may name a package and every `.gitattributes`, by blob id.
-/// `None` when git gave no blob id for one of them.
-fn listing(snapshot: &Listed) -> Option<String> {
+/// manifest that may name a package and every `.gitattributes`, with its blob
+/// id, in git's order. `None` when git gave no blob id for one of them.
+fn listing(snapshot: &Listed) -> Option<Vec<(String, String)>> {
     let counts = |path: &str| {
         crate::package_owners::is_manifest(path) || path.rsplit('/').next() == Some(".gitattributes")
     };
     if snapshot.unhashed.iter().any(|path| counts(path)) {
         return None;
     }
-    let mut digest = Sha256::new();
-    for (path, oid) in snapshot.paths.iter().zip(snapshot.oids).filter(|(path, _)| counts(path)) {
-        digest.update(path.as_bytes());
-        digest.update([0]);
-        digest.update(oid);
-    }
-    Some(hex(&digest.finalize()))
+    Some(snapshot.paths.iter().zip(snapshot.oids).filter(|(path, _)| counts(path)).map(|(path, oid)| (path.clone(), hex(oid))).collect())
 }
 
 /// What preparing the map made of the checkout.
@@ -171,6 +174,12 @@ pub struct OrientMapPrepared {
     /// its answers were kept without folding; an index that moved only in
     /// files that read as they did moved its head (`orient_map_head.rs`) alone.
     pub kept: bool,
+    /// When the map was updated from what moved (`orient_map_part.rs`), the
+    /// packages whose table was derived again; `undefined` when it was kept or
+    /// folded whole.
+    pub derived: Option<u32>,
+    /// When the map was updated, the pages that came out other than they were.
+    pub written: Option<u32>,
 }
 
 #[napi(object)]
@@ -260,6 +269,8 @@ impl GitTree {
 #[path = "orient_map_publish.rs"]
 mod publication;
 use publication::prepare;
+#[path = "orient_map_part.rs"]
+mod part;
 
 /// The map's pages and what they hold, or why there is nothing to fold.
 fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>), &'static str> {

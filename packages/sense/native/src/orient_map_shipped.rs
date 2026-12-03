@@ -19,7 +19,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
-    /// sha256 of the index manifest the list was read from.
+    /// sha256 of the index manifest the list was read from; it opens the
+    /// payload (`payload` in `orient_map_head.rs`), so it is written there.
+    #[serde(skip_serializing)]
     index: String,
     files: Vec<String>,
     catalogued: Option<Vec<String>>,
@@ -32,19 +34,14 @@ fn shipped_path(index: &str) -> String {
 /// Whether the list kept beside the index at `index` was written under the
 /// manifest whose digest is `digest`, read from the list's first bytes alone.
 pub(crate) fn kept(index: &str, digest: &str) -> bool {
-    crate::orient_map_head::opens_with(&shipped_path(index), "", "index", digest)
+    crate::orient_map_head::opens(&shipped_path(index), None, digest)
 }
 
 /// Write `files` and `catalogued` beside the index at `index`, replacing what
 /// was there in one rename.
 pub(crate) fn write(index: &str, digest: &str, files: &[String], catalogued: &[String]) -> Result<(), String> {
-    let path = shipped_path(index);
-    let stored = Stored { index: digest.to_owned(), files: files.to_vec(), catalogued: Some(catalogued.to_vec()) };
-    let text = serde_json::to_vec(&stored).map_err(|error| error.to_string())?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| format!("{path} was not written: {error}"))
+    let stored = Stored { index: String::new(), files: files.to_vec(), catalogued: Some(catalogued.to_vec()) };
+    crate::orient_map_head::replace(&shipped_path(index), &crate::orient_map_head::payload(None, digest, &stored)?)
 }
 
 #[napi(object)]

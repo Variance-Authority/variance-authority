@@ -1,6 +1,6 @@
-//! An index whose working layer moved: the map is kept when every file the
-//! working layer names reads as it did, folded otherwise, and either way it
-//! answers as a fresh fold of the same index does.
+//! An index whose working layer or manifests moved: the map is kept when
+//! nothing it reads moved, updated from what moved otherwise, and either way
+//! it holds the bytes a fresh fold of the same index writes.
 
 use super::*;
 
@@ -13,12 +13,15 @@ fn inode(path: &str) -> u64 {
     std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
 }
 
-/// What the map kept beside `index` answers, and the shipped list beside it.
-fn payload(index: &str) -> (serde_json::Value, Option<(Vec<String>, Option<Vec<String>>)>) {
-    let map: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(index)).unwrap()).unwrap();
-    let answers = ["made", "pages", "placed", "unmade", "unmarked"].map(|field| (field.to_owned(), map[field].clone()));
-    let shipped = crate::orient_map_shipped::orient_shipped(index.to_owned()).unwrap().map(|shipped| (shipped.files, shipped.catalogued));
-    (serde_json::Value::Object(answers.into_iter().collect()), shipped)
+/// The bytes of the map and of the shipped list kept beside `index`, each
+/// after the stamp it opens with: what a reader takes from them.
+fn payload(index: &str) -> (Vec<u8>, Vec<u8>) {
+    let after = |path: String| {
+        let bytes = std::fs::read(path).unwrap();
+        let at = bytes.windows(2).position(|pair| pair == b"\",").expect("a stamped payload");
+        bytes[at..].to_vec()
+    };
+    (after(map_path(index)), after(format!("{index}.shipped")))
 }
 
 /// The base the fixture published, as a later update keeps it.
@@ -28,58 +31,83 @@ fn base(index: &str) -> Vec<crate::log::LogSegment> {
     references.into_iter().take(at).map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect()
 }
 
-/// Publish a working layer over `base` that puts each `(member, digest, bytes, lines)`
-/// of the interface family again: the same import of every member before it,
-/// its record under a new digest and its parse of that size.
-fn update(index: &str, base: &[crate::log::LogSegment], files: &[(usize, &str, u32, u32)]) {
-    update_with(index, base, files, Vec::new());
+/// One file a working layer puts: `path`, under `digest`, `lines` long,
+/// taking each name of `names` from each `(target, specifier)` of `takes`.
+struct Put {
+    path: String,
+    digest: &'static str,
+    lines: u32,
+    takes: Vec<(String, String)>,
+    names: &'static [&'static str],
 }
 
-/// `update`, the layer holding `parses` beside the parses of its files.
-fn update_with(index: &str, base: &[crate::log::LogSegment], files: &[(usize, &str, u32, u32)], mut parses: Vec<String>) {
+/// Member `n` of the interface family, taking `make` from every member before it, as the fixture has it.
+fn member(n: usize, digest: &'static str, lines: u32) -> Put {
+    let takes = (0..n).map(|m| (format!("packages/ui/ui{m}/src/index.ts"), format!("@t/ui-{m}"))).collect();
+    Put { path: format!("packages/ui/ui{n}/src/index.ts"), digest, lines, takes, names: &["make"] }
+}
+
+/// Publish a working layer over `base` that puts `files`, and `parses` beside theirs.
+fn layer(index: &str, base: &[crate::log::LogSegment], files: &[Put], mut parses: Vec<String>) {
     let mut records = Vec::new();
-    for &(n, digest, bytes, lines) in files {
-        let file = format!("packages/ui/ui{n}/src/index.ts");
-        let targets: Vec<String> = (0..n).map(|m| format!("\"packages/ui/ui{m}/src/index.ts\"")).collect();
+    for put in files {
+        let targets: Vec<String> = put.takes.iter().map(|(target, _)| format!("\"{target}\"")).collect();
         records.push(format!(
-            r#"["{file}", {{"record": {{"file": "{file}", "digest": "{digest}"}}, "witnesses": [], "targets": [{}]}}]"#,
+            r#"["{0}", {{"record": {{"file": "{0}", "digest": "{1}"}}, "witnesses": [], "targets": [{2}]}}]"#,
+            put.path,
+            put.digest,
             targets.join(", ")
         ));
-        let requests: Vec<String> = (0..n)
-            .map(|m| format!(r#"{{"value": "@t/ui-{m}", "kind": "imports", "line": 1, "bindings": [{{"imported": "make", "local": "make", "type": false, "line": 1}}]}}"#))
+        let bindings: Vec<String> =
+            put.names.iter().map(|name| format!(r#"{{"imported": "{name}", "local": "{name}", "type": false, "line": 1}}"#)).collect();
+        let requests: Vec<String> = put
+            .takes
+            .iter()
+            .map(|(_, value)| format!(r#"{{"value": "{value}", "kind": "imports", "line": 1, "bindings": [{}]}}"#, bindings.join(", ")))
             .collect();
-        parses.push(format!(r#"["{digest}\u0000.ts\u0000+", {{"requests": [{}], "size": {{"bytes": {bytes}, "lines": {lines}}}}}]"#, requests.join(", ")));
+        parses.push(format!(r#"["{}\u0000.ts\u0000+", {{"requests": [{}], "size": {{"bytes": 200, "lines": {}}}}}]"#, put.digest, requests.join(", "), put.lines));
     }
     let document = format!(r#"{{"records": [{}], "parses": [{}], "deletedRecords": [], "deletedParses": []}}"#, records.join(", "), parses.join(", "));
     let segment = merged(&[], &Delta::of(vec![document]).unwrap());
     assert!(crate::log::written(index, crate::log::Over::Anything, base, &[&segment], &[], 1).unwrap());
 }
 
-/// The payload a fold of the index as it stands makes from nothing kept.
-fn fresh(scanned: &crate::GitTree, root: &str, index: &str) -> (serde_json::Value, Option<(Vec<String>, Option<Vec<String>>)>) {
-    for kept in [map_path(index), format!("{index}.shipped"), format!("{index}.map.head")] {
+fn update(index: &str, base: &[crate::log::LogSegment], files: &[Put]) {
+    layer(index, base, files, Vec::new());
+}
+
+/// The payload a fold of the index as it stands writes from nothing kept.
+fn fresh(scanned: &crate::GitTree, root: &str, index: &str) -> (Vec<u8>, Vec<u8>) {
+    for kept in [map_path(index), format!("{index}.shipped"), format!("{index}.map.head"), format!("{index}.map.state")] {
         std::fs::remove_file(kept).unwrap();
     }
     assert!(!carried(scanned, root, index).unwrap().unwrap().kept);
     payload(index)
 }
 
-#[test]
-fn an_edit_that_moves_nothing_the_map_reads_keeps_the_map_a_fresh_fold_makes() {
-    let (_fixture, root, index) = indexed("part-kept");
+/// A checkout git lists, with its map folded.
+fn listed(name: &str) -> (Fixture, String, String, crate::GitTree) {
+    let (fixture, root, index) = indexed(name);
     git(&root, &["init", "-q"]);
     git(&root, &["add", "-A"]);
     let scanned = crate::git_tree(root.clone()).unwrap();
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let folded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((folded.kept, folded.derived), (false, None), "a fold derives every table, and counts none");
+    (fixture, root, index, scanned)
+}
+
+#[test]
+fn an_edit_that_moves_nothing_the_map_reads_keeps_the_map_a_fresh_fold_makes() {
+    let (_fixture, root, index, scanned) = listed("part-kept");
     let base = base(&index);
     let folded = (inode(&map_path(&index)), inode(&format!("{index}.shipped")));
     // A body edit: the file's bytes and digest moved, its lines and imports did not.
-    update(&index, &base, &[(1, "e1", 201, 10)]);
+    update(&index, &base, &[member(1, "e1", 10)]);
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "nothing the map reads of the edited file moved");
     assert_eq!((inode(&map_path(&index)), inode(&format!("{index}.shipped"))), folded, "no page was written");
     assert!(orient_map_page(index.clone(), None).unwrap().unwrap().current);
     // The next update rewrites the working layer: the first file reads from the base again, a second one moves.
-    update(&index, &base, &[(2, "e2", 199, 10)]);
+    update(&index, &base, &[member(2, "e2", 10)]);
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "both files read as the fold read them");
     assert_eq!((inode(&map_path(&index)), inode(&format!("{index}.shipped"))), folded);
     let kept = payload(&index);
@@ -88,59 +116,116 @@ fn an_edit_that_moves_nothing_the_map_reads_keeps_the_map_a_fresh_fold_makes() {
 }
 
 #[test]
-fn an_edit_that_moves_what_the_map_reads_folds_the_map_a_fresh_fold_makes() {
-    let (_fixture, root, index) = indexed("part-folded");
-    git(&root, &["init", "-q"]);
+fn a_body_edit_that_adds_lines_derives_its_package_alone_and_writes_no_page() {
+    let (_fixture, root, index, scanned) = listed("part-lines");
+    let (base, before) = (base(&index), payload(&index));
+    let shipped = inode(&format!("{index}.shipped"));
+
+    update(&index, &base, &[member(1, "e1", 11)]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    // Its package's table holds no line, so it stops there: the closures that load it are sized again, and no page moves.
+    assert_eq!((updated.kept, updated.derived, updated.written), (false, Some(1), Some(0)));
+    assert_eq!(inode(&format!("{index}.shipped")), shipped, "the shipped list did not move");
+    let updated = payload(&index);
+    assert_ne!(updated, before);
+    assert!(orient_map_page(index.clone(), None).unwrap().unwrap().current);
+    assert_eq!(fresh(&scanned, &root, &index), updated);
+}
+
+#[test]
+fn a_name_taken_moves_its_package_and_the_steps_over_packages_run_over_the_tables() {
+    let (_fixture, root, index, scanned) = listed("part-name");
+    let base = base(&index);
+
+    update(&index, &base, &[Put { names: &["make", "other"], ..member(2, "e2", 10) }]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((updated.kept, updated.derived), (false, Some(1)));
+    assert_eq!(fresh(&scanned, &root, &index), payload(&index));
+}
+
+#[test]
+fn an_import_of_another_package_added_then_removed_moves_one_table_and_equals_a_fresh_fold() {
+    let (_fixture, root, index, scanned) = listed("part-import");
+    let (base, before) = (base(&index), payload(&index));
+    let mut across = member(1, "e1", 10);
+    across.takes.push(("packages/server/server0/src/index.ts".to_owned(), "@t/server-0".to_owned()));
+
+    update(&index, &base, &[across]);
+    let added = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((added.kept, added.derived), (false, Some(1)));
+    assert!(added.written.unwrap() > 0, "an edge moved, so a page that draws it moved");
+    let added = payload(&index);
+    assert_ne!(added, before);
+    assert_eq!(fresh(&scanned, &root, &index), added);
+
+    // The import removed again: the file reads from the base.
+    update(&index, &base, &[]);
+    let removed = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((removed.kept, removed.derived), (false, Some(1)));
+    assert_eq!(payload(&index), before);
+    assert_eq!(fresh(&scanned, &root, &index), before);
+}
+
+#[test]
+fn a_dependency_a_manifest_adds_runs_the_steps_over_packages_and_derives_no_table() {
+    let (fixture, root, index, _) = listed("part-dependency");
+    std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "dependencies": {"@t/server-0": "1"}}"#).unwrap();
     git(&root, &["add", "-A"]);
     let scanned = crate::git_tree(root.clone()).unwrap();
-    carried(&scanned, &root, &index).unwrap().unwrap();
-    let (base, before) = (base(&index), payload(&index));
-    update(&index, &base, &[(1, "e1", 201, 10)]);
-    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
-    // Its lines moved: the closures that load it are sized again.
-    update(&index, &base, &[(1, "e1", 220, 11)]);
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
-    let folded = payload(&index);
-    assert_ne!(folded, before);
-    assert_eq!(fresh(&scanned, &root, &index), folded);
-    // Back to the base's own file: the map read a moved file, so it folds again.
-    update(&index, &base, &[]);
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
-    assert_eq!(payload(&index), before);
+
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((updated.kept, updated.derived), (false, Some(0)));
+    assert_eq!(fresh(&scanned, &root, &index), payload(&index));
+}
+
+#[test]
+fn a_file_the_last_fold_did_not_count_folds_the_map_a_fresh_fold_makes() {
+    let (fixture, root, index, _) = listed("part-added");
+    let base = base(&index);
+    std::fs::write(fixture.0.join("packages/ui/ui1/src/more.ts"), "export const more = 1;\n").unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    update(&index, &base, &[Put { path: "packages/ui/ui1/src/more.ts".to_owned(), ..member(0, "m1", 3) }]);
+    let folded = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((folded.kept, folded.derived), (false, None), "an added file is not carried, so the map is folded");
+    assert_eq!(fresh(&scanned, &root, &index), payload(&index));
+}
+
+#[test]
+fn a_layer_that_parses_a_base_file_again_moves_that_file() {
+    let (_fixture, root, index, scanned) = listed("part-reparsed");
+    let base = base(&index);
     // A layer that puts no record moves a file of the base all the same when
     // it parses that file's digest again: the file reads the newer parse.
     let parse = r#"["d3\u0000.ts\u0000+", {"requests": [], "size": {"bytes": 200, "lines": 10}}]"#.to_owned();
-    update_with(&index, &base, &[], vec![parse]);
+    layer(&index, &base, &[], vec![parse]);
     assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept, "a file outside the layer reads a parse it holds");
-    let folded = payload(&index);
-    assert_eq!(fresh(&scanned, &root, &index), folded);
+    assert_eq!(fresh(&scanned, &root, &index), payload(&index));
 }
 
 #[test]
 fn a_parse_no_record_holds_moves_nothing_the_map_reads() {
-    let (_fixture, root, index) = indexed("part-pruned");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "-A"]);
-    let scanned = crate::git_tree(root.clone()).unwrap();
-    carried(&scanned, &root, &index).unwrap().unwrap();
+    let (_fixture, root, index, scanned) = listed("part-pruned");
     let base = base(&index);
     let folded = inode(&map_path(&index));
     // What an update leaves after a file changed and changed back: the parse of its passing bytes, which no record holds.
     let parse = r#"["gone\u0000.ts\u0000+", {"requests": [], "size": {"bytes": 1, "lines": 1}}]"#.to_owned();
-    update_with(&index, &base, &[], vec![parse]);
+    layer(&index, &base, &[], vec![parse]);
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
     assert_eq!(inode(&map_path(&index)), folded);
 }
 
 #[test]
 fn pages_their_head_does_not_name_are_folded_again_and_answer_for_the_index_they_were_folded_under() {
-    let (_fixture, root, index) = indexed("part-headless");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "-A"]);
-    let scanned = crate::git_tree(root.clone()).unwrap();
-    carried(&scanned, &root, &index).unwrap().unwrap();
+    let (_fixture, root, index, scanned) = listed("part-headless");
     let base = base(&index);
-    update(&index, &base, &[(1, "e1", 201, 10)]);
+    update(&index, &base, &[member(1, "e1", 10)]);
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
     // The head names a newer manifest than the pages were folded under; without it they answer only for their own.
     std::fs::remove_file(format!("{index}.map.head")).unwrap();
@@ -150,3 +235,17 @@ fn pages_their_head_does_not_name_are_folded_again_and_answer_for_the_index_they
     assert!(orient_map_page(index, None).unwrap().unwrap().current);
 }
 
+#[test]
+fn a_run_stopped_before_its_head_leaves_payloads_no_update_reads() {
+    let (_fixture, root, index, scanned) = listed("part-stopped");
+    let base = base(&index);
+    let head = std::fs::read(format!("{index}.map.head")).unwrap();
+    update(&index, &base, &[member(1, "e1", 11)]);
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    // The payloads were written and the head was not: they are stamped with a manifest it does not name.
+    std::fs::write(format!("{index}.map.head"), head).unwrap();
+    update(&index, &base, &[member(1, "e2", 12)]);
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!(again.derived, None, "the pages are not the ones the head names, so the map is folded");
+    assert_eq!(fresh(&scanned, &root, &index), payload(&index));
+}

@@ -52,12 +52,13 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     let alone = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
     assert!(alone.relisted && !alone.walked && alone.kept);
     assert_eq!(inode(&map_path(&index)), folded);
-    // A manifest git holds a new blob for folds the map again.
+    // A manifest git holds a new blob for is read again; a field the map does not read writes no page.
     std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "private": true}"#).unwrap();
     git(&root, &["add", "-A"]);
-    assert!(!carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap().kept);
+    let updated = carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.derived, updated.written), (false, Some(0), Some(0)));
     let refolded = inode(&map_path(&index));
-    assert_ne!(refolded, folded);
+    assert_eq!(refolded, folded);
     // So does a new answer to whether the root declares workspaces, with nothing
     // git lists changed: the file that says so may be one git ignores.
     prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();

@@ -56,9 +56,16 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   index, such as a tsconfig or a git attributes file, still holds what it held. An update that rewrote only the index's
   metadata, such as a compaction or a file touched without a change, keeps the
   map and binds it to the new index. So does an update whose changed files
-  hold the same lines and the same imports as before, with none added or
-  deleted: only those files are read again, and the map is not written. Any
-  other change folds the map again. With nothing to fold, the line
+  hold the same lines and the same imports as before. Any other edit to files
+  the map already counts, and a `package.json` that keeps its name and what
+  it offers, updates the map from what moved: only those files are read
+  again, only the packages they sit in are derived again, the steps over the
+  whole package graph run only when a package's sums or its declared
+  dependencies moved, and a `package.json` field the map does not read writes
+  nothing. The line then says how much, as `updated from what moved:
+  packages derived again: 1, pages written: 0`. A file added, deleted or no
+  longer counted, a package added or renamed, and a git attributes file that
+  changed fold the map again. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none

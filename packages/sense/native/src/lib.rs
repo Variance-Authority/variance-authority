@@ -155,6 +155,8 @@ mod orient_map_layers;
 mod orient_map_pages;
 mod orient_map_read;
 mod orient_map_rows;
+mod orient_map_state;
+mod orient_map_tables;
 mod orient_map_shipped;
 mod orient_map_signals;
 mod orient_map_tree;

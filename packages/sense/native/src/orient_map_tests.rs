@@ -96,7 +96,7 @@ fn stored(name: &str) -> (Fixture, String, super::Stored) {
     let read = read(&root.0.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
     let (made, pages, placed) = fold(&read, false).ok().expect("named packages to fold");
     let digest = super::manifest_digest(&index).unwrap();
-    let stored = super::Stored { format: super::FORMAT, index: digest, unmarked: false, made: Some(made), unmade: None, pages, placed };
+    let stored = super::Stored { index: digest, unmarked: false, made: Some(made), unmade: None, pages, placed };
     (root, index, stored)
 }
 
@@ -137,7 +137,7 @@ fn the_same_index_folds_into_the_same_bytes() {
 fn a_page_reads_back_and_says_when_the_index_has_moved() {
     let (_root, index, stored) = stored("pages");
     assert!(orient_map_page(index.clone(), None).unwrap().is_none(), "no map is kept before one is written");
-    std::fs::write(map_path(&index), serde_json::to_vec(&stored).unwrap()).unwrap();
+    std::fs::write(map_path(&index), crate::orient_map_head::payload(Some(super::FORMAT), &stored.index, &stored).unwrap()).unwrap();
     let top = orient_map_page(index.clone(), None).unwrap().expect("a kept map");
     assert!(top.current);
     assert_eq!(top.page.expect("the top page").rows.len(), 4);
@@ -146,7 +146,7 @@ fn a_page_reads_back_and_says_when_the_index_has_moved() {
     // A map of another format is no map, whatever the rest of it holds.
     std::fs::write(map_path(&index), br#"{"format": 1, "pages": {}}"#).unwrap();
     assert!(orient_map_page(index.clone(), None).unwrap().is_none());
-    std::fs::write(map_path(&index), serde_json::to_vec(&stored).unwrap()).unwrap();
+    std::fs::write(map_path(&index), crate::orient_map_head::payload(Some(super::FORMAT), &stored.index, &stored).unwrap()).unwrap();
     // Republishing writes a new manifest; the map kept beside it is now older than it.
     std::fs::write(&index, b"moved").unwrap();
     assert!(!orient_map_page(index, None).unwrap().unwrap().current);

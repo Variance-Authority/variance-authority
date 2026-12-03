@@ -19,9 +19,11 @@ use regex::Regex;
 
 use crate::chain_lookup::fold;
 use crate::compact::Layer;
-use crate::orient_map_closure::{closures, Closure, Nodes};
+use crate::orient_map_closure::Closure;
+use crate::orient_map_state::{Graph, State};
+use crate::orient_map_tables::{bare, package_of, table, Context};
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owner_of, parent};
+use crate::package_owners::{parent, Package};
 use crate::orient_map_inputs::{start, Start};
 use crate::resolve::Resolvers;
 
@@ -90,28 +92,13 @@ pub(crate) struct Request<'a> {
 }
 
 pub(crate) struct File<'a> {
-    path: &'a str,
-    owner: u32,
+    pub(crate) path: &'a str,
+    pub(crate) owner: u32,
     pub(crate) requests: Vec<Request<'a>>,
     /// Whether the requests were read against the file's parse.
     pub(crate) parsed: bool,
     /// Effective lines, as the parse stored them; absent when it stored none.
     pub(crate) lines: Option<u32>,
-}
-
-fn code(path: &str) -> bool {
-    let extension = path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map_or("", |(_, extension)| extension);
-    matches!(extension, "js" | "jsx" | "ts" | "tsx" | "cjs" | "mjs" | "cts" | "mts")
-}
-
-fn bare(value: &str) -> bool {
-    !value.starts_with('.') && !value.starts_with('/')
-}
-
-/// The package a bare specifier names: its first segment, two when scoped.
-fn package_of(value: &str) -> &str {
-    let cut = if value.starts_with('@') { value.match_indices('/').nth(1) } else { value.match_indices('/').next() };
-    cut.map_or(value, |(at, _)| &value[..at])
 }
 
 /// Every file's requests, packages and uses, read from the folded chain.
@@ -133,34 +120,26 @@ pub(crate) fn read(
         Some(paths) => paths,
         None => { beside_them = beside(root, fold(layers).keys().copied()); &beside_them }
     };
-    finish(layers, start(root, layers, paths, resolvers), made)
+    finish(layers, start(root, layers, paths, resolvers), made).0
 }
 
 /// The expensive request and closure reading starts only after the independent
-/// package-entry inputs have been checked by the publisher.
-pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> Read {
-    let Start { owners, mut crossings, mut entries, records, order, shown, by_name, index } = start;
+/// package-entry inputs have been checked by the publisher. Returns the
+/// reading and the state an update starts from (`orient_map_state.rs`).
+pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> (Read, State) {
+    let Start { owners, mut crossings, mut entries, records, shown, by_name, .. } = start;
     let by_path = Regex::new(TEST_BY_PATH).expect("the pattern is fixed");
     let stories_inside = Regex::new(STORIES_INSIDE).expect("the pattern is fixed");
-    let packages: Vec<Named> = by_name
+    let mut taken: Vec<Option<Package>> = owners.packages.into_iter().map(Some).collect();
+    let manifests: Vec<Package> = by_name.iter().map(|&owner| taken[owner as usize].take().expect("each package once")).collect();
+    let shown: Vec<Named> = by_name
         .iter()
-        .map(|&owner| Named { name: shown[owner as usize].clone(), directory: owners.packages[owner as usize].directory.clone() })
+        .zip(&manifests)
+        .map(|(&owner, package)| Named { name: shown[owner as usize].clone(), directory: package.directory.clone() })
         .collect();
-    let named: HashMap<&str, u32> = order.iter().rev().map(|&at| (owners.packages[at as usize].name.as_str(), index[at as usize])).collect();
-    let (mut depends, mut develops) = (HashSet::new(), HashSet::new());
-    for package in &owners.packages {
-        depends.extend(package.depends.iter().cloned());
-        develops.extend(package.develops.iter().cloned());
-    }
-
-    // Any path's package, tracked or not: its nearest named directory.
-    let directories: HashMap<&str, u32> =
-        owners.packages.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
-    let owner_of = |path: &str| -> Option<u32> { owner_of(&owners, &directories, path).map(|owner| index[owner as usize]) };
 
     join_parses(layers, &mut crossings);
     let mut files: Vec<File> = crossings.par_iter().map(|crossing| requests(layers, crossing)).collect();
-    let mut counted: HashMap<&str, usize> = files.iter().enumerate().map(|(at, file)| (file.path, at)).collect();
     let made = made();
     if !made.is_empty() {
         // Entries use the unfiltered table's positions. Keep the same files
@@ -176,152 +155,126 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
             old += 1;
             keep
         });
-        let keep_position = |at: &mut usize| match positions[*at] {
-            Some(next) => { *at = next; true }
-            None => false,
-        };
-        counted.retain(|_, at| keep_position(at));
         for entry in &mut entries {
-            entry.retain_mut(|at| keep_position(at));
+            entry.retain_mut(|at| match positions[*at] {
+                Some(next) => { *at = next; true }
+                None => false,
+            });
         }
     }
-    let unread = files.iter().filter(|file| !file.parsed).count() as u32;
 
     let named_by_path: Vec<bool> = files
         .par_iter()
         .map(|file| {
-            let directory = packages[file.owner as usize].directory.as_str();
+            let directory = shown[file.owner as usize].directory.as_str();
             let inside = if directory.is_empty() { Some(file.path) } else { file.path.strip_prefix(directory).and_then(|rest| rest.strip_prefix('/')) };
             by_path.is_match(file.path) || inside.is_some_and(|inside| stories_inside.is_match(inside))
         })
         .collect();
     // A package whose own directory is the tests' by its path is a fixture: its
     // manifest says what it offers the test that loads it, not what ships.
-    for (package, entries) in packages.iter().zip(entries.iter_mut()) {
+    for (package, entries) in shown.iter().zip(entries.iter_mut()) {
         if !package.directory.is_empty() && by_path.is_match(&format!("{}/", package.directory)) {
             entries.clear();
         }
     }
-    let undeclared: Vec<bool> = entries.iter().map(Vec::is_empty).collect();
-    let outgoing: Vec<Vec<usize>> = files
-        .iter()
-        .enumerate()
-        .map(|(at, file)| file.requests.iter().filter_map(|request| counted.get(request.to?).copied()).filter(|&to| to != at).collect())
-        .collect();
-    let (test, roots) = tests(&files, &outgoing, &named_by_path, &entries);
-    let paths: Vec<&str> = files.iter().map(|file| file.path).collect();
-    let catalogued = crate::orient_map_catalogued::catalogued(&paths, &outgoing, &named_by_path, &test);
-    let targets: Vec<Vec<Option<u32>>> =
-        files.par_iter().map(|file| file.requests.iter().map(|request| request.to.and_then(&owner_of)).collect()).collect();
-
-    let n = packages.len();
-    let (mut source, mut tested) = (vec![0u32; n], vec![0u32; n]);
-    let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
-    // Provider and name: the files that take it, and the packages they are in.
-    let mut uses: HashMap<(u32, &str), (u32, HashSet<u32>)> = HashMap::new();
-    for (at, file) in files.iter().enumerate() {
-        let a = file.owner;
-        if test[at] {
-            let mut seen: HashSet<u32> = HashSet::new();
-            for &b in targets[at].iter().flatten() {
-                if b != a && seen.insert(b) {
-                    tested[b as usize] += 1;
-                }
-            }
-            continue;
-        }
-        source[a as usize] += 1;
-        let mut taken: HashSet<u32> = HashSet::new();
-        let mut names: HashSet<(u32, &str)> = HashSet::new();
-        for (request, &target) in file.requests.iter().zip(&targets[at]) {
-            let b = target.or_else(|| request.value.filter(|value| bare(value)).and_then(|value| named.get(package_of(value)).copied()));
-            let Some(b) = b else { continue };
-            if b == a || request.to.is_some_and(|to| !code(to)) {
-                continue;
-            }
-            taken.insert(b);
-            // What a package is taken for is read from shipped code taking
-            // shipped code, through a request that takes rather than republishes.
-            let Some(&provider) = request.to.and_then(|to| counted.get(to)) else { continue };
-            if !code(file.path) || provider == at || test[provider] || request.republishes || files[provider].owner != b {
-                continue;
-            }
-            for &name in &request.names {
-                if names.insert((b, name)) {
-                    let entry = uses.entry((b, name)).or_default();
-                    entry.0 += 1;
-                    entry.1.insert(a);
-                }
-            }
-        }
-        for b in taken {
-            *edges.entry((a, b)).or_default() += 1;
-        }
-    }
-    let mut edges: Vec<(u32, u32, u32)> = edges.into_iter().map(|((a, b), files)| (a, b, files)).collect();
-    edges.sort_unstable();
-    let closures = closures(&loads(&files, &counted, &roots, &named), n);
-    let shipped = files.iter().zip(&test).filter(|(_, &test)| !test).map(|(file, _)| file.path.to_owned()).collect();
-    Read { head: heads(n, uses), packages, depends, develops, edges, source, tested, unread, records, closures, shipped, catalogued, undeclared }
-}
-
-/// The graph a closure is walked over: every counted file, and what it loads.
-/// A target that is not a counted file, a relative request the index left
-/// unresolved, and a bare one naming a package of this checkout that it left
-/// unresolved are each a node the walk reaches and cannot size. A bare request
-/// naming anything else is an installed package, and a path under
-/// `node_modules` is one too: neither is a file of the checkout.
-fn loads(files: &[File], counted: &HashMap<&str, usize>, roots: &[usize], named: &HashMap<&str, u32>) -> Nodes {
-    let mut leaves: HashMap<String, u32> = HashMap::new();
-    let mut leaf = |key: String| -> u32 {
-        let next = (files.len() + leaves.len()) as u32;
-        *leaves.entry(key).or_insert(next)
+    let paths: Vec<String> = files.iter().map(|file| file.path.to_owned()).collect();
+    let (out, leaves, loads) = {
+        let context = context(&paths, &[], &[], &manifests);
+        let out: Vec<Vec<usize>> = files.par_iter().enumerate().map(|(at, file)| out_of(file, at, &context)).collect();
+        let mut leaves = Leaves::default();
+        let loads: Vec<Vec<u32>> = files.iter().map(|file| loads_of(file, &context, &mut leaves)).collect();
+        (out, leaves, loads)
     };
-    let installed = |path: &str| path.starts_with("node_modules/") || path.contains("/node_modules/");
-    let mut outgoing: Vec<Vec<u32>> = Vec::with_capacity(files.len());
-    for file in files {
-        let mut to: Vec<u32> = Vec::new();
-        for request in file.requests.iter().filter(|request| request.kind != "type") {
-            let node = match (request.to, request.value) {
-                (Some(path), _) if installed(path) => continue,
-                (Some(path), _) => counted.get(path).map_or_else(|| leaf(path.to_owned()), |&at| at as u32),
-                (None, Some(value)) if !bare(value) => leaf(format!("{}\0{value}", file.path)),
-                (None, Some(value)) if named.contains_key(package_of(value)) => leaf(format!("\0{}", package_of(value))),
-                _ => continue,
-            };
-            to.push(node);
-        }
-        outgoing.push(to);
-    }
-    Nodes {
-        lines: files.iter().map(|file| file.lines).collect(),
+    let mut graph = Graph {
+        paths,
         owner: files.iter().map(|file| file.owner).collect(),
-        roots: roots.iter().fold(vec![false; files.len()], |mut marked, &at| {
-            marked[at] = true;
-            marked
-        }),
-        outgoing,
-        leaves: leaves.len() as u32,
+        lines: files.iter().map(|file| file.lines).collect(),
+        parsed: files.iter().map(|file| file.parsed).collect(),
+        named: named_by_path,
+        out,
+        loads,
+        leaves: leaves.keys,
+        entries,
+        test: Vec::new(),
+        roots: Vec::new(),
+        catalogued: Vec::new(),
+        closures: Vec::new(),
+    };
+    graph.walk();
+    let tables = {
+        let context = context(&graph.paths, &graph.owner, &graph.test, &manifests);
+        let mut by_owner: Vec<Vec<usize>> = vec![Vec::new(); shown.len()];
+        for (at, file) in files.iter().enumerate() {
+            by_owner[file.owner as usize].push(at);
+        }
+        by_owner.par_iter().enumerate().map(|(a, own)| table(a as u32, own.iter().map(|&at| (at, &files[at])), &context)).collect()
+    };
+    let state = State { records, shown, manifests, graph, tables };
+    (state.read(), state)
+}
+
+/// What a file's rows are read against: `owner` and `test` may be empty
+/// while only the counted files and the packages are asked.
+pub(crate) fn context<'c>(paths: &'c [String], owner: &'c [u32], test: &'c [bool], manifests: &'c [Package]) -> Context<'c> {
+    let directories = manifests.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
+    // The shallowest manifest declaring a name answers a bare specifier of it.
+    let depth = |at: usize| manifests[at].directory.split('/').filter(|part| !part.is_empty()).count();
+    let mut order: Vec<usize> = (0..manifests.len()).collect();
+    order.sort_by(|&a, &b| depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&manifests[a].directory, &manifests[b].directory)));
+    let named = order.iter().rev().map(|&at| (manifests[at].name.as_str(), at as u32)).collect();
+    Context { paths, owner, test, directories, named }
+}
+
+/// The counted files `file`, at `at`, imports through any request.
+pub(crate) fn out_of(file: &File, at: usize, context: &Context) -> Vec<usize> {
+    file.requests.iter().filter_map(|request| context.counted(request.to?)).filter(|&to| to != at).collect()
+}
+
+/// The targets a closure reaches with no counted file, numbered as first met.
+#[derive(Default)]
+pub(crate) struct Leaves {
+    pub(crate) keys: Vec<String>,
+    numbered: HashMap<String, u32>,
+}
+
+impl Leaves {
+    pub(crate) fn of(keys: Vec<String>) -> Self {
+        let numbered = keys.iter().enumerate().map(|(at, key)| (key.clone(), at as u32)).collect();
+        Leaves { keys, numbered }
+    }
+
+    fn leaf(&mut self, key: String, counted: usize) -> u32 {
+        let next = self.keys.len() as u32;
+        let at = *self.numbered.entry(key.clone()).or_insert(next);
+        if at == next {
+            self.keys.push(key);
+        }
+        counted as u32 + at
     }
 }
 
-/// A package's head: the names taken more than an equal share would give
-/// them, or all of them when it is taken evenly; the first four.
-fn heads(n: usize, uses: HashMap<(u32, &str), (u32, HashSet<u32>)>) -> Vec<Vec<String>> {
-    let mut by: Vec<Vec<(&str, u32, usize)>> = vec![Vec::new(); n];
-    for ((b, name), (files, packages)) in uses {
-        by[b as usize].push((name, files, packages.len()));
+/// What `file` loads at runtime, as the closure walks it. A target that is not
+/// a counted file, a relative request the index left unresolved, and a bare
+/// one naming a package of this checkout that it left unresolved are each a
+/// node the walk reaches and cannot size. A bare request naming anything else
+/// is an installed package, and a path under `node_modules` is one too:
+/// neither is a file of the checkout.
+pub(crate) fn loads_of(file: &File, context: &Context, leaves: &mut Leaves) -> Vec<u32> {
+    let counted = context.paths.len();
+    let installed = |path: &str| path.starts_with("node_modules/") || path.contains("/node_modules/");
+    let mut to: Vec<u32> = Vec::new();
+    for request in file.requests.iter().filter(|request| request.kind != "type") {
+        let node = match (request.to, request.value) {
+            (Some(path), _) if installed(path) => continue,
+            (Some(path), _) => context.counted(path).map_or_else(|| leaves.leaf(path.to_owned(), counted), |at| at as u32),
+            (None, Some(value)) if !bare(value) => leaves.leaf(format!("{}\0{value}", file.path), counted),
+            (None, Some(value)) if context.named.contains_key(package_of(value)) => leaves.leaf(format!("\0{}", package_of(value)), counted),
+            _ => continue,
+        };
+        to.push(node);
     }
-    by.into_iter()
-        .map(|mut names| {
-            names.sort_by(|x, y| y.1.cmp(&x.1).then(y.2.cmp(&x.2)).then_with(|| crate::order::code_unit(x.0, y.0)));
-            let total: u64 = names.iter().map(|name| name.1 as u64).sum();
-            let count = names.len() as u64;
-            let over: Vec<&str> = names.iter().filter(|name| name.1 as u64 * count > total).map(|name| name.0).collect();
-            let head = if over.is_empty() { names.iter().map(|name| name.0).collect() } else { over };
-            head.into_iter().take(4).map(str::to_owned).collect()
-        })
-        .collect()
+    to
 }
 
 /// Which files are the tests' side, and where each package's shipped code
@@ -342,15 +295,16 @@ fn heads(n: usize, uses: HashMap<(u32, &str), (u32, HashSet<u32>)>) -> Vec<Vec<S
 // TODO: this walks the index's targets alone, so a file a test reaches only
 // through a specifier the index left unresolved can land on the wrong side;
 // which files a test loaded is the recording's to say, and it is not read here.
-fn tests(files: &[File], outgoing: &[Vec<usize>], named: &[bool], declared: &[Vec<usize>]) -> (Vec<bool>, Vec<usize>) {
-    let mut imported = vec![false; files.len()];
+pub(crate) fn tests(owner: &[u32], outgoing: &[Vec<usize>], named: &[bool], declared: &[Vec<usize>]) -> (Vec<bool>, Vec<usize>) {
+    let files = owner.len();
+    let mut imported = vec![false; files];
     for (from, to) in outgoing.iter().enumerate().filter(|&(from, _)| !named[from]) {
-        for &to in to.iter().filter(|&&to| files[to].owner == files[from].owner) {
+        for &to in to.iter().filter(|&&to| owner[to] == owner[from]) {
             imported[to] = true;
         }
     }
     let walk = |starts: Vec<usize>, stop: &dyn Fn(usize) -> bool| {
-        let mut seen = vec![false; files.len()];
+        let mut seen = vec![false; files];
         for &start in &starts {
             seen[start] = true;
         }
@@ -367,15 +321,24 @@ fn tests(files: &[File], outgoing: &[Vec<usize>], named: &[bool], declared: &[Ve
     };
     let offered: Vec<usize> = declared.iter().flatten().copied().collect();
     let unimported: Vec<usize> =
-        (0..files.len()).filter(|&at| !named[at] && !imported[at] && declared[files[at].owner as usize].is_empty()).collect();
+        (0..files).filter(|&at| !named[at] && !imported[at] && declared[owner[at] as usize].is_empty()).collect();
     // What the manifest offers ships with everything it loads, whatever a
     // path says; a computed entry's walk stops at a test, since no owner said
     // the test ships.
     let from_offered = walk(offered.clone(), &|_| false);
     let from_unimported = walk(unimported.clone(), &|at| named[at] || from_offered[at]);
     let shipped: Vec<bool> = from_offered.iter().zip(&from_unimported).map(|(&a, &b)| a || b).collect();
-    let reached = walk((0..files.len()).filter(|&at| named[at] && !shipped[at]).collect(), &|at| shipped[at]);
-    ((0..files.len()).map(|at| !shipped[at] && (named[at] || reached[at])).collect(), offered.into_iter().chain(unimported).collect())
+    let reached = walk((0..files).filter(|&at| named[at] && !shipped[at]).collect(), &|at| shipped[at]);
+    ((0..files).map(|at| !shipped[at] && (named[at] || reached[at])).collect(), offered.into_iter().chain(unimported).collect())
+}
+
+/// The file at `path` as the fold reads it, in package `owner`; `None` when
+/// the chain holds no record of it.
+pub(crate) fn file<'a>(layers: &'a [Layer<'a>], path: &str, owner: u32) -> Option<File<'a>> {
+    let (spelled, at) = crate::chain_lookup::record(layers, path)?;
+    let (stored, records) = (&layers[at.0].stored, &layers[at.0].records);
+    let parse = stored.optional(records.digest.at(at.1)).and_then(|digest| crate::chain_lookup::parse(layers, digest, &crate::index::way(path)));
+    Some(requests(layers, &Crossing { file: spelled, owner, others: Vec::new(), at, parse }))
 }
 
 /// One counted file's requests, each with its target and the names it takes:
@@ -452,21 +415,4 @@ pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> 
     paths.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     paths.dedup();
     paths
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{code, package_of};
-
-    #[test]
-    fn a_bare_specifier_names_its_package() {
-        assert_eq!(package_of("@kbn/core/server"), "@kbn/core");
-        assert_eq!(package_of("lodash/get"), "lodash");
-        assert_eq!(package_of("react"), "react");
-    }
-
-    #[test]
-    fn code_is_a_script_extension() {
-        assert!(code("a/b.tsx") && code("x.mjs") && !code("a.json") && !code("a.d/readme"));
-    }
 }

@@ -335,6 +335,9 @@ function mapped({ prepared }: PreparedCodeMap): string {
     prepared.unmarked ? 'git could not say which files are generated or vendored, so none were set aside' : '',
     prepared.relisted ? 'no scan\'s listing of the checkout was carried, so git listed it again for the map' : '',
     prepared.kept ? 'kept, because what it reads of the index and the manifests is what it was folded from' : '',
+    typeof prepared.derived === 'number'
+      ? `updated from what moved: packages derived again: ${prepared.derived}, pages written: ${prepared.written ?? 0}`
+      : '',
   ].filter((note) => note !== '');
   const map = prepared.map;
   if (map === undefined || map === null) return [`code map: none, because ${prepared.unmade ?? 'there is no package to fold'}`, ...notes].join('; ');

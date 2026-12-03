@@ -1,16 +1,14 @@
 //! Keep the map while what it was folded from stands, checked before any
-//! segment is read; keep it too when the index moved and every file the
-//! working layer names reads as it did; fold it again otherwise, noting what
-//! the fold read.
+//! segment is read; update it from what moved when the index or a manifest
+//! moved (`orient_map_part.rs`); fold it again otherwise, noting what the fold
+//! read and leaving the state an update starts from.
 // compass: variance-authority.reach.relations
 
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
 use super::*;
-use crate::index_chain::Chain;
 use crate::orient_map_head::Head;
 use crate::publication_inputs::{self, Look, Seen};
 
@@ -19,9 +17,8 @@ use crate::publication_inputs::{self, Look, Seen};
 /// so a question is answered with the reason rather than with a map left from
 /// before. A kept map whose source facts, manifests and every other input its
 /// fold read still stand is kept as it is, so an index with nothing changed
-/// costs no fold and reads no segment. One whose source facts moved is kept
-/// when each file the working layers name reads as it did: the fold would
-/// make the same map, so only its head moves.
+/// costs no fold and reads no segment. One whose source facts or manifests
+/// moved is updated from what moved, which writes only what that moved.
 pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
     // The reason alone: the caller says what was not prepared.
     let fail = napi::Error::from_reason;
@@ -38,10 +35,10 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, listed: &listed, workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, workspaces, configured: &configured, env: &env };
         if let Some(head) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
-            if content.is_some() && head.content == content {
+            if content.is_some() && head.content == content && head.manifests == listed {
                 if let Some(kept) = rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
                     return Ok(Some(kept));
                 }
@@ -56,12 +53,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
-    if let (Some(head), Some(snapshot)) = (standing, snapshot.as_ref()) {
-        if let Some(rows) = unchanged(&head, &chain, &layers_read, snapshot) {
-            let head = Head { content: content.clone(), ..head };
-            if let Some(kept) = rebound(index, head, chain.published(), Some(rows), walked, relisted).map_err(fail)? {
-                return Ok(Some(kept));
-            }
+    if let (Some(head), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        if let Some(updated) = super::part::update(index, root, head, &chain, &layers_read, snapshot, manifests, walked, relisted).map_err(fail)? {
+            return Ok(Some(updated));
         }
     }
     // Only a listed checkout can keep its map, so only its fold notes what it read.
@@ -91,7 +85,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     });
     let unmarked = !walked && marks.is_none();
     let vouched = attributes.is_some() && marks.is_some();
-    let read = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
+    let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
     let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
@@ -103,29 +97,31 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
     };
-    let stored = Stored { format: FORMAT, index: digest.clone(), unmarked, made, unmade: unmade.clone(), pages, placed };
-    let text = serde_json::to_vec(&stored).map_err(|error| fail(error.to_string()))?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| fail(format!("{path} was not written: {error}")))?;
+    let stored = Stored { index: String::new(), unmarked, made, unmade: unmade.clone(), pages, placed };
+    crate::orient_map_head::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &digest, &stored).map_err(fail)?).map_err(fail)?;
     crate::orient_map_shipped::write(index, &digest, &read.shipped, &read.catalogued).map_err(fail)?;
-    // The head goes last: until it names these pages, no keep stands on them.
-    let (base, rows) = match snapshot.as_ref().zip(based(&chain)) {
-        Some((snapshot, (base, at))) => match rows(&layers_read, at, snapshot) {
+    // Only a listed checkout's map is updated, so only it leaves the state an update starts from.
+    let (base, rows) = match snapshot.as_ref().zip(chain.base()) {
+        Some((snapshot, (base, at))) => match super::part::rows(&layers_read, at, snapshot) {
             Some(rows) => (Some(base), rows),
             None => (None, Vec::new()),
         },
         None => (None, Vec::new()),
     };
+    let state = match base.is_some() && listed.is_some() {
+        true => { crate::orient_map_state::write(index, &digest, &state).map_err(fail)?; Some(digest.clone()) }
+        false => None,
+    };
+    // The head goes last: until it names these payloads, no keep stands on them.
     let head = Head {
         format: FORMAT,
         index: digest.clone(),
-        folded: digest,
+        folded: digest.clone(),
+        shipped: digest,
+        state,
         content,
         inputs,
-        listed,
-        paths: snapshot.as_ref().map(every_path),
+        manifests: listed,
         workspaces,
         unmarked,
         made,
@@ -134,14 +130,14 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         rows,
     };
     crate::orient_map_head::write(index, &head).map_err(fail)?;
-    Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false }))
+    Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, written: None }))
 }
 
 /// The kept map, its head now naming the manifest whose bytes are `manifest`,
 /// with `rows` for the working layer when they moved. The manifest is held
 /// still while the head is written, so a reader sees a current map; `None`
 /// when it moved again since it was read, and the map is folded.
-fn rebound(index: &str, mut head: Head, manifest: &[u8], rows: Option<Vec<(String, String)>>, walked: bool, relisted: bool) -> Result<Option<OrientMapPrepared>, String> {
+pub(super) fn rebound(index: &str, mut head: Head, manifest: &[u8], rows: Option<Vec<(String, String)>>, walked: bool, relisted: bool) -> Result<Option<OrientMapPrepared>, String> {
     let digest = crate::help_store::graph_digest(manifest);
     if head.index != digest || rows.is_some() {
         // An index that moved since it was read is folded again, as the questions are.
@@ -154,58 +150,7 @@ fn rebound(index: &str, mut head: Head, manifest: &[u8], rows: Option<Vec<(Strin
         }
         crate::orient_map_head::write(index, &head)?;
     }
-    Ok(Some(OrientMapPrepared { map: head.made.map(Into::into), unmade: head.unmade, walked, unmarked: head.unmarked, relisted, kept: true }))
-}
-
-/// The digests of the chain's base segments and how many there are, when
-/// every segment the manifest names was read.
-fn based(chain: &Chain) -> Option<(Vec<String>, usize)> {
-    let at = chain.references.len().checked_sub(chain.working)?;
-    (chain.dropped == 0 && chain.segments.len() == chain.references.len())
-        .then(|| (chain.references[..at].iter().map(|reference| reference.digest.clone()).collect(), at))
-}
-
-/// Whether git lists `path` as a file.
-fn listed_file(snapshot: &Listed, path: &str) -> bool {
-    matches!(snapshot.files.spelled(path), Some(crate::emitted::Entry::File | crate::emitted::Entry::Linked))
-}
-
-/// Every file the working layers from `at` on name, with what the map reads of it.
-fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Option<Vec<(String, String)>> {
-    let files = crate::orient_map_rows::working(layers, at)?;
-    Some(files.into_par_iter().map(|file| {
-        let row = crate::orient_map_rows::row(layers, &file, listed_file(snapshot, &file));
-        (file, row)
-    }).collect())
-}
-
-/// sha256 over every path git listed, so a file whose listing moved outside
-/// the working layer folds the map again.
-fn every_path(snapshot: &Listed) -> String {
-    let mut digest = Sha256::new();
-    for path in snapshot.paths {
-        digest.update(path.as_bytes());
-        digest.update([0]);
-    }
-    hex(&digest.finalize())
-}
-
-/// The rows of the chain's working layer, when the head's map was folded over
-/// the same base and every file either working layer names reads as it did:
-/// a file the head's rows name against its row there, and any other against
-/// the base, which is what the head's fold read of it.
-fn unchanged(head: &Head, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Option<Vec<(String, String)>> {
-    let (base, at) = based(chain)?;
-    if head.base.as_ref() != Some(&base) || head.paths.as_deref() != Some(every_path(snapshot).as_str()) {
-        return None;
-    }
-    let now = rows(layers, at, snapshot)?;
-    let before: HashMap<&str, &str> = head.rows.iter().map(|(file, row)| (file.as_str(), row.as_str())).collect();
-    let named: HashSet<&str> = now.iter().map(|(file, _)| file.as_str()).collect();
-    let based_row = |file: &str| crate::orient_map_rows::row(&layers[..at], file, listed_file(snapshot, file));
-    let same = now.par_iter().all(|(file, row)| before.get(file.as_str()).map_or_else(|| based_row(file) == *row, |kept| kept == row))
-        && head.rows.par_iter().filter(|(file, _)| !named.contains(file.as_str())).all(|(file, row)| based_row(file) == *row);
-    same.then_some(now)
+    Ok(Some(OrientMapPrepared { map: head.made.map(Into::into), unmade: head.unmade, walked, unmarked: head.unmarked, relisted, kept: true, derived: None, written: None }))
 }
 
 /// What a kept map is checked against.
@@ -214,21 +159,21 @@ struct Keep<'a> {
     path: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
-    listed: &'a Option<String>,
     workspaces: bool,
     configured: &'a str,
     env: &'a str,
 }
 
 impl Keep<'_> {
-    /// The head of the kept map, when its pages are the ones it names and
-    /// every input its fold read outside the source facts stands.
+    /// The head of the kept map, when its pages and its shipped list are the
+    /// ones it names and every input its fold read outside the source facts
+    /// and the manifests stands.
     fn head(&self) -> Result<Option<Head>, String> {
         let Some(head) = crate::orient_map_head::read(self.index)? else { return Ok(None) };
         let Some(inputs) = &head.inputs else { return Ok(None) };
-        let same = head.listed == *self.listed && head.workspaces == self.workspaces && inputs.tsconfig == self.configured && inputs.env == self.env;
-        let pages = crate::orient_map_head::opens_with(self.path, &format!("\"format\":{FORMAT},"), "index", &head.folded);
-        if !same || !pages || !crate::orient_map_shipped::kept(self.index, &head.folded) || !self.stands(inputs) {
+        let same = head.workspaces == self.workspaces && inputs.tsconfig == self.configured && inputs.env == self.env;
+        let pages = crate::orient_map_head::opens(self.path, Some(FORMAT), &head.folded);
+        if !same || !pages || !crate::orient_map_shipped::kept(self.index, &head.shipped) || !self.stands(inputs) {
             return Ok(None);
         }
         Ok(Some(head))

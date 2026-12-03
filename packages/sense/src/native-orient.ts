@@ -267,6 +267,10 @@ export interface NativeOrientMapPrepared {
   readonly relisted: boolean;
   /** Every file and manifest the map reads holds what its fold read, so it was kept and nothing was folded: the index moved, if at all, only in files that read as they did. */
   readonly kept: boolean;
+  /** When the map was updated from the files and manifests that moved, the packages whose table was derived again; absent when it was kept or folded whole. */
+  readonly derived?: number | null;
+  /** When the map was updated, the pages that came out other than they were. */
+  readonly written?: number | null;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */
