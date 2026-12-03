@@ -45,10 +45,10 @@ export function journeysPath(index: string, suite?: string): string {
 }
 
 /** One suite's recording, found the way every reader of one finds it: the nearest snapshot, when it carries its cases. */
-function recordings(root: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
+function recordings(root: string, cacheRoot?: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
-    const looked = nearestTestCoverage(root, { suite });
+    const looked = nearestTestCoverage(root, { suite, cacheRoot });
     return { ...(suite === undefined ? {} : { suite }), ...(keepsCases(looked) ? { recording: looked } : {}), looked };
   });
 }
@@ -350,8 +350,10 @@ export interface SuiteTestRan {
  * in every module it entered, asked of every declared suite that has a
  * recording. `name` chooses among several tests of the file as it does for
  * {@link testCompositions}. A module the test entered nothing of is left out.
+ * `cacheRoot` reads the recordings a run kept in that cache instead of the
+ * checkout's own.
  */
-export function testsRan(root: string, file: string, name?: string): readonly SuiteTestRan[] {
+export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
   return ofTest<Omit<SuiteTestRan, 'suite'>>(
     root,
     file,
@@ -360,6 +362,7 @@ export function testsRan(root: string, file: string, name?: string): readonly Su
       const { commit } = commitOf(recording);
       return { ran: entry('testRan')(recording, path, name ?? null), recording, ...(commit == null ? {} : { commit }) };
     },
+    cacheRoot,
   ).map(({ answer, ...named }) => ({ ...named, ...answer }));
 }
 
@@ -391,9 +394,10 @@ function ofTest<T>(
   file: string,
   refuse: (notRecorded: string, recording: string) => T,
   read: (recording: string, path: string) => T,
+  cacheRoot?: string,
 ): readonly { readonly suite?: string; readonly answer: T }[] {
   const asked = checkoutPath(root, file);
-  return recordings(root).flatMap(({ suite, recording }) => {
+  return recordings(root, cacheRoot).flatMap(({ suite, recording }) => {
     if (recording === undefined) return [];
     const named = suite === undefined ? {} : { suite };
     return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) }];
