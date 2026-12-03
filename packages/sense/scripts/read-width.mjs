@@ -49,13 +49,16 @@ const run = promisify(execFile);
 /** Every file, however large: both widths must be given the same bytes. */
 const NO_CAP = 0xffffffff;
 
-/** Widths worth asking about — one, the ceiling, and the collapse past it. */
-const WIDTHS = [1, 2, 3, 4, 6, 8, 12, 16];
-
 const argued = new Map();
 for (let at = 2; at < process.argv.length; at += 2) {
   argued.set(process.argv[at].replace(/^--/u, ''), process.argv[at + 1]);
 }
+
+/**
+ * Widths worth asking about — one, the ceiling, and the collapse past it. A
+ * profile asks about one width at a time, so it names it: `--widths 8`.
+ */
+const WIDTHS = (argued.get('widths') ?? '1,2,3,4,6,8,12,16').split(',').map(Number);
 
 const root = resolve(argued.get('root') ?? '.');
 const repeat = Number(argued.get('repeat') ?? 3);

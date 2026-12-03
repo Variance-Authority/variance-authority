@@ -1,0 +1,83 @@
+name: open cost
+
+# What an `open` costs against a read out of git's object store, on a hosted
+# Linux runner and a hosted macOS runner: the read-width sweep and the store's
+# crossover, on the two corpora `docs/performance.md` measures, at its commits.
+#
+# On demand only. It answers a question about the machine, not about a change,
+# and each run clones Kibana and builds the addon in release on six to twelve
+# runners. `STORE_CROSSOVER` in `packages/sense/native/src/git_store.rs` and
+# the tables in "Then stop opening the file" come from its artifacts.
+#
+# Everything a job measures is `packages/sense/scripts/corpus-sweep.mjs`; this
+# file only provisions the runner, so the same command runs anywhere.
+
+on:
+  # TEMPORARY: a workflow GitHub has not seen on the default branch cannot be
+  # dispatched, so the branch that adds it runs it on push. Removed before merge.
+  push:
+    branches: [perf/2058-store-crossover-linux]
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Runners per platform and corpus, as a JSON list; each is one round of medians.
+        default: '[1, 2, 3]'
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    strategy:
+      # One runner failing is one missing round, not a reason to cancel the rest.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        corpus: [material-ui, kibana]
+        round: ${{ fromJSON(inputs.rounds || '[1, 2, 3]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: install
+        run: corepack enable && yarn install --immutable
+
+      # Linux links against the glibc floor, which `build.mjs` refuses to build
+      # without in CI; macOS needs no linker.
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/zigbuild
+
+      - name: build sense
+        run: yarn workspace @variance-authority/sense build
+
+      # A kernel profile needs perf, and kernel symbols and stacks it may read.
+      - name: perf
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+
+      - name: sweep
+        run: >
+          node packages/sense/scripts/corpus-sweep.mjs
+          --corpus ${{ matrix.corpus }}
+          --work "$RUNNER_TEMP/corpora"
+          --out "$RUNNER_TEMP/out"
+          --profile ${{ runner.os == 'Linux' }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: open-cost-${{ matrix.os }}-${{ matrix.corpus }}-${{ matrix.round }}
+          # The folded stacks and summaries, not the raw perf data.
+          path: |
+            ${{ runner.temp }}/out/*.txt
+            ${{ runner.temp }}/out/*.json
+            ${{ runner.temp }}/out/*.folded
+          if-no-files-found: error
