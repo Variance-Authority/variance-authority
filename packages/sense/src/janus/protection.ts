@@ -31,6 +31,10 @@ export interface ProtectedRegion {
   readonly unbroken?: string;
 }
 
+/**
+ * A source file's answer: its regions, each with every test's verdict on its
+ * break, how many runs that took, and where the time went.
+ */
 export interface Protection {
   readonly source: string;
   readonly tests: number;
@@ -58,6 +62,13 @@ interface Entering {
   readonly tests: Map<string, NativeJourneyCase>;
 }
 
+/**
+ * Break each region of `source` that a test of `file` entered, once, under
+ * `command` run at `concurrency` at a time, and judge every test that entered
+ * it by its own record of that run. Refused when the recording holds no test of
+ * the file or no region of the source it entered, when the checkout no longer
+ * cuts the source, and when the command cannot start.
+ */
 export async function protectionOf(ask: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const { root, source, file, command, cwd, policy = EXTREME, concurrency = 4 } = ask;
   const begun = performance.now();
