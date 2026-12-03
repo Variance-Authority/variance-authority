@@ -53,7 +53,7 @@ pub(super) fn tracked(snapshot: &Listed) -> String {
         digest.update(path.as_bytes());
         digest.update([0]);
     }
-    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    crate::journeys::hex(&digest.finalize())
 }
 
 /// Every file the index holds that git does not list, in code-unit order:
