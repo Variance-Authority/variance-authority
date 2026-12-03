@@ -96,7 +96,7 @@ writeFileSync(
 
 const node = process.execPath;
 await tee('read-width.txt', node, [join(scripts, 'read-width.mjs'), '--root', root]);
-await tee('store-crossover.txt', node, [join(scripts, 'store-crossover.mjs'), '--root', root, '--json', join(out, 'store-crossover.json')]);
+await tee('store-crossover.txt', node, ['--expose-gc', join(scripts, 'store-crossover.mjs'), '--root', root, '--json', join(out, 'store-crossover.json')]);
 
 if (profile) {
   for (const width of PROFILED) {

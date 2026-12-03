@@ -29,7 +29,7 @@ const repeat = Number(argued.get('repeat') ?? 7);
 /** `STORE_CROSSOVER` in `git_store.rs` for this build and platform; checked below. */
 const crossover = Number(argued.get('crossover') ?? 3_000);
 const seed = Number(argued.get('seed') ?? 1);
-const sizes = (argued.get('sizes') ?? '100,160,300,500,800,1000,2000,3000,5000,10000,20000,all').split(',');
+const sizes = (argued.get('sizes') ?? '100,160,300,500,800,1000,2000,3000,5000,10000,20000').split(',');
 const firstSizes = (argued.get('first') ?? '160,500,800,2000,3000').split(',').map(Number);
 const json = argued.get('json');
 
@@ -125,6 +125,17 @@ function disk(files) {
   return ms;
 }
 
+/**
+ * A tree's listing is native memory the collector cannot see, so the trees an
+ * attempt leaves are collected between attempts, outside every clock: under
+ * `--expose-gc`, which `corpus-sweep.mjs` passes, then a turn of the event loop
+ * for their finalizers.
+ */
+async function settle() {
+  globalThis.gc?.();
+  await new Promise((done) => setImmediate(done));
+}
+
 /** With the store's opening inside the clock; `feed` brings a short list's tree to one short of the crossover. */
 function opening(files, feed) {
   const tree = fresh();
@@ -162,7 +173,7 @@ const head = execFileSync('git', ['rev-parse', '--short=10', 'HEAD'], { cwd: roo
 console.log(`${root} at ${head}`);
 console.log(`${all.length} module files; crossover ${crossover}; ${process.platform} ${process.arch}, ${cores} cores, ${cpus()[0]?.model ?? 'unknown'}`);
 
-const row = (cells) => cells.map((cell, at) => String(cell).padStart(at === 0 ? 7 : 24)).join('');
+const row = (cells) => cells.map((cell, at) => String(cell).padStart(at === 0 ? 7 : 24)).join(' ');
 const cell = (values) => `${median(values).toFixed(2)} (${Math.min(...values).toFixed(2)}–${Math.max(...values).toFixed(2)})`;
 const loaded = (loads) => (Math.max(...loads) > cores ? `  load ${Math.max(...loads).toFixed(1)} > ${cores}` : '');
 
@@ -180,6 +191,7 @@ const take = (size) => pool.slice(cursor, (cursor += size));
 for (const size of firstSizes) {
   const measured = { size, disk: [], store: [], load: [] };
   for (let attempt = 0; attempt < firstRepeat; attempt += 1) {
+    await settle();
     const [toDisk, toStore] = [take(size), take(size)];
     measured.load.push(loadavg()[0]);
     if (attempt % 2 === 0) {
@@ -202,6 +214,7 @@ for (const asked of sizes) {
   const size = asked === 'all' ? all.length : Math.min(Number(asked), all.length);
   const measured = { size, disk: [], store: [], opening: [], load: [] };
   for (let attempt = 0; attempt < repeat; attempt += 1) {
+    await settle();
     // A different sample each repetition, and its feed from outside it.
     const turn = (attempt * 997) % all.length;
     const rotated = order.slice(turn).concat(order.slice(0, turn));
