@@ -148,9 +148,12 @@ pub(crate) fn read_git(
         )
         .collect::<Vec<Named>>();
     // A blob checkout would rewrite is not the file: the disk holds it as
-    // checked out, and one it does not hold is declined after (`absent`).
-    if let Some(rewrites) = store.rewrites(at) {
-        let rows: Vec<usize> = (0..files.len()).filter(|row| oids[*row].is_some() && read[*row].1).collect();
+    // checked out, and one it does not hold is declined after (`absent`). A
+    // blob declined for its size is asked too, so the rewrite is named before
+    // the size, as below the crossover. Only a checkout that may leave files
+    // out asks: one that leaves none out reads the blobs as before.
+    if let Some(rewrites) = store.rewrites(at).filter(|rewrites| rewrites.sparse()) {
+        let rows: Vec<usize> = (0..files.len()).filter(|row| oids[*row].is_some() && (read[*row].1 || read[*row].0 .2 == Outcome::Declined)).collect();
         let asked: Vec<&str> = rows.iter().map(|row| files[*row].as_str()).collect();
         for (row, why) in rows.into_iter().zip(rewrites.of(at, &asked)) {
             if why.is_some() {

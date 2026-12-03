@@ -140,7 +140,7 @@ export function ownCut(root: string, mode: InstrumentMode | undefined, run: Read
       return text == null ? undefined : run.get(`${files[at]!}@${text.slice(text.indexOf(':') + 1)}`);
     });
     const rest = paths.filter((path, at) => held[at] === undefined && digest.get(path) != null);
-    const text = readTexts(rest);
+    const text = readTexts(rest, root);
     const texts = new Map(rest.map((path, at) => [path, text[at]]));
     return paths.map((path, at) => {
       const read = texts.get(path);

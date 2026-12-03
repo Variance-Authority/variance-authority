@@ -19,8 +19,8 @@ impl TreeObjects {
     /// What the checkout under `root` may rewrite, asked once; `None` where
     /// no store opens.
     pub(crate) fn rewrites(&self, root: &Path) -> Option<&Rewrites> {
-        let objects = self.held(root)?;
-        Some(self.rewrites.get_or_init(|| Rewrites::asked(root, &objects)))
+        self.held(root)?;
+        Some(self.rewrites.get_or_init(|| Rewrites::asked(root)))
     }
 }
 

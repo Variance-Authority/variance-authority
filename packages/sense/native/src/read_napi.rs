@@ -47,37 +47,35 @@ pub struct CheckoutText {
 /// Each of `paths`' text, read on every core, in the order asked. Bytes that
 /// are not UTF-8 read as U+FFFD, as `readFileSync(path, 'utf8')` reads them.
 ///
-/// Without `root`, each path is read off the disk alone: `null` where no file
-/// is there, as `readFileSync`'s `ENOENT`, and any other failure to read is an
-/// error naming the file. With `root`, each is a file under it, read as the
-/// checkout holds it: off the disk, or for a file a sparse checkout leaves
-/// out, its committed blob; the reason where git holds no blob for it either,
-/// or the disk refuses it, and `null` where neither the disk nor git holds it.
+/// Each path, relative to `root` or absolute under it, is read as the checkout
+/// holds it: off the disk, or for a file a sparse checkout leaves out, its
+/// committed blob; the reason where git holds no blob for it either, or the
+/// disk refuses it, and `null` where neither the disk nor git holds it.
 /// bound: the paths the caller names
 #[napi(catch_unwind)]
-pub fn read_texts(paths: Vec<String>, root: Option<String>) -> napi::Result<Vec<Option<CheckoutText>>> {
+pub fn read_texts(paths: Vec<String>, root: String) -> napi::Result<Vec<Option<CheckoutText>>> {
     use crate::git_store::{not_held, Committed, LeftOutLazily};
     use rayon::prelude::*;
     use std::io::ErrorKind::NotFound;
+    use std::path::{Path, PathBuf};
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     let read = |text: String| Some(CheckoutText { text: Some(text), unread: None });
     let unread = |why: String| Some(CheckoutText { text: None, unread: Some(why) });
-    let Some(root) = root.map(std::path::PathBuf::from) else {
-        return paths
-            .par_iter()
-            .map(|path| match std::fs::read(path) {
-                Ok(bytes) => Ok(read(text(bytes))),
-                Err(error) if error.kind() == NotFound => Ok(None),
-                Err(error) => Err(napi::Error::from_reason(format!("`{path}`: {error}"))),
-            })
-            .collect();
-    };
+    let root = PathBuf::from(root);
     let left_out = LeftOutLazily::new(&root);
+    // A file outside `root` is no file of the checkout: the disk alone answers it.
+    let under = |file: &str| {
+        let path = Path::new(file);
+        if path.is_relative() {
+            return Some(file.to_owned());
+        }
+        path.strip_prefix(&root).ok()?.to_str().map(str::to_owned)
+    };
     Ok(paths
         .par_iter()
         .map(|file| match std::fs::read(root.join(file)) {
             Ok(bytes) => read(text(bytes)),
-            Err(error) if error.kind() == NotFound => match left_out.read(file) {
+            Err(error) if error.kind() == NotFound => match under(file).and_then(|file| left_out.read(&file)) {
                 Some(Committed::Blob(bytes)) => read(text(bytes)),
                 Some(Committed::NotHeld) => unread(not_held(file)),
                 Some(Committed::Rewritten(why)) => unread(why),

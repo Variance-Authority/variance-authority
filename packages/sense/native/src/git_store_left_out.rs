@@ -78,7 +78,7 @@ impl LeftOut {
         let (prefix, format, index, objects) = (lines.next()?, lines.next()?, lines.next()?, lines.next()?);
         let objects = Objects::at(format, &root.join(objects), replaced(root)?)?;
         let index = gix_index::File::at(root.join(index), gix_hash::Kind::Sha1, false, Default::default()).ok()?;
-        let rewrites = Rewrites::asked(root, &objects);
+        let rewrites = Rewrites::asked(root);
         Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites })
     }
 

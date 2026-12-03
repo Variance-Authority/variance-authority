@@ -187,8 +187,13 @@ fn left_out(name: &str, lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (St
 
 /// As [`left_out`], with `beside` committed too.
 fn left_out_beside(name: &str, beside: &[(&str, &[u8])], lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
+    left_out_under(name, beside, lost, None, store)
+}
+
+fn left_out_under(name: &str, beside: &[(&str, &[u8])], lost: bool, largest: Option<u32>, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
     let files = [&[("in.ts", b"export const kept = 1;\n".as_slice()), ("out.ts", b"export const left = 2;\n".as_slice())], beside].concat();
     let root = repository(name, &files);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
     git(&root, &["update-index", "--skip-worktree", "out.ts"]);
     std::fs::remove_file(root.join("out.ts")).unwrap();
     let hex = git(&root, &["rev-parse", "HEAD:out.ts"]);
@@ -196,7 +201,7 @@ fn left_out_beside(name: &str, beside: &[(&str, &[u8])], lost: bool, store: impl
         std::fs::remove_file(root.join(".git/objects").join(&hex[..2]).join(&hex[2..])).unwrap();
     }
     let oid = crate::git::parse_oid(hex.as_bytes());
-    let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], None, Some(true), None, true);
+    let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], largest, Some(true), None, true);
     std::fs::remove_dir_all(&root).unwrap();
     (serde_json::to_string(&read.0[0].0).unwrap(), read.0[0].2)
 }
@@ -256,4 +261,18 @@ fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_not_read_whatever_th
     assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
     assert_eq!(below.1, Outcome::Failed, "the blob is not the bytes a checkout writes");
     assert!(below.0.contains("out.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through ident"), "{}", below.0);
+}
+
+#[test]
+fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_declined_so_whatever_its_size_and_the_run_read() {
+    let attributes: &[(&str, &[u8])] = &[(".gitattributes", b"out.ts ident\n")];
+    let below = left_out_under("acquire-rewrite-large-below", attributes, false, Some(8), |_| TreeObjects::default());
+    let above = left_out_under("acquire-rewrite-large-above", attributes, false, Some(8), |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes, whatever the blob's size");
+    assert!(below.0.contains("would rewrite its blob through ident"), "{}", below.0);
 }

@@ -110,23 +110,17 @@ pub(crate) struct Fresh {
     ident: bool,
 }
 
-/// Whether the attributes sources name a rewrite: `working-tree-encoding` or
-/// `ident`, which can keep a checkout's length, or a CRLF line ending. A
-/// source that cannot be read names every one.
+/// Whether the attributes sources name a rewrite that can keep a checkout's
+/// length: `working-tree-encoding`, or `ident`. A source that cannot be read
+/// names both.
 #[derive(Clone, Copy, Default)]
 struct Named {
     encoding: bool,
     ident: bool,
-    crlf: bool,
 }
 
 impl Named {
-    const UNREAD: Named = Named { encoding: true, ident: true, crlf: true };
-
-    /// Whether it names any rewrite an attribute alone turns on.
-    fn rewrites(self) -> bool {
-        self.encoding || self.ident || self.crlf
-    }
+    const UNREAD: Named = Named { encoding: true, ident: true };
 }
 
 /// One thread's handle on the store, with the buffer it inflates into.
@@ -216,7 +210,7 @@ impl Store {
         let named_file = |path: String| if path.is_empty() { PathBuf::new() } else { top.join(path) };
         let mut outside = vec![named_file(system), named_file(global), info];
         outside.extend(root.ancestors().take_while(|directory| directory.starts_with(top)).map(|directory| directory.join(".gitattributes")));
-        let named = named(index.entries().iter().map(|entry| (&**entry.path(&index), &entry.id)), top, &objects, &outside);
+        let named = named(&index, top, &objects, &outside);
         if named.encoding {
             return None;
         }
@@ -390,27 +384,26 @@ fn attributes(root: &Path) -> Option<[String; 2]> {
     Some([named("GIT_ATTR_SYSTEM")?, named("GIT_ATTR_GLOBAL")?])
 }
 
-/// What the attributes sources name: every `.gitattributes` of `entries`, the
-/// index's paths and ids, as checked out and as committed, and the files
-/// `outside` it.
-fn named<'e>(entries: impl Iterator<Item = (&'e [u8], &'e ObjectId)>, top: &Path, objects: &Objects, outside: &[PathBuf]) -> Named {
-    let either = |one: Named, other: Named| Named { encoding: one.encoding || other.encoding, ident: one.ident || other.ident, crlf: one.crlf || other.crlf };
+/// What the attributes sources name: every `.gitattributes` the index holds,
+/// as checked out and as committed, and the files `outside` it.
+fn named(index: &gix_index::File, top: &Path, objects: &Objects, outside: &[PathBuf]) -> Named {
+    let either = |one: Named, other: Named| Named { encoding: one.encoding || other.encoding, ident: one.ident || other.ident };
     let outside = outside.iter().filter(|path| !path.as_os_str().is_empty()).map(|path| read(path)).fold(Named::default(), either);
     let mut reader = objects.reader();
-    entries.fold(outside, |named, (path, id)| {
-        if path != b".gitattributes" && !path.ends_with(b"/.gitattributes") {
+    index.entries().iter().fold(outside, |named, entry| {
+        let path = entry.path(index);
+        if path != ".gitattributes" && !path.ends_with(b"/.gitattributes") {
             return named;
         }
         let Ok(relative) = std::str::from_utf8(path) else { return Named::UNREAD };
-        let committed = reader.objects.try_find(id, &mut reader.buffer).ok().flatten().map_or(Named::UNREAD, |data| names(data.data));
+        let committed = reader.objects.try_find(&entry.id, &mut reader.buffer).ok().flatten().map_or(Named::UNREAD, |data| names(data.data));
         either(named, either(committed, read(&top.join(relative))))
     })
 }
 
 /// What an attributes file's bytes name.
 fn names(bytes: &[u8]) -> Named {
-    let has = |word: &[u8]| memchr::memmem::find(bytes, word).is_some();
-    Named { encoding: has(b"working-tree-encoding"), ident: has(b"ident"), crlf: has(b"crlf") }
+    Named { encoding: memchr::memmem::find(bytes, b"working-tree-encoding").is_some(), ident: memchr::memmem::find(bytes, b"ident").is_some() }
 }
 
 /// What the attributes file at `path` names: nothing when there is none.

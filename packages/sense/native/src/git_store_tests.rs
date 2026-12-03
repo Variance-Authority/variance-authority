@@ -372,7 +372,7 @@ fn a_file_left_out_reads_alike_by_the_id_its_caller_holds_and_by_its_path() {
     let asked = [("out/b.ts", id("out/b.ts")), ("out/c.ts", id("out/c.ts")), ("out/d.ts", id("out/d.ts"))];
 
     let objects = super::Objects::open(&root).unwrap();
-    let by_id = super::committed(&objects, &super::Rewrites::asked(&root, &objects), &root, &asked, u64::MAX);
+    let by_id = super::committed(&objects, &super::Rewrites::asked(&root), &root, &asked, u64::MAX);
     let left_out = super::LeftOutLazily::new(&root);
     let by_path: Vec<_> = asked.iter().map(|(file, _)| left_out.read(file)).collect();
     std::fs::remove_dir_all(&root).unwrap();
@@ -434,14 +434,13 @@ fn a_file_left_out_marked_text_is_rewritten_where_the_native_line_ending_is_crlf
     let root = repository("git-store-left-out-native-eol", &[(".gitattributes", b"*.ts text\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
     git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
     std::fs::remove_file(root.join("out/b.ts")).unwrap();
-    let objects = super::Objects::open(&root).unwrap();
     let mut seen = Vec::new();
     for eol in ["unset", "native", "lf"] {
         if eol != "unset" {
             git(&root, &["config", "core.eol", eol]);
         }
         for native_crlf in [true, false] {
-            let why = super::Rewrites::asked_on(&root, &objects, native_crlf).of(&root, &["out/b.ts"]).pop().flatten();
+            let why = super::Rewrites::asked_on(&root, native_crlf).of(&root, &["out/b.ts"]).pop().flatten();
             seen.push((eol, native_crlf, why.is_some()));
         }
     }
