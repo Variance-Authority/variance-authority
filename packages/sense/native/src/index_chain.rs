@@ -76,6 +76,15 @@ impl Chain {
     pub(crate) fn published(&self) -> &[u8] {
         self.manifest.as_deref().or_else(|| self.segments.first().map(Vec::as_slice)).unwrap_or(&[])
     }
+
+    /// The digests of the base segments, oldest first, and how many there
+    /// are, when every segment the manifest names was read: the working
+    /// layer is then the segments from that count on.
+    pub(crate) fn base(&self) -> Option<(Vec<String>, usize)> {
+        let at = self.references.len().checked_sub(self.working)?;
+        (self.dropped == 0 && self.segments.len() == self.references.len())
+            .then(|| (self.references[..at].iter().map(|reference| reference.digest.clone()).collect(), at))
+    }
 }
 
 /// How many manifests a reader follows while writers keep moving it, before it

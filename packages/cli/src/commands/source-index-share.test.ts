@@ -13,13 +13,11 @@ import {
   sourceIndexWrittenIn,
   updateSourceIndex,
 } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
 import { indexOutput } from './index-command.js';
-import { DISCOUNTS, PUSH, cloneOf, collectedBoth, git, originAndCi, ranWhole, recordIn } from './mainline-fixture.js';
+import { cloneOf, git } from './mainline-fixture.js';
 import { suiteBase } from './suite-base.js';
-import { OLDER, SOURCES, asOlderRelease } from './source-index-fixture.js';
+import { OLDER, SOURCES, asOlderRelease, ciPublished, coldRecords as coldRecordsUnder } from './source-index-fixture.js';
 import { fetchFromMainline } from './source-index-share.js';
-import { publishSuite } from './suite-share.js';
 
 /**
  * A release that changes the source index's format, met by a checkout whose
@@ -83,38 +81,9 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/**
- * CI on `main`: `variance index`, then the whole suite's record published by
- * `share --suite` to a directory share, which carries the index when `opted`.
- */
-async function mainlinePublished(opted: boolean, indexed: (ci: string) => Promise<void> = async () => undefined) {
-  const { origin, ci } = await originAndCi(home);
-  for (const [file, text] of Object.entries(SOURCES)) {
-    await mkdir(join(ci, file, '..'), { recursive: true });
-    await writeFile(join(ci, file), text);
-  }
-  const share = { kind: 'directory', root: join(home, 'share'), mainlines: ['main'], ...(opted ? { sourceIndex: true } : {}) };
-  await writeFile(join(ci, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share }));
-  await git(ci, 'add', '-A');
-  await git(ci, 'commit', '--quiet', '-m', 'first');
-  const first = await git(ci, 'rev-parse', 'HEAD');
-  await git(ci, 'remote', 'add', 'origin', origin);
-  await git(ci, 'push', '--quiet', 'origin', 'main');
-  await git(ci, 'fetch', '--quiet', 'origin');
-
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
-  await updateSourceIndex(ci);
-  await indexed(ci);
-  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS]);
-  await ranWhole(testCoverageFile(ci, { suite: 'unit' }), first);
-  const done = await publishSuite(ci, 'unit', { env: PUSH }, { collected: await collectedBoth(home) });
-  return {
-    ci,
-    origin,
-    first,
-    written: 'published' in done ? done.published.written : [],
-    unpublished: 'published' in done ? done.unpublished ?? [] : [],
-  };
+/** CI on `main`, publishing to a directory share that carries the index when `opted`. */
+function mainlinePublished(opted: boolean, indexed?: (ci: string) => Promise<void>) {
+  return ciPublished(home, opted, indexed);
 }
 
 /**
@@ -134,11 +103,8 @@ async function laptopOnOlderRelease(origin: string, before: (clone: string) => P
 }
 
 /** The records an index built from nothing holds for `root`. */
-async function coldRecords(root: string) {
-  const cold = join(home, 'cold', 'source-index.bin');
-  await mkdir(join(home, 'cold'), { recursive: true });
-  await updateSourceIndex(root, { index: cold });
-  return (await readPublishedSources(cold)).records;
+function coldRecords(root: string) {
+  return coldRecordsUnder(home, root);
 }
 
 describe('`variance index` over an index another release wrote', () => {

@@ -41,6 +41,9 @@ pub(crate) struct Since {
     /// The server has no history back to the clock: everything may have moved.
     pub fresh: bool,
     pub files: Vec<String>,
+    /// Beside each of `files`, whether the answer says it is now a regular file
+    /// the watch covers; `None` when the query did not ask for its type.
+    pub regular: Vec<Option<bool>>,
 }
 
 /// The `watchman` command `PATH` names, and what its answer depends on.
@@ -182,14 +185,19 @@ fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Sinc
     }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
-    let files = answer
+    let (files, regular) = answer
         .get("files")?
         .as_array()?
         .iter()
-        .filter_map(changed_name)
-        .map(str::to_owned)
-        .collect();
-    Some(Since { fresh, files })
+        .filter_map(|file| Some((changed_name(file)?.to_owned(), regular(file))))
+        .unzip();
+    Some(Since { fresh, files, regular })
+}
+
+/// What a change event says of its file now: a regular file that exists, or not.
+fn regular(file: &Value) -> Option<bool> {
+    let kind = file.get("type")?.as_str()?;
+    Some(kind == "f" && file.get("exists").and_then(Value::as_bool) == Some(true))
 }
 
 fn changed_name(file: &Value) -> Option<&str> {
@@ -204,11 +212,18 @@ fn changed_name(file: &Value) -> Option<&str> {
 
 /// Exact regular-file names the watch covers; symlink aliases and ignored trees are absent.
 pub(crate) fn regular_files(watch: &Watch, names: Option<&[String]>) -> Option<std::collections::HashSet<String>> {
+    let answer = ask(&watch.socket, &json!(["query", watch.watched, files_query(watch, names)]))?;
+    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+}
+
+/// Named files are looked up by path: an expression alone makes Watchman test
+/// every file in the watch, so one moved file would cost the whole checkout.
+fn files_query(watch: &Watch, names: Option<&[String]>) -> Value {
     let mut query = json!({ "fields": ["name"], "sync_timeout": SETTLED, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative { query["relative_root"] = json!(relative); }
     query["expression"] = names.map_or_else(|| json!(["type", "f"]), |names| json!(["allof", ["type", "f"], ["name", names, "wholename"]]));
-    let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
-    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+    if let Some(names) = names { query["path"] = names.iter().map(|name| json!({ "path": name, "depth": 0 })).collect(); }
+    query
 }
 
 #[cfg(test)]
@@ -226,5 +241,17 @@ mod change_tests {
             json!({"name":"src/file.ts", "type":"f", "exists":true, "new":false}),
             json!({"name":"src", "type":"d"}),
         ] { assert!(changed_name(&event).is_some()); }
+    }
+
+    #[test]
+    fn asking_after_named_files_looks_up_those_paths_and_never_walks_the_watch() {
+        let watch = Watch { socket: String::new(), watched: "/repo".into(), relative: Some("app".into()), clock: "c:1".into(), ignored: vec![], vcs: vec![] };
+        let named = files_query(&watch, Some(&["src/a.ts".to_owned(), "b.json".to_owned()]));
+        assert_eq!(named["path"], json!([{"path": "src/a.ts", "depth": 0}, {"path": "b.json", "depth": 0}]));
+        assert_eq!(named["relative_root"], json!("app"));
+        assert_eq!(named["expression"], json!(["allof", ["type", "f"], ["name", ["src/a.ts", "b.json"], "wholename"]]));
+        let every = files_query(&watch, None);
+        assert!(every.get("path").is_none());
+        assert_eq!(every["expression"], json!(["type", "f"]));
     }
 }

@@ -140,20 +140,24 @@ pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], 
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+/// The package the manifest at `manifest` names, read from its `bytes`;
+/// `None` when it names none.
+pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
+    let (name, parsed) = Manifest::named(bytes)?;
+    let offers = offered(&parsed);
+    let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
+        .into_iter().flat_map(declared).collect();
+    let develops = declared(&parsed.dev_dependencies).collect();
+    Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
+}
+
 /// Every path in `paths` given its package, reading each tracked
 /// `package.json` under `root` once. A manifest under a directory the index
 /// scan declines even where git lists it (`crate::path::excluded_when_listed`)
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // An unreadable or unnamed manifest defers to the nearest named parent.
-    let named = read_manifests(std::path::Path::new(root), paths, |manifest, bytes| {
-        let (name, parsed) = Manifest::named(bytes)?;
-        let offers = offered(&parsed);
-        let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
-            .into_iter().flat_map(declared).collect();
-        let develops = declared(&parsed.dev_dependencies).collect();
-        Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
-    });
+    let named = read_manifests(std::path::Path::new(root), paths, package);
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 
@@ -192,15 +196,20 @@ pub(crate) fn directory_owner<'a>(directory: &'a str, named: &HashMap<&str, u32>
     owner
 }
 
+/// The packages shallowest first, then in code-unit order of directory: the
+/// order in which the first to declare a name keeps it.
+pub(crate) fn shallowest_first(packages: &[Package]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..packages.len() as u32).collect();
+    let depth = |at: u32| packages[at as usize].directory.split('/').filter(|part| !part.is_empty()).count();
+    order.sort_by(|&a, &b| depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&packages[a as usize].directory, &packages[b as usize].directory)));
+    order
+}
+
 /// Each package's name as a reader is shown it, and the packages shallowest
 /// first. The shallowest manifest keeps a name two declare; a deeper one is
 /// shown with its directory.
 pub(crate) fn shown(owners: &Owners) -> (Vec<u32>, Vec<String>) {
-    let mut order: Vec<u32> = (0..owners.packages.len() as u32).collect();
-    let depth = |at: u32| owners.packages[at as usize].directory.split('/').filter(|part| !part.is_empty()).count();
-    order.sort_by(|&a, &b| {
-        depth(a).cmp(&depth(b)).then_with(|| crate::order::code_unit(&owners.packages[a as usize].directory, &owners.packages[b as usize].directory))
-    });
+    let order = shallowest_first(&owners.packages);
     let mut claimed: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut shown: Vec<String> = vec![String::new(); owners.packages.len()];
     for &at in &order {
@@ -216,6 +225,12 @@ pub(crate) fn owner_of(owners: &Owners, directories: &HashMap<&str, u32>, path: 
     if let Some(&(owner, _)) = owners.files.get(path) {
         return (owner != NO_OWNER).then_some(owner);
     }
+    nearest(directories, path)
+}
+
+/// The package of `path`'s nearest named directory, walked up from it.
+/// `directories` maps each package's directory to it.
+pub(crate) fn nearest(directories: &HashMap<&str, u32>, path: &str) -> Option<u32> {
     let mut directory = parent(path);
     loop {
         if let Some(&owner) = directories.get(directory) {
