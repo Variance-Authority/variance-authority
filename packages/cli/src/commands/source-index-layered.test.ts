@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,7 @@ import { fetchFromMainline } from './source-index-share.js';
  * base moves to a commit the share holds an index for.
  */
 
-const asked = vi.hoisted(() => ({ names: [] as string[], images: [] as string[], stopAfter: undefined as number | undefined }));
+const asked = vi.hoisted(() => ({ names: [] as string[], images: [] as string[], stopAfter: undefined as number | undefined, unreachable: false }));
 vi.mock('./mainline-entry.js', async (actual) => {
   const real = await actual<typeof import('./mainline-entry.js')>();
   return {
@@ -22,6 +22,7 @@ vi.mock('./mainline-entry.js', async (actual) => {
     // The share as it is, with every entry asked for and every image downloaded written down; one that stops answering images after `stopAfter`.
     mainlineEntry: async (...args: Parameters<typeof real.mainlineEntry>) => {
       asked.names.push(String(args[1]));
+      if (asked.unreachable) return { mainline: 'main', miss: { kind: 'unreachable' as const, detail: 'the share did not answer' } };
       const found = await real.mainlineEntry(...args);
       if ('miss' in found) return found;
       return {
@@ -48,6 +49,7 @@ beforeEach(async () => {
   asked.names = [];
   asked.images = [];
   asked.stopAfter = undefined;
+  asked.unreachable = false;
 });
 
 afterEach(async () => {
@@ -115,6 +117,23 @@ describe('`variance index` on an opted-in checkout with no index', () => {
     const path = sourceIndexPath(clone);
     expect(out.split('\n')[0]).toBe(`source index built from the one fetched, main's at ${first.slice(0, 12)}: ${String(files)} files, 1 read again, at ${path}`);
     expect((await readPublishedSources(path)).records).toEqual(await coldRecords(home, clone));
+  });
+
+  it('starts from the fetched index when the fetch ends before the checkout is listed', async () => {
+    const { origin, first } = await ciPublished(home, true);
+    const clone = await freshClone(origin);
+    const ready = join(home, 'ready.bin');
+    const answer = await fetchFromMainline(clone, ready, new AbortController().signal);
+    // Already downloaded: the fetch ends at once, long before git has listed the checkout.
+    const fetch: SourceFetch = async (_root, into) => {
+      await cp(ready, into);
+      await cp(`${ready}.segments`, `${into}.segments`, { recursive: true });
+      return answer;
+    };
+
+    const update = await updateSourceIndex(clone, { fetch });
+
+    expect(update.fetched).toBe(`main's at ${first.slice(0, 12)}`);
   });
 
   it.each<[string, (clone: string) => Promise<void>]>([
@@ -268,6 +287,26 @@ describe('`variance index` on an opted-in checkout whose merge base moved', () =
     expect(lagging.fetched).toBeUndefined();
     expect(asking).toBe(1);
     expect(asked.names).toEqual([]);
+  });
+
+  it('asks the share again on the next run after it did not answer, and fetches then', async () => {
+    const { ci, origin, first } = await ciPublished(home, true);
+    const clone = await freshClone(origin);
+    await updateSourceIndex(clone, { fetch: fetchFromMainline });
+    const { moved } = await mainlineMovesOn(ci, clone);
+    asked.unreachable = true;
+    const failed = await updateSourceIndex(clone, layered);
+    const kept = await sourceIndexLayered(sourceIndexPath(clone));
+    asked.unreachable = false;
+    asked.names = [];
+
+    const next = await updateSourceIndex(clone, layered);
+
+    expect(failed.fetched).toBeUndefined();
+    expect(kept).toMatchObject({ commit: first });
+    expect(kept?.base).not.toBe(moved);
+    expect(asked.names.filter((name) => name.startsWith('source-index-'))).toHaveLength(1);
+    expect(next.fetched).toBe(`main's at ${moved.slice(0, 12)}`);
   });
 
   it('asks the share nothing for an update that only reads the index', async () => {

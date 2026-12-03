@@ -93,7 +93,9 @@ export const fetchFromMainline: SourceFetch = async (root, into, signal, held) =
     const { mainlineEntry } = await import('./mainline-entry.js');
     const found = await mainlineEntry({ share, cacheRoot: cacheRootFor(root) }, name, { env: process.env, cwd: root, mainline: chosen.name, ...base });
     signal.throwIfAborted();
-    if ('miss' in found) return seen ?? missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
+    // Only a share that answered it holds nothing marks the base as asked; one that could not be read is asked again next run.
+    const answered = 'miss' in found && (found.miss.kind === 'absent' || found.miss.kind === 'newer');
+    if ('miss' in found) return (answered ? seen : undefined) ?? missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
     const { mainline, commit, distance } = found.at;
     // The resolver's own verdict: an entry at or behind the merge base, and not the one the index already stands on.
     const nearer = distance !== undefined && distance >= 0 && (mainline !== seen?.layered.mainline || commit !== seen.layered.commit);

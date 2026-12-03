@@ -268,8 +268,11 @@ export async function updateSourceIndex(
     // Dropped while the sweep ran: the download is not started at all.
     return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, held);
   }).catch(() => undefined);
-  // Removed once the fetch ends, whenever that is: `into` is this update's alone, so a fetch that outlives it removes nothing of another's.
-  const removed = fetching?.then(() => dropSourceIndex(into)).catch(() => undefined);
+  // Removed once both the fetch and the addon are done with it, whichever ends last: a fetch that ends while git lists leaves it for the addon to open.
+  // `into` is this update's alone, so a fetch that outlives it removes nothing of another's.
+  let finished = (): void => undefined;
+  const opened = new Promise<void>((resolve) => { finished = resolve; });
+  const removed = fetching?.then(() => opened).then(() => dropSourceIndex(into)).catch(() => undefined);
   let waited = false;
   const reading = !missing ? undefined : (await beside ?? []).length > 0
     ? `reading the files of ${placesOf(where, dirs)} that differ from another checkout's index, or every file if none of theirs fits`
@@ -288,6 +291,7 @@ export async function updateSourceIndex(
   const natively = await updateNatively(realPath(where), path, options.progress, dirs, asked, reading, options.packs, beside, published)
     .finally(async () => {
       dropped.abort();
+      finished();
       if (waited) await removed;
     });
   const answer = waited ? await fetching : undefined;
