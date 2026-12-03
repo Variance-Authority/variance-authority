@@ -165,6 +165,7 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
 pub(crate) fn changed(watch: &Watch, excluded: &[String], files_only: bool) -> Option<Since> {
     // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
     let mut query = json!({ "since": watch.clock, "fields": ["name"], "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    if !files_only { query["fields"] = json!(["name", "type", "exists", "new"]); }
     if let Some(relative) = &watch.relative {
         query["relative_root"] = json!(relative);
     }
@@ -179,10 +180,20 @@ pub(crate) fn changed(watch: &Watch, excluded: &[String], files_only: bool) -> O
         .get("files")?
         .as_array()?
         .iter()
-        .filter_map(|file| file.get("name").and_then(Value::as_str).or_else(|| file.as_str()))
+        .filter_map(changed_name)
         .map(str::to_owned)
         .collect();
     Some(Since { fresh, files })
+}
+
+fn changed_name(file: &Value) -> Option<&str> {
+    // Sync cookies change directory metadata. Existing directories alone say
+    // nothing about descendants; Watchman reports their changed children.
+    // New/deleted directories and type changes still invalidate the subtree.
+    if file.get("type").and_then(Value::as_str) == Some("d")
+        && file.get("exists").and_then(Value::as_bool) == Some(true)
+        && file.get("new").and_then(Value::as_bool) == Some(false) { return None; }
+    file.get("name").and_then(Value::as_str).or_else(|| file.as_str())
 }
 
 /// Exact regular-file names the watch covers; symlink aliases and ignored trees are absent.
@@ -192,4 +203,22 @@ pub(crate) fn regular_files(watch: &Watch, names: Option<&[String]>) -> Option<s
     query["expression"] = names.map_or_else(|| json!(["type", "f"]), |names| json!(["allof", ["type", "f"], ["name", names, "wholename"]]));
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+}
+
+#[cfg(test)]
+mod change_tests {
+    use super::*;
+
+    #[test]
+    fn directory_metadata_noise_does_not_invalidate_descendants_but_replacements_do() {
+        let noise = json!({"name":"src", "type":"d", "exists":true, "new":false});
+        assert_eq!(changed_name(&noise), None);
+        for event in [
+            json!({"name":"src", "type":"d", "exists":true, "new":true}),
+            json!({"name":"src", "type":"d", "exists":false, "new":false}),
+            json!({"name":"src", "type":"l", "exists":true, "new":false}),
+            json!({"name":"src/file.ts", "type":"f", "exists":true, "new":false}),
+            json!({"name":"src", "type":"d"}),
+        ] { assert!(changed_name(&event).is_some()); }
+    }
 }
