@@ -29,9 +29,25 @@ pub struct UpdateOptions {
     /// first. One this update cannot stand on — none yet, or one damaged or
     /// another release's — starts from the first of them that reads whole under
     /// the same configuration, and reads only what differs from it.
-    pub others: Option<Vec<String>>,
+    pub others: Option<Vec<OtherIndex>>,
     /// This index as CI published it, tried after `others`: a row stands where the tree names its digest.
     pub published: Option<Vec<String>>,
+}
+
+/// This index as another checkout of the repository keeps it.
+#[napi(object)]
+#[derive(Clone)]
+pub struct OtherIndex {
+    pub index: String,
+    /// The parse store that checkout fills, where this run would find it: read after
+    /// `stores` and never written, it proves the records started from.
+    pub store: Option<String>,
+}
+
+impl AsRef<str> for OtherIndex {
+    fn as_ref(&self) -> &str {
+        &self.index
+    }
 }
 
 /// What an update did.

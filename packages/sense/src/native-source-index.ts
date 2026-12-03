@@ -6,6 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
+import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
 export interface NativeSourceIndexes {
@@ -29,8 +30,10 @@ export interface NativeSourceIndexes {
    * transferred while it is open.
    */
   openSourceIndexReader(segments: Uint8Array[]): NativeSourceIndexReader;
-  /** The parse stores of the checkout `root` is in, its own cache's first; `null` where its cache layers cannot be found (`native/src/checkout_layers.rs`). */
+  /** The parse stores of the checkout `root` is in, its own cache's first, then its primary checkout's, then the ones any of those started from; `null` where its cache layers cannot be found (`native/src/checkout_layers.rs`). */
   parseStorePaths(root: string): string[] | null;
+  /** The source index named `name` every other checkout of the repository keeps for `root`, the primary first, with the parse store that checkout fills; none where its cache layers cannot be found (`native/src/checkout_layers.rs`). */
+  indexesBeside(root: string, name: string): Promise<OtherIndex[]>;
   /** Drop what no chain in `chains` names from the parse store at `store`, past `graceMs`; how many parses went (`native/src/parse_store.rs`). */
   pruneParseStore(store: string, chains: string[], graceMs: number): number;
   /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */

@@ -20,7 +20,7 @@
 // compass: variance-authority.reach.source-index
 
 import { existsSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import type { FileRecord, Uses } from '@variance-authority/core/relate';
 import type { Digest } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -30,10 +30,10 @@ import type { NativeGitTree } from './native.js';
 import { realPath } from './resolve.js';
 import { placesOf, type Progress } from './progress.js';
 import { sourceIndexPath } from './source-index.js';
-import { updateNatively } from './native-update.js';
+import { updateNatively, type OtherIndex } from './native-update.js';
 import { parseStoresFor } from './parse-store.js';
-import { listWorktrees, markCheckout } from './test-selection/cache-layers.js';
-import { repositoryRoot } from './test-selection/repository-root.js';
+import { native as addon } from './addon.js';
+import { markCheckout } from './test-selection/cache-layers.js';
 import { openSourceIndexFile, type SourceIndexState } from './source-index-file.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 import { dropSourceIndex, fetchedSourceIndexPath, sourceIndexWrittenIn, sweepFetchedSourceIndexes } from './source-index-copy.js';
@@ -287,16 +287,13 @@ async function overAnotherRelease(path: string): Promise<boolean> {
   return written !== undefined && written !== SOURCE_INDEX_VERSION;
 }
 
-/** The index named `name` as every other checkout of the repository keeps it for `where`, the primary first, where one does. */
-async function indexesBeside(where: string, name: string): Promise<readonly string[]> {
-  const repository = repositoryRoot(where);
-  const here = realPath(repository);
-  const inside = relative(repository, where);
-  const listed = await listWorktrees(repository) ?? [];
-  return listed
-    .filter((checkout) => realPath(checkout) !== here)
-    .map((checkout) => resolve(dirname(sourceIndexPath(resolve(checkout, inside))), name))
-    .filter((index) => existsSync(index));
+/**
+ * The index named `name` every other checkout of the repository keeps for `where`, the primary first, where one does, with the
+ * parse store that checkout fills: its records are proven against that store, where this run would find it. The addon
+ * lists them (`native/src/checkout_layers.rs`), as it does for the native CLI. None without the addon.
+ */
+async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
+  return await addon()?.indexesBeside(realPath(where), name) ?? [];
 }
 
 /** The refusal a reader gives in CI when the index it reads was never published. */

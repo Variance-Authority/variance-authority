@@ -51,7 +51,7 @@ mod seed;
 
 #[path = "source_update_types.rs"]
 mod types;
-pub use types::{UpdateOptions, Updated};
+pub use types::{OtherIndex, UpdateOptions, Updated};
 
 /// The tree an update is made against.
 pub(crate) struct Tree<'t> {
@@ -111,7 +111,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (None, None),
     };
     let chain = if opened.is_some() { read.as_ref() } else { None };
-    let (other, clean) = if opened.is_none() && trusted { seed::chosen(&o) } else { (None, false) }; // and writes what differs over it
+    let (other, clean, beside) = if opened.is_none() && trusted { seed::chosen(&o) } else { (None, false, None) }; // and writes what differs over it
     let seeded = other.is_some();
     // `base`: how many of `segments` are the base, the rest the working layer.
     let (layers, segments, base): (Vec<Layer>, &[Vec<u8>], usize) = match (opened, chain, &other) {
@@ -121,9 +121,22 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (Vec::new(), &[], 0),
     };
     let configured = configured || (seeded && !layers.is_empty());
-    let stores = Stores::read(o.stores.as_deref().unwrap_or_default());
+    // The other checkout's store, and the signatures beside it, are read after this one's and never
+    // written: its parses prove its records here, and answer a file read again as its own would.
+    // The caller lists `stores` before the update chooses whose index it starts from, so it joins here,
+    // and is recorded beside this one's own store, where every later reader of the checkout lists it.
+    // With no store of its own to write first, there is none to read after.
+    let mut looked: Vec<String> = o.stores.clone().unwrap_or_default();
+    if let Some(store) = beside.filter(|store| !looked.is_empty() && !looked.contains(store)) {
+        crate::checkout_layers::started_from(&looked[0], &store);
+        looked.push(store);
+    }
+    // A donor that was itself seeded holds its records' parses where its own record points, the
+    // primary's donor among them, whose store the caller listed already.
+    crate::checkout_layers::started_through(&mut looked);
+    let stores = Stores::read(&looked);
     let store = stores.open();
-    let unsigned = crate::grep_signatures::Unsigned::beside(o.stores.as_deref().unwrap_or_default());
+    let unsigned = crate::grep_signatures::Unsigned::beside(&looked);
     let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
     let mut held_directories: HashMap<&str, &str> = HashMap::new();
@@ -156,6 +169,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             let Some(&index) = tree.at.get(**file) else { return false };
             names_object(digest, &tree.oids[index as usize])
                 && (!seeded || clean || seed::proven(&layers, &store, file, digest))
+                // A file added or removed beside the ones a record listed can change what it resolves
+                // to, so a record that listed a moved directory is resolved again, its parse kept.
                 && (moved.is_empty() || !records.witnesses_of(stored, row).any(|directory| moved.contains(directory)))
                 // Git's object is the cleaned bytes and a decline was decided on
                 // the checked-out ones, so it holds while those are still over.
