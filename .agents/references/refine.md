@@ -245,10 +245,7 @@ labelled takes the label off and puts it back, since CI reads when it went on.
 belong — closed unmerged, reverted, or rejected by any reviewer, a person or a
 model, on a reason the idea review could have seen — is an escape. Add it to
 [`escapes`](escapes.md) as the question that would have caught it, in the same
-change that closes it. A defect that merged and that another change had to
-fix escaped the review instead: its question goes into the contract the
-reviewers read, the root [`REVIEW.md`](../../REVIEW.md) or the reference that
-defines what they check, in the change that fixes it or the next.
+change that closes it.
 
 ## What comes first
 

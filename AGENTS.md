@@ -10,7 +10,7 @@ exits only on its own gate:
 | Verify | `verify:near` → `verify:rules` | both stamped green on the pushed tree |
 | Review | four reviewers → fix | nothing blocks, or each finding left is set aside and named |
 | Outer | CI, CodeRabbit and Codex → correct | every check but `site` is green |
-| Learning | an escape → [`escapes`](.agents/references/escapes.md); a merged defect → `REVIEW.md` | the question that would have caught it is written |
+| Learning | an escape → [`escapes`](.agents/references/escapes.md) | the question that would have caught it is written |
 
 The idea loop runs before any code and is the hardest gate: a change that
 should not exist costs more than any defect in it. A red anywhere after it
