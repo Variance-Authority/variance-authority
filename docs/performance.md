@@ -23,16 +23,15 @@ last:
 This is that sequence, in the order it was met. Almost every figure in it was
 measured on macOS, on an M4 Max with twelve performance cores, four efficiency
 cores and a warm filesystem cache, over two repositories this project did not
-write. Both
-are public and pinned: [Material UI](https://github.com/mui/material-ui) at
-`8f19b1009b`, and [Kibana](https://github.com/elastic/kibana) at `df0daaddcc`.
-Kibana has about four times as many modules as Material UI, 105,900 against
-24,519 in the first table below, and its average module is about four times the
-size, 4.4 KB against 1.0 KB. The
-figures that come from somewhere else say so where they appear. [The closing
-section](#what-these-were-measured-on) is the full stamp, and it is also where
-the different counts of each repository are reconciled, because the tables below
-are not all charged per the same one.
+write. Both are public and pinned: [Material
+UI](https://github.com/mui/material-ui) at `8f19b1009b`, and
+[Kibana](https://github.com/elastic/kibana) at `df0daaddcc`. Kibana has about
+four times as many modules as Material UI, 105,900 against 24,519 in the first
+table below, and its average module is about four times the size, 4.4 KB
+against 1.0 KB. The figures that come from somewhere else say so where they
+appear. [The closing section](#what-these-were-measured-on) is the full stamp,
+and it is also where the different counts of each repository are reconciled,
+because the tables below are not all charged per the same one.
 
 ## A parser was never the problem
 
