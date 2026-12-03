@@ -59,9 +59,9 @@ fallback, a shortcut, an early return, a threshold, a cap, a cache, a filter.
   listing or a clock a writer rewrites, misses where nothing changed. A change
   that adds a cache, adds a read to what one keeps, or changes what a file one
   keys on holds tries both through the real writer, in each mode it runs in, a
-  watch included: each kind of file the fresh path reads, changed alone in a way
-  the fresh answer sees, and a file it looked for and did not find, added, is
-  published again; bytes no input holds, changed alone, are kept. A fast path beside the general one is
+  watch included: each kind of file the fresh path reads, changed or deleted
+  alone in a way the fresh answer sees, and a file it looked for and did not
+  find, added, is published again; bytes no input holds, changed alone, are kept. A fast path beside the general one is
   not a pair to compare: it is a second implementation, which the code rules
   already make a finding.
 - **Weak evidence stays weak, in both directions.** A partial, stale, ignored
