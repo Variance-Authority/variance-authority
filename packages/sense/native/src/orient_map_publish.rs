@@ -47,9 +47,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             && kept.listed == listed && kept.workspaces == workspaces && crate::orient_map_shipped::kept(index, &kept.index));
         if let Some(kept) = kept {
             if kept.index != digest {
-                let lock = std::fs::File::options().create(true).truncate(false).write(true).open(format!("{index}.lock")).map_err(|error| fail(error.to_string()))?;
-                lock.lock().map_err(|error| fail(error.to_string()))?;
-                if manifest_digest(index).as_deref() != Some(&digest) { return Err(fail("the source index moved while rebinding the map".to_owned())); }
+                let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&digest)).map_err(|error| fail(error.to_string()))? else {
+                    return Err(fail("the source index moved while rebinding the map".to_owned()));
+                };
                 let mut stored: Stored = serde_json::from_slice(bytes.as_deref().unwrap()).map_err(|error| fail(error.to_string()))?;
                 let shipped = crate::orient_map_shipped::orient_shipped(index.to_owned())?.ok_or_else(|| fail("the map's file list disappeared".to_owned()))?;
                 stored.index = digest.clone();

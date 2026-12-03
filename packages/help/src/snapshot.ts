@@ -157,23 +157,6 @@ export async function readAgain(held: Help | undefined, root: string, options: {
 }
 
 /**
- * Whether the tree published beside the store whose head is `held`, at
- * `index`, opens in this build. A tree of another format version, or one whose
- * bytes moved, is published again rather than kept, though the index it was
- * drawn from did not move. The tree is its own file: the store is not opened.
- */
-export async function workspaceTreeOpens(held: StoreHead, index: string): Promise<boolean> {
-  try {
-    const tree = await readFile(workspaceTreePath(index, held.graphDigest));
-    if (hexDigestOf(tree) !== held.graphDigest) return false;
-    publishedTreeOf(tree, held.graphRoot, held.root);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Full-byte digest of the published source manifest. This is freshness
  * provenance, including bookkeeping generations; absent when nothing is published.
  */

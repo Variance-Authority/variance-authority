@@ -117,3 +117,26 @@ fn legacy_manifest_identity_is_supported_but_a_malformed_preserved_identity_is_r
     malformed.extend(json);
     assert_eq!(crate::index_chain::content_identity(&malformed), None, "a refused manifest never becomes a different identity");
 }
+
+#[test]
+fn publication_digest_checks_hold_the_same_writer_lock_and_refuse_a_moved_manifest() {
+    let directory = std::env::temp_dir().join(format!("va-log-publication-lock-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("source.bin");
+    let path = path.to_str().unwrap();
+    publish(path, &[], &[b"source"], &[]).unwrap();
+    let digest = crate::help_store::graph_digest(&std::fs::read(path).unwrap());
+    let held = super::Locked::at(path, super::Over::Digest(&digest)).unwrap().unwrap();
+    let other = std::fs::File::options().write(true).open(format!("{path}.lock")).unwrap();
+    assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+    drop(held);
+    other.try_lock().unwrap();
+    drop(other);
+    publish(path, &[], &[b"different source"], &[]).unwrap();
+    assert!(super::Locked::at(path, super::Over::Digest(&digest)).unwrap().is_none());
+    // Refusal must release the lock too.
+    let other = std::fs::File::options().write(true).open(format!("{path}.lock")).unwrap();
+    other.try_lock().unwrap();
+    drop(other);
+    std::fs::remove_dir_all(directory).unwrap();
+}

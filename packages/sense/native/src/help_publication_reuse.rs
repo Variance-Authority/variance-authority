@@ -26,9 +26,8 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
     let tree = crate::source_query::SourceTree::read(&tree, "").ok()?;
     if previous != manifest {
         let observed = crate::file_stamp::of(&file.metadata().ok()?)?;
-        let lock = File::options().create(true).truncate(false).write(true).open(format!("{source_index}.lock")).ok()?;
-        lock.lock().ok()?;
-        if graph_digest(&std::fs::read(source_index).ok()?) != manifest || crate::file_stamp::stamp(Path::new(&at)).as_ref() != Some(&observed) { return None; }
+        let _source = crate::log::Locked::at(source_index, crate::log::Over::Digest(manifest)).ok()??;
+        if crate::file_stamp::stamp(Path::new(&at)).as_ref() != Some(&observed) { return None; }
         file.seek(SeekFrom::Start(0)).ok()?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).ok()?;
