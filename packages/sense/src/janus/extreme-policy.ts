@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 /**
- * What `extremeBreaks` is told rather than decides: which regions are broken,
+ * What `protectionOf` is told rather than decides: which regions are broken,
  * how long a run may take, and what a run's end says of the break. The
  * mechanism runs the breaks; this is the policy it takes as a parameter.
  */

@@ -1,16 +1,13 @@
 // compass: variance-authority.reach
 /**
- * What one recorded test would not notice broken: each region it entered,
- * broken in the extreme — a function returns nothing, a branch, continuation
- * or handler is skipped — and served under a command that runs the test. That
- * is the extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner,
- * CSED 2016; Descartes, ASE 2018): the record chooses the regions, so no
- * coverage pass runs first, and nothing is written to the checkout or its record.
+ * The steps `protectionOf` breaks a region with: the regions a recorded test
+ * entered, the file cut as the recording's probes cut it, the region broken in
+ * the extreme, each run in a scratch cache of its own, and how a run's own
+ * record has a test end.
  */
 
 import type { StdioOptions } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
@@ -28,7 +25,7 @@ import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
 import { breakText } from './break-text.js';
-import { type ExtremePolicy, type RunEnd } from './extreme-policy.js';
+import type { ExtremePolicy } from './extreme-policy.js';
 import { servedRun } from './serve-base.js';
 
 /** One region the asked test entered. */
@@ -43,49 +40,9 @@ export interface ExtremeRegion {
   readonly others: number;
 }
 
-/** A region the ask did not break, and why. */
-export interface Unbroken {
-  readonly region: ExtremeRegion;
-  readonly reason: string;
-}
-
-/** What the asked test did under each break. */
-export interface ExtremeAnswer {
-  readonly test: NativeJourneyCase;
-  /** Broken, and the run's own record has the test finish after it entered the broken region. */
-  readonly survived: readonly ExtremeRegion[];
-  /** Broken, and the run's own record has the test stop. */
-  readonly noticed: readonly ExtremeRegion[];
-  /** Broken, and the run's own record has the test finish without entering the broken region: it passed a break it never met. */
-  readonly notReached: readonly ExtremeRegion[];
-  /** Broken, and the command was still running at its deadline, so it was stopped: neither a pass nor a failure. */
-  readonly hung: readonly ExtremeRegion[];
-  /** Broken and run, and the run's own record does not say how the test ended. */
-  readonly unjudged: readonly Unbroken[];
-  readonly unbroken: readonly Unbroken[];
-  /** How many more regions the test entered once the cap of breaks was run, which were not tried. */
-  readonly pastCap: number;
-}
-
 /** Why an ask could not answer. */
 export interface ExtremeRefusal {
   readonly refused: string;
-}
-
-/** The test to ask about, and the command that runs it. */
-export interface ExtremeAsk {
-  /** The checkout the record is kept for, and the files' root. */
-  readonly root: string;
-  /** The test file that declares the test, and the test's name, as `testsRan` takes them. */
-  readonly file: string;
-  readonly name?: string;
-  /** The command that runs the asked test, started in `cwd`. */
-  readonly command: readonly [string, ...string[]];
-  readonly cwd: string;
-  /** How many breaks to run, fewest other tests first. */
-  readonly limit: number;
-  /** Which regions are broken, how long a run may take and what its end says. */
-  readonly policy: ExtremePolicy;
 }
 
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
@@ -94,83 +51,6 @@ export interface Asked {
   readonly mode: WalkMode | undefined;
   /** The recorded block's {@link regionKey} and digest; undefined when the recording holds no one block at the region's lines. */
   readonly identity: { readonly key: string; readonly digest: string } | undefined;
-}
-
-/**
- * Break each region the asked test entered, fewest other tests first, and
- * run the command under each break. Refused when the record names no such
- * test, or more than one suite recorded it; when the checkout's
- * configuration names a cache root the command's runs would record into;
- * when the command cannot start; and when it fails with nothing broken.
- */
-export async function extremeBreaks({ root, file, name, command, cwd, limit, policy }: ExtremeAsk): Promise<ExtremeAnswer | ExtremeRefusal> {
-  const asked = enteredRegions(root, file, name, policy.broken);
-  if ('refused' in asked) return asked;
-  const unsafe = refusedBeforeRuns(root);
-  if (unsafe !== undefined) return unsafe;
-  const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
-  try {
-    const ran = runIn(scratch, command, cwd);
-    const base = await baselineOf(ran, root, file, [asked.test], command, policy);
-    if ('refused' in base) return base;
-    const [unbrokenEnd] = base.stopped;
-    if (unbrokenEnd === undefined) return { refused: `the command leaves no record of how the test ended (exit ${base.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
-    if (unbrokenEnd) return { refused: `the test stops with nothing broken (the command exits ${base.exit}), so no break can be told apart from it: run it alone to see why` };
-    const { deadline } = base;
-    const survived: ExtremeRegion[] = [];
-    const noticed: ExtremeRegion[] = [];
-    const notReached: ExtremeRegion[] = [];
-    const hung: ExtremeRegion[] = [];
-    const unjudged: Unbroken[] = [];
-    const unbroken: Unbroken[] = [];
-    const cuts = new Map<string, Cut | undefined>();
-    let tried = 0;
-    let pastCap = 0;
-    for (const { region, mode, identity } of asked.regions) {
-      if (tried >= limit) {
-        pastCap += 1;
-        continue;
-      }
-      const reason = (why: string): void => void unbroken.push({ region, reason: why });
-      if (mode === undefined) {
-        reason('its recording was made by probes this build does not cut, so no region of the file can be matched to it');
-        continue;
-      }
-      if (identity === undefined) {
-        reason('its recording holds no one region at its lines, so which to break cannot be told');
-        continue;
-      }
-      const key = `${mode}\0${region.file}`;
-      if (!cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
-      const cut = cuts.get(key);
-      if (cut === undefined) {
-        reason('the checkout no longer holds the file, or the instrumenter does not cut it');
-        continue;
-      }
-      const broken = extremeBreak(cut, identity);
-      if ('reason' in broken) {
-        reason(broken.reason);
-        continue;
-      }
-      tried += 1;
-      const now = { ...region, line: broken.line, end: broken.endLine };
-      const { served, cache } = await ran({ [cut.path]: broken.text }, deadline);
-      if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
-      // A run that read no broken file says nothing of the break, however it ended.
-      if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });
-      else if (served.late) hung.push(now);
-      else {
-        const end: RunEnd = judgedBy(root, file, asked.test, cache, { module: region.file, key: identity.key, apart: broken.apart });
-        const verdict = policy.verdict(end);
-        if (verdict === 'unjudged') unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
-        else ({ noticed, survived, notReached })[verdict].push(now);
-      }
-      await rm(cache, { recursive: true, force: true });
-    }
-    return { test: asked.test, survived, noticed, notReached, hung, unjudged, unbroken, pastCap };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
 }
 
 /** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */

@@ -20,7 +20,7 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-        'src/sign.mjs  1 test, 3 regions, 3 runs in N s',
+        'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 3 runs in N s',
         '',
         '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
