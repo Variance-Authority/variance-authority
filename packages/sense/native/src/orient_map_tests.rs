@@ -170,6 +170,26 @@ fn inode(path: &str) -> u64 {
     std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
 }
 
+/// What the map kept beside `index` answers, and the shipped list beside it,
+/// taken by inclusion: a field the map holds for its key or its provenance is
+/// in no comparison of answers.
+fn payload(index: &str) -> (serde_json::Value, Option<(Vec<String>, Option<Vec<String>>)>) {
+    let map: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(index)).unwrap()).unwrap();
+    let answers = ["made", "pages", "placed", "unmade", "unmarked"].map(|field| (field.to_owned(), map[field].clone()));
+    let shipped = crate::orient_map_shipped::orient_shipped(index.to_owned()).unwrap().map(|shipped| (shipped.files, shipped.catalogued));
+    (serde_json::Value::Object(answers.into_iter().collect()), shipped)
+}
+
+/// Publish the index at `index` again with the same segments, as an update
+/// that changed no source fact does: its manifest's bytes move, its content does not.
+fn refresh_metadata(index: &str) {
+    let published = std::fs::read(index).unwrap();
+    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
+    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
+    assert!(crate::log::written_same_content(index, &published, &kept, &[], &[], working).unwrap());
+    assert_ne!(std::fs::read(index).unwrap(), published);
+}
+
 #[test]
 fn outside_git_the_map_is_folded_from_the_indexed_files_and_the_manifests_beside_them() {
     let (_root, root, index) = indexed("walked");
@@ -308,19 +328,30 @@ fn metadata_only_publication_keeps_the_map_and_its_current_marker() {
     git(&root, &["add", "-A"]);
     let scanned = crate::git_tree(root.clone()).unwrap();
     carried(&scanned, &root, &index).unwrap().unwrap();
-    let before = std::fs::read(map_path(&index)).unwrap();
-    let published = std::fs::read(&index).unwrap();
-    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
-    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
-    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    let before = payload(&index);
+    refresh_metadata(&index);
     assert!(!orient_map_page(index.clone(), None).unwrap().unwrap().current, "readers retain the raw manifest freshness guard until inputs are checked");
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
-    let mut before: serde_json::Value = serde_json::from_slice(&before).unwrap();
-    let mut after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
-    before.as_object_mut().unwrap().remove("index");
-    after.as_object_mut().unwrap().remove("index");
-    assert_eq!(before, after, "rebinding changes provenance, not map answers");
+    assert_eq!(payload(&index), before, "rebinding changes provenance, not map answers");
     assert!(orient_map_page(index, None).unwrap().unwrap().current);
+}
+
+#[test]
+fn a_map_kept_over_a_metadata_refresh_has_the_payload_a_fresh_fold_makes() {
+    let (_fixture, root, index) = indexed("kept-is-fresh");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    refresh_metadata(&index);
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let kept = payload(&index);
+    std::fs::remove_file(map_path(&index)).unwrap();
+    std::fs::remove_file(format!("{index}.shipped")).unwrap();
+
+    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+
+    assert_eq!(payload(&index), kept);
 }
 
 #[test]
@@ -412,10 +443,7 @@ fn metadata_only_publication_checks_effective_git_marks() {
     let scanned = crate::git_tree(root.clone()).unwrap();
     carried(&scanned, &root, &index).unwrap().unwrap();
     let before: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
-    let published = std::fs::read(&index).unwrap();
-    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
-    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
-    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    refresh_metadata(&index);
     std::fs::write(std::path::Path::new(&root).join(".git/global-attributes"), "*.ts linguist-generated\n").unwrap();
     git(&root, &["config", "core.attributesFile", ".git/global-attributes"]);
     assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);

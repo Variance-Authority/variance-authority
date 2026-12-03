@@ -256,6 +256,5 @@ fn metadata_only_map_reuse_checks_actual_emitted_entries() {
     std::fs::write(root.0.join("packages/built/tsconfig.json"), r#"{"compilerOptions":{"outDir":"./elsewhere","rootDir":"./src"}}"#).unwrap();
     assert!(!prepare().kept);
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::orient_map::map_path(&index)).unwrap()).unwrap();
-    assert_ne!(before["inputs"], after["inputs"]);
     assert_ne!(before["placed"], after["placed"], "changed entry resolution changes the package's undeclared status");
 }

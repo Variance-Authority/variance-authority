@@ -50,11 +50,34 @@ impl Fixture {
         (0..mentions.len()).filter_map(|row| store.optional(mentions.at(row))).collect::<Vec<_>>().join("\n")
     }
 
+    /// The columns that answer questions: not the head, which names the
+    /// generation and the manifest it describes, nor the `publication.`
+    /// columns a keep is checked by.
     fn body(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
         let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
         let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
-        store.columns().into_iter().filter(|(name, _, _)| *name != "head" && !name.starts_with("head.")).map(|(name, _, bytes)| (name.to_owned(), bytes.to_vec())).collect()
+        let answers = |name: &str| name != "head" && !name.starts_with("head.") && !name.starts_with("publication.");
+        store.columns().into_iter().filter(|(name, _, _)| answers(name)).map(|(name, _, bytes)| (name.to_owned(), bytes.to_vec())).collect()
     }
+
+    /// The source tree the questions' head names.
+    fn tree(&self) -> Vec<u8> {
+        let head = read_head(&mut File::open(format!("{}.help.bin", self.index)).unwrap()).unwrap();
+        fs::read(format!("{}.help-tree.{}.bin", self.index, head[2].as_deref().unwrap())).unwrap()
+    }
+}
+
+#[test]
+fn questions_kept_over_a_metadata_refresh_answer_what_a_fresh_publish_answers() {
+    let fixture = Fixture::new();
+    fixture.carry();
+    assert!(fixture.publish().starts_with("questions: kept"));
+    let kept = (fixture.body(), fixture.tree());
+    fs::remove_file(format!("{}.help.bin", fixture.index)).unwrap();
+
+    assert!(fixture.publish().starts_with("questions: published"));
+
+    assert_eq!((fixture.body(), fixture.tree()), kept);
 }
 
 #[test]
