@@ -101,14 +101,31 @@ export async function protectionOf({ root, source, file, command, cwd, limit }: 
   const record = performance.now() - begun;
 
   const all = [...entering.values()].sort((a, b) => a.region.others - b.region.others || a.region.line - b.region.line || b.region.end - a.region.end);
-  const regions = all.slice(0, limit);
   const answered = new Map<Entering, ProtectedRegion>();
+  const plans: { readonly each: Entering; readonly cut: Cut; readonly identity: NonNullable<Entering['identity']>; readonly broken: Extract<ReturnType<typeof extremeBreak>, { text: string }> }[] = [];
+  for (const each of all) {
+    const { region, identity, mode } = each;
+    const cut = mode === undefined ? undefined : cuts.get(mode);
+    const reason =
+      identity === undefined ? 'its recording holds no one region at its lines, so which to break cannot be told'
+      : mode === undefined ? 'its recording was made by probes this build does not cut, so no region of the file can be matched to it'
+      : cut === undefined ? 'the checkout no longer holds the file, or the instrumenter does not cut it'
+      : undefined;
+    if (reason !== undefined || identity === undefined || cut === undefined) {
+      answered.set(each, { region, verdicts: new Map(), unbroken: reason ?? '' });
+      continue;
+    }
+    const broken = extremeBreak(cut, identity);
+    if ('reason' in broken) answered.set(each, { region, verdicts: new Map(), unbroken: broken.reason });
+    else plans.push({ each, cut, identity, broken });
+  }
+  const planned = plans.slice(0, limit);
   let runs = 0;
   const verifyStart = performance.now();
   const scratch = await mkdtemp(join(tmpdir(), 'variance-protect-'));
   try {
     const ran = runIn(scratch, command, cwd);
-    const everyTest = [...new Map(regions.flatMap(({ tests }) => [...tests])).entries()];
+    const everyTest = [...new Map(planned.flatMap(({ each }) => [...each.tests])).entries()];
     const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy);
     if ('refused' in base) return base;
     const judged = new Set<string>();
@@ -117,15 +134,8 @@ export async function protectionOf({ root, source, file, command, cwd, limit }: 
       else left.push(`${name}: ${base.stopped[at] === undefined ? 'the command leaves no record of how it ended' : `it stops with nothing broken (exit ${base.exit})`}`);
     });
     if (judged.size === 0) return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${base.exit}), so no break can be judged: ${left.join('; ')}` };
-    const settle = async (each: Entering): Promise<void> => {
-      const { region, identity, mode } = each;
-      const unread = (reason: string): void => void answered.set(each, { region, verdicts: new Map(), unbroken: reason });
-      if (identity === undefined) return unread('its recording holds no one region at its lines, so which to break cannot be told');
-      const cut = mode === undefined ? undefined : cuts.get(mode);
-      if (mode === undefined) return unread('its recording was made by probes this build does not cut, so no region of the file can be matched to it');
-      if (cut === undefined) return unread('the checkout no longer holds the file, or the instrumenter does not cut it');
-      const broken = extremeBreak(cut, identity);
-      if ('reason' in broken) return unread(broken.reason);
+    const settle = async ({ each, cut, identity, broken }: (typeof plans)[number]): Promise<void> => {
+      const unread = (reason: string): void => void answered.set(each, { region: each.region, verdicts: new Map(), unbroken: reason });
       runs += 1;
       const { served, cache } = await ran({ [cut.path]: broken.text }, base.deadline);
       if (served === undefined) return unread('the command could not be started');
@@ -135,15 +145,16 @@ export async function protectionOf({ root, source, file, command, cwd, limit }: 
         for (const [name, asked] of each.tests) {
           if (judged.has(name)) verdicts.set(name, served.late ? 'hung' : policy.verdict(judgedBy(root, file, asked, cache, { module: source, key: identity.key, apart: broken.apart })));
         }
-        answered.set(each, { region: { ...region, line: broken.line, end: broken.endLine }, verdicts });
+        answered.set(each, { region: { ...each.region, line: broken.line, end: broken.endLine }, verdicts });
       }
       await rm(cache, { recursive: true, force: true });
     };
-    for (let at = 0; at < regions.length; at += CONCURRENCY) await Promise.all(regions.slice(at, at + CONCURRENCY).map(settle));
+    for (let at = 0; at < planned.length; at += CONCURRENCY) await Promise.all(planned.slice(at, at + CONCURRENCY).map(settle));
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
-  return { source, tests: names.length, left, regions: regions.map((each) => answered.get(each)!), pastCap: all.length - regions.length, runs, took: { record, verify: performance.now() - verifyStart } };
+  const shown = all.filter((each) => answered.has(each));
+  return { source, tests: names.length, left, regions: shown.map((each) => answered.get(each)!), pastCap: plans.length - planned.length, runs, took: { record, verify: performance.now() - verifyStart } };
 }
 
 /** The names of the tests the recording holds for a test file. */
