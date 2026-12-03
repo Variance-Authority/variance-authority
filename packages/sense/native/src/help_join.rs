@@ -16,7 +16,7 @@ use rayon::prelude::*;
 
 use crate::help_mention::{mention, Mention};
 use crate::help_names::PublishedName;
-use crate::help_readme::{nearest, readmes};
+use crate::help_readme::{nearest, readmes_with_inputs};
 use crate::help_store::{EntryRef, MentionRef, OpeningRef, PackageRef, Packages, UseRef};
 use crate::help_usage::NameUse;
 use crate::order::code_unit;
@@ -53,6 +53,10 @@ const RUN: usize = 1 << 14;
 /// `root` names them, looked up once per declaring file and name. `Err` names
 /// a README that is there and could not be read.
 pub(crate) fn mentions<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Result<Mentions<'a>, String> {
+    mentions_with_inputs(root, names).map(|(held, _)| held)
+}
+
+pub(crate) fn mentions_with_inputs<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Result<(Mentions<'a>, Vec<crate::publication_inputs::Input>), String> {
     let mut asked: Vec<(&str, &str)> = Vec::new();
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     for name in names.iter().flatten() {
@@ -62,11 +66,11 @@ pub(crate) fn mentions<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Resu
             }
         }
     }
-    let held = readmes(root, asked.iter().map(|(at, _)| *at))?;
-    Ok(asked
+    let (held, inputs) = readmes_with_inputs(root, asked.iter().map(|(at, _)| *at))?;
+    Ok((asked
         .into_par_iter()
         .filter_map(|(at, name)| Some(((at, name), mention(nearest(&held, at)?, name)?)))
-        .collect())
+        .collect(), inputs))
 }
 
 /// Every package of `skeleton`, its openings' entries joined: `names` holds

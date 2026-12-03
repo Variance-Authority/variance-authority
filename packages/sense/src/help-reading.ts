@@ -136,7 +136,7 @@ export interface HelpPublish {
   readonly generatedAt: string;
   /** When the read behind the value began, before any of it was read. */
   readonly readStartedAt: string;
-  /** The digest of the index manifest the reading was made from; absent when the value holds what no manifest says. */
+  /** Identity of the published source facts; absent for a value no published index describes. */
   readonly indexDigest?: string;
   /** What the package manifests the value was joined against state, as the store keeps it. */
   readonly packagesDigest: string;
@@ -246,6 +246,8 @@ export interface NativeHelp {
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
+  sourcePublicationIdentity?(index: string): string | null;
+  helpPublicationInputsCurrent?(root: string, store: string): boolean;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
@@ -331,6 +333,16 @@ export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport
 /** The same store with a new `generatedAt`: the body is copied as it is. */
 export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8Array {
   return entry('restampHelpStore')(bytes, generatedAt);
+}
+
+/** Identity of source facts, retained when a writer proves only metadata changed. */
+export function sourcePublicationIdentity(index: string): string | undefined {
+  return entry('sourcePublicationIdentity')(index) ?? undefined;
+}
+
+/** Whether the questions' observed README inputs, including absent files, still stand. */
+export function helpPublicationInputsCurrent(root: string, store: string): boolean {
+  return entry('helpPublicationInputsCurrent')(root, store);
 }
 
 /**

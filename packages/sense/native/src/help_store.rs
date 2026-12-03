@@ -375,6 +375,10 @@ use crate::help_store_encode::body_of;
 /// The store's bytes and the digest of `exported`: `digest` when the caller
 /// holds it, computed beside the body when not.
 pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>) -> (Vec<u8>, String) {
+    encode_with_inputs(input, exported, meta, digest, None)
+}
+
+pub(crate) fn encode_with_inputs(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>) -> (Vec<u8>, String) {
     let (body, digest) = rayon::join(|| body_of(input, exported),|| digest.map_or_else(|| exported_digest(exported), str::to_owned));
     let meta: [Option<&str>; META] = match meta {
         Some(held) => [
@@ -385,6 +389,9 @@ pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&S
         None => [None, None, None, None, None, Some(&digest), None, None, None],
     };
     let mut columns = Vec::from(head_columns(&meta));
+    if let Some(inputs) = inputs {
+        columns.push(segment::u8s(crate::publication_inputs::COLUMN, serde_json::to_vec(inputs).expect("file input stamps serialize")));
+    }
     columns.extend(body);
     (segment::encode_as(FORMAT, VERSION, columns), digest)
 }

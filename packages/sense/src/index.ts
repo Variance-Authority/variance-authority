@@ -273,6 +273,8 @@ export {
   namesFilterOf,
   readHelp,
   restampHelpStore,
+  sourcePublicationIdentity,
+  helpPublicationInputsCurrent,
   ripgrepNative,
   type Alias,
   type ContainerMember,

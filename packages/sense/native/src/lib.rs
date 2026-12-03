@@ -127,6 +127,8 @@ mod lfs;
 mod listing;
 mod loads;
 mod log;
+mod publication_identity;
+mod publication_inputs;
 mod louvain;
 mod mainline_kept;
 mod members;

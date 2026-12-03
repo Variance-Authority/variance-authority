@@ -150,7 +150,7 @@ fn run(
         let listed = ordinary.is_some();
         let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
         let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-        let update = source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers))
+        let update = crate::stages::timed(if matches!(mode, Mode::Worker) { "index/worker-source" } else { "index/source" }, || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
             .ok_or("source index could not read its TypeScript configuration")?
             .map_err(|error| error.reason)?;
         if let Some(why) = &update.refused {
@@ -176,6 +176,7 @@ fn run(
             let ended = child
                 .wait_with_output()
                 .map_err(|error| format!("could not wait for process {pid}, making the follow-ups: {error}"))?;
+            if crate::stages::on() { waiting(&String::from_utf8_lossy(&ended.stderr)); }
             let output = std::str::from_utf8(&ended.stdout).ok();
             let follow_ups = output.and_then(|out| out.split_once('\n')).map(|(_, lines)| lines.trim_end_matches('\n'));
             let failed = match (ended.status.code(), follow_ups) {
@@ -191,29 +192,29 @@ fn run(
         }
     }
     let _turn = turn(turn_path, root, &mut alone, waiting);
-    crate::ready_index::readied(index).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
+    crate::stages::timed("index/ready", || crate::ready_index::readied(index)).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
     reservation.readied()?;
     let ((map, (walks, failed)), (names, questions)) = rayon::join(
         || {
-            let result = if listed {
+            let result = crate::stages::timed("index/map", || if listed {
                 orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
             } else {
                 orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
-            };
+            });
             let map = match result {
                 Ok(prepared) => map_line(prepared),
                 Err(error) => format!("code map: not prepared: {}", error.reason),
             };
-            let walks = journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig);
+            let walks = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
             (map, walks)
         },
         || {
             rayon::join(
-                || lexicon(root, index, tsconfig.clone()),
-                || match publish(root, index, started, &manifests, tsconfig.clone()) {
+                || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
+                || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
                     Ok(line) => line,
                     Err(why) => format!("questions: not published: {why}"),
-                },
+                }),
             )
         },
     );
@@ -247,6 +248,7 @@ fn launch(
         detach(&mut command);
     } else {
         command.stdout(Stdio::piped());
+        if crate::stages::on() { command.stderr(Stdio::piped()); }
     }
     if no_git {
         command.arg("--no-git");
@@ -396,7 +398,7 @@ fn publish(
     let at = format!("{index}.help.bin");
     let missing = || format!("the value read back from {at} is not the one this run wrote");
     let manifest = match fs::read(index) {
-        Ok(bytes) => graph_digest(&bytes),
+        Ok(bytes) => crate::publication_identity::of(&bytes),
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(missing()),
         Err(error) => return Err(format!("{index}: {error}")),
     };
@@ -451,9 +453,14 @@ fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Op
         || packages_digest != packages
         || graph.len() != 64
         || !graph.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !crate::publication_inputs::help_publication_inputs_current(root.to_owned(), at.to_owned())
     {
         return None;
     }
     let bytes = fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
     (graph_digest(&bytes) == graph && SourceTree::read(&bytes, "").is_ok()).then_some(generation)
 }
+
+#[cfg(test)]
+#[path = "cli_publication_tests.rs"]
+mod publication_tests;

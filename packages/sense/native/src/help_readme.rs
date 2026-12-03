@@ -12,6 +12,7 @@ use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::help_mention::{mention, Mention, Readme};
+use crate::publication_inputs::Input;
 
 /// The READMEs above `files`, every directory from each file's own up to the
 /// root inclusive, each probed once: by the README path it is named by, `None`
@@ -19,6 +20,10 @@ use crate::help_mention::{mention, Mention, Readme};
 /// as the walk reads only the nearest; one of those that is there and does not
 /// read refuses the publish, naming it, as it refuses the walk.
 pub(crate) fn readmes<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> Result<HashMap<String, Option<Readme>>, String> {
+    readmes_with_inputs(root, files).map(|(held, _)| held)
+}
+
+pub(crate) fn readmes_with_inputs<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> Result<(HashMap<String, Option<Readme>>, Vec<Input>), String> {
     let files: Vec<&str> = files.collect();
     let mut asked: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -32,7 +37,8 @@ pub(crate) fn readmes<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> 
         }
     }
     // `existsSync`: anything there, a directory included, is the README the walk then reads.
-    let there: HashSet<String> = asked.into_par_iter().filter(|from| readme_path(root, from).exists()).collect();
+    let inputs: Vec<Input> = asked.into_par_iter().map(|from| Input::read(root, from)).collect();
+    let there: HashSet<String> = inputs.iter().filter(|input| input.present()).map(|input| input.path.clone()).collect();
     let mut nearest_ones: HashSet<String> = HashSet::new();
     for file in &files {
         if let Some(from) = candidates(file).find(|from| there.contains(from)) {
@@ -55,7 +61,7 @@ pub(crate) fn readmes<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> 
             held.insert(from, None);
         }
     }
-    Ok(held)
+    Ok((held, inputs))
 }
 
 /// Where the nearest README above `at`, under `root`, names `name`; `None`

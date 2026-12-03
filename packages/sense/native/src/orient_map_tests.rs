@@ -305,6 +305,23 @@ fn in_git_an_index_published_again_folds_the_map_again_with_the_listing_and_the_
 }
 
 #[test]
+fn metadata_only_publication_keeps_the_map_and_its_current_marker() {
+    let (_fixture, root, index) = indexed("metadata-only");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let before = std::fs::read(map_path(&index)).unwrap();
+    let published = std::fs::read(&index).unwrap();
+    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
+    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
+    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    assert_eq!(std::fs::read(map_path(&index)).unwrap(), before);
+    assert!(orient_map_page(index, None).unwrap().unwrap().current);
+}
+
+#[test]
 fn a_package_is_taken_for_what_its_importers_take_and_not_what_an_export_type_passes_on() {
     let root = std::env::temp_dir().join(format!("sense-orient-map-{}-republished", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

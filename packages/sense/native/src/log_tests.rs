@@ -84,3 +84,20 @@ fn an_append_keeps_the_chain_and_a_compaction_removes_what_it_replaced() {
     assert!(std::path::Path::new(&file(b"whole")).exists());
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn metadata_only_writes_preserve_publication_identity_but_not_writer_identity() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("source.bin");
+    let path = path.to_str().unwrap();
+    publish(path, &[], &[b"facts and old listing"], &[]).unwrap();
+    let before = std::fs::read(path).unwrap();
+    let identity = crate::publication_identity::of(&before);
+    assert!(super::written_same_content(path, &before, &[], &[b"facts and new listing"], &[named(b"facts and old listing")], 0).unwrap());
+    let after = std::fs::read(path).unwrap();
+    assert_ne!(before, after, "writer comparisons still detect the new generation");
+    assert_eq!(crate::publication_identity::of(&after), identity);
+    assert!(!super::written_same_content(path, &before, &[], &[b"stale writer"], &[], 0).unwrap());
+    publish(path, &[], &[b"different source facts"], &[named(b"facts and new listing")]).unwrap();
+    assert_ne!(crate::publication_identity::of(&std::fs::read(path).unwrap()), identity);
+}

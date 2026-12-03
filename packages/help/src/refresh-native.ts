@@ -6,6 +6,7 @@ import {
   sourceIndexPath,
   stepped,
   updateSourceIndex,
+  helpPublicationInputsCurrent,
   type Progress,
 } from '@variance-authority/sense';
 
@@ -23,6 +24,7 @@ import {
   publishStore,
   workspaceGeneration,
   workspaceTreeOpens,
+  workspaceSnapshotPath,
 } from './snapshot.js';
 import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
@@ -80,6 +82,7 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   if (
     held !== undefined && held.indexDigest === indexDigest
     && held.packagesDigest === packagesDigest(scope.root, offerings) && await workspaceTreeOpens(held, own)
+    && helpPublicationInputsCurrent(scope.root, workspaceSnapshotPath(own))
   ) return { generation: held.generatedAt, kept: true };
   const help = await publishHelp({
     workspace: where,

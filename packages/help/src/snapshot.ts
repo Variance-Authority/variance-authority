@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import { SegmentCutShort } from '@variance-authority/core/segment';
 import type { Help } from '@variance-authority/package/help';
-import { readSourceRecords, restampHelpStore, sourceIndexPath } from '@variance-authority/sense';
+import { readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity } from '@variance-authority/sense';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, openSearchIndex, type SearchIndex } from './search-index.js';
 import { storeHeadOf, type StoreHead } from './store-layout.js';
@@ -174,13 +174,12 @@ export async function workspaceTreeOpens(held: StoreHead, index: string): Promis
 }
 
 /**
- * The digest of the manifest published at `index`. Segments are named by their
- * own digests, so the manifest's bytes are the whole chain's identity. Absent
+ * Identity of published source facts. A writer may retain it across a proven
+ * metadata-only rewrite; ordinary writes use the manifest's digest. Absent
  * when nothing is published there.
  */
 export async function indexManifestDigest(index: string): Promise<string | undefined> {
-  const bytes = await readFile(index).catch(() => undefined);
-  return bytes === undefined ? undefined : hexDigestOf(bytes);
+  return sourcePublicationIdentity(index);
 }
 
 /**

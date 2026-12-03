@@ -84,9 +84,8 @@ pub struct HelpPublish {
     pub generated_at: String,
     /// When the read behind the value began, before any of it was read.
     pub read_started_at: String,
-    /// The digest of the index manifest the reading was made from, which a
-    /// later refresh over the same manifest keeps the value by; absent when
-    /// the value holds what no manifest says, such as a caller's taints.
+    /// Identity of the source facts read, retained across proven metadata-only
+    /// rewrites; absent for a value no published index describes, such as taints.
     pub index_digest: Option<String>,
     /// What `packagesDigest` states of the manifests the value was joined against.
     pub packages_digest: String,
@@ -382,12 +381,12 @@ impl Held {
             packages_digest: Some(o.packages_digest),
         };
         let skeleton = skeleton_of(&o.packages);
-        let mentions = mentions(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
+        let (mentions, inputs) = crate::help_join::mentions_with_inputs(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
         let packages = Joined::new(skeleton, names, &self.uses, &mentions).map_err(napi::Error::from_reason)?;
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, _) = encode(&input, &self.exported, Some(&meta), None);
+        let (store, _) = crate::help_store::encode_with_inputs(&input, &self.exported, Some(&meta), None, Some(&inputs));
         drop(input);
         drop(packages);
         drop(mentions);

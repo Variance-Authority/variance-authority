@@ -34,7 +34,7 @@ const FORMAT: u32 = 7;
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
     format: u32,
-    /// sha256 of the index manifest the map was folded from.
+    /// Identity of the source facts the map was folded from.
     pub(crate) index: String,
     /// sha256 over the path and blob id of every manifest and `.gitattributes`
     /// git listed; absent when git listed nothing.
@@ -104,8 +104,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn manifest_digest(index: &str) -> Option<String> {
-    let bytes = std::fs::read(index).ok()?;
-    Some(hex(&Sha256::digest(&bytes)))
+    crate::publication_identity::read(index)
 }
 
 /// The bytes kept at `path` when they are a map of this format.
@@ -271,8 +270,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
     let path = map_path(index);
     let walked = snapshot.is_none();
     let listed = snapshot.as_ref().and_then(listing);
-    // The key is the manifest's bytes, which name every segment, so the check
-    // reads the manifest alone: the segments are read only to fold.
+    // The writer's source identity keeps listing-only rewrites from moving
+    // the key. Checking it reads the manifest alone, before any segment.
     if let (Some(_), Some(digest)) = (&listed, manifest_digest(index)) {
         let kept = kept_bytes(&path).map_err(fail)?.and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
         let kept = kept.filter(|kept| kept.index == digest && kept.listed == listed && kept.workspaces == workspaces && crate::orient_map_shipped::kept(index, &digest));
@@ -281,7 +280,7 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
         }
     }
     let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
-    let digest = hex(&Sha256::digest(chain.published()));
+    let digest = crate::publication_identity::of(chain.published());
     // Git owns the file list and the generated and vendored marks. Outside a
     // checkout git answers neither: the files are then the ones the index
     // holds, nothing is marked, and the result says so.

@@ -149,7 +149,7 @@ impl From<(&Meta, bool)> for JourneysPrepared {
 #[napi(catch_unwind)]
 pub fn journeys_kept(index: String, recording: String, out: String) -> Option<JourneysPrepared> {
     let meta = kept_meta(&out)?;
-    let fresh = same(&index, meta.index_stat.as_ref(), &meta.index) && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
+    let fresh = crate::publication_identity::read(&index).as_deref() == Some(&meta.index) && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
     fresh.then(|| (&meta, true).into())
 }
 
@@ -225,7 +225,7 @@ fn prepare(
     // the older one and found moved.
     let (recording_stat, index_stat) = (Stat::of(recording), Stat::of(index));
     let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
-    let index_digest = hex(&Sha256::digest(chain.published()));
+    let index_digest = crate::publication_identity::of(chain.published());
     let bytes = std::fs::read(recording).map_err(|error| fail(format!("the recording at {} did not read: {error}", std::path::Path::new(recording).strip_prefix(root).unwrap_or(std::path::Path::new(recording)).display())))?;
     let recording_digest = hex(&Sha256::digest(&bytes));
     let layers: Vec<Layer> = chain

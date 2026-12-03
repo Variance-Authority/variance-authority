@@ -55,6 +55,10 @@ struct Manifest<'a> {
     /// held still is never fooled by a writer republishing what it read, after
     /// another removed a segment it named.
     generation: u64,
+    /// An earlier manifest's source identity, only for a proven equivalent rewrite.
+    /// Ordinary writes omit it, so any other writer invalidates preserved identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
 }
 
 /// The `generation` a manifest carries, or none: a legacy or malformed file.
@@ -109,6 +113,16 @@ pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[
 /// says, and `working` of the segments named the working layer. `false`, with
 /// nothing written, when another writer moved the chain after it was read.
 pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, over, kept, segments, replaced, working, false)
+}
+
+/// A proven metadata-only rewrite or compaction. The exact expected manifest
+/// still guards the write; only derived publications retain their identity.
+pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, Over::Published(expected), kept, segments, replaced, working, true)
+}
+
+fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, same_content: bool) -> io::Result<bool> {
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
     let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
@@ -140,6 +154,7 @@ pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&
         segments: &next,
         working,
         generation: now.as_deref().map_or(0, generation_of) + 1,
+        content: same_content.then(|| now.as_deref().map(crate::publication_identity::of)).flatten(),
     })
     .map_err(io::Error::other)?;
     let mut scratch_files = Scratch(Vec::new());

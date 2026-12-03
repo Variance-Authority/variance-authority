@@ -134,6 +134,8 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
             Some((catalogue, inputs))
         }).unzip();
     let state = held_sites.as_deref().and_then(State::read);
+    let source = crate::publication_identity::read(&index);
+    let seen_end = state.as_ref().map_or(0, |state| state.end);
     let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|
         state.seen.as_ref().is_some_and(|seen| seen.iter().copied().eq(chain[base..].iter().map(|reference| reference.digest.as_str()))));
@@ -144,7 +146,8 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
         unavailable: summary[3], unresolved, unchanged, appended, rebuilt,
     };
     if let (Some(catalogue), Some(state)) = (catalogue.as_ref(), state.as_ref()) {
-        if based(state) && seen(state) && moved.is_empty() {
+        let same_source = source.as_deref().is_some_and(|source| state.source == Some(source));
+        if ((based(state) && seen(state)) || same_source) && moved.is_empty() {
             let summary = catalogue.summary();
             return Ok(refreshed(summary, true, 0, false, summary[2], None));
         }
@@ -190,7 +193,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
         (Wrote::Held | Wrote::None, Some(_)) => true,
     };
     if covered && kept.is_some() && moved.is_empty() {
-        written(&wrote, sites_file)?;
+        written(&wrote, sites_file, seen_end, source.as_deref())?;
         let summary = catalogue.as_ref().map(Catalogue::summary).unwrap_or_default();
         return Ok(refreshed(summary, false, appended, rebuilt_whole, summary[2], None));
     }
@@ -204,7 +207,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
     let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), tsconfig);
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
-    written(&wrote, sites_file)?;
+    written(&wrote, sites_file, seen_end, source.as_deref())?;
     Ok(refreshed(made.summary, false, appended, rebuilt_whole, reused, Some(unresolved)))
 }
 
@@ -215,12 +218,14 @@ fn rebuilt(index: &str, chain: &[crate::index_chain::Reference], base: usize, in
 }
 
 /// Write what the requests file is to hold, once the catalogue that covers it stands.
-fn written(wrote: &Wrote, file: &Path) -> napi::Result<()> {
-    match wrote {
-        Wrote::Appended(end, writer) => sites::append(file, *end, writer.bytes()).map_err(failed),
-        Wrote::Rebuilt(bytes, _) => sites::publish(file, bytes).map_err(failed),
-        Wrote::Held | Wrote::None => Ok(()),
-    }
+fn written(wrote: &Wrote, file: &Path, seen_end: usize, source: Option<&str>) -> napi::Result<()> {
+    let end = match wrote {
+        Wrote::Appended(end, writer) => { sites::append(file, *end, writer.bytes()).map_err(failed)?; end + writer.bytes().len() }
+        Wrote::Rebuilt(bytes, _) => { sites::publish(file, bytes).map_err(failed)?; bytes.len() }
+        Wrote::Held => seen_end,
+        Wrote::None => return Ok(()),
+    };
+    source.map_or(Ok(()), |source| sites::append(file, end, &sites::source_marker(source)).map_err(failed))
 }
 
 #[cfg(test)]
