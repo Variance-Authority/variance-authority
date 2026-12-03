@@ -96,7 +96,7 @@ fn stored(name: &str) -> (Fixture, String, super::Stored) {
     let read = read(&root.0.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
     let (made, pages, placed) = fold(&read, false).ok().expect("named packages to fold");
     let digest = super::manifest_digest(&index).unwrap();
-    let stored = super::Stored { format: super::FORMAT, index: digest, content: crate::index_chain::content_identity(chain.published()), inputs: None, listed: None, workspaces: false, unmarked: false, made: Some(made), unmade: None, pages, placed };
+    let stored = super::Stored { format: super::FORMAT, index: digest, unmarked: false, made: Some(made), unmade: None, pages, placed };
     (root, index, stored)
 }
 
@@ -235,3 +235,6 @@ fn a_checkout_with_nothing_to_fold_says_why_and_keeps_no_map() {
 
 #[path = "orient_map_keep_tests.rs"]
 mod keep;
+
+#[path = "orient_map_part_tests.rs"]
+mod part;

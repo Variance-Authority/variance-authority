@@ -55,7 +55,10 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   question its fold asked as it did, and every file its fold read outside the
   index, such as a tsconfig or a git attributes file, still holds what it held. An update that rewrote only the index's
   metadata, such as a compaction or a file touched without a change, keeps the
-  map and binds it to the new index. With nothing to fold, the line
+  map and binds it to the new index. So does an update whose changed files
+  hold the same lines and the same imports as before, with none added or
+  deleted: only those files are read again, and the map is not written. Any
+  other change folds the map again. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none

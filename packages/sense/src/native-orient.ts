@@ -265,7 +265,7 @@ export interface NativeOrientMapPrepared {
   readonly unmarked: boolean;
   /** No scan's listing was carried to the map, so git listed the checkout again for it. */
   readonly relisted: boolean;
-  /** The map kept beside the index was folded from this index and these manifests, so it was kept as it is and nothing was read or folded. */
+  /** Every file and manifest the map reads holds what its fold read, so it was kept and nothing was folded: the index moved, if at all, only in files that read as they did. */
   readonly kept: boolean;
 }
 

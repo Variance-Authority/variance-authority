@@ -180,7 +180,7 @@ describe('variance index', () => {
 
     expect(indexed.code).toBe(EXIT_CLEAN);
     expect(indexed.out.split('\n')[0]).toBe(`source index built: 2 files, at ${at}`);
-    expect(indexed.out.split('\n')[1]).toMatch(new RegExp(`^code map: not prepared: the code map at ${at}\\.map did not read: `, 'u'));
+    expect(indexed.out.split('\n')[1]).toMatch(new RegExp(`^code map: not prepared: ${at}\\.map was not written: `, 'u'));
   });
 
   // Nothing recorded is an absence and exits clean; a recording git cannot walk

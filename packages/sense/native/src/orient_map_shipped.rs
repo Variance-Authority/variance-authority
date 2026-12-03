@@ -25,24 +25,14 @@ struct Stored {
     catalogued: Option<Vec<String>>,
 }
 
-/// The index digest alone, read without the list.
-#[derive(Deserialize)]
-struct Kept {
-    index: String,
-    catalogued: Option<serde::de::IgnoredAny>,
-}
-
 fn shipped_path(index: &str) -> String {
     format!("{index}.shipped")
 }
 
-/// Whether the list kept beside the index at `index` was read from the index
-/// whose manifest digest is `digest`.
+/// Whether the list kept beside the index at `index` was written under the
+/// manifest whose digest is `digest`, read from the list's first bytes alone.
 pub(crate) fn kept(index: &str, digest: &str) -> bool {
-    std::fs::read(shipped_path(index))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok())
-        .is_some_and(|kept| kept.index == digest && kept.catalogued.is_some())
+    crate::orient_map_head::opens_with(&shipped_path(index), "", "index", digest)
 }
 
 /// Write `files` and `catalogued` beside the index at `index`, replacing what
@@ -80,6 +70,6 @@ pub fn orient_shipped(index: String) -> napi::Result<Option<OrientShipped>> {
     };
     let stored: Stored =
         serde_json::from_slice(&bytes).map_err(|error| napi::Error::from_reason(format!("{path} did not read: {error}")))?;
-    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index).as_deref() == Some(stored.index.as_str());
+    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, &stored.index));
     Ok(Some(OrientShipped { current, files: stored.files, catalogued: stored.catalogued }))
 }

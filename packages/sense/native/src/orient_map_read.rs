@@ -79,24 +79,24 @@ const STORIES_INSIDE: &str = r"(?i)(^|/)storybook/";
 // a setup file, so without it the file would read as a shipped entry.
 
 /// One request of one counted file.
-struct Request<'a> {
-    to: Option<&'a str>,
-    kind: &'a str,
+pub(crate) struct Request<'a> {
+    pub(crate) to: Option<&'a str>,
+    pub(crate) kind: &'a str,
     /// An `export … from`, `export type` included: it passes names on and takes none.
-    republishes: bool,
-    value: Option<&'a str>,
+    pub(crate) republishes: bool,
+    pub(crate) value: Option<&'a str>,
     /// The names it takes, by the rule in `names`.
-    names: Vec<&'a str>,
+    pub(crate) names: Vec<&'a str>,
 }
 
-struct File<'a> {
+pub(crate) struct File<'a> {
     path: &'a str,
     owner: u32,
-    requests: Vec<Request<'a>>,
+    pub(crate) requests: Vec<Request<'a>>,
     /// Whether the requests were read against the file's parse.
-    parsed: bool,
+    pub(crate) parsed: bool,
     /// Effective lines, as the parse stored them; absent when it stored none.
-    lines: Option<u32>,
+    pub(crate) lines: Option<u32>,
 }
 
 fn code(path: &str) -> bool {
@@ -381,7 +381,7 @@ fn tests(files: &[File], outgoing: &[Vec<usize>], named: &[bool], declared: &[Ve
 /// One counted file's requests, each with its target and the names it takes:
 /// a binding's imported name; a namespace's members read off it, or `*`; with
 /// no binding, the members read off the request, or `*`.
-fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> File<'a> {
+pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> File<'a> {
     let (record_layer, record_row) = crossing.at;
     let (stored, records) = (&layers[record_layer].stored, &layers[record_layer].records);
     let targets: Vec<Option<&str>> = if records.targets_present[record_row] == 1 {

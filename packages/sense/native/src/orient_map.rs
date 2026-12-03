@@ -4,9 +4,10 @@
 //! The package graph is folded into nested areas (`orient_map_tree.rs`), each
 //! area named and described (`orient_map_pages.rs`), and every page is written
 //! beside the index as one JSON document carrying the digest of the index
-//! manifest it was folded from. A question reads that document and nothing
-//! else, so its cost is one page whatever the size of the repository, and a
-//! map older than the index it describes says so rather than passing for
+//! manifest it was folded from; a small head beside it (`orient_map_head.rs`)
+//! names the index those pages answer for now. A question reads that document
+//! and the head, so its cost is one page whatever the size of the repository,
+//! and a map older than the index it describes says so rather than passing for
 //! current.
 
 // compass: variance-authority.reach.relations
@@ -29,24 +30,15 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-const FORMAT: u32 = 8;
+pub(crate) const FORMAT: u32 = 9;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
-    format: u32,
-    /// Full-byte digest of the manifest this publication describes.
+    pub(crate) format: u32,
+    /// Full-byte digest of the manifest these pages were folded under; the
+    /// head (`orient_map_head.rs`) says which index they answer for now.
     pub(crate) index: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
-    /// What the fold read outside the source facts; absent where nothing can vouch for it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    inputs: Option<Inputs>,
-    /// sha256 over the path and blob id of every manifest and `.gitattributes`
-    /// git listed; absent when git listed nothing.
-    listed: Option<String>,
-    /// Whether the root declared workspaces when the map was folded.
-    workspaces: bool,
-    unmarked: bool,
+    pub(crate) unmarked: bool,
     /// What the fold made; absent when there was nothing to fold, and
     /// `unmade` says why.
     pub(crate) made: Option<Made>,
@@ -73,28 +65,15 @@ pub(crate) struct Placed {
     pub(crate) undeclared: bool,
 }
 
-/// What a kept map is, read without its pages.
-#[derive(Deserialize)]
-struct Kept {
-    index: String,
-    content: Option<String>,
-    inputs: Option<Inputs>,
-    listed: Option<String>,
-    workspaces: bool,
-    unmarked: bool,
-    made: Option<Made>,
-    unmade: Option<String>,
-}
-
 /// What a fold read outside the source facts and the manifests git lists: the
 /// variables git reads, the config the resolvers were made under, and every
 /// question asked of the disk and of git's listing, each with its answer.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Inputs {
-    env: String,
-    tsconfig: String,
-    disk: Vec<crate::publication_inputs::Input>,
-    listed: Vec<crate::publication_inputs::Asked>,
+    pub(crate) env: String,
+    pub(crate) tsconfig: String,
+    pub(crate) disk: Vec<crate::publication_inputs::Input>,
+    pub(crate) listed: Vec<crate::publication_inputs::Asked>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -188,8 +167,9 @@ pub struct OrientMapPrepared {
     /// No scan's listing was carried to the map, so git listed the checkout
     /// again for it.
     pub relisted: bool,
-    /// The map kept beside the index was folded from this index and these
-    /// effective inputs, so its answers were kept without decoding requests or folding.
+    /// Every file and input the kept map reads holds what its fold read, so
+    /// its answers were kept without folding; an index that moved only in
+    /// files that read as they did moved its head (`orient_map_head.rs`) alone.
     pub kept: bool,
 }
 
@@ -394,7 +374,7 @@ pub fn orient_map_page(index: String, area: Option<String>) -> napi::Result<Opti
     let Some(bytes) = kept_bytes(&path).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let stored: Stored = serde_json::from_slice(&bytes)
         .map_err(|error| napi::Error::from_reason(format!("the code map at {path} did not read: {error}")))?;
-    let current = manifest_digest(&index).as_deref() == Some(stored.index.as_str());
+    let current = manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, &stored.index));
     let wanted = area.unwrap_or_default();
     let share = |(name, files): (String, u32)| OrientMapShare { name, files };
     let page = stored.pages.into_iter().find(|page| page.id == wanted).map(|page| OrientMapPage {
