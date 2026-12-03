@@ -369,6 +369,8 @@ export interface NativeDependencyLexicon {
     readonly rebuilt: boolean;
     /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
     readonly restamped: number;
+    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
+    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;

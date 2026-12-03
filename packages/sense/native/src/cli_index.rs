@@ -375,22 +375,44 @@ fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
     let catalogue = layer.join("dependency-lexicon.bin").to_string_lossy().into_owned();
     let sites = layer.join("dependency-lexicon.sites.bin").to_string_lossy().into_owned();
     match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
-        Ok(one) if one.unchanged => format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
-        Ok(one) => {
-            let read = if !one.rebuilt && one.appended > 0 {
-                format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
-            } else {
-                String::new()
-            };
-            // A catalogue not made again counts no unresolved entry: its rows were kept, perhaps under new stamps.
-            let kept = match (one.unresolved, one.restamped) {
-                (Some(_), _) => String::new(),
-                (None, 0) => "kept: ".to_owned(),
-                (None, edited) => format!("kept, {edited} edited {} stamped again: ", if edited == 1 { "manifest" } else { "manifests" }),
-            };
-            format!("dependency lexicon: {read}{kept}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
-        }
+        Ok(one) => lexicon_line(&one),
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
+    }
+}
+
+/// The lexicon's line, saying what became of the catalogue as the refresh reports it.
+fn lexicon_line(one: &crate::dependency_lexicon::LexiconRefresh) -> String {
+    let edited = |count: u32| format!("kept, {count} edited {} stamped again: ", if count == 1 { "manifest" } else { "manifests" });
+    let outcome = match one.outcome.as_str() {
+        "unchanged" => return format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
+        "kept" => "kept: ".to_owned(),
+        "restamped" => edited(one.restamped),
+        _ => String::new(),
+    };
+    let read = if !one.rebuilt && one.appended > 0 {
+        format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
+    } else {
+        String::new()
+    };
+    format!("dependency lexicon: {read}{outcome}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
+}
+
+#[cfg(test)]
+mod lexicon_line_tests {
+    use super::lexicon_line;
+    use crate::dependency_lexicon::LexiconRefresh;
+
+    fn refreshed(outcome: &str, appended: u32, restamped: u32) -> LexiconRefresh {
+        LexiconRefresh { path: "lexicon".to_owned(), sites: "sites".to_owned(), packages: 3, entrypoints: 2, reused: 1, unavailable: 0,
+            unresolved: (outcome == "made").then_some(0), unchanged: outcome == "unchanged", appended, rebuilt: false, restamped, outcome: outcome.to_owned() }
+    }
+
+    #[test]
+    fn the_line_says_what_became_of_the_catalogue() {
+        assert_eq!(lexicon_line(&refreshed("unchanged", 0, 0)), "dependency lexicon: unchanged, nothing read: 3 workspace-dependency pairs, 2 public entrypoints, 0 unavailable, at lexicon");
+        assert_eq!(lexicon_line(&refreshed("kept", 1, 0)), "dependency lexicon: 1 changed source file read: kept: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(lexicon_line(&refreshed("restamped", 0, 2)), "dependency lexicon: kept, 2 edited manifests stamped again: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(lexicon_line(&refreshed("made", 2, 0)), "dependency lexicon: 2 changed source files read: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
     }
 }
 

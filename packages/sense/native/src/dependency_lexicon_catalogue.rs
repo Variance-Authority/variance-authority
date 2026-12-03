@@ -12,7 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::segment::{column, encode_as, u32s, u8s, Collected, Column, Strings, NONE};
+use crate::help_search::joined;
+use crate::segment::{encode_as, u32s, u8s, Collected, Column, Strings, NONE};
 use crate::stored::{same_length, Stored, U32s};
 
 use super::finds::{self, Finds};
@@ -28,8 +29,9 @@ const FORMAT: &str = "variance-authority-dependency-catalogue";
 const PROJECT: u8 = 7;
 /// 8: version 7 could pair a provider with a project input's stamp taken after the resolver read it.
 /// 9: a path is held by what was seen there, a file's bytes or a directory's names, not by its size and time.
-/// 10: the stamps are text of their own, out of the dictionary, so a catalogue is stamped again by its bytes, and an
-/// owner row holds the name the package owner reads, so one manifest's edit is settled against its row alone.
+/// 10: the stamps are text of their own, out of the dictionary, so a catalogue is stamped again by its bytes; each
+/// says whether a reading used its path, so a manifest only an owner row was taken from is settled against that row
+/// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
 const VERSION: u8 = 10;
 /// The version that first wrote both. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;
@@ -50,11 +52,11 @@ pub(super) struct MadeInstall { pub key: String, pub package: String, pub offers
 pub(super) struct Made {
     pub owners: Vec<Owner>,
     pub manifests: Vec<String>,
-    pub internal: Vec<String>,
     pub pairs: Vec<MadePair>,
     pub installs: Vec<MadeInstall>,
     pub entries: Vec<(String, Vec<u8>)>,
-    pub stamps: Vec<(String, String)>,
+    /// Every path read from, what was seen there, and whether a reading used it rather than an owner row alone.
+    pub stamps: Vec<(String, String, bool)>,
     pub project_inputs: Vec<(String, String)>,
     /// The tables a question finds its entries by, made from the readings `entries` encodes.
     pub finds: finds::Made,
@@ -76,7 +78,8 @@ impl Made {
         // Kept apart from the query dictionary, so a resolver probe never renumbers a published name.
         let inputs = serde_json::to_vec(&(project, &self.project_inputs)).expect("project inputs are strings");
         columns.push(u8s("project", inputs));
-        columns.extend(stamp_columns(&self.stamps));
+        let read = self.stamps.iter().map(|(_, _, read)| u8::from(*read)).collect();
+        columns.extend(stamp_columns(self.stamps.iter().map(|(at, seen, _)| (at.as_str(), seen.as_str())), read));
         encode_as(FORMAT, VERSION, columns)
     }
 
@@ -89,7 +92,6 @@ impl Made {
             collected.extend(owner.kinds.keys().map(String::as_str));
         }
         collected.extend(self.manifests.iter().map(String::as_str));
-        collected.extend(self.internal.iter().map(String::as_str));
         for pair in &self.pairs { collected.insert(&pair.package); collected.extend(pair.issues.iter().map(String::as_str)); }
         for install in &self.installs {
             collected.extend([install.key.as_str(), install.package.as_str()]);
@@ -114,7 +116,6 @@ impl Made {
             u32s("kinds.package", ids(&mut kinds.iter().map(|(package, _)| package.as_str()))),
             u8s("kinds.kind", kinds.iter().map(|(_, kind)| KINDS.iter().position(|known| known == *kind).unwrap_or(3) as u8).collect()),
             u32s("manifests", ids(&mut self.manifests.iter().map(String::as_str))),
-            u32s("internal", ids(&mut self.internal.iter().map(String::as_str))),
             u32s("pairs.owner", self.pairs.iter().map(|pair| pair.owner).collect()),
             u32s("pairs.package", ids(&mut self.pairs.iter().map(|pair| pair.package.as_str()))),
             u32s("pairs.install", self.pairs.iter().map(|pair| pair.install).collect()),
@@ -143,13 +144,12 @@ impl Made {
     pub fn encode_before_finds(&self) -> Vec<u8> { encode_as(FORMAT, FINDS - 1, self.columns(false)) }
 }
 
-/// The stamps as text of their own, with the offset of each path and each value in it. Written last, so a
-/// catalogue stamped again copies every column before them as it lies.
-fn stamp_columns(stamps: &[(String, String)]) -> [Column; 2] {
-    let mut text = Vec::new();
-    let mut ends = vec![0u32];
-    for value in stamps.iter().flat_map(|(at, seen)| [at, seen]) { text.extend_from_slice(value.as_bytes()); ends.push(text.len() as u32); }
-    [u8s("stamps.text", text), u32s("stamps.off", ends)]
+/// The stamps as text of their own, with the offset of each path and each value in it, and a byte to a row that is
+/// 1 where a reading used the path. Written last, so a catalogue stamped again copies every column before them as
+/// it lies.
+fn stamp_columns<'s>(stamps: impl Iterator<Item = (&'s str, &'s str)>, read: Vec<u8>) -> [Column; 3] {
+    let (ends, text) = joined(stamps.flat_map(|(at, seen)| [at, seen]), "");
+    [u8s("stamps.read", read), u8s("stamps.text", text), u32s("stamps.off", ends)]
 }
 
 /// A catalogue read in place.
@@ -162,14 +162,13 @@ pub(super) struct Catalogue<'a> {
     owner_internal: Option<U32s<'a>>,
     kinds: (U32s<'a>, &'a [u8]),
     manifests: U32s<'a>,
-    internal: U32s<'a>,
     pairs: [U32s<'a>; 4],
     issues: U32s<'a>,
     installs: [U32s<'a>; 3],
     offers: (U32s<'a>, U32s<'a>, &'a [u8]),
     entries: (U32s<'a>, U32s<'a>, &'a [u8]),
     /// Absent from a catalogue written before [`SETTLED`].
-    stamps: Option<(U32s<'a>, &'a [u8])>,
+    stamps: Option<Stamps<'a>>,
     summary: U32s<'a>,
     finds: Option<Finds<'a>>,
 }
@@ -192,7 +191,6 @@ impl<'a> Catalogue<'a> {
             owner_internal: if written >= SETTLED { Some(stored.u32s("owners.internal")?) } else { None },
             kinds: (kinds, stored.u8s("kinds.kind")?),
             manifests: stored.u32s("manifests")?,
-            internal: stored.u32s("internal")?,
             pairs: [stored.u32s("pairs.owner")?, stored.u32s("pairs.package")?, stored.u32s("pairs.install")?,
                 stored.offsets("pairs.issues", pair_rows, issues.len())?],
             issues,
@@ -248,7 +246,8 @@ impl<'a> Catalogue<'a> {
 
     pub fn manifests(&self) -> Vec<&'a str> { (0..self.manifests.len()).map(|row| self.text(&self.manifests, row)).collect() }
 
-    pub fn internal(&self) -> Vec<&'a str> { (0..self.internal.len()).map(|row| self.text(&self.internal, row)).collect() }
+    /// The names the package owner reads, in its order.
+    pub fn internal(&self) -> Vec<String> { super::wanted::internal(&self.owners()) }
 
     pub fn pairs(&self) -> usize { self.pairs[0].len() }
 
@@ -274,25 +273,33 @@ impl<'a> Catalogue<'a> {
 
     /// Every path the catalogue was read from and what was seen there; none from a catalogue older than [`SETTLED`].
     pub fn stamps(&self) -> Vec<(&'a str, &'a str)> {
-        let Some((ends, text)) = self.stamps else { return Vec::new() };
-        let at = |row: usize| std::str::from_utf8(&text[ends.range(row)]).expect("stamps were checked as text on open");
-        (0..ends.len().saturating_sub(1) / 2).map(|row| (at(2 * row), at(2 * row + 1))).collect()
+        let Some(stamps) = &self.stamps else { return Vec::new() };
+        (0..stamps.read.len()).map(|row| (stamps.at(2 * row), stamps.at(2 * row + 1))).collect()
+    }
+
+    /// Whether a reading used `path`; none for a path the catalogue holds no stamp for.
+    pub fn read(&self, path: &str) -> Option<bool> {
+        let stamps = self.stamps.as_ref()?;
+        let (mut low, mut high) = (0, stamps.read.len());
+        while low < high {
+            let middle = (low + high) / 2;
+            match crate::order::code_unit(stamps.at(2 * middle), path) {
+                std::cmp::Ordering::Less => low = middle + 1,
+                std::cmp::Ordering::Greater => high = middle,
+                std::cmp::Ordering::Equal => return Some(stamps.read[middle] != 0),
+            }
+        }
+        None
     }
 
     pub fn summary(&self) -> [u32; 4] { [0, 1, 2, 3].map(|at| self.summary.at(at)) }
 
-    /// The rows of the entries whose reading holds `text`, found in their bytes: none is decoded.
-    pub fn entries_holding(&self, text: &str) -> Vec<usize> {
-        let holds = |bytes: &[u8]| memchr::memmem::find(bytes, text.as_bytes()).is_some();
-        if !holds(self.entries.2) { return Vec::new(); }
-        (0..self.entries()).filter(|&row| holds(self.entry_blob(row))).collect()
-    }
-
-    /// These bytes with `stamps` in place of the ones they hold, every other column copied as it lies.
+    /// These bytes with the values of `stamps`, the paths this catalogue holds in its order, in place of the ones
+    /// they hold, every other column and whether a reading used each path copied as it lies.
     pub fn restamped(&self, stamps: &[(String, String)]) -> Vec<u8> {
-        let mut columns: Vec<Column> = self.stored.columns().into_iter().filter(|(name, _, _)| !name.starts_with("stamps."))
-            .map(|(name, width, bytes)| column(name.to_owned(), width, bytes.to_vec())).collect();
-        columns.extend(stamp_columns(stamps));
+        let read = self.stamps.as_ref().map_or_else(Vec::new, |held| held.read.to_vec());
+        let mut columns = self.stored.copied(|name| !name.starts_with("stamps."));
+        columns.extend(stamp_columns(stamps.iter().map(|(at, seen)| (at.as_str(), seen.as_str())), read));
         encode_as(FORMAT, self.written, columns)
     }
 
@@ -310,11 +317,18 @@ impl<'a> Catalogue<'a> {
     pub fn id_of(&self, value: &str) -> Option<u32> { self.stored.id_of(value) }
 }
 
-/// The stamps' offsets and text, checked to hold whole text, a path and a value to a row.
-fn stamps<'a>(stored: &Stored<'a>) -> Result<(U32s<'a>, &'a [u8]), String> {
-    let text = stored.u8s("stamps.text")?;
+/// The stamps: each row's path and value in `text`, where `ends` puts them, and whether a reading used the path.
+struct Stamps<'a> { ends: U32s<'a>, text: &'a [u8], read: &'a [u8] }
+
+impl<'a> Stamps<'a> {
+    fn at(&self, value: usize) -> &'a str { std::str::from_utf8(&self.text[self.ends.range(value)]).expect("stamps were checked as text on open") }
+}
+
+/// The stamps, checked to hold whole text, a path and a value to each row of `stamps.read`.
+fn stamps<'a>(stored: &Stored<'a>) -> Result<Stamps<'a>, String> {
+    let (text, read) = (stored.u8s("stamps.text")?, stored.u8s("stamps.read")?);
     let values = stored.u32s("stamps.off")?.len().saturating_sub(1);
     let ends = stored.offsets("stamps.off", values, text.len())?;
-    let whole = values % 2 == 0 && (0..values).all(|row| std::str::from_utf8(&text[ends.range(row)]).is_ok());
-    if whole { Ok((ends, text)) } else { Err("stamps that are not a path and a value to a row".to_owned()) }
+    let whole = values == 2 * read.len() && (0..values).all(|row| std::str::from_utf8(&text[ends.range(row)]).is_ok());
+    if whole { Ok(Stamps { ends, text, read }) } else { Err("stamps that are not a path, a value and a reading to a row".to_owned()) }
 }

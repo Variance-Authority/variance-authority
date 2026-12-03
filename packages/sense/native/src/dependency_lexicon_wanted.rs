@@ -50,10 +50,16 @@ pub(super) fn of(owners: &[Owner], state: Option<&State>) -> BTreeMap<(String, S
 /// which of the same files name internal packages. Both readers see the same bytes.
 pub(super) fn owners(root: &Path, paths: &[String]) -> (Vec<Owner>, Vec<String>) {
     let mut owners: Vec<Owner> = read_manifests(root, paths, read);
-    // In the package owner's order, which a manifest's directory sets.
-    let names = owners.iter().filter_map(|owner| owner.internal.clone()).collect();
     owners.sort_by(|a, b| a.manifest.cmp(&b.manifest));
+    let names = internal(&owners);
     (owners, names)
+}
+
+/// The names the package owner reads in `owners`, in its order, which a manifest's directory sets.
+pub(super) fn internal(owners: &[Owner]) -> Vec<String> {
+    let mut named: Vec<(&str, &str)> = owners.iter().filter_map(|owner| Some((owner.directory.as_str(), owner.internal.as_deref()?))).collect();
+    named.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+    named.into_iter().map(|(_, name)| name.to_owned()).collect()
 }
 
 /// Whether each of `moved`, manifests git lists, reads as the owner row `catalogue` holds for it. Only they are read.

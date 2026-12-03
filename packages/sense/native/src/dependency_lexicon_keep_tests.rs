@@ -213,3 +213,52 @@ fn a_package_linked_to_another_install_of_the_same_manifest_is_read_again() {
 
     assert_eq!(fixture.kept(), Ok(false));
 }
+
+impl Fixture {
+    /// Whether the catalogue on disk is the one a refresh from nothing writes, byte for byte.
+    fn answers_as_cold(&self) -> bool {
+        let warm = fs::read(&self.catalogue).unwrap();
+        fs::remove_file(&self.catalogue).unwrap();
+        fs::remove_file(&self.sites).unwrap();
+        self.refresh().unwrap();
+        warm == fs::read(&self.catalogue).unwrap()
+    }
+}
+
+#[test]
+fn a_leaf_workspace_manifest_whose_entry_now_resolves_answers_as_cold() {
+    let fixture = Fixture::new("leaf-main");
+    fixture.write("package.json", r#"{"name":"app","dependencies":{"kit":"1","lib":"1"}}"#);
+    fixture.write("lib/package.json", r#"{"name":"lib","main":"dist/index.js"}"#);
+    fixture.write("lib/src/index.js", "export const lib = 1;\n");
+    fixture.git(&["add", "package.json", "lib/package.json", "lib/src/index.js"]);
+    std::os::unix::fs::symlink("../lib", fixture.root.join("node_modules/lib")).unwrap();
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    fixture.write("lib/package.json", r#"{"name":"lib","main":"src/index.js"}"#);
+
+    // `lib` is internal, so no pair resolves it: its row is all the catalogue took from it.
+    assert_eq!(fixture.refresh().unwrap().restamped, 1);
+    assert!(fixture.answers_as_cold(), "the warm catalogue is the cold one, byte for byte");
+}
+
+#[test]
+fn a_tracked_manifest_a_failed_resolution_read_is_read_again_when_edited() {
+    let fixture = Fixture::new("failed-resolution");
+    // Unnamed, so it is no internal package, and its entry points at files that are not there: they are in `dist/`.
+    for file in ["index.js", "index.d.ts"] {
+        fs::rename(fixture.root.join("node_modules/kit").join(file), fixture.root.join("node_modules/kit/README.md").with_file_name(format!("dist-{file}"))).unwrap();
+    }
+    fs::create_dir_all(fixture.root.join("node_modules/kit/dist")).unwrap();
+    for file in ["index.js", "index.d.ts"] {
+        fs::rename(fixture.root.join("node_modules/kit").join(format!("dist-{file}")), fixture.root.join("node_modules/kit/dist").join(file)).unwrap();
+    }
+    fixture.write("node_modules/kit/package.json", r#"{"version":"1.0.0","main":"index.js","types":"index.d.ts"}"#);
+    fixture.git(&["add", "-f", "node_modules/kit/package.json"]);
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    fixture.write("node_modules/kit/package.json", r#"{"version":"1.0.0","main":"dist/index.js","types":"dist/index.d.ts"}"#);
+
+    fixture.refresh().unwrap();
+    assert!(fixture.answers_as_cold(), "the warm catalogue is the cold one, byte for byte");
+}

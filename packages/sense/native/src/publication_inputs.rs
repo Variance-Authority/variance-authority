@@ -195,6 +195,11 @@ impl Seen {
         self.listed.entry(key).or_insert_with(answer);
     }
 
+    /// The paths read or listed whole, as they were asked for.
+    pub(crate) fn read_whole(&self) -> Vec<PathBuf> {
+        self.disk.iter().filter(|seen| seen.key().1 == Look::Whole).map(|seen| seen.key().0.clone()).collect()
+    }
+
     /// Everything seen, each path spelled under `root` where it lies there, in code-unit order of path.
     pub(crate) fn taken(&self, root: &Path) -> (Vec<Input>, Vec<Asked>) {
         let spelled = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();

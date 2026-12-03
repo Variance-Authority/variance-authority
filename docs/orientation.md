@@ -224,7 +224,9 @@ to the second file. The catalogue is made again only when a workspace's name or
 declared dependencies, an installed package or a specifier no source file
 imported before changes, and then it keeps the declaration readings whose files
 are unchanged. A manifest edit that changes neither, such as a description, a
-version or a dependency's range, resolves nothing again. `ask search`
+version or a dependency's range, resolves nothing again, unless the resolver or
+an entry read that manifest: an installed package's own manifest, or one a
+failed resolution looked in, is read again when it is edited. `ask search`
 uses this catalogue alongside local names and the test cases the last run
 recorded; `--from` and `--to` constrain which
 workspace's available packages it shows. `orient --files` keeps the dependency
