@@ -124,7 +124,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
     const { served: unbrokenRun, cache: unbrokenCache } = await ran({}, policy.unbrokenDeadline);
     if (unbrokenRun === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (unbrokenRun.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
-    const unbrokenEnd = judgedBy(root, file, name, unbrokenCache);
+    const unbrokenEnd = judgedBy(root, file, asked.test, unbrokenCache);
     await rm(unbrokenCache, { recursive: true, force: true });
     if (unbrokenEnd.stopped === undefined) return { refused: `the command leaves no record of how the test ended (exit ${unbrokenRun.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
     if (unbrokenEnd.stopped) return { refused: `the test stops with nothing broken (the command exits ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
@@ -172,7 +172,7 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
       if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });
       else if (served.late) hung.push(now);
       else {
-        const end: RunEnd = judgedBy(root, file, name, cache, { module: region.file, key: identity.key, apart: broken.apart });
+        const end: RunEnd = judgedBy(root, file, asked.test, cache, { module: region.file, key: identity.key, apart: broken.apart });
         const verdict = policy.verdict(end);
         if (verdict === 'unjudged') unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
         else ({ noticed, survived, notReached })[verdict].push(now);
@@ -191,13 +191,14 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
  * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
  * the run recorded no such test, its record does not read, or it does not say.
  */
-function judgedBy(root: string, file: string, name: string | undefined, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
+function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
   try {
     let stopped: boolean | undefined;
     let entered = false;
-    for (const { ran, recording } of testsRan(root, file, name, cacheRoot)) {
+    // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
+    for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
       const { test } = ran;
-      if (test == null) continue;
+      if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
       const index = caseSectionsAt(recording, ['index']).index;
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;

@@ -319,6 +319,16 @@ describe('variance proves', () => {
     expect(answered.err).toContain('leaves no record of how the test ended');
   });
 
+  it('refuses a command that runs another test of the file, one whose name only contains the asked name', async () => {
+    await recorded();
+
+    // `adds again` is a different test of the file, and its name holds `adds`: the record of its run is not the answer for `adds`.
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds again', 'test/total.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect(answered.code).toBe(EXIT_OPERATOR);
+    expect(answered.err).toContain('leaves no record of how the test ended');
+  });
+
   it('judges each break by the record of its own run, not by the command exit code', async () => {
     await recorded();
 
