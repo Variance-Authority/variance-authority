@@ -97,7 +97,8 @@ escape names another owner; an integration with that owner's answer is weighed,
 not rejected, on this reason.
 **Solve** is **not the problem** when every item in Done when could pass while
 the problem the Evidence shows still stands — run on this repository for a harm seen in
-an adopter's, say — or when the Change only eases that harm and does not say why
+an adopter's, say, or without a condition the Evidence's run had, such as a
+file watcher — or when the Change only eases that harm and does not say why
 the rest is not worth solving.
 
 Your verdict is **build** when no rejection with evidence stands, and
