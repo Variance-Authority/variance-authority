@@ -204,11 +204,18 @@ fn changed_name(file: &Value) -> Option<&str> {
 
 /// Exact regular-file names the watch covers; symlink aliases and ignored trees are absent.
 pub(crate) fn regular_files(watch: &Watch, names: Option<&[String]>) -> Option<std::collections::HashSet<String>> {
+    let answer = ask(&watch.socket, &json!(["query", watch.watched, files_query(watch, names)]))?;
+    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+}
+
+/// Named files are looked up by path: an expression alone makes Watchman test
+/// every file in the watch, so one moved file would cost the whole checkout.
+fn files_query(watch: &Watch, names: Option<&[String]>) -> Value {
     let mut query = json!({ "fields": ["name"], "sync_timeout": SETTLED, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative { query["relative_root"] = json!(relative); }
     query["expression"] = names.map_or_else(|| json!(["type", "f"]), |names| json!(["allof", ["type", "f"], ["name", names, "wholename"]]));
-    let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
-    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+    if let Some(names) = names { query["path"] = names.iter().map(|name| json!({ "path": name, "depth": 0 })).collect(); }
+    query
 }
 
 #[cfg(test)]
@@ -226,5 +233,17 @@ mod change_tests {
             json!({"name":"src/file.ts", "type":"f", "exists":true, "new":false}),
             json!({"name":"src", "type":"d"}),
         ] { assert!(changed_name(&event).is_some()); }
+    }
+
+    #[test]
+    fn asking_after_named_files_looks_up_those_paths_and_never_walks_the_watch() {
+        let watch = Watch { socket: String::new(), watched: "/repo".into(), relative: Some("app".into()), clock: "c:1".into(), ignored: vec![], vcs: vec![] };
+        let named = files_query(&watch, Some(&["src/a.ts".to_owned(), "b.json".to_owned()]));
+        assert_eq!(named["path"], json!([{"path": "src/a.ts", "depth": 0}, {"path": "b.json", "depth": 0}]));
+        assert_eq!(named["relative_root"], json!("app"));
+        assert_eq!(named["expression"], json!(["allof", ["type", "f"], ["name", ["src/a.ts", "b.json"], "wholename"]]));
+        let every = files_query(&watch, None);
+        assert!(every.get("path").is_none());
+        assert_eq!(every["expression"], json!(["type", "f"]));
     }
 }
