@@ -3,8 +3,8 @@
 //! The source index owns observed requests. Manifests own install intent, and the resolver owns availability.
 //! The lexicon is two files of its own: a catalogue of what the manifests ask for and what the installed
 //! packages offer, and the requests each source file writes, kept as a log. An edit appends its files' requests
-//! to the log, and the catalogue is written again only when a manifest, an installed package, or a specifier no
-//! request asked for before moves it.
+//! to the log, and the catalogue is made again only when an owner a manifest declares, an installed package, or a
+//! specifier no request asked for before moves it; a manifest edit that moves no owner only stamps it again.
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::{fs, path::Path};
 use napi_derive::napi;
@@ -71,8 +71,13 @@ struct Api {
     /// The agent skills the package ships in `skills/`, read from the installed package at refresh.
     skills: Option<Vec<Skill>>,
 }
-#[derive(Clone)]
-struct Owner { manifest: String, directory: String, name: String, declared: BTreeSet<String>, kinds: BTreeMap<String, &'static str> }
+/// A tracked manifest that reads as JSON: what it declares, and `internal`, the name the package owner reads in
+/// it, which a malformed manifest can hold apart from `name`.
+#[derive(Clone, PartialEq, Eq)]
+struct Owner {
+    manifest: String, directory: String, name: String, internal: Option<String>,
+    declared: BTreeSet<String>, kinds: BTreeMap<String, &'static str>,
+}
 
 #[napi(object)]
 pub struct LexiconRefresh {
@@ -84,12 +89,35 @@ pub struct LexiconRefresh {
     pub unavailable: u32,
     /// Entries that resolved to no entrypoint; absent when the catalogue was not written again to count them.
     pub unresolved: Option<u32>,
-    /// True when the chain and the installed files were where the last refresh left them, and nothing was read.
-    pub unchanged: bool,
     /// The source files whose requests this refresh recorded.
     pub appended: u32,
     /// True when the requests file was written whole, because its base or the names a request is internal to moved.
     pub rebuilt: bool,
+    /// The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was.
+    pub restamped: u32,
+    /// What became of the catalogue: `unchanged` when nothing was read, `kept` as it lies, `restamped` with only the
+    /// edited manifests' stamps written again, or `made` again.
+    #[napi(ts_type = "'unchanged' | 'kept' | 'restamped' | 'made'")]
+    pub outcome: String,
+    /// The line `variance index` prints for this refresh, saying what became of the catalogue.
+    pub line: String,
+}
+
+/// The lexicon's line: every printer of a refresh prints it, so `outcome` is put in words once.
+fn line(one: &LexiconRefresh) -> String {
+    let edited = |count: u32| format!("kept, {count} edited {} stamped again: ", if count == 1 { "manifest" } else { "manifests" });
+    let outcome = match one.outcome.as_str() {
+        "unchanged" => return format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
+        "kept" => "kept: ".to_owned(),
+        "restamped" => edited(one.restamped),
+        _ => String::new(),
+    };
+    let read = if !one.rebuilt && one.appended > 0 {
+        format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
+    } else {
+        String::new()
+    };
+    format!("dependency lexicon: {read}{outcome}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -121,7 +149,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
     // it read, nor the identity of one manifest beside the chain of another.
     let manifest = fs::read(&index).ok();
-    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig)
+    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig).map(|one| LexiconRefresh { line: line(&one), ..one })
 }
 
 /// `refresh` over the manifest bytes it read: the chain it follows and the source it records are theirs, whatever
@@ -154,23 +182,31 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     let moved = if catalogue.is_some() { stamps::moved(root_path, &held_stamps) } else { Vec::new() };
     // Stamps of old files cannot notice a newly tracked package manifest.
     let listed = wanted::manifests(&root).ok_or_else(|| failed(format!("git could not list the checkout at {root}")))?;
-    let refreshed = |summary: [u32; 4], unchanged: bool, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
+    let refreshed = |summary: [u32; 4], outcome: &str, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
         path: path.clone(), sites: sites_path.clone(), packages: summary[0], entrypoints: summary[1], reused,
-        unavailable: summary[3], unresolved, unchanged, appended, rebuilt,
+        unavailable: summary[3], unresolved, appended, rebuilt, restamped: 0, outcome: outcome.to_owned(), line: String::new(),
     };
     if let (Some(catalogue), Some(state)) = (catalogue.as_ref(), state.as_ref()) {
         let same_source = source.as_deref().is_some_and(|source| state.source == Some(source));
         let same_manifests = catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str));
         if same_source && same_manifests && moved.is_empty() {
             let summary = catalogue.summary();
-            return Ok(refreshed(summary, true, 0, false, summary[2], None));
+            return Ok(refreshed(summary, "unchanged", 0, false, summary[2], None));
         }
     }
 
-    let manifest_moved = moved.iter().any(|at| *at == "package.json" || listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok());
-    let kept = catalogue.as_ref().filter(|catalogue| !manifest_moved && catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str)));
+    let moved_manifests: Vec<&str> = moved.iter().copied().filter(|at| listed.binary_search_by(|held| crate::order::code_unit(held, at)).is_ok()).collect();
+    // A root manifest git does not track still names the workspaces.
+    let manifest_moved = !moved_manifests.is_empty() || moved.contains(&"package.json");
+    let only_manifests = moved_manifests.len() == moved.len();
+    // An owner row is all the catalogue takes from a manifest no reading used, so a description, a version or a
+    // range edited keeps it: the manifest is a file like any other, and only its own row is read again.
+    let mut compared = std::collections::HashMap::new();
+    let kept = catalogue.as_ref().filter(|catalogue| catalogue.manifests().iter().copied().eq(listed.iter().map(String::as_str))
+        && (!manifest_moved || only_manifests && wanted::held(root_path, catalogue, &moved_manifests, crate::publication_inputs::read)
+            .map(|observed| compared = observed).is_some()));
     let (owners, internal): (Vec<Owner>, Vec<String>) = match kept {
-        Some(catalogue) => (catalogue.owners(), catalogue.internal().into_iter().map(str::to_owned).collect()),
+        Some(catalogue) => { let owners = catalogue.owners(); let names = wanted::internal(&owners); (owners, names) }
         None => wanted::owners(root_path, &listed),
     };
     let internal_names: HashSet<&str> = internal.iter().map(String::as_str).collect();
@@ -205,10 +241,18 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
             state.files().map(|(file, rows)| (file, sites::sites(rows).map(|site| (site.package, site.specifier)).collect())))),
         (Wrote::Held | Wrote::None, Some(_)) => true,
     };
-    if covered && kept.is_some() && moved.is_empty() {
+    let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
+    // Manifests no reading used leave every row as it was, so only their stamps are taken again.
+    let settled = kept.filter(|catalogue| covered && !moved.is_empty() && only_manifests && moved.iter().all(|at| catalogue.read(at) == Some(false)));
+    if let Some(catalogue) = settled {
+        let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
+        let stamped = stamps::held_as(root_path, paths, &compared, &standing);
+        sites::publish(Path::new(&path), &catalogue.restamped(&stamped)).map_err(failed)?;
+    }
+    if covered && kept.is_some() && (moved.is_empty() || settled.is_some()) {
         written(&wrote, sites_file, seen_end, source.as_deref())?;
         let summary = catalogue.as_ref().map(Catalogue::summary).unwrap_or_default();
-        return Ok(refreshed(summary, false, appended, rebuilt_whole, summary[2], None));
+        return Ok(LexiconRefresh { restamped: settled.map_or(0, |_| moved.len() as u32), ..refreshed(summary, if settled.is_some() { "restamped" } else { "kept" }, appended, rebuilt_whole, summary[2], None) });
     }
 
     // The catalogue is made over the requests the file holds now.
@@ -218,11 +262,10 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, internal, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, tsconfig);
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, tsconfig);
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file, seen_end, source.as_deref())?;
-    Ok(refreshed(made.summary, false, appended, rebuilt_whole, reused, Some(unresolved)))
+    Ok(refreshed(made.summary, "made", appended, rebuilt_whole, reused, Some(unresolved)))
 }
 
 /// The requests file made whole over the chain's base, not yet written.
@@ -240,6 +283,24 @@ fn written(wrote: &Wrote, file: &Path, seen_end: usize, source: Option<&str>) ->
         Wrote::None => return Ok(()),
     };
     source.map_or(Ok(()), |source| sites::append(file, end, &sites::source_marker(source)).map_err(failed))
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::{line, LexiconRefresh};
+
+    fn refreshed(outcome: &str, appended: u32, restamped: u32) -> LexiconRefresh {
+        LexiconRefresh { path: "lexicon".to_owned(), sites: "sites".to_owned(), packages: 3, entrypoints: 2, reused: 1, unavailable: 0,
+            unresolved: (outcome == "made").then_some(0), appended, rebuilt: false, restamped, outcome: outcome.to_owned(), line: String::new() }
+    }
+
+    #[test]
+    fn the_line_says_what_became_of_the_catalogue() {
+        assert_eq!(line(&refreshed("unchanged", 0, 0)), "dependency lexicon: unchanged, nothing read: 3 workspace-dependency pairs, 2 public entrypoints, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("kept", 1, 0)), "dependency lexicon: 1 changed source file read: kept: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("restamped", 0, 2)), "dependency lexicon: kept, 2 edited manifests stamped again: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("made", 2, 0)), "dependency lexicon: 2 changed source files read: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+    }
 }
 
 #[cfg(test)]

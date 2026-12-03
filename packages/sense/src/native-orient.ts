@@ -362,11 +362,17 @@ export interface NativeDependencyLexicon {
   /** Refresh all installed third-party public declarations on the Rust side, resolving under `tsconfig` as the scan did. */
   refreshDependencyLexicon(root: string, index: string, path: string, sites: string, tsconfig?: string | false): Promise<{
     readonly path: string; readonly sites: string; readonly packages: number; readonly entrypoints: number;
-    readonly reused: number; readonly unavailable: number; readonly unresolved?: number; readonly unchanged: boolean;
+    readonly reused: number; readonly unavailable: number; readonly unresolved?: number;
     /** The source files whose requests this refresh recorded. */
     readonly appended: number;
     /** The requests file was written whole, because its base or the names a request is internal to moved. */
     readonly rebuilt: boolean;
+    /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
+    readonly restamped: number;
+    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
+    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
+    /** The line `variance index` prints for this refresh, saying what became of the catalogue. */
+    readonly line: string;
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;

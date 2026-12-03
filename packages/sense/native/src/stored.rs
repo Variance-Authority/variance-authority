@@ -180,6 +180,13 @@ impl<'a> Stored<'a> {
         columns.into_iter().map(|(_, name, width, bytes)| (name, width, bytes)).collect()
     }
 
+    /// The sections `keep` names, copied as they lie and in the order they were written, for a segment written
+    /// again with only the others in new bytes.
+    pub fn copied(&self, keep: impl Fn(&str) -> bool) -> Vec<crate::segment::Column> {
+        self.columns().into_iter().filter(|(name, _, _)| keep(name))
+            .map(|(name, width, bytes)| crate::segment::column(name.to_owned(), width, bytes.to_vec())).collect()
+    }
+
     /// A one-byte column a writer may not have written.
     pub fn maybe_u8s(&self, name: &str) -> Result<Option<&'a [u8]>, String> {
         self.section(name, 1)

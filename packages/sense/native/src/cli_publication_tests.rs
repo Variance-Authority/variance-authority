@@ -115,17 +115,17 @@ fn metadata_only_publication_keeps_lexicon_but_package_inputs_and_source_edits_i
     refresh();
     let before = [fs::read(&path).unwrap(), fs::read(&sites).unwrap()];
     fixture.carry();
-    assert!(refresh().unchanged);
+    assert!(refresh().outcome == "unchanged");
     assert_eq!([fs::read(&path).unwrap(), fs::read(&sites).unwrap()], before);
     fs::create_dir_all(Path::new(&fixture.root).join("added")).unwrap();
     fs::write(Path::new(&fixture.root).join("added/package.json"), r#"{"name":"new-internal-package"}"#).unwrap();
     assert!(std::process::Command::new("git").args(["add", "added/package.json"]).current_dir(&fixture.root).output().unwrap().status.success());
-    assert!(!refresh().unchanged, "a newly tracked manifest changes the inventory without changing old file stamps");
+    assert!(refresh().outcome != "unchanged", "a newly tracked manifest changes the inventory without changing old file stamps");
     fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/index.ts","dependencies":{"not-installed":"1"}}"#).unwrap();
-    assert!(!refresh().unchanged);
+    assert!(refresh().outcome != "unchanged");
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "import value from 'not-installed'; export const Widget = value;\n").unwrap();
     fixture.refresh();
-    assert!(!refresh().unchanged);
+    assert!(refresh().outcome != "unchanged");
 }
 
 #[test]
