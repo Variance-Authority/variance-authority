@@ -30,8 +30,9 @@ pub(crate) struct Rewrites {
     /// The top of the worktree, where the directories whose `.gitattributes`
     /// apply to a file stop.
     top: PathBuf,
-    /// Whether the `.gitattributes` on the disk in each directory asked names
-    /// a rewrite, tracked or not: git applies both.
+    /// Whether the `.gitattributes` on the disk in each directory asked, that
+    /// file alone and not its ancestors', names a rewrite, tracked or not: git
+    /// applies both.
     directories: Mutex<HashMap<PathBuf, bool>>,
 }
 
@@ -67,18 +68,11 @@ impl Rewrites {
         let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
         files.iter().any(|file| {
             let path = root.join(file);
-            for directory in path.ancestors().skip(1).take_while(|directory| directory.starts_with(&self.top)) {
-                // A directory read before was read up to the top, and named nothing.
-                if let Some(false) = directories.get(directory) {
-                    return false;
-                }
-                let names = std::fs::read(directory.join(".gitattributes")).is_ok_and(|bytes| names(&bytes));
-                directories.insert(directory.to_owned(), names);
-                if names {
-                    return true;
-                }
-            }
-            false
+            path.ancestors().skip(1).take_while(|directory| directory.starts_with(&self.top)).any(|directory| {
+                *directories
+                    .entry(directory.to_owned())
+                    .or_insert_with(|| std::fs::read(directory.join(".gitattributes")).is_ok_and(|bytes| names(&bytes)))
+            })
         })
     }
 
@@ -96,12 +90,14 @@ impl Rewrites {
         let mut rewrites = Rewrites { drivers: Vec::new(), autocrlf: false, crlf: false, may: false, unread: false, top: PathBuf::new(), directories: Mutex::default() };
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let entry = std::str::from_utf8(entry).ok()?;
-            let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+            // A key with no value is a boolean set.
+            let (key, value) = entry.split_once('\n').map_or((entry, None), |(key, value)| (key, Some(value)));
             match key.strip_prefix("filter.").and_then(|rest| rest.rsplit_once('.')) {
                 Some((name, _)) if name != "lfs" => rewrites.drivers.push(name.to_owned()),
                 Some(_) => {}
-                None if key == "core.autocrlf" => rewrites.autocrlf = value.eq_ignore_ascii_case("true"),
-                None => rewrites.crlf = value.eq_ignore_ascii_case("crlf"),
+                // `input` converts only on the way into the index.
+                None if key == "core.autocrlf" => rewrites.autocrlf = boolean(value).unwrap_or(false),
+                None => rewrites.crlf = value.is_some_and(|value| value.eq_ignore_ascii_case("crlf")),
             }
         }
         rewrites.may = !rewrites.drivers.is_empty() || rewrites.autocrlf || rewrites.crlf;
@@ -177,6 +173,22 @@ fn check_attr(root: &Path, files: &[&str]) -> Option<Vec<[String; 5]>> {
         .map(|chunk| std::array::from_fn(|at| String::from_utf8_lossy(chunk[at * 3 + 2]).into_owned()))
         .collect();
     (answered.len() == files.len()).then_some(answered)
+}
+
+/// A configuration value as git reads a boolean, or `None` where it is not
+/// one: no value, `true`, `yes`, `on` or a nonzero integer, with an optional
+/// `k`, `m` or `g` scale, is set; an empty value, `false`, `no`, `off` or zero
+/// is not.
+fn boolean(value: Option<&str>) -> Option<bool> {
+    let Some(value) = value else { return Some(true) };
+    if ["true", "yes", "on"].iter().any(|word| value.eq_ignore_ascii_case(word)) {
+        return Some(true);
+    }
+    if value.is_empty() || ["false", "no", "off"].iter().any(|word| value.eq_ignore_ascii_case(word)) {
+        return Some(false);
+    }
+    let digits = value.strip_suffix(['k', 'K', 'm', 'M', 'g', 'G']).unwrap_or(value);
+    digits.parse::<i64>().ok().map(|number| number != 0)
 }
 
 /// Whether an attributes file's bytes name a rewrite an attribute alone

@@ -387,3 +387,41 @@ fn a_file_left_out_reads_alike_by_the_id_its_caller_holds_and_by_its_path() {
     assert_eq!(by_id.iter().map(spelled).collect::<Vec<_>>(), ["blob export const b = 2;\n", "not held", "pointer"]);
     assert_eq!(by_path.iter().map(|read| read.as_ref().map(spelled)).collect::<Vec<_>>(), by_id.iter().map(|read| Some(spelled(read))).collect::<Vec<_>>());
 }
+
+/// A directory read once for one file is not where a later file's walk stops:
+/// an attributes file above it still applies.
+#[test]
+fn files_left_out_beside_each_other_under_an_untracked_attributes_file_are_none_read() {
+    let root = repository("git-store-left-out-siblings", &[("in/a.ts", A), ("out/x/b.ts", b"export const b = 2;\n"), ("out/x/c.ts", b"export const c = 3;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/x/b.ts", "out/x/c.ts"]);
+    std::fs::remove_file(root.join("out/x/b.ts")).unwrap();
+    std::fs::remove_file(root.join("out/x/c.ts")).unwrap();
+    write(&root, ".gitattributes", b"*.ts ident\n");
+
+    let left_out = super::LeftOutLazily::new(&root);
+    let reads = [left_out.read("out/x/b.ts"), left_out.read("out/x/c.ts")];
+    std::fs::remove_dir_all(&root).unwrap();
+
+    for read in reads {
+        assert!(matches!(read, Some(super::Committed::Rewritten(_))), "the second file under the same directory is declined as the first is");
+    }
+}
+
+/// `core.autocrlf` is read as git reads a boolean: `yes`, `on` and `1` turn
+/// it on, and `input` rewrites nothing on checkout.
+#[test]
+fn a_file_left_out_reads_core_autocrlf_as_git_does() {
+    let spellings: Vec<_> = ["yes", "on", "1", "input", "off"]
+        .into_iter()
+        .map(|value| {
+            let root = repository(&format!("git-store-left-out-autocrlf-{value}"), &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+            git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+            std::fs::remove_file(root.join("out/b.ts")).unwrap();
+            git(&root, &["config", "core.autocrlf", value]);
+            let read = super::LeftOutLazily::new(&root).read("out/b.ts");
+            std::fs::remove_dir_all(&root).unwrap();
+            (value, matches!(read, Some(super::Committed::Rewritten(_))))
+        })
+        .collect();
+    assert_eq!(spellings, [("yes", true), ("on", true), ("1", true), ("input", false), ("off", false)]);
+}

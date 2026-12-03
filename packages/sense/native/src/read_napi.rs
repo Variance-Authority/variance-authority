@@ -37,6 +37,25 @@ pub fn read_language(_language: String, _source: String) -> Option<String> {
     None
 }
 
+/// Bytes as text: what is not UTF-8 reads as U+FFFD, as
+/// `readFileSync(path, 'utf8')` reads it.
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+}
+
+/// Each of `paths` read off the disk on every core, in the order asked, and
+/// what `missing` makes of one the disk does not hold.
+fn read_each<T: Send>(paths: &[String], at: impl Fn(&str) -> std::path::PathBuf + Sync, missing: impl Fn(&str) -> T + Sync, read: impl Fn(&str, std::io::Result<String>) -> T + Sync) -> Vec<T> {
+    use rayon::prelude::*;
+    paths
+        .par_iter()
+        .map(|path| match std::fs::read(at(path)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => missing(path),
+            bytes => read(path, bytes.map(text)),
+        })
+        .collect()
+}
+
 /// Each file's text, read on every core, in the order asked: `null` where no
 /// file is there, as `readFileSync`'s `ENOENT`. Bytes that are not UTF-8 read as
 /// U+FFFD, as `readFileSync(path, 'utf8')` reads them; any other failure to
@@ -44,17 +63,8 @@ pub fn read_language(_language: String, _source: String) -> Option<String> {
 /// bound: the paths the caller names
 #[napi(catch_unwind)]
 pub fn read_texts(paths: Vec<String>) -> napi::Result<Vec<Option<String>>> {
-    use rayon::prelude::*;
-    paths
-        .par_iter()
-        .map(|path| match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(match String::from_utf8(bytes) {
-                Ok(text) => text,
-                Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
-            })),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(napi::Error::from_reason(format!("`{path}`: {error}"))),
-        })
+    read_each(&paths, |path: &str| std::path::PathBuf::from(path), |_: &str| Ok(None), |path: &str, read: std::io::Result<String>| read.map(Some).map_err(|error| napi::Error::from_reason(format!("`{path}`: {error}"))))
+        .into_iter()
         .collect()
 }
 
@@ -75,24 +85,19 @@ pub struct CheckoutText {
 #[napi(catch_unwind)]
 pub fn checkout_texts(root: String, files: Vec<String>) -> napi::Result<Vec<Option<CheckoutText>>> {
     use crate::git_store::{not_held, Committed, LeftOutLazily};
-    use rayon::prelude::*;
     let root = std::path::Path::new(&root);
     let left_out = LeftOutLazily::new(root);
-    let text = |bytes: Vec<u8>| match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    let missing = |file: &str| match left_out.read(file) {
+        Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
+        Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
+        Some(Committed::Rewritten(why)) => Some(CheckoutText { text: None, unread: Some(why) }),
+        Some(Committed::Pointer | Committed::Large(_)) | None => None,
     };
-    files
-        .par_iter()
-        .map(|file| match std::fs::read(root.join(file)) {
-            Ok(bytes) => Ok(Some(CheckoutText { text: Some(text(bytes)), unread: None })),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(match left_out.read(file) {
-                Some(Committed::Blob(bytes)) => Some(CheckoutText { text: Some(text(bytes)), unread: None }),
-                Some(Committed::NotHeld) => Some(CheckoutText { text: None, unread: Some(not_held(file)) }),
-                Some(Committed::Rewritten(why)) => Some(CheckoutText { text: None, unread: Some(why) }),
-                Some(Committed::Pointer | Committed::Large(_)) | None => None,
-            }),
-            Err(error) => Ok(Some(CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) })),
+    let read = |file: &str, read: std::io::Result<String>| {
+        Some(match read {
+            Ok(text) => CheckoutText { text: Some(text), unread: None },
+            Err(error) => CheckoutText { text: None, unread: Some(format!("{file} could not be read: {error}")) },
         })
-        .collect()
+    };
+    Ok(read_each(&files, |file| root.join(file), missing, read))
 }
