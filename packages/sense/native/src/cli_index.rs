@@ -400,10 +400,8 @@ fn publish(
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(missing()),
         Err(error) => return Err(format!("{index}: {error}")),
     };
-    if let Some(generation) = kept(root, index, &at, &manifest, &manifests.digest) {
-        return Ok(format!(
-            "questions: kept at {generation}, because the index and the manifests are the ones it was published from"
-        ));
+    if let Some((generation, grep)) = kept(root, index, &at, &manifest, &manifests.digest) {
+        return Ok(format!("questions: kept at {generation}, because the index and the manifests are the ones it was published from{}", grep.map_or_else(String::new, |line| format!("\n{line}"))));
     }
     let generation = timestamp();
     let options = HelpPublish {
@@ -436,10 +434,11 @@ fn publish(
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
     }
-    Ok(format!("questions: published at {at}"))
+    let grep = SourceTree::read(&tree, "").ok().and_then(|tree| grep_prepared(root, index, &tree));
+    Ok(format!("questions: published at {at}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
 }
 
-fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Option<String> {
+fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Option<(String, Option<String>)> {
     let [Some(owner), Some(graph_root), Some(graph), Some(generation), Some(_), _, _, Some(index_digest), Some(packages_digest)] =
         read_head(&mut File::open(at).ok()?).ok()?
     else {
@@ -455,5 +454,16 @@ fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Op
         return None;
     }
     let bytes = fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
-    (graph_digest(&bytes) == graph && SourceTree::read(&bytes, "").is_ok()).then_some(generation)
+    if graph_digest(&bytes) != graph { return None; }
+    let tree = SourceTree::read(&bytes, "").ok()?;
+    Some((generation, grep_prepared(root, index, &tree)))
+}
+
+fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {
+    #[cfg(unix)] {
+        let prepared = crate::grep_file_index::prepare(Path::new(root), Path::new(index), tree)?;
+        let state = if prepared.kept { "kept" } else { "prepared" };
+        Some(format!("grep index: {state}, {} of {} files signed; live changes are read directly", prepared.ready, prepared.files))
+    }
+    #[cfg(not(unix))] { let _ = (root, index, tree); None }
 }

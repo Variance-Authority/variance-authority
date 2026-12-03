@@ -65,11 +65,46 @@ impl SourceTree {
             for (depth, next) in depth.iter_mut().zip(walked.depth) { *depth = (*depth).min(next); }
         }
         let mut unresolved = 0;
+        let mut ids = Vec::new();
         let files = depth.into_iter().enumerate().filter_map(|(id, hops)| {
             if hops == NONE { return None; }
             unresolved += usize::from(graph.unknown[id]);
+            ids.push(id as u32);
             Some((graph.path(id as u32).to_owned(), hops))
         }).collect();
-        Ok(Scope { from, to, entries, unresolved, files })
+        Ok(Scope { from, to, entries, unresolved, files, ids })
+    }
+}
+
+impl SourceTree {
+    pub(crate) fn index_paths(&self) -> impl Iterator<Item = &str> {
+        (0..self.graph.nodes() as u32).map(|id| self.graph.path(id))
+    }
+
+    pub(crate) fn paths_key(&self) -> &str {
+        self.graph.paths_key.get_or_init(|| {
+            use sha2::{Digest, Sha256};
+            let mut hash = Sha256::new();
+            hash.update(self.graph.text.as_bytes());
+            for offset in &self.graph.starts { hash.update(offset.to_le_bytes()); }
+            hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+        })
+    }
+
+    pub(crate) fn changed_ids(&self, paths: &[String]) -> Vec<bool> {
+        let graph = &self.graph;
+        let mut changed = vec![false; graph.nodes()];
+        for path in paths {
+            if path.is_empty() || path == "." { changed.fill(true); break; }
+            if let Some(id) = graph.id(path) { changed[id as usize] = true; }
+            let prefix = format!("{}/", path.trim_end_matches('/'));
+            let lo = partition(graph.nodes(), |row| code_unit(graph.path(row as u32), &prefix).is_lt());
+            let hi = partition(graph.nodes(), |row| {
+                let path = graph.path(row as u32);
+                code_unit(path, &prefix).is_lt() || path.starts_with(&prefix)
+            });
+            changed[lo..hi].fill(true);
+        }
+        changed
     }
 }

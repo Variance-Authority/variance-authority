@@ -23,6 +23,7 @@ pub(crate) struct Scope {
     pub entries: usize,
     pub unresolved: usize,
     pub files: Vec<(String, u32)>,
+    pub ids: Vec<u32>,
 }
 
 /// The page a question said; an answer it would not all fit is collapsed when neither is said.
@@ -160,7 +161,7 @@ pub(crate) fn answered(tree: &SourceTree, roots: &Roots, asked: Asked, surface: 
     }
     let asked = from.first().or(to.first()).cloned().unwrap_or_default();
     // One reader for the question, so git's store is opened once whatever it reads.
-    let reader = Reader::new(roots.graph, STORE_CROSSOVER);
+    let reader = Reader::indexed(roots.graph, roots.workspace, tree, STORE_CROSSOVER);
     let start = scope(tree, root, from, to);
     let (first, opening) = match &start {
         Ok(area) => {
@@ -239,13 +240,19 @@ fn around(term: &str, root: &str) -> Vec<String> {
 /// The lines of an area that hold the query as written, or where `folded` is
 /// said, that hold the name it asks folded or a letter off.
 fn search<'a>(reader: &Reader, query: &str, area: &'a Scope, folded: Option<&Folded>) -> Result<Found<'a>, String> {
-    let mut ranked = area.files.clone();
-    ranked.sort_unstable_by(|(left, left_hops), (right, right_hops)| left_hops.cmp(right_hops).then_with(|| code_unit(left, right)));
-    let (files, hops): (Vec<String>, Vec<u32>) = ranked.into_iter().unzip();
+    let mut ranked: Vec<usize> = (0..area.files.len()).collect();
+    ranked.sort_unstable_by(|&left, &right| {
+        let (left, lh) = &area.files[left];
+        let (right, rh) = &area.files[right];
+        lh.cmp(rh).then_with(|| code_unit(left, right))
+    });
+    let files: Vec<String> = ranked.iter().map(|&at| area.files[at].0.clone()).collect();
+    let hops = ranked.iter().map(|&at| area.files[at].1).collect();
+    let ids: Vec<u32> = ranked.iter().map(|&at| area.ids[at]).collect();
     let (hits, loose) = match folded {
-        None => (reader.exact(query, &files)?.lines, None),
+        None => (reader.exact_ids(query, &files, &ids)?.lines, None),
         Some(folded) => {
-            let found = reader.folded(folded, &files);
+            let found = reader.folded_ids(folded, &files, &ids);
             let loose = found.edited.iter().filter(|&&edited| edited).count();
             (found.lines, Some(loose))
         }

@@ -11,7 +11,7 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi_derive::napi;
@@ -86,6 +86,7 @@ pub(crate) struct Graph {
     lo: u32,
     hi: u32,
     plain: bool,
+    paths_key: OnceLock<String>,
 }
 
 impl Graph {
@@ -125,7 +126,7 @@ impl Graph {
         let backward = forward.transposed(nodes);
         let unknown = (0..nodes).map(|row| reasons.at(row) != NONE).collect();
         let prefix = if workspace.is_empty() { String::new() } else { format!("{}/", workspace.trim_end_matches('/')) };
-        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain };
+        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new() };
         if !graph.prefix.is_empty() {
             let prefix = graph.prefix.clone();
             graph.lo = partition(nodes, |row| code_unit(graph.path(row as u32), &prefix).is_lt()) as u32;

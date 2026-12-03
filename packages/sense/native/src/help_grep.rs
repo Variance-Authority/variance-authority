@@ -24,6 +24,7 @@
 // compass: variance-authority.report.agent-surface
 
 use std::path::Path;
+use crate::source_query::SourceTree;
 use std::sync::OnceLock;
 
 use grep_matcher::Matcher;
@@ -120,6 +121,10 @@ impl Reading for Folded {
 /// the question after.
 pub(crate) struct Reader<'r> {
     root: &'r Path,
+    #[cfg(unix)]
+    context: Option<(&'r SourceTree, std::path::PathBuf)>,
+    #[cfg(unix)]
+    file_index: OnceLock<Option<crate::grep_file_index::Index>>,
     crossover: usize,
     store: OnceLock<Option<Store>>,
     /// Where the signature stores lie, found the first time a reading asks.
@@ -129,11 +134,27 @@ pub(crate) struct Reader<'r> {
 
 impl<'r> Reader<'r> {
     pub(crate) fn new(root: &'r Path, crossover: usize) -> Reader<'r> {
-        Reader { root, crossover, store: OnceLock::new(), signed_at: OnceLock::new(), signatures: OnceLock::new() }
+        Reader { root,
+            #[cfg(unix)] context: None,
+            #[cfg(unix)] file_index: OnceLock::new(),
+            crossover, store: OnceLock::new(), signed_at: OnceLock::new(), signatures: OnceLock::new() }
+    }
+
+    pub(crate) fn indexed(root: &'r Path, workspace: &Path, tree: &'r SourceTree, crossover: usize) -> Self {
+        let mut reader = Self::new(root, crossover);
+        #[cfg(unix)] {
+            reader.context = Layers::found(workspace).ok().map(|layers| (tree, crate::grep_file_index::path(&layers.top.join("source-index.bin"))));
+        }
+        #[cfg(not(unix))] let _ = (workspace, tree);
+        reader
     }
 
     /// The lines of `files` that hold `pattern` as written.
     pub(crate) fn exact(&self, pattern: &str, files: &[String]) -> Result<Found, String> {
+        self.exact_ids(pattern, files, &[])
+    }
+
+    pub(crate) fn exact_ids(&self, pattern: &str, files: &[String], ids: &[u32]) -> Result<Found, String> {
         let matcher = RegexMatcherBuilder::new()
             .multi_line(true)
             .line_terminator(Some(b'\n'))
@@ -142,7 +163,7 @@ impl<'r> Reader<'r> {
             .build(pattern)
             .map_err(|error| format!("ripgrep refused the pattern: {error}"))?;
         Ok(match literal::Literal::of(pattern, &matcher) {
-            Some(literal) => self.read(&literal, files),
+            Some(literal) => self.read_ids(&literal, files, ids),
             None => self.read(&matcher, files),
         })
     }
@@ -150,6 +171,29 @@ impl<'r> Reader<'r> {
     /// The lines of `files` that hold `folded`, and which of them an edit off.
     pub(crate) fn folded(&self, folded: &Folded, files: &[String]) -> Found {
         self.read(folded, files)
+    }
+
+    pub(crate) fn folded_ids(&self, folded: &Folded, files: &[String], ids: &[u32]) -> Found {
+        self.read_ids(folded, files, ids)
+    }
+
+    fn read_ids<R: Reading>(&self, reading: &R, files: &[String], ids: &[u32]) -> Found {
+        #[cfg(unix)]
+        if reading.signed() && ids.len() == files.len() {
+            if let Some((tree, path)) = &self.context {
+                let index = crate::stages::timed("grep/file-index", || self.file_index.get_or_init(|| crate::grep_file_index::Index::open(self.root, path, tree)));
+                if let Some(positions) = index.as_ref().and_then(|index| index.candidates(reading, ids)) {
+                    let selected: Vec<String> = positions.iter().map(|&at| files[at].clone()).collect();
+                    let mut found = self.read(reading, &selected);
+                    for at in &mut found.lines.file { *at = positions[*at as usize] as u32; }
+                    found.read.ruled_out += files.len() - positions.len();
+                    if crate::stages::on() { eprintln!("variance grep indexed candidates: {} of {}", positions.len(), files.len()); }
+                    return found;
+                }
+            }
+        }
+        #[cfg(not(unix))] let _ = ids;
+        self.read(reading, files)
     }
 
     /// The store, opened the first time a list of at least `crossover` files is read.

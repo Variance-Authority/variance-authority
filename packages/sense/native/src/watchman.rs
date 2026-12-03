@@ -158,15 +158,21 @@ pub(crate) fn settled(watch: &Watch) -> bool {
 /// What moved below the watch's root since its clock, leaving out `excluded`:
 /// directories relative to that root whose writes are the update's or git's.
 pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
+    changed(watch, excluded, true)
+}
+
+/// Changes including directories: a renamed or replaced ancestor invalidates its subtree.
+pub(crate) fn changed(watch: &Watch, excluded: &[String], files_only: bool) -> Option<Since> {
     // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
     let mut query = json!({ "since": watch.clock, "fields": ["name"], "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative {
         query["relative_root"] = json!(relative);
     }
     // A directory is in no listing; a file that moved in one is reported on its own.
-    let mut expression = vec![json!("allof"), json!(["not", ["type", "d"]])];
+    let mut expression = vec![json!("allof")];
+    if files_only { expression.push(json!(["not", ["type", "d"]])); }
     expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
-    query["expression"] = Value::Array(expression);
+    if expression.len() > 1 { query["expression"] = Value::Array(expression); }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
     let files = answer
@@ -177,4 +183,13 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
         .map(str::to_owned)
         .collect();
     Some(Since { fresh, files })
+}
+
+/// Exact regular-file names the watch covers; symlink aliases and ignored trees are absent.
+pub(crate) fn regular_files(watch: &Watch, names: Option<&[String]>) -> Option<std::collections::HashSet<String>> {
+    let mut query = json!({ "fields": ["name"], "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    if let Some(relative) = &watch.relative { query["relative_root"] = json!(relative); }
+    query["expression"] = names.map_or_else(|| json!(["type", "f"]), |names| json!(["allof", ["type", "f"], ["name", names, "wholename"]]));
+    let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
+    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
 }
