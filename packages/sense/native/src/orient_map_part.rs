@@ -90,7 +90,7 @@ impl std::fmt::Display for Refused {
     fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
         to.write_str(match self {
             Refused::Unbased => "the index has no base under its working layer",
-            Refused::Rebased => "the index's base moved",
+            Refused::Rebased => "the index's working layer was folded into its base",
             Refused::Unlisted => "the last fold had no listing of the manifests",
             Refused::Listing => "a manifest or a .gitattributes was added or removed",
             Refused::Attributes => "a .gitattributes moved",
@@ -166,7 +166,7 @@ fn updated(
     let (now, moved) = moved(&basis, chain, layers, snapshot)?;
     let before = basis.manifests.as_ref().ok_or(Refused::Unlisted)?;
     let manifested = changed(before, manifests)?;
-    let stamp = crate::help_store::graph_digest(chain.published());
+    let digest = crate::help_store::graph_digest(chain.published());
     (basis.rows, basis.manifests) = (now, Some(manifests.to_vec()));
     if moved.is_empty() && manifested.is_empty() {
         head.content = crate::index_chain::content_identity(chain.published());
@@ -178,9 +178,10 @@ fn updated(
     let tables = derived.tables;
 
     // The source index moved under this update: it is folded again, as the questions are.
-    let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&stamp)).map_err(|error| error.to_string())? else {
+    let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
         return Ok(None);
     };
+    let stamp = crate::orient_map_head::publication(&digest);
     let path = map_path(index);
     let bytes = kept_bytes(&path)?.ok_or(Refused::Map)?;
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
@@ -220,7 +221,7 @@ fn updated(
     head.basis = Some(stamp.clone());
     rewritten.extend(["basis", "head"]);
     // The head goes last: until it names these payloads, no keep stands on them.
-    head.index = stamp;
+    head.index = digest;
     head.content = crate::index_chain::content_identity(chain.published());
     (head.made, head.unmade) = (stored.made, stored.unmade.clone());
     crate::orient_map_head::write(index, &head)?;

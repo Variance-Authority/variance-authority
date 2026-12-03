@@ -44,9 +44,10 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 if let Some(kept) = rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
                     return Ok(Some(kept));
                 }
-            } else {
+            } else if head.made.is_some() {
                 standing = Some((head, basis));
             }
+            // A map that was not made holds nothing to update: it is folded, and no refusal is named.
         }
     }
     let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
@@ -101,32 +102,33 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
     };
     let stored = Stored { index: String::new(), unmarked, made, unmade: unmade.clone(), pages, placed };
-    crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &digest, &stored).map_err(fail)?).map_err(fail)?;
-    crate::orient_map_shipped::write(index, &digest, &read.shipped, &read.catalogued).map_err(fail)?;
+    let stamp = crate::orient_map_head::publication(&digest);
+    crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored).map_err(fail)?).map_err(fail)?;
+    crate::orient_map_shipped::write(index, &stamp, &read.shipped, &read.catalogued).map_err(fail)?;
     // Only a listed checkout's map is updated, so only it leaves the state an update starts from.
     let (base, rows) = match snapshot.as_ref().zip(chain.base()) {
         Some((snapshot, (base, at))) => (Some(base), super::part::rows(&layers_read, at, snapshot)),
         None => (None, Vec::new()),
     };
     let state = match base.is_some() && listed.is_some() {
-        true => { crate::orient_map_state::write(index, &digest, &state).map_err(fail)?; Some(digest.clone()) }
+        true => { crate::orient_map_state::write(index, &stamp, &state).map_err(fail)?; Some(stamp.clone()) }
         false => None,
     };
     // Only a listed checkout is kept or updated, so only it leaves a basis to compare.
     let basis = match listed.is_some() {
         true => {
             let basis = Basis { index: String::new(), inputs, manifests: listed, base, rows };
-            crate::orient_map_head::write_basis(index, &digest, &basis).map_err(fail)?;
-            Some(digest.clone())
+            crate::orient_map_head::write_basis(index, &stamp, &basis).map_err(fail)?;
+            Some(stamp.clone())
         }
         false => None,
     };
     // The head goes last: until it names these payloads, no keep stands on them.
     let head = Head {
         format: FORMAT,
-        index: digest.clone(),
-        folded: digest.clone(),
-        shipped: digest,
+        index: digest,
+        folded: stamp.clone(),
+        shipped: stamp,
         state,
         basis,
         content,
@@ -151,8 +153,9 @@ pub(super) fn rebound(index: &str, mut head: Head, manifest: &[u8], basis: Optio
             return Ok(None);
         };
         if let Some(basis) = basis {
-            crate::orient_map_head::write_basis(index, &digest, &basis)?;
-            head.basis = Some(digest.clone());
+            let stamp = crate::orient_map_head::publication(&digest);
+            crate::orient_map_head::write_basis(index, &stamp, &basis)?;
+            head.basis = Some(stamp);
         }
         head.index = digest;
         crate::orient_map_head::write(index, &head)?;

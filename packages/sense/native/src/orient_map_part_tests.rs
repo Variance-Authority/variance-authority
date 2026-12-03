@@ -395,3 +395,40 @@ fn a_workspace_glob_edited_in_a_root_that_names_no_package_moves_nothing_the_map
     prepare();
     assert_eq!(payload(&index), kept);
 }
+
+#[test]
+fn a_run_stopped_after_its_map_then_a_manifest_reverted_folds_the_map_a_fresh_fold_makes() {
+    let (fixture, root, index, _) = listed("part-reverted");
+    let manifest = fixture.0.join("packages/ui/ui1/package.json");
+    let before = std::fs::read(&manifest).unwrap();
+    let kept = |name: &str| std::fs::read(format!("{index}.map.{name}")).unwrap();
+    let (head, basis) = (kept("head"), kept("basis"));
+    // A manifest edit moves the map and not the source index's manifest.
+    std::fs::write(&manifest, r#"{"name": "@t/ui-1", "dependencies": {"@t/server-0": "1"}}"#).unwrap();
+    git(&root, &["add", "-A"]);
+    let edited = carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
+    assert_eq!(edited.derived, Some(0));
+    // The run stopped after its map, before its basis and head.
+    std::fs::write(format!("{index}.map.head"), head).unwrap();
+    std::fs::write(format!("{index}.map.basis"), basis).unwrap();
+    std::fs::write(&manifest, before).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert!(!again.kept, "the map is not the one the head names");
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_working_layer_readied_into_the_base_folds_the_map_and_says_so() {
+    let (_fixture, root, index, scanned) = listed("part-readied");
+    update(&index, &base(&index), &[member(1, "e1", 11), member(2, "e2", 11), member(3, "e3", 11)]);
+    assert!(crate::ready_index::readied(&index).unwrap(), "three files are a tenth of the fixture's base");
+
+    let readied = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!(readied.refused.as_deref(), Some("the index's working layer was folded into its base"));
+    as_fresh(&scanned, &root, &index);
+}

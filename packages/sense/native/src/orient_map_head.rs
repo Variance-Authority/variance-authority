@@ -3,12 +3,15 @@
 //!
 //! The pages, the shipped list, the state an update starts from
 //! (`orient_map_state.rs`) and the basis a keep compares (`Basis`) are each
-//! written stamped with the digest of the manifest they were written for. The
+//! written stamped with the publication that wrote them (`publication`). The
 //! head is written last and names each stamp beside the manifest the map
 //! answers for now (`index`), so an update that rewrites none of them moves the
 //! map to a new index by writing the head alone, and a run stopped before its
-//! head leaves payloads no reader takes for current. The head holds stamps and
-//! counts alone: a question reads it beside its page.
+//! head leaves payloads no reader takes for current. The stamp is the
+//! publication's and not the manifest's: a manifest edit moves the map and not
+//! the source index, so a payload stamped with the manifest's digest alone
+//! would open as the one the head names after the edit was reverted. The head
+//! holds stamps and counts alone: a question reads it beside its page.
 
 // compass: variance-authority.reach.relations
 
@@ -103,9 +106,18 @@ pub(crate) enum Payload {
     Shipped,
 }
 
+/// A stamp no earlier publication wrote: the digest of the manifest `digest`
+/// it is written for, then this process and the moment, then a count within it.
+pub(crate) fn publication(digest: &str) -> String {
+    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+    format!("{digest}.{:x}.{now:x}.{count:x}", std::process::id())
+}
+
 /// The digest of the manifest the `payload` stamped `stamp` answers for now:
 /// the head's, when the head names that stamp for that payload; `stamp`
-/// otherwise, which is current only if nothing has been published since.
+/// otherwise, a publication no head names, which answers for no manifest.
 pub(crate) fn answering(index: &str, payload: Payload, stamp: &str) -> String {
     /// The head's names alone.
     #[derive(Deserialize)]
