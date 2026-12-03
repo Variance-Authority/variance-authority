@@ -17,10 +17,11 @@
 //! and no `let T` does.
 //!
 //! An inline `mod` sees none of the file's names but those it imports: `use
-//! super::*`, `use super::name` (whose line is itself a use, as an import is
-//! in another file) and a written `super::name`. A path names its first
-//! segment and nothing after it, so `Shape::new` uses `Shape`, `self::f` and
-//! `super::f` from an inline module use `f`, and `other::f` uses nothing here.
+//! super::*`, in the module or in a block of it, `use super::name` (whose
+//! line is itself a use, as an import is in another file) and a written
+//! `super::name`. A path names its first segment and nothing after it, so
+//! `Shape::new` uses `Shape`, `self::f` and `super::f` from an inline module
+//! use `f`, and `other::f` uses nothing here.
 //!
 //! A macro's arguments are tokens, not a tree: an identifier in them is a use
 //! when it names an item or an import and is not a field after `.` or a path's
@@ -63,8 +64,10 @@ struct Frame {
     /// A local name a `use` here binds, and the name a use of it is recorded
     /// under: the file's own name it takes, or itself.
     imported: HashMap<String, String>,
-    /// An inline module: its depth, and whether it imports the file with `use super::*`.
-    module: Option<(usize, bool)>,
+    /// Whether a `use` here takes every name of the file's own scope, as `use super::*` does.
+    glob: bool,
+    /// An inline module's depth.
+    module: Option<usize>,
 }
 
 struct Walker<'a> {
@@ -152,7 +155,7 @@ impl<'a> Walker<'a> {
 
     /// How many inline modules deep the walk is.
     fn depth(&self) -> usize {
-        self.frames.iter().rev().find_map(|frame| frame.module.map(|(depth, _)| depth)).unwrap_or(0)
+        self.frames.iter().rev().find_map(|frame| frame.module).unwrap_or(0)
     }
 
     /// The top-level item `name` names here, if it names one.
@@ -164,10 +167,15 @@ impl<'a> Walker<'a> {
             if let Some(item) = frame.imported.get(name) {
                 return Some(item.clone());
             }
-            if let Some((depth, glob)) = frame.module {
-                // `use super::*` one module down imports the file's items; any
-                // deeper, it imports the module above, which this does not follow.
-                return (glob && depth == 1 && self.declared(name, spaces)).then(|| name.to_string());
+            // `use super::*` one module down, in the module or in a block of
+            // it, imports the file's names; any deeper, it imports the module
+            // above, which this does not follow. A frame before the module's
+            // own is one of its blocks, so the depth is the module's.
+            if frame.glob && self.depth() == 1 && self.declared(name, spaces) {
+                return Some(name.to_string());
+            }
+            if frame.module.is_some() {
+                return None;
             }
         }
         self.declared(name, spaces).then(|| name.to_string())
@@ -200,7 +208,7 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn scoped(&mut self, module: Option<(usize, bool)>, body: impl FnOnce(&mut Self)) {
+    fn scoped(&mut self, module: Option<usize>, body: impl FnOnce(&mut Self)) {
         self.frames.push(Frame { module, ..Frame::default() });
         body(self);
         self.frames.pop();
@@ -238,8 +246,8 @@ impl<'a> Walker<'a> {
             let rest = &path[reach.min(path.len())..];
             match (own, glob, rest) {
                 (true, true, []) => {
-                    if let Some(Frame { module: Some((_, glob)), .. }) = self.frames.last_mut() {
-                        *glob = true;
+                    if let Some(frame) = self.frames.last_mut() {
+                        frame.glob = true;
                     }
                 }
                 (true, false, [item]) if self.declared(item, &[Space::Value, Space::Type, Space::Macro]) => {
@@ -252,7 +260,7 @@ impl<'a> Walker<'a> {
                 }
                 // A `*` of another module may bind any name, which this does not read.
                 // FIXME: that includes `use super::*` from a module two levels in whose
-                // parent globs the file in turn, so its uses of the file's items are lost.
+                // parent globs the file in turn, so its uses of the file's names are lost.
                 (_, true, _) => {}
                 _ => {
                     let Some(name) = binding(&path, local, false) else { continue };
@@ -304,7 +312,7 @@ impl<'a> Walker<'a> {
             "mod_item" => {
                 let Some(body) = node.child_by_field_name("body") else { return };
                 let depth = self.depth() + 1;
-                self.scoped(Some((depth, false)), |walker| {
+                self.scoped(Some(depth), |walker| {
                     walker.hoist(body);
                     walker.children(body);
                 });

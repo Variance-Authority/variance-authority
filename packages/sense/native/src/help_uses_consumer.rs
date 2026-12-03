@@ -41,8 +41,6 @@ pub(super) fn answer<'s>(
             } else if let Some(lines) = site.lines {
                 uses.extend(lines.iter().copied());
                 if lines.is_empty() {
-                    // TODO: grep the consumer for the name before saying this, so a use no
-                    // index reads, a Rust format-string capture or attribute, is still quoted.
                     notes.push(format!("  Import on line {} has no indexed local use.", site.line));
                 }
             } else if site.through.is_some() {

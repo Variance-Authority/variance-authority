@@ -84,6 +84,37 @@ fn an_inline_module_sees_the_file_through_super() {
 }
 
 #[test]
+fn a_glob_of_the_file_in_a_function_of_an_inline_module_brings_its_names_into_that_function() {
+    let found = uses(concat!(
+        "use crate::order::rank;\n",
+        "fn top() -> u32 { 1 }\n",
+        "#[cfg(test)]\n",
+        "mod tests {\n",
+        "    fn rank(n: u32) -> u32 { n }\n",
+        "    fn ranks() -> u32 { use super::*; rank(top()) }\n",
+        "    fn own() -> u32 { rank(2) }\n",
+        "}\n",
+    ));
+    // The glob is searched before the module, so line 6 names the file's
+    // `rank`, and line 7, outside it, the module's own.
+    assert_eq!(found, vec![one("rank", 6), one("top", 6)]);
+}
+
+#[test]
+fn a_name_before_a_colon_in_a_macro_argument_is_a_use() {
+    let found = uses(concat!(
+        "use static_assertions::assert_impl_all;\n",
+        "use crate::store::Key;\n",
+        "fn size() -> u32 { 1 }\n",
+        "assert_impl_all!(Key: Send, Sync);\n",
+        "fn pairs() -> Vec<Pair> { vec![Pair { size: 2 }] }\n",
+    ));
+    // In tokens a bound, `Key: Send`, cannot be told from a struct literal's
+    // key, `size: 2`, so both are listed rather than the bound dropped.
+    assert_eq!(found, vec![one("Key", 4), one("assert_impl_all", 4), one("size", 5)]);
+}
+
+#[test]
 fn a_macro_argument_and_a_macro_of_the_file_are_uses() {
     let found = uses(concat!(
         "macro_rules! twice { ($e:expr) => { $e + $e }; }\n",

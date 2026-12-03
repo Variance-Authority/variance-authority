@@ -7,8 +7,9 @@
 //! known; an import's kind is not, so an imported name is read by Rust's
 //! naming: a `const`, a struct and a variant start upper case, and a
 //! function, which no pattern names, lower case. A macro's arguments are
-//! tokens: an identifier among them is a use unless it is a field after `.`, a
-//! path's tail after `::` or a key before `:`.
+//! tokens: an identifier among them is a use unless it is a field after `.` or
+//! a path's tail after `::`. One before `:` is a use too: a bound, `T: Send`,
+//! and a struct literal's key look alike there.
 
 // compass: variance-authority.reach.relations
 
@@ -126,7 +127,7 @@ impl<'a> Walker<'a> {
     fn token(&mut self, token: Node<'a>, before: Option<&str>, after: Option<&str>) {
         match token.rust_kind() {
             "token_tree" | "token_repetition" => self.tokens(token),
-            "identifier" if !(matches!(before, Some("." | "::")) || after == Some(":")) => {
+            "identifier" if !matches!(before, Some("." | "::")) => {
                 let spaces: &[Space] = if after == Some("!") { &[Space::Macro] } else { &[Space::Value, Space::Type] };
                 self.uses(token, spaces);
             }
