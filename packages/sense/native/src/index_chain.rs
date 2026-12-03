@@ -196,17 +196,20 @@ pub(crate) fn source_identity(path: &str) -> Option<String> { content_identity(&
 #[napi_derive::napi]
 pub fn source_publication_identity(index: String) -> Option<String> { source_identity(&index) }
 
-/// The segments the manifest at `path` names, oldest first: their digests are the chain's identity, read
-/// without opening a segment, with how many of the last are the working layer. A missing file, a legacy
-/// single-segment file and a malformed manifest have none, and a refresh that finds none reads the chain.
-pub(crate) fn manifest_references(path: &str) -> Option<(Vec<Reference>, usize)> {
-    manifest_references_of(&std::fs::read(path).ok()?)
-}
-
-/// `manifest_references` over manifest bytes a caller already read.
+/// The segments the manifest `bytes` name, oldest first: their digests are the chain's identity, read
+/// without opening a segment, with how many of the last are the working layer. A legacy single-segment
+/// file and a malformed manifest have none, and a refresh that finds none reads the chain.
 pub(crate) fn manifest_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usize)> {
     if !bytes.starts_with(MAGIC) { return None; }
     manifest(bytes)
+}
+
+/// `manifest_references_of` and `content_identity` of the same bytes: the chain a reader follows and the
+/// identity it records are one manifest's, however the file moves between reads. A file with no chain has
+/// neither.
+pub(crate) fn sourced_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usize, String)> {
+    let (references, working) = manifest_references_of(bytes)?;
+    Some((references, working, content_identity(bytes)?))
 }
 
 /// The segments of `chain` past its first `known`, for a reader that already holds the first `known`, each
@@ -304,8 +307,22 @@ mod tests {
     }
 
     fn segment_file(path: &str) -> std::path::PathBuf {
-        let (references, _) = manifest_references(path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(path).unwrap()).unwrap();
         std::path::PathBuf::from(crate::log::file_name(&format!("{path}.segments"), &references[0].digest))
+    }
+
+    #[test]
+    fn the_chain_and_the_identity_read_from_one_manifests_bytes_are_that_manifests() {
+        let (directory, path, _) = published("sourced");
+        let first = std::fs::read(&path).unwrap();
+        crate::log::publish(&path, &[], &[b"replaced".as_slice()], &[]).unwrap();
+        assert_ne!(source_identity(&path), content_identity(&first), "the file moved on after its bytes were read");
+        let named = |references: Vec<Reference>| references.into_iter().map(|reference| reference.digest).collect::<Vec<_>>();
+        let (references, working) = manifest_references_of(&first).unwrap();
+        let sourced = sourced_references_of(&first).map(|(references, working, identity)| (named(references), working, identity));
+        assert_eq!(sourced, Some((named(references), working, content_identity(&first).unwrap())));
+        assert!(sourced_references_of(b"a legacy single segment").is_none(), "a file with no chain has no identity for one");
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -314,7 +331,7 @@ mod tests {
         let mut changed = segment.clone();
         *changed.last_mut().unwrap() ^= 1;
         std::fs::write(segment_file(&path), &changed).unwrap();
-        let (references, _) = manifest_references(&path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
         let read = read_chain_once(&path).unwrap().unwrap();
         assert_eq!((read.dropped, read.segments), (0, vec![changed.clone()]));
         assert_eq!(read_tail(&path, &references, 0), Some(vec![changed]));
@@ -325,7 +342,7 @@ mod tests {
     fn a_segment_of_another_length_ends_the_chain() {
         let (directory, path, segment) = published("short");
         std::fs::write(segment_file(&path), &segment[1..]).unwrap();
-        let (references, _) = manifest_references(&path).unwrap();
+        let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(read_chain_once(&path).unwrap().unwrap().dropped, 1);
         assert_eq!(read_tail(&path, &references, 0), None);
         std::fs::remove_dir_all(directory).unwrap();

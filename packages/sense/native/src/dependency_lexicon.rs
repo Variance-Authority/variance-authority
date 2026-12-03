@@ -121,8 +121,11 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
         crate::resolve::Tsconfig::Off => "off".to_owned(),
         crate::resolve::Tsconfig::Named(path) => format!("file:{}", relative(root_path, path)),
     };
-    // Read before anything else, so a chain that moves during the refresh is never recorded as the one it read.
-    let (chain, working) = crate::index_chain::manifest_references(&index).map_or((None, 0), |(chain, working)| (Some(chain), working));
+    // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
+    // it read, nor the identity of one manifest beside the chain of another.
+    let manifest = fs::read(&index).ok();
+    let (chain, working, source) = manifest.as_deref().and_then(crate::index_chain::sourced_references_of)
+        .map_or((None, 0, None), |(chain, working, source)| (Some(chain), working, Some(source)));
     let base = chain.as_ref().map_or(0, |chain| chain.len().saturating_sub(working));
     let held_catalogue = fs::read(&path).ok();
     let held_sites = fs::read(&sites_path).ok();
@@ -134,7 +137,6 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
             Some((catalogue, inputs))
         }).unzip();
     let state = held_sites.as_deref().and_then(State::read);
-    let source = crate::index_chain::source_identity(&index);
     let seen_end = state.as_ref().map_or(0, |state| state.end);
     let based = |state: &State| chain.as_ref().is_some_and(|chain| state.base.iter().copied().eq(chain[..base].iter().map(|reference| reference.digest.as_str())));
     let seen = |state: &State| chain.as_ref().is_some_and(|chain|

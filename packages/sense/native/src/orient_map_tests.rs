@@ -303,7 +303,7 @@ fn in_git_an_index_published_again_folds_the_map_again_with_the_listing_and_the_
     assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
     let folded = inode(&map_path(&index));
     // The index is published again with one more segment: its manifest moves, and the listing carried does not.
-    let (references, _) = crate::index_chain::manifest_references(&index).expect("a published manifest");
+    let (references, _) = crate::index_chain::manifest_references_of(&std::fs::read(&index).unwrap()).expect("a published manifest");
     let kept: Vec<crate::log::LogSegment> =
         references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
     let empty = r#"{"records": [], "parses": [], "deletedRecords": [], "deletedParses": []}"#.to_owned();
