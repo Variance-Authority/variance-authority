@@ -380,8 +380,8 @@ record of the run: a row per region, with how many of the tests that entered it
 noticed its break and which did not. That is one run per region, where `--name`
 costs one per region per test. A region no test of the file noticed is one the
 file does not protect; it is the file's answer, so a test of another file may.
-The rest reads as above. Measured on this repository: 14 regions of 28 tests in
-5 s, 39 regions of 18 tests in 9 s with four runs at a time.
+Four runs go at once, so the file's tests must be safe to run in parallel from
+one directory. The rest reads as above.
 
 ## Rules
 

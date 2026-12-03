@@ -133,13 +133,23 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-      'src/log.mjs  1 test, 1 regions, 1 runs in N s',
+      'src/log.mjs  1 test, 1 region, 1 run in N s',
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
     ]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('refuses a source file when the unbroken command leaves no record of how the tests ended, instead of running a break', async () => {
+    const root = await recorded();
+    const before = snapshot(root);
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--source', 'src/log.mjs', '--', 'true']);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('no test of test/total.check.mjs ends with nothing broken')]);
     expect(snapshot(root)).toEqual(before);
   });
 

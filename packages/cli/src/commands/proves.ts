@@ -24,9 +24,9 @@ const CAP = 20;
 export async function runProves({ file, name, run, source }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
   if (source !== undefined) {
-    const protection = await protectionOf({ root, source, file, command: run, cwd });
+    const protection = await protectionOf({ root, source, file, command: run, cwd, limit: CAP });
     if ('refused' in protection) throw new OperatorError(`\`proves\`: ${protection.refused}`);
-    streams.out(protectionText(protection));
+    streams.out(protectionText(protection, CAP));
     return EXIT_CLEAN;
   }
   const answer = await extremeBreaks({ root, file, ...(name === undefined ? {} : { name }), command: run, cwd, limit: CAP, policy: EXTREME });

@@ -106,29 +106,17 @@ export interface Asked {
 export async function extremeBreaks({ root, file, name, command, cwd, limit, policy }: ExtremeAsk): Promise<ExtremeAnswer | ExtremeRefusal> {
   const asked = enteredRegions(root, file, name, policy.broken);
   if ('refused' in asked) return asked;
-  if (configuredCacheRoot(root) !== undefined) {
-    return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
-  }
-  // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
-  if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
+  const unsafe = refusedBeforeRuns(root);
+  if (unsafe !== undefined) return unsafe;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   try {
-    // Each run records into a cache of its own, so what a run's record says is that run's: no break folds into the checkout's record or into another run's.
-    const stdio: StdioOptions = ['ignore', 2, 2];
-    const ran = async (files: Readonly<Record<string, string>>, deadline: number) => {
-      const cache = await mkdtemp(join(scratch, 'run-'));
-      const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, supervision: { stdio, deadline } });
-      return { served, cache };
-    };
-    const begun = performance.now();
-    const { served: unbrokenRun, cache: unbrokenCache } = await ran({}, policy.unbrokenDeadline);
-    if (unbrokenRun === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
-    if (unbrokenRun.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
-    const unbrokenEnd = judgedBy(root, file, asked.test, unbrokenCache);
-    await rm(unbrokenCache, { recursive: true, force: true });
-    if (unbrokenEnd.stopped === undefined) return { refused: `the command leaves no record of how the test ended (exit ${unbrokenRun.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
-    if (unbrokenEnd.stopped) return { refused: `the test stops with nothing broken (the command exits ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
-    const deadline = policy.deadlineAfter(performance.now() - begun);
+    const ran = runIn(scratch, command, cwd);
+    const base = await baselineOf(ran, root, file, [asked.test], command, policy);
+    if ('refused' in base) return base;
+    const [unbrokenEnd] = base.stopped;
+    if (unbrokenEnd === undefined) return { refused: `the command leaves no record of how the test ended (exit ${base.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
+    if (unbrokenEnd) return { refused: `the test stops with nothing broken (the command exits ${base.exit}), so no break can be told apart from it: run it alone to see why` };
+    const { deadline } = base;
     const survived: ExtremeRegion[] = [];
     const noticed: ExtremeRegion[] = [];
     const notReached: ExtremeRegion[] = [];
@@ -183,6 +171,46 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit, pol
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+/** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
+export function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
+  if (configuredCacheRoot(root) !== undefined) {
+    return { refused: 'the checkout\'s configuration names a cache root, which every run of the command records into, so a broken run would land in the record: ask from a checkout whose configuration names none' };
+  }
+  // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
+  if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
+  return undefined;
+}
+
+/**
+ * Each run records into a cache of its own under `scratch`, so what a run's
+ * record says is that run's: no break folds into the checkout's record or into
+ * another run's.
+ */
+export function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
+  const stdio: StdioOptions = ['ignore', 2, 2];
+  return async (files: Readonly<Record<string, string>>, deadline: number) => {
+    const cache = await mkdtemp(join(scratch, 'run-'));
+    const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, supervision: { stdio, deadline } });
+    return { served, cache };
+  };
+}
+
+/**
+ * The run with nothing broken, and how each test ended in it: `stopped` is
+ * undefined for a test the run's record does not say how it ended, which no
+ * break can be judged for. Refused when the command cannot start or is still
+ * running after the unbroken deadline. `deadline` is what a break may take.
+ */
+export async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy): Promise<{ deadline: number; exit: number; stopped: (boolean | undefined)[] } | ExtremeRefusal> {
+  const begun = performance.now();
+  const { served, cache } = await ran({}, policy.unbrokenDeadline);
+  if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
+  if (served.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
+  const stopped = tests.map((test) => judgedBy(root, file, test, cache).stopped);
+  await rm(cache, { recursive: true, force: true });
+  return { deadline: policy.deadlineAfter(performance.now() - begun), exit: served.exit, stopped };
 }
 
 /**
