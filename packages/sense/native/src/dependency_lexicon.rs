@@ -243,7 +243,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     };
     let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
     // Manifests no reading used leave every row as it was, so only their stamps are taken again.
-    let settled = kept.filter(|catalogue| covered && !moved.is_empty() && only_manifests && stamps::unread(catalogue, &moved));
+    let settled = kept.filter(|catalogue| covered && !moved.is_empty() && only_manifests && moved.iter().all(|at| catalogue.read(at) == Some(false)));
     if let Some(catalogue) = settled {
         let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
         let stamped = stamps::held_as(root_path, paths, &compared, &standing);

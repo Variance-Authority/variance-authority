@@ -18,7 +18,6 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use super::catalogue::Catalogue;
 use super::{Api, Owner};
 use crate::publication_inputs::{observed, stands, State};
 
@@ -120,11 +119,6 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
     if inputs.is_empty() { return Some(inputs); }
     let emitted = crate::emitted::Emitted::default();
     inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
-}
-
-/// Whether no reading the catalogue was made with used any of `moved`: each was held for an owner row alone.
-pub(super) fn unread(catalogue: &Catalogue, moved: &[&str]) -> bool {
-    moved.iter().all(|at| catalogue.read(at) == Some(false))
 }
 
 /// The held paths where what was seen no longer stands.
