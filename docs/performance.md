@@ -755,17 +755,10 @@ add:
 watchman watch-project .
 ```
 
-The same watch narrows `variance ask grep`, which skips a file the watch
-reports unchanged whose signature cannot hold the name it is asked. Signing is
-the update's cost. Under a watch that has caught up, the process `variance
-index` starts for the lines after the index signs every file in the index
-Watchman lists, by the three-letter runs of its
-[folded](agent-workspace-api.md#a-name-you-half-remember) lines, dated by the watch's clock. The
-first update under a watch signs every file, taking the signature kept beside a
-file's parse where git's index records the file unchanged at its blob's length,
-and reading the rest; later ones sign only what moved, or keep the signatures
-where no file in the index changed. A source file added, removed or renamed, a
-new watch, or a server that restarted signs every file again.
+The same watch narrows `variance ask grep` through the
+[grep index](source-index.md#publishing-it). The process `variance index` starts
+after the index pays for its signing, not the update, and a query asks the
+server what moved since, waiting no longer than an update does.
 
 ## The same wall, in somebody else’s program
 

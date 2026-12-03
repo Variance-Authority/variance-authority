@@ -78,13 +78,21 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   questions published last are kept, and their line prints
   `questions: kept at <time>` with the reason.
 - **The grep index, on Unix.** Where a Watchman server already watches the
-  checkout and has caught up, a last line follows the questions line:
-  `grep index: prepared, <n> of <m> files signed; live changes are read
-  directly`, or `kept` where no file in the index changed since. Of the `<m>`
-  files in the index, `<n>` carry a signature, the three-letter runs of their
-  [folded](agent-workspace-api.md#a-name-you-half-remember) lines, dated by the watch's clock, and
-  `variance ask grep` skips a file the watch reports unchanged whose signature
-  cannot hold the name it is asked. Without a watch the line is not printed.
+  checkout and has caught up, a last line follows a questions line that
+  published or kept them: `grep index: prepared, <n> of <m> files signed; live
+  changes are read directly`. Of the `<m>` files in the index, `<n>` carry a
+  signature, the three-letter runs of their
+  [folded](agent-workspace-api.md#a-name-you-half-remember) lines, dated by the
+  watch's clock. The first run under a watch signs every file Watchman lists,
+  taking the signature kept beside a file's parse where git's index records the
+  file unchanged at its blob's length, and reading the rest; later runs sign only
+  what moved. The line says `kept` where the index holds the same files under the
+  same watch and server and none of them changed since. A source file added,
+  removed or renamed, a new watch, or a server that restarted signs every file
+  again. `variance ask grep` skips a file the watch reports unchanged whose
+  signature cannot hold the name it is asked. The line is not printed without a
+  watch, when the questions were not published, or when the index is
+  [shared](sharing.md#configuring-one) as `sourceIndex`.
 
 On your machine the command returns once the index is written. The code map,
 the journeys and the lines after them are made by a process it starts for them,

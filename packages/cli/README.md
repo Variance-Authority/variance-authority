@@ -2355,10 +2355,10 @@ printed. The
 dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
 could not be written. An unchanged index and unchanged manifests keep the
 questions published last, and their line prints `questions: kept at <time>`
-with the reason. On Unix, where a Watchman server already watches the checkout
-and has caught up, a `grep index:` line follows, saying how many files it
-signed: `variance ask grep` reads those signatures to skip a file that cannot
-hold the name it is asked and that the watch reports unchanged. An index the file system refuses
+with the reason. On Unix, under a Watchman watch that has caught up, a
+`grep index:` line follows a published or kept questions line, saying how many
+of the index's files carry the signature `variance ask grep` skips unchanged
+files by: the [grep index](https://variance-authority.dev/docs/source-index#publishing-it). An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
