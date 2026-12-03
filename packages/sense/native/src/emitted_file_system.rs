@@ -4,6 +4,8 @@
 
 // compass: variance-authority.reach.source-scan
 
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +13,7 @@ use std::time::UNIX_EPOCH;
 
 use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
+use rustc_hash::FxBuildHasher;
 
 use super::{Emitted, Known, Origin};
 use crate::publication_inputs::Look;
@@ -175,5 +178,37 @@ impl FileSystem for Emitted {
             Origin::Nowhere => Err(not_found()),
             Origin::Directory | Origin::Source(_) => self.canonical(path),
         }
+    }
+}
+
+/// The names one directory holds, and each folded to lower case, for a disk
+/// that may ignore it. A name outside ASCII may be held, unless held exactly:
+/// a disk may open it through another Unicode spelling, as APFS opens a
+/// decomposed name through the composed one, and the disk is asked.
+pub(super) struct Names {
+    pub(super) exact: HashSet<OsString, FxBuildHasher>,
+    folded: HashSet<String, FxBuildHasher>,
+}
+
+impl Names {
+    /// A directory that is not there, or is a file, holds nothing.
+    pub(super) fn of(directory: &Path) -> Option<Arc<Self>> {
+        let entries = match std::fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                return Some(Arc::new(Self { exact: HashSet::default(), folded: HashSet::default() }));
+            }
+            Err(_) => return None,
+        };
+        let mut exact = HashSet::default();
+        for entry in entries {
+            exact.insert(entry.ok()?.file_name());
+        }
+        let folded = exact.iter().map(|name: &OsString| name.to_string_lossy().to_lowercase()).collect();
+        Some(Arc::new(Self { exact, folded }))
+    }
+
+    pub(super) fn may_hold(&self, name: &OsStr) -> bool {
+        self.exact.contains(name) || !name.is_ascii() || self.folded.contains(&name.to_string_lossy().to_lowercase())
     }
 }

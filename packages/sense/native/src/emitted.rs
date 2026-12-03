@@ -46,7 +46,6 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -58,7 +57,7 @@ use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 
 use crate::conditions::{normalize, Configs};
-use crate::publication_inputs::{Look, Seen};
+use crate::publication_inputs::Look;
 pub(crate) use crate::listing::{Entry, Known, Listing};
 
 /// What TypeScript emits, and the sources each is emitted from, in the order
@@ -152,33 +151,6 @@ impl Emitted {
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
         Self { listed, ..Self::default() }
-    }
-
-    /// This view, noting in `seen` each question it asks of the disk and of
-    /// git's listing, before it uses the answer.
-    pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
-        self.configs.seen = Some(seen);
-        self
-    }
-
-    pub(crate) fn see(&self, path: &Path, look: Look) {
-        if let Some(seen) = &self.configs.seen { seen.disk(path, look) }
-    }
-
-    /// The listing's answer to `question` about `path`, spelled as [`Seen`] keeps it; `None` for a question it is never asked.
-    pub(crate) fn answer(&self, path: &Path, question: char) -> Option<String> {
-        let (root, listing) = match &self.listed { Some((root, listing)) => (Some(root.as_path()), Some(listing.as_ref())), None => (None, None) };
-        Some(match question {
-            'k' => format!("{:?}", self.known_now(path)),
-            'v' => self.vouched_now(path).to_string(),
-            'd' => spelled_names(names_listed(root.zip(listing), path)),
-            's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
-            _ => return None,
-        })
-    }
-
-    fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
-        if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
     }
 
     pub(crate) fn exact_names(&self, root: &Path) -> Self {
@@ -419,19 +391,6 @@ fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listi
     declare(configs, directory, &real, &names)
 }
 
-/// The declaration names git lists in `directory`, when it lists it.
-fn names_listed<'a>(listed: Option<(&Path, &'a Listing)>, directory: &Path) -> Option<&'a Vec<OsString>> {
-    let (root, listing) = listed?;
-    listing.directories.get(directory.strip_prefix(root).ok()?)
-}
-
-/// Names as [`Seen`] keeps them: sorted, since the listing holds them in no order.
-fn spelled_names(names: Option<&Vec<OsString>>) -> String {
-    let mut names: Option<Vec<&OsString>> = names.map(|names| names.iter().collect());
-    if let Some(names) = &mut names { names.sort() }
-    format!("{names:?}")
-}
-
 /// The layouts a package directory declares, from the names in it; `real` is
 /// where it is, and `directory` how it was reached.
 fn declare(kept: &Configs, directory: &Path, real: &Path, names: &[OsString]) -> Vec<Layout> {
@@ -502,41 +461,13 @@ fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Optio
     }))
 }
 
-/// The names one directory holds, and each folded to lower case, for a disk
-/// that may ignore it. A name outside ASCII may be held, unless held exactly:
-/// a disk may open it through another Unicode spelling, as APFS opens a
-/// decomposed name through the composed one, and the disk is asked.
-struct Names {
-    exact: HashSet<OsString, FxBuildHasher>,
-    folded: HashSet<String, FxBuildHasher>,
-}
-
-impl Names {
-    /// A directory that is not there, or is a file, holds nothing.
-    fn of(directory: &Path) -> Option<Arc<Self>> {
-        let entries = match std::fs::read_dir(directory) {
-            Ok(entries) => entries,
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-                return Some(Arc::new(Self { exact: HashSet::default(), folded: HashSet::default() }));
-            }
-            Err(_) => return None,
-        };
-        let mut exact = HashSet::default();
-        for entry in entries {
-            exact.insert(entry.ok()?.file_name());
-        }
-        let folded = exact.iter().map(|name: &OsString| name.to_string_lossy().to_lowercase()).collect();
-        Some(Arc::new(Self { exact, folded }))
-    }
-
-    fn may_hold(&self, name: &OsStr) -> bool {
-        self.exact.contains(name) || !name.is_ascii() || self.folded.contains(&name.to_string_lossy().to_lowercase())
-    }
-}
+#[path = "emitted_seen.rs"]
+mod seen;
+use seen::{names_listed, spelled_names};
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
-use file_system::{listed, not_found};
+use file_system::{listed, not_found, Names};
 
 #[cfg(all(test, unix))]
 #[path = "emitted_tests.rs"]

@@ -120,24 +120,20 @@ fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>) -> Option<Pa
     // `exports` is missed here and found there, so conditions and resolution can read one
     // `tsconfig` under different bases.
     if specifier.starts_with('/') || specifier.starts_with('.') {
-        return looked_for(&normalize(&directory.join(specifier)), seen);
+        return config_file(&normalize(&directory.join(specifier)), seen);
     }
     if specifier.starts_with('#') || specifier.is_empty() {
         return None;
     }
     directory
         .ancestors()
-        .find_map(|at| looked_for(&at.join("node_modules").join(specifier), seen))
+        .find_map(|at| config_file(&at.join("node_modules").join(specifier), seen))
 }
 
 /// The order `oxc_resolver` loads an extended config in: the file, a
-/// directory's `tsconfig.json`, then the name with `.json` added.
-pub(crate) fn config_file(path: &Path) -> Option<PathBuf> {
-    looked_for(path, None)
-}
-
-/// [`config_file`], noting in `seen` each path it asks about before it asks.
-fn looked_for(path: &Path, seen: Option<&Seen>) -> Option<PathBuf> {
+/// directory's `tsconfig.json`, then the name with `.json` added, each path
+/// noted in `seen` before it is asked about.
+fn config_file(path: &Path, seen: Option<&Seen>) -> Option<PathBuf> {
     let note = |at: &Path| if let Some(seen) = seen { seen.disk(at, Look::Whole) };
     note(path);
     if path.is_file() {
