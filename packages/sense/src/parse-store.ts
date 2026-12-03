@@ -27,7 +27,8 @@ export function parseStorePath(cacheRoot: string): string {
 
 /**
  * The stores an update of `root` reads: its own cache's first, which it adds
- * to, then the primary checkout's when that cache is another one. The addon
+ * to, then the primary checkout's when that cache is another one, then the
+ * other checkout's its index started from, which a seed records. The addon
  * names them (`native/src/checkout_layers.rs`), as it does for `ask grep`,
  * which reads the signatures beside them. None without the addon.
  */

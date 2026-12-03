@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -272,6 +272,8 @@ describe('the published source index', () => {
       // The added file's parse and signature are written to this worktree's store, never the other's.
       expect(await storeOf(first!)).toEqual(donor);
       expect(Object.keys(await storeOf(second!)).length).toBeGreaterThan(0);
+      // Its later updates and `ask grep` read the other worktree's store after its own.
+      expect((await parseStoresFor(second!))?.at(-1)).toBe(await realpath((await parseStoresFor(first!))![0]!));
       expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
     }, true);
   });

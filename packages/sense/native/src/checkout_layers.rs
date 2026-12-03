@@ -45,7 +45,8 @@ impl Layers {
     }
 
     /// Where this checkout's parse stores lie: its own cache's, then its
-    /// primary checkout's. The primary is the one the checkout's top names, so
+    /// primary checkout's, then the one its own store started from
+    /// (`started_from`). The primary is the one the checkout's top names, so
     /// a root below a worktree's top reads the store its primary checkout fills.
     pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
         let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
@@ -54,6 +55,9 @@ impl Layers {
         let primary_cache = if primary == self.checkout { self.cache.clone() } else { cache_found(&primary).ok()? };
         if primary_cache != self.cache {
             stores.push(store(&primary_cache)?);
+        }
+        if let Some(from) = std::fs::read_to_string(format!("{}{STARTED_FROM}", stores[0])).ok().filter(|from| Path::new(from).is_absolute() && !stores.contains(from)) {
+            stores.push(from);
         }
         Some(stores)
     }
@@ -64,10 +68,31 @@ impl Layers {
     }
 }
 
+/// Beside a checkout's own parse store: the path of the other checkout's store its
+/// index started from, whose parses and signatures stand for the records it took.
+const STARTED_FROM: &str = ".started-from";
+
+/// Record that the own store `own` started from `other`, so every later reader
+/// of this checkout, an update or `ask grep`, reads `other` after its own and
+/// never writes it. Only the checkout's own layer is written; a record that
+/// cannot be written leaves those readers to open the files themselves.
+pub(crate) fn started_from(own: &str, other: &str) {
+    let at = format!("{own}{STARTED_FROM}");
+    if std::fs::read_to_string(&at).is_ok_and(|held| held == other) {
+        return;
+    }
+    let written = format!("{at}.{}", std::process::id());
+    let _ = Path::new(&at).parent().map(std::fs::create_dir_all);
+    if std::fs::write(&written, other).and_then(|()| std::fs::rename(&written, &at)).is_err() {
+        let _ = std::fs::remove_file(&written);
+    }
+}
+
 /// The parse stores of the checkout `root` is in, its own cache's first, then
-/// its primary checkout's; `null` where its layers cannot be found. An update
-/// in JavaScript asks it, so the stores it fills are the ones `ask grep` reads.
-/// bound: at most two stores
+/// its primary checkout's, then the one its own started from; `null` where its
+/// layers cannot be found. An update in JavaScript asks it, so the stores it
+/// fills are the ones `ask grep` reads.
+/// bound: at most three stores
 #[napi(js_name = "parseStorePaths")]
 pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()

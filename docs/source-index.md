@@ -258,7 +258,9 @@ would, and says which index it started from. A record that holds a parse stands
 only where the parse store that checkout fills holds the same parse of the
 blob, so a file the other checkout edited without telling git is read again
 here. That store is read where this run would find it, and never written, and a file
-resolved again here takes its parse from it. An index that
+resolved again here takes its parse from it. The worktree records that store
+beside its own, so its later updates and `variance ask grep` read it after their
+own, and `ask grep` skips a file its signatures rule out. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
 no index in any checkout, the first `variance index` reads
