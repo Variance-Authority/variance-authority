@@ -33,8 +33,10 @@ variance index
 
 It scans the whole checkout, reuses the record of every file whose bytes are
 unchanged, and appends what changed as a new layer. It prints a line for the index and one for
-the code map, one per test suite for its journeys, and two for what
-`variance ask` answers from:
+the code map, one per test suite for its journeys, two for what
+`variance ask` answers from, and on Unix, under a
+[Watchman watch](performance.md#a-watchman-that-already-watches-the-checkout), one for what
+`variance ask grep` skips:
 
 ```text
 source index updated: 2215 files, 0 read again, at <cache>/test-selection/<digest>/source-index.bin
@@ -42,6 +44,7 @@ code map: 71 packages in 16 areas, 2 deep, over 8 dependency layers
 journeys, suite unit: 5718 cases walked; a caller is placed for 216327 of the 253543 functions the cases entered, counted once per case that entered each (85%); 8895 distinct calls, 204 distinct package flows; 2 import specifiers the index did not resolve were resolved by the walk
 dependency lexicon: 213 workspace-dependency pairs, 309 public entrypoints, 213 reused, 167 unavailable, at <cache>/test-selection/<digest>/dependency-lexicon.bin
 questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bin
+grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 ```
 
 - **The index.** How many files it holds, how many it read again, and where it
@@ -68,15 +71,23 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
   again. The line ends with what the walk resolved that the index did not,
   and anything it could not read as the recording ran it, such as a runner
   config that did not load.
-- **The last two lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
+- **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
   could not be written. With the index and the manifests unchanged, the
   questions published last are kept, and their line prints
   `questions: kept at <time>` with the reason.
+- **The grep index, on Unix.** Where a Watchman server already watches the
+  checkout and has caught up, a last line follows the questions line:
+  `grep index: prepared, <n> of <m> files signed; live changes are read
+  directly`, or `kept` where no file in the index changed since. Of the `<m>`
+  files in the index, `<n>` carry a signature, the three-letter runs of their
+  [folded](agent-workspace-api.md#a-name-you-half-remember) lines, dated by the watch's clock, and
+  `variance ask grep` skips a file the watch reports unchanged whose signature
+  cannot hold the name it is asked. Without a watch the line is not printed.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and the index line is followed by one naming that process and the file its lines
 go to:
 

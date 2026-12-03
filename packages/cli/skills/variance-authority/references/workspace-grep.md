@@ -67,14 +67,35 @@ then says how many lines match the name folded, how many of them only one
 letter off, and that none matches as written; the lines are listed and paged as
 above, a `note:` line says what folded means, and no `discover` question is
 offered, since `discover` reads its text as written. A pattern, or a name some
-line holds as written, is answered as above. Over a few thousand files, each
-file `variance index` parsed carries a signature of the three-letter runs of its
-folded lines, kept by its git blob: a file unchanged since whose signature
-cannot hold the name is not read. The rest are read out of git's object store
-where git's index records the file unchanged, at most 64 KiB and the length of
-its blob, and from the worktree otherwise. Where an attributes file names
-`ident`, no signature rules a file out, and a blob holding `$Id` is read from
-the worktree.
+line holds as written, is answered as above.
+
+Where a signature can be read, a name is looked for only in the files that
+may hold it, as written or folded alike: a file's signature, the three-letter
+runs of its folded lines, rules out a file that cannot. A pattern, a name under
+three letters, or a name asked folded whose every word is under three letters
+or five or six letters long asks nothing of a signature, and is read in every
+file.
+
+On Unix, where a Watchman server already watches the checkout and has caught
+up, `variance index` signs every file in the index that Watchman lists, and the
+process it starts after the index writes `grep index: prepared, <n> of <m>
+files signed; live changes are read directly`, or `kept` where no file in the
+index changed since: printed with `--wait` and in CI, and otherwise in the log
+the `follow-ups:` line names. A query skips a file the watch reports unchanged
+since whose signature cannot hold the name, and passes on every file the watch
+reports moved and every file with no signature. A query whose watch no longer
+answers for that clock reads as it does without a watch, until the next
+`variance index`.
+
+The files a query passes on are read once git's object store is open for the
+question. It opens the first time a reading has a few thousand files left,
+counted after the watch's signatures, and serves every reading of the question
+after it. With it open, a file git's index records unchanged is ruled out where
+the signature `variance index` keeps by its git blob, beside its parses, cannot
+hold the name, and is read out of the store otherwise, at most 64 KiB and the
+length of its blob; every other file is read from the worktree. Where an
+attributes file names `ident`, no signature kept by blob rules a file out, and
+a blob holding `$Id` is read from the worktree.
 
 ```
 $ variance ask grep --query loaduser --from src/body.ts

@@ -2352,14 +2352,17 @@ A suite with no recording prints `not prepared: nothing is recorded at …`. A
 recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
-last two lines are what `variance ask` answers from, and each prints why when it
+dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
 could not be written. An unchanged index and unchanged manifests keep the
 questions published last, and their line prints `questions: kept at <time>`
-with the reason. An index the file system refuses
+with the reason. On Unix, where a Watchman server already watches the checkout
+and has caught up, a `grep index:` line follows, saying how many files it
+signed: `variance ask grep` reads those signatures to skip a file that cannot
+hold the name it is asked and that the watch reports unchanged. An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and a `follow-ups:` line names that process and the file its lines go to. The
 next `variance` command that reads any of them waits for it, and prints that on
 stderr, so no answer comes from a map older than the index. `variance select`
