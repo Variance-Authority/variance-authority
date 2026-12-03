@@ -8,7 +8,6 @@ import { instrumentationId } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, vi } from 'vitest';
 import '../bin.fixture.js';
-import { main } from '../bin.js';
 
 /** What `variance proves` is tried over: a recorded checkout, and a command that runs a test and records how it went. */
 
@@ -34,12 +33,7 @@ export function useProvesEnvironment(): void {
   });
 }
 
-export async function run(argv: readonly string[]): Promise<{ code: number; out: string; err: string }> {
-  let out = '';
-  let err = '';
-  const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
-  return { code, out, err };
-}
+export { run } from './ask-packages.fixture.js';
 
 /**
  * A command that runs `check` and records how it went as the test `name`
@@ -90,6 +84,9 @@ export const SOURCES: Record<string, string> = {
   'test/mirror.check.mjs': "import { mirror } from '../src/mirror.mjs';\nif (mirror([1]) !== 2) process.exit(1);\n",
 };
 
+/** The part of a row the execution index holds. */
+const pick = ({ kind, name, path, startLine, endLine, source }: { kind: string; name: string; path: string; startLine: number; endLine: number; source: string }) => ({ kind, name, path, startLine, endLine, source });
+
 /** The tests that entered each region, by the region's name and path as the walk cuts the file. */
 const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> = {
   'src/both.mjs': { 'both entry': [5], 'both/map.arg0 entry': [5] },
@@ -134,8 +131,8 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}): Pr
     writeFileSync(join(root, file), text);
   }
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('add', '.');
-  git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com', 'commit', '--quiet', '-m', 'recorded');
+  const author = ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com'];
+  for (const args of [['add', '.'], [...author, 'commit', '--quiet', '-m', 'recorded']]) git(...args);
   process.chdir(root);
   const at = testCoverageFile(root);
   const tests = [
@@ -172,13 +169,14 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}): Pr
     })),
   });
   const shard = join(mkdtempSync(join(tmpdir(), 'va-proves-shard-')), 'run.bin');
-  writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExecutionIndex({
+  const index = encodeAsSetExecutionIndex({
     tests,
     modules: modules.map(({ file, rows }) => ({
       file,
-      blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
+      blocks: rows.map(({ row, entered }) => ({ ...pick(row), crossings: entered.map((test) => ({ test, distance: 0 })) })),
     })),
-  }, owners) }));
+  }, owners);
+  writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
   const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   return root;
