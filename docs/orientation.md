@@ -225,10 +225,10 @@ declared dependencies, an installed package or a specifier no source file
 imported before changes, and then it keeps the declaration readings whose files
 are unchanged. A manifest edit that changes neither, such as a description, a
 version or a dependency's range, resolves nothing again, unless the resolver or
-an entry read that manifest: an installed package's own manifest, or one a
-failed resolution looked in, is read again when it is edited. So is the manifest
-of a workspace that a dependency it declares or imports could not be resolved
-from, since a `tsconfig` path can map that dependency into it. `ask search`
+an entry read that manifest: an installed package's own manifest, or one any
+failed resolution looked in, a dependency's, one of its subpaths' or an imported
+specifier's, is read again when it is edited, since a `tsconfig` path can map
+any of them into a workspace. `ask search`
 uses this catalogue alongside local names and the test cases the last run
 recorded; `--from` and `--to` constrain which
 workspace's available packages it shows. `orient --files` keeps the dependency

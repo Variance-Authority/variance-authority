@@ -99,6 +99,25 @@ pub struct LexiconRefresh {
     /// edited manifests' stamps written again, or `made` again.
     #[napi(ts_type = "'unchanged' | 'kept' | 'restamped' | 'made'")]
     pub outcome: String,
+    /// The line `variance index` prints for this refresh, saying what became of the catalogue.
+    pub line: String,
+}
+
+/// The lexicon's line: every printer of a refresh prints it, so `outcome` is put in words once.
+fn line(one: &LexiconRefresh) -> String {
+    let edited = |count: u32| format!("kept, {count} edited {} stamped again: ", if count == 1 { "manifest" } else { "manifests" });
+    let outcome = match one.outcome.as_str() {
+        "unchanged" => return format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
+        "kept" => "kept: ".to_owned(),
+        "restamped" => edited(one.restamped),
+        _ => String::new(),
+    };
+    let read = if !one.rebuilt && one.appended > 0 {
+        format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
+    } else {
+        String::new()
+    };
+    format!("dependency lexicon: {read}{outcome}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -130,7 +149,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
     // it read, nor the identity of one manifest beside the chain of another.
     let manifest = fs::read(&index).ok();
-    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig)
+    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig).map(|one| LexiconRefresh { line: line(&one), ..one })
 }
 
 /// `refresh` over the manifest bytes it read: the chain it follows and the source it records are theirs, whatever
@@ -165,7 +184,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     let listed = wanted::manifests(&root).ok_or_else(|| failed(format!("git could not list the checkout at {root}")))?;
     let refreshed = |summary: [u32; 4], outcome: &str, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
         path: path.clone(), sites: sites_path.clone(), packages: summary[0], entrypoints: summary[1], reused,
-        unavailable: summary[3], unresolved, appended, rebuilt, restamped: 0, outcome: outcome.to_owned(),
+        unavailable: summary[3], unresolved, appended, rebuilt, restamped: 0, outcome: outcome.to_owned(), line: String::new(),
     };
     if let (Some(catalogue), Some(state)) = (catalogue.as_ref(), state.as_ref()) {
         let same_source = source.as_deref().is_some_and(|source| state.source == Some(source));
@@ -264,6 +283,24 @@ fn written(wrote: &Wrote, file: &Path, seen_end: usize, source: Option<&str>) ->
         Wrote::None => return Ok(()),
     };
     source.map_or(Ok(()), |source| sites::append(file, end, &sites::source_marker(source)).map_err(failed))
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::{line, LexiconRefresh};
+
+    fn refreshed(outcome: &str, appended: u32, restamped: u32) -> LexiconRefresh {
+        LexiconRefresh { path: "lexicon".to_owned(), sites: "sites".to_owned(), packages: 3, entrypoints: 2, reused: 1, unavailable: 0,
+            unresolved: (outcome == "made").then_some(0), appended, rebuilt: false, restamped, outcome: outcome.to_owned(), line: String::new() }
+    }
+
+    #[test]
+    fn the_line_says_what_became_of_the_catalogue() {
+        assert_eq!(line(&refreshed("unchanged", 0, 0)), "dependency lexicon: unchanged, nothing read: 3 workspace-dependency pairs, 2 public entrypoints, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("kept", 1, 0)), "dependency lexicon: 1 changed source file read: kept: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("restamped", 0, 2)), "dependency lexicon: kept, 2 edited manifests stamped again: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line(&refreshed("made", 2, 0)), "dependency lexicon: 2 changed source files read: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+    }
 }
 
 #[cfg(test)]

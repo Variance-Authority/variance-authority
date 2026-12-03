@@ -286,6 +286,30 @@ fn an_owner_manifest_a_mapped_specifier_failed_to_resolve_through_is_read_again_
 }
 
 #[test]
+fn an_owner_manifest_an_offered_subpath_failed_to_resolve_through_is_read_again_when_edited() {
+    let fixture = Fixture::new("subpath-into-owner");
+    fixture.tsconfig.set(true);
+    // `ext` resolves from `node_modules` and offers `ext/sub`, which is mapped onto the owner's own directory, whose
+    // entry points at files that are not there: they are in `out/`.
+    fixture.write("node_modules/ext/package.json", r#"{"name":"ext","version":"1.0.0","exports":{".":{"types":"./index.d.ts","default":"./index.js"},"./sub":{"types":"./sub.d.ts","default":"./sub.js"}}}"#);
+    fixture.write("node_modules/ext/index.js", "");
+    fixture.write("node_modules/ext/index.d.ts", "export declare const ext: number;\n");
+    fixture.write("tsconfig.json", r#"{"compilerOptions":{"baseUrl":".","paths":{"ext/sub":["./"]}}}"#);
+    fixture.write("package.json", r#"{"name":"app","main":"dist/main.js","types":"dist/main.d.ts","dependencies":{"ext":"1","kit":"1"}}"#);
+    fixture.write("out/main.js", "export const sub = 1;\n");
+    fixture.write("out/main.d.ts", "export declare const sub: number;\n");
+    fixture.git(&["add", "tsconfig.json", "package.json", "out/main.js", "out/main.d.ts"]);
+    fixture.update();
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    // The owner row is the same: only the entry moved.
+    fixture.write("package.json", r#"{"name":"app","main":"out/main.js","types":"out/main.d.ts","dependencies":{"ext":"1","kit":"1"}}"#);
+
+    // The failed subpath read the owner's manifest as its target, not only as its importer's scope.
+    assert_eq!(fixture.refresh().unwrap().outcome, "made", "the catalogue is made again");
+}
+
+#[test]
 fn a_moved_manifest_is_stamped_from_the_bytes_its_owner_row_was_compared_on() {
     let fixture = Fixture::new("saved-twice");
     fixture.refresh().unwrap();

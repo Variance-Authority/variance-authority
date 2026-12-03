@@ -371,6 +371,8 @@ export interface NativeDependencyLexicon {
     readonly restamped: number;
     /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
     readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
+    /** The line `variance index` prints for this refresh, saying what became of the catalogue. */
+    readonly line: string;
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;

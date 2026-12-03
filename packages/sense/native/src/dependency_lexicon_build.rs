@@ -17,6 +17,7 @@ use super::finds;
 use super::codec::{api as encoded, read_api};
 use super::sites::State;
 use super::{entry, files::Files, relative, stamps, wanted, Api, Owner};
+use crate::package_owners::is_manifest;
 use crate::publication_inputs::{Seen, State as Observed};
 use crate::resolve::{Resolvers, Tsconfig};
 
@@ -76,16 +77,18 @@ fn openings(package: &str, manifest: &serde_json::Value) -> BTreeSet<String> {
 /// import answers from; a pair asks for neither, since an owner's name is internal, so that read alone takes nothing
 /// past the owner row. A resolution that lands in a manifest's directory names it in its entry, but one that fails
 /// there names nothing, and the recorder keeps one read per path, so `failed` holds what a resolver of its own read
-/// for the pairs nothing resolved: every manifest in it is used, an importer's own scope included. A package reached
-/// through a link is read where the link leads, which can be a tracked manifest.
+/// for every resolution from an importer that failed: every manifest in it is used, an importer's own scope
+/// included. A package reached through a link is read where the link leads, which can be a tracked manifest.
 fn used(root: &Path, resolved: &Seen, failed: &Seen, scopes: &HashSet<&str>, seen: &HashMap<String, Observed>, apis: &[&Api]) -> HashSet<String> {
     let real_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
     let mut used: HashSet<String> = seen.keys().cloned().collect();
     used.extend(apis.iter().flat_map(|api| stamps::read_by(api)));
     let mut read = |path: &Path, scoped: bool| {
         let at = relative(root, path);
-        if at.ends_with("package.json") && (!scoped || at.split('/').any(|part| part == "node_modules")) {
-            if let Ok(real) = std::fs::canonicalize(path) { used.insert(relative(&real_root, &real)); }
+        // The read names an installed manifest, which the package owner declines; where its link leads may be one it reads.
+        if at.rsplit('/').next() == Some("package.json") && (!scoped || at.split('/').any(|part| part == "node_modules")) {
+            let real = std::fs::canonicalize(path).ok().map(|real| relative(&real_root, &real));
+            if let Some(real) = real.filter(|real| is_manifest(real)) { used.insert(real); }
         }
         if !scoped || !scopes.contains(at.as_str()) { used.insert(at); }
     };
@@ -94,15 +97,15 @@ fn used(root: &Path, resolved: &Seen, failed: &Seen, scopes: &HashSet<&str>, see
     used
 }
 
-/// What a resolver of its own reads for the pairs whose resolution left them no install, a failed one included.
-fn failed_reads(root: &Path, keys: &[String], importers: &[PathBuf], packages: &[&str], tsconfig: Tsconfig) -> Seen {
+/// What a resolver of its own reads asking each failed (importer, specifier) again, both ways, so what one
+/// failure read is told apart from what every resolution from that importer reads.
+fn failed_reads(root: &Path, failed: &BTreeSet<(PathBuf, String)>, tsconfig: Tsconfig) -> Seen {
     let seen = Arc::new(Seen::default());
-    let failed: Vec<usize> = keys.iter().enumerate().filter(|(_, key)| key.starts_with(wanted::UNRESOLVED)).map(|(at, _)| at).collect();
     if !failed.is_empty() {
         let resolver = Resolvers::over(tsconfig, Some(conditions()), crate::emitted::Emitted::default().seeing(Arc::clone(&seen)));
-        failed.par_iter().for_each(|&pair| {
-            let (importer, package) = (&importers[pair], packages[pair]);
-            let _ = resolver.resolution(root, importer, package).or_else(|| resolver.declaration_resolution(importer, package));
+        failed.par_iter().for_each(|(importer, specifier)| {
+            let _ = resolver.resolution(root, importer, specifier);
+            let _ = resolver.declaration_resolution(importer, specifier);
         });
     }
     Arc::try_unwrap(seen).unwrap_or_default()
@@ -147,9 +150,13 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
         resolver.resolution(root, &importer, package).or_else(|| resolver.declaration_resolution(&importer, package))
     };
     let pairs: Vec<_> = wanted.iter().collect();
-    let keys: Vec<String> = pairs.par_iter().map(|((manifest, package), _)| wanted::install_key(manifest, resolve(manifest, package).as_ref())).collect();
-    let failed = failed_reads(root, &keys, &pairs.iter().map(|((manifest, _), _)| importer_of(manifest)).collect::<Vec<_>>(),
-        &pairs.iter().map(|((_, package), _)| package.as_str()).collect::<Vec<_>>(), tsconfig);
+    // A pair is resolved for its runtime first, so whether that failed is kept beside its install.
+    let (keys, runtime_failed): (Vec<String>, Vec<bool>) = pairs.par_iter().map(|((manifest, package), _)| {
+        let importer = importer_of(manifest);
+        let runtime = resolver.resolution(root, &importer, package);
+        let failed = runtime.is_none();
+        (wanted::install_key(manifest, runtime.or_else(|| resolver.declaration_resolution(&importer, package)).as_ref()), failed)
+    }).unzip();
     // Pairs that resolve to one install share a reading, and the one they share is read from the first of them in
     // key order, so which owner's neighbours (`@types/react` beside one, another copy beside the next) a reading
     // names does not depend on which thread got there first.
@@ -199,6 +206,15 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     }
     for (pair, reading) in done.into_iter().flat_map(|(readings, _)| readings) { read[pair] = Some(reading); }
     let read: Vec<Read> = read.into_iter().map(|reading| reading.expect("every pair is in one install")).collect();
+    // Every resolution from an owner's importer that failed: a pair's, and an entry's either way.
+    let mut failed = BTreeSet::<(PathBuf, String)>::new();
+    for ((((manifest, package), _), (key, _, offers)), runtime_failed) in pairs.iter().zip(&read).zip(&runtime_failed) {
+        if *runtime_failed { failed.insert((importer_of(manifest), package.clone())); }
+        for (specifier, _, _, api, _) in offers {
+            if api.runtime.is_none() || api.declarations.is_none() { failed.insert((importer_of(home[key.as_str()]), specifier.clone())); }
+        }
+    }
+    let failed = failed_reads(root, &failed, tsconfig);
 
     // Specifiers that resolve to one entrypoint share an id, and the first one's reading is kept.
     let mut entries = BTreeMap::<String, (Arc<Api>, bool)>::new();

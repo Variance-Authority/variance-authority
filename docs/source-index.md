@@ -83,8 +83,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   last are kept, and their line prints `questions: kept at <time>` with the
   reason. The dependencies are kept the same way, and a manifest edit that
   changes no workspace's name or declared dependencies keeps them too, unless
-  an installed entry or a resolution, a failed one included, read it, or a
-  dependency of that workspace failed to resolve. A kept
+  an installed entry or a resolution read it, a failed one included: a
+  dependency's, one of its subpaths' or an imported specifier's. A kept
   line says so, as `dependency lexicon: kept: …`, and names the manifests whose
   edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
 - **The grep index, on Unix.** Where a Watchman server already watches the

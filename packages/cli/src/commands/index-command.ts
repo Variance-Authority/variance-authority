@@ -250,22 +250,10 @@ async function answerable(root: string, { path: index, readStartedAt }: SourceUp
   }
 }
 
-/** The refresh's report, as `variance index` prints it. */
-export type LexiconRefresh = Awaited<ReturnType<typeof import('@variance-authority/help').refreshDependencyLexicon>>;
-
-/** The lexicon's line, saying what became of the catalogue as the refresh reports it. */
-export function lexiconLine(one: LexiconRefresh): string {
-  const { path, packages, entrypoints, reused, unavailable, appended, rebuilt, restamped, outcome } = one;
-  if (outcome === 'unchanged') return `dependency lexicon: unchanged, nothing read: ${packages} workspace-dependency pairs, ${entrypoints} public entrypoints, ${unavailable} unavailable, at ${path}`;
-  const read = !rebuilt && appended > 0 ? `${appended} changed source ${appended === 1 ? 'file' : 'files'} read: ` : '';
-  const kept = outcome === 'kept' ? 'kept: ' : outcome === 'restamped' ? `kept, ${restamped} edited ${restamped === 1 ? 'manifest' : 'manifests'} stamped again: ` : '';
-  return `dependency lexicon: ${read}${kept}${packages} workspace-dependency pairs, ${entrypoints} public entrypoints, ${reused} reused, ${unavailable} unavailable, at ${path}`;
-}
-
 async function lexicon(root: string): Promise<string> {
   const { refreshDependencyLexicon } = await import('@variance-authority/help');
   try {
-    return lexiconLine(await refreshDependencyLexicon(root));
+    return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
     return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
