@@ -29,6 +29,10 @@ pub(crate) struct Index {
     offsets: Vec<u32>,
     words: Vec<u32>,
     changed: Vec<bool>,
+    /// The changed ids the change answer named itself, and whether each is now
+    /// a regular file the watch covers. A changed id absent here was reached
+    /// through a moved directory, and only Watchman's listing says what it is.
+    named: std::collections::HashMap<usize, bool>,
     now: Watch,
 }
 
@@ -53,6 +57,9 @@ impl Index {
             offsets: (0..offsets.len()).map(|i| offsets.at(i)).collect(),
             words: (0..words.len()).map(|i| words.at(i)).collect(),
             changed: tree.changed_ids(&moved.files),
+            named: moved.files.iter().zip(&moved.regular)
+                .filter_map(|(file, regular)| Some((tree.index_id(file)? as usize, (*regular)?)))
+                .collect(),
             now,
         })
     }

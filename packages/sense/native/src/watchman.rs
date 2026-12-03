@@ -41,6 +41,9 @@ pub(crate) struct Since {
     /// The server has no history back to the clock: everything may have moved.
     pub fresh: bool,
     pub files: Vec<String>,
+    /// Beside each of `files`, whether the answer says it is now a regular file
+    /// the watch covers; `None` when the query did not ask for its type.
+    pub regular: Vec<Option<bool>>,
 }
 
 /// The `watchman` command `PATH` names, and what its answer depends on.
@@ -182,14 +185,19 @@ fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Sinc
     }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
-    let files = answer
+    let (files, regular) = answer
         .get("files")?
         .as_array()?
         .iter()
-        .filter_map(changed_name)
-        .map(str::to_owned)
-        .collect();
-    Some(Since { fresh, files })
+        .filter_map(|file| Some((changed_name(file)?.to_owned(), regular(file))))
+        .unzip();
+    Some(Since { fresh, files, regular })
+}
+
+/// What a change event says of its file now: a regular file that exists, or not.
+fn regular(file: &Value) -> Option<bool> {
+    let kind = file.get("type")?.as_str()?;
+    Some(kind == "f" && file.get("exists").and_then(Value::as_bool) == Some(true))
 }
 
 fn changed_name(file: &Value) -> Option<&str> {
