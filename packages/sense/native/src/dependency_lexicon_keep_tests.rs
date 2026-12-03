@@ -16,7 +16,7 @@ use crate::log::{LogSegment, Over};
 use crate::resolve::Tsconfig;
 
 /// A checkout that imports `kit`, installed and ignored, with its source index beside it.
-struct Fixture { root: PathBuf, index: String, catalogue: String, sites: String }
+struct Fixture { root: PathBuf, index: String, catalogue: String, sites: String, tsconfig: std::cell::Cell<bool> }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -37,7 +37,7 @@ impl Fixture {
         let _ = fs::remove_dir_all(&beside);
         fs::create_dir_all(&beside).unwrap();
         let at = |name: &str| beside.join(name).to_string_lossy().into_owned();
-        let fixture = Fixture { index: at("index.bin"), catalogue: at("lexicon"), sites: at("sites"), root };
+        let fixture = Fixture { index: at("index.bin"), catalogue: at("lexicon"), sites: at("sites"), root, tsconfig: std::cell::Cell::new(false) };
         fixture.install("node_modules/kit", "1.0.0", "make");
         fixture.update();
         fixture
@@ -62,7 +62,8 @@ impl Fixture {
     }
 
     fn refresh(&self) -> napi::Result<LexiconRefresh> {
-        super::refresh(self.root.to_string_lossy().into_owned(), self.index.clone(), self.catalogue.clone(), self.sites.clone(), Tsconfig::Off)
+        let tsconfig = if self.tsconfig.get() { Tsconfig::Auto } else { Tsconfig::Off };
+        super::refresh(self.root.to_string_lossy().into_owned(), self.index.clone(), self.catalogue.clone(), self.sites.clone(), tsconfig)
     }
 
     /// Whether a refresh kept the lexicon, or why it failed.
@@ -258,6 +259,27 @@ fn a_tracked_manifest_a_failed_resolution_read_is_read_again_when_edited() {
     assert_eq!(fixture.kept(), Ok(false));
     assert_eq!(fixture.kept(), Ok(true));
     fixture.write("node_modules/kit/package.json", r#"{"version":"1.0.0","main":"dist/index.js","types":"dist/index.d.ts"}"#);
+
+    fixture.refresh().unwrap();
+    assert!(fixture.answers_as_cold(), "the warm catalogue is the cold one, byte for byte");
+}
+
+#[test]
+fn an_owner_manifest_a_mapped_specifier_failed_to_resolve_through_is_read_again_when_edited() {
+    let fixture = Fixture::new("mapped-into-owner");
+    fixture.tsconfig.set(true);
+    // `ext` is mapped onto the owner's own directory, whose entry points at files that are not there: they are in `out/`.
+    fixture.write("tsconfig.json", r#"{"compilerOptions":{"baseUrl":".","paths":{"ext":["./"]}}}"#);
+    fixture.write("package.json", r#"{"name":"app","main":"dist/main.js","types":"dist/main.d.ts","dependencies":{"ext":"1","kit":"1"}}"#);
+    fixture.write("out/main.js", "export const ext = 1;\n");
+    fixture.write("out/main.d.ts", "export declare const ext: number;\n");
+    fixture.write("src/use.ts", "import { ext } from 'ext';\nexport const used = ext;\n");
+    fixture.git(&["add", "tsconfig.json", "package.json", "out/main.js", "out/main.d.ts", "src/use.ts"]);
+    fixture.update();
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    // The owner row is the same: only the entry moved.
+    fixture.write("package.json", r#"{"name":"app","main":"out/main.js","types":"out/main.d.ts","dependencies":{"ext":"1","kit":"1"}}"#);
 
     fixture.refresh().unwrap();
     assert!(fixture.answers_as_cold(), "the warm catalogue is the cold one, byte for byte");

@@ -85,7 +85,7 @@ describe('variance index', () => {
 
     writeFileSync(join(root, 'src/unit.ts'), 'export const unit = 2;\n');
     expect(await indexOutput({ cwd: root }))
-      .toBe(`source index updated: 2 files, 1 read again, at ${at}\n${unprepared(root)}`);
+      .toBe(`source index updated: 2 files, 1 read again, at ${at}\n${unprepared(root, undefined, 'kept')}`);
   });
 
   it("waits while another checkout's index holds the repository's index turn, and names that process and its checkout once", async () => {

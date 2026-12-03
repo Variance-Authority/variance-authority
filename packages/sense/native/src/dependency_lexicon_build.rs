@@ -73,20 +73,44 @@ fn openings(package: &str, manifest: &serde_json::Value) -> BTreeSet<String> {
 
 /// The paths a reading used: what an entry names, what the build read itself, and what the resolver read. The
 /// manifest beside a pair's importer is read by every resolution from it, as the scope a self-reference or a `#`
-/// import answers from; a pair asks for neither, since an owner's name is internal, so that read takes nothing past
-/// the owner row. A package reached through a link is read where the link leads, which can be a tracked manifest.
-fn used(root: &Path, resolved: &Seen, scopes: &HashSet<&str>, seen: &HashMap<String, Observed>, apis: &[&Api]) -> HashSet<String> {
+/// import answers from; a pair asks for neither, since an owner's name is internal, so that read alone takes nothing
+/// past the owner row. A resolution that lands in a manifest's directory names it in its entry, but one that fails
+/// there names nothing, and the recorder keeps one read per path, so `failed` holds what a resolver of its own read
+/// for the pairs nothing resolved: every manifest in it is used, an importer's own scope included. A package reached
+/// through a link is read where the link leads, which can be a tracked manifest.
+fn used(root: &Path, resolved: &Seen, failed: &Seen, scopes: &HashSet<&str>, seen: &HashMap<String, Observed>, apis: &[&Api]) -> HashSet<String> {
     let real_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
     let mut used: HashSet<String> = seen.keys().cloned().collect();
     used.extend(apis.iter().flat_map(|api| stamps::read_by(api)));
-    for path in resolved.read_whole() {
-        let at = relative(root, &path);
-        if at.ends_with("package.json") && at.split('/').any(|part| part == "node_modules") {
-            if let Ok(real) = std::fs::canonicalize(&path) { used.insert(relative(&real_root, &real)); }
+    let mut read = |path: &Path, scoped: bool| {
+        let at = relative(root, path);
+        if at.ends_with("package.json") && (!scoped || at.split('/').any(|part| part == "node_modules")) {
+            if let Ok(real) = std::fs::canonicalize(path) { used.insert(relative(&real_root, &real)); }
         }
-        if !scopes.contains(at.as_str()) { used.insert(at); }
-    }
+        if !scoped || !scopes.contains(at.as_str()) { used.insert(at); }
+    };
+    for path in resolved.read_whole() { read(&path, true); }
+    for path in failed.read_whole() { read(&path, false); }
     used
+}
+
+/// What a resolver of its own reads for the pairs whose resolution left them no install, a failed one included.
+fn failed_reads(root: &Path, keys: &[String], importers: &[PathBuf], packages: &[&str], tsconfig: Tsconfig) -> Seen {
+    let seen = Arc::new(Seen::default());
+    let failed: Vec<usize> = keys.iter().enumerate().filter(|(_, key)| key.starts_with(wanted::UNRESOLVED)).map(|(at, _)| at).collect();
+    if !failed.is_empty() {
+        let resolver = Resolvers::over(tsconfig, Some(conditions()), crate::emitted::Emitted::default().seeing(Arc::clone(&seen)));
+        failed.par_iter().for_each(|&pair| {
+            let (importer, package) = (&importers[pair], packages[pair]);
+            let _ = resolver.resolution(root, importer, package).or_else(|| resolver.declaration_resolution(importer, package));
+        });
+    }
+    Arc::try_unwrap(seen).unwrap_or_default()
+}
+
+/// The conditions a pair is resolved under: its declarations first.
+fn conditions() -> Vec<String> {
+    vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]
 }
 
 /// One pair's reading: its install, issues, and each specifier with whether the install opens it, its entry
@@ -116,7 +140,7 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     // What the resolver reads, a failed resolution's included, which no entry's reading names.
     let resolved = Arc::new(Seen::default());
     let emitted = emitted.seeing(Arc::clone(&resolved));
-    let resolver = Resolvers::over(tsconfig, Some(vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]), emitted);
+    let resolver = Resolvers::over(tsconfig.clone(), Some(conditions()), emitted);
     let importer_of = |manifest: &str| root.join(&owner_of(manifest).directory).join("__variance_dependency__.ts");
     let resolve = |manifest: &str, package: &str| {
         let importer = importer_of(manifest);
@@ -124,6 +148,8 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     };
     let pairs: Vec<_> = wanted.iter().collect();
     let keys: Vec<String> = pairs.par_iter().map(|((manifest, package), _)| wanted::install_key(manifest, resolve(manifest, package).as_ref())).collect();
+    let failed = failed_reads(root, &keys, &pairs.iter().map(|((manifest, _), _)| importer_of(manifest)).collect::<Vec<_>>(),
+        &pairs.iter().map(|((_, package), _)| package.as_str()).collect::<Vec<_>>(), tsconfig);
     // Pairs that resolve to one install share a reading, and the one they share is read from the first of them in
     // key order, so which owner's neighbours (`@types/react` beside one, another copy beside the next) a reading
     // names does not depend on which thread got there first.
@@ -195,7 +221,7 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     }).collect();
     let apis: Vec<&Api> = entries.values().map(|(api, _)| api.as_ref()).collect();
     let scopes: HashSet<&str> = pairs.iter().map(|((manifest, _), _)| manifest.as_str()).collect();
-    let used = used(root, &resolved, &scopes, &seen, &apis);
+    let used = used(root, &resolved, &failed, &scopes, &seen, &apis);
     let stamps = stamps::of(root, &apis, &owners, &manifests, &seen, held, &used);
     let reused = entries.values().filter(|(_, reused)| *reused).count() as u32;
     // A carried entry was read under the previous project's inputs, even if this resolver sees a later edit.

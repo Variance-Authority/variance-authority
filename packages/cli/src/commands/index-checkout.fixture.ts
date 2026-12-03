@@ -10,12 +10,18 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { committedCheckout } from './committed-checkout.fixture.js';
 import { encodeAsSetExecutionIndex, encodeTestCoverage, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
 
-/** The lines after the index's own: no manifest names a package, no dependency, and nothing is recorded. `kept` is the generation of the questions a run that found the index where the last one left it keeps, with the map, reading no lexicon. */
-export function unprepared(root: string, kept?: string): string {
+/**
+ * The lines after the index's own: no manifest names a package, no dependency, and nothing is recorded. `kept` is
+ * the generation of the questions a run that found the index where the last one left it keeps, with the map,
+ * reading no lexicon. `lexicon` is what became of a catalogue a run read: made, or kept because a source edit
+ * asked for nothing it lacks.
+ */
+export function unprepared(root: string, kept?: string, lexicon: 'made' | 'kept' = 'made'): string {
   const unchanged = kept !== undefined;
+  const outcome = unchanged ? 'unchanged, nothing read: ' : lexicon === 'kept' ? 'kept: ' : '';
   return `code map: none, because no manifest names a package${unchanged ? '; kept, because the index and the manifests are the ones it was folded from' : ''}\n` +
     `journeys: not prepared: nothing is recorded at ${testCoverageFile(root)}\n` +
-    `dependency lexicon: ${unchanged ? 'unchanged, nothing read: ' : ''}0 workspace-dependency pairs, 0 public entrypoints, ${unchanged ? '' : '0 reused, '}0 unavailable, at ${join(dirname(sourceIndexPath(root)), 'dependency-lexicon.bin')}\n` +
+    `dependency lexicon: ${outcome}0 workspace-dependency pairs, 0 public entrypoints, ${unchanged ? '' : '0 reused, '}0 unavailable, at ${join(dirname(sourceIndexPath(root)), 'dependency-lexicon.bin')}\n` +
     (unchanged ? `questions: kept at ${kept}, because the index and the manifests are the ones it was published from\n` : `questions: published at ${sourceIndexPath(root)}.help.bin\n`);
 }
 
