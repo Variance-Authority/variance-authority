@@ -2,6 +2,7 @@
 //! READMEs included, and whether each of those observations still stands.
 // compass: variance-authority.report.agent-surface
 
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -98,6 +99,23 @@ pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
         Ok(pool) => pool.install(check),
         Err(_) => check(),
     }
+}
+
+/// The variables that say which index, configuration and repository git reads, as one digest: the `GIT_` ones,
+/// `HOME` and `XDG_CONFIG_HOME`. What git answered under one digest is not taken for its answer under another.
+pub(crate) fn env_digest(vars: impl IntoIterator<Item = (OsString, OsString)>) -> String {
+    let mut read: Vec<(OsString, OsString)> = vars.into_iter().filter(|(name, _)| {
+        let name = name.as_encoded_bytes();
+        name.starts_with(b"GIT_") || name == b"HOME" || name == b"XDG_CONFIG_HOME"
+    }).collect();
+    read.sort();
+    let joined: Vec<u8> = read.iter().flat_map(|(name, value)| [name.as_encoded_bytes(), &[0], value.as_encoded_bytes(), &[0]].concat()).collect();
+    graph_digest(&joined)
+}
+
+/// [`env_digest`] of this process's variables.
+pub(crate) fn env() -> String {
+    env_digest(std::env::vars_os())
 }
 
 pub(crate) const COLUMN: &str = "publication.inputs";

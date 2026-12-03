@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::{canonical, holds, names, probed, read, Input, Kind, State};
+use super::{canonical, env_digest, holds, names, probed, read, Input, Kind, State};
 
 /// Move `path`'s modification time a minute on, its bytes as they were.
 fn touch(path: &Path) {
@@ -116,4 +116,17 @@ fn what_could_not_be_told_never_holds() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("README.md"), "text").unwrap();
     assert!(!holds(root.path(), &input("README.md", State::Unknown)));
+}
+
+#[test]
+fn the_environment_moves_with_what_says_which_index_and_configuration_git_reads_and_nothing_else() {
+    use std::ffi::OsString;
+    let digest = |vars: &[(&str, &str)]| env_digest(vars.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))));
+    let base = [("HOME", "/home/a"), ("PATH", "/bin")];
+    let held = digest(&base);
+
+    assert_eq!(digest(&[("PATH", "/usr/bin"), ("HOME", "/home/a"), ("EDITOR", "vi")]), held);
+    assert_ne!(digest(&[("HOME", "/home/b"), ("PATH", "/bin")]), held);
+    assert_ne!(digest(&[("HOME", "/home/a"), ("GIT_INDEX_FILE", "/elsewhere")]), held);
+    assert_ne!(digest(&[("HOME", "/home/a"), ("XDG_CONFIG_HOME", "/config")]), held);
 }

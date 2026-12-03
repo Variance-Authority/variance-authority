@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::sites::State;
+use super::LexiconRefresh;
 use crate::git_fixture::{repository, update_options};
 use crate::index_chain::{content_identity, manifest_references_of, source_identity};
 use crate::log::{LogSegment, Over};
@@ -58,6 +59,29 @@ impl Fixture {
         let root = self.root.to_string_lossy().into_owned();
         crate::git_tree(root).unwrap().update_index(update_options(&self.root, Path::new(&self.index))).unwrap();
     }
+
+    fn refresh(&self) -> napi::Result<LexiconRefresh> {
+        super::refresh(self.root.to_string_lossy().into_owned(), self.index.clone(), self.catalogue.clone(), self.sites.clone(), Tsconfig::Off)
+    }
+
+    /// Whether a refresh kept the lexicon, or why it failed.
+    fn kept(&self) -> Result<bool, String> {
+        self.refresh().map(|refreshed| refreshed.unchanged).map_err(|error| error.reason)
+    }
+
+    /// Whether a refresh kept the lexicon while git could not answer for the checkout: its `HEAD` names nothing.
+    fn kept_without_git(&self) -> Result<bool, String> {
+        let head = self.root.join(".git/HEAD");
+        let held = fs::read(&head).unwrap();
+        fs::write(&head, "not a reference\n").unwrap();
+        let kept = self.kept();
+        fs::write(&head, held).unwrap();
+        kept
+    }
+
+    fn git(&self, args: &[&str]) {
+        crate::git_fixture::git(&self.root, args);
+    }
 }
 
 #[test]
@@ -79,4 +103,35 @@ fn the_source_recorded_is_the_identity_of_the_manifest_whose_chain_was_read() {
     let base = digests.len() - working;
     assert_eq!(state.source, Some(identity.as_str()));
     assert_eq!((state.base, state.seen), (digests[..base].to_vec(), Some(digests[base..].to_vec())));
+}
+
+#[test]
+fn a_refresh_with_nothing_moved_keeps_the_lexicon_without_asking_git() {
+    let fixture = Fixture::new("asks-nothing");
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+
+    assert_eq!(fixture.kept_without_git(), Ok(true));
+}
+
+#[test]
+fn git_listing_the_same_manifests_again_keeps_the_lexicon_and_the_next_refresh_asks_git_nothing() {
+    let fixture = Fixture::new("relisted");
+    assert_eq!(fixture.kept(), Ok(false));
+    fixture.write("notes.txt", "more notes\n");
+    fixture.git(&["add", "notes.txt"]);
+
+    assert_eq!(fixture.kept(), Ok(true));
+    assert_eq!(fixture.kept_without_git(), Ok(true));
+}
+
+#[test]
+fn a_manifest_git_starts_tracking_is_read_with_no_update_of_the_source_index() {
+    let fixture = Fixture::new("newly-tracked");
+    fixture.write("added/package.json", r#"{"name":"added"}"#);
+    assert_eq!(fixture.kept(), Ok(false));
+    assert_eq!(fixture.kept(), Ok(true));
+    fixture.git(&["add", "added/package.json"]);
+
+    assert_eq!(fixture.kept(), Ok(false));
 }

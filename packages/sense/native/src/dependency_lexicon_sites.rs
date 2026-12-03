@@ -7,8 +7,11 @@
 //! names it, or the base's. So an edit costs the edited files' records, and the file is written whole only when
 //! the base, or the set of names a request is not external to, is not the one it opened with.
 //!
+//! The file ends with a marker of what the lexicon was last refreshed against: the source index it read, and the
+//! record of git's listing of the manifests. A refresh replaces the marker rather than adding one.
+//!
 //! A record is length-prefixed. One torn by a refresh that stopped mid-write does not read, and neither does
-//! anything after it; the next append starts where the last whole record ends.
+//! anything after it; the next append starts where the last whole record that is not a marker ends.
 
 // compass: variance-authority.reach.relations
 
@@ -78,7 +81,9 @@ pub(super) struct State<'a> {
     overrides: HashMap<&'a str, Option<Rows<'a>>>,
     pub seen: Option<Vec<&'a str>>,
     pub source: Option<&'a str>,
-    /// Where the last whole record ends.
+    /// The record of git's listing of the manifests the marker holds, when it holds one.
+    pub tracked: Option<&'a str>,
+    /// Where the last whole record that is not a marker ends.
     pub end: usize,
 }
 
@@ -92,32 +97,34 @@ impl<'a> State<'a> {
         while let Some(head) = body.get(at..at + 4) {
             let length = u32::from_le_bytes([head[0], head[1], head[2], head[3]]) as usize;
             let Some(payload) = body.get(at + 4..at + 4 + length) else { break };
-            if Self::record(payload, &mut state, &mut based).is_none() { break; }
+            let Some(marker) = Self::record(payload, &mut state, &mut based) else { break };
             at += 4 + length;
-            if let Some(held) = state.as_mut() { held.end = MAGIC.len() + at; }
+            if let Some(held) = state.as_mut().filter(|_| !marker) { held.end = MAGIC.len() + at; }
         }
         state.filter(|_| based)
     }
 
-    /// One record read into `state`; `None` when it does not read, which ends the file there.
-    fn record(payload: &'a [u8], state: &mut Option<State<'a>>, based: &mut bool) -> Option<()> {
+    /// One record read into `state`, and whether it was a marker; `None` when it does not read, which ends the
+    /// file there.
+    fn record(payload: &'a [u8], state: &mut Option<State<'a>>, based: &mut bool) -> Option<bool> {
         let mut record = In::new(payload);
         let kind = record.u8()?;
         if kind == HEADER {
             if state.is_some() || record.u32()? != VERSION { return None; }
             let base = record.list(In::str)?;
             let internal = record.str()?;
-            *state = Some(State { base, internal, based: HashMap::new(), overrides: HashMap::new(), seen: None, source: None, end: 0 });
-            return record.done().then_some(());
+            *state = Some(State { base, internal, based: HashMap::new(), overrides: HashMap::new(), seen: None, source: None, tracked: None, end: 0 });
+            return record.done().then_some(false);
         }
         let held = state.as_mut()?;
         if kind == SOURCE && *based {
             let source = record.str()?;
+            let tracked = record.opt(In::str)?;
             if !record.done() { return None; }
-            held.source = Some(source);
-            return Some(());
+            (held.source, held.tracked) = (Some(source), tracked);
+            return Some(true);
         }
-        held.source = None;
+        (held.source, held.tracked) = (None, None);
         match kind {
             BASE_END if !*based => *based = true,
             ROWS => {
@@ -130,14 +137,14 @@ impl<'a> State<'a> {
                 if !check.done() { return None; }
                 let rows = Rows { digest, rows };
                 if *based { held.overrides.insert(file, Some(rows)); } else { held.based.insert(file, rows); }
-                return Some(());
+                return Some(false);
             }
             DELETED if *based => { held.overrides.insert(record.str()?, None); }
             TO_BASE if *based => { held.overrides.remove(record.str()?); }
             SEEN if *based => held.seen = Some(record.list(In::str)?),
             _ => return None,
         }
-        record.done().then_some(())
+        record.done().then_some(false)
     }
 
     fn effective(&self, file: &str) -> Option<Rows<'a>> {
@@ -187,9 +194,11 @@ impl Writer {
     pub fn bytes(&self) -> &[u8] { &self.out.bytes }
 }
 
-pub(super) fn source_marker(source: &str) -> Vec<u8> {
+/// The marker that the lexicon was refreshed against the source index `source` and, when there is one, git's
+/// listing of the manifests `tracked` records.
+pub(super) fn marker(source: &str, tracked: Option<&str>) -> Vec<u8> {
     let mut writer = Writer::default();
-    writer.record(|out| { out.u8(SOURCE); out.str(source); });
+    writer.record(|out| { out.u8(SOURCE); out.str(source); out.opt(tracked, |out, tracked| out.str(tracked)); });
     writer.bytes().to_vec()
 }
 
