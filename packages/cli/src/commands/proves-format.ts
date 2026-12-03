@@ -4,7 +4,7 @@
  * and what a survivor can mean. Pure: no arguments, no streams.
  */
 
-import { plural, regionPlace } from '@variance-authority/help/tools';
+import { regionPlace } from '@variance-authority/help/tools';
 import type { ExtremeAnswer, ExtremeRegion, Protection } from '@variance-authority/sense/test-selection';
 
 /** What a survivor can mean, said under every answer. */
@@ -13,6 +13,8 @@ const LIMIT = 'A survivor is an assertion that does not read the region or reads
 /** How many surviving tests a region's row names. */
 const SHOWN = 3;
 
+/** `n` of a noun, singular or plural. */
+const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const place = (region: ExtremeRegion): string => regionPlace(region.file, region);
 const broken = (region: ExtremeRegion): string => `  ${place(region)}  ${region.kind === 'function' ? 'returns nothing' : 'skipped'}`;
 const section = (title: string, rows: readonly string[]): string[] => (rows.length === 0 ? [] : [title, ...rows, '']);
