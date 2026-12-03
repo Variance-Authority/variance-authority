@@ -160,11 +160,9 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     if ('refused' in base) return base;
     const judged = new Set<string>();
     everyTest.forEach(([each], at) => {
-      const stops = base.stops[at];
-      if (stops === 0) judged.add(each);
-      else if (stops === undefined) left.push(`${each}: the command leaves no record of how it ended`);
-      else if (stops === width) left.push(`${each}: it stops with nothing broken (exit ${base.exit})`);
-      else left.push(`${each}: it stops in ${stops} of ${width} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`);
+      const why = policy.leftOut(base.stopped[at]!, base.exit);
+      if (why === undefined) judged.add(each);
+      else left.push(`${each}: ${why}`);
     });
     if (judged.size === 0) {
       return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${base.exit}), so no break can be judged: ${left.join('; ')}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
@@ -185,7 +183,11 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       }
       await rm(cache, { recursive: true, force: true });
     };
-    for (let at = 0; at < planned.length; at += width) await Promise.all(planned.slice(at, at + width).map(settle));
+    // A rolling pool: a slot takes the next break as soon as its run ends, so one break that runs to its deadline holds only its own slot.
+    let next = 0;
+    await Promise.all(Array.from({ length: width }, async () => {
+      while (next < planned.length) await settle(planned[next++]!);
+    }));
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -250,29 +252,21 @@ function runIn(scratch: string, command: readonly [string, ...string[]], cwd: st
 }
 
 /**
- * `width` runs with nothing broken, at once as the breaks run, and how each
- * test ended in them: `stops` counts the runs a test stopped in, undefined when
- * a run's record does not say how it ended, which no break can be judged for.
+ * `width` runs with nothing broken, at once as the breaks run, and whether each
+ * test stopped in each of them, undefined where a run's record does not say.
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
-async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ deadline: number; exit: number; stops: (number | undefined)[] } | ExtremeRefusal> {
+async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ deadline: number; exit: number; stopped: (boolean | undefined)[][] } | ExtremeRefusal> {
   const begun = performance.now();
   const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
   const elapsed = performance.now() - begun;
   try {
     if (runs.some(({ served }) => served === undefined)) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
-    const stops = tests.map((test) => {
-      let count: number | undefined = 0;
-      for (const { cache } of runs) {
-        const { stopped } = judgedBy(root, file, test, cache);
-        count = stopped === undefined || count === undefined ? undefined : count + (stopped ? 1 : 0);
-      }
-      return count;
-    });
+    const stopped = tests.map((test) => runs.map(({ cache }) => judgedBy(root, file, test, cache).stopped));
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
-    return { deadline: policy.deadlineAfter(elapsed), exit, stops };
+    return { deadline: policy.deadlineAfter(elapsed), exit, stopped };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }
