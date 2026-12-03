@@ -57,7 +57,7 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     git(&root, &["add", "-A"]);
     let updated = carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
     assert_eq!((updated.kept, updated.derived, updated.changed), (false, Some(0), Some(0)));
-    assert_eq!(updated.rewritten, Some(vec!["head".to_owned()]), "nothing the map or its state holds moved");
+    assert_eq!(updated.rewritten.as_deref(), Some("head"), "nothing the map or its state holds moved");
     let refolded = inode(&map_path(&index));
     assert_eq!(refolded, folded);
     assert_eq!(inode(&format!("{index}.map.state")), state, "the state stands under the stamp it was written with");

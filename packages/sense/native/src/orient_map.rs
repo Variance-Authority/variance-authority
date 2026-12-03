@@ -179,10 +179,10 @@ pub struct OrientMapPrepared {
     pub derived: Option<u32>,
     /// When the map was updated, the pages that came out other than they were.
     pub changed: Option<u32>,
-    /// When the map was updated, the files beside the index written again:
-    /// `map`, `shipped list`, `state` and `head`, in that order. The map is
-    /// one file, so a page that changed rewrites it whole.
-    pub rewritten: Option<Vec<String>>,
+    /// When the map was updated, the files beside the index written again,
+    /// joined: of `map`, `shipped list`, `state` and `head`, in that order.
+    /// The map is one file, so a page that changed rewrites it whole.
+    pub rewritten: Option<String>,
     /// The line `variance index` prints for this map, whoever prints it.
     pub line: String,
 }
@@ -215,7 +215,7 @@ pub(crate) fn said(prepared: Option<&OrientMapPrepared>) -> String {
         (prepared.kept, "kept, because what it reads of the index and the manifests is what it was folded from"),
     ];
     let updated = prepared.derived.map(|derived| {
-        let rewritten = prepared.rewritten.as_deref().unwrap_or_default().join(", ");
+        let rewritten = prepared.rewritten.as_deref().unwrap_or_default();
         format!("updated from what moved: packages derived again: {derived}, pages changed: {}, files rewritten: {rewritten}", prepared.changed.unwrap_or(0))
     });
     [first]

@@ -27,8 +27,8 @@ fn payload(index: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 }
 
 /// The files an update wrote again, by the names the line gives them.
-fn rewritten(names: &[&str]) -> Option<Vec<String>> {
-    Some(names.iter().map(|name| (*name).to_owned()).collect())
+fn rewritten(names: &[&str]) -> Option<String> {
+    Some(names.join(", "))
 }
 
 /// The base the fixture published, as a later update keeps it.
@@ -310,7 +310,7 @@ fn a_file_that_moves_between_the_tests_side_and_the_shipped_side_rewrites_the_sh
     update(&index, &base, &[helper(), test(), index_file]);
     let flipped = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((flipped.kept, flipped.derived), (false, Some(1)));
-    assert!(flipped.rewritten.unwrap().contains(&"shipped list".to_owned()));
+    assert!(flipped.rewritten.unwrap().contains("shipped list"));
     assert!(shipped(&index).contains(&"packages/ui/ui1/src/helper.ts".to_owned()));
     as_fresh(&scanned, &root, &index);
 

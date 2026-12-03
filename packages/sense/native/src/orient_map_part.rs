@@ -100,7 +100,7 @@ pub(super) fn update(
     let Some(bytes) = kept_bytes(&path)? else { return Ok(None) };
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
     let mut changed = 0;
-    let mut rewritten = Vec::new();
+    let mut rewritten: Vec<&str> = Vec::new();
     if tables || declared {
         let before: HashMap<String, Vec<u8>> = stored.pages.iter().map(|page| (page.id.clone(), serde_json::to_vec(page).unwrap_or_default())).collect();
         let (made, unmade, pages, placed) = match fold(&state.read(), head.workspaces) {
@@ -117,21 +117,21 @@ pub(super) fn update(
     if tables || declared || derived.closures {
         crate::journey_output::replace(&path, &crate::orient_map_head::payload(Some(FORMAT), &stamp, &stored)?)?;
         head.folded = stamp.clone();
-        rewritten.push("map".to_owned());
+        rewritten.push("map");
     }
     if derived.shipped {
         let shipped = state.read();
         crate::orient_map_shipped::write(index, &stamp, &shipped.shipped, &shipped.catalogued)?;
         head.shipped = stamp.clone();
-        rewritten.push("shipped list".to_owned());
+        rewritten.push("shipped list");
     }
     // A state nothing moved in stands under the stamp it was written with.
     if tables || declared || derived.graph {
         crate::orient_map_state::write(index, &stamp, &state)?;
         head.state = Some(stamp.clone());
-        rewritten.push("state".to_owned());
+        rewritten.push("state");
     }
-    rewritten.push("head".to_owned());
+    rewritten.push("head");
     // The head goes last: until it names these payloads, no keep stands on them.
     head.index = stamp;
     head.content = crate::index_chain::content_identity(chain.published());
@@ -148,7 +148,7 @@ pub(super) fn update(
         kept: false,
         derived: Some(derived.packages),
         changed: Some(changed),
-        rewritten: Some(rewritten),
+        rewritten: Some(rewritten.join(", ")),
         line: String::new(),
     }))
 }

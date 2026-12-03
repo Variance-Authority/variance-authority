@@ -271,8 +271,8 @@ export interface NativeOrientMapPrepared {
   readonly derived?: number | null;
   /** When the map was updated, the pages that came out other than they were. */
   readonly changed?: number | null;
-  /** When the map was updated, the files beside the index written again: `map`, `shipped list`, `state` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
-  readonly rewritten?: readonly string[] | null;
+  /** When the map was updated, the files beside the index written again, joined: of `map`, `shipped list`, `state` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
+  readonly rewritten?: string | null;
   /** The line `variance index` prints for this map. */
   readonly line: string;
 }
