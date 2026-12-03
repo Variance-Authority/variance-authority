@@ -326,7 +326,9 @@ src/pay.ts is the text the other test file named here ran over, in a run that la
   its cases entered or hold as a precondition, and under `--since` each changed
   file its cases are named for, entered or hold as a precondition. A file its
   runs never loaded says nothing of the text they ran over. The groups that ran
-  over your text share one line; a group that ran over another text, or whose
+  over your text share one line; under `--since`, a group that ran over a
+  changed file's text at the diff's base says so, with its time, never that
+  it ran over another text; a group that ran over another text, or whose
   text is not known, is named. A file the group's commit lacks is said not to
   have existed where it ran; a commit or text this clone lacks leaves it not
   known. Every file a group read and its verdict is said.
@@ -361,8 +363,10 @@ cases of its one test file when that file is said part by part), `landed`
 case is named, else each that does not say which cases it laid),
 `files` (the asked files they are compared on, when fewer than all), `text`
 (`held` when they ran over your text of every file they are compared on,
-`other` when they ran over another text of some, or over none), `other` naming
-the files they ran another text of, `absent` those that did not exist where
+`other` when they ran over another text of some, or over none, and under
+`--since` `base` when they ran over no other text and the diff's base text of
+some), `other` naming the files they ran another text of, `base` those whose
+text at the diff's base they ran over, `absent` those that did not exist where
 they ran, `held` those whose text is yours when not every one is, `region` (`same`,
 `changed`, `gone` or `{ "unknown": <why> }`), `unknown` for why the rest's text
 is not known, and `assumed: true` with `ran.assumed` saying how. `ran.unheld`

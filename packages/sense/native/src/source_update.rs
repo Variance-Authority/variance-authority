@@ -172,7 +172,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let configured = configured || (seeded && !layers.is_empty());
     let stores = Stores::read(o.stores.as_deref().unwrap_or_default());
     let store = stores.open();
-    let kept = |identity: &str, file: &str| store.view(identity, &way(file))?.read();
+    let unsigned = crate::grep_signatures::Unsigned::beside(o.stores.as_deref().unwrap_or_default());
+    let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
     let mut held_directories: HashMap<&str, &str> = HashMap::new();
     for layer in &layers {
@@ -329,7 +330,10 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let parsed_here = parsed_here.filter(|(file, row)| row.parsed && !row.kept && !row.identity.is_empty() && tree.from_blob.shares(&row.identity, &way(file)));
     // The store serves the next root and the index this one: neither reads the other, so they are written side by side, and write waits for both.
     let updated = std::thread::scope(|scope| {
-        let storing = scope.spawn(|| stores.add_unheld(&store, parsed_here.map(|(file, row)| (row.identity.as_str(), way(file), &row.read))));
+        let storing = scope.spawn(|| {
+            stores.add_unheld(&store, parsed_here.clone().map(|(file, row)| (row.identity.as_str(), way(file), &row.read)));
+            crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.read.signature.as_deref())));
+        });
         let mut interest: HashSet<&str> = retired.iter().filter_map(|(_, digest)| *digest).collect();
         interest.extend(reached.new.iter().map(|file| walked[file.as_str()].identity.as_str()).filter(|digest| !digest.is_empty()));
         let held = if interest.is_empty() { HashSet::new() } else { held_parses(&layers, &interest) };

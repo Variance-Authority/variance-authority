@@ -261,8 +261,8 @@ variance covering --since main
 suite ran over, so the index's coordinates belong to the commit it was recorded
 at, and the `--since` reading measures from that commit for this reason. For the
 test files it names, `covering` prints whether they ran over your source file as
-it is now, and when that run landed. A test file that ran over another text is
-evidence about that text, not about yours. At 1.065× on a three-minute suite,
+it is now, as it is at the diff's base, or as another text, and when that run
+landed. Only a run over the file as it is now is evidence about your change. At 1.065× on a three-minute suite,
 and 1.16× on a 12.5 s one where classic coverage takes 1.34×, there is no budget
 argument against recording on every run, which is the cadence this needs.
 

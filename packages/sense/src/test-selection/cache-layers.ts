@@ -47,6 +47,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { digestString } from '../digest.js';
+import { WORKTREE_LIST, worktreeList } from '../worktree-list.js';
 import { repositoryRoot } from './repository-root.js';
 
 /** The file a repository names its cache directory in, at its root. */
@@ -422,19 +423,14 @@ export function listWorktrees(primary: string): Promise<readonly string[] | unde
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['worktree', 'list', '--porcelain'],
+      [...WORKTREE_LIST],
       { cwd: primary, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
       (error, stdout) => {
         if (error !== null) {
           resolve(undefined);
           return;
         }
-        const listed: string[] = [];
-        for (const block of stdout.split(/\n\n/u)) {
-          const path = /^worktree (.+)$/mu.exec(block)?.[1];
-          if (path !== undefined && !/^prunable\b/mu.test(block)) listed.push(path);
-        }
-        resolve(listed);
+        resolve(worktreeList(stdout).flatMap(({ path, prunable }) => (prunable ? [] : [path])));
       },
     );
   });

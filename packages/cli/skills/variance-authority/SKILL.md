@@ -24,6 +24,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
 | A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
+| Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
@@ -72,6 +73,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `view [--suite <name>] [--since <n>d\|<n>w]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), and a History tab of every mainline record the share keeps in the window, default 14 days; prints its path |
 | `trace [--format otlp] [--suite <name>]` | none | reads the nearest recording and prints a run as OTLP/JSON spans — run, file, phase, case — for any trace viewer; a file whose runner gave no start has no span, and a run with none says so on stderr |
 | `ask` about the source (`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `journey-map`, `test-composition`, `test-claims`, `containment`, `stack`, `slowest-tests`, `retried-tests`, `not-run`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)) |
+| `ask concurrent` | none | git and, when it is installed and signed in, `gh`: the other worktrees of the checkout and the open pull requests ([orient](references/orient.md#concurrent)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |

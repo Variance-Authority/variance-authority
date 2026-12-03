@@ -158,23 +158,73 @@ pub(crate) fn settled(watch: &Watch) -> bool {
 /// What moved below the watch's root since its clock, leaving out `excluded`:
 /// directories relative to that root whose writes are the update's or git's.
 pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
-    // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
-    let mut query = json!({ "since": watch.clock, "fields": ["name"], "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
-    if let Some(relative) = &watch.relative {
-        query["relative_root"] = json!(relative);
-    }
     // A directory is in no listing; a file that moved in one is reported on its own.
     let mut expression = vec![json!("allof"), json!(["not", ["type", "d"]])];
     expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
-    query["expression"] = Value::Array(expression);
+    moved(watch, json!(["name"]), Some(Value::Array(expression)))
+}
+
+/// What moved below the watch's root since its clock, directories included: a
+/// renamed or replaced ancestor invalidates its subtree.
+pub(crate) fn changed(watch: &Watch) -> Option<Since> {
+    moved(watch, json!(["name", "type", "exists", "new"]), None)
+}
+
+/// The names a `since` query of `fields`, narrowed by `expression`, answers.
+fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Since> {
+    // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
+    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    if let Some(relative) = &watch.relative {
+        query["relative_root"] = json!(relative);
+    }
+    if let Some(expression) = expression {
+        query["expression"] = expression;
+    }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
     let files = answer
         .get("files")?
         .as_array()?
         .iter()
-        .filter_map(|file| file.get("name").and_then(Value::as_str).or_else(|| file.as_str()))
+        .filter_map(changed_name)
         .map(str::to_owned)
         .collect();
     Some(Since { fresh, files })
+}
+
+fn changed_name(file: &Value) -> Option<&str> {
+    // Sync cookies change directory metadata. Existing directories alone say
+    // nothing about descendants; Watchman reports their changed children.
+    // New/deleted directories and type changes still invalidate the subtree.
+    if file.get("type").and_then(Value::as_str) == Some("d")
+        && file.get("exists").and_then(Value::as_bool) == Some(true)
+        && file.get("new").and_then(Value::as_bool) == Some(false) { return None; }
+    file.get("name").and_then(Value::as_str).or_else(|| file.as_str())
+}
+
+/// Exact regular-file names the watch covers; symlink aliases and ignored trees are absent.
+pub(crate) fn regular_files(watch: &Watch, names: Option<&[String]>) -> Option<std::collections::HashSet<String>> {
+    let mut query = json!({ "fields": ["name"], "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    if let Some(relative) = &watch.relative { query["relative_root"] = json!(relative); }
+    query["expression"] = names.map_or_else(|| json!(["type", "f"]), |names| json!(["allof", ["type", "f"], ["name", names, "wholename"]]));
+    let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
+    answer.get("files")?.as_array()?.iter().map(|name| Some(name.as_str()?.to_owned())).collect()
+}
+
+#[cfg(test)]
+mod change_tests {
+    use super::*;
+
+    #[test]
+    fn directory_metadata_noise_does_not_invalidate_descendants_but_replacements_do() {
+        let noise = json!({"name":"src", "type":"d", "exists":true, "new":false});
+        assert_eq!(changed_name(&noise), None);
+        for event in [
+            json!({"name":"src", "type":"d", "exists":true, "new":true}),
+            json!({"name":"src", "type":"d", "exists":false, "new":false}),
+            json!({"name":"src", "type":"l", "exists":true, "new":false}),
+            json!({"name":"src/file.ts", "type":"f", "exists":true, "new":false}),
+            json!({"name":"src", "type":"d"}),
+        ] { assert!(changed_name(&event).is_some()); }
+    }
 }

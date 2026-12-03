@@ -223,6 +223,24 @@ above) applied per commit; we found no work that publishes a record that way.
 models a record behind the merge base, what selection over it can promise,
 and measures its lag here.
 
+### Parallel changes seen before the merge
+
+**Proactive conflict detection** finds where unmerged changes meet before any
+of them lands. **Palantír** (Sarma, Redmiles and van der Hoek, *Palantír: Early
+Detection of Development Conflicts Arising from Parallel Code Changes*, TSE
+2012) shows each developer which artifacts other workspaces are changing, and
+how much. **Crystal** (Brun, Holmes, Ernst and Notkin, *Proactive Detection of
+Collaboration Conflicts*, ESEC/FSE 2011) speculatively merges collaborators'
+repositories in the background and reports textual, build and test conflicts
+before anyone pulls. SubmitQueue's conflict analysis (above) does the same over
+build targets, inside the queue.
+
+**What it means here.** `ask concurrent` is Palantír's awareness over git's
+own places — worktrees and open pull requests — at the granularity of a line
+in one merge base, and it stops there: it merges nothing, builds nothing and
+calls no meeting a conflict. Crystal's speculative merge and test run are the
+step beyond it.
+
 ## Flake detection without a rerun
 
 **DeFlaker** (Bell, Legunsen, Hilton, Eloussi, Yung, Marinov, ICSE 2018) is the

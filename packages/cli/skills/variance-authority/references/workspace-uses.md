@@ -29,6 +29,27 @@ the source index:
 apps/app/src/hello.ts:1 — @acme/app; used on line 2
 ```
 
+In a Rust file these lines are found by scope. The name a `use` binds, its
+alias or the last segment of its path, is listed in a function body, a
+closure, a macro argument and a type, and in an inline module that imports it
+with its own `use` or with `use super::*`. A bare pattern lists it when the
+name starts upper case, as a `const`, a unit struct and a variant are written;
+a lower-case one binds a local. A parameter or a local of the same name is
+another name and is not listed. Inside a macro's arguments a closure
+parameter, a `let` and a struct literal's key are not told from a use, so the
+name there is listed. Lines are kept by name, so when one of the file's items
+and a `use`, or `use`s in two scopes, bind one name, each of them lists the
+lines of all of them rather than miss its own.
+
+Four uses are not read: a name formatted in a string, `"{name}"`; an
+attribute, so a name used only as `#[napi]` or in a `derive` list; a name a
+glob, `use m::*`, brings in; and a name, the file's own or one it imports,
+reached by `use super::*` from a module two levels in. A site with no line, or
+`--consumer` saying `Import on line <n> has no indexed local use.`, is
+therefore no proof the name is unused:
+`variance ask grep --query <name> --from <file>` lists every line of that file
+whose text names it, as [grep](workspace-grep.md) describes.
+
 To see how one importer uses the binding, pass its exact workspace path:
 `variance ask uses --name greet --consumer apps/app/src/hello.ts`. Add
 `--file packages/lib/src/greet.ts` to choose among declarations named
