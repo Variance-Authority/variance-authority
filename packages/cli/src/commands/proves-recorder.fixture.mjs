@@ -1,0 +1,88 @@
+// A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
+//
+//   node proves-recorder.fixture.mjs --name <test name> [--file <test file>] [--exit <code>] [--once <marker>] <check file> [args...]
+//
+// It runs the check file, then records into the cache the environment names
+// how that run went, for the test `--file` names (the check file when it does
+// not): the test stopped when the check exited non-zero, and it entered the
+// regions among the ones `PROVES_REGIONS` declares (`{ "src/x.mjs": ["name
+// path", ...] }`) whose function V8 saw called, or whose module it saw loaded
+// when it names no such function. A module the run did not load has no row. The command itself exits with `--exit` when
+// given, so a test can part the command's exit code from what its record says,
+// and with `--once` records only the first time it runs, as the marker file
+// says, so a test can have a run that leaves no record.
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const take = (flag) => {
+  const at = args.indexOf(flag);
+  return at === -1 ? undefined : args.splice(at, 2)[1];
+};
+const name = take('--name');
+const exit = take('--exit');
+const once = take('--once');
+const asFile = take('--file');
+const [check, ...rest] = args;
+const testFile = asFile ?? check;
+const root = process.cwd();
+
+const recording = once === undefined || !existsSync(once);
+if (once !== undefined) writeFileSync(once, '');
+const coverage = mkdtempSync(join(tmpdir(), 'va-proves-v8-'));
+const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 2], env: { ...process.env, NODE_V8_COVERAGE: coverage } });
+const stopped = ran.status !== 0;
+
+// What V8 saw of each script the check ran: the functions it named, and whether each was called.
+const seen = new Map();
+for (const entry of readdirSync(coverage)) {
+  for (const { url, functions } of JSON.parse(readFileSync(join(coverage, entry), 'utf8')).result) {
+    if (url.startsWith('file:') && functions.some(({ ranges }) => ranges.some(({ count }) => count > 0))) {
+      seen.set(relative(root, fileURLToPath(url)), new Map(functions.map(({ functionName, ranges }) => [functionName, ranges[0].count > 0])));
+    }
+  }
+}
+const wasEntered = (module, row) => {
+  const functions = seen.get(module);
+  return functions !== undefined && (functions.get(row.name.split('/')[0]) ?? true);
+};
+
+if (!recording) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
+const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
+const { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
+const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
+const tests = [{ id: 'a', file: testFile, name, stopped }];
+const modules = Object.entries(declared).filter(([file]) => seen.has(file)).map(([file, regions]) => {
+  const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');
+  return { file, sourceDigest: cut.sourceDigest, rows: cut.rows.map((row) => ({ row, entered: regions.includes(`${row.name} ${row.path}`) && wasEntered(file, row) ? [0] : [] })) };
+});
+const none = 0xffffffff;
+const at = testCoverageFile(root);
+mkdirSync(dirname(at), { recursive: true });
+await writeTestCoverage(at, {
+  version: 3,
+  instrumentation: instrumentationId('presence'),
+  commit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
+  tests: [{ file: testFile, complete: true, preconditions: [] }],
+  modules: modules.map(({ file, sourceDigest, rows }) => ({
+    file,
+    sourceDigest,
+    instrumented: true,
+    blocks: rows.map(({ row, entered }) => ({ ...row, testFiles: entered.length === 0 ? [] : [testFile] })),
+  })),
+});
+const shard = join(mkdtempSync(join(tmpdir(), 'va-proves-shard-')), 'run.bin');
+writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExecutionIndex({
+  tests,
+  modules: modules.map(({ file, rows }) => ({
+    file,
+    blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
+  })),
+}, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
+const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete: true }] } }]);
+writeFileSync(at, withCaseSections(readFileSync(at), sections));
+process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));

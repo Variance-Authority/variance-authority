@@ -5,8 +5,10 @@
  * survived.
  *
  * The command chooses the test and the runner; this chooses the regions,
- * from the record, and serves each break without writing the checkout. A
- * survivor says the test passed with the region broken, and never why.
+ * from the record, and serves each break without writing the checkout. Each
+ * run's verdict is what its own record says of the test, not the command's
+ * exit code. A survivor says the test passed with the region broken, and never
+ * why.
  */
 
 import { regionPlace } from '@variance-authority/help/tools';
@@ -35,7 +37,9 @@ export async function runProves({ file, name, run }: ParsedProves, streams: Pick
       '',
       ...section('Survived, the test passed with the region broken:', answer.survived.map(broken)),
       ...section('Noticed, the test failed with the region broken:', answer.noticed.map(broken)),
+      ...section('Not reached, the test passed with the region broken, and its run never entered the region:', answer.notReached.map(broken)),
       ...section('Hung, the test was still running at its deadline with the region broken, and was stopped:', answer.hung.map(broken)),
+      ...section('Not judged, the run left no record of how the test ended:', answer.unjudged.map(({ region, reason }) => `  ${place(region)}  ${reason}`)),
       ...section('Not broken:', [
         ...answer.unbroken.map(({ region, reason }) => `  ${place(region)}  ${reason}`),
         ...(answer.pastCap === 0 ? [] : [`  ${answer.pastCap} more ${answer.pastCap === 1 ? 'region the test entered was' : 'regions the test entered were'} not tried: one ask breaks at most ${CAP}, fewest other tests first`]),

@@ -12,7 +12,6 @@ import type { StdioOptions } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseSync } from 'oxc-parser';
 import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
 import type { WalkMode } from '../instrument/spliced.js';
@@ -20,12 +19,15 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanRegion } from '../native-journeys.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
+import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
+import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
+import { breakText } from './break-text.js';
 import { servedRun } from './serve-base.js';
 
 /** The kinds of region a break is made in: not a loop body, since emptying one can leave the loop running for ever. */
@@ -58,12 +60,16 @@ export interface Unbroken {
 /** What the asked test did under each break. */
 export interface ExtremeAnswer {
   readonly test: NativeJourneyCase;
-  /** Broken, and the command still passed. */
+  /** Broken, and the run's own record has the test finish after it entered the broken region. */
   readonly survived: readonly ExtremeRegion[];
-  /** Broken, and the command failed. */
+  /** Broken, and the run's own record has the test stop. */
   readonly noticed: readonly ExtremeRegion[];
+  /** Broken, and the run's own record has the test finish without entering the broken region: it passed a break it never met. */
+  readonly notReached: readonly ExtremeRegion[];
   /** Broken, and the command was still running at its deadline, so it was stopped: neither a pass nor a failure. */
   readonly hung: readonly ExtremeRegion[];
+  /** Broken and run, and the run's own record does not say how the test ended. */
+  readonly unjudged: readonly Unbroken[];
   readonly unbroken: readonly Unbroken[];
   /** How many more regions the test entered once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
@@ -113,18 +119,27 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
   if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   try {
-    // The command's own record goes here, so no break folds into the checkout's.
+    // Each run records into a cache of its own, so what a run's record says is that run's: no break folds into the checkout's record or into another run's.
     const stdio: StdioOptions = ['ignore', 2, 2];
-    const unbrokenOptions = { env: { [CACHE_VARIABLE]: scratch }, stdio };
+    const ran = async (files: Readonly<Record<string, string>>, deadline: number) => {
+      const cache = await mkdtemp(join(scratch, 'run-'));
+      const served = await servedRun(files, new Set(), command, cwd, { env: { [CACHE_VARIABLE]: cache }, stdio, deadline });
+      return { served, cache };
+    };
     const begun = performance.now();
-    const unbrokenRun = await servedRun({}, new Set(), command, cwd, { ...unbrokenOptions, deadline: UNBROKEN_DEADLINE });
+    const { served: unbrokenRun, cache: unbrokenCache } = await ran({}, UNBROKEN_DEADLINE);
     if (unbrokenRun === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (unbrokenRun.late) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
-    if (unbrokenRun.exit !== 0) return { refused: `the command fails with nothing broken (exit ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
-    const options = { ...unbrokenOptions, deadline: Math.max(DEADLINE_FLOOR, Math.ceil((performance.now() - begun) * DEADLINE_FACTOR)) };
+    const unbrokenEnd = judgedBy(root, file, name, unbrokenCache);
+    await rm(unbrokenCache, { recursive: true, force: true });
+    if (unbrokenEnd.stopped === undefined) return { refused: `the command leaves no record of how the test ended (exit ${unbrokenRun.exit}), so no break can be judged: run the test with a command that records it, such as the runner under \`variance\`` };
+    if (unbrokenEnd.stopped) return { refused: `the test stops with nothing broken (the command exits ${unbrokenRun.exit}), so no break can be told apart from it: run it alone to see why` };
+    const deadline = Math.max(DEADLINE_FLOOR, Math.ceil((performance.now() - begun) * DEADLINE_FACTOR));
     const survived: ExtremeRegion[] = [];
     const noticed: ExtremeRegion[] = [];
+    const notReached: ExtremeRegion[] = [];
     const hung: ExtremeRegion[] = [];
+    const unjudged: Unbroken[] = [];
     const unbroken: Unbroken[] = [];
     const cuts = new Map<string, Cut | undefined>();
     const tried = new Set<string>();
@@ -165,17 +180,55 @@ export async function extremeBreaks({ root, file, name, command, cwd, limit }: E
       if (tried.has(block)) continue;
       tried.add(block);
       const now = { ...region, line: broken.line, end: broken.endLine };
-      const served = await servedRun({ [cut.path]: broken.text }, new Set(), command, cwd, options);
+      const { served, cache } = await ran({ [cut.path]: broken.text }, deadline);
       if (served === undefined) return { refused: `\`${command[0]}\` could not be started: no such command` };
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unbroken.push({ region: now, reason: 'no process the command started read the file, so the break was not run' });
       else if (served.late) hung.push(now);
-      else (served.exit === 0 ? survived : noticed).push(now);
+      else {
+        // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
+        const end = judgedBy(root, file, name, cache, { module: region.file, key: identity.key });
+        if (end.stopped === undefined) unjudged.push({ region: now, reason: `the command exited ${served.exit}` });
+        else (end.stopped ? noticed : end.entered ? survived : notReached).push(now);
+      }
+      await rm(cache, { recursive: true, force: true });
     }
     unbroken.push(...skipped.filter(({ key }) => !brokenKeys.has(key)).map(({ entry }) => entry));
-    return { test: asked.test, survived, noticed, hung, unbroken, pastCap: pastCap.size };
+    return { test: asked.test, survived, noticed, notReached, hung, unjudged, unbroken, pastCap: pastCap.size };
   } finally {
     await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * How one run's own record, kept in `cacheRoot`, has the asked test end, and
+ * whether the test entered `region` in that run. `stopped` is undefined when
+ * the run recorded no such test, its record does not read, or it does not say.
+ */
+function judgedBy(root: string, file: string, name: string | undefined, cacheRoot: string, region?: { module: string; key: string }): { stopped: boolean | undefined; entered: boolean } {
+  try {
+    let stopped: boolean | undefined;
+    let entered = false;
+    for (const { ran, recording } of testsRan(root, file, name, cacheRoot)) {
+      const { test } = ran;
+      if (test == null) continue;
+      const index = caseSectionsAt(recording, ['index']).index;
+      const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
+      if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
+      if (region === undefined || entered) continue;
+      askCoverageFile(recording, (coverage) => {
+        for (const { file: module, regions } of ran.modules) {
+          if (module !== region.module) continue;
+          const blocks = recordedBlocks(coverage, module);
+          // Emptying a region keeps its row and key and changes only its digest, so the key alone says it is the one.
+          entered ||= regions.some((each) => each.entered && each.source && identityOf(coverage, blocks, each)?.key === region.key);
+        }
+      });
+    }
+    return { stopped, entered };
+  } catch {
+    // A record that does not read says nothing of how the test ended.
+    return { stopped: undefined, entered: false };
   }
 }
 
@@ -259,9 +312,6 @@ async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | 
   return { path, source, rows };
 }
 
-/** The empty text a block's span is replaced with, in the order each is tried: a function's span runs from its parameters to the end of its body. */
-const empties = (kind: string, opening: string | undefined): readonly string[] => (kind === 'function' ? ['() {}', '() => undefined'] : [opening === '{' ? '{}' : ';']);
-
 /**
  * The broken block: the cut file's text with the recorded region broken in the
  * extreme, and where the block stands now; or why it cannot be broken. The
@@ -278,10 +328,6 @@ function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>): { tex
   if (match === undefined) return { reason: 'its source changed since the recording, so the record says nothing about it as it is now' };
   const { row, block } = match;
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
-  for (const empty of empties(block.kind, cut.source[block.start])) {
-    const text = cut.source.slice(0, block.start) + empty + cut.source.slice(block.end);
-    if (text === cut.source) return { reason: 'it is empty already, so breaking it changes nothing' };
-    if (parseSync(cut.path, text).errors.length === 0) return { text, start: block.start, end: block.end, line: row.startLine, endLine: row.endLine };
-  }
-  return { reason: 'the break does not parse' };
+  const broken = breakText(cut.path, cut.source, block);
+  return 'reason' in broken ? broken : { text: broken.text, start: block.start, end: block.end, line: row.startLine, endLine: row.endLine };
 }

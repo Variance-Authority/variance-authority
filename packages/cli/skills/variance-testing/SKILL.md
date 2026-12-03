@@ -340,9 +340,13 @@ record says the test entered, one at a time, fewest other tests first, up to
 is skipped. The break is served to the processes the command starts, so
 `variance` writes no file of the checkout, and the command records to a scratch
 directory, so the record stays as it was; what the command itself writes in
-the checkout stays there. A command
-that fails with nothing broken is refused, and so is a checkout whose
-`variance.config.json` names a `cacheRoot`: the runs would record into it. On
+the checkout stays there. Each run
+is judged by the record it leaves of how the test ended, in a scratch record
+directory of its own, never by the command's exit code, so the command is one
+that records, such as the runner under `variance`. A command whose test stops
+with nothing broken, or leaves no record of how it ended, is refused, and so is
+a checkout whose `variance.config.json` names a `cacheRoot`: the runs would
+record into it. On
 Windows it is refused too: a run stopped there leaves what it started running. The
 command is the asker's: one that runs more than the asked test judges every
 break by those tests too.
@@ -352,7 +356,10 @@ that region does, or accept what its break gives as well, as `not.toBe(2)`
 accepts `undefined`, or the break changes nothing the test can see, as when the
 code is equivalent to its break. The run cannot
 tell those apart, so read the region before you write the assertion. `Noticed`
-is a region the test checks. `Hung` is a region whose break kept the test
+is a region the test checks. `Not reached` is a region the test passed broken
+without its run entering it: that run did not exercise the region, so the pass
+says nothing about the test's assertions. `Not judged` is a run that left no
+record of how the test ended. `Hung` is a region whose break kept the test
 running past its deadline, five times the unbroken run and at least two
 seconds, so it was stopped after it read the broken file: neither a pass nor a
 failure. `Not broken` names

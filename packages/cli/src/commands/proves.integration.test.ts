@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { instrumentationId } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,8 +15,16 @@ import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 
 const cwd = process.cwd();
 
+/** The command a test runs in place of a test runner that records. */
+const RECORDER = fileURLToPath(new URL('./proves-recorder.fixture.mjs', import.meta.url));
+const requireSense = createRequire(import.meta.url);
+
 beforeEach(() => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-proves-cache-')));
+  // The recorder is a process of its own, and loads the build of the packages this one does.
+  vi.stubEnv('PROVES_SENSE_INSTRUMENT', pathToFileURL(requireSense.resolve('@variance-authority/sense/instrument')).href);
+  vi.stubEnv('PROVES_SENSE_TEST_SELECTION', pathToFileURL(requireSense.resolve('@variance-authority/sense/test-selection')).href);
+  vi.stubEnv('PROVES_REGIONS', JSON.stringify(Object.fromEntries(Object.entries(ENTERED).map(([file, entered]) => [file, Object.keys(entered)]))));
 });
 
 afterEach(() => {
@@ -27,6 +37,16 @@ async function run(argv: readonly string[]): Promise<{ code: number; out: string
   let err = '';
   const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
   return { code, out, err };
+}
+
+/**
+ * A command that runs `check` and records how it went as the test `name`
+ * (declared in `file` when that is not the check): what a runner under
+ * `variance` does. `exit` is the command's own exit code, and `once` a marker
+ * file that has it record only the first time it runs.
+ */
+function records(name: string, check: string, { file, exit, once, args = [] }: { file?: string; exit?: number; once?: string; args?: readonly string[] } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(once === undefined ? [] : ['--once', once]), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
@@ -78,7 +98,7 @@ describe('variance proves', () => {
     const root = await recorded();
     const before = snapshot(root);
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n')).toEqual([
@@ -100,7 +120,7 @@ describe('variance proves', () => {
     const root = await recorded();
     writeFileSync(join(root, 'src/total.mjs'), `// written since\n\n${SOURCES['src/total.mjs']}`);
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('Noticed, the test failed with the region broken:\n  src/total.mjs:3-5  function total  returns nothing\n');
@@ -110,7 +130,7 @@ describe('variance proves', () => {
     const root = await recorded();
     writeFileSync(join(root, 'src/total.mjs'), SOURCES['src/total.mjs']!.replace('a + b', 'b + a'));
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('Noticed');
@@ -120,7 +140,7 @@ describe('variance proves', () => {
   it('skips a branch and a continuation the test entered, and names the branch it does not assert', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/sign.check.mjs', '--name', 'signs', '--', process.execPath, 'test/sign.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/sign.check.mjs', '--name', 'signs', '--', ...records('signs', 'test/sign.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('Survived, the test passed with the region broken:\n  src/sign.mjs:2-4');
@@ -130,7 +150,7 @@ describe('variance proves', () => {
   it('tells apart two regions the walk names alike by what each holds', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/both.check.mjs', '--name', 'maps both', '--', process.execPath, 'test/both.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/both.check.mjs', '--name', 'maps both', '--', ...records('maps both', 'test/both.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toMatch(/Survived, the test passed with the region broken:\n {2}src\/both\.mjs:3 [^\n]*returns nothing\n\n/);
@@ -141,7 +161,7 @@ describe('variance proves', () => {
   it('stops a break the test is still running at its deadline, and names it hung', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/wait.check.mjs', '--name', 'waits', '--', process.execPath, 'test/wait.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/wait.check.mjs', '--name', 'waits', '--', ...records('waits', 'test/wait.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').slice(0, 5)).toEqual([
@@ -157,7 +177,7 @@ describe('variance proves', () => {
     await recorded();
     const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-stall-')), 'ran');
 
-    const answered = await run(['proves', '--file', 'test/stall.check.mjs', '--name', 'stalls', '--', process.execPath, 'test/stall.check.mjs', marker]);
+    const answered = await run(['proves', '--file', 'test/stall.check.mjs', '--name', 'stalls', '--', ...records('stalls', 'test/stall.check.mjs', { args: [marker] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('Hung');
@@ -167,7 +187,7 @@ describe('variance proves', () => {
   it('leaves unbroken a region no row of the file as it is now carries', async () => {
     await recorded({ 'src/both.mjs': 'export function both(xs) {\n  const up = [xs[0] + 1];\n  const down = xs.filter(() => true);\n  return up[0] + down.length;\n}\n' });
 
-    const answered = await run(['proves', '--file', 'test/both.check.mjs', '--name', 'maps both', '--', process.execPath, 'test/both.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/both.check.mjs', '--name', 'maps both', '--', ...records('maps both', 'test/both.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('  src/both.mjs:2  function both/map.arg0  no region the file is cut into now is the one the record holds\n');
@@ -175,10 +195,10 @@ describe('variance proves', () => {
   });
 
   it('leaves unbroken a region in a file the checkout no longer holds', async () => {
-    const root = await recorded();
+    const root = await recorded({ 'test/calls.check.mjs': "import { total } from '../src/total.mjs';\ntotal(2, 3);\n" });
     rmSync(join(root, 'src/log.mjs'));
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, '-e', "await import('./src/total.mjs')"]);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/calls.check.mjs', { file: 'test/total.check.mjs' })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('Survived, the test passed with the region broken:\n  src/total.mjs:1-3  function total  returns nothing\n');
@@ -188,7 +208,7 @@ describe('variance proves', () => {
   it('leaves unbroken a function with nothing in it to break', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/noop.check.mjs', '--name', 'calls noop', '--', process.execPath, 'test/noop.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/noop.check.mjs', '--name', 'calls noop', '--', ...records('calls noop', 'test/noop.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('Not broken:\n  src/noop.mjs:1  function noop  it is empty already, so breaking it changes nothing\n');
@@ -197,7 +217,7 @@ describe('variance proves', () => {
   it('leaves unbroken two regions alike in name and in what they hold, which the record cannot tell apart', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/twin.check.mjs', '--name', 'twins', '--', process.execPath, 'test/twin.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/twin.check.mjs', '--name', 'twins', '--', ...records('twins', 'test/twin.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('Noticed, the test failed with the region broken:\n  src/twin.mjs:1-3  function twin  returns nothing\n\nNot broken:\n  src/twin.mjs:2  function twin/map.arg0  more than one region of the file is the one the record holds, so which to break cannot be told\n');
@@ -215,7 +235,7 @@ describe('variance proves', () => {
   it('refuses an ask that names no test file, and one that names no command', async () => {
     await recorded();
 
-    const noFile = await run(['proves', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+    const noFile = await run(['proves', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
     const noCommand = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds']);
 
     expect([noFile.code, noFile.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`proves` needs --file')]);
@@ -234,7 +254,7 @@ describe('variance proves', () => {
   it('breaks no more than its cap of regions, and counts the ones past it', async () => {
     await recorded();
 
-    const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', process.execPath, 'test/many.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...records('calls', 'test/many.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('  src/many.mjs:20  function f19  returns nothing\n\nNot broken:\n  1 more region the test entered was not tried: one ask breaks at most 20, fewest other tests first\n');
@@ -244,20 +264,67 @@ describe('variance proves', () => {
     const root = await recorded({ 'variance.config.json': JSON.stringify({ cacheRoot: '.variance/cache' }) });
     const before = snapshot(root);
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect(answered.code).toBe(EXIT_OPERATOR);
     expect(answered.err).toContain('names a cache root');
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('refuses a command that fails with nothing broken', async () => {
-    await recorded();
+  it('refuses a command whose test stops with nothing broken, by what its record says', async () => {
+    await recorded({ 'test/broken.check.mjs': 'process.exit(1);\n' });
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/broken.check.mjs']);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/broken.check.mjs', { file: 'test/total.check.mjs' })]);
 
     expect(answered.code).toBe(EXIT_OPERATOR);
-    expect(answered.err).toContain('fails with nothing broken');
+    expect(answered.err).toContain('the test stops with nothing broken');
+  });
+
+  it('refuses a command that leaves no record of how the test ended, whatever it exits', async () => {
+    await recorded();
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', process.execPath, 'test/total.check.mjs']);
+
+    expect(answered.code).toBe(EXIT_OPERATOR);
+    expect(answered.err).toContain('leaves no record of how the test ended');
+  });
+
+  it('judges each break by the record of its own run, not by the command exit code', async () => {
+    await recorded();
+
+    // The command exits 1 whatever happened: every break is judged by what its record says.
+    const failing = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs', { exit: 1 })]);
+    // And exits 0 whatever happened.
+    const passing = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs', { exit: 0 })]);
+
+    for (const answered of [failing, passing]) {
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('Survived, the test passed with the region broken:\n  src/log.mjs:1-3  function log  returns nothing\n');
+      expect(answered.out).toContain('Noticed, the test failed with the region broken:\n  src/total.mjs:1-3  function total  returns nothing\n');
+    }
+  });
+
+  it('names a break the test passed without its run entering the region as not reached, not as a survivor', async () => {
+    await recorded({ 'test/idle.check.mjs': "import { existsSync, writeFileSync } from 'node:fs';\nimport { total } from '../src/total.mjs';\nif (!existsSync(process.argv[2])) {\n  writeFileSync(process.argv[2], '');\n  total(2, 3);\n}\n" });
+    const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-idle-')), 'ran');
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/idle.check.mjs', { file: 'test/total.check.mjs', args: [marker] })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).not.toContain('Survived');
+    expect(answered.out).toContain('Not reached, the test passed with the region broken, and its run never entered the region:\n  src/total.mjs:1-3  function total  returns nothing\n');
+  });
+
+  it('names a break whose run left no record as not judged, and does not guess from the exit code', async () => {
+    await recorded();
+    const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-once-')), 'ran');
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs', { once: marker })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).not.toContain('Survived');
+    expect(answered.out).not.toContain('Noticed');
+    expect(answered.out).toContain('Not judged, the run left no record of how the test ended:\n  src/log.mjs:1-3  function log  the command exited 0\n');
   });
 });
 
