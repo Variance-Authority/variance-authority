@@ -1,0 +1,19 @@
+Process:         node [1]
+  Thread 0x1    100 samples (1-100)    priority 31 (base 31)
+  100  start + 1 (dyld + 1) [0x1]
+    100  main + 1 (node + 1) [0x2]
+      20  read + 1 (libsystem_kernel.dylib + 1) [0x10]
+       *20  apfs_vnop_read + 1 (apfs + 1) [0x11] (running)
+      40  __open + 8 (libsystem_kernel.dylib + 8) [0x3]
+       *40  unix_syscall64 + 1 (kernel + 1) [0x4]
+         *30  mac_vnode_check_open + 1 (kernel + 1) [0x5]
+           *20  sb_evaluate_internal + 1 (Sandbox + 1) [0x6]
+             *12  match_sandcastle_unregistered_appbundle + 1 (Sandbox + 1) [0x7]
+               *8  vnode_getparent + 1 (kernel + 1) [0x8]
+                 *6  vnode_getname + 1 (kernel + 1) [0x9]
+                   *6  lck_rw_unlock_shared + 1 (kernel + 1) [0xa] (running)
+                 *2  ??? (kernel + 2) [0xb] (runnable)
+               *4  ??? (Sandbox + 2) [0xc] (running)
+             *8  sandcastle_match_any_home_directory + 1 (Sandbox + 1) [0xd] (running)
+           *10  es::EndpointSecurityEventManager::es_vnode_check_open(vnode*) + 1 (EndpointSecurity + 1) [0xe] (running)
+         *10  apfs_vnop_open + 1 (apfs + 1) [0xf] (running)

@@ -37,14 +37,10 @@
  * ```
  */
 
-import { execFile } from 'node:child_process';
 import { cpuUsage } from 'node:process';
 import { resolve } from 'node:path';
-import { promisify } from 'node:util';
-import { MODULE_EXTENSIONS } from '../dist/read.js';
 import { native } from '../dist/addon.js';
-
-const run = promisify(execFile);
+import { corpusModules } from './corpus-modules.mjs';
 
 /** Every file, however large: both widths must be given the same bytes. */
 const NO_CAP = 0xffffffff;
@@ -65,10 +61,7 @@ if (addon === undefined) {
   process.exit(1);
 }
 
-const { stdout } = await run('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
-const files = stdout
-  .split('\0')
-  .filter((path) => path !== '' && MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
+const files = await corpusModules(root);
 
 if (files.length === 0) {
   console.error(`no module files under ${root}`);

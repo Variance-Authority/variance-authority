@@ -11,33 +11,17 @@
  * ```
  */
 
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { promisify } from 'node:util';
 import { native } from '../dist/addon.js';
-import { MODULE_EXTENSIONS } from '../dist/read.js';
+import { corpusModules } from './corpus-modules.mjs';
+import { PARTS, RUNNING, UNNAMED, sharesOfOpen } from './open-shares.mjs';
 
-const run = promisify(execFile);
 const NO_CAP = 0xffffffff;
-
-/** The parts of the kernel counted, each a frame name or a family of them. */
-const PARTS = [
-  ['MAC policy check', /^mac_vnode_check_open$/u],
-  ['Sandbox evaluation', /^sb_evaluate_internal$/u],
-  ['  app-bundle match', /^match_sandcastle_unregistered_appbundle$/u],
-  ['  home-directory match', /^sandcastle_match_any_home_directory$/u],
-  ['Endpoint Security', /^es::EndpointSecurityEventManager::es_vnode_check_open\b/u],
-  ['entitlement checks', /^(AppleMobileFileIntegrity::AMFIEntitlementGetBool|OSEntitlements::matchBool|ubc_cs_blob_get)\b/u],
-  ['APFS', /^apfs_/u],
-  ['parent directory walk', /^(vnode_getparent|vnode_getname)$/u],
-  ['shared lock release', /^lck_rw_unlock_shared$/u],
-];
-const UNNAMED = 'unnamed leaf frames';
-const RUNNING = 'running on a core';
 
 const argued = new Map();
 for (let at = 2; at < process.argv.length; at += 2) {
@@ -53,8 +37,7 @@ const seconds = Number(argued.get('seconds') ?? 5);
 const widths = (argued.get('widths') ?? '1,8').split(',').map(Number);
 const addon = native();
 if (addon === undefined) throw new Error('no native scanner built — run `node native/build.mjs` first');
-const listed = await run('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
-const files = listed.stdout.split('\0').filter((path) => MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
+const files = await corpusModules(root);
 // Only the sampler is root: the policy an `open` is checked against depends on who makes it.
 await new Promise((settle) => spawn('sudo', ['-v'], { stdio: 'inherit' }).once('exit', settle));
 const into = await mkdtemp(join(tmpdir(), 'open-profile-'));
@@ -72,42 +55,8 @@ for (const width of widths) {
   await sampled;
   paths.push(path);
 }
-print(await Promise.all(paths.map((path) => count(path))), paths);
-
-/** Of the samples inside `open`, how many are inside each part, counted once per stack. */
-async function count(path) {
-  const inside = new Map([...PARTS.map(([name]) => [name, 0]), [UNNAMED, 0], [RUNNING, 0]]);
-  let total = 0;
-  let open;
-  let last;
-  const stack = [];
-  for await (const line of createInterface({ input: createReadStream(path) })) {
-    const frame = /^( *)(\*?)(\d+)\s+(.+?)(?: \+ \d+)? \(/u.exec(line);
-    if (frame === null) continue;
-    const [, indent, star, samples, name] = frame;
-    const depth = indent.length + star.length;
-    // The frame before this one was a leaf when this one is not below it.
-    if (last !== undefined && depth <= last.depth) {
-      if (last.name.startsWith('???')) inside.set(UNNAMED, inside.get(UNNAMED) + last.samples);
-      if (last.line.endsWith('(running)')) inside.set(RUNNING, inside.get(RUNNING) + last.samples);
-    }
-    last = undefined;
-    while (stack.length > 0 && stack.at(-1).depth >= depth) stack.pop();
-    if (open !== undefined && depth <= open) open = undefined;
-    const parts = PARTS.filter(([, pattern]) => pattern.test(name)).map(([part]) => part);
-    if (open === undefined && name === '__open') {
-      open = depth;
-      total += Number(samples);
-    } else if (open !== undefined) {
-      last = { depth, name, line: line.trimEnd(), samples: Number(samples) };
-      for (const part of parts) {
-        if (!stack.some((above) => above.parts.includes(part))) inside.set(part, inside.get(part) + Number(samples));
-      }
-    }
-    stack.push({ depth, parts });
-  }
-  return { total, inside };
-}
+const counts = await Promise.all(paths.map((path) => sharesOfOpen(createInterface({ input: createReadStream(path) }))));
+print(counts, paths);
 
 function print(counts, paths) {
   console.log(['inside open'.padEnd(24), ...paths.map((path) => path.split('/').at(-1).padStart(14))].join(''));
