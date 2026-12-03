@@ -1,5 +1,7 @@
 //! Keep the map while what it was folded from stands, checked before any
-//! segment is read; fold it again otherwise, noting what the fold read.
+//! segment is read; update it from what moved when the index or a manifest
+//! moved (`orient_map_part.rs`); fold it again otherwise, noting what the fold
+//! read and leaving the state an update starts from.
 // compass: variance-authority.reach.relations
 
 use std::path::{Path, PathBuf};
@@ -7,6 +9,8 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 
 use super::*;
+use super::written::Payloads;
+use crate::orient_map_head::{Basis, Head};
 use crate::publication_inputs::{self, Look, Seen};
 
 /// Fold the index at `index` into the code map and write it beside the index.
@@ -14,25 +18,38 @@ use crate::publication_inputs::{self, Look, Seen};
 /// so a question is answered with the reason rather than with a map left from
 /// before. A kept map whose source facts, manifests and every other input its
 /// fold read still stand is kept as it is, so an index with nothing changed
-/// costs no fold and reads no segment.
+/// costs no fold and reads no segment. One whose source facts or manifests
+/// moved is updated from what moved, which writes only what that moved.
 pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
     // The reason alone: the caller says what was not prepared.
     let fail = napi::Error::from_reason;
     let path = map_path(index);
+    readable(&path).map_err(fail)?;
     let walked = snapshot.is_none();
     let listed = snapshot.as_ref().and_then(listing);
     let checkout = crate::resolve::checkout_root(Path::new(root));
     let configured = format!("{tsconfig:?}");
     let env = publication_inputs::env();
+    let mut standing = None;
+    let mut refused = None;
     if let (Some(snapshot), Some(_)) = (snapshot.as_ref(), listed.as_ref()) {
         let manifest = match std::fs::read(index) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let kept = Keep { index, path: &path, checkout: &checkout, snapshot, listed: &listed, workspaces, configured: &configured, env: &env };
-        if let Some(made) = kept.made(&manifest).map_err(fail)? {
-            return Ok(Some(OrientMapPrepared { map: made.made.map(Into::into), unmade: made.unmade, walked, unmarked: made.unmarked, relisted, kept: true }));
+        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, workspaces, configured: &configured, env: &env };
+        if let Some((head, basis)) = keep.head().map_err(fail)? {
+            let content = crate::index_chain::content_identity(&manifest);
+            let tracked = Some(super::part::tracked(snapshot));
+            if content.is_some() && head.content == content && basis.manifests == listed && basis.tracked == tracked {
+                if let Some(kept) = super::written::rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
+                    return Ok(Some(kept));
+                }
+            } else if head.made.is_some() {
+                standing = Some((head, basis));
+            }
+            // A map that was not made holds nothing to update: it is folded, and no refusal is named.
         }
     }
     let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
@@ -41,6 +58,12 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
+    if let (Some((head, basis)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted).map_err(fail)? {
+            Ok(updated) => return Ok(Some(updated)),
+            Err(why) => refused = Some(why.to_string()),
+        }
+    }
     // Only a listed checkout can keep its map, so only its fold notes what it read.
     let seen = listed.is_some().then(|| Arc::new(Seen::default()));
     let mut emitted = Emitted::listed(&checkout, snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)));
@@ -68,7 +91,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     });
     let unmarked = !walked && marks.is_none();
     let vouched = attributes.is_some() && marks.is_some();
-    let read = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
+    let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
     let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
@@ -76,19 +99,58 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         let (disk, listed) = seen.taken(&checkout);
         Inputs { env, tsconfig: configured, disk, listed }
     });
-    let stored = match folded {
-        Ok((made, pages, placed)) => Stored { format: FORMAT, index: digest, content, inputs, listed, workspaces, unmarked, made: Some(made), unmade: None, pages, placed },
-        Err(unmade) => {
-            Stored { format: FORMAT, index: digest, content, inputs, listed, workspaces, unmarked, made: None, unmade: Some(unmade.to_owned()), pages: Vec::new(), placed: Vec::new() }
-        }
+    let (made, unmade, pages, placed) = match folded {
+        Ok((made, pages, placed)) => (Some(made), None, pages, placed),
+        Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
     };
-    let text = serde_json::to_vec(&stored).map_err(|error| fail(error.to_string()))?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| fail(format!("{path} was not written: {error}")))?;
-    crate::orient_map_shipped::write(index, &stored.index, &read.shipped, &read.catalogued).map_err(fail)?;
-    Ok(Some(OrientMapPrepared { map: stored.made.map(Into::into), unmade: stored.unmade, walked, unmarked, relisted, kept: false }))
+    let stored = Stored { index: String::new(), unmarked, made, unmade: unmade.clone(), pages, placed };
+    // Only a listed checkout's map is updated, so only it leaves the state an update starts from.
+    let (base, rows) = match snapshot.as_ref().zip(chain.base()) {
+        Some((snapshot, (base, at))) => (Some(base), super::part::rows(&layers_read, at, snapshot)),
+        None => (None, Vec::new()),
+    };
+    let stated = base.is_some() && listed.is_some();
+    // Only a listed checkout is kept or updated, so only it leaves a basis to compare.
+    let basis = snapshot.as_ref().filter(|_| listed.is_some()).map(|snapshot| Basis {
+        index: String::new(),
+        inputs,
+        manifests: listed,
+        tracked: Some(super::part::tracked(snapshot)),
+        unlisted: super::part::unlisted(&layers_read, snapshot),
+        base,
+        rows,
+    });
+    let mut head = Head {
+        format: FORMAT,
+        index: String::new(),
+        folded: String::new(),
+        shipped: String::new(),
+        state: None,
+        basis: None,
+        content,
+        workspaces,
+        unmarked,
+        made,
+        unmade: unmade.clone(),
+    };
+    let payloads = Payloads {
+        map: Some(&stored),
+        shipped: Some((&read.shipped, &read.catalogued)),
+        state: stated.then_some(&state),
+        basis: basis.as_ref(),
+    };
+    super::written::publish(index, &digest, &mut head, payloads).map_err(fail)?;
+    Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, changed: None, rewritten: None, refused, line: String::new() }))
+}
+
+/// Whether the map at `path` is absent or opens as a file, asked before
+/// anything is folded: a map that cannot be read is not written over either.
+fn readable(path: &str) -> Result<(), String> {
+    use std::io::Read;
+    match std::fs::File::open(path).and_then(|mut file| file.read(&mut [0u8; 1])) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("the code map at {path} did not read: {error}")),
+        _ => Ok(()),
+    }
 }
 
 /// What a kept map is checked against.
@@ -97,40 +159,25 @@ struct Keep<'a> {
     path: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
-    listed: &'a Option<String>,
     workspaces: bool,
     configured: &'a str,
     env: &'a str,
 }
 
 impl Keep<'_> {
-    /// The kept map, when the manifest whose bytes are `manifest` holds the
-    /// source facts it was folded from and every other input its fold read
-    /// stands. Provenance is bound to these bytes, so a reader sees a current map.
-    fn made(&self, manifest: &[u8]) -> Result<Option<Kept>, String> {
-        let Some(bytes) = kept_bytes(self.path)? else { return Ok(None) };
-        let Ok(kept) = serde_json::from_slice::<Kept>(&bytes) else { return Ok(None) };
-        let Some(inputs) = &kept.inputs else { return Ok(None) };
-        let content = crate::index_chain::content_identity(manifest);
-        let same = content.is_some() && kept.content == content && kept.listed == *self.listed && kept.workspaces == self.workspaces
-            && inputs.tsconfig == self.configured && inputs.env == self.env;
-        if !same || !crate::orient_map_shipped::kept(self.index, &kept.index) || !self.stands(inputs) {
+    /// The head of the kept map and the basis it names, when its pages and its
+    /// shipped list are the ones it names and every input its fold read
+    /// outside the source facts and the manifests stands.
+    fn head(&self) -> Result<Option<(Head, Basis)>, String> {
+        let Some(head) = crate::orient_map_head::read(self.index)? else { return Ok(None) };
+        let Some(basis) = crate::orient_map_head::basis(self.index, &head) else { return Ok(None) };
+        let Some(inputs) = &basis.inputs else { return Ok(None) };
+        let same = head.workspaces == self.workspaces && inputs.tsconfig == self.configured && inputs.env == self.env;
+        let pages = crate::orient_map_head::opens(self.path, Some(FORMAT), &head.folded);
+        if !same || !pages || !crate::orient_map_shipped::kept(self.index, &head.shipped) || !self.stands(inputs) {
             return Ok(None);
         }
-        let digest = crate::help_store::graph_digest(manifest);
-        if kept.index != digest {
-            // An index that moved since it was read is folded again, as the questions are.
-            let Some(_source) = crate::log::Locked::at(self.index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
-                return Ok(None);
-            };
-            let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-            let shipped = crate::orient_map_shipped::orient_shipped(self.index.to_owned()).map_err(|error| error.to_string())?.ok_or("the map's file list disappeared")?;
-            stored.index = digest.clone();
-            let text = serde_json::to_vec(&stored).map_err(|error| error.to_string())?;
-            crate::orient_map_shipped::write(self.index, &digest, &shipped.files, shipped.catalogued.as_deref().unwrap_or(&[]))?;
-            crate::journey_output::replace(self.path, &text)?;
-        }
-        Ok(Some(kept))
+        Ok(Some((head, basis)))
     }
 
     /// Whether git's listing answers each question as it did, and the disk holds what was read.
