@@ -19,6 +19,9 @@ use serde::Serialize;
 #[cfg(test)]
 #[path = "dependency_lexicon_finds_tests.rs"]
 mod finds_tests;
+#[cfg(test)]
+#[path = "dependency_lexicon_keep_tests.rs"]
+mod keep_tests;
 #[path = "dependency_lexicon_sites.rs"] mod sites;
 #[path = "dependency_lexicon_stamps.rs"] mod stamps;
 #[path = "dependency_lexicon_view.rs"] mod view;
@@ -115,16 +118,22 @@ pub fn refresh_dependency_lexicon(
 enum Wrote { Held, None, Appended(usize, sites::Writer), Rebuilt(Vec<u8>, sites::Writer) }
 
 pub(crate) fn refresh(root: String, index: String, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
+    // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
+    // it read, nor the identity of one manifest beside the chain of another.
+    let manifest = fs::read(&index).ok();
+    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig)
+}
+
+/// `refresh` over the manifest bytes it read: the chain it follows and the source it records are theirs, whatever
+/// the file at `index` holds by the time either is written.
+fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: String, sites_path: String, tsconfig: crate::resolve::Tsconfig) -> napi::Result<LexiconRefresh> {
     let root_path = Path::new(&root);
     let project = match &tsconfig {
         crate::resolve::Tsconfig::Auto => "auto".to_owned(),
         crate::resolve::Tsconfig::Off => "off".to_owned(),
         crate::resolve::Tsconfig::Named(path) => format!("file:{}", relative(root_path, path)),
     };
-    // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
-    // it read, nor the identity of one manifest beside the chain of another.
-    let manifest = fs::read(&index).ok();
-    let (chain, working, source) = manifest.as_deref().and_then(crate::index_chain::sourced_references_of)
+    let (chain, working, source) = manifest.and_then(crate::index_chain::sourced_references_of)
         .map_or((None, 0, None), |(chain, working, source)| (Some(chain), working, Some(source)));
     let base = chain.as_ref().map_or(0, |chain| chain.len().saturating_sub(working));
     let held_catalogue = fs::read(&path).ok();

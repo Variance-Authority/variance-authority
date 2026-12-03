@@ -4,32 +4,11 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::path::Path;
 use std::sync::Barrier;
 
 use crate::change_tree::disk_tree;
+use crate::git_fixture::update_options as options;
 use crate::source_update::{UpdateOptions, Updated};
-
-fn options(root: &Path, index: &Path) -> UpdateOptions {
-    let extensions: Vec<String> = [".ts", ".js"].map(String::from).to_vec();
-    UpdateOptions {
-        root: root.to_string_lossy().into_owned(),
-        index: index.to_string_lossy().into_owned(),
-        config: "writers".to_owned(),
-        largest_file: None,
-        readers: None,
-        tsconfig: None,
-        condition_names: None,
-
-        builtins: Vec::new(),
-        code_extensions: extensions.clone(),
-        readable: extensions,
-        stores: None,
-        packs: Some(false),
-        others: None,
-        published: None,
-    }
-}
 
 #[test]
 fn two_writers_that_read_one_chain_both_publish() {
