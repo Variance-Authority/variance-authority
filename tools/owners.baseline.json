@@ -420,6 +420,11 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/supervised.ts",
+    "count": 2
+  },
+  {
     "idiom": "digest",
     "at": "packages/sense/src/story/format.cts",
     "count": 1
@@ -478,11 +483,6 @@
     "idiom": "commonjs-load",
     "at": "packages/sense/src/test-selection/jest-transformer.ts",
     "count": 1
-  },
-  {
-    "idiom": "timer",
-    "at": "packages/sense/src/test-selection/job-recording.ts",
-    "count": 2
   },
   {
     "idiom": "timer",

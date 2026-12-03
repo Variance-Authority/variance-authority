@@ -31,6 +31,7 @@ export interface ExtremePolicy {
 const DEADLINE_FACTOR = 5;
 const DEADLINE_FLOOR = 2_000;
 
+/** The policy `variance proves` asks with: the four kinds of region whose break ends the test or skips code, five times the unbroken run's time to answer, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
   broken: new Set(['function', 'branch', 'continuation', 'handler']),
