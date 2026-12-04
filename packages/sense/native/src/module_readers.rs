@@ -211,6 +211,30 @@ pub fn imported_as(reading: &Reading, exported: &[String]) -> Vec<(String, Strin
     seeds
 }
 
+/// One module's own walk, kept to ask who reads each of its bindings
+/// (`region_effects.rs`), with the local names its interface exports.
+pub(crate) struct OwnReading {
+    reading: Reading,
+    /// Every local name the module exports, under any name.
+    pub exported: BTreeSet<String>,
+}
+
+impl OwnReading {
+    /// `None` when the text does not parse.
+    pub(crate) fn of(file: &str, text: &str) -> Option<OwnReading> {
+        let allocator = oxc_allocator::Allocator::default();
+        let program = crate::module_shape::parse(&allocator, file, text, true)?;
+        let lines = Lines::new(text);
+        let exported = interface_of(&program, &lines).into_values().filter_map(|bound| bound.strip_prefix("local ").map(str::to_owned)).collect();
+        Some(OwnReading { reading: reading_of(&program, &lines), exported })
+    }
+
+    /// Where the module reads its own binding `name`, and the names it exports it as.
+    pub(crate) fn readers(&self, name: &str) -> Readers {
+        readers_of(&self.reading, [(name.to_owned(), name.to_owned())])
+    }
+}
+
 pub use variance_sense_instrument::native::{bound, declared, Erased};
 
 /// One read of a changed value inside a function.

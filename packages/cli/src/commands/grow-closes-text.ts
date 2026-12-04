@@ -9,13 +9,13 @@ import type { GrowRejection } from '@variance-authority/sense/test-selection';
 import type { GrowClosed } from './grow-closes.js';
 import { plural } from '@variance-authority/help/tools';
 import { UNREPORTED, unpassedAttempt } from '@variance-authority/sense';
-import { countLine, place } from './grow-text.js';
+import { countLine, EXPOSE, place } from './grow-text.js';
 
 /** Say the verdict as asked. */
 export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): string {
   if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
   const { region, test } = answer;
-  const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move ?? 'observability hole'}`;
+  const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move}`;
   const lines = [
     `Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded. Nothing ran: this reads what the recorded runs left.`,
     '',
@@ -66,6 +66,10 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
       const unreported = attempts.filter((ended) => ended === UNREPORTED).length;
       const failed = `${attempts.filter(unpassedAttempt).length} of the attempts did not pass${unreported === 0 ? '' : `, ${unreported} of them retried by its runner after leaving no row`}.`;
       return `${failed} ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
+    }
+    case 'unexposed': {
+      const moves = [...new Set((answer.region.unobserved ?? []).map((one) => EXPOSE[one.effect]))];
+      return `no test can see what the region does until it is exposed: ${moves.join('; ')}. Expose it, then write the test.`;
     }
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
   }

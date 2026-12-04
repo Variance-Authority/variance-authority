@@ -176,6 +176,21 @@ describe('variance grow --closes, the rules', () => {
     expect(code).toBe(0);
   });
 
+  it('refuses a passing test that entered an observability hole: the region\'s effect is exposed first, and only then can a test see it', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const hole = PAY_TEXT.split('\n').map((line, at) => (at === 10 ? 'let refunded = 0;' : at === 12 ? '  refunded -= amount;' : line)).join('\n');
+    const index = recorded({ refunds: 'refund' }, { refunds: false });
+    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const passed = [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }];
+    const root = await checkout({ suites: { unit: index }, payTest: TESTS, attempts: passed, later: { pay: hole, suites: { unit: index } } });
+    const { code, verdict } = await closesIn(root, argv);
+    const { out } = await grow(root, ...argv);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unexposed', region: { name: 'refund', move: 'expose' } });
+    expect(code).toBe(1);
+    expect(out).toContain('expose: no test can see what the region does until it is exposed: return the value it writes. Expose it, then write the test.');
+  });
+
   it('says a red test whose only attempt was skipped ended in a way the record does not say', async () => {
     const id = await idOf('refund', '--file', PAY);
     const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: null }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'skipped' }]);

@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { storyCommand } from './evidence-gap.js';
-import { block, growFixture, INDEX, PAY } from './grow.fixture.js';
+import { growFixture } from './grow.fixture.js';
 
 const spawned = vi.hoisted(() => [] as string[]);
 
@@ -35,7 +35,6 @@ const json = async (root: string, ...argv: string[]) => {
   return JSON.parse(out) as {
     unguarded: { id: string; kind: string; file: string; name: string; region: string; role: string; move: string; branches: number; foreign: { files: number; cases: number } }[];
     toRead: { name: string; role: string; branches: number; tests: string[] }[];
-    holes: { name: string; move?: string; unobserved: { effect: string; expose: string }[] }[];
     tests: { ref: string; file: string; name: string; line?: number; story: string }[];
   };
 };
@@ -141,44 +140,6 @@ describe('variance grow', () => {
     expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 4: to read 1, foreign-only 1, unwalked 2');
     expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:2 unwalked branch pay, package a, area, pin$/mu);
     expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:5-10 foreign-only function fee, package a, area, pin$/mu);
-  });
-
-  it('names a region whose only effect no test can see as an observability hole, with the move that exposes it, and offers it no test', async () => {
-    const tally = [
-      'let total = 0;',
-      'export function sum(a: number, b: number): number {',
-      '  return a + b;',
-      '}',
-      'export function add(n: number): void {',
-      '  total += n;',
-      '}',
-      'export function tick(): void {',
-      "  if (Date.now() % 2) throw new Error('odd');",
-      '}',
-      'export function roll(): void {',
-      "  if (Math.random() > 0.5) throw new Error('heads');",
-      '}',
-      'export async function ping(): Promise<void> {',
-      "  await fetch('/ping');",
-      '}',
-      '',
-    ].join('\n');
-    const index = { ...INDEX, modules: [...INDEX.modules, { file: 'packages/a/src/tally.ts', blocks: [block('sum', 2, 4, []), block('add', 5, 7, []), block('tick', 8, 10, []), block('roll', 11, 13, []), block('ping', 14, 16, [])] }] };
-    const root = await checkout({ later: { pay: PAY, add: { 'packages/a/src/tally.ts': tally }, suites: { unit: index } } });
-    const answer = await json(root, '--file', 'packages/a/src/tally.ts');
-    const { out } = await grow(root, '--file', 'packages/a/src/tally.ts');
-
-    expect(answer.unguarded).toEqual([expect.objectContaining({ name: 'sum', kind: 'unwalked', move: 'pin' })]);
-    expect(answer.holes).toEqual([
-      expect.objectContaining({ name: 'add', unobserved: [{ effect: 'module-state', expose: 'return' }] }),
-      expect.objectContaining({ name: 'tick', unobserved: [{ effect: 'clock', expose: 'argument' }] }),
-      expect.objectContaining({ name: 'roll', unobserved: [{ effect: 'random', expose: 'argument' }] }),
-      expect.objectContaining({ name: 'ping', unobserved: [{ effect: 'fetch', expose: 'argument' }] }),
-    ]);
-    expect(answer.holes.map((row) => row.move)).toEqual([undefined, undefined, undefined, undefined]);
-    expect(out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/tally\.ts:5-7 unwalked function add, package a, area\n {4}writes module state and returns nothing: return the value it writes$/mu);
-    expect(out).toContain('    reads the clock directly: take the clock as a function argument\n');
-    expect(out.trimEnd().split('\n').at(-1)).toBe('regions 5: unwalked 5, observability holes 4');
   });
 
   it('runs no command but git', async () => {

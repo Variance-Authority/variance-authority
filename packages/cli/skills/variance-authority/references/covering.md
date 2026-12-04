@@ -504,16 +504,27 @@ has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
 it, which is not the same as no test running it. An unguarded function that
-returns no value and writes module state, or calls the global clock, random
-source or `fetch` without handing the result to a call, is an *observability
-hole*: no test can see what it does, so it is listed under "Observability
-holes", after the unguarded rows, with no move, and is never offered as a test
-to write. Each line under it names the effect and the move that would expose
-it: return the value it writes for module state, and take the clock, the
-random source or `fetch` as a function argument for the others. A parameter,
-local or import of that name is not the global. `--format json` lists these
-rows under `holes`, each with its `unobserved` effects, and the last line
-counts them apart. Under `--since`, a changed
+returns no value and assigns, updates or deletes a module-scope binding or a
+member of one, or calls the global clock (`Date.now()`, `new Date()`,
+`Date()`, `performance.now()`), random source (`Math.random()`,
+`crypto.getRandomValues()`, `crypto.randomUUID()`) or `fetch` (`globalThis.fetch`
+and `window.fetch` too) without handing the result to a call, is an
+*observability hole*: no test can see what it does, so its move is `expose`,
+never a test to write. Each line under its row names the effect and the move
+that would expose it: return the value it writes for module state, and take
+the clock, the random source or `fetch` as a function argument for the others.
+A write a test can still see is no hole: one to an exported binding, or to a
+binding a function that returns a value or is exported reads. A read is handed
+on only to a call of an import, a parameter or a declared function, which a
+test can replace; handing it to a global or a module value, as
+`Math.floor(Math.random() * n)` does, is not. A parameter, local or import of
+the clock's, random source's or `fetch`'s name is not the global. The holes
+are listed under "Observability holes", after the unguarded rows; one the
+record cannot place stays under "Unknown". `--format json` keeps them in
+`unguarded`, each with `move: "expose"` and its `unobserved` effects, and the
+last line counts them apart. An asked file whose effects were not read, because
+the checkout does not hold it or it does not parse, is named on a line of its
+own, and `effectsUnread` in the JSON: a row of it may be a hole offered as a test. Under `--since`, a changed
 line no region of the record holds, such as a function written after the
 recording, is said there too, per file: `changed since the record; no region
 of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run
@@ -553,6 +564,8 @@ named it, before this test and any other test of its package entered the
 region, so take the same `--file`, `--since` or `--function` you asked `grow`
 with. The reasons, in the order they are checked:
 
+- the region is an observability hole: no test can see what it does until it
+  is exposed, so expose it first and then write the test;
 - the record holds no such case: run it first;
 - no `--cites`, or a cited line outside the test's own `it`;
 - the record does not show the test entering the region;
