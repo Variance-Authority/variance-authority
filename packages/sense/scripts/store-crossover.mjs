@@ -26,7 +26,7 @@ for (let at = 2; at < process.argv.length; at += 2) {
 const root = resolve(argued.get('root') ?? '.');
 /** Each cell's repetitions, the two paths interleaved and their order alternated. */
 const repeat = Number(argued.get('repeat') ?? 7);
-/** `SCAN_CROSSOVER` in `git_store.rs` for this build and platform; checked below. */
+/** The files a tree reads before it opens the store, given to every tree on every platform; checked below. */
 const crossover = Number(argued.get('crossover') ?? 3_000);
 const seed = Number(argued.get('seed') ?? 1);
 const sizes = (argued.get('sizes') ?? '100,160,300,500,800,1000,2000,3000,5000,10000,20000').split(',');
@@ -52,7 +52,7 @@ const cores = availableParallelism();
  * where the bytes come from.
  */
 function fresh() {
-  const tree = addon.gitTreeFor(root, ['.']);
+  const tree = addon.gitTreeFor(root, ['.'], crossover);
   if (tree === null) {
     console.error(`${root} is not a git checkout`);
     process.exit(1);
@@ -165,23 +165,15 @@ if (all.length < crossover + Math.max(...firstSizes)) {
 }
 const order = shuffled(all);
 
-// The crossover given must be this build's: one file short must not open the
-// store, and the next must. A build that never opens it has nothing to measure.
+// The tree must open the store at the crossover it was given: one file short
+// must not, and the next must.
 // The check reads files the first pass then uses as nothing but feed.
 const feed = order.slice(0, crossover);
 const checked = fresh();
 const early = opens(() => read(checked, feed.slice(0, crossover - 1)));
 const reached = opens(() => read(checked, feed.slice(crossover - 1)));
-if (!early && !reached && !opens(() => read(checked, order.slice(crossover)))) {
-  console.log(`a scan never opens the store on ${process.platform} in this build: nothing to measure`);
-  process.exit(0);
-}
 if (early || !reached) {
-  console.error(
-    early
-      ? `the store opened before ${crossover} files: pass this build's \`SCAN_CROSSOVER\` as --crossover`
-      : `the store did not open at ${crossover} files: this build opens it at a larger count — pass it as --crossover`,
-  );
+  console.error(`the store ${early ? 'opened before' : 'did not open at'} ${crossover} files: this build ignores the crossover a tree is given`);
   process.exit(1);
 }
 const store = checked;

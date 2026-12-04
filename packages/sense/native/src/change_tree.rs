@@ -29,7 +29,7 @@ fn listed(root: String, index: String, dirs: Vec<String>) -> Option<GitTree> {
     #[cfg(not(unix))]
     {
         let _ = index;
-        crate::git_tree_for(root, dirs)
+        crate::git_tree_for(root, dirs, None)
     }
 }
 

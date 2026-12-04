@@ -58,11 +58,19 @@ pub fn git_tree(root: String) -> Option<GitTree> {
 }
 
 /// Build repository identity and select the Git-visible files below configured roots.
+///
+/// `store_crossover` is the files the tree's scans read before they open git's
+/// object store; without it, this platform's `SCAN_CROSSOVER`, which on Linux
+/// never opens it. A measurement of the store against the disk passes it.
 #[napi(catch_unwind)]
-pub fn git_tree_for(root: String, dirs: Vec<String>) -> Option<GitTree> {
+pub fn git_tree_for(root: String, dirs: Vec<String>, store_crossover: Option<u32>) -> Option<GitTree> {
     let snapshot = git::snapshot(&root)?;
     let seeds = seed::seeds_of(&root, &dirs, &snapshot);
-    Some(tree_from_snapshot(snapshot, seeds))
+    let mut tree = tree_from_snapshot(snapshot, seeds);
+    if let Some(crossover) = store_crossover {
+        tree.store = acquire::TreeObjects::opening_at(Some(crossover as usize));
+    }
+    Some(tree)
 }
 
 impl GitTree {

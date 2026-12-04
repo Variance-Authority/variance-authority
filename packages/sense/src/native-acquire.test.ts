@@ -65,6 +65,35 @@ it.runIf(nativeAvailable())('reads local blobs and worktree fallbacks without fe
   }
 }, FIXTURE_TIMEOUT);
 
+it.runIf(nativeAvailable())('opens the store at the crossover a tree is given, on every platform', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sense-tree-given-'));
+  const git = (...args: string[]): void => {
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, stdio: 'pipe' });
+  };
+  try {
+    git('init', '--quiet');
+    for (let index = 0; index < 4; index += 1) writeFileSync(join(root, `${index}.ts`), `export const value = ${index};\n`);
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'source');
+    const tree = native()!.gitTreeFor(root, ['.'], 2)!;
+    const files = tree.seeds();
+    const scanned = (name: string, batch: string[]): boolean => {
+      const trace = join(root, '.git', `${name}-trace.json`);
+      vi.stubEnv('GIT_TRACE2_EVENT', trace);
+      tree.scanBatch(root, batch, undefined, true, 1);
+      return existsSync(trace) && readFileSync(trace, 'utf8').trim().split('\n')
+        .map((line) => JSON.parse(line))
+        .some((event) => event.event === 'start' && event.argv?.includes('--show-object-format'));
+    };
+
+    expect(scanned('first', files.slice(0, 1)), 'one file short of the crossover reads from disk').toBe(false);
+    expect(scanned('second', files.slice(1, 2)), 'the scan that reaches the crossover given opens the store').toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it.runIf(nativeAvailable())('opens the store once two scans of one tree have read the crossover between them, and on Linux never', () => {
   const root = mkdtempSync(join(tmpdir(), 'sense-tree-store-'));
   const git = (...args: string[]): void => {

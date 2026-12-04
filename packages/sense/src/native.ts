@@ -180,7 +180,11 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    */
   pythonCoverage(cases: { file: string; lines: Uint32Array }[][], root: string): { id: string; ordinals: Uint32Array }[][];
   gitTree(root: string): NativeGitTree | null;
-  gitTreeFor(root: string, dirs: string[]): NativeGitTree | null;
+  /**
+   * `storeCrossover`: the files the tree's scans read before they open git's object store;
+   * without it, the platform's `SCAN_CROSSOVER`, never on Linux (`native/src/git_tree.rs`).
+   */
+  gitTreeFor(root: string, dirs: string[], storeCrossover?: number): NativeGitTree | null;
   /** The tree an update of the index at `index` is made against (`native/src/change_tree.rs`). */
   changeTree(root: string, index: string, dirs: string[]): NativeGitTree | null;
   /** The tree of a directory git does not list, read off the disk (`native/src/change_tree.rs`). */

@@ -146,7 +146,7 @@ fn a_worktree_seeded_from_another_rules_files_out_on_the_signatures_of_the_parse
         let mut options = crate::git_fixture::update_options(root, &index);
         options.stores = Layers::found(root).unwrap().parse_store_paths();
         options.others = others;
-        crate::git_tree_for(root.to_string_lossy().into_owned(), vec![".".to_owned()]).unwrap().update_index(options).unwrap()
+        crate::git_tree_for(root.to_string_lossy().into_owned(), vec![".".to_owned()], None).unwrap().update_index(options).unwrap()
     };
     update(&first, None);
     let store = Layers::found(&first).unwrap().parse_store_paths().unwrap().remove(0);

@@ -60,22 +60,36 @@ pub(crate) const LARGEST_FILE: u32 = 1024 * 1024;
 /// the tree's scans have read to it, and every read after comes from it. The
 /// tree holds it, because a scan from the JavaScript side crosses once per wave. It opens
 /// under the root of the read that reaches the crossover, which is the tree's.
-#[derive(Default)]
-pub(crate) struct TreeObjects(Mutex<(usize, Option<Option<Arc<Objects>>>)>);
+pub(crate) struct TreeObjects {
+    crossover: Option<usize>,
+    held: Mutex<(usize, Option<Option<Arc<Objects>>>)>,
+}
+
+impl Default for TreeObjects {
+    fn default() -> Self {
+        Self::opening_at(SCAN_CROSSOVER)
+    }
+}
 
 impl TreeObjects {
+    /// A store that opens once the tree's scans have read `crossover` files,
+    /// or never.
+    pub(crate) fn opening_at(crossover: Option<usize>) -> Self {
+        TreeObjects { crossover, held: Mutex::new((0, None)) }
+    }
+
     /// A store that never opens: every read comes off the disk.
     pub(crate) fn disk() -> Self {
-        TreeObjects(Mutex::new((0, Some(None))))
+        TreeObjects { crossover: None, held: Mutex::new((0, Some(None))) }
     }
 
     /// The store a read of `files` under `root` comes from, or `None` for the
     /// disk; a store that cannot open is not asked again.
     pub(crate) fn objects(&self, root: &Path, files: usize) -> Option<Arc<Objects>> {
-        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let (read, objects) = &mut *held;
         *read += files;
-        if objects.is_none() && SCAN_CROSSOVER.is_some_and(|crossover| *read >= crossover) {
+        if objects.is_none() && self.crossover.is_some_and(|crossover| *read >= crossover) {
             *objects = Some(Objects::open(root).map(Arc::new));
         }
         objects.clone()?
