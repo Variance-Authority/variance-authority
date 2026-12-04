@@ -170,4 +170,14 @@ describe('variance grow --closes', () => {
     expect(out).toContain('Nothing ran');
     expect(code).toBe(1);
   });
+
+  it('says in text an accepted pin, and that every attempt of the one run it read passed', async () => {
+    const id = await idOf('rate', '--file', `${PAY},${RATE}`);
+    const root = await checkout({ suites: { unit: recorded({ rates: 'rate' }) }, payTest: TESTS, attempts: [] });
+    const { code, out } = await grow(root, '--file', `${PAY},${RATE}`, '--function', 'fee', '--closes', id, '--test', `${OWN}:rates`, '--cites', `${OWN}:14`);
+
+    expect(out).toContain(`accepted: ${OWN} rates closes ${id}`);
+    expect(out).toContain('it entered the region and every attempt passed: read one run, 1 attempt.');
+    expect(code).toBe(0);
+  });
 });
