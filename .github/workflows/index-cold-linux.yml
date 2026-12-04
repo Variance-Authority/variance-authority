@@ -1,0 +1,107 @@
+name: index cold linux
+
+# Cold `variance index --wait` on hosted Linux, the same CLI built twice on one
+# runner: `store` opens the object store at 3,000 files (main), `disk` never
+# opens it. Arms alternate A B B A per repetition; `cold` drops the page cache
+# before each run, `warm` runs on the page cache a fresh checkout leaves.
+# Measurement branch only; never merged.
+
+on:
+  push:
+    branches: [measure/index-cold-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  index:
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: [material-ui, kibana]
+        round: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable && yarn install --immutable
+      - uses: ./.github/actions/zigbuild
+
+      - name: build both arms
+        shell: bash
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/arms"; mkdir -p "$T/disk" "$T/store"
+          save() { cp packages/cli/dist/variance "$T/$1/variance"; for f in $(find packages/sense/npm packages/sense/dist/native -name scan.node 2>/dev/null); do mkdir -p "$T/$1/$(dirname "$f")"; cp "$f" "$T/$1/$f"; done; }
+          yarn build
+          save disk
+          sed -i 's/^pub(crate) const SCAN_CROSSOVER: Option<usize> = None;/pub(crate) const SCAN_CROSSOVER: Option<usize> = Some(STORE_CROSSOVER);/' packages/sense/native/src/git_store.rs
+          grep -c 'Option<usize> = Some(STORE_CROSSOVER);' packages/sense/native/src/git_store.rs | grep -qx 2
+          node packages/sense/native/build.mjs
+          node packages/sense/native/build.mjs --cli
+          save store
+          diff -rq "$T/disk" "$T/store" || true
+          diff -rq "$T/disk" "$T/store" >/dev/null && { echo "the two arms are identical"; exit 1; } || true
+          ls -la "$T"/*/variance
+
+      - name: corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.corpus }}" in
+            material-ui) url=https://github.com/mui/material-ui.git; commit=8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9 ;;
+            kibana) url=https://github.com/elastic/kibana.git; commit=df0daaddccbbc61beee7e9dcfeb6f2e4925924c6 ;;
+          esac
+          C="$RUNNER_TEMP/corpus"; git init -q "$C"; cd "$C"
+          git remote add origin "$url"; git fetch -q --depth 1 origin "$commit"; git checkout -q FETCH_HEAD
+          echo "files: $(git ls-files | wc -l)"
+
+      - name: measure
+        shell: bash
+        env:
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/arms"; C="$RUNNER_TEMP/corpus"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
+          W="$GITHUB_WORKSPACE"
+          echo -e "mode\trep\tarm\twall\tuser\tsys" > "$O/runs.tsv"
+          use() { cp "$T/$1/variance" "$W/packages/cli/dist/variance"; (cd "$T/$1" && find packages -name scan.node) | while read -r f; do cp "$T/$1/$f" "$W/$f"; done; }
+          run() { # mode rep arm
+            use "$3"
+            cache="$(mktemp -d)"
+            [ "$1" = cold ] && { sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; }
+            /usr/bin/time -f "%e %U %S" -o "$O/t" env VARIANCE_AUTHORITY_CACHE="$cache" "$W/packages/cli/dist/variance" index --wait > "$O/$1-$2-$3.log" 2>&1 \
+              || { cat "$O/$1-$2-$3.log"; exit 1; }
+            read -r wall user sys < "$O/t"
+            [ "$2" = 0 ] || echo -e "$1\t$2\t$3\t$wall\t$user\t$sys" >> "$O/runs.tsv"
+            rm -rf "$cache"
+          }
+          cd "$C"
+          echo "nproc $(nproc)  load $(cut -d' ' -f1-3 /proc/loadavg)" > "$O/machine.txt"
+          for mode in warm cold; do
+            run $mode 0 disk; run $mode 0 store   # discarded warm-ups
+            for rep in 1 2 3 4 5 6; do
+              if [ $((rep % 2)) = 1 ]; then run $mode $rep store; run $mode $rep disk; else run $mode $rep disk; run $mode $rep store; fi
+            done
+          done
+          node -e '
+            const rows = require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").slice(1).map(l => l.split("\t"));
+            const med = a => { a = [...a].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+            const out = ["mode arm n median_wall min max median_user median_sys"];
+            for (const mode of ["warm", "cold"]) for (const arm of ["store", "disk"]) {
+              const r = rows.filter(x => x[0] === mode && x[2] === arm);
+              const w = r.map(x => +x[3]);
+              out.push([mode, arm, r.length, med(w), Math.min(...w), Math.max(...w), med(r.map(x => +x[4])), med(r.map(x => +x[5]))].join(" "));
+            }
+            console.log(out.join("\n"));
+          ' "$O/runs.tsv" | tee "$O/summary.txt"
+          { echo '```'; cat "$O/machine.txt" "$O/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: index-cold-${{ matrix.corpus }}-${{ matrix.round }}
+          path: ${{ runner.temp }}/out/
