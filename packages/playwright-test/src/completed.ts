@@ -143,7 +143,8 @@ function usableOutcome(status: TestInfo['status']): boolean {
 
 /**
  * How Playwright ended one attempt: its `status` read against its
- * `expectedStatus`, as the runner's own outcome reads them. An attempt that
+ * `expectedStatus`, as Playwright's `TestCase.outcome()` reads each result —
+ * a result whose status is the expected one is expected. An attempt that
  * ended as expected passed, so a `test.fail()` case whose body threw is
  * `passed`; one expected to fail whose body passed is `failed`; any other
  * status stays the runner's word, and a skip stays a skip.

@@ -82,7 +82,7 @@ describe.each(Object.entries(runners))('a %s case that names its preconditions',
       (failed: { stdout?: string; stderr?: string }) => `${failed.stdout ?? ''}${failed.stderr ?? ''}`,
     );
     index = decodeExecutionIndex(await readFile(coverageFile));
-    attempts = recordedAttemptsAt(coverageFile);
+    attempts = recordedAttemptsAt(coverageFile, index.tests.map((test) => test.id));
     for (const file of new Set(['checkout.case.ts', 'misplaced.case.ts', runner.retries])) {
       sources.set(file, (await readFile(resolve(fixture, 'test', file), 'utf8')).split('\n'));
     }

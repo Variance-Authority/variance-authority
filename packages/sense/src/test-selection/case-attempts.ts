@@ -9,7 +9,7 @@
  * counts no attempts leaves the case without any.
  */
 
-import { orderedAttempts, recordedAttempt, type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
+import { recordedAttempt, type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
 import { caseKey, type CaseCoordinate } from './cases.js';
 import { reportedByCase, type FinishedFile } from './case-durations.js';
 
@@ -38,6 +38,6 @@ export function triedAttempts(
   tried: CaseAttempts | undefined,
   root: string,
 ): readonly RecordedAttempt[] | undefined {
-  return tried === undefined ? undefined : orderedAttempts(cases.flatMap((held) =>
-    (tried(held.file, held.name, held.id) ?? []).map((one) => recordedAttempt(ids.get(caseKey(held))!, one, root))));
+  return tried === undefined ? undefined : cases.flatMap((held) =>
+    (tried(held.file, held.name, held.id) ?? []).map((one) => recordedAttempt(ids.get(caseKey(held))!, one, root)));
 }

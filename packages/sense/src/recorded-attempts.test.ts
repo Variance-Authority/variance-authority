@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordedAttempts } from './recorded-attempts.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './test-selection/attempts-record.js';
+import { recordedAttempts, retriedIn } from './recorded-attempts.js';
+import type { RecordedAttempt } from './test-selection/attempts-record.js';
+import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
@@ -51,7 +52,7 @@ function record(attempts?: readonly RecordedAttempt[] | Uint8Array, cases: Execu
   const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
   writeFileSync(at, cases === null ? bytes : withCaseSections(bytes, {
     index: encodeExecutionIndex(cases),
-    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : encodeRecordedAttempts(attempts, cases.tests.map((test) => test.id)) }),
+    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : attemptsSection(attempts, cases.tests.map((test) => test.id)) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 1, landings: [] }));
   return at;
@@ -130,9 +131,21 @@ describe('the recorded cases whose attempts ended differently', () => {
     ]);
   });
 
-  it('reads attempts laid over another case index as unread, never as another case\'s', () => {
-    record(encodeRecordedAttempts([failed('z', 1), passed('z', 2)], ['z']));
+  it('reads attempts laid over another case index as not kept, never as another case\'s', () => {
+    record(attemptsSection([failed('z', 1), passed('z', 2)], ['z']));
 
-    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unread: expect.stringContaining('was laid over another case index') });
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unkept: true });
+  });
+
+  it('reads a section of the layout before this one as not kept, never as unread', () => {
+    record(Buffer.from(`${JSON.stringify({ version: 1, attempts: [failed('a', 1), passed('a', 2)] })}\n`));
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unkept: true });
+  });
+
+  it('gives no retried cases of a record whose section this build does not read, as of one that kept none', () => {
+    const v1 = record(Buffer.from(`${JSON.stringify({ version: 1, attempts: [failed('a', 1), passed('a', 2)] })}\n`));
+
+    expect(retriedIn(readFileSync(v1))).toBeUndefined();
   });
 });

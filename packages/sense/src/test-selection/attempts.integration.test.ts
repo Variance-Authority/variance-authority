@@ -27,6 +27,8 @@ interface Runner {
   readonly ended: Readonly<Record<string, readonly string[]>>;
   /** Whether the runner times each attempt, or only the case. */
   readonly timed: boolean;
+  /** Whether a case can skip once it runs: one declared skipped never runs, so the record has no row of it. */
+  readonly skips: boolean;
 }
 
 const stopped = {
@@ -45,6 +47,7 @@ const runners: Readonly<Record<'vitest' | 'jest' | 'rstest', Runner>> = {
       'fails and then skips': ['failed', 'skipped'],
     },
     timed: true,
+    skips: true,
   },
   jest: {
     args: (fixture) => [bin('jest/bin/jest.js'), '--config', resolve(fixture, 'jest.config.mjs'), '--watchman=false'],
@@ -55,11 +58,13 @@ const runners: Readonly<Record<'vitest' | 'jest' | 'rstest', Runner>> = {
       'hooked fails in afterEach and then passes': ['failed', 'passed'],
     },
     timed: false,
+    skips: false,
   },
   rstest: {
     args: (fixture) => [bin('@rstest/core/bin/rstest.js'), 'run', '-c', resolve(fixture, 'rstest.config.mjs')],
     ended: stopped,
     timed: false,
+    skips: true,
   },
 };
 
@@ -78,7 +83,7 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
       env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory, ...runner.env?.(directory) },
     }).catch(() => undefined);
     tests = decodeExecutionIndex(await readFile(coverageFile)).tests;
-    attempts = recordedAttemptsAt(coverageFile);
+    attempts = recordedAttemptsAt(coverageFile, tests.map((test) => test.id));
   }, 120_000);
 
   afterAll(async () => {
@@ -96,9 +101,16 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
     expect(kept).toEqual(runner.ended);
   });
 
+  it('reads back how each case ended: one that passed, one that failed and one the runner skipped', () => {
+    const ended = runner.skips ? ['runs once', 'fails', 'is skipped'] : ['runs once', 'fails'];
+    const ends = Object.fromEntries(ended.map((name) => [name, rowsOf(name).at(-1)?.ended]));
+    expect(ends).toEqual({ 'runs once': 'passed', fails: 'failed', ...(runner.skips ? { 'is skipped': 'skipped' } : {}) });
+    if (!runner.skips) expect(tests.map((test) => test.name)).not.toContain('is skipped');
+  });
+
   it('keeps the one end of a case that ran once, and no row of a name two declarations share', () => {
-    const once = ['runs once', 'waits for the late answer'];
-    for (const name of once) expect(rowsOf(name).map(({ attempt, ended }) => [attempt, ended]), name).toEqual([[1, 'passed']]);
+    const once = ['runs once', 'waits for the late answer', 'fails', ...(runner.skips ? ['is skipped'] : [])];
+    for (const name of once.slice(0, 2)) expect(rowsOf(name).map(({ attempt, ended }) => [attempt, ended]), name).toEqual([[1, 'passed']]);
     const named = new Set([...Object.keys(runner.ended), ...once].flatMap((name) => rowsOf(name)));
     expect(attempts!.filter((row) => !named.has(row))).toEqual([]);
   });

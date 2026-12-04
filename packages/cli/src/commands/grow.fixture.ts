@@ -7,8 +7,8 @@ import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js'; // sense publishes no writer of attempts
-import { caseIdsOf } from '../../../sense/src/test-selection/execution-format.js'; // the rows the attempts section is laid by
+import { layAttempts } from '../../../sense/src/test-selection/attempts-kept.js'; // sense publishes no writer of attempts
+import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
@@ -133,7 +133,8 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
         : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]);
       await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(commit === undefined ? {} : { commit }) }, {
         index: cases,
-        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), caseIdsOf(cases)!) }),
+        // The addon lays the section against the record's own index, as a run that ran every case of it does.
+        ...(options.attempts === undefined ? {} : { attempts: layAttempts(undefined, undefined, [{ attempts: options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), ran: index.tests.map((test) => test.id) }], cases) }),
       });
     };
     const head = () => git('rev-parse', 'HEAD').trim();
