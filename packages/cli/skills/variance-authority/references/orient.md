@@ -222,7 +222,7 @@ there are no figures.
 
 Which other unmerged work touches the files you plan to change, or what the
 checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
-pull request `gh` lists. Each change is its diff from its merge base with the
+pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
 branch; the `docs_concurrent` tool, which cannot select one, always uses the
 remote's head branch and names it — with untracked files read as additions. A
@@ -251,14 +251,29 @@ variance ask concurrent --files <path>:<first>-<last>,<path>
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
 hold is compared by its files only, and says so; such a comparison also says
-when `gh` listed as many files as it gives, 100, or listed them against another
-branch than the mainline. Without a merge base, or with an index git cannot
-read, a worktree is named as not read. With no `gh`, or none signed
-in, the worktrees still answer and the pull requests are named as not read.
-When no remote is on GitHub, the answer says there are no open pull requests to
-read, and nothing failed: a remote that fetches from and pushes to paths on this
-machine is not sent to `gh` at all unless `GH_REPO` names a repository, and one on a host `gh` does not
-know as GitHub is named so.
+when the forge listed as many files as one read gives, 100, or listed them
+against another branch than the mainline. Without a merge base, or with an index
+git cannot read, a worktree is named as not read.
+
+The forge is read through its own CLI, which holds the login; variance stores
+no token and adds no setting. The host is that of the remote the mainline
+tracks — its fetch URL, or its push URL when it fetches from this machine — with
+an HTTPS port kept, and only that remote's proposals are read. `glab` reads it
+when it names the host as its own (gitlab.com unless set, or `GITLAB_HOST`) or stores
+a token for it outside its environment,
+in one GraphQL query for up to 100 open merge requests, named `!<n>`, that asks
+only for each one's number, branches, head and paths. A merge request whose
+paths GitLab lists fewer of than it changes is named as possibly sharing more.
+Otherwise `gh` reads it when it stores a token for the host outside its
+environment, or the host is its own (`GH_HOST`, or github.com) and it holds a
+token there, as `GH_TOKEN` gives one, up to 200 open pull requests — so
+`GH_ENTERPRISE_TOKEN` is never sent to a GitLab; `GH_REPO` does not change the repository read. When the CLI
+that owns the host fails, the worktrees still answer and its proposals are named
+as not read. When no CLI here reads the host — each is not installed or holds no
+login for it — the answer names the host and says its open proposals are not
+read, with each CLI's reason; nothing failed. When the mainline's remote fetches
+from and pushes to paths on this machine, or names no host git can parse, no CLI
+is asked: there are no open proposals to read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 
