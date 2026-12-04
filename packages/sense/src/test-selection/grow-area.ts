@@ -171,6 +171,15 @@ const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 
 /** The readings of every suite, nearest first, as the regions to read and the regions nothing in their package guards. */
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
+  return areaOf(readings, ask).area;
+}
+
+/**
+ * {@link growArea}, and every region it says, guarded or not, by the id
+ * {@link growId} gives its row: the role a region to read has is not output,
+ * and `grow --closes` reads it here.
+ */
+export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readonly area: GrowArea; readonly regions: ReadonlyMap<string, GrowRegion> } {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
   const { all, recorded, files, measured, frames } = joinedRows(readings);
@@ -199,6 +208,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
       ? [reading.suite ?? `reading ${at + 1}`] : []),
   ])];
+  const regions = new Map<string, GrowRegion>();
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
@@ -208,20 +218,19 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     };
     if (row.kind === 'to-read') {
       const mine = row.callers!.filter((test) => own(test, row.file));
+      regions.set(growId(row.file, row.key), { ...base, own: mine.length });
       return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
     const suites = unreadOf(row.file);
     const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
-    return {
-      region: {
-        id: growId(row.file, row.key), ...base, ...unread,
-        ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
-        move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
-      },
-      home: homes.has(packageOf(row.file).home),
-      cited: [],
+    const region: GrowRegion = {
+      id: growId(row.file, row.key), ...base, ...unread,
+      ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
+      move: role === 'touched' ? 'red' : role === 'neighbour' ? 'pin' : 'none',
     };
+    regions.set(region.id!, region);
+    return { region, home: homes.has(packageOf(row.file).home), cited: [] };
   });
 
   const unguarded = said.filter((one) => one.region.kind !== 'to-read').sort((a, b) =>
@@ -255,7 +264,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       }
     }
   }
-  return {
+  const area: GrowArea = {
     unguarded: unguarded.map((one) => one.region),
     toRead: toRead.map((one) => ({ ...one.region, tests: refs.get(one)! })),
     tests: [...tests.values()],
@@ -265,6 +274,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
+  return { area, regions };
 }
 
 /**

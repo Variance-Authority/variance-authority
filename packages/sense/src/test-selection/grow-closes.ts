@@ -4,8 +4,9 @@
  * --closes`), read from the record alone: nothing runs and nothing is broken.
  *
  * The region is found by its id among every region the record joins, and is
- * read as `grow` named it: without the claimed case and every other own case
- * entering it. Its move there says how the case had to end: a red test failed,
+ * read in one pass without the claimed case: a region another own case still
+ * enters is one to read, and no test closes it. Its move there says how the
+ * case had to end: a red test failed,
  * any other passed every attempt. Those ends are read from the run of each
  * suite that shows the case entering, never from another suite's run of it.
  * The count before leaves out the claimed case alone, the count after reads
@@ -13,7 +14,7 @@
  * {@link growCloses} checks.
  */
 
-import { growArea, growCallers, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { areaOf, growCallers, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
 import { declaredCaseKey } from './range-state.js';
 import type { ExecutionTest } from './reverse.js';
 
@@ -27,15 +28,15 @@ export interface GrowClaim {
 
 /** What the checkout and each reading's record say of the claimed case. */
 export interface ClaimedCase {
-  /** The lines of the `it` that declares it; absent when no body declares it. */
+  /** The lines of the `it` that declares it; absent when no body can be placed, as for a data-driven case. */
   readonly body?: { readonly line: number; readonly end: number };
-  /** How it ended in the run the reading at `at` was read from; `undefined` when that record does not hold it. */
-  readonly endsIn: (at: number) => CaseEnds | undefined;
+  /** How it ended in the run each reading was read from, by reading; `undefined` where that record does not hold it. */
+  readonly ends: readonly (CaseEnds | undefined)[];
 }
 
 /** How one recorded run of a case ended, as its runner said. */
 export interface CaseEnds {
-  /** Each attempt's end, first first; absent when the record kept none of this case, as it keeps none of a case run once. */
+  /** Each attempt's end, first first; absent when the record kept no section, or its runner reported nothing for the case. */
   readonly attempts?: readonly string[];
 }
 
@@ -61,25 +62,28 @@ export interface GrowVerdict {
   readonly after: GrowCounts;
 }
 
+/** The region the id names is one to read even without the claimed case: an own test already enters it. */
+export interface GrowGuarded {
+  readonly guarded: GrowRegion;
+}
+
 /**
- * The verdict on `claim`, or `undefined` when no unguarded region of the area
- * has its id. `after` is `growArea(readings, ask)`, read once by the caller.
+ * The verdict on `claim`, `{ guarded }` when another own case already enters
+ * the region, or `undefined` when no region of the area has its id. `after` is
+ * `growArea(readings, ask)`, read once by the caller.
  */
-export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after: GrowArea, claim: GrowClaim, held: ClaimedCase): GrowVerdict | undefined {
+export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after: GrowArea, claim: GrowClaim, held: ClaimedCase): GrowVerdict | GrowGuarded | undefined {
   const joined = growCallers(readings, claim.id);
   if (joined === undefined) return undefined;
-  // The region as `grow` named it: no own case entered it then, or it would have had no id. The claimed case
-  // and every other own case that enters it now are left out; the counts before leave out the claimed case alone.
-  const home = ask.packages.get(joined.file)?.home;
+  // One pass without the claimed case gives the counts before it, and the region with the role and move it has there.
   const key = declaredCaseKey(claim.test);
-  const own = new Set([key, ...joined.callers.filter((test) => ask.packages.get(test.file)?.home === home).map(declaredCaseKey)]);
-  const named = growArea(readings.map((reading) => withoutCases(reading, own)), ask);
-  const region = named.unguarded.find((row) => row.id === claim.id);
+  const { area: before, regions } = areaOf(readings.map((reading) => withoutCases(reading, new Set([key]))), ask);
+  const region = regions.get(claim.id);
   if (region === undefined) return undefined;
-  const before = own.size === 1 ? named : growArea(readings.map((reading) => withoutCases(reading, new Set([key]))), ask);
+  if (region.kind === 'to-read') return { guarded: region };
   // The run that proved entry is the one whose ends count: another suite's run of the same case says nothing of this region.
-  const ends = (joined.entered.get(key) ?? []).map((at) => held.endsIn(at));
-  const recorded = ends.length > 0 || readings.some((_, at) => held.endsIn(at) !== undefined);
+  const ends = (joined.entered.get(key) ?? []).map((at) => held.ends[at]);
+  const recorded = held.ends.some((one) => one !== undefined);
   const attempts = ends.some((one) => one?.attempts !== undefined) ? ends.flatMap((one) => one?.attempts ?? []) : undefined;
   const said = {
     id: claim.id, test: claim.test, ...(claim.cites === undefined ? {} : { cites: claim.cites }), region,
@@ -90,14 +94,18 @@ export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after
   return reason === undefined ? { verdict: 'accepted', ...said } : { verdict: 'rejected', reason, ...said };
 }
 
+/** Whether an attempt's end fails it: anything but a pass or a skip, `timedOut` and `interrupted` among them. */
+const failing = (ended: string): boolean => ended !== 'passed' && ended !== 'skipped';
+
 function rejection(
   ask: GrowAsk, claim: GrowClaim, region: GrowRegion, callers: readonly ExecutionTest[],
   held: { readonly body: ClaimedCase['body']; readonly ends: readonly (CaseEnds | undefined)[] } | undefined,
 ): GrowRejection | undefined {
   if (held === undefined) return 'unrecorded';
-  if (claim.cites === undefined) return 'uncited';
+  // A body that cannot be placed leaves the cited line unchecked, which is no citation the gate can take.
+  if (claim.cites === undefined || held.body === undefined) return 'uncited';
   const { body } = held;
-  if (body === undefined || claim.cites.file !== claim.test.file || claim.cites.line < body.line || claim.cites.line > body.end) return 'outside';
+  if (claim.cites.file !== claim.test.file || claim.cites.line < body.line || claim.cites.line > body.end) return 'outside';
   const key = declaredCaseKey(claim.test);
   if (!callers.some((test) => declaredCaseKey(test) === key)) return 'missed';
   if (ask.packages.get(claim.test.file)?.home !== ask.packages.get(region.file)?.home) return 'foreign';
@@ -105,9 +113,11 @@ function rejection(
   const attempts = held.ends.flatMap((one) => one?.attempts ?? []);
   if (region.move === 'red') {
     if (attempts.includes('passed')) return 'passing';
-    return attempts.includes('failed') ? undefined : 'unknown';
+    return attempts.some(failing) ? undefined : 'unknown';
   }
-  // A pin, or a test of a region the change licenses no move for, holds every attempt of every run that entered.
+  // A pin, or a test of a region the change licenses no move for, holds every attempt of every run that entered:
+  // one known failing attempt settles it, whatever another run kept.
+  if (attempts.some(failing)) return 'unstable';
   if (held.ends.some((one) => one?.attempts === undefined)) return 'unknown';
   return attempts.every((ended) => ended === 'passed') ? undefined : 'unstable';
 }

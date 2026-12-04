@@ -38,19 +38,19 @@ function accepted(answer: GrowClosed): string {
 /** The one reason, in words, for an agent deciding to delete the test or change it. */
 function because(reason: GrowRejection, answer: GrowClosed): string {
   const { body, cites, test } = answer;
-  const failed = (answer.attempts ?? []).filter((ended) => ended !== 'passed').length;
+  const failed = (answer.attempts ?? []).filter((ended) => ended !== 'passed' && ended !== 'skipped').length;
   switch (reason) {
     case 'unrecorded': return `the record holds no case \`${test.name}\` in ${test.file}. Run it so the record holds it.`;
-    case 'uncited': return 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.';
-    case 'outside':
-      return body === undefined
-        ? `no \`it\` in ${test.file} declares a body for it, so ${cites!.file}:${cites!.line} is not placed inside the test.`
-        : `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${body.line}-${body.end}.`;
+    case 'uncited':
+      return cites === undefined
+        ? 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.'
+        : 'its body cannot be placed (a data-driven case), so the cited line cannot be checked.';
+    case 'outside': return `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${body!.line}-${body!.end}.`;
     case 'missed': return 'the record does not show it entering the region.';
     case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
     case 'unknown':
-      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no attempt of it, as it keeps none of a case run once, so whether it passes every time is not known.';
-    case 'unstable': return `${failed} of the attempts did not pass. ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
+      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.';
+    case 'unstable': return `${failed} of the attempts failed. ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
   }
 }
