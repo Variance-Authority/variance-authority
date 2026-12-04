@@ -45,7 +45,8 @@ fn a_member_list_that_is_not_one_of_globs_is_refused_naming_the_file() {
 /// checkout that leaves the link out follows its blob's target the same way:
 /// within the checkout, once per directory, and a link that loops, dangles or
 /// climbs out of the checkout is no member, whether the target is on disk or
-/// left out too.
+/// left out too. A link the cone keeps whose target it leaves out is followed
+/// as well: the member is the target's, not the link's spelling.
 #[cfg(unix)]
 #[test]
 fn a_sparse_checkout_follows_a_left_out_member_link_as_a_full_checkout_does() {
@@ -64,9 +65,9 @@ fn a_sparse_checkout_follows_a_left_out_member_link_as_a_full_checkout_does() {
     crate::git_fixture::commit(&root);
     let full = named(&root);
     assert_eq!(full, ["root", "a", "b"]);
-    for cone in ["actual", "tools"] {
+    for (cone, left_out) in [("actual", "packages/a"), ("tools", "packages/a"), ("packages", "actual/a")] {
         git(&root, &["sparse-checkout", "set", "--cone", cone]);
-        assert!(std::fs::symlink_metadata(root.join("packages/a")).is_err(), "the cone leaves the link out");
+        assert!(std::fs::symlink_metadata(root.join(left_out)).is_err(), "the cone leaves {left_out} out");
         assert_eq!(named(&root), full, "cone {cone}");
         git(&root, &["sparse-checkout", "set", "--cone", "--sparse-index", cone]);
         assert_eq!(named(&root), full, "cone {cone}, sparse index");

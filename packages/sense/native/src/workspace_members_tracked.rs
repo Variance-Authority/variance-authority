@@ -41,12 +41,14 @@ impl Tracked {
         Some(rest.replace(std::path::MAIN_SEPARATOR, "/"))
     }
 
-    /// `path` with every symbolic link the checkout leaves out on its way
-    /// followed, as the disk follows the links a full checkout writes: the
-    /// link's text, resolved from its directory. `None` where a link climbs out
-    /// of the root, or links follow links more than [`HOPS`] times, as a loop
-    /// does: a full checkout finds nothing there either. A name the disk holds
-    /// is the disk's to follow, and a path outside the root is itself.
+    /// `path` with every symbolic link on its way followed, as the disk follows
+    /// the links a full checkout writes: the link's text, resolved from its
+    /// directory, whether the checkout wrote the link or left it out, so that a
+    /// link it wrote to a target it left out reaches the target. `None` where a
+    /// left-out link climbs out of the root, or links follow links more than
+    /// [`HOPS`] times, as a loop does: a full checkout finds nothing there
+    /// either. A link on disk that climbs out of the root is the disk's to
+    /// follow, and a path outside the root is itself.
     fn resolved(&self, path: &Path) -> Option<PathBuf> {
         let Some(rest) = self.relative(path) else { return Some(path.to_owned()) };
         let mut pending: Vec<String> = rest.split('/').filter(|name| !name.is_empty()).rev().map(str::to_owned).collect();
@@ -55,8 +57,9 @@ impl Tracked {
         while let Some(name) = pending.pop() {
             let next = at.join(&name);
             let target = match fs::symlink_metadata(&next) {
+                Ok(held) if held.file_type().is_symlink() => fs::read_link(&next).ok().filter(|target| self.relative(&at.join(target)).is_some()),
                 Ok(_) => None,
-                Err(_) => self.relative(&next).and_then(|file| self.left_out.link(&file)),
+                Err(_) => self.relative(&next).and_then(|file| self.left_out.link(&file).map(PathBuf::from)),
             };
             let Some(target) = target else {
                 at = next;
@@ -250,7 +253,11 @@ impl Tracked {
                 for entry in listing {
                     let entry = entry.map_err(|why| format!("{} could not be listed: {why}", at.display()))?;
                     if let Ok(child) = entry.file_name().into_string() {
-                        candidates.push((child, entry.path().is_dir()));
+                        // A link the checkout wrote to a target it left out is a
+                        // directory where the target is one.
+                        let link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+                        let directory = entry.path().is_dir() || link && self.is_dir(&at.join(&child));
+                        candidates.push((child, directory));
                     }
                 }
             }
