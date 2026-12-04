@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use rayon::ThreadPoolBuilder;
 
 use super::GraphOptions;
-use crate::acquire::{read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
+use crate::acquire::{absent, read_all, read_git, Answer, Outcome, TreeObjects, LARGEST_FILE};
 use crate::emitted::{Emitted, Listing};
 use crate::git::{self, Oid};
 use crate::parse_origin::FromBlob;
@@ -220,14 +220,16 @@ pub(super) fn read_kept(
     kept: Kept,
     from_blob: &FromBlob,
 ) -> (Vec<Answer>, Vec<bool>) {
-    let hits: Vec<Option<(crate::read::Read, String)>> = files
+    let hits = files
         .iter()
         .zip(&oids)
         .map(|(file, oid)| {
             let identity = git::spell(oid.as_ref()?);
-            Some((held(root, file, &identity, largest_file, kept)?, identity))
+            let (read, left_out) = held(root, file, &identity, largest_file, kept)?;
+            Some((read, identity, left_out))
         })
         .collect();
+    let hits = confirmed(root, store, files, hits);
     let (unread, unread_oids): (Vec<String>, Vec<Option<Oid>>) = files
         .iter()
         .zip(oids)
@@ -238,7 +240,7 @@ pub(super) fn read_kept(
     let (fresh, named) = if unread.is_empty() {
         (Vec::new(), Vec::new())
     } else {
-        read_git(store.objects(Path::new(root), unread.len()).as_deref(), root.to_owned(), unread.clone(), unread_oids.clone(), largest_file, digests, readers, true)
+        read_git(store, root.to_owned(), unread.clone(), unread_oids.clone(), largest_file, digests, readers, true)
     };
     for ((file, oid), named) in unread.iter().zip(&unread_oids).zip(named) {
         if let Some(oid) = oid {
@@ -250,9 +252,11 @@ pub(super) fn read_kept(
 
 /// Read `files` off the disk, answering from `kept` every one `identities`
 /// names content it holds for, checking working bytes for Git identities; with each answer,
-/// whether `kept` gave it.
+/// whether `kept` gave it. A file the disk does not hold is the blob its Git identity names.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read_held(
     root: &str,
+    store: &TreeObjects,
     files: &[String],
     identities: &[String],
     largest_file: Option<u32>,
@@ -260,21 +264,67 @@ pub(super) fn read_held(
     readers: Option<u32>,
     kept: Kept,
 ) -> (Vec<Answer>, Vec<bool>) {
-    let hits: Vec<Option<(crate::read::Read, String)>> = files
+    let hits = files
         .iter()
         .enumerate()
         .map(|(row, file)| {
             let identity = identities.get(row).filter(|identity| !identity.is_empty())?;
-            Some((held(root, file, identity, largest_file, kept)?, identity.clone()))
+            let (read, left_out) = held(root, file, identity, largest_file, kept)?;
+            Some((read, identity.clone(), left_out))
         })
         .collect();
-    let unread: Vec<String> = files.iter().zip(&hits).filter(|(_, hit)| hit.is_none()).map(|(file, _)| file.clone()).collect();
-    let fresh = if unread.is_empty() { Vec::new() } else { read_all(root.to_owned(), unread, largest_file, digests, readers, true) };
+    let hits = confirmed(root, store, files, hits);
+    let (unread, oids): (Vec<String>, Vec<Option<Oid>>) = files
+        .iter()
+        .enumerate()
+        .zip(&hits)
+        .filter(|(_, hit)| hit.is_none())
+        .map(|((row, file), _)| (file.clone(), identities.get(row).and_then(|identity| git::parse_oid(identity.strip_prefix("git:")?.as_bytes()))))
+        .unzip();
+    let fresh = if unread.is_empty() {
+        Vec::new()
+    } else {
+        let mut read: Vec<_> = read_all(root.to_owned(), unread.clone(), largest_file, digests, readers, true).into_iter().map(|answer| (answer, false)).collect();
+        absent(store, root, &unread, |row| oids[row], &mut read, largest_file, digests, true);
+        read.into_iter().map(|(answer, _)| answer).collect()
+    };
     around(hits, fresh)
 }
 
-/// What `kept` holds for `file` under `identity`, when this scan would parse it.
-fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept: Kept) -> Option<crate::read::Read> {
+/// Every hit, but one for a file the disk does not hold whose blob a scan of
+/// it would not parse — not held, not a regular blob, or one checkout would
+/// rewrite: that one is read again, so its record never depends on what a
+/// cache held.
+fn confirmed(root: &str, store: &TreeObjects, files: &[String], hits: Vec<Option<(crate::read::Read, String, bool)>>) -> Vec<Option<(crate::read::Read, String)>> {
+    let asked: Vec<(usize, Oid)> = hits
+        .iter()
+        .enumerate()
+        .filter_map(|(row, hit)| {
+            let (_, identity, true) = hit.as_ref()? else { return None };
+            Some((row, git::parse_oid(identity.strip_prefix("git:")?.as_bytes())?))
+        })
+        .collect();
+    let mut hits: Vec<_> = hits.into_iter().map(|hit| hit.map(|(read, identity, _)| (read, identity))).collect();
+    if asked.is_empty() {
+        return hits;
+    }
+    let at = Path::new(root);
+    let pairs: Vec<(&str, gix_hash::ObjectId)> = asked.iter().map(|(row, oid)| (files[*row].as_str(), gix_hash::ObjectId::from_bytes_or_panic(oid))).collect();
+    let read = match (store.held(at), store.rewrites(at)) {
+        (Some(objects), Some(rewrites)) => crate::git_store::committed(&objects, rewrites, at, &pairs, u64::MAX),
+        _ => Vec::new(),
+    };
+    for (at, (row, _)) in asked.iter().enumerate() {
+        if !matches!(read.get(at), Some(crate::git_store::Committed::Blob(_))) {
+            hits[*row] = None;
+        }
+    }
+    hits
+}
+
+/// What `kept` holds for `file` under `identity`, when this scan would parse
+/// it, and whether the disk does not hold the file.
+fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept: Kept) -> Option<(crate::read::Read, bool)> {
     let read = kept(identity, file)?;
     // A parse is kept whatever limit read it, so one over this scan's is read again, to be
     // declined; a reader that measured nothing leaves the size to the file on disk, and a
@@ -289,14 +339,20 @@ fn held(root: &str, file: &str, identity: &str, largest_file: Option<u32>, kept:
     }
     if let Some(hex) = identity.strip_prefix("git:") {
         let oid = git::parse_oid(hex.as_bytes())?;
-        let file = std::fs::File::open(path).ok()?;
+        // A file the disk does not hold is the blob its identity names, where a
+        // scan reads that blob (`confirmed`).
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some((read, true)),
+            Err(_) => return None,
+        };
         let mut source = Vec::new();
         file.take(limit + 1).read_to_end(&mut source).ok()?;
         if source.len() as u64 > limit || !crate::parse_origin::names(&oid, &source) {
             return None;
         }
     }
-    Some(read)
+    Some((read, false))
 }
 
 /// Every row in order: a hit as `kept` gave it, a miss as `fresh` read it.

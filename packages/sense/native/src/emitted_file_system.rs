@@ -111,7 +111,10 @@ impl FileSystem for Emitted {
             Origin::Disk if self.known(path).map_or_else(|| self.absent(path), |known| known != Known::File) => Err(not_found()),
             Origin::Disk => {
                 self.see(path, Look::Whole);
-                std::fs::read(path)
+                match &self.left_out {
+                    Some(left_out) => left_out.bytes(path),
+                    None => std::fs::read(path),
+                }
             }
             Origin::Source(source) => {
                 self.see(&source, Look::Whole);

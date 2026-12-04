@@ -1,7 +1,8 @@
 //! What one module reads, as TypeScript asks for it with source text it already
 //! holds: the oxc parse for a module, and the tree-sitter readers for the other
-//! languages. Each call answers with JSON and does its work in [`crate::read`] or
-//! [`crate::languages`].
+//! languages, and the checkout's texts of files. Each call answers with JSON
+//! and does its work in [`crate::read`], [`crate::languages`] or
+//! [`crate::git_store`].
 
 use napi_derive::napi;
 
@@ -37,23 +38,31 @@ pub fn read_language(_language: String, _source: String) -> Option<String> {
     None
 }
 
-/// Each file's text, read on every core, in the order asked: `null` where no
-/// file is there, as `readFileSync`'s `ENOENT`. Bytes that are not UTF-8 read as
-/// U+FFFD, as `readFileSync(path, 'utf8')` reads them; any other failure to
-/// read is an error naming the file.
+/// One file's text, or why it is not read.
+#[napi(object)]
+pub struct CheckoutText {
+    pub text: Option<String>,
+    pub unread: Option<String>,
+}
+
+/// Each of `paths`' text, read on every core, in the order asked. Bytes that
+/// are not UTF-8 read as U+FFFD, as `readFileSync(path, 'utf8')` reads them.
+///
+/// Each path, relative to `root` or absolute under it, is read as the checkout
+/// holds it: off the disk, or for a file a sparse checkout leaves out, its
+/// committed blob; the reason where git holds no blob for it either, or the
+/// disk refuses it, and `null` where neither the disk nor git holds it. The
+/// files the disk does not hold are asked of git together, once.
 /// bound: the paths the caller names
 #[napi(catch_unwind)]
-pub fn read_texts(paths: Vec<String>) -> napi::Result<Vec<Option<String>>> {
-    use rayon::prelude::*;
-    paths
-        .par_iter()
-        .map(|path| match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(match String::from_utf8(bytes) {
-                Ok(text) => text,
-                Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
-            })),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(napi::Error::from_reason(format!("`{path}`: {error}"))),
-        })
-        .collect()
+pub fn read_texts(paths: Vec<String>, root: String) -> napi::Result<Vec<Option<CheckoutText>>> {
+    let texts = crate::git_store::checkout_texts(std::path::Path::new(&root), &paths);
+    Ok(texts.into_iter().map(|text| text.map(|text| match text {
+        Ok(text) => CheckoutText { text: Some(text), unread: None },
+        Err(why) => CheckoutText { text: None, unread: Some(why) },
+    })).collect())
 }
+
+#[cfg(all(test, unix))]
+#[path = "read_napi_tests.rs"]
+mod tests;

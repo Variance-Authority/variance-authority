@@ -69,6 +69,7 @@ pub struct RecordColumns {
     unresolved: Vec<u32>,
     unresolved_present: Vec<u8>,
     unknown: Vec<u32>,
+    not_held: Vec<u8>,
     witnesses: Vec<u32>,
     targets: Vec<u32>,
     targets_present: Vec<u8>,
@@ -112,6 +113,7 @@ impl RecordColumns {
             columns.unresolved_present.push(u8::from(record.unresolved.is_some()));
             columns.unresolved_value.extend(record.unresolved.iter().flatten().map(|value| id(value)));
             columns.unknown.push(strings.optional(record.unknown.as_deref()));
+            columns.not_held.push(u8::from(record.not_held));
         }
         columns.open();
         columns
@@ -170,6 +172,7 @@ impl RecordColumns {
             u32s("records.unresolved", self.unresolved),
             u8s("records.unresolved-present", self.unresolved_present),
             u32s("records.unknown", self.unknown),
+            u8s("records.not-held", self.not_held),
             u32s("records.witnesses", self.witnesses),
             u32s("records.targets", self.targets),
             u8s("records.targets-present", self.targets_present),

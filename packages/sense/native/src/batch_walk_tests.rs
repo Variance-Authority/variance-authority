@@ -121,3 +121,32 @@ fn an_empty_wave_reads_and_resolves_nothing() {
     );
     assert!(read.is_empty() && kept.is_empty() && targets.is_empty());
 }
+
+/// A parse kept for a file the checkout leaves out stands for it only where
+/// git's objects hold its blob: a `blob:none` clone that never fetched it
+/// records it as not held, whatever another checkout's parse a cache holds.
+#[test]
+fn a_kept_parse_of_a_file_whose_blob_is_not_held_is_read_again_as_not_held() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("walk-kept-not-held", &[("in.ts", b"export const kept = 1;\n"), ("out.ts", b"export const left = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out.ts"]);
+    std::fs::remove_file(root.join("out.ts")).unwrap();
+    let hex = git(&root, &["rev-parse", "HEAD:out.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&hex[..2]).join(&hex[2..])).unwrap();
+    let kept = |_: &str, file: &str| Some(crate::read_any::read_file(file, "export const left = 2;\n", &oxc_allocator::Allocator::default(), true));
+
+    let (read, answered) = read_held(
+        root.to_str().unwrap(),
+        &TreeObjects::default(),
+        &["out.ts".to_owned()],
+        &[format!("git:{hex}")],
+        None,
+        Some(true),
+        None,
+        &kept,
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(answered, [false], "the kept parse does not stand for a blob git does not hold");
+    assert!(read[0].0.unknown.as_deref().is_some_and(|unknown| unknown.contains("out.ts is not held")), "{:?}", read[0].0.unknown);
+}
