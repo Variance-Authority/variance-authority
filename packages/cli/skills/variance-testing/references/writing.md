@@ -12,18 +12,20 @@ assertions; nothing here asks for a library or a format.
 The code says what somebody wrote, not what belongs there. Before you open the
 region, write what it promises, from the task, the issue, the docs, the types
 and the names: its inputs, its outputs, its errors, and what must not change.
-Then read the code and note where the two differ. Each difference is a question:
-a defect, a reasoned trade-off, or a better idea than the one you wrote. A pin
-answers it only as "the code does this today".
 
-Write the requirement as rules, then one example per rule, then the open
-questions. An example is a case: a starting state, one act, one expected
-result. A rule with no example has no test yet; an example with no rule is a
-pin. An open question is asked, or the smaller behaviour is chosen and named.
+Write it as rules, then one example per rule, then the open questions. An
+example is a case: a starting state, one act, one expected result. A rule with
+no example has no test yet; an example with no rule is a pin. An open question
+is asked, or the smaller behaviour is chosen and named.
 
-A bug report is a requirement already broken. It starts from a red test that
-reproduces it, and the fix makes that test pass. The fix names the invariant:
-what the maintainer changed is what the test asserts.
+Only then read the code, and note where it differs from what you wrote. Each
+difference is a question: a defect, a reasoned trade-off, or a better idea than
+yours. A pin answers it only as "the code does this today".
+
+A bug report is a requirement already broken, so it starts from a red test, as
+the skill's
+[reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says. The
+fix names the invariant: what the maintainer changed is what the test asserts.
 
 ## Find the state machine the code does not declare
 
@@ -50,11 +52,10 @@ Then the tests follow from the table:
 - An invariant that holds in every state, asserted after each transition, such
   as "a closed stream holds no handle".
 
-Each test fails when its own transition is broken, and only then. The move pays
-from three states up, on code that holds state; a pure function, or a state
-the types already make impossible, needs none of it. Past five or so states,
-write the events as a sequence a generator walks, and assert the invariant
-after every step, rather than one test per cell.
+Each test fails when its own transition is broken, and only then. The move does
+not pay where there is no state to track: a pure function, a flag that is read
+in one place, or a state the types already make impossible. There one example
+per rule is the whole of it.
 
 ## Find what the code must keep true
 
@@ -64,15 +65,19 @@ An invariant is a fact every run keeps. Find them in order of trust:
 2. Relations between two runs, which need no expected answer: a round trip
    gives the input back, running twice equals running once, the order of
    independent inputs does not matter, a cached result equals a fresh one.
-3. What the suite already asserts. List those assertions with their lines:
-   that list is the inventory, and a new test comes from the gap against it.
+3. What the suite already asserts: that list is the inventory, and a new test
+   comes from the gap against it. For a test with an Eyes journal,
+   `ask test-claims` lists its recorded assertions, as
+   [the skill](../SKILL.md#hold-a-test-against-what-its-name-says) says; read
+   the source for the rest.
 4. What recorded values suggest, such as an argument that is never empty. That
    is a hypothesis, kept only once a break shows a test noticing it.
 
-Assert an invariant at the boundary whose signal establishes it, as the skill's
-[reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says, and in a state machine after each transition. If a refactor that keeps
-behaviour would turn the test red, the assertion reads the implementation, not
-the contract. If the effect shows nowhere, make it observable first:
+Assert an invariant at the boundary whose signal establishes it, as the
+[reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says, and
+in a state machine after each transition. If a refactor that keeps behaviour
+would turn the test red, the assertion reads the implementation, not the
+contract. If the effect shows nowhere, make it observable first:
 [observability](observability.md).
 
 ## Show the test notices a break
@@ -81,8 +86,9 @@ Entering a region proves nothing. A claim stands on one of three rungs, and it
 names the rung it ran:
 
 - **Reached:** a test entered the region. `covering` says this.
-- **Checked:** an assertion reads a value the region produced. You follow it
-  in the test and its story, and cite the line.
+- **Checked:** an assertion reads a value the region produced, judged and cited
+  as [before you edit](../SKILL.md#before-you-edit-understand-then-turn-it-red)
+  says.
 - **Broken:** you broke the region, ran the test, and saw it fail, as
   [after the change](../SKILL.md#after-the-change-what-it-left-unpinned) says.
 
@@ -91,10 +97,6 @@ red but breaking the branch you named does not, the assertion is too coarse;
 narrow it. For a real bug, revert the fix: the test fails on the faulty code
 and passes on the fixed code. That is the strongest rung, because a real fault
 need not resemble any line you would think to break.
-
-A test that enters code and asserts nothing about its result is entering, not
-checking. A crash can still notice a break; say so, and call it the weak
-oracle it is.
 
 ## Write it to be read
 
@@ -111,35 +113,24 @@ A reader decides from the test alone whether it is right. So:
   derived from the input the way the code derives it.
 - **Repetition over indirection.** A helper hides setup the reader needs to
   judge the case; share only what no case varies.
-- **A snapshot is a record, not a requirement.** It says the output did not
-  change, never that it is right; accepting one decides nothing.
+- **A snapshot is a record, not a requirement**: it says the output did not
+  change, never that it is right, as the reminder says of any baseline.
 
 ## A test of a user interface
 
 The same rules, at the boundary a person sees:
 
-- A test covers one experience: a goal, the state it starts from, and the
-  outcome the person gets. Name it so: "submitting valid billing reaches
-  payment".
-- Assert what a person perceives: a role, an accessible name, text, a URL, a
-  dialog. Query by role, label or text first; a test id is the last resort.
-- Before writing the test, list every place the action can end: success, a
+- **One behaviour** is one experience: a goal, the state it starts from, and
+  the outcome the person gets. **The name** says it: "submitting valid billing
+  reaches payment".
+- **The requirement** lists every place the action can end: success, a
   validation error, a sign-in interrupt, an empty or failed result, a dialog
   over the page. Take them from the requirement and the handlers, not from one
   run. The test expects one, and when it fails it says where the app went
-  instead, or the failure leaves you reading the page to find out.
-- Put the queries and mechanics of a complex part, such as a form, a
-  combobox or a dialog, behind one object named for it, whose methods are what
-  a person can do there. A simple control needs none. Expectations stay in the
-  test, so the object reads as what the part offers, not as a bag of
-  selectors.
-- Reach a precondition through the app's own entry: an API call, seeded data,
-  a state the app can be started in. Drive the UI only for the experience
-  under test.
-- Say which part an assertion reads, so a test written against one part does
-  not pass because another part showed the same text.
-
-Waiting and absence follow the skill's
-[reminder](../SKILL.md#reminder-of-opportunities-and-best-practices): wait for
-a positive sign that the answer arrived, never a fixed sleep, and check an
-absence only after it.
+  instead.
+- **One act**: reach the starting state through the app's own entry, such as
+  seeded data or a state the app can be started in, and drive the interface
+  only for the experience under test.
+- **The boundary** is what a person perceives: a role, an accessible name,
+  text, a URL, a dialog. Query by role, label or text first; a test id is the
+  last resort.
