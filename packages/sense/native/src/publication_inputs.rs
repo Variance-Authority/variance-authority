@@ -69,7 +69,12 @@ pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
 }
 
 fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
-    let mut entries = fs::read_dir(path)?.map(|entry| {
+    listing_where(path, |_| true)
+}
+
+/// [`listing`] of the names in directory `path` that `keep` accepts.
+pub(crate) fn listing_where(path: &Path, keep: impl Fn(&std::ffi::OsStr) -> bool) -> io::Result<(Vec<String>, String)> {
+    let mut entries = fs::read_dir(path)?.filter(|entry| entry.as_ref().map_or(true, |entry| keep(&entry.file_name()))).map(|entry| {
         let entry = entry?;
         let kind = entry.file_type()?;
         // A link renamed over another of the same name moves where a name resolves, and nothing else in the listing.

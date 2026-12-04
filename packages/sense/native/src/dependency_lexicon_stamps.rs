@@ -8,7 +8,9 @@
 //! names, and a path with nothing there as missing, each with the stamp taken before it was read. A stamp that
 //! moved is settled by the bytes or the names, so a file touched with its bytes unchanged keeps the catalogue.
 //! The `node_modules` directories an owner resolves through are held too, because a package added, removed or
-//! relinked changes what a specifier means without touching a file the catalogue read.
+//! relinked changes what a specifier means without touching a file the catalogue read. They are held by the names
+//! a bare specifier can reach, which never begin with `.`: a tool's cache or a package manager's state file there
+//! moves nothing, and a `node_modules` holding no package is held as no directory at all.
 
 // compass: variance-authority.reach.relations
 
@@ -19,7 +21,7 @@ use std::path::Path;
 use rayon::prelude::*;
 
 use super::{Api, Owner};
-use crate::publication_inputs::{observed, stands, State};
+use crate::publication_inputs::{listing_where, observed, probed, stands, Kind, State};
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
@@ -45,6 +47,39 @@ fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
         }
     }
     found
+}
+
+/// Whether `at` is one of the [`directories`]: a `node_modules`, or a scope directory inside one.
+fn is_modules(at: &str) -> bool {
+    let path = Path::new(at);
+    let named = |path: &Path, name: &str| path.file_name().is_some_and(|found| found == name);
+    named(path, "node_modules")
+        || path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('@')) && path.parent().is_some_and(|parent| named(parent, "node_modules"))
+}
+
+/// What a specifier can reach in the `node_modules` or scope directory at `path`: its names that do not begin with
+/// `.`, as a listing of them vouches for, or missing when there is none.
+fn reachable(path: &Path) -> State {
+    match probed(path, true) {
+        State::Kind(Kind::Directory) => {
+            let stamp = crate::file_stamp::stamp(path);
+            match (listing_where(path, |name| !name.as_encoded_bytes().starts_with(b".")), stamp) {
+                (Ok((names, _)), _) if names.is_empty() => State::Missing,
+                (Ok((_, digest)), Some(stamp)) => State::Names { stamp, digest },
+                _ => State::Unknown,
+            }
+        }
+        other => other,
+    }
+}
+
+/// Whether `state`, seen at the `node_modules` or scope directory at `path` by [`reachable`], still stands.
+fn reaches(path: &Path, state: &State) -> bool {
+    match state {
+        State::Names { stamp, digest } => crate::file_stamp::stamp(path).as_ref() == Some(stamp)
+            || matches!(reachable(path), State::Names { digest: now, .. } if now == *digest),
+        state => reachable(path) == *state,
+    }
 }
 
 /// The `skills/` directories beside the manifests one entry was read from.
@@ -100,6 +135,7 @@ pub(super) fn held_as(root: &Path, paths: Vec<String>, read: &HashMap<String, St
         let seen = match (read.get(&at), held.get(at.as_str())) {
             (Some(state), _) => encoded(state),
             (None, Some(held)) => (*held).to_owned(),
+            (None, None) if is_modules(&at) => encoded(&reachable(&root.join(&at))),
             (None, None) => encoded(&observed(&root.join(&at))),
         };
         (at, seen)
@@ -123,6 +159,8 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
 
 /// The held paths where what was seen no longer stands.
 pub(super) fn moved<'a>(root: &Path, stamps: &[(&'a str, &'a str)]) -> Vec<&'a str> {
-    stamps.par_iter().filter(|(at, held)| !serde_json::from_str(held).is_ok_and(|state| stands(&root.join(at), &state)))
+    stamps.par_iter().filter(|(at, held)| !serde_json::from_str(held).is_ok_and(|state| {
+        if is_modules(at) { reaches(&root.join(at), &state) } else { stands(&root.join(at), &state) }
+    }))
         .map(|(at, _)| *at).collect()
 }
