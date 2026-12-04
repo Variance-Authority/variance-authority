@@ -71,50 +71,95 @@ export interface ImmutableLog {
  * there, and `dropped` counts what it cost.
  */
 export async function openImmutableLog(path: string): Promise<ImmutableLog> {
+  const read = await followLog(path, bytes);
+  if (read.kind === 'none') return logAt(path, [], [], false, false);
+  if (read.kind === 'legacy') return logAt(path, [], [read.bytes], true, true);
+  const count = read.segments.length;
+  return logAt(path, read.references.slice(0, count), read.segments, false, true, read.references.length - count, read.late);
+}
+
+/** How a reader holds a segment it opened, and lets go of one it does not keep. */
+export interface SegmentOpener<S> {
+  /** The segment at `file`, open, with its length. Throws when it cannot be opened. */
+  open(file: string): Promise<{ readonly held: S; readonly length: number }>;
+  release(held: S): void;
+}
+
+/** What a read of the manifest at a path found: nothing, a legacy single file, or a chain's valid prefix, held. */
+export type FollowedLog<S> =
+  | { readonly kind: 'none'; readonly error: unknown }
+  | { readonly kind: 'legacy'; readonly bytes: Buffer }
+  | {
+      readonly kind: 'chain';
+      /** Everything the manifest names; `segments` holds a prefix of it. */
+      readonly references: readonly SegmentReference[];
+      readonly segments: readonly S[];
+      /** How many of the segments not held were lost to writers rather than damage. */
+      readonly late: number;
+    };
+
+/** Each segment's bytes: what {@link openImmutableLog} folds. */
+const bytes: SegmentOpener<Buffer> = {
+  async open(file) {
+    const held = await readFile(file);
+    return { held, length: held.length };
+  },
+  release() {},
+};
+
+/**
+ * The chain at `path`, each segment opened by `opener` and checked against
+ * the length the manifest names: the one reader of a manifest that may move,
+ * for the index's chain and for the questions' store alike. A segment that
+ * is missing or of another length ends the chain there. A writer removes the
+ * segments its manifest stopped naming, so a segment missing under a manifest
+ * that has since moved is a read that lost the race, not a damaged chain, and
+ * the manifest is read again, up to {@link MOVED_ATTEMPTS} times.
+ */
+export async function followLog<S>(path: string, opener: SegmentOpener<S>): Promise<FollowedLog<S>> {
   named(path);
   for (let attempt = 1; ; attempt += 1) {
-    let bytes: Buffer;
+    let manifest: Buffer;
     try {
-      bytes = await readFile(path);
+      manifest = await readFile(path);
     } catch (error) {
       if (!missing(error)) throw error;
-      return logAt(path, [], [], false, false);
+      return { kind: 'none', error };
     }
+    if (!manifest.subarray(0, MAGIC.length).equals(MAGIC)) return { kind: 'legacy', bytes: manifest };
 
-    if (!bytes.subarray(0, MAGIC.length).equals(MAGIC)) {
-      return logAt(path, [], [bytes], true, true);
-    }
-
-    const references = decodeManifest(bytes);
-    const directory = segmentDirectory(path);
+    const references = decodeManifest(manifest);
     const read = await Promise.all(references.map(async (reference) => {
+      let opened;
       try {
-        const segment = await readFile(join(directory, fileName(reference.digest)));
-        // The digest names the file, computed by the writer from the bytes it
-        // renamed into place: hashing them again on every open was most of its cost.
-        return segment.length === reference.length ? segment : undefined;
+        opened = await opener.open(segmentPath(path, reference.digest));
       } catch {
         return undefined;
       }
+      // The digest names the file, computed by the writer from the bytes it
+      // renamed into place: hashing them again on every open was most of its cost.
+      if (opened.length === reference.length) return opened;
+      opener.release(opened.held);
+      return undefined;
     }));
     const valid = read.findIndex((segment) => segment === undefined);
-    // A writer removes the segments its manifest stopped naming, so a segment
-    // missing under a manifest that has since moved is a read that lost the
-    // race, not a damaged chain.
-    const raced = valid !== -1 && await moved(path, bytes);
-    if (raced && attempt < MOVED_ATTEMPTS) continue;
     const count = valid === -1 ? read.length : valid;
+    const release = (from: number) => { for (const segment of read.slice(from)) if (segment !== undefined) opener.release(segment.held); };
+    let raced: boolean;
+    try {
+      raced = valid !== -1 && await moved(path, manifest);
+    } catch (error) {
+      release(0);
+      throw error;
+    }
+    if (raced && attempt < MOVED_ATTEMPTS) {
+      release(0);
+      continue;
+    }
+    release(count);
+    const segments = read.slice(0, count).map((segment) => segment!.held);
     // Nothing left is no answer, late or not.
-    const late = raced && count > 0 ? references.length - count : 0;
-    return logAt(
-      path,
-      references.slice(0, count),
-      read.slice(0, count) as Buffer[],
-      false,
-      true,
-      references.length - count,
-      late,
-    );
+    return { kind: 'chain', references, segments, late: raced && count > 0 ? references.length - count : 0 };
   }
 }
 

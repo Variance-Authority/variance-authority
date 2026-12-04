@@ -74,7 +74,7 @@ export async function readWorkspaceSnapshot(
   let rows: string;
   let opened: ReturnType<typeof openHelpStore>;
   try {
-    const files = openQuestionsStore(at);
+    const files = await openQuestionsStore(at);
     try {
       [bytes, rows] = [await readOpen(files.rows.fd), files.rows.digest];
       opened = openHelpStore(bytes, readFileSync(files.head.fd));
@@ -119,9 +119,9 @@ export async function readWorkspaceSnapshot(
  * either segment is not the length the manifest names — a store cut short no
  * reader opens.
  */
-export function publishedHead(root: string, index: string): StoreHead | undefined {
+export async function publishedHead(root: string, index: string): Promise<StoreHead | undefined> {
   try {
-    const files = openQuestionsStore(workspaceSnapshotPath(index));
+    const files = await openQuestionsStore(workspaceSnapshotPath(index));
     let held: StoreHead | undefined;
     try { held = storeHeadOf(readFileSync(files.head.fd)); } finally { files.close(); }
     return held !== undefined && held.root === realpathSync(resolve(root)) ? held : undefined;
@@ -135,7 +135,7 @@ const readOpen = promisify((fd: number, done: (error: NodeJS.ErrnoException | nu
 
 /** When the value at `index` was published, as {@link publishedHead} reads it for the checkout at `root`. */
 export async function publishedGeneration(root: string, index: string): Promise<string | undefined> {
-  return publishedHead(root, index)?.generatedAt;
+  return (await publishedHead(root, index))?.generatedAt;
 }
 
 /**

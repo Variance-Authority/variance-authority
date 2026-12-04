@@ -13,7 +13,7 @@
 use std::fs::File;
 use std::io;
 
-use crate::index_chain::{manifest_references_of, Reference};
+use crate::index_chain::{open_chain, Reference};
 use crate::log::{self, LogSegment, Over};
 
 /// One published store, as its manifest names it.
@@ -30,8 +30,8 @@ impl StoreFiles {
     /// a head, or either is missing or of another length: a single-file store of an earlier version is not read,
     /// and is published again.
     ///
-    /// A segment gone from under a manifest that moved since it was read was replaced by the writer that moved
-    /// it, and the manifest is read again.
+    /// The index's chain reader opens it ([`open_chain`]), so a segment gone from under a manifest that moved
+    /// since it was read is followed to the manifest the writer that moved it left.
     pub(crate) fn read(at: &str) -> io::Result<Self> {
         Self::opened(at).map(|(held, _, _)| held)
     }
@@ -39,28 +39,14 @@ impl StoreFiles {
     /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
     /// returns leaves what was opened as it was read.
     pub(crate) fn opened(at: &str) -> io::Result<(Self, File, File)> {
-        let mut tries = 0;
-        loop {
-            let published = std::fs::read(at)?;
-            match Self::opened_from(at, published.clone()) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound && tries < 3 && std::fs::read(at)? != published => tries += 1,
-                opened => return opened,
-            }
-        }
-    }
-
-    fn opened_from(at: &str, published: Vec<u8>) -> io::Result<(Self, File, File)> {
         let not = || io::Error::new(io::ErrorKind::InvalidData, "not a questions store of this version");
-        let (references, _) = manifest_references_of(&published).ok_or_else(not)?;
-        let [rows, head]: [Reference; 2] = references.try_into().map_err(|_| not())?;
-        let held = Self { published, rows, head, directory: format!("{at}.segments") };
-        // A segment of another length than its manifest names is not the one it names: a cut store is no store.
-        let [head, rows] = [(held.head(), held.head.length), (held.rows(), held.rows.length)].map(|(file, length)| {
-            let file = File::open(file)?;
-            if file.metadata()?.len() != length { return Err(not()) }
-            Ok(file)
-        });
-        Ok((held, head?, rows?))
+        let chain = open_chain::<File>(at).map_err(io::Error::other)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let published = chain.manifest().ok_or_else(not)?.to_vec();
+        // A segment missing, or of another length than its manifest names, is not the one it names: a cut store
+        // is no store.
+        let ([rows, head], [rows_file, head_file]): ([Reference; 2], [File; 2]) =
+            chain.references.try_into().ok().zip(chain.segments.try_into().ok()).ok_or_else(not)?;
+        Ok((Self { published, rows, head, directory: format!("{at}.segments") }, head_file, rows_file))
     }
 
     /// The file the rows are in.
@@ -95,6 +81,6 @@ impl StoreFiles {
 /// The digest the rows are named by, which a later restamp names to say which rows it stamps.
 pub(crate) fn published(at: &str, rows: &[u8], head: &[u8]) -> io::Result<String> {
     let replaced = StoreFiles::read(at).map(|held| held.segments().to_vec()).unwrap_or_default();
-    let added = log::published_as(at, &[], &[rows, head], &replaced)?;
+    let added = log::publish(at, &[], &[rows, head], &replaced)?;
     added.into_iter().next().map(|rows| rows.digest).ok_or_else(|| io::Error::other("the rows were not published"))
 }
