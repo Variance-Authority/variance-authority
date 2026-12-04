@@ -27,8 +27,7 @@ function note(path: string, look: Observation['look'], answer?: string): void {
 }
 
 /**
- * `work`'s value, and every look it took at the disk through this module — a
- * member glob is not one, and the listing of the checkout stands for it: what
+ * `work`'s value, and every look it took at the disk through this module: what
  * a publication keeps so that a later keep asks the disk the same again rather
  * than read the manifests.
  */
@@ -117,4 +116,28 @@ export function globSync(pattern: string, options: { readonly cwd: string }): st
     }
   }
   return fs.globSync(pattern, { cwd: options.cwd });
+}
+
+/**
+ * Notes what a member glob could match, git-ignored directories included: the
+ * names in each directory a wildcard segment lists, and whether each directory
+ * it reaches holds a manifest. A `**` walks to any depth, and nothing kept
+ * over it holds.
+ */
+export function memberGlob(root: string, entry: string, names: readonly string[]): void {
+  if (entry.includes('**')) return note(join(root, entry), 'unknown');
+  let dirs = [root];
+  for (const segment of entry.split('/').filter((part) => part !== '' && part !== '.')) {
+    if (!/[*?[{!]/.test(segment)) {
+      dirs = dirs.map((dir) => join(dir, segment));
+      continue;
+    }
+    dirs = dirs.flatMap((dir) => {
+      if (kindOf(dir) !== 'directory') return [];
+      return readdirSync(dir)
+        .map((child) => join(dir, child))
+        .filter((child) => kindOf(child) === 'directory');
+    });
+  }
+  for (const dir of dirs) for (const name of names) kindOf(join(dir, name));
 }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, realpathSync } from './observed.js';
+import { existsSync, memberGlob, readFileSync, readdirSync, realpathSync } from './observed.js';
 import { dirname, join, posix } from 'node:path';
 import { globSync, isDynamicPattern } from 'tinyglobby';
 import { parse } from 'yaml';
@@ -100,6 +100,7 @@ export function members(root: string, read: (path: string) => Record<string, unk
   add(manifest);
   for (const entry of entries) {
     if (entry.startsWith('!')) continue;
+    if (isDynamicPattern(entry)) memberGlob(root, entry, names);
     const matched = isDynamicPattern(entry)
       ? globSync(manifestGlobs([entry], names), { cwd: root, expandDirectories: false, ignore: NEVER })
       : manifestsIn(root, entry, names);

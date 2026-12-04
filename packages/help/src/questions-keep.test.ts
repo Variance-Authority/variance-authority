@@ -98,6 +98,7 @@ describe('keeping the questions over a listing of the checkout', () => {
   it.each([
     ['a manifest', () => write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './again': './src/index.ts' } }))],
     ['the members', () => write('packages/c/package.json', JSON.stringify({ name: 'c', exports: './src/index.ts' }))],
+    ['an ignored member', () => write('packages/gen/package.json', JSON.stringify({ name: 'gen', exports: './index.js' }))],
     ['the custom conditions of a tsconfig', () => write('packages/a/tsconfig.json', JSON.stringify({ compilerOptions: {} }))],
     ['the config a tsconfig extends', () => write('packages/a/base.json', JSON.stringify({ compilerOptions: {} }))],
     ['an ignored file an entry is probed at', () => write('packages/b/gen/index.d.ts', 'export declare const generated: number;\n')],
