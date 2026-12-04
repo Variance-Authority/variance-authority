@@ -47,6 +47,14 @@ export interface GrowReading {
    * not known, and is joined by address.
    */
   readonly toFrame?: ReadonlyMap<string, readonly Hunk[]>;
+  /**
+   * The commit this record was cut at, when known. A region of it the diff
+   * carries to none of the frame's is joined by its address with the same
+   * region of every other reading cut at this commit, as one cut's are.
+   */
+  readonly cut?: string;
+  /** The suite this record is of, named where a region it measured no line of is said unknown. */
+  readonly suite?: string;
 }
 
 /** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */
@@ -63,6 +71,11 @@ export interface GrowAsk {
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
+  /**
+   * The suites asked about whose records were not read: their cases may run any region the records read leave
+   * without an own test. A suite that loaded a file without instrumenting it is unread for that file too.
+   */
+  readonly unread?: readonly string[];
 }
 
 /** One row of the area: a region, or a region with the parts the record says the same of folded into it. */
@@ -86,6 +99,12 @@ export interface GrowRegion {
   readonly foreign: { readonly files: number; readonly cases: number };
   /** The regions inside it the record says the same of, read as part of it. */
   readonly branches: number;
+  /**
+   * For a region the records read leave without an own test, while a suite asked about measured no line of
+   * its file, not read or loading it uninstrumented: those suites, and what the records read say of it. Its
+   * kind is then `unknown`.
+   */
+  readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
   /** For a region to read: the refs of the first `limit` of those cases, nearest test file first, then the file with the most of them, in {@link GrowArea.tests}. */
@@ -109,6 +128,10 @@ export interface GrowArea {
   readonly tests: readonly GrowTest[];
   /** Asked files no reading recorded and none declares cases in: nothing is known of them. */
   readonly unrecorded: readonly string[];
+  /** Asked files a run loaded without instrumenting them: recorded with no region, so no line of them is measured. */
+  readonly uninstrumented: readonly string[];
+  /** Asked test files: a record declares their cases and measured no line of them. A test file is not code a test guards, so it has no row. */
+  readonly testFiles: readonly { readonly file: string; readonly cases: number }[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
 }
@@ -143,7 +166,7 @@ const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
-  const { all, recorded, files } = joinedRows(readings);
+  const { all, recorded, files, measured } = joinedRows(readings);
   for (const row of all) row.kind = kindOf(row, own);
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
@@ -163,6 +186,12 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const cases = new Set(all.filter((row) => row.touched).flatMap((row) => row.callers!.map(declaredCaseKey)));
   const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
 
+  const unreadOf = (file: string): readonly string[] => [...new Set([
+    ...ask.unread ?? [],
+    // A record that measured no line of the file, or was made before the file existed, read none of it.
+    ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
+      ? [reading.suite ?? `reading ${at + 1}`] : []),
+  ])];
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
@@ -174,9 +203,12 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       const mine = row.callers!.filter((test) => own(test, row.file));
       return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
     }
+    // A suite that measured no line of the file may run what the records read do not: absent is not empty.
+    const suites = unreadOf(row.file);
+    const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
     return {
       region: {
-        id: growId(row.file, row.key), ...base,
+        id: growId(row.file, row.key), ...base, ...unread,
         ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
         move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
       },
@@ -205,11 +237,24 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   for (const one of [...toRead.filter((row) => row.region.role !== 'neighbour'), ...toRead.filter((row) => row.region.role === 'neighbour')]) {
     refs.set(one, one.cited.map(cite));
   }
+  // A file a record declares cases in, each case once however many suites name it.
+  const cased = new Map<string, Set<string>>();
+  for (const { changes } of readings) {
+    for (const change of changes) {
+      for (const test of change.cases) {
+        let named = cased.get(change.file);
+        if (named === undefined) cased.set(change.file, (named = new Set()));
+        named.add(`${test.file}\0${test.name}`);
+      }
+    }
+  }
   return {
     unguarded: unguarded.map((one) => one.region),
     toRead: toRead.map((one) => ({ ...one.region, tests: refs.get(one)! })),
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
+    uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
+    testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
 }
@@ -240,20 +285,22 @@ export interface GrowCallers {
 }
 
 /** Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in one cut, through the diff (`toFrame`) across two. */
-function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[] } {
+function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string> } {
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
   const frames = framesOf(readings);
-  for (const [at, { changes, touched, toFrame }] of readings.entries()) {
+  const measured = new Set<string>();
+  for (const [at, { changes, touched, toFrame, cut }] of readings.entries()) {
     for (const change of changes) {
       if (!files.includes(change.file)) files.push(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
+      if (change.regions.length > 0) measured.add(change.file);
       const lines = touched?.get(change.file) ?? [];
       const functions = change.regions.filter((region) => region.kind === 'function');
       const framed = frames.get(change.file);
       const hunks = framed === undefined || framed === at ? undefined : toFrame?.get(change.file);
-      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, readings[framed!]!.changes.find((one) => one.file === change.file)!.regions, hunks, at);
+      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, readings[framed!]!.changes.find((one) => one.file === change.file)!.regions, hunks, cut ?? `${at}`);
       for (const region of change.regions) {
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
         const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
@@ -271,7 +318,7 @@ function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly 
     row.reach = reachOf(record);
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
   }
-  return { all, recorded, files };
+  return { all, recorded, files, measured };
 }
 
 /** The rows of `area` counted by kind. */
@@ -287,13 +334,13 @@ export function growId(file: string, key: string): string {
 
 /**
  * The reading each file's rows are said in: the first, nearest, reading that
- * recorded the file. A later reading of it joins that one's regions, by address
+ * recorded a region of the file; one that loaded it uninstrumented holds none. A later reading of it joins that one's regions, by address
  * or through its diff to that reading's text.
  */
 export function framesOf(readings: readonly Pick<GrowReading, 'changes'>[]): ReadonlyMap<string, number> {
   const frames = new Map<string, number>();
   for (const [at, { changes }] of readings.entries()) {
-    for (const change of changes) if (change.recorded && !frames.has(change.file)) frames.set(change.file, at);
+    for (const change of changes) if (change.regions.length > 0 && !frames.has(change.file)) frames.set(change.file, at);
   }
   return frames;
 }
@@ -340,9 +387,9 @@ function nearestCallers(records: readonly ReachRecord[], callers: readonly Execu
  * reading's by: the key of the region the diff carries it to (`matchedThrough`,
  * the pairing `coverage` counts two cuts by). A region it carries to none, or
  * to one of another path no edit explains, is a region of its own text, keyed
- * by its reading so it joins nothing.
+ * by its cut so it joins only the same region of a reading cut at that commit.
  */
-function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], reading: number): ReadonlyMap<CoveringRegion, string> {
+function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], cut: string): ReadonlyMap<CoveringRegion, string> {
   const blockOf = (region: CoveringRegion): ExecutionBlock => ({
     kind: region.kind, name: region.name, path: region.address!.split('\0')[1]!, startLine: region.startLine, endLine: region.endLine, source: true, crossings: [],
   });
@@ -353,7 +400,7 @@ function framedKeys(regions: readonly CoveringRegion[], framed: readonly Coverin
   return new Map(regions.map((region, at) => {
     const there = to.get(base[at]!);
     const into = there === undefined ? undefined : framed[now.indexOf(there)]!;
-    return [region, into === undefined ? `${regionKey(region.address!, region.kind)}\0${reading}` : regionKey(into.address!, into.kind)];
+    return [region, into === undefined ? `${regionKey(region.address!, region.kind)}\0${cut}` : regionKey(into.address!, into.kind)];
   }));
 }
 

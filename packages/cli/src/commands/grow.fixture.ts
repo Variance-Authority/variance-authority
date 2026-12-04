@@ -62,14 +62,18 @@ export interface GrowCheckout {
   readonly refundEdited?: true;
   /** A second commit that writes a constant on line 11, outside every function, after the record. */
   readonly moduleEdited?: true;
+  /** A second commit that writes `pay.ts` as this text, after the record. */
+  readonly payEdited?: string;
+  /** A second commit that adds a line to the own test file, after the record. */
+  readonly testEdited?: true;
   /** Every record says it was made at a commit this checkout's git cannot read. */
   readonly unreadCommit?: true;
   /** Package a's test file, in place of {@link PAY_TEST}. */
   readonly payTest?: string;
   /** Every record keeps attempts: those of these whose case its index holds, by the index's id; absent, no record kept any. */
   readonly attempts?: readonly RecordedAttempt[];
-  /** A second commit writing `pay` as its text, and the suites recorded at it; every record then names the commit it was made at. */
-  readonly later?: { readonly pay: string; readonly suites: Readonly<Record<string, GrowIndex>> };
+  /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
+  readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly suites: Readonly<Record<string, GrowIndex>> };
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -135,7 +139,9 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
     if (options.later !== undefined) {
       await write('packages/a/src/pay.ts', options.later.pay);
-      git('commit', '--quiet', '-am', 'later');
+      for (const [file, text] of Object.entries(options.later.add ?? {})) await write(file, text);
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'later');
       for (const [suite, index] of Object.entries(options.later.suites)) await record(suite, index, head());
     }
     if (options.refundEdited === true) {
@@ -148,6 +154,9 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       await write('packages/a/src/pay.ts', PAY.split('\n').map((line, at) => (at === 10 ? 'export const VAT = 2;' : line)).join('\n'));
       git('commit', '--quiet', '-am', 'vat');
     }
+    if (options.payEdited !== undefined) await write('packages/a/src/pay.ts', options.payEdited);
+    if (options.testEdited === true) await write('packages/a/src/pay.test.ts', `${PAY_TEST}// charges once\n`);
+    if (options.payEdited !== undefined || options.testEdited === true) git('commit', '--quiet', '-am', 'edit');
     return at;
   };
 

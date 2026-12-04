@@ -30,7 +30,7 @@ const INTEGRATION: GrowIndex = {
 
 interface Answer {
   readonly read: readonly string[];
-  readonly unguarded: readonly { readonly kind: string; readonly name: string; readonly region: string; readonly reach?: string; readonly role: string; readonly move: string }[];
+  readonly unguarded: readonly { readonly kind: string; readonly name: string; readonly region: string; readonly reach?: string; readonly role: string; readonly move: string; readonly unread?: unknown }[];
   readonly toRead: readonly { readonly name: string; readonly region: string; readonly own: number; readonly tests: readonly string[] }[];
   readonly tests: readonly { readonly name: string }[];
   readonly unrecorded: readonly string[];
@@ -45,13 +45,13 @@ const json = async (root: string, ...argv: string[]): Promise<Answer> => {
 };
 
 describe('variance grow, across suites', () => {
-  it('reads every declared suite, unit first, joins what they say of a region, and names the suite with no record', async () => {
-    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX, e2e: null } });
+  it('reads every declared suite, unit first, and joins what they say of a region', async () => {
+    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX } });
     const area = ['--file', 'packages/a/src/pay.ts,packages/a/src/table.ts,packages/b/src/other.ts', '--function', 'pay'];
     const answer = await json(root, ...area, '--limit', '1');
 
     expect(answer.read).toEqual(['unit', 'integration']);
-    expect(answer.refused).toEqual([{ suite: 'e2e', reason: expect.stringContaining('nothing is recorded') }]);
+    expect(answer.refused).toEqual([]);
     expect(answer.toRead.map((row) => [row.name, row.region, row.tests])).toEqual([['pay', 'function', ['t1']], ['', 'module', ['t2']], ['refund', 'function', ['t2']]]);
     expect(answer.tests.map((test) => test.name)).toEqual(['charges', 'refunds']);
     expect(answer.toRead[0]).toEqual(expect.objectContaining({ name: 'pay', own: 2, foreign: { files: 0, cases: 0 } }));
@@ -68,7 +68,48 @@ describe('variance grow, across suites', () => {
     expect(out).toContain('\nUnknown: the record cannot say whether any test runs it.');
     expect(out).toContain('    no case runs it; a case that could have reached it stopped before it\n');
     expect(out).not.toContain('the record says hole');
-    expect(out).toContain('\nNot read: e2e: nothing is recorded');
+  });
+
+  it('says a region no read suite runs from its own package is unknown while a suite was not read, naming it', async () => {
+    const root = await checkout({ suites: { unit: INDEX, integration: null } });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.refused).toEqual([{ suite: 'integration', reason: expect.stringContaining('nothing is recorded') }]);
+    expect(out).toContain('\nNot read: integration: nothing is recorded');
+    expect(answer.toRead.map((row) => row.name)).toEqual(['pay']);
+    expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
+    expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(out).not.toContain('\nUnguarded:');
+    expect(out).toMatch(/ unknown function refund, package a, touched, red\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
+  });
+
+  it('says a region unknown, naming the suite, when another suite loaded its file without instrumenting it', async () => {
+    const bare: GrowIndex = { tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }], modules: [{ file: 'packages/a/src/pay.ts', blocks: [] }] };
+    const root = await checkout({ suites: { unit: INDEX, integration: bare } });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts') as Answer & { readonly uninstrumented: readonly string[] };
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration']);
+    expect(answer.toRead.map((row) => row.name)).toEqual(['pay']);
+    expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
+    expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(answer.uninstrumented).toEqual([]);
+    expect(out).toContain('    no case runs it in the records read; no line of it was read from integration, whose cases may run it\n');
+  });
+
+  it('says a region unknown, naming the suite, when that suite\'s record predates its file', async () => {
+    // `unit` was made before `tip.ts` existed; `integration`, made after, holds `tip`, which no case entered.
+    const later = {
+      pay: PAY.replace('  return -amount;', '  return 0 - amount;'),
+      add: { 'packages/a/src/tip.ts': 'export function tip(): number {\n  return 1;\n}\n' },
+      suites: { integration: { tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }], modules: [{ file: 'packages/a/src/tip.ts', blocks: [block('tip', 1, 3, [])] }] } },
+    };
+    const root = await checkout({ suites: { unit: INDEX, integration: null }, later });
+    const answer = await json(root, '--file', 'packages/a/src/tip.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration']);
+    expect(answer.unguarded).toEqual([expect.objectContaining({ name: 'tip', kind: 'unknown', unread: { suites: ['unit'], kind: 'unwalked' } })]);
   });
 
   it('pairs a region across suites recorded at different commits through the diff, not by its address alone', async () => {
@@ -102,6 +143,36 @@ describe('variance grow, across suites', () => {
     expect(answer.read).toEqual(['unit', 'integration', 'e2e']);
     expect(answer.toRead.map((row) => [row.name, row.own, row.tests.length])).toEqual([['pay', 2, 2]]);
     expect(answer.unguarded.filter((row) => row.name === 'refund').map((row) => row.kind)).toEqual(['unwalked']);
+  });
+
+  it('joins a region the frame lacks across later suites cut at one commit', async () => {
+    // `tip` was written after `unit` ran; `integration` and `e2e` both ran at that later commit, and only `integration`'s own case entered it.
+    const tip = ['export function tip(amount: number): number {', '  return amount;', '}', ''];
+    const at = (id: string, name: string, entered: readonly number[]): GrowIndex => ({
+      tests: [{ id, file: 'packages/a/src/pay.test.ts', name, stopped: false }],
+      modules: [{ file: 'packages/a/src/pay.ts', blocks: [block('pay', 1, 3, []), block('tip', 16, 18, entered)] }],
+    });
+    const later = { pay: `${PAY}${tip.join('\n')}`, suites: { integration: at('r', 'tips', [0]), e2e: at('e', 'checks out', []) } };
+    const root = await checkout({ suites: { unit: INDEX, integration: null, e2e: null }, later });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration', 'e2e']);
+    expect(answer.toRead.filter((row) => row.name === 'tip').map((row) => [row.name, row.own])).toEqual([['tip', 1]]);
+    expect(answer.unguarded.filter((row) => row.name === 'tip')).toEqual([]);
+  });
+
+  it('names a file the run loaded without instrumenting, and refuses an area of only such files', async () => {
+    const bare: GrowIndex = { tests: INDEX.tests, modules: [{ file: 'packages/a/src/table.ts', blocks: [] }, INDEX.modules[2]!] };
+    const root = await checkout({ suites: { unit: bare } });
+    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/a/src/split.ts') as Answer & { readonly uninstrumented: readonly string[] };
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/split.ts');
+
+    expect(answer.uninstrumented).toEqual(['packages/a/src/table.ts']);
+    expect(answer.unrecorded).toEqual([]);
+    expect(out).toContain('\n1 asked file the run loaded but did not instrument: packages/a/src/table.ts\n');
+    const alone = await grow(root, '--file', 'packages/a/src/table.ts');
+    expect(alone.code).not.toBe(0);
+    expect(alone.err).toContain('`packages/a/src/table.ts` is not instrumented');
   });
 
   it('reads only the suite asked for, and refuses it when it has no record', async () => {
@@ -171,7 +242,7 @@ describe('variance grow, over a diff and an area', () => {
 
   it('names every asked file no record holds, whatever the limit, after one count', async () => {
     const root = await checkout();
-    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts', '--limit', '1');
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts,packages/a/src/split.ts', '--limit', '1');
 
     expect(out).toContain('\n2 asked files no record holds: packages/a/src/gone.ts, packages/a/src/table.ts\n');
     expect(out).not.toContain('more; --limit widens it\n\n');
@@ -208,12 +279,48 @@ describe('variance grow, over a diff and an area', () => {
     expect(module(outside)?.role).toBe('touched');
   });
 
+  it('says the changed lines no recorded region holds, as unknown, in text and JSON', async () => {
+    // `unit`'s record of `pay.ts` has no module region, so the constant written on line 11 lands in none.
+    const root = await checkout({ moduleEdited: true });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly unplaced: unknown };
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.unplaced).toEqual([{ file: 'packages/a/src/pay.ts', lines: [{ start: 11, end: 11 }] }]);
+    expect(out).toContain('\n  packages/a/src/pay.ts: changed since the record; no region of the record holds line 11\n');
+  });
+
+  it('says the part of a changed range past the last region that holds it', async () => {
+    // A constant inserted after `fee`'s closing line 10 is charged to the gap, lines 10–11: `fee` holds 10, no region holds 11.
+    const root = await checkout({ payEdited: PAY.replace('  return 0;\n}\n', '  return 0;\n}\nexport const VAT = 2;\n') });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly unplaced: unknown };
+
+    expect(answer.unplaced).toEqual([{ file: 'packages/a/src/pay.ts', lines: [{ start: 11, end: 11 }] }]);
+  });
+
   it('refuses when no record holds any asked file, saying why', async () => {
     const root = await checkout();
     const { code, err } = await grow(root, '--file', 'packages/a/src/table.ts');
 
     expect(code).not.toBe(0);
     expect(err).toContain('`packages/a/src/table.ts` is not in the index at');
+  });
+
+  it('refuses a diff that changed only a test file, naming it as one whose cases the record holds', async () => {
+    const root = await checkout({ testEdited: true });
+    const { code, err } = await grow(root, '--since', 'HEAD~1');
+
+    expect(code).not.toBe(0);
+    expect(err).toContain('`packages/a/src/pay.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said.');
+  });
+
+  it('names a changed test file once, with its cases, beside the code the diff changed', async () => {
+    const root = await checkout({ testEdited: true, payEdited: PAY.replace('  return -amount;', '  return 0 - amount;') });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly testFiles: unknown };
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.testFiles).toEqual([{ file: 'packages/a/src/pay.test.ts', cases: 1 }]);
+    expect(answer.uninstrumented).toEqual([]);
+    expect(out).toContain('\n1 asked test file, whose cases the record holds and not its lines: packages/a/src/pay.test.ts (1 case)\n');
   });
 
   it('refuses a diff that changed nothing', async () => {
@@ -226,10 +333,11 @@ describe('variance grow, over a diff and an area', () => {
 
   it('names an asked file no record holds, and keeps a test file whose cases it declares out of that list', async () => {
     const root = await checkout();
-    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts');
-    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts');
+    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts,packages/a/src/split.ts') as Answer & { readonly testFiles: unknown };
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts,packages/a/src/split.ts');
 
     expect(answer.unrecorded).toEqual(['packages/a/src/table.ts']);
+    expect(answer.testFiles).toEqual([{ file: 'packages/b/src/use.test.ts', cases: 1 }]);
     expect(out).toContain('\n1 asked file no record holds: packages/a/src/table.ts\n');
   });
 

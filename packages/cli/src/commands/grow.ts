@@ -23,11 +23,12 @@ import {
   type GrowReading,
   type GrowTest as AreaTest,
   type Hunk,
+  type LineRange,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
-import { changeSince, listedChange, nothingChanged } from './covering-since.js';
+import { changeSince, listedChange, nothingChanged, outsideRegions } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
@@ -46,6 +47,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly tests: readonly GrowTest[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  /** Under `--since`: per file, the changed lines no region of its record holds, in that record's numbers. Unknown: no region says whether a case runs them. */
+  readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
 }
 
 /** The area as every record the question names reads it, before anything is decided of it. */
@@ -62,7 +65,7 @@ export interface AreaRead {
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { read, refused, said } = await readArea(request);
+  const { readings, read, refused, said } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
   return {
     read,
@@ -72,6 +75,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
       return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
     }),
     refused,
+    unplaced: request.functions.length > 0 ? [] : unplacedOf(readings),
   };
 }
 
@@ -104,16 +108,19 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
     records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     cuts.push(one.at);
-    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }) });
+    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, cuts, request.root);
 
   const limit = request.limit ?? DEEP_TESTS;
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
-  const ask: GrowAsk = { packages: packagesOf(request.root, readings), ...functions, limit };
+  const ask: GrowAsk = { packages: packagesOf(request.root, readings), ...functions, limit, unread: refused.map((one) => one.suite) };
   const said = growArea(readings, ask);
   if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
+  if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
+    throw said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+  }
   if (said.unnamed.length > 0) {
     const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
       .filter((region) => region.kind === 'function').map((region) => region.name));
@@ -123,6 +130,15 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
     );
   }
   return { readings, ask, read, from: records.map((record) => record.from), refused, said };
+}
+
+/** Each file's changed lines no region of its frame's record holds, said in that record's numbers, as `covering --since` counts them. */
+function unplacedOf(readings: readonly GrowReading[]): Grow['unplaced'] {
+  return [...framesOf(readings)].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
+    const reading = readings[at]!;
+    const lines = outsideRegions(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    return lines.length === 0 ? [] : [{ file, lines }];
+  });
 }
 
 /**
@@ -174,6 +190,18 @@ function packagesOf(root: string, readings: readonly GrowReading[]): ReadonlyMap
     }
   }
   return packages;
+}
+
+/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
+function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
+  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
+}
+
+/** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
+function uninstrumented(file: string): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is not instrumented: the run loaded it, and no line of it is recorded, so no region of it can be said.`,
+  );
 }
 
 /** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */

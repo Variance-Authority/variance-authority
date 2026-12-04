@@ -31,9 +31,13 @@ function growText(answer: Grow): readonly string[] {
     );
     for (const region of known) lines.push(...row(region));
   }
-  if (unknown.length > 0) {
+  if (unknown.length > 0 || answer.unplaced.length > 0) {
     lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
     for (const region of unknown) lines.push(...row(region));
+    for (const { file, lines: ranges } of answer.unplaced) {
+      const said = ranges.map((range) => (range.start === range.end ? `${range.start}` : `${range.start}–${range.end}`)).join(', ');
+      lines.push(`  ${file}: changed since the record; no region of the record holds line${ranges.length === 1 && ranges[0]!.start === ranges[0]!.end ? '' : 's'} ${said}`);
+    }
   }
   // A neighbour an own test runs licenses no move: one line says it is there, the JSON keeps its tests.
   const toRead = answer.toRead.filter((region) => region.role !== 'neighbour');
@@ -68,6 +72,13 @@ function growText(answer: Grow): readonly string[] {
   if (answer.unrecorded.length > 0) {
     // Bounded by the files asked, so every one is named.
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
+  }
+  if (answer.testFiles.length > 0) {
+    const named = answer.testFiles.map(({ file, cases }) => `${file} (${plural(cases, 'case')})`);
+    lines.push('', `${plural(answer.testFiles.length, 'asked test file')}, whose cases the record holds and not its lines: ${named.join(', ')}`);
+  }
+  if (answer.uninstrumented.length > 0) {
+    lines.push('', `${plural(answer.uninstrumented.length, 'asked file')} the run loaded but did not instrument: ${answer.uninstrumented.join(', ')}`);
   }
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   lines.push('', countLine(growCounts(answer)));
@@ -109,6 +120,11 @@ function branchesOf(region: GrowRegion): string {
 
 /** What the record says of an unguarded region, in words. */
 function said(region: GrowRegion): string {
+  if (region.unread !== undefined) {
+    const { unread: { suites, kind }, ...rest } = region;
+    const read = said({ ...rest, kind }).replace(/(; \d+ parts? inside)?$/u, ' in the records read$1');
+    return `${read}; no line of it was read from ${suites.join(', ')}, whose cases may run it`;
+  }
   const branches = region.branches === 0 ? '' : `; ${plural(region.branches, 'part')} inside`;
   switch (region.kind) {
     case 'foreign-only':

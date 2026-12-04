@@ -117,8 +117,29 @@ function entered(region: StatedRegion): boolean {
 /** The changes in a recorded file the record cannot say the cases reached: regions with unnamed loaders no case entered, and changed lines outside every recorded region. */
 function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
   const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
-  const outside = ranges.filter((range) => !file.regions.some((region) => region.startLine <= range.end && range.start <= region.endLine)).length;
-  return loaders + outside;
+  // A change is one changed range, however many pieces of it the regions leave.
+  return loaders + ranges.filter((range) => outsideRegions(file.regions, [range]).length > 0).length;
+}
+
+/**
+ * The changed lines no recorded region holds, as ranges: each changed range less every region's lines, so a range
+ * a region only partly holds keeps the rest. The record cannot say whether any case runs them.
+ */
+export function outsideRegions(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly LineRange[] {
+  const held = [...regions].sort((a, b) => a.startLine - b.startLine);
+  return ranges.flatMap((range) => {
+    const rest: LineRange[] = [];
+    let from = range.start;
+    for (const region of held) {
+      if (region.endLine < from) continue;
+      if (region.startLine > range.end) break;
+      if (region.startLine > from) rest.push({ start: from, end: region.startLine - 1 });
+      from = region.endLine + 1;
+      if (from > range.end) break;
+    }
+    if (from <= range.end) rest.push({ start: from, end: range.end });
+    return rest;
+  });
 }
 
 /** The first-parent line since the change's base, read once per invocation however many suites ask. */

@@ -477,7 +477,11 @@ read the test to decide. Every other region is *unguarded*: `foreign-only` when
 only tests of other packages ran it, `loaded-only` when it ran only as its
 module loaded, `unknown` when the record cannot say, and `unwalked` when no
 test ran it. An `unwalked` row whose reach is `hole` is one a case that could
-have reached stopped before.
+have reached stopped before. While a suite asked about was not read, loaded
+the file without instrumenting it, or was recorded before the file existed,
+its cases may run any of these, so each is
+`unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
+alone.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount
@@ -499,7 +503,10 @@ before neighbour before the rest, then by foreign traffic and parts, and each
 has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
-it, which is not the same as no test running it. A neighbour its own tests run
+it, which is not the same as no test running it. Under `--since`, a changed
+line no region of the record holds, such as a function written after the
+recording, is said there too, per file: `changed since the record; no region
+of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run
 licenses no move: after the rows to read, one line each under "Neighbours with
 own tests" gives its place, kind, name, how many own cases ran it and how many
 test files of other packages did, and `--format json` keeps its tests. A `--function` that names no recorded
@@ -507,8 +514,13 @@ function or scope is refused, naming the functions the files have; ask with
 `--file` alone to see every region. Under `--since` every changed file is
 asked, and the record decides: a file it holds through its built output is
 read, and the rest are named on one line after their count, every one of
-them, since the asked files bound the list. When no record holds any asked file, `grow` refuses as
-`covering` does. `grow` reads no run history: it prints no comparison,
+them, since the asked files bound the list. A file no suite instrumented has
+no line recorded, and is named on a line of its own as not instrumented. A
+test file is not code a test guards: the record holds its cases, not its
+lines, so it is named once on a line of its own with how many cases it
+declares, and has no row. When no record holds any asked file, `grow` refuses as
+`covering` does, and when every one it holds is not instrumented or a test
+file, it refuses naming the file. `grow` reads no run history: it prints no comparison,
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.
