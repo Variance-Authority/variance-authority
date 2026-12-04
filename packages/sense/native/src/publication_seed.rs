@@ -50,8 +50,10 @@ fn publishes(from: &str) -> bool {
 
 /// The questions store, whose head names the checkout it answers for, and the tree it names: taken only when it
 /// was built from the source facts this checkout's index names. A reader takes a store beside the index as this
-/// checkout's answer, so one built from another's facts, as where this checkout reads an edit, is left for the
-/// questions' publisher to make here. This checkout's lock, held, keeps its index as it is checked.
+/// checkout's answer, and whether it is depends on more than the seed can read: the package manifests as the
+/// publisher reads them, and the README and other files the store read. So the store is left where no reader
+/// opens it, and the questions' publisher keeps it, as it keeps one published here, or publishes its own.
+/// This checkout's lock, held, keeps its index as it is checked.
 fn questions(from: &Path, index: &Path, root: &str) {
     let (store, own) = (named(from, ".help.bin"), named(index, ".help.bin"));
     if own.exists() { return }
@@ -65,8 +67,8 @@ fn questions(from: &Path, index: &Path, root: &str) {
     let tree = format!(".help-tree.{graph}.bin");
     // The tree first: a store taken without the tree it names is published again, never read half.
     if !taken(&[(named(from, &tree), named(index, &tree))]) { return }
-    let staged = temporary(&own);
-    if fs::write(&staged, rerooted).is_ok() { landed(&staged, &own); }
+    let (seeded, staged) = (named(index, crate::help_publication_reuse::SEEDED), temporary(&own));
+    if fs::write(&staged, rerooted).is_ok() { landed(&staged, &seeded); }
     let _ = fs::remove_file(&staged);
 }
 

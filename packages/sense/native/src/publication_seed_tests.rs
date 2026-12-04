@@ -144,10 +144,10 @@ fn published(index: &Path, files: &[(&Path, &str)], wait: bool) -> bool {
 }
 
 /// Runs `writer` the first time a seed is about to copy a file named `name` into place.
-fn before(name: &'static str, mut writer: impl FnMut() + 'static) {
-    let mut ran = false;
+fn before(name: impl Into<String>, mut writer: impl FnMut() + 'static) {
+    let (name, mut ran) = (name.into(), false);
     super::INSTALLING.with(|hook| *hook.borrow_mut() = Some(Box::new(move |to: &Path| {
-        if !ran && to.file_name().is_some_and(|file| file == name) { ran = true; writer() }
+        if !ran && to.file_name().is_some_and(|file| *file == *name) { ran = true; writer() }
     })));
 }
 
@@ -199,48 +199,107 @@ fn a_lexicon_another_writer_publishes_here_while_the_seed_runs_is_never_replaced
         "what another writer published stands");
 }
 
+/// The digest of the package manifests every questions store here was published over, and the publisher passes.
+const PACKAGES: &str = "packages";
+
 /// A questions store answered for the checkout at `root`, over the tree named `graph`, built from the source index
-/// whose manifest is `manifest`.
-fn questions(root: &Path, graph: &str, manifest: &str) -> Vec<u8> {
+/// whose manifest is `manifest`, over the package manifests `packages` and the files `inputs` names.
+fn questions(root: &Path, graph: &str, manifest: &str, inputs: &[crate::publication_inputs::Input], packages: &str) -> Vec<u8> {
     let root = fs::canonicalize(root).unwrap().to_string_lossy().into_owned();
     let meta = crate::help_store::StoreMeta {
         root: root.clone(), graph_root: root, graph_digest: graph.to_owned(), generated_at: "then".to_owned(),
-        read_started_at: "then".to_owned(), index_digest: None, packages_digest: None,
+        read_started_at: "then".to_owned(), index_digest: Some(crate::help_store::graph_digest(manifest.as_bytes())),
+        packages_digest: Some(packages.to_owned()),
     };
     let packages: Vec<crate::help_store::PackageRef> = Vec::new();
     let input = crate::help_store::StoreRef { packages: &packages, deep: [Vec::new(), Vec::new(), Vec::new()], unreadable: &[] };
     let source = crate::index_chain::content_identity(manifest.as_bytes()).unwrap();
-    crate::help_store::encode(&input, &[], Some(&meta), None, Some(&[]), Some(&source)).0
+    crate::help_store::encode(&input, &[], Some(&meta), None, Some(inputs), Some(&source)).0
+}
+
+/// A source tree of one file, and the digest a store names it by.
+fn tree() -> (Vec<u8>, String) {
+    use crate::segment::{encode_as, u32s, u8s, Collected, Strings};
+    let mut names = Collected::default();
+    names.extend(["a.ts"]);
+    let mut names = Strings::of(names);
+    let ids = vec![names.id("a.ts")];
+    let [blob, off] = names.columns();
+    let bytes = encode_as(crate::source_tree::FORMAT, crate::source_tree::VERSION, vec![
+        blob, off, u32s("files.path", ids), u32s("files.unknown", vec![u32::MAX]),
+        u32s("edges.offset", vec![0; 2]), u32s("edges.target", vec![]), u8s("edges.kind", vec![]),
+    ]);
+    let digest = crate::help_store::graph_digest(&bytes);
+    (bytes, digest)
+}
+
+/// What the questions' publisher keeps for the checkout `here`, whose index's manifest is `manifest`, when it reads
+/// the package manifests there as `packages`: the generation it keeps, or nothing, when it publishes again.
+fn kept(here: &Path, manifest: &str, packages: &str) -> Option<String> {
+    let root = fs::canonicalize(here).unwrap().to_string_lossy().into_owned();
+    let index = here.join("index").to_string_lossy().into_owned();
+    let source = crate::index_chain::content_identity(manifest.as_bytes()).unwrap();
+    crate::help_publication_reuse::kept(&root, &root, &index, &index, &crate::help_store::graph_digest(manifest.as_bytes()), &source, packages)
+        .map(|(generation, _)| generation)
+}
+
+/// A donor holding a questions store over its README, and a checkout whose index names the same source facts.
+fn donated(readme: &str) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf, String) {
+    let (directory, donor, here) = layers();
+    fs::write(here.join("index"), "manifest").unwrap();
+    fs::write(donor.join("README.md"), "donor readme").unwrap();
+    fs::write(here.join("README.md"), readme).unwrap();
+    let read = crate::publication_inputs::Input { path: "README.md".to_owned(), state: crate::publication_inputs::read(&donor.join("README.md")).unwrap().1 };
+    let (tree, graph) = tree();
+    fs::write(donor.join("index.help.bin"), questions(&donor, &graph, "manifest", &[read], PACKAGES)).unwrap();
+    fs::write(donor.join(format!("index.help-tree.{graph}.bin")), tree).unwrap();
+    (directory, donor, here, graph)
 }
 
 #[test]
-fn a_questions_store_is_taken_rerooted_with_the_tree_it_names() {
-    let (_directory, donor, here) = layers();
-    fs::write(here.join("index"), "manifest").unwrap();
-    fs::write(donor.join("index.help.bin"), questions(&donor, "graph", "manifest")).unwrap();
-    fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
+fn a_questions_store_is_this_checkouts_only_once_the_publishers_keep_would_keep_it_here() {
+    for (readme, packages, why) in [
+        ("edited readme", PACKAGES, "the README the store read differs here"),
+        ("donor readme", "other packages", "the package manifests here are not the ones the store was published over"),
+    ] {
+        let (_directory, donor, here, _) = donated(readme);
+
+        seed(&donor, &here);
+
+        assert!(!here.join("index.help.bin").exists(), "a reader takes a store beside the index as this checkout's answer, yet {why}");
+        assert_eq!(kept(&here, "manifest", packages), None, "{why}");
+        assert!(!here.join("index.help.bin").exists(), "{why}, so the publisher makes the store here");
+    }
+}
+
+#[test]
+fn a_questions_store_the_publishers_keep_would_keep_here_is_kept_rerooted_with_the_tree_it_names() {
+    let (_directory, donor, here, graph) = donated("donor readme");
+    let tree = format!("index.help-tree.{graph}.bin");
 
     seed(&donor, &here);
 
-    assert_eq!(fs::read(here.join("index.help.bin")).unwrap(), questions(&here, "graph", "manifest"));
-    assert_eq!(read(&here.join("index.help-tree.graph.bin")).as_deref(), Some("donor tree"));
-    assert_eq!(placed(&here), ["index", "index.help-tree.graph.bin", "index.help.bin", "index.lock"], "no temporary left behind");
+    assert!(!here.join("index.help.bin").exists(), "no reader opens a store before the publisher's keep");
+    assert!(kept(&here, "manifest", PACKAGES).is_some(), "the README reads the same here, and the package manifests are the same");
+    let read = crate::publication_inputs::Input { path: "README.md".to_owned(), state: crate::publication_inputs::read(&donor.join("README.md")).unwrap().1 };
+    assert_eq!(fs::read(here.join("index.help.bin")).unwrap(), questions(&here, &graph, "manifest", &[read], PACKAGES));
+    assert_eq!(fs::read(here.join(&tree)).unwrap(), fs::read(donor.join(&tree)).unwrap());
+    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.lock"], "no temporary left behind");
 }
 
 #[test]
 fn a_questions_store_a_writer_outside_the_lock_publishes_while_the_seed_runs_is_never_replaced() {
-    let (_directory, donor, here) = layers();
-    fs::write(here.join("index"), "manifest").unwrap();
-    fs::write(donor.join("index.help.bin"), questions(&donor, "graph", "manifest")).unwrap();
-    fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
+    let (_directory, donor, here, graph) = donated("donor readme");
     let own = here.join("index.help.bin");
     // The questions' writer takes no index lock: it publishes after the seed found no store here, before the store lands.
-    before("index.help-tree.graph.bin", { let own = own.clone(); move || fs::write(&own, "own store").unwrap() });
+    before(&format!("index.help-tree.{graph}.bin"), { let own = own.clone(); move || fs::write(&own, "own store").unwrap() });
 
     seed(&donor, &here);
+    kept(&here, "manifest", PACKAGES);
 
     assert_eq!(read(&own).as_deref(), Some("own store"), "what another writer published stands");
-    assert_eq!(placed(&here), ["index", "index.help-tree.graph.bin", "index.help.bin", "index.lock"], "no temporary left behind");
+    let tree = format!("index.help-tree.{graph}.bin");
+    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.lock"], "no temporary left behind");
 }
 
 #[test]
@@ -248,7 +307,7 @@ fn a_questions_store_built_from_other_source_than_this_index_holds_is_not_taken(
     let (_directory, donor, here) = layers();
     // The checkout read edits past the index it stood on: its index names other source facts than the store was built from.
     fs::write(here.join("index"), "edited manifest").unwrap();
-    fs::write(donor.join("index.help.bin"), questions(&donor, "graph", "donor manifest")).unwrap();
+    fs::write(donor.join("index.help.bin"), questions(&donor, "graph", "donor manifest", &[], PACKAGES)).unwrap();
     fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
 
     seed(&donor, &here);
