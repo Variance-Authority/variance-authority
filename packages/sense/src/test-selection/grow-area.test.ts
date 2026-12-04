@@ -87,6 +87,25 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.unguarded.map((row) => [row.name, row.kind, row.reach])).toEqual([['pay', 'unwalked', 'hole'], ['lost', 'unknown', 'unknown']]);
   });
 
+  it('says a region only foreign cases entered unknown while an own case ran it in a text an edit wrote over', () => {
+    const answer = growArea([reading('a/pay.ts', [region('fee', 1, 3, [usesFee], { overwritten: [charges] })])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.kind, row.reach, row.foreign])).toEqual([['fee', 'unknown', 'overwritten', { files: 1, cases: 1 }]]);
+  });
+
+  it('keeps a region only foreign cases entered foreign-only when the own case that could have reached it stopped before it', () => {
+    const answer = growArea([reading('a/pay.ts', [region('fee', 1, 3, [usesFee], { stopped: [charges] })])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.kind, row.reach])).toEqual([['fee', 'foreign-only', undefined]]);
+  });
+
+  it('keeps a region foreign-only when only a foreign case ran it in a text an edit wrote over', () => {
+    const other: ExecutionTest = { id: 'o', file: 'b/use.test.ts', name: 'other' };
+    const answer = growArea([reading('a/pay.ts', [region('fee', 1, 3, [usesFee], { overwritten: [other] })])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['fee', 'foreign-only']]);
+  });
+
   it('cites the nearest own cases first, then by file and name', () => {
     const far = { id: 'f', file: 'a/area.test.ts', name: 'far', distance: 3 };
     const near = { id: 't', file: 'a/two.test.ts', name: 'near', distance: 0 };

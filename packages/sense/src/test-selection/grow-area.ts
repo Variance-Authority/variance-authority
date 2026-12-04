@@ -190,9 +190,8 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const all = [...rows.values()];
   for (const row of all) {
     const record = joinedRecord(row.records);
-    row.reach = reachOf(record);
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
-    row.kind = kindOf(row, own);
+    Object.assign(row, standingOf(record, row, own));
   }
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
@@ -308,11 +307,20 @@ function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string
   });
 }
 
-function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
-  if (row.reach === 'entered') return row.callers!.some((test) => own(test, row.file)) ? 'to-read' : 'foreign-only';
-  if (row.reach === 'loaded') return 'loaded-only';
+/**
+ * A region's reach and kind. Only foreign cases entering it is `foreign-only` while the record knows no own case
+ * did; an own case that ran it in a text an edit wrote over may have, so the region is `unknown`, said `overwritten`.
+ * An own case that stopped before it is known not to have entered: that leaves it `foreign-only`.
+ */
+function standingOf(record: ReachRecord, row: Row, own: (test: ExecutionTest, file: string) => boolean): { reach: Reach; kind: GrowKind } {
+  const reach = reachOf(record);
+  if (reach === 'entered') {
+    if (row.callers!.some((test) => own(test, row.file))) return { reach, kind: 'to-read' };
+    return (record.overwritten ?? []).some((test) => own(test, row.file)) ? { reach: 'overwritten', kind: 'unknown' } : { reach, kind: 'foreign-only' };
+  }
+  if (reach === 'loaded') return { reach, kind: 'loaded-only' };
   // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.
-  return row.reach === 'unwalked' || row.reach === 'hole' ? 'unwalked' : 'unknown';
+  return { reach, kind: reach === 'unwalked' || reach === 'hole' ? 'unwalked' : 'unknown' };
 }
 
 /**

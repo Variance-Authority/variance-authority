@@ -146,7 +146,6 @@ function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<
   return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
 }
 
-
 /** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
 export function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
   return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
