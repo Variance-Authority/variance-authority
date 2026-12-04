@@ -1,6 +1,6 @@
 import type { Deep, Documented, Entry, Named, Opening, Taken, Use } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
-import { joinedQuestionsRows, type JoinedQuestionsRows } from '@variance-authority/sense';
+import type { JoinedQuestionsRows } from '@variance-authority/sense';
 import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface
@@ -25,10 +25,8 @@ export interface Joined {
   entriesOf(opening: number): readonly number[];
 }
 
-/** The figures the addon joins over the one segment `store`, asked for the first time one is read. */
-function joinedOf(store: Uint8Array, { u32, string }: Sections): Joined {
-  let held: JoinedQuestionsRows | undefined;
-  const columns = (): JoinedQuestionsRows => (held ??= joinedQuestionsRows(store));
+/** The figures `columns` answers over the rows `sections` cut, which the opener asks the addon for the first time one is read. */
+function joinedOf(columns: () => JoinedQuestionsRows, { u32, string }: Sections): Joined {
   const entryOff = u32('open.entryOff');
   const runOf = (off: Uint32Array, values: Uint32Array, row: number): Uint32Array => values.subarray(off[row] ?? 0, off[row + 1] ?? 0);
   return {
@@ -39,8 +37,8 @@ function joinedOf(store: Uint8Array, { u32, string }: Sections): Joined {
   };
 }
 
-/** {@link Decoders} over `sections`, the sections of the one segment `store`. */
-export function decodersOf(store: Uint8Array, sections: Sections): {
+/** {@link Decoders} over `sections`, and the figures `columns` answers over the same rows. */
+export function decodersOf(sections: Sections, columns: () => JoinedQuestionsRows): {
   readonly use: (row: number) => Use;
   readonly entry: (row: number) => Entry;
   readonly opening: (row: number) => Opening;
@@ -50,7 +48,7 @@ export function decodersOf(store: Uint8Array, sections: Sections): {
   readonly joined: Joined;
 } {
   const { bytesOf, u32, string, maybe } = sections;
-  const joined = joinedOf(store, sections);
+  const joined = joinedOf(columns, sections);
   const nameString = u32('names.name');
   const use = {
     by: u32('use.by'), at: u32('use.at'), line: u32('use.line'), flags: bytesOf('use.flags'),

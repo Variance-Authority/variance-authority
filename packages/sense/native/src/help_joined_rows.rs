@@ -116,7 +116,7 @@ fn figures(rows: &Rows) -> Option<Figures> {
     }
     for opening in 0..rows.count("open.entryOff")? {
         let order = rows.ranked(opening, |entry| Some((*audience.get(entry)?, *held.uses.get(entry)? as usize)))?;
-        held.ranked.extend(order.into_iter().map(|entry| entry as u32));
+        for entry in order { held.ranked.push(u32::try_from(entry).ok()?); }
     }
     Some(held)
 }
