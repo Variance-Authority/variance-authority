@@ -27,7 +27,7 @@ export {
   type ExecutionTest,
   type SourceTestRange,
 } from './reverse.js';
-export { coveringChange, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
+export { coveringChange, unheldLines, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export { type SourceTestTarget } from './source-target.js';
 export { overwrittenIn, overwrittenOn, type OverwrittenOn } from './overwritten.js';
 export { anyStopped } from './stopped.js';

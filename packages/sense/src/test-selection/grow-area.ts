@@ -20,7 +20,7 @@ import { regionKey } from './coverage-count.js';
 import { declaredCaseKey, joinedRecord, outermostOf, reachOf, regionRecord, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
-import type { CoveringChange, CoveringRegion } from './covering-change.js';
+import { unheldLines, type CoveringChange, type CoveringRegion } from './covering-change.js';
 import { nearerTest, type CoveringTest, type ExecutionBlock, type ExecutionTest } from './reverse.js';
 import { matchedThrough } from './case-motion.js';
 import type { Hunk } from './placed.js';
@@ -131,6 +131,11 @@ export interface GrowArea {
   readonly uninstrumented: readonly string[];
   /** Asked test files: a record declares their cases and measured no line of them. A test file is not code a test guards, so it has no row. */
   readonly testFiles: readonly { readonly file: string; readonly cases: number }[];
+  /**
+   * Per file, the changed lines no region of its frame's record holds, in that record's numbers: the record cannot
+   * say whether a case runs them. None under `functions`, whose scopes hold no line outside every region.
+   */
+  readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
 }
@@ -275,6 +280,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
+    unplaced: ask.functions === undefined ? unplacedOf(readings, frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
@@ -291,6 +297,15 @@ export function framesOf(readings: readonly Pick<GrowReading, 'changes'>[]): Rea
     for (const change of changes) if (change.regions.length > 0 && !frames.has(change.file)) frames.set(change.file, at);
   }
   return frames;
+}
+
+/** Each file's changed lines no region of its frame's record holds, as `covering --since` counts them. */
+function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string, number>): GrowArea['unplaced'] {
+  return [...frames].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
+    const reading = readings[at]!;
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    return lines.length === 0 ? [] : [{ file, lines }];
+  });
 }
 
 function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
