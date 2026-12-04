@@ -97,6 +97,9 @@ pub(crate) struct State {
     pub(crate) manifests: Vec<Package>,
     pub(crate) graph: Graph,
     pub(crate) tables: Vec<Table>,
+    /// Files that would be counted but that git marks output, in code-unit
+    /// order: a manifest's entries are resolved over them, then dropped.
+    pub(crate) made: Vec<String>,
 }
 
 impl State {
@@ -204,6 +207,7 @@ fn encode(to: &mut Out, state: &State) {
         to.list(&table.tested, |to, &(b, files)| { to.u32(b); to.u32(files); });
         to.list(&table.uses, |to, (b, name, files)| { to.u32(*b); to.str(name); to.u32(*files); });
     });
+    texts(to, &state.made);
 }
 
 fn decode(from: &mut In) -> Option<State> {
@@ -232,6 +236,7 @@ fn decode(from: &mut In) -> Option<State> {
         let uses = from.list(|from| Some((from.u32()?, from.string()?, from.u32()?)))?;
         Some(Table { source, unread, edges, tested, uses })
     })?;
+    let made = read_texts(from)?;
     let graph = Graph {
         paths,
         owner,
@@ -247,5 +252,5 @@ fn decode(from: &mut In) -> Option<State> {
         catalogued,
         closures,
     };
-    from.done().then_some(State { records, shown, manifests, graph, tables })
+    from.done().then_some(State { records, shown, manifests, graph, tables, made })
 }
