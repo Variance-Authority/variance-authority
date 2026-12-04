@@ -14,7 +14,8 @@
 //! entry matches in code-unit order. A directory two entries reach — twice by
 //! name, or once through a link — is one member, listed where it was first
 //! reached. The root is a member whatever the list says, and it is listed
-//! first. A repository with no root manifest lists nothing, and one whose root
+//! first, as pnpm (`includeRoot`) and yarn berry read it: `npm publish` at the
+//! root publishes it. A repository with no root manifest lists nothing, and one whose root
 //! lists no entry is one package.
 //!
 //! A directory or a manifest a sparse checkout leaves out of the working tree

@@ -41,30 +41,9 @@ export interface WorkspaceCheckout {
   /**
    * Every manifest the root's `workspaces` field reaches, or, when the root
    * manifest names none, the `packages:` of a `pnpm-workspace.yaml` beside it,
-   * with the text each holds. The list is the addon's `workspace_members.rs`,
-   * the one `variance index` publishes from, so the two never disagree.
-   *
-   * An entry names directories, and the member is the manifest inside each
-   * one: `packages/*` is read as `packages/*\/package.json`, as pnpm's
-   * `normalizePatterns` rewrites every entry, negated or not. So a directory
-   * that is a symbolic link is a member when its manifest is, and a wildcard
-   * does not match a name that starts with a dot — `packages/**` stays out of
-   * `.next` and `.turbo`, while an entry that spells `packages/.internal` out
-   * reads it. A negated entry is rewritten the same way, so `!packages/a`
-   * leaves out the manifest in `packages/a` and nothing under it, and it
-   * applies to every other entry wherever it is written, its wildcard matching
-   * names that start with a dot as well.
-   *
-   * Entries are read in the order they are written, and the directories one
-   * entry matches in code-unit order. A directory two entries reach — twice by
-   * name, or once by name and once through a link — is one member, listed
-   * where it was first reached.
-   *
-   * The root is a member whatever the list says, and it is listed first, as
-   * pnpm (`includeRoot`) and yarn berry read it: what is published is the
-   * question, and `npm publish` at the root publishes it. A repository with no
-   * `workspaces` at all, or an empty one, is one package; one with no root
-   * manifest lists nothing, which is an answer rather than an error.
+   * with the text each holds, the root first. Entries are read as pnpm reads
+   * them; `workspace_members.rs`, the list `variance index` publishes from,
+   * owns that reading. A repository with no root manifest lists nothing.
    *
    * Throws, naming the file, where a manifest or a `pnpm-workspace.yaml` is
    * not readable, or a list is not one of globs.
@@ -86,6 +65,7 @@ export function openWorkspace(root: string): WorkspaceCheckout {
   const checkout: NativeWorkspaceCheckout = scanner('reading a workspace').openWorkspace(root);
   return {
     members: () => {
+      // bound: one row per workspace member the root lists, never per file.
       const listed = checkout.members();
       if (listed.refused != null) throw new Error(listed.refused);
       return listed.members;

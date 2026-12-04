@@ -41,6 +41,7 @@ function twoWeeksBefore(now: Date): string {
 }
 
 function packageDirectories(root: string): readonly string[] {
+  // bound: one row per workspace member the root lists, never per file.
   const manifests = openWorkspace(root).members().map((member) => member.path);
   return manifests.map((manifest) => relative(root, dirname(manifest)).split(sep).join('/')).filter((dir) => dir !== '');
 }

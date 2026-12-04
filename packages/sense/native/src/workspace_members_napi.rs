@@ -42,6 +42,8 @@ impl WorkspaceCheckout {
     /// The members of the workspace, listed and read as the checkout holds
     /// them: off the disk, or for what a sparse checkout leaves out, from git's
     /// index and objects.
+    ///
+    /// bound: one row per workspace member the root lists, never per file.
     #[napi(catch_unwind)]
     pub fn members(&self) -> WorkspaceMembers {
         let read = members(&self.checkout).and_then(|listed| {
