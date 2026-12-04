@@ -455,8 +455,8 @@ variance covering --file src/checkout/total.ts --cases last --format refs
 
 `variance grow` reads the same record for the files a change is in and sorts
 their regions. Every file has a module row, for the lines no function holds;
-the other rows are its functions, plus any part of a function the record says
-something different of. Each suite's record is read, and lines are said in the
+the other rows are its functions, each its own row however deeply it nests,
+plus any branch or loop of a function the record says something different of. Each suite's record is read, and lines are said in the
 first one's text: a record made at another commit joins it through the diff
 between the two, so an edit that renumbered a branch never lends one region's
 cases to another, and a region only that record's text holds is a row of its

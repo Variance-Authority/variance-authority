@@ -57,7 +57,11 @@ describe('variance grow', () => {
     const root = await checkout();
     const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
 
-    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour', branches: 1 })]);
+    expect(answer.toRead).toEqual([
+      expect.objectContaining({ name: 'pay', role: 'touched' }),
+      expect.objectContaining({ name: 'split', role: 'neighbour', branches: 0 }),
+      expect.objectContaining({ name: 'split/map.arg0', role: 'neighbour', branches: 0 }),
+    ]);
   });
 
   it('names each test once, and the regions it ran cite it', async () => {
@@ -65,7 +69,7 @@ describe('variance grow', () => {
     const { out } = await grow(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
     const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
 
-    expect(answer.toRead.map((row) => row.tests)).toEqual([['t1'], ['t1']]);
+    expect(answer.toRead.map((row) => row.tests)).toEqual([['t1'], ['t1'], ['t1']]);
     expect(answer.tests.map((test) => test.ref)).toEqual(['t1']);
     expect(out.split("variance story --file packages/a/src/pay.test.ts --name 'charges'")).toHaveLength(2);
     expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n');
@@ -76,8 +80,8 @@ describe('variance grow', () => {
     const area = ['--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay'];
     const { out } = await grow(root, ...area);
 
-    expect((await json(root, ...area)).toRead.map((row) => row.role)).toEqual(['touched', 'neighbour']);
-    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n\nNeighbours with own tests:\n  packages/a/src/split.ts:1-3 function split, 1 own, 0 foreign files\n');
+    expect((await json(root, ...area)).toRead.map((row) => row.role)).toEqual(['touched', 'neighbour', 'neighbour']);
+    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n\nNeighbours with own tests:\n  packages/a/src/split.ts:1-3 function split, 1 own, 0 foreign files\n  packages/a/src/split.ts:2 function split/map.arg0, 1 own, 0 foreign files\n\n');
     expect(out).not.toContain('already read');
   });
 
