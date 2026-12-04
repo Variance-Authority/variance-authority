@@ -13,7 +13,7 @@
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
-use std::sync::{Once, OnceLock};
+use std::sync::{Arc, Once, OnceLock};
 
 use gix_index::entry::{Flags, Mode, Stage};
 
@@ -200,21 +200,21 @@ pub(crate) struct LeftOut {
     /// Where the root lies in the checkout, as `--show-prefix` spells it.
     prefix: String,
     root: PathBuf,
-    rewrites: Rewrites,
+    rewrites: Arc<Rewrites>,
     /// Whether the index's skip-worktree files were asked of `rewrites`.
     asked: Once,
 }
 
 impl LeftOut {
-    /// The index and store behind the checkout `root` lies in, or `None` where
-    /// they cannot be read or an id may not name the bytes checkout wrote.
-    pub(crate) fn open(root: &Path) -> Option<LeftOut> {
+    /// The index and store behind the checkout `root` lies in, read under
+    /// the configuration `rewrites` holds, or `None` where they cannot be read
+    /// or an id may not name the bytes checkout wrote.
+    fn open(root: &Path, rewrites: Arc<Rewrites>) -> Option<LeftOut> {
         let located = git(root, &["rev-parse", "--show-prefix", "--show-object-format", "--git-path", "index", "--git-path", "objects"])?;
         let mut lines = located.lines();
         let (prefix, format, index, objects) = (lines.next()?, lines.next()?, lines.next()?, lines.next()?);
         let objects = Objects::at(format, &root.join(objects), replaced(root)?)?;
         let index = gix_index::File::at(root.join(index), gix_hash::Kind::Sha1, false, Default::default()).ok()?;
-        let rewrites = Rewrites::asked(root);
         Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites, asked: Once::new() })
     }
 
@@ -359,18 +359,29 @@ impl LeftOut {
 pub(crate) struct Lazy {
     root: PathBuf,
     opened: OnceLock<Option<LeftOut>>,
-    /// Whether the checkout is sparse, asked before a listing opens it.
-    sparse: OnceLock<bool>,
+    /// The checkout's configuration, read once: a listing asks it whether the
+    /// checkout is sparse before opening the checkout, which reads under it.
+    rewrites: OnceLock<Arc<Rewrites>>,
 }
 
 impl Lazy {
     pub(crate) fn new(root: &Path) -> Lazy {
-        Lazy { root: root.to_owned(), opened: OnceLock::new(), sparse: OnceLock::new() }
+        Lazy { root: root.to_owned(), opened: OnceLock::new(), rewrites: OnceLock::new() }
+    }
+
+    /// The checkout's configuration, read on the first ask.
+    fn rewrites(&self) -> &Arc<Rewrites> {
+        self.rewrites.get_or_init(|| Arc::new(Rewrites::asked(&self.root)))
+    }
+
+    /// The checkout, opened on the first ask under its configuration.
+    fn opened(&self) -> Option<&LeftOut> {
+        self.opened.get_or_init(|| LeftOut::open(&self.root, Arc::clone(self.rewrites()))).as_ref()
     }
 
     /// As [`LeftOut::read_all`], opening the checkout on the first ask.
     pub(crate) fn read_all(&self, files: &[&str], largest: u64) -> Vec<Option<Committed>> {
-        match self.opened.get_or_init(|| LeftOut::open(&self.root)) {
+        match self.opened() {
             Some(left_out) => left_out.read_all(files, largest),
             None => files.iter().map(|_| None).collect(),
         }
@@ -378,7 +389,7 @@ impl Lazy {
 
     /// As [`LeftOut::read_each`], opening the checkout on the first ask.
     pub(crate) fn read_each(&self, files: &[&str], largest: u64, batch: usize, mut each: impl FnMut(Vec<(usize, Option<Committed>)>)) {
-        match self.opened.get_or_init(|| LeftOut::open(&self.root)) {
+        match self.opened() {
             Some(left_out) => left_out.read_each(files, largest, batch, each),
             None => each(files.iter().enumerate().map(|(at, _)| (at, None)).collect()),
         }
@@ -395,12 +406,16 @@ impl Lazy {
         self.listing().map(|left_out| left_out.listed(dir)).unwrap_or_default()
     }
 
-    /// The checkout, where `core.sparseCheckout` says it leaves files out.
+    /// The checkout, where `core.sparseCheckout` says it leaves files out, as
+    /// the configuration [`Rewrites`] reads says it. A configuration git could
+    /// not read counts as sparse, as [`Rewrites::unread`] counts it: what the
+    /// index holds and the disk does not is then listed, and its read declined
+    /// with the reason, rather than left silently absent.
     fn listing(&self) -> Option<&LeftOut> {
-        if !*self.sparse.get_or_init(|| super::rewrites::sparse_checkout(&self.root)) {
+        if !self.rewrites().sparse() {
             return None;
         }
-        self.opened.get_or_init(|| LeftOut::open(&self.root)).as_ref()
+        self.opened()
     }
 
     /// How many times the opened checkout asked `git check-attr`.

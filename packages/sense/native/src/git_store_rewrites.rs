@@ -293,11 +293,6 @@ fn config(root: &Path, args: &[&str]) -> Option<String> {
     }
 }
 
-/// Whether `core.sparseCheckout` is on in the checkout `root` lies in.
-pub(crate) fn sparse_checkout(root: &Path) -> bool {
-    boolean(root, "core.sparseCheckout") == Some(true)
-}
-
 /// `key` as git reads a boolean; `None` where git refuses its value.
 fn boolean(root: &Path, key: &str) -> Option<bool> {
     Some(config(root, &["--type=bool", "--get", key])?.trim_end() == "true")

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openWorkspace } from '@variance-authority/sense';
@@ -52,6 +52,11 @@ describe('the members a root manifest lists', () => {
   it('reads `workspaces` as an array, in the order it is written and by name within a glob', () => {
     const root = workspace({ ...tree, 'package.json': { private: true, workspaces: ['extra/solo', 'packages/*'] } });
     expect(names(root)).toEqual(['solo', 'alpha', 'beta']);
+  });
+
+  it('lists and reads the same members from a root given relative to the working directory', () => {
+    const root = workspace({ ...tree, 'package.json': { private: true, workspaces: ['packages/*'] } });
+    expect(openWorkspace(relative(process.cwd(), root)).members()).toEqual(openWorkspace(root).members());
   });
 
   it('reads `workspaces` as an object with `packages`, as yarn writes it', () => {

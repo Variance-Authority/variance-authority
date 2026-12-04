@@ -36,6 +36,16 @@ struct Config {
     bases: Vec<PathBuf>,
 }
 
+/// What one config path holds: no config, a config, or a config the checkout
+/// holds and does not read, with why: the disk refuses it, git's blob is not
+/// the file checkout writes, or it is not JSON.
+#[derive(Clone)]
+enum Held {
+    Absent,
+    Config(Arc<Config>),
+    Unreadable(String),
+}
+
 /// One scan's reading of its `tsconfig` files. A base a thousand packages
 /// extend is asked for once per option per package, so each file is read and
 /// parsed once and kept while the scan's resolvers live; the next scan reads
@@ -43,7 +53,7 @@ struct Config {
 #[derive(Clone, Default)]
 pub struct Configs {
     /// One cell per file, so resolvers asking at once read it once.
-    files: Arc<DashMap<PathBuf, Arc<OnceLock<Option<Arc<Config>>>>, FxBuildHasher>>,
+    files: Arc<DashMap<PathBuf, Arc<OnceLock<Held>>, FxBuildHasher>>,
     /// Where a publication notes what it read, when one does.
     pub(crate) seen: Option<Arc<Seen>>,
     /// The checkout a config is read from where a sparse checkout leaves it
@@ -59,58 +69,100 @@ impl Configs {
     }
 
     /// What a config chain says about `customConditions`: nothing, or a list,
-    /// where a `null` in the chain is the empty list.
-    pub fn custom_conditions(&self, tsconfig: &Path) -> Option<Vec<String>> {
-        let (value, _) = self.setting(tsconfig, "customConditions")?;
+    /// where a `null` in the chain is the empty list; why not, where a config
+    /// of the chain is held and not read.
+    pub fn custom_conditions(&self, tsconfig: &Path) -> Result<Option<Vec<String>>, String> {
+        let Some((value, _)) = self.setting(tsconfig, "customConditions")? else { return Ok(None) };
+        Ok(Some(match value {
+            Value::Array(names) => names.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+            _ => Vec::new(),
+        }))
+    }
+
+    /// A compiler option as the config chain sets it, with the directory of
+    /// the config that wrote it. The nearest config that names it wins, and of
+    /// several bases the last one. A config of the chain that is held and not
+    /// read answers why, as TypeScript refuses a chain it cannot read.
+    pub(crate) fn setting(&self, path: &Path, name: &str) -> Result<Option<(Value, PathBuf)>, String> {
+        self.inherited(path, name, &mut Vec::new(), true)
+    }
+
+    /// [`Configs::setting`] as the scan reads it: a config it cannot read is
+    /// passed over as if absent, and the chain goes on to the next base.
+    pub(crate) fn setting_passing_unreadable(&self, path: &Path, name: &str) -> Option<(Value, PathBuf)> {
+        self.inherited(path, name, &mut Vec::new(), false).ok().flatten()
+    }
+
+    /// [`Configs::custom_conditions`] as the scan reads it, as
+    /// [`Configs::setting_passing_unreadable`] does.
+    pub(crate) fn custom_conditions_passing_unreadable(&self, tsconfig: &Path) -> Option<Vec<String>> {
+        let (value, _) = self.setting_passing_unreadable(tsconfig, "customConditions")?;
         Some(match value {
             Value::Array(names) => names.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
             _ => Vec::new(),
         })
     }
 
-    /// A compiler option as the config chain sets it, with the directory of
-    /// the config that wrote it. The nearest config that names it wins, and of
-    /// several bases the last one.
-    pub(crate) fn setting(&self, path: &Path, name: &str) -> Option<(Value, PathBuf)> {
-        self.inherited(path, name, &mut Vec::new())
-    }
-
-    fn inherited(&self, path: &Path, name: &str, seen: &mut Vec<PathBuf>) -> Option<(Value, PathBuf)> {
+    fn inherited(&self, path: &Path, name: &str, seen: &mut Vec<PathBuf>, strict: bool) -> Result<Option<(Value, PathBuf)>, String> {
         if seen.iter().any(|known| known == path) {
-            return None;
+            return Ok(None);
         }
         seen.push(path.to_owned());
-        let config = self.config(path)?;
+        let config = match self.config(path) {
+            Held::Config(config) => config,
+            Held::Unreadable(why) if strict => return Err(why),
+            Held::Absent | Held::Unreadable(_) => return Ok(None),
+        };
         if let Some(value) = config.options.get(name) {
-            return Some((value.clone(), config.directory.clone()));
+            return Ok(Some((value.clone(), config.directory.clone())));
         }
-        config.bases.iter().find_map(|base| self.inherited(base, name, seen))
+        for base in &config.bases {
+            if let Some(found) = self.inherited(base, name, seen, strict)? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
-    fn config(&self, path: &Path) -> Option<Arc<Config>> {
+    fn config(&self, path: &Path) -> Held {
         let known = self.files.get(path).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.files.entry(path.to_owned()).or_default()));
         cell.get_or_init(|| {
             if let Some(seen) = &self.seen { seen.disk(path, Look::Whole) }
-            read(path, self.seen.as_deref(), self.tracked.as_deref()).map(Arc::new)
+            read(path, self.seen.as_deref(), self.tracked.as_deref())
         }).clone()
     }
 }
 
-fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<Config> {
-    let mut bytes = match tracked {
-        Some(tracked) => tracked.read(path).ok()?,
-        None => std::fs::read(path).ok()?,
+fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Held {
+    let held = match tracked {
+        Some(tracked) => tracked.held(path),
+        None => match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("{} could not be read: {error}", path.display())),
+        },
+    };
+    let mut bytes = match held {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Held::Absent,
+        Err(why) => return Held::Unreadable(why),
     };
     if bytes.starts_with(b"\xEF\xBB\xBF") {
         bytes.drain(..3);
     }
-    json_strip_comments::strip_slice(&mut bytes).ok()?;
+    let not_json = |why: &dyn std::fmt::Display| Held::Unreadable(format!("{} is not readable JSON: {why}", path.display()));
+    if let Err(why) = json_strip_comments::strip_slice(&mut bytes) {
+        return not_json(&why);
+    }
     let mut config = match bytes.iter().all(u8::is_ascii_whitespace) {
         true => Value::Null,
-        false => serde_json::from_slice(&bytes).ok()?,
+        false => match serde_json::from_slice(&bytes) {
+            Ok(config) => config,
+            Err(why) => return not_json(&why),
+        },
     };
-    let directory = path.parent()?.to_owned();
+    let Some(directory) = path.parent().map(Path::to_owned) else { return Held::Absent };
     let bases: Vec<&str> = match config.get("extends") {
         Some(Value::String(one)) => vec![one.as_str()],
         Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
@@ -121,7 +173,7 @@ fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<C
         Some(Value::Object(options)) => options,
         _ => Map::new(),
     };
-    Some(Config { directory, options, bases })
+    Held::Config(Arc::new(Config { directory, options, bases }))
 }
 
 /// The file an `extends` entry names: a path, or a package under a
@@ -221,11 +273,30 @@ mod tests {
         ]);
         let of = |dir: &str| Configs::default().custom_conditions(&root.join(dir).join("tsconfig.json"));
 
-        assert_eq!(of(""), Some(vec!["@acme/source".to_owned()]));
-        assert_eq!(of("a"), Some(vec!["@acme/source".to_owned()]));
-        assert_eq!(of("b"), Some(Vec::new()));
-        assert_eq!(of("c"), Some(vec!["other".to_owned()]));
-        assert_eq!(of("d"), None);
+        assert_eq!(of(""), Ok(Some(vec!["@acme/source".to_owned()])));
+        assert_eq!(of("a"), Ok(Some(vec!["@acme/source".to_owned()])));
+        assert_eq!(of("b"), Ok(Some(Vec::new())));
+        assert_eq!(of("c"), Ok(Some(vec!["other".to_owned()])));
+        assert_eq!(of("d"), Ok(None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_config_that_does_not_parse_is_unreadable_not_absent_through_the_chain() {
+        let root = std::env::temp_dir().join(format!("sense-conditions-unreadable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (path, text) in [("broken/tsconfig.json", "{ \"compilerOptions\": "), ("child/tsconfig.json", "{ \"extends\": \"../broken/tsconfig.json\" }")] {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), text).unwrap();
+        }
+        let configs = Configs::default();
+        let of = |dir: &str| configs.custom_conditions(&root.join(dir).join("tsconfig.json"));
+
+        assert_eq!(of("absent"), Ok(None));
+        for dir in ["broken", "child"] {
+            let why = of(dir).unwrap_err();
+            assert!(why.starts_with(&format!("{} is not readable JSON: ", root.join("broken/tsconfig.json").display())), "{why}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -66,7 +66,13 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
         }
         published.insert(name.to_owned());
         let directory = path.parent()?;
-        let custom = configs.custom_conditions(&directory.join("tsconfig.json")).unwrap_or_default();
+        // A config held and not read is named, and read as adding no
+        // conditions, as the TypeScript reading tolerates it.
+        let custom = configs.custom_conditions(&directory.join("tsconfig.json")).unwrap_or_else(|why| {
+            unreadable.push(format!("{name} — {why}"));
+            None
+        });
+        let custom = custom.unwrap_or_default();
         let mut openings = Vec::new();
         match subpaths(&manifest) {
             Ok(subpaths) => {
@@ -79,11 +85,26 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                     if !subpath.contains('*') {
                         declared.insert(requested(&spec).1);
                     }
-                    let Some(condition) = followed(&checkout, directory, value, &custom, &configs) else { continue };
+                    let unread = |why: String, unreadable: &mut Vec<String>| unreadable.push(format!("{name} {subpath} — {why}"));
+                    let condition = match followed(&checkout, directory, value, &custom, &configs) {
+                        Ok(Some(condition)) => condition,
+                        Ok(None) => continue,
+                        Err(why) => {
+                            unread(why, &mut unreadable);
+                            continue;
+                        }
+                    };
                     if rest.contains('*') || condition.as_str().is_some_and(|value| value.contains('*')) {
                         return None;
                     }
-                    let source = if let Some(authored) = beside(&checkout, directory, condition, &configs) {
+                    let authored = match beside(&checkout, directory, condition, &configs) {
+                        Ok(authored) => authored,
+                        Err(why) => {
+                            unread(why, &mut unreadable);
+                            continue;
+                        }
+                    };
+                    let source = if let Some(authored) = authored {
                         authored
                     } else if let Some(types) = declarations_of(condition) {
                         if types.contains('*') {
@@ -92,7 +113,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                         match source_of(&checkout, directory, types, &configs) {
                             Ok(source) => source,
                             Err(why) => {
-                                unreadable.push(format!("{name} {subpath} — {why}"));
+                                unread(why, &mut unreadable);
                                 continue;
                             }
                         }
@@ -164,18 +185,25 @@ fn subpaths(manifest: &Value) -> Result<Vec<(&str, &Value)>, Vec<&str>> {
     }
 }
 
+/// The branch of `condition` TypeScript takes under the `custom` conditions;
+/// why not, where the package's tsconfig is held and not read.
 fn followed<'a>(
     checkout: &Tracked,
     dir: &Path,
     condition: &'a Value,
     custom: &[String],
     configs: &Configs,
-) -> Option<&'a Value> {
+) -> Result<Option<&'a Value>, String> {
     match condition {
-        Value::Array(entries) => entries
-            .iter()
-            .filter_map(|entry| followed(checkout, dir, entry, custom, configs))
-            .find(|entry| beside(checkout, dir, entry, configs).is_some() || declarations_of(entry).is_some()),
+        Value::Array(entries) => {
+            for entry in entries {
+                let Some(entry) = followed(checkout, dir, entry, custom, configs)? else { continue };
+                if beside(checkout, dir, entry, configs)?.is_some() || declarations_of(entry).is_some() {
+                    return Ok(Some(entry));
+                }
+            }
+            Ok(None)
+        }
         Value::Object(map) => {
             for (key, value) in map {
                 if key == "types" {
@@ -185,9 +213,9 @@ fn followed<'a>(
                     return followed(checkout, dir, value, custom, configs);
                 }
             }
-            Some(condition)
+            Ok(Some(condition))
         }
-        _ => Some(condition),
+        _ => Ok(Some(condition)),
     }
 }
 
@@ -199,9 +227,9 @@ fn declarations_of(condition: &Value) -> Option<&str> {
     map.get("types").and_then(Value::as_str).or_else(|| map.values().find_map(declarations_of))
 }
 
-fn own_setting(configs: &Configs, config: &Path, key: &str) -> Option<String> {
-    let (value, directory) = configs.setting(config, key)?;
-    (directory == config.parent()?).then(|| value.as_str().map(str::to_owned)).flatten()
+fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<String>, String> {
+    let Some((value, directory)) = configs.setting(config, key)? else { return Ok(None) };
+    Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 
 fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
@@ -212,21 +240,21 @@ fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
     target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
 }
 
-fn beside(checkout: &Tracked, dir: &Path, condition: &Value, configs: &Configs) -> Option<PathBuf> {
-    let target = condition.as_str()?;
-    let (stem, suffix) = target.rsplit_once('.')?;
+fn beside(checkout: &Tracked, dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<PathBuf>, String> {
+    let Some((stem, suffix)) = condition.as_str().and_then(|target| target.rsplit_once('.')) else { return Ok(None) };
     let extensions: &[&str] = match suffix {
         "js" => &["d.ts", "ts", "tsx"],
         "mjs" => &["d.mts", "mts"],
         "cjs" => &["d.cts", "cts"],
-        _ => return None,
+        _ => return Ok(None),
     };
-    if own_setting(configs, &dir.join("tsconfig.json"), "outDir")
+    let target = condition.as_str().unwrap_or_default();
+    if own_setting(configs, &dir.join("tsconfig.json"), "outDir")?
         .is_some_and(|out| under_output(&normalize(Path::new(target)), &out).is_some())
     {
-        return None;
+        return Ok(None);
     }
-    extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| checkout.is_file(path))
+    Ok(extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| checkout.is_file(path)))
 }
 
 fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
@@ -242,7 +270,7 @@ fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> 
         ));
     }
     let over_emitted = |why| if checkout.is_file(&emitted) { Ok(emitted.clone()) } else { Err(why) };
-    let (Some(out), Some(source)) = (own_setting(configs, &config, "outDir"), own_setting(configs, &config, "rootDir"))
+    let (Some(out), Some(source)) = (own_setting(configs, &config, "outDir")?, own_setting(configs, &config, "rootDir")?)
     else {
         return over_emitted(format!(
             "`{}` declares no `rootDir`/`outDir` pair, so `{types}` cannot be mapped back",
@@ -263,3 +291,7 @@ fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> 
     }
     over_emitted(format!("`{types}` maps to `{}`, which is not there", typed.display()))
 }
+
+#[cfg(test)]
+#[path = "cli_manifests_tests.rs"]
+mod tests;

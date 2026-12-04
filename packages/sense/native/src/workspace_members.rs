@@ -196,8 +196,14 @@ pub(crate) struct Tracked {
 }
 
 impl Tracked {
+    /// The checkout at `root`, held absolute: every path the list builds is
+    /// joined under it, and the reader it is handed to joins a path to the
+    /// root again unless it is absolute, so a relative root would be joined
+    /// twice. Its `..` are resolved by name, as Node's `path.resolve` does, so
+    /// a member's path is spelt as it is from the absolute root.
     pub(crate) fn new(root: &Path) -> Tracked {
-        Tracked { root: root.to_owned(), left_out: LeftOutLazily::new(root) }
+        let root = normalize(&std::path::absolute(root).unwrap_or_else(|_| root.to_owned()));
+        Tracked { left_out: LeftOutLazily::new(&root), root }
     }
 
     /// `path` relative to the root, with `/`, where it lies under it.
@@ -225,11 +231,12 @@ impl Tracked {
     /// refuses it, nothing is there, or git's blob is not the file checkout
     /// writes ([`crate::git_store::Committed::bytes`]).
     pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
-        match self.left_out.file(&path.to_string_lossy()) {
-            Ok(Some(bytes)) => Ok(bytes),
-            Ok(None) => Err(format!("{} could not be read: it is not there", path.display())),
-            Err(unread) => Err(unread.why()),
-        }
+        self.held(path)?.ok_or_else(|| format!("{} could not be read: it is not there", path.display()))
+    }
+
+    /// As [`Tracked::read`], with nothing there answered as `None`.
+    pub(crate) fn held(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
+        self.left_out.file(&path.to_string_lossy()).map_err(|unread| unread.why())
     }
 
     /// The files under `dir` that `pattern` matches, relative to it with `/`,
