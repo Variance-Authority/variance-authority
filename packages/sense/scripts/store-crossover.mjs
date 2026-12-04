@@ -28,6 +28,10 @@ const root = resolve(argued.get('root') ?? '.');
 const repeat = Number(argued.get('repeat') ?? 7);
 /** The files a tree reads before it opens the store, given to every tree on every platform; checked below. */
 const crossover = Number(argued.get('crossover') ?? 3_000);
+if (!Number.isInteger(crossover) || crossover < 2) {
+  console.error(`--crossover ${argued.get('crossover')}: a batch is one file short of it, so it is a whole number of at least 2`);
+  process.exit(1);
+}
 const seed = Number(argued.get('seed') ?? 1);
 const sizes = (argued.get('sizes') ?? '100,160,300,500,800,1000,2000,3000,5000,10000,20000').split(',');
 const firstSizes = (argued.get('first') ?? '160,500,800,2000,3000').split(',').map(Number);
