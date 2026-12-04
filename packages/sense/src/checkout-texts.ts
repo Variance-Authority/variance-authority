@@ -1,7 +1,8 @@
 // compass: variance-authority.reach.source-scan
 
 import { native, nativeRefusal } from './addon.js';
-import type { NativeScanner, NativeWorkspaceCheckout } from './native.js';
+import type { NativeScanner } from './native.js';
+import type { NativeWorkspaceCheckout } from './native-checkout.js';
 
 /** One file's text, or why it is not read. */
 export type CheckoutText = { readonly text: string } | { readonly unread: string };

@@ -38,6 +38,7 @@ import type { NativeSaid } from './native-said.js';
 import type { NativeRunCrossingsFold } from './native-run-crossings.js';
 import type { NativeJourneys, NativeJourneysListing } from './native-journeys.js';
 import type { NativeRecords } from './native-record.js';
+import type { NativeCheckouts } from './native-checkout.js';
 import type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
 import type { NativeUpdateOptions, NativeUpdated } from './native-update.js';
 /** Every tracked path under a root, with the digest of the bytes on disk. */
@@ -159,35 +160,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-/** One file's text, or why it is not read. */
-export interface NativeCheckoutText {
-  readonly text?: string | null;
-  readonly unread?: string | null;
-}
-
-/** A workspace's members, as `workspace_members_napi.rs` reads them, or why its list is refused. */
-export interface NativeWorkspaceMembers {
-  /** Each member's manifest path and text, the root first. */
-  readonly members: readonly { readonly path: string; readonly text: string }[];
-  /** Why the list is refused, naming the file. */
-  readonly refused?: string | null;
-}
-
-/** One workspace's checkout, as `workspace_members_napi.rs` holds it. */
-export interface NativeWorkspaceCheckout {
-  /** The members, listed and read as the checkout holds them, a sparse checkout's left-out files included. */
-  members(): NativeWorkspaceMembers;
-  /** Whether the root lists any entry `members` would read; `true` where it refuses the list. */
-  declares(): boolean;
-  /** Whether a file is at `path`, absolute under the root, on the disk or left out of it by a sparse checkout. */
-  holds(path: string): boolean;
-  /** The text of the file at `path`, or why a file it holds is not read; `null` where it holds none. */
-  text(path: string): NativeCheckoutText | null;
-  /** The files under `dir` that the glob `pattern` matches, relative to `dir`; throws why a directory cannot be listed. */
-  files(dir: string, pattern: string): string[];
-}
-
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths, NativeCheckouts {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -284,16 +257,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   readLanguage(language: string, source: string): string | null;
   /** Each path's text digest, as `digestString(readFile(path, 'utf8'))` has it, read in parallel; throws naming the first it cannot read. */
   textDigests?(paths: string[]): string[];
-  /** Each path's text digest, as {@link readTexts}' text digested by `digestString`, read in parallel, in the order asked; `null` where no file is there. */
+  /** Each path's text digest, as `readTexts`' text digested by `digestString`, read in parallel, in the order asked; `null` where no file is there. */
   readDigests?(paths: string[]): (string | null)[];
-  /**
-   * Each path's text, relative to `root` or absolute, as the checkout under `root` holds it, read in parallel, in the order asked:
-   * as `readFileSync(path, 'utf8')` has it, a file a sparse checkout leaves out from its committed blob,
-   * the reason where git holds no blob for it or the disk refuses it, and `null` where neither the disk nor git holds it.
-   */
-  readTexts(paths: string[], root: string): (NativeCheckoutText | null)[];
-  /** The checkout of the workspace at `root`, a sparse checkout's left-out files included; git's index is read once per handle. */
-  openWorkspace(root: string): NativeWorkspaceCheckout;
   /** One module's parse, as JSON, for source text already in hand. */
   readSource(file: string, source: string): string;
   /**
