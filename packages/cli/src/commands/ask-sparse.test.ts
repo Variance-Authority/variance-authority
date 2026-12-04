@@ -10,22 +10,10 @@ import { main } from '../bin.js';
  * A sparse checkout holds the same commit as a full one; it only leaves some
  * tracked files off the disk. Every question about a path outside the cone is
  * answered from git's objects as a full checkout answers it from the disk,
- * and a partial clone that holds neither says the file is not held.
- *
- * The cone leaves out code another directory imports by a relative path.
- *
- * Three checkouts of one commit, each with its own cache so none starts from
- * another's index: a full clone, a clone sparse in the cone `packages/a`, and
- * a `blob:none` partial clone sparse in the same cone, whose objects hold no
- * blob of `packages/b` or `packages/c`; and a clone whose sparse index holds
- * each directory outside the cone as one entry, not a file's. No Watchman serves them.
- *
- * A workspace is asked the same: its root lists `packages/*`, and its members
- * import each other by name, so the cone leaves out members, their manifests
- * and the entry sources those manifests publish. One member publishes its
- * declarations from `dist`, which only its `tsconfig.json` maps back to source,
- * and one publishes wildcard subpaths, which name no file until the checkout's
- * files are matched against them.
+ * and a partial clone that holds neither says the file is not held. Each
+ * checkout is a clone of one commit with its own cache, so none starts from
+ * another's index, sparse in the cone `packages/a`, or under a sparse index
+ * that holds each directory outside it as one entry. No Watchman serves them.
  */
 
 const FILES: Readonly<Record<string, string>> = {
@@ -39,7 +27,13 @@ const FILES: Readonly<Record<string, string>> = {
     "import { alphaCheckout } from '../../a/src/index.js';\nimport { BETA_LIMIT, computeTotal } from '../../b/src/index.js';\n\n/** Reports the gamma total against the limit. */\nexport function gammaReport(prices: number[]): string {\n  return `${alphaCheckout(prices)} ${computeTotal(prices)} of ${BETA_LIMIT}`;\n}\n",
 };
 
-/** The same code as three members of a workspace, each imported by its name. */
+/**
+ * The same code as members of a workspace, each imported by its name, so the
+ * cone leaves out members, their manifests and the sources they publish:
+ * `@fx/b` publishes `dist`, which only its `tsconfig.json` maps back to
+ * source, and `@fx/d` wildcard subpaths, which name no file until the
+ * checkout's files are matched against them.
+ */
 const WORKSPACE: Readonly<Record<string, string>> = {
   'package.json': JSON.stringify({ name: 'fx-root', private: true, workspaces: ['packages/*'] }),
   'packages/a/package.json': JSON.stringify({ name: '@fx/a', exports: { '.': './src/index.ts' } }),

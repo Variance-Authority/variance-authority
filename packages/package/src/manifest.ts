@@ -417,27 +417,22 @@ function offeringsOf(
 
     const entrypoints: Entrypoint[] = [];
     const unreadable: string[] = [];
-    let subpaths: readonly (readonly [string, unknown])[] = [];
-    try {
-      subpaths = entrySubpaths(path, manifest);
-    } catch (error) {
-      if (options.tolerant !== true) throw error;
-      unreadable.push(`${manifest['name']} — ${error instanceof Error ? error.message : String(error)}`);
-    }
-    let custom: ReadonlySet<string> = new Set();
-    try {
-      custom = customConditionsOf(dir, checkout);
-    } catch (error) {
-      if (options.tolerant !== true) throw error;
-      unreadable.push(`${manifest['name']} — ${error instanceof Error ? error.message : String(error)}`);
-    }
-    for (const [subpath, written] of subpaths) {
+    // What could not be read is named under `unreadable` when tolerant, and thrown otherwise.
+    const tolerated = <T>(what: string, reading: () => T, otherwise: T): T => {
       try {
-        entrypoints.push(...entrypointsOf(dir, subpath, followed(dir, written, custom, checkout), checkout));
+        return reading();
       } catch (error) {
         if (options.tolerant !== true) throw error;
-        unreadable.push(`${manifest['name']} ${subpath} — ${error instanceof Error ? error.message : String(error)}`);
+        unreadable.push(`${what} — ${error instanceof Error ? error.message : String(error)}`);
+        return otherwise;
       }
+    };
+    const name = String(manifest['name']);
+    const subpaths = tolerated(name, () => entrySubpaths(path, manifest), []);
+    const custom = tolerated(name, () => customConditionsOf(dir, checkout), new Set<string>());
+    for (const [subpath, written] of subpaths) {
+      const opened = tolerated(`${name} ${subpath}`, () => entrypointsOf(dir, subpath, followed(dir, written, custom, checkout), checkout), []);
+      entrypoints.push(...opened);
     }
 
     found.push({
