@@ -163,14 +163,14 @@ describe('variance grow --closes', () => {
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', region: { move: 'red' } });
   });
 
-  it('says in text the one reason, and that it read one recorded run and ran nothing', async () => {
+  it('says in text the one reason, that lines are as recorded, and that nothing ran', async () => {
     const id = await idOf('refund', '--file', PAY);
     const root = await checkout({ suites: { unit: recorded({ refunds: 'pay' }) }, payTest: TESTS });
     const { code, out } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
 
     expect(out).toContain(`rejected: ${OWN} refunds does not close ${id}`);
     expect(out).toContain('the record does not show it entering');
-    expect(out).toContain('Nothing ran');
+    expect(out).toContain('Lines are as recorded. Nothing ran');
     expect(code).toBe(1);
   });
 
