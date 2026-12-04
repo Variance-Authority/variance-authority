@@ -168,6 +168,20 @@ describe('the regions an area holds, and what guards each', () => {
 
     expect(bySince.unguarded.map((row) => row.role)).toEqual(['touched', 'touched']);
     expect(byName.unguarded.map((row) => row.role)).toEqual(['touched', 'touched']);
+    expect([...bySince.unguarded, ...byName.unguarded].map((row) => row.move)).toEqual(['red', 'red', 'red', 'red']);
+  });
+
+  it('touches nothing when no change is named, and licenses a pin on every unguarded region', () => {
+    const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [charges]), region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.role, row.move])).toEqual([['fee', 'area', 'pin'], ['refund', 'area', 'pin']]);
+    expect(answer.toRead.map((row) => [row.name, row.role])).toEqual([['pay', 'area']]);
+  });
+
+  it('keeps a --since whose diff missed the file a named change, so its unguarded regions move none', () => {
+    const answer = growArea([{ ...reading('a/pay.ts', [region('pay', 1, 3, [charges]), region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])]), touched: new Map() }], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.role, row.move])).toEqual([['fee', 'area', 'none'], ['refund', 'area', 'none']]);
   });
 
   it('names the functions it was asked for that no region holds', () => {
