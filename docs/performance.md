@@ -427,10 +427,30 @@ admitted there — the sweep above bottoms out at six, which is the shipped
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-None of it was measured on Linux, where Lemire's 64-core server opened files
-several times faster than his Mac did; what width ext4 or XFS admit is not
-measured here. An overlay filesystem in a container, or anything over a network,
-usually admits fewer. The parse width is the
+On a hosted Linux runner, four cores on ext4, there is no ceiling to find. Every
+width from one to sixteen reads Kibana's whole list within 1.2% of the others,
+and the kernel's time per file holds between 14.2 and 15.0 µs. A kernel profile
+of one reader against eight finds the kernel at about a tenth of Kibana's
+samples at both widths, with `openat` near 1%, `read` near 1.5%, and no lock
+among the functions that hold the most. The hosted macOS runner, a three-core
+virtual M1, pays about 110 µs of kernel time for each of Kibana's files at every
+width, and more readers only spread that wait over more cores:
+
+| Readers | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 704.9 ms, 11.9 µs | 6,402.9 ms, 14.2 µs | 1,175.2 ms, 24.1 µs | 32,408.9 ms, 111.7 µs |
+| 2 | 683.2 ms, 12.9 µs | 6,380.4 ms, 14.4 µs | 1,330.5 ms, 22.3 µs | 19,341.6 ms, 109.6 µs |
+| 4 | 688.0 ms, 13.4 µs | 6,362.6 ms, 14.9 µs | 944.2 ms, 18.0 µs | 16,835.8 ms, 108.2 µs |
+| 6 | 691.1 ms, 13.2 µs | 6,403.9 ms, 14.8 µs | 1,071.3 ms, 20.6 µs | 15,363.0 ms, 105.7 µs |
+| 8 | 686.9 ms, 12.3 µs | 6,415.3 ms, 14.6 µs | 1,192.7 ms, 23.8 µs | 14,159.3 ms, 110.5 µs |
+| 16 | 687.9 ms, 13.0 µs | 6,412.9 ms, 14.4 µs | 1,473.6 ms, 33.1 µs | 16,846.3 ms, 116.5 µs |
+
+Each cell is the wall clock over every module file and the kernel's time per
+file. The runners differ more than the widths do: one Linux runner in four ran
+the whole sweep about half again slower than the others, and a hosted macOS
+cell's runners span up to nearly threefold. So the shipped six costs nothing on
+Linux, and on these runners only macOS gives the width an answer. An overlay filesystem in
+a container, or anything over a network, usually admits fewer. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
 two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
@@ -517,11 +537,37 @@ file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
 against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
 machine whose endpoint agent inspects every open are where the store should win
-most; Linux, where Lemire measured a cheaper `open`, is where it should win
-least. None of the three is measured here. Below the crossover a scan reads
-from disk, where the chunked pipeline overlaps the next open with the current
-parse. Both give the same answers, and the incremental table below is all below
-it.
+most, and neither is measured here. Below the crossover a scan reads from disk,
+where the chunked pipeline overlaps the next open with the current parse. Both
+give the same answers, and the incremental table below is all below it.
+
+`packages/sense/scripts/store-crossover.mjs` measures that tie through the call
+a scan's wave makes, so only where the bytes come from differs. The disk path
+reads on a tree short of the crossover; the store path reads with its opening
+inside the clock; each cell is a median of seven, a different sample of the
+repository each time, the orders rotated. Linux, where `open` is cheap, is where
+the store should win least, and on GitHub's hosted runners it ties where the
+constant does:
+
+| Files, warm, disk against the store with its opening | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
+| ---: | ---: | ---: | ---: | ---: |
+| 160 | 21.72 / 25.05 ms | 30.96 / 34.12 ms | 51.89 / 77.12 ms | 117.48 / 82.74 ms |
+| 500 | 33.52 / 37.58 ms | 69.97 / 73.75 ms | 47.76 / 66.35 ms | 261.11 / 184.45 ms |
+| 800 | 43.43 / 47.25 ms | 101.65 / 107.72 ms | 82.61 / 90.41 ms | 324.66 / 292.38 ms |
+| 2,000 | 79.38 / 86.97 ms | 223.49 / 232.16 ms | 105.37 / 111.28 ms | 681.34 / 568.50 ms |
+| 3,000 | 122.76 / 116.59 ms | 323.68 / 328.34 ms | 164.54 / 151.03 ms | 998.04 / 999.58 ms |
+| 20,000 | 818.73 / 680.22 ms | 2,133.81 / 1,801.80 ms | 937.53 / 615.55 ms | 7,554.34 / 3,601.37 ms |
+| tie, one per runner | 2,463 to 2,678 | 3,084 to 3,378 | 144 to 2,395 | 103 or fewer |
+| opening the store | 2.2 to 4.5 ms | 3.6 to 7.2 ms | 17.0 to 31.8 ms | 25.7 to 67.1 ms |
+
+On Linux an open store reads no faster than the disk below the crossover —
+Kibana's 2,000 files take 226.70 ms from it against 223.49 — and its lead
+starts where the constant does, on every runner, so `STORE_CROSSOVER` is one
+number for both systems. The hosted macOS runner is the other extreme: its disk
+is slow enough that Kibana's store wins from the first hundred files with the
+opening inside the clock. Its Material UI ties scatter from 144 to 2,395 under
+load averages up to 33 on three cores, and a three-core virtual machine is not
+the machine the constant was set on.
 
 Nothing changes for dirty or untracked files. Those are hashed with
 `hash-object`, which does not write the object, so the store holds nothing by
@@ -916,9 +962,11 @@ against 1,400, and 38% ahead at sixteen.
 
 Every millisecond above was taken on an Apple M4 Max (Mac16,9) — 12 performance
 cores, 4 efficiency, 64 GB, macOS 27.0 on arm64, Node v26.7.0, Yarn 4.18.0,
-ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. No figure on this
-page was taken on Linux. Two things above are not from that machine and say so
-where they appear: the 306,694-file scan,
+ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. Three things above are not from
+that machine and say so where they appear. The Linux and hosted macOS rows come
+from GitHub's runners: `ubuntu-24.04`, four cores of an AMD EPYC 7763 or an
+Intel Xeon 6975P-C with 16 GB on ext4, and `macos-15`, a three-core virtual
+Apple M1 with 7 GB, both on Node 24.22.3. The others are the 306,694-file scan,
 stamped with the M4 Pro it was taken on, and the 200,000-blob row, which is a
 generated repository rather than a real one. A warm cache makes the rest of it
 the fast end of the range and a floor rather than a budget: size a CI container
@@ -983,6 +1031,11 @@ a millisecond, with System Integrity Protection on. The read pool it sampled ran
 as root; the committed script holds it as the user who runs it and makes only
 the sampler root, because the policy an `open` is checked against depends on who
 makes it, and that run is not yet taken.
+Each hosted row is the median over four runners, three for hosted macOS on
+Kibana, of each runner's own figure: its best of three for the width sweep, its
+median of seven for the store; a range is the runners' fastest and slowest. The
+Linux kernel profile is `perf record -g` over the whole width sweep at one
+width, folded per runner.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
@@ -993,10 +1046,12 @@ The committed scripts are under `packages/sense/scripts`, and each runs against
 a clone of either checkout: `source-index.mjs` for the floor table, the
 incremental table and Material UI's git rows, `read-width.mjs` for the width
 sweep, `open-profile.mjs` for the profile of `open()`, `scan-cost.mjs` for
-ripgrep. The rest come from harnesses that are not
-in the repository. On both repositories, that is the probes, the chunk sweep,
-the pack table, the `cat-file` start-up, the pack-against-disk scans, the
-store's crossover, the scan's wave and the `ask grep` figures. On
+ripgrep, `store-crossover.mjs` for the store's tie, and `corpus-sweep.mjs`,
+which clones either repository at its commit, runs the width sweep and the tie
+on it, and on Linux profiles the sweep. The rest come from harnesses that are
+not in the repository. On both repositories, that is the probes, the chunk
+sweep, the pack table, the `cat-file` start-up, the pack-against-disk scans,
+the M4 Max's store figures, the scan's wave and the `ask grep` figures. On
 Kibana it is also the publish figures, the `status` figures and the profiled
 cold run. The TypeScript figure is the
 module reader Sense replaced with the addon, timed against it on the same files

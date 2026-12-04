@@ -100,12 +100,12 @@ for (let size = 125; size < files.length; size *= 2) sizes.push(size);
 sizes.push(files.length);
 
 console.log('the best width, against how many files are opened\n');
-console.log(['files'.padStart(7), ...WIDTHS.map((width) => String(width).padStart(7))].join('') + '   best');
+console.log(['files'.padStart(7), ...WIDTHS.map((width) => String(width).padStart(7))].join(' ') + '   best');
 for (const size of sizes) {
   const row = WIDTHS.map((width) => best(files.slice(0, size), width).ms);
   const won = WIDTHS[row.indexOf(Math.min(...row))];
   console.log(
-    [String(size).padStart(7), ...row.map((ms) => ms.toFixed(1).padStart(7))].join('') +
+    [String(size).padStart(7), ...row.map((ms) => ms.toFixed(1).padStart(7))].join(' ') +
       `   ${String(won).padStart(2)}`,
   );
 }
