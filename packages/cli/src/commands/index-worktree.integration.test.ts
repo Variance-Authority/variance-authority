@@ -82,11 +82,12 @@ describe('variance index in a worktree', () => {
     expect(line(kept, 'questions')).toMatch(/^questions: kept at /u);
     expect(updated[0]).toBe(`source index built from the one at ${sourceIndexPath(root)}: 43 files, 1 read again, at ${sourceIndexPath(edited!)}`);
     expect(line(updated, 'code map')).toMatch(/; (kept|updated from what moved)\b/u);
-    expect(line(updated, 'dependency lexicon')).toMatch(/^dependency lexicon: (unchanged, nothing read|kept|1 changed source file read): /u);
+    expect(line(updated, 'dependency lexicon')).toMatch(/^dependency lexicon: (kept|1 changed source file read): /u);
+    expect(line(updated, 'questions')).toMatch(/^questions: published at /u);
 
-    // The same questions of a cold index of the edited worktree, in a cache of its own.
-    process.chdir(edited!);
-    const asked = async (): Promise<string[]> => {
+    // The same questions of a cold index of each worktree, in a cache of its own.
+    const asked = async (at: string): Promise<string[]> => {
+      process.chdir(at);
       const answers: string[] = [];
       for (const argv of [['ask', 'symbol', '--name', 'priceOf'], ['ask', 'uses', '--name', 'priceOf'], ['covering', '--file', 'packages/cart/src/price.ts']]) {
         // The time a snapshot was published is the one difference a cold index makes.
@@ -94,9 +95,13 @@ describe('variance index in a worktree', () => {
       }
       return answers;
     };
-    const answered = await asked();
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-index-cold-cache-')));
-    expect((await indexOutput({ cwd: edited! })).split('\n')[0]).toBe(`source index built: 43 files, at ${sourceIndexPath(edited!)}`);
-    expect(await asked()).toEqual(answered);
+    const seeded = { same: await asked(same!), edited: await asked(edited!) };
+    const cold: Record<string, string[]> = {};
+    for (const [name, at] of [['same', same!], ['edited', edited!]] as const) {
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-index-cold-cache-')));
+      expect((await indexOutput({ cwd: at })).split('\n')[0]).toBe(`source index built: 43 files, at ${sourceIndexPath(at)}`);
+      cold[name] = await asked(at);
+    }
+    expect(cold).toEqual(seeded);
   });
 });

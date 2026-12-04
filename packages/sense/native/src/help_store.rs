@@ -31,7 +31,7 @@ pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
 const META: usize = 9;
 const ROOT: usize = 0;
-const GRAPH_ROOT: usize = 1;
+pub(crate) const GRAPH_ROOT: usize = 1;
 pub(crate) const GRAPH: usize = 2;
 const GENERATED_AT: usize = 3;
 const INDEX: usize = 7;

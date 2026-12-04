@@ -338,8 +338,8 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
 
 fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
     let layer = Path::new(index).parent().expect("source index has a layer");
-    let catalogue = layer.join("dependency-lexicon.bin").to_string_lossy().into_owned();
-    let sites = layer.join("dependency-lexicon.sites.bin").to_string_lossy().into_owned();
+    let (catalogue, sites) = crate::dependency_lexicon::query::files(layer);
+    let (catalogue, sites) = (catalogue.to_string_lossy().into_owned(), sites.to_string_lossy().into_owned());
     match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
         Ok(one) => one.line,
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),

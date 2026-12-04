@@ -60,23 +60,52 @@ impl Emitted {
     }
 
     /// What a retained project lookup can read at this spelling. The contents of a directory
-    /// are probed by name, so its existence is enough. An emitted file is stamped at its source.
-    /// A file is stamped by its bytes, never by when it was written, so another checkout of the
-    /// same files reads the same stamp.
+    /// are probed by name, so its existence is enough. An emitted file is stamped at its source,
+    /// as a publication input beside the checkout-relative name it resolves to: a stamp that moved
+    /// with the bytes unchanged still holds, so another checkout of the same files holds it too.
     pub(crate) fn project_stamp(&self, root: &Path, path: &Path) -> String {
+        match self.project_file(root, path) {
+            Err(kind) => kind.to_owned(),
+            Ok((file, name)) => {
+                let state = crate::publication_inputs::read(&file).map_or(crate::publication_inputs::State::Unknown, |(_, state)| state);
+                serde_json::to_string(&(state, name)).expect("an observation serializes")
+            }
+        }
+    }
+
+    /// Whether what `project_stamp` saw at `path` still stands, reading the bytes only once the file's stamp moved.
+    pub(crate) fn project_holds(&self, root: &Path, path: &Path, held: &str) -> bool {
+        match self.project_file(root, path) {
+            Err(kind) => kind == held,
+            Ok((file, name)) => serde_json::from_str::<(crate::publication_inputs::State, String)>(held)
+                .is_ok_and(|(state, at)| at == name && crate::publication_inputs::stands(&file, &state)),
+        }
+    }
+
+    /// Whether two stamps of one path saw the same thing: the same words, or the same bytes under the same name.
+    pub(crate) fn same_project_reading(one: &str, other: &str) -> bool {
+        use crate::publication_inputs::State;
+        let read = |held: &str| match serde_json::from_str::<(State, String)>(held) {
+            Ok((State::Read { digest, .. }, name)) => Some((digest, name)),
+            _ => None,
+        };
+        one == other || read(one).is_some_and(|seen| read(other) == Some(seen))
+    }
+
+    /// The file a project lookup at `path` reads and the name it resolves to under `root`, or what is there instead.
+    fn project_file(&self, root: &Path, path: &Path) -> Result<(PathBuf, String), &'static str> {
         let logical = root.join(path);
         let file = match self.origin(&logical) {
             Origin::Disk => logical,
             Origin::Source(source) => source,
-            Origin::Directory => return "directory".to_owned(),
-            Origin::Nowhere => return "absent".to_owned(),
+            Origin::Directory => return Err("directory"),
+            Origin::Nowhere => return Err("absent"),
         };
-        let Ok(meta) = std::fs::metadata(&file) else { return "absent".to_owned() };
-        if meta.is_dir() { return "directory".to_owned(); }
-        let Ok(bytes) = std::fs::read(&file) else { return "unreadable".to_owned() };
-        let real = file.canonicalize().unwrap_or(file);
-        let name = real.strip_prefix(root).unwrap_or(&real).to_string_lossy();
-        format!("{}:{}", crate::help_store::graph_digest(&bytes), name.replace('\\', "/"))
+        let Ok(meta) = std::fs::metadata(&file) else { return Err("absent") };
+        if meta.is_dir() { return Err("directory"); }
+        let real = file.canonicalize().unwrap_or_else(|_| file.clone());
+        let name = real.strip_prefix(root).unwrap_or(&real).to_string_lossy().replace('\\', "/");
+        Ok((file, name))
     }
 }
 

@@ -122,7 +122,7 @@ impl State {
     }
 }
 
-fn state_path(index: &str) -> String {
+pub(crate) fn state_path(index: &str) -> String {
     format!("{index}.map.state")
 }
 

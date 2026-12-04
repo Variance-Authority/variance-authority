@@ -79,6 +79,15 @@ fn basis_path(index: &str) -> String {
     format!("{index}.map.basis")
 }
 
+/// Every file the map beside the index at `index` is made of, as `head` names them, the head last.
+pub(crate) fn files(index: &str, head: &Head) -> Vec<String> {
+    let mut files = vec![crate::orient_map::map_path(index), crate::orient_map_shipped::shipped_path(index)];
+    files.extend(head.state.as_ref().map(|_| crate::orient_map_state::state_path(index)));
+    files.extend(head.basis.as_ref().map(|_| basis_path(index)));
+    files.push(head_path(index));
+    files
+}
+
 /// The basis the head names, when it is the one kept beside the index.
 pub(crate) fn basis(index: &str, head: &Head) -> Option<Basis> {
     let stamp = head.basis.as_deref()?;

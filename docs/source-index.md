@@ -278,7 +278,9 @@ checkout's first, and reads only the files that differ from it, as an update
 would, and says which index it started from. The code map, the dependency
 lexicon and the questions start from the ones beside that index too, each whole
 or not at all, and never over one the worktree holds already: each is then
-kept, or updated from what differs, as after an edit, and its line says which.
+kept, or updated from what differs, as after an edit, and the line of each says
+which. The questions have no partial update, so they are published again
+where the files differ.
 A record that holds a parse stands
 only where the parse store that checkout fills holds the same parse of the
 blob, so a file the other checkout edited without telling git is read again

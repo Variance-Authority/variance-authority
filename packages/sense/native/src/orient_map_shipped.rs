@@ -27,7 +27,7 @@ struct Stored {
     catalogued: Option<Vec<String>>,
 }
 
-fn shipped_path(index: &str) -> String {
+pub(crate) fn shipped_path(index: &str) -> String {
     format!("{index}.shipped")
 }
 

@@ -157,20 +157,23 @@ fn what_resolves_inside_the_checkout_holds_in_another_checkout_of_the_same_files
         fs::create_dir_all(root.join("bin")).unwrap();
         fs::write(root.join("bin/tool.js"), "").unwrap();
         std::os::unix::fs::symlink("bin/tool.js", root.join("tool")).unwrap();
+        std::os::unix::fs::symlink(".", root.join("itself")).unwrap();
     }
     fs::create_dir_all(one.join(".git")).unwrap();
     fs::write(one.join(".git/config"), "[core]\n").unwrap();
     fs::write(two.join(".git"), "gitdir: elsewhere\n").unwrap();
     let seen = super::Seen::default();
     seen.disk(&one.join("tool"), super::Look::Canonical);
+    seen.disk(&one.join("itself"), super::Look::Canonical);
     seen.disk(&one.join(".git/config"), super::Look::Whole);
 
     let (inputs, _) = seen.taken(&one);
 
-    assert_eq!(inputs.iter().map(|input| input.path.as_str()).collect::<Vec<_>>(), [one.join(".git/config").to_string_lossy().as_ref(), "tool"]);
-    assert_eq!(inputs[1].state, State::Canonical("bin/tool.js".to_owned()));
+    assert_eq!(inputs.iter().map(|input| input.path.as_str()).collect::<Vec<_>>(), [one.join(".git/config").to_string_lossy().as_ref(), "itself", "tool"]);
+    assert_eq!(inputs[2].state, State::Canonical("bin/tool.js".to_owned()));
+    assert_eq!(inputs[1].state, State::Canonical(String::new()), "a link to the checkout itself resolves to its root");
     assert!(inputs.iter().all(|input| holds(&two, input)), "{inputs:?}");
     fs::remove_file(two.join("tool")).unwrap();
     std::os::unix::fs::symlink(one.join("bin/tool.js"), two.join("tool")).unwrap();
-    assert!(!holds(&two, &inputs[1]), "a link that leaves the checkout no longer holds");
+    assert!(!holds(&two, &inputs[2]), "a link that leaves the checkout no longer holds");
 }

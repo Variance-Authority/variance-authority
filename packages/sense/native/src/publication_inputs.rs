@@ -112,8 +112,10 @@ pub(crate) fn holds(root: &Path, input: &Input) -> bool {
     let path = root.join(&input.path);
     match &input.state {
         // Spelled under the root it resolved within, so another checkout of the same tree holds it too.
-        State::Canonical(under) if Path::new(under).is_relative() => fs::canonicalize(root)
-            .is_ok_and(|root| canonical(&path) == State::Canonical(root.join(under).to_string_lossy().into_owned())),
+        // Compared as paths, so the root itself, spelled empty under it, holds too.
+        State::Canonical(under) if Path::new(under).is_relative() => fs::canonicalize(root).is_ok_and(|root| {
+            matches!(canonical(&path), State::Canonical(at) if Path::new(&at) == root.join(under))
+        }),
         state => stands(&path, state),
     }
 }
