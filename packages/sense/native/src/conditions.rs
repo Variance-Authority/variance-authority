@@ -46,6 +46,28 @@ enum Held {
     Unreadable(String),
 }
 
+/// What a config chain sets for one option, as [`Configs::setting`] walks it.
+pub(crate) struct Setting<T> {
+    /// What the configs the walk read set: `None` where none of them names
+    /// the option.
+    pub(crate) value: Option<T>,
+    /// Why the first config of the chain the walk met before `value`'s was
+    /// held and not read: the disk refuses it, git's blob is not the file
+    /// checkout writes, or it is not JSON.
+    pub(crate) unread: Option<String>,
+}
+
+impl<T> Setting<T> {
+    /// The setting as a reader that refuses a chain it cannot read takes it,
+    /// as TypeScript does.
+    pub(crate) fn read(self) -> Result<Option<T>, String> {
+        match self.unread {
+            Some(why) => Err(why),
+            None => Ok(self.value),
+        }
+    }
+}
+
 /// One scan's reading of its `tsconfig` files. A base a thousand packages
 /// extend is asked for once per option per package, so each file is read and
 /// parsed once and kept while the scan's resolvers live; the next scan reads
@@ -69,59 +91,47 @@ impl Configs {
     }
 
     /// What a config chain says about `customConditions`: nothing, or a list,
-    /// where a `null` in the chain is the empty list; why not, where a config
-    /// of the chain is held and not read.
-    pub fn custom_conditions(&self, tsconfig: &Path) -> Result<Option<Vec<String>>, String> {
-        let Some((value, _)) = self.setting(tsconfig, "customConditions")? else { return Ok(None) };
-        Ok(Some(match value {
+    /// where a `null` in the chain is the empty list, as
+    /// [`Configs::setting`] walks the chain.
+    pub(crate) fn custom_conditions(&self, tsconfig: &Path) -> Setting<Vec<String>> {
+        let Setting { value, unread } = self.setting(tsconfig, "customConditions");
+        let value = value.map(|(value, _)| match value {
             Value::Array(names) => names.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
             _ => Vec::new(),
-        }))
+        });
+        Setting { value, unread }
     }
 
     /// A compiler option as the config chain sets it, with the directory of
     /// the config that wrote it. The nearest config that names it wins, and of
     /// several bases the last one. A config of the chain that is held and not
-    /// read answers why, as TypeScript refuses a chain it cannot read.
-    pub(crate) fn setting(&self, path: &Path, name: &str) -> Result<Option<(Value, PathBuf)>, String> {
-        self.inherited(path, name, &mut Vec::new(), true)
+    /// read is passed over, and the walk goes on to the next base; the answer
+    /// carries why the first one met was not read, and each caller decides
+    /// what that means: TypeScript refuses a chain it cannot read, a scan
+    /// reads the rest of it.
+    pub(crate) fn setting(&self, path: &Path, name: &str) -> Setting<(Value, PathBuf)> {
+        let mut unread = None;
+        let value = self.inherited(path, name, &mut Vec::new(), &mut unread);
+        Setting { value, unread }
     }
 
-    /// [`Configs::setting`] as the scan reads it: a config it cannot read is
-    /// passed over as if absent, and the chain goes on to the next base.
-    pub(crate) fn setting_passing_unreadable(&self, path: &Path, name: &str) -> Option<(Value, PathBuf)> {
-        self.inherited(path, name, &mut Vec::new(), false).ok().flatten()
-    }
-
-    /// [`Configs::custom_conditions`] as the scan reads it, as
-    /// [`Configs::setting_passing_unreadable`] does.
-    pub(crate) fn custom_conditions_passing_unreadable(&self, tsconfig: &Path) -> Option<Vec<String>> {
-        let (value, _) = self.setting_passing_unreadable(tsconfig, "customConditions")?;
-        Some(match value {
-            Value::Array(names) => names.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-            _ => Vec::new(),
-        })
-    }
-
-    fn inherited(&self, path: &Path, name: &str, seen: &mut Vec<PathBuf>, strict: bool) -> Result<Option<(Value, PathBuf)>, String> {
+    fn inherited(&self, path: &Path, name: &str, seen: &mut Vec<PathBuf>, unread: &mut Option<String>) -> Option<(Value, PathBuf)> {
         if seen.iter().any(|known| known == path) {
-            return Ok(None);
+            return None;
         }
         seen.push(path.to_owned());
         let config = match self.config(path) {
             Held::Config(config) => config,
-            Held::Unreadable(why) if strict => return Err(why),
-            Held::Absent | Held::Unreadable(_) => return Ok(None),
+            Held::Unreadable(why) => {
+                unread.get_or_insert(why);
+                return None;
+            }
+            Held::Absent => return None,
         };
         if let Some(value) = config.options.get(name) {
-            return Ok(Some((value.clone(), config.directory.clone())));
+            return Some((value.clone(), config.directory.clone()));
         }
-        for base in &config.bases {
-            if let Some(found) = self.inherited(base, name, seen, strict)? {
-                return Ok(Some(found));
-            }
-        }
-        Ok(None)
+        config.bases.iter().find_map(|base| self.inherited(base, name, seen, unread))
     }
 
     fn config(&self, path: &Path) -> Held {
@@ -271,7 +281,7 @@ mod tests {
             ),
             ("d/tsconfig.json", "{}"),
         ]);
-        let of = |dir: &str| Configs::default().custom_conditions(&root.join(dir).join("tsconfig.json"));
+        let of = |dir: &str| Configs::default().custom_conditions(&root.join(dir).join("tsconfig.json")).read();
 
         assert_eq!(of(""), Ok(Some(vec!["@acme/source".to_owned()])));
         assert_eq!(of("a"), Ok(Some(vec!["@acme/source".to_owned()])));
@@ -290,7 +300,7 @@ mod tests {
             std::fs::write(root.join(path), text).unwrap();
         }
         let configs = Configs::default();
-        let of = |dir: &str| configs.custom_conditions(&root.join(dir).join("tsconfig.json"));
+        let of = |dir: &str| configs.custom_conditions(&root.join(dir).join("tsconfig.json")).read();
 
         assert_eq!(of("absent"), Ok(None));
         for dir in ["broken", "child"] {

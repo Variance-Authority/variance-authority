@@ -68,7 +68,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
         let directory = path.parent()?;
         // A config held and not read is named, and read as adding no
         // conditions, as the TypeScript reading tolerates it.
-        let custom = configs.custom_conditions(&directory.join("tsconfig.json")).unwrap_or_else(|why| {
+        let custom = configs.custom_conditions(&directory.join("tsconfig.json")).read().unwrap_or_else(|why| {
             unreadable.push(format!("{name} — {why}"));
             None
         });
@@ -228,7 +228,7 @@ fn declarations_of(condition: &Value) -> Option<&str> {
 }
 
 fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<String>, String> {
-    let Some((value, directory)) = configs.setting(config, key)? else { return Ok(None) };
+    let Some((value, directory)) = configs.setting(config, key).read()? else { return Ok(None) };
     Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 

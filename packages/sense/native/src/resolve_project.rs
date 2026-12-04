@@ -55,7 +55,7 @@ impl Resolvers {
         if let Some(found) = self.governed.read().ok().and_then(|held| held.get(path).cloned()) {
             return (Some(tsconfig), found);
         }
-        let resolver = match self.emitted.configs.custom_conditions_passing_unreadable(path) {
+        let resolver = match self.emitted.configs.custom_conditions(path).value {
             Some(custom) if !custom.is_empty() => self.with_conditions(custom),
             _ => Arc::clone(&self.modules),
         };
@@ -151,7 +151,7 @@ impl Resolvers {
     fn root_conditions(&self, root: &Path) -> Option<Arc<Resolver>> {
         if !self.governs { return None; }
         self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
-            let custom = self.emitted.configs.custom_conditions_passing_unreadable(&root.join("tsconfig.json"))?;
+            let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json")).value?;
             let mut options = self.runtime.options().clone();
             extend_conditions(&mut options.condition_names, custom);
             (options.condition_names != self.runtime.options().condition_names)
