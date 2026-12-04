@@ -14,10 +14,13 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { framesOf, growArea, regionEffects, type GrowArea, type GrowAsk, type RecordOfRows } from '@variance-authority/sense/test-selection';
+import { framesOf, growArea, regionEffects, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
+
+/** The record a file's rows are said in, as `regionEffects` takes it. */
+type RecordOfRows = NonNullable<Parameters<typeof regionEffects>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
 
 export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   /** The suites whose records were read, nearest first. */
