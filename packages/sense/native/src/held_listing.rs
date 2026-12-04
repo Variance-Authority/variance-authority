@@ -145,9 +145,7 @@ pub(crate) fn attribute_sources(checkout: &Path, inputs: &[PathBuf]) -> Vec<Stri
     let real = std::fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_owned());
     let mut sources: Vec<String> = inputs.iter().map(|input| {
         let at = std::fs::canonicalize(input).unwrap_or_else(|_| input.clone());
-        let under = at.strip_prefix(&real).or_else(|_| at.strip_prefix(checkout)).ok()
-            .filter(|under| under.components().next() != Some(std::path::Component::Normal(".git".as_ref())));
-        under.unwrap_or(&at).to_string_lossy().into_owned()
+        crate::path::checkout_spelling(&at, &[&real, checkout])
     }).collect();
     sources.sort_by(|a, b| crate::order::code_unit(a, b));
     sources.dedup();

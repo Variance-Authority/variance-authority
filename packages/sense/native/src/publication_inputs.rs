@@ -211,11 +211,7 @@ impl Seen {
 
     /// Everything seen, each path spelled under `root` where it lies there, in code-unit order of path.
     pub(crate) fn taken(&self, root: &Path) -> (Vec<Input>, Vec<Asked>) {
-        // Git's own files are the repository's, not the checkout's: a worktree's are its primary checkout's,
-        // so they keep the path they are at.
-        let spelled = |path: &Path| path.strip_prefix(root).ok()
-            .filter(|under| under.components().next() != Some(std::path::Component::Normal(".git".as_ref())))
-            .unwrap_or(path).to_string_lossy().into_owned();
+        let spelled = |path: &Path| crate::path::checkout_spelling(path, &[root]);
         let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
         // Where a path resolves within the root is spelled under it, as the path is.
         let rooted = |state: &State| match state {
