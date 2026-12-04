@@ -30,8 +30,9 @@ const json = async (root: string, ...argv: string[]) => {
   expect(err).toBe('');
   expect(code).toBe(0);
   return JSON.parse(out) as {
-    unguarded: { id: string; kind: string; file: string; name: string; role: string; move: string; foreign: { files: number; cases: number } }[];
-    toRead: { name: string; role: string; tests: { file: string; line?: number; story: string }[] }[];
+    unguarded: { id: string; kind: string; file: string; name: string; region: string; role: string; move: string; branches: number; foreign: { files: number; cases: number } }[];
+    toRead: { name: string; role: string; tests: string[] }[];
+    tests: { ref: string; file: string; name: string; line?: number; story: string }[];
   };
 };
 
@@ -41,15 +42,14 @@ describe('variance grow', () => {
     const answer = await json(root, '--file', 'packages/a/src/pay.ts');
 
     expect(answer.unguarded).toEqual([
-      expect.objectContaining({ kind: 'foreign-only', name: 'fee', role: 'touched', move: 'red', foreign: { files: 1, cases: 1 } }),
+      expect.objectContaining({ kind: 'foreign-only', name: 'fee', region: 'function', role: 'touched', move: 'red', branches: 2, foreign: { files: 1, cases: 1 } }),
+      expect.objectContaining({ kind: 'unreached', name: 'pay', region: 'branch', role: 'touched', move: 'red' }),
       expect.objectContaining({ kind: 'unreached', name: 'refund', role: 'touched', move: 'red' }),
     ]);
-    expect(answer.unguarded.map((row) => row.id)).toEqual([expect.stringMatching(/^[0-9a-f]{10}$/), expect.stringMatching(/^[0-9a-f]{10}$/)]);
-    expect(answer.toRead).toEqual([
-      expect.objectContaining({
-        name: 'pay',
-        tests: [{ file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: "variance story --file packages/a/src/pay.test.ts --name 'charges'" }],
-      }),
+    expect(answer.unguarded.map((row) => row.id)).toEqual(Array.from({ length: 3 }, () => expect.stringMatching(/^[0-9a-f]{10}$/)));
+    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', tests: ['t1'] })]);
+    expect(answer.tests).toEqual([
+      { ref: 't1', file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: "variance story --file packages/a/src/pay.test.ts --name 'charges'" },
     ]);
   });
 
@@ -58,7 +58,24 @@ describe('variance grow', () => {
     const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts,packages/b/src/other.ts', '--function', 'pay');
 
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour' })]);
-    expect(answer.unguarded.map((row) => row.name)).toEqual(['fee', 'refund', 'other']);
+    expect(answer.unguarded.map((row) => row.name)).toEqual(['fee', 'pay', 'refund', 'other']);
+  });
+
+  it('names each test once, and the regions it ran cite it', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
+
+    expect(answer.toRead.map((row) => row.tests)).toEqual([['t1'], ['t1']]);
+    expect(answer.tests.map((test) => test.ref)).toEqual(['t1']);
+    expect(out.split("variance story --file packages/a/src/pay.test.ts --name 'charges'")).toHaveLength(2);
+  });
+
+  it('says it looked for unguarded regions when it found none', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', 'packages/a/src/split.ts');
+
+    expect(out.split('\n').slice(0, 3)).toContain('unguarded: none');
   });
 
   it('licenses a pin on a neighbour nothing in its package guards, and a red test on the asked function', async () => {
@@ -68,6 +85,7 @@ describe('variance grow', () => {
     expect(answer.unguarded).toEqual([
       expect.objectContaining({ name: 'fee', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'rate', kind: 'foreign-only', role: 'neighbour', move: 'pin' }),
+      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unreached', role: 'area', move: 'none' }),
       expect.objectContaining({ name: 'refund', kind: 'unreached', role: 'area', move: 'none' }),
     ]);
   });
@@ -79,7 +97,7 @@ describe('variance grow', () => {
 
     expect(first.code).toBe(0);
     expect(second.out).toBe(first.out);
-    expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 3: to read 1, foreign-only 1, unreached 1');
+    expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 4: to read 1, foreign-only 1, unreached 2');
   });
 
   it('runs no command but git', async () => {

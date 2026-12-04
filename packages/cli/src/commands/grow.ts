@@ -50,6 +50,8 @@ export type GrowMove = 'red' | 'pin' | 'none';
 
 /** An own test of a region to read, with the command that prints what it ran. */
 export interface GrowTest {
+  /** `t1`, `t2`, ...: what a region's `tests` cite. */
+  readonly ref: string;
   readonly file: string;
   readonly name: string;
   /** The line of the `it` that declares it, absent when the test file declares no body for it. */
@@ -74,9 +76,10 @@ export interface GrowRegion {
   readonly move?: GrowMove;
   /** The cases of other packages that ran it, and their test files. */
   readonly foreign: { readonly files: number; readonly cases: number };
-  /** The branch regions inside it. */
+  /** The regions inside it that open no declaration — branches, continuations, loops, cases, handlers, resumes — folded into it. */
   readonly branches: number;
-  readonly tests?: readonly GrowTest[];
+  /** For a region to read: the refs of up to `--limit` of its own tests, in {@link Grow.tests}. */
+  readonly tests?: readonly string[];
 }
 
 export interface Grow {
@@ -84,6 +87,8 @@ export interface Grow {
   readonly read: readonly string[];
   readonly unguarded: readonly GrowRegion[];
   readonly toRead: readonly GrowRegion[];
+  /** Every test a region to read cites, once, in the order the regions first cite them. */
+  readonly tests: readonly GrowTest[];
   /** Asked files no record read holds: nothing is known of them, which is not the same as nothing running them. */
   readonly unrecorded: readonly string[];
   /** Suites whose records could not be read, and why. */
@@ -186,26 +191,31 @@ function kindOf(row: Joined, own: (test: string) => boolean): GrowKind {
   return row.reach === 'unwalked' ? 'unreached' : 'unknown';
 }
 
-/** A branch belongs to the declaration that names it: its scope, or a scope nested in it. */
-const under = (branch: CoveringRegion, scope: CoveringRegion): boolean =>
-  (branch.name === scope.name || branch.name.startsWith(`${scope.name}/`)) && scope.startLine <= branch.startLine && branch.endLine <= scope.endLine;
+/** A row before its tests are cited: whether it is in a touched package, and the own tests it will cite. */
+type Said = GrowRegion & { readonly home: boolean; readonly owned?: readonly ExecutionTest[] };
 
-/** Fold each branch into the declaration around it when the record says the same of both, then give each row its role, move and rank. */
-function classify(request: ParsedGrow, rows: readonly Joined[], bySince: boolean): Pick<Grow, 'unguarded' | 'toRead'> {
+/** A module or a function opens a declaration; every other kind of region is a part of the one around it. */
+const declares = (region: CoveringRegion): boolean => region.kind === 'module' || region.kind === 'function';
+const inside = (part: CoveringRegion, scope: CoveringRegion): boolean => scope.startLine <= part.startLine && part.endLine <= scope.endLine;
+
+/** Fold each part into the declaration around it when the record says the same of both, then give each row its role, move and rank. */
+function classify(request: ParsedGrow, rows: readonly Joined[], bySince: boolean): Pick<Grow, 'unguarded' | 'toRead' | 'tests'> {
   const owns = new Map<string, (test: string) => boolean>();
   const ownOf = (file: string) => owns.get(file) ?? owns.set(file, inPackage(request.root, packageOf(request.root, file))).get(file)!;
   const kinds = new Map(rows.map((row) => [row, kindOf(row, ownOf(row.file))]));
-  const declarations = rows.filter((row) => row.region.kind !== 'branch');
-  const scopeOf = (row: Joined) => declarations.filter((scope) => scope.file === row.file && under(row.region, scope.region))
-    .sort((a, b) => (a.region.endLine - a.region.startLine) - (b.region.endLine - b.region.startLine))[0];
+  const declarations = rows.filter((row) => declares(row.region));
+  const scopes = new Map(rows.filter((row) => !declares(row.region)).map((row) => [row, declarations
+    .filter((scope) => scope.file === row.file && inside(row.region, scope.region))
+    .sort((a, b) => (a.region.endLine - a.region.startLine) - (b.region.endLine - b.region.startLine))[0]]));
+  const scopeOf = (row: Joined) => scopes.get(row);
   const kept = rows.filter((row) => {
-    if (row.region.kind !== 'branch') return true;
+    if (declares(row.region)) return true;
     const scope = scopeOf(row);
     return scope === undefined || kinds.get(scope) !== kinds.get(row);
   });
   const asked = request.functions;
   const touched = new Set(kept.filter((row) => (
-    bySince ? row.touched || rows.some((inner) => inner.touched && inner.region.kind === 'branch' && scopeOf(inner) === row)
+    bySince ? row.touched || rows.some((inner) => inner.touched && scopeOf(inner) === row)
       : asked.length === 0 || asked.some((name) => row.region.name === name || row.region.name.startsWith(`${name}/`))
   )));
   for (const name of asked) {
@@ -214,34 +224,44 @@ function classify(request: ParsedGrow, rows: readonly Joined[], bySince: boolean
   }
   const cases = new Set([...touched].flatMap((row) => [...row.tests.keys()]));
   const homes = new Set([...touched].map((row) => packageOf(request.root, row.file)));
-  const said = kept.map((row): GrowRegion & { readonly home: boolean } => {
+  const said = kept.map((row): Said => {
     const kind = kinds.get(row)!;
     const role: GrowRole = touched.has(row) ? 'touched' : [...row.tests.keys()].some((test) => cases.has(test)) ? 'neighbour' : 'area';
     const tests = [...row.tests.values()];
     const own = ownOf(row.file);
     const foreign = tests.filter((test) => !own(test.file));
     const home = packageOf(request.root, row.file);
-    const branches = rows.filter((inner) => inner !== row && inner.region.kind === 'branch' && inner.file === row.file && under(inner.region, row.region)).length;
+    const branches = rows.filter((inner) => scopeOf(inner) === row).length;
     const base = {
       kind, file: row.file, name: row.region.name, region: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine,
       package: home === undefined ? '.' : packageName(request.root, home), role,
       foreign: { files: new Set(foreign.map((test) => test.file)).size, cases: foreign.length }, branches,
     };
-    if (kind === 'to-read') return { ...base, home: false, tests: ownTests(request, tests.filter((test) => own(test.file))) };
+    if (kind === 'to-read') return { ...base, home: false, owned: firstOwn(request, tests.filter((test) => own(test.file))) };
     return {
       id: idOf(row, rows), ...base, ...(kind === 'unknown' || kind === 'loaded-only' ? { reach: row.reach } : {}),
       move: role === 'touched' ? 'red' : role === 'neighbour' ? 'pin' : 'none', home: homes.has(home),
     };
   });
-  const strip = ({ home: _, ...region }: GrowRegion & { readonly home: boolean }): GrowRegion => region;
   const roles: readonly GrowRole[] = ['touched', 'neighbour', 'area'];
-  return {
-    unguarded: said.filter((row) => row.kind !== 'to-read').sort((a, b) =>
-      Number(b.home) - Number(a.home) || b.foreign.files - a.foreign.files || b.foreign.cases - a.foreign.cases
-      || b.branches - a.branches || codeUnitOrder(a.file, b.file) || a.startLine - b.startLine).map(strip),
-    toRead: said.filter((row) => row.kind === 'to-read').sort((a, b) =>
-      roles.indexOf(a.role) - roles.indexOf(b.role) || codeUnitOrder(a.file, b.file) || a.startLine - b.startLine).map(strip),
+  const refs = new Map<string, GrowTest>();
+  const cite = (test: ExecutionTest): string => {
+    const key = `${test.file}\0${test.name}`;
+    const known = refs.get(key);
+    if (known !== undefined) return known.ref;
+    const body = caseBody(request.root, test.file, test.name);
+    const ref = `t${refs.size + 1}`;
+    refs.set(key, { ref, file: test.file, name: test.name, ...(body === null ? {} : { line: body.line }), story: storyCommand(test) });
+    return ref;
   };
+  const strip = ({ home: _, owned, ...region }: Said): GrowRegion =>
+    owned === undefined ? region : { ...region, tests: owned.map(cite) };
+  const unguarded = said.filter((row) => row.kind !== 'to-read').sort((a, b) =>
+    Number(b.home) - Number(a.home) || b.foreign.files - a.foreign.files || b.foreign.cases - a.foreign.cases
+    || b.branches - a.branches || codeUnitOrder(a.file, b.file) || a.startLine - b.startLine).map(strip);
+  const toRead = said.filter((row) => row.kind === 'to-read').sort((a, b) =>
+    roles.indexOf(a.role) - roles.indexOf(b.role) || codeUnitOrder(a.file, b.file) || a.startLine - b.startLine).map(strip);
+  return { unguarded, toRead, tests: [...refs.values()] };
 }
 
 /** The id an unguarded region keeps while its kind changes: its file, name, code kind and ordinal among same-named regions. */
@@ -250,10 +270,7 @@ function idOf(row: Joined, rows: readonly Joined[]): string {
   return digestString(`${row.file}\0${row.region.name}\0${row.region.kind}\0${same.indexOf(row)}`).replace(/^[^:]*:/u, '').slice(0, 10);
 }
 
-/** The first `--limit` own tests by file and name, each with the line that declares it and its story command. */
-function ownTests(request: ParsedGrow, tests: readonly ExecutionTest[]): readonly GrowTest[] {
-  return [...tests].sort((a, b) => codeUnitOrder(a.file, b.file) || codeUnitOrder(a.name, b.name)).slice(0, request.limit ?? DEEP_TESTS).map((test) => {
-    const body = caseBody(request.root, test.file, test.name);
-    return { file: test.file, name: test.name, ...(body === null ? {} : { line: body.line }), story: storyCommand(test) };
-  });
+/** The first `--limit` own tests by file and name. */
+function firstOwn(request: ParsedGrow, tests: readonly ExecutionTest[]): readonly ExecutionTest[] {
+  return [...tests].sort((a, b) => codeUnitOrder(a.file, b.file) || codeUnitOrder(a.name, b.name)).slice(0, request.limit ?? DEEP_TESTS);
 }

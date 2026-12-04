@@ -17,7 +17,8 @@ export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
 
 function growText(answer: Grow): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
-  if (answer.unguarded.length > 0) {
+  if (answer.unguarded.length === 0) lines.push('', 'unguarded: none');
+  else {
     lines.push(
       '',
       'Unguarded: no test in the region\'s own package runs it.',
@@ -31,10 +32,11 @@ function growText(answer: Grow): readonly string[] {
       'To read: a test in the region\'s own package runs it.',
       'The record shows that the test ran the region, not that it checks what the region does. Read the test to decide.',
     );
-    for (const region of answer.toRead) {
-      lines.push(`  ${where(region)}`);
-      for (const test of region.tests ?? []) lines.push(`    ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `      ${test.story}`);
-    }
+    for (const region of answer.toRead) lines.push(`  ${where(region)}${branchesOf(region)}: ${(region.tests ?? []).join(' ')}`);
+  }
+  if (answer.tests.length > 0) {
+    lines.push('', 'Tests:');
+    for (const test of answer.tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
   if (answer.unrecorded.length > 0) {
     lines.push('', `Not in any record read: ${answer.unrecorded.join(', ')}. Nothing is known of them, which is not the same as no test running them.`);
@@ -48,13 +50,17 @@ function growText(answer: Grow): readonly string[] {
 
 function where(region: GrowRegion): string {
   const lines = region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`;
-  const name = region.region === 'function' ? region.name : `${region.name} (${region.region})`;
+  const name = region.region === 'function' ? region.name : region.name === '' ? `(${region.region})` : `${region.name} (${region.region})`;
   return `${region.file}:${lines} ${name}, package ${region.package}, ${region.role}`;
 }
 
 /** What the record says of an unguarded region, in words. */
+function branchesOf(region: GrowRegion): string {
+  return region.branches === 0 ? '' : `, ${plural(region.branches, 'part')} inside`;
+}
+
 function said(region: GrowRegion): string {
-  const branches = region.branches === 0 ? '' : `; ${region.branches} branch${region.branches === 1 ? '' : 'es'} inside`;
+  const branches = region.branches === 0 ? '' : `; ${plural(region.branches, 'part')} inside`;
   switch (region.kind) {
     case 'foreign-only':
       return `run only by ${plural(region.foreign.cases, 'case')} in ${plural(region.foreign.files, 'test file')} of other packages${branches}`;
@@ -70,7 +76,7 @@ function said(region: GrowRegion): string {
 }
 
 function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<GrowKind, number>> {
-  const all = [...answer.unguarded, ...answer.toRead];
+  const all: readonly GrowRegion[] = [...answer.unguarded, ...answer.toRead];
   return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
 }
 

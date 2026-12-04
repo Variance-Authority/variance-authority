@@ -10,8 +10,9 @@ import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
- * `pay`, entered by its own package's case `charges`; `fee` and its branch,
- * entered only by package b's case `uses fee`; and `refund`, which no case
+ * `pay`, entered by its own package's case `charges`, with a branch no case
+ * entered; `fee`, its branch and the continuation after it, entered only by
+ * package b's case `uses fee`; and `refund`, which no case
  * entered. `charges` also enters `split` in a's `split.ts`, `uses fee` also
  * enters `rate` in a's `rate.ts`, and no case enters `other` in b's `other.ts`.
  */
@@ -52,7 +53,11 @@ export const INDEX = {
   modules: [
     {
       file: 'packages/a/src/pay.ts',
-      blocks: [block('pay', 1, 3, [0]), block('fee', 5, 10, [1]), block('fee', 6, 8, [1], 'branch', 'if#0/then'), block('refund', 12, 14, [])],
+      blocks: [
+        block('pay', 1, 3, [0]), block('pay', 2, 2, [], 'branch', 'if#0/else'),
+        block('fee', 5, 10, [1]), block('fee', 6, 8, [1], 'branch', 'if#0/then'), block('fee', 9, 9, [1], 'continuation', 'if#0/after'),
+        block('refund', 12, 14, []),
+      ],
     },
     { file: 'packages/a/src/rate.ts', blocks: [block('rate', 1, 3, [1])] },
     { file: 'packages/a/src/split.ts', blocks: [block('split', 1, 3, [0])] },
