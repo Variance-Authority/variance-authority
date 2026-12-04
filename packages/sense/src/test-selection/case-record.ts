@@ -3,6 +3,7 @@ import { decodeRecordedAttempts, readableAttempts, type RecordedAttempt } from '
 import { decodeChecks, type ChecksSection } from './checks-record.js';
 import { isMissing } from './instrumented-modules.js';
 import { descriptor } from './coverage-file.js';
+import { caseIdsOf } from './execution-format.js';
 import { decodeRecordedEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { invalid } from './format-validation.js';
 import { BLOB, DURATION, FORMAT, framedHeader, NAMES, LANE, PHASES, START, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
@@ -156,8 +157,8 @@ export function recordedEyesAt(coverageFile: string): EyesSection | undefined {
  * no record at all.
  */
 export function recordedAttemptsAt(coverageFile: string): readonly RecordedAttempt[] | undefined {
-  const { attempts } = caseSectionsAt(coverageFile, ['attempts']);
-  return attempts === undefined ? undefined : decodeRecordedAttempts(attempts);
+  const { attempts, index } = caseSectionsAt(coverageFile, ['attempts', 'index']);
+  return attempts === undefined ? undefined : decodeRecordedAttempts(attempts, caseIdsOf(index) ?? []);
 }
 
 /**
@@ -306,7 +307,7 @@ export function withCaseSections(record: Uint8Array, cases: CaseSections): Buffe
 export function sharedRecord(record: Uint8Array): Uint8Array {
   const { index, before, last, eyes, attempts, base, readings, checks } = caseSectionsOf(record);
   const readable = eyes !== undefined && readableEyes(eyes) !== undefined;
-  const tried = attempts !== undefined && readableAttempts(attempts) !== undefined;
+  const tried = attempts !== undefined && readableAttempts(attempts, caseIdsOf(index)) !== undefined;
   if (before === undefined && last === undefined && base === undefined && checks === undefined && (eyes === undefined || readable) && (attempts === undefined || tried)) return record;
   return withCaseSections(record, {
     ...(index === undefined ? {} : { index }),

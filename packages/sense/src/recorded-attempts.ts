@@ -128,7 +128,7 @@ function attemptsAmong(
 ): readonly RetriedCase[] | undefined {
   const { attempts } = caseSectionsOf(record);
   if (attempts === undefined) return undefined;
-  return retriedCases(kept(decodeRecordedAttempts(attempts)), new Map(tests.map((test) => [test.id, test])));
+  return retriedCases(kept(decodeRecordedAttempts(attempts, tests.map((test) => test.id))), new Map(tests.map((test) => [test.id, test])));
 }
 
 /** `rows` as one entry per case, in code-unit order of path and then of name; the section orders a case's attempts. */
@@ -140,8 +140,7 @@ function retriedCases(
   for (const { case: id, ...attempt } of rows) held.set(id, [...(held.get(id) ?? []), attempt]);
   return [...held]
     .map(([id, attempts]) => {
-      const named = cases.get(id);
-      if (named === undefined) throw new Error(`an attempt names a case the record does not hold: ${id}`);
+      const named = cases.get(id)!; // the section is laid over these cases, so it names no other
       return { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));

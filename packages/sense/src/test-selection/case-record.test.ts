@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { encodeRecordedAttempts } from './attempts-record.js';
 import { caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage } from './case-record.js';
-import { decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
+import { caseIdsOf, decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
 import { decodeRecordedEyes, encodeRecordedEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { sections } from './format-layout.js';
@@ -88,7 +88,7 @@ describe('a record that carries its cases', () => {
       { case: 'test/total.test.ts > discounts', attempt: 1, ended: 'failed', duration: 4, message: 'expected 1 to be 2', frame: 'test/total.test.ts:7' },
       { case: 'test/total.test.ts > discounts', attempt: 2, ended: 'passed', duration: 3 },
     ];
-    const attempts = Buffer.from(encodeRecordedAttempts(rows));
+    const attempts = Buffer.from(encodeRecordedAttempts(rows, caseIdsOf(caseSectionsOf(record).index)!));
     const retried = withCaseSections(record, { ...caseSectionsOf(record), attempts });
 
     it('reads them back in order', () => {

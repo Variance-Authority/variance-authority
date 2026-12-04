@@ -16,7 +16,7 @@ import { landAttempts, layAttempts, readableAttempts, type RecordedAttempt, type
 import { inputsIn } from './case-readings.js';
 import { caseSectionsAt, withoutChecks, type CaseSections } from './case-record.js';
 import { lastCaseRunOf, type LastCaseRun } from './case-last-run.js';
-import { decodeExecutionIndex, decodeExecutionTests } from './execution-format.js';
+import { caseIdsOf, decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetExecutionIndex } from './execution-set-format.js';
 import { layEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { editsBetween, type Edit } from './region-edit.js';
@@ -179,7 +179,7 @@ export async function layCases(
     cases: last,
   };
   const journals = layEyes(previous.eyes, eyes, () => cases, announced);
-  const attempts = layAttempts(previous.attempts, run.attempts, () => cases, announced);
+  const attempts = layAttempts(readableAttempts(previous.attempts, caseIdsOf(previous.index)), run.attempts, () => cases, announced);
   return {
     index: merged,
     last: spelledLast(named, cases),
@@ -336,7 +336,7 @@ export async function landCases(
       }
       for (const id of lastCaseRunOf(sections)?.cases ?? []) ran.add(id);
       tests.push(...run.tests);
-      tried.push({ kept: readableAttempts(kept.attempts), cases: fresh.tests, files: run.tests });
+      tried.push({ kept: readableAttempts(kept.attempts, fresh.tests.map((test) => test.id)), cases: fresh.tests, files: run.tests });
       laid += 1;
     } else if (dropsCasesWithoutAny(run)) {
       // It finished a file and kept no cases, as a seam not asked for them does.
@@ -350,7 +350,7 @@ export async function landCases(
   const unfinished = laid === 0 ? [] : unansweredOver(previous, snapshot, tests, root);
   if (unfinished.length > 0) return { landing: { unlaid: record, shards: laid, unfinished }, sections: previous };
   const whole = laid > 1 ? lastOfEveryShard(sections, ran) : sections;
-  const attempts = laid === 0 ? undefined : landAttempts(previous.attempts, tried, decodeExecutionTests(whole.index!).map((test) => test.id));
+  const attempts = laid === 0 ? undefined : landAttempts(readableAttempts(previous.attempts, caseIdsOf(previous.index)), tried, caseIdsOf(whole.index)!);
   return { landing: { laid: record, shards: laid }, sections: attempts === undefined ? whole : { ...whole, attempts } };
 }
 

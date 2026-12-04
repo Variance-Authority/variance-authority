@@ -8,6 +8,7 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 import { encodeRecordedAttempts, type RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js'; // sense publishes no writer of attempts
+import { caseIdsOf } from '../../../sense/src/test-selection/execution-format.js'; // the rows the attempts section is laid by
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
@@ -126,12 +127,13 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     const record = async (suite: string, index: GrowIndex, commit: string | undefined) => {
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
+      // The set spelling records no depth, so a record with one is written in the row spelling.
+      const cases = index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
+        ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
+        : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]);
       await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(commit === undefined ? {} : { commit }) }, {
-        // The set spelling records no depth, so a record with one is written in the row spelling.
-        index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
-          ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
-          : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
-        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts.filter((row) => index.tests.some((test) => test.id === row.case))) }),
+        index: cases,
+        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), caseIdsOf(cases)!) }),
       });
     };
     const head = () => git('rev-parse', 'HEAD').trim();

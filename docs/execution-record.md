@@ -650,18 +650,20 @@ a trailing `#1`, and has its own rows. Rstest adds the retries of every repeat
 of `repeats` into one count and says nowhere that the case was repeated: a
 repeat that passed at once is no attempt, and a case whose count cannot be one
 run of retries, because two of its failures carry one retry number, has no
-rows. If two shards of one run both hand over a row for one attempt of one
-case, the record keeps the row whose JSON text sorts first. A Vitest older than 4.1 reports no
+rows. The section lays a case's rows at its row in the case index, as the
+last-run layer names a case, so no row repeats the case's id, and stores the
+text compressed. A section read against an index of another length, or one an
+older build laid by id, reads as not kept. If two shards of one run both hand
+over a row for one attempt of one case, the record keeps the row whose JSON
+text sorts first. A Vitest older than 4.1 reports no
 attempts, and its record has no section. A case you pass to
 `startRecording().finish()` carries its own `attempts`. The case's `stopped`,
 duration and limit are what they are without the section.
 
 Every case the runner reported an attempt of has a row, so a case run once
-pays one, about 220 bytes on average in this repository, most of it the case's
-id, and a retried case between about
-150 and 450 bytes for a failed and a passed attempt. This repository's unit
-suite of about 15,000 cases records about 3 MB more with a row for each, about
-5 MB growing to about 8 MB. A case was retried when it has an attempt past its
+pays one. Laid by row and compressed, that costs about 1.4 bytes a case in this
+repository: its unit suite of about 15,000 cases records about 20 KB more with a
+row for each, 0.4% of its 4.7 MB record. A case was retried when it has an attempt past its
 first, never because it has rows. A record without the
 section says that attempts were not kept, never that no case was retried: a
 build older than attempts wrote it, or its runner reports none, or a shard of
