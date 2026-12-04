@@ -1,22 +1,10 @@
 /**
  * How each attempt of a case ended, as its runner said: what the case index's
- * fold of them — `stopped`, `duration`, `limit` — loses. One row per attempt
- * the runner reported, the one attempt of a case it ran once included, as an
- * Eyes journal is. A case was retried when it has an attempt past its first,
- * never because it has rows. Absent, attempts were not kept; empty, the
- * runner reported none. Two rows for one attempt of one
- * case, as two shards that both ran it hand over, are one: the row whose JSON
- * text sorts first by code unit.
- *
- * The section lays a case's attempts at its row in the record's case index,
- * as the last-run layer names a case by its row, so no row repeats the case's
- * id, and stores the text compressed as a column run is. Everything after
- * recording reads and lays it in the addon (`attempts-kept.ts`), where a
- * section read against an index of another length, or of a layout before it,
- * reads as not kept.
- *
- * No selection reads it and no digest a selection compares takes it in; the
- * digest of the whole record file covers it as it covers every section.
+ * fold of them — `stopped`, `duration`, `limit` — loses. One row per attempt,
+ * a case run once included; a case was retried when it has an attempt past
+ * its first. This module writes the section in realm; everything after
+ * recording reads and lays it in the addon (`attempts-kept.ts`). No selection
+ * reads it; the digest of the whole record file covers it.
  */
 
 import { fileURLToPath } from 'node:url';
@@ -102,8 +90,10 @@ const MESSAGE = 500;
 
 /**
  * The section bytes for `attempts`, each laid at its case's row among `cases`,
- * the ids of the record's case index in row order. An attempt of a case the
- * index does not hold is refused.
+ * the ids of the record's case index in row order, as the last-run layer names
+ * a case by its row, and compressed as a column run is. An attempt of a case
+ * the index does not hold is refused, and so is text past what the layout
+ * bounds the section's decompression at.
  */
 export function encodeRecordedAttempts(attempts: readonly RecordedAttempt[], cases: readonly string[]): Uint8Array {
   const rows = new Map(cases.map((id, row) => [id, row]));
@@ -185,7 +175,11 @@ export function attemptsOfCases(
     observed.attempts!.map((attempt) => recordedAttempt(ids.get(caseKey(observed))!, attempt, root))));
 }
 
-/** `rows` in case and then attempt order, as the section keeps them. */
+/**
+ * `rows` in case and then attempt order, as the section keeps them. Two rows
+ * for one attempt of one case, as two shards that both ran it hand over, are
+ * one: the row whose JSON text sorts first by code unit.
+ */
 export function orderedAttempts(rows: readonly RecordedAttempt[]): readonly RecordedAttempt[] {
   return orderedByAttempt(rows, (row) => JSON.stringify(row));
 }
