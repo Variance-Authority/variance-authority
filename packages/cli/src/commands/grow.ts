@@ -14,6 +14,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
 import {
+  framesOf,
   growArea,
   hunksByFile,
   type GrowArea,
@@ -93,8 +94,7 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
   const read: string[] = [];
   const records: Parameters<typeof unheld>[1][] = [];
   const refused: { suite: string; reason: string }[] = [];
-  // The first record read is the frame: a record cut at another commit is joined to it through the diff between them.
-  let frame: string | undefined;
+  const cuts: (string | undefined)[] = [];
   for (const one of suites) {
     if ('reason' in one) {
       refused.push({ suite: one.suite, reason: one.reason });
@@ -103,11 +103,11 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
     read.push(one.suite);
     records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
-    frame ??= one.at;
-    const toFrame = one.at === undefined || frame === undefined || one.at === frame ? undefined : await diffBetween(one.at, frame, request.root);
-    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(toFrame === undefined ? {} : { toFrame }) });
+    cuts.push(one.at);
+    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }) });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
+  await joinCuts(readings, cuts, request.root);
 
   const limit = request.limit ?? DEEP_TESTS;
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
@@ -123,6 +123,27 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
     );
   }
   return { readings, ask, read, from: records.map((record) => record.from), refused, said };
+}
+
+/**
+ * A file's rows are said in the first reading that recorded it (`framesOf`): every
+ * later reading of the file cut at another known commit is given its diff to that
+ * reading's text, read once per pair of commits.
+ */
+async function joinCuts(readings: GrowReading[], cuts: readonly (string | undefined)[], root: string): Promise<void> {
+  const frames = framesOf(readings);
+  const diffs = new Map<string, Promise<ReadonlyMap<string, readonly Hunk[]>>>();
+  for (const [at, reading] of readings.entries()) {
+    const toFrame = new Map<string, readonly Hunk[]>();
+    for (const { file } of reading.changes) {
+      const from = cuts[at];
+      const to = cuts[frames.get(file) ?? at];
+      if (from === undefined || to === undefined || from === to) continue;
+      const diff = diffs.get(`${from}\0${to}`) ?? diffs.set(`${from}\0${to}`, diffBetween(from, to, root)).get(`${from}\0${to}`)!;
+      toFrame.set(file, (await diff).get(file) ?? []);
+    }
+    if (toFrame.size > 0) readings[at] = { ...reading, toFrame };
+  }
 }
 
 /** Each file's diff from the text at `from` to the text at `to`. */

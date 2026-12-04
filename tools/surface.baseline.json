@@ -3631,6 +3631,7 @@
         "followRowsIn": "function",
         "foreignProbes": "function",
         "formatCoveringChange": "function",
+        "framesOf": "function",
         "functionsUnder": "function",
         "graphReachFromView": "function",
         "groupByDistance": "function",
