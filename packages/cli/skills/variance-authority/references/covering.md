@@ -502,3 +502,37 @@ them, since the asked files bound the list. When no record holds any asked file,
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.
+
+### Does the test close the region?
+
+After you write a test against an unguarded row and run it so the record
+holds it, ask `grow` about the same area with the row's id, the test, and the
+line of the assertion that reads what the region produces:
+
+```bash
+variance grow --file src/checkout/total.ts --closes 4ff790cad4 \
+  --test src/checkout/total.test.ts:'refunds a voided line' \
+  --cites src/checkout/total.test.ts:42
+```
+
+The answer is `accepted` or `rejected` with one reason, read from the record
+and the test file. Nothing runs. The id is looked up in the area as it stood
+before the test ran, so take the same `--file`, `--since` or `--function` you
+asked `grow` with. The reasons, in the order they are checked:
+
+- the record holds no such case: run it first;
+- no `--cites`, or a cited line outside the test's own `it`;
+- the record does not show the test entering the region;
+- the test belongs to another package, and `grow` counts only the region's own;
+- the row is marked neither `red` nor `pin`, so `grow` licenses no test there;
+- a `red` test passed on the code as it is: it pins nothing the change does;
+- a `pin` failed on every attempt, or on some of them: unstable. This reads
+  the attempts of the one run the record holds, which are the runner's
+  retries. Another run is not read. A record that kept no attempts cannot say
+  whether a pin is stable, and the answer says so.
+
+An accepted test is named with the id it closed, and `grow`'s counts before
+the test and after it. Whether the cited line truly reads the region is your
+claim. The answer prints it and checks only that it lies inside the test. A
+rejected test exits `1`. Delete it or change it, run it, and ask again.
+

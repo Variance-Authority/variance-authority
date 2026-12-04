@@ -79,6 +79,15 @@ that share a case with them. Write those tests before the edit.
 variance grow --file src/cart.ts --function removeItem
 ```
 
+Once you have written and run one, ask whether it closes the row, naming its id,
+the test and the assertion line it rests on. A test that never entered the region,
+cites no line inside itself, fails an attempt as a pin or passes as a red test is
+rejected with that one reason.
+
+```bash
+variance grow --file src/cart.ts --function removeItem --closes <id> --test src/cart.test.ts:'removes the last item' --cites src/cart.test.ts:18
+```
+
 These tests are candidates. Choose the case whose assertion states the required
 behaviour, which may be a more distant integration test: proximity orders the
 list, it does not decide.
