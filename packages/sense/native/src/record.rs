@@ -47,8 +47,8 @@ pub struct FileRecord {
     pub unresolved: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unknown: Option<String>,
-    /// The checkout leaves the file out and git's objects hold no blob for it:
-    /// `notHeld` in `records.ts`.
+    /// The checkout leaves the file out and git's objects hold no blob for it,
+    /// which an `ask symbol` that finds nothing reads to name the files not held.
     #[serde(rename = "notHeld", default, skip_serializing_if = "std::ops::Not::not")]
     pub not_held: bool,
 }

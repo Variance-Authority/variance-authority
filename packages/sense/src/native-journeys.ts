@@ -21,10 +21,6 @@ export interface NativeJourneysPrepared {
   readonly flows: number;
   /** Specifiers the index did not answer, which the walk resolved itself. */
   readonly fellBack: number;
-  /** Files the checkout leaves out that the walk could not read, each skipped. */
-  readonly unread: number;
-  /** Why the first of them, in the walk's order, is not read. */
-  readonly firstUnread?: string | null;
   /** The commit the recording ran at, when it names one. */
   readonly commit?: string | null;
   /** What `variance index` says of the walk after the suite's label, worded by the addon. */
