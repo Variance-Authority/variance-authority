@@ -465,7 +465,8 @@ package owns a file, the resolver, the use lines of `ask uses --consumer`,
 `ask grep` and `ask orient` read it the same way too. So does the workspace's
 member list: a member the cone leaves out is listed from Git's index, its
 manifest, the `tsconfig.json` that maps a built entry back to source, and the
-source its entrypoints open are read from their blobs, and
+source its entrypoints open are read from their blobs, a wildcard subpath such
+as `"./*": "./src/*.ts"` opens the files Git's index lists for it, and
 `ask packages`, `ask symbol`, `ask uses` and `ask search` name it as a full
 checkout of the same commit does.
 

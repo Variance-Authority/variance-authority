@@ -58,8 +58,18 @@ export interface WorkspaceCheckout {
   declares(): boolean;
   /** Whether a file is at `path`, absolute under the root: on the disk, or left out of it by a sparse checkout. */
   holds(path: string): boolean;
-  /** The text of the file at `path`, absolute under the root, as {@link WorkspaceCheckout.holds} finds it; `undefined` where it holds none. */
-  text(path: string): string | undefined;
+  /**
+   * The text of the file at `path`, absolute under the root, as
+   * {@link WorkspaceCheckout.holds} finds it, or why a file it holds is not
+   * read; `undefined` where it holds none.
+   */
+  text(path: string): CheckoutText | undefined;
+  /**
+   * The files under `dir`, absolute under the root, that the glob `pattern`
+   * matches, relative to `dir` and in code-unit order, as the checkout holds
+   * them: a wildcard matches within one name, as `globSync` reads it.
+   */
+  files(dir: string, pattern: string): readonly string[];
 }
 
 /** The checkout of the workspace at `root`. Nothing is read until it is asked. */
@@ -74,7 +84,14 @@ export function openWorkspace(root: string): WorkspaceCheckout {
     },
     declares: () => checkout.declares(),
     holds: (path) => checkout.holds(path),
-    text: (path) => checkout.text(path) ?? undefined,
+    text: (path) => {
+      const read = checkout.text(path);
+      if (read?.text != null) return { text: read.text };
+      if (read?.unread != null) return { unread: read.unread };
+      return undefined;
+    },
+    // bound: the files one published wildcard subpath matches.
+    files: (dir, pattern) => checkout.files(dir, pattern),
   };
 }
 

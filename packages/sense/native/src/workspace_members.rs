@@ -221,8 +221,46 @@ impl Tracked {
         path.is_dir() || !self.left_out_in(path).is_empty()
     }
 
+    /// The bytes of the file at `path`, or why they are not read: the disk
+    /// refuses it, nothing is there, or git's blob is not the file checkout
+    /// writes ([`crate::git_store::Committed::bytes`]).
     pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
-        self.left_out.bytes(path).map_err(|why| format!("{} could not be read: {why}", path.display()))
+        match self.left_out.file(&path.to_string_lossy()) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => Err(format!("{} could not be read: it is not there", path.display())),
+            Err(unread) => Err(unread.why()),
+        }
+    }
+
+    /// The files under `dir` that `pattern` matches, relative to it with `/`,
+    /// in code-unit order: a wildcard matches within one name and not a name
+    /// that starts with a dot, and `{a,b}` is written out, as Node's
+    /// `globSync` reads them.
+    pub(crate) fn files(&self, dir: &Path, pattern: &str) -> Result<Vec<String>, String> {
+        let mut found = Vec::new();
+        for pattern in braces(pattern) {
+            let names: Vec<&str> = pattern.split('/').filter(|name| !name.is_empty() && *name != ".").collect();
+            let Some((last, within)) = names.split_last() else { continue };
+            let mut directories = vec![dir.to_owned()];
+            for name in within {
+                directories = if name.contains(['*', '?', '[']) {
+                    directories.iter().map(|at| self.children(at, name, false)).collect::<Result<Vec<_>, _>>()?.concat()
+                } else {
+                    directories.into_iter().map(|at| at.join(name)).collect()
+                };
+            }
+            for at in directories {
+                let files = if last.contains(['*', '?', '[']) {
+                    self.entries(&at, last, false)?.into_iter().filter(|(_, directory)| !directory).map(|(path, _)| path).collect()
+                } else {
+                    vec![at.join(last)].into_iter().filter(|path| self.is_file(path)).collect::<Vec<_>>()
+                };
+                found.extend(files.iter().filter_map(|path| Some(path.strip_prefix(dir).ok()?.to_str()?.replace(std::path::MAIN_SEPARATOR, "/"))));
+            }
+        }
+        found.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+        found.dedup();
+        Ok(found)
     }
 
     /// What a manifest holds: JSON, or YAML for a `package.yaml`; `{}` for a
@@ -310,6 +348,12 @@ impl Tracked {
 
     /// The directories in `at` whose name the glob `name` matches.
     fn children(&self, at: &Path, name: &str, dot: bool) -> Result<Vec<PathBuf>, String> {
+        Ok(self.entries(at, name, dot)?.into_iter().filter(|(_, directory)| *directory).map(|(path, _)| path).collect())
+    }
+
+    /// The files and directories in `at` whose name the glob `name` matches,
+    /// each with whether it is a directory.
+    fn entries(&self, at: &Path, name: &str, dot: bool) -> Result<Vec<(PathBuf, bool)>, String> {
         let mut candidates: Vec<(String, bool)> = Vec::new();
         match fs::read_dir(at) {
             Ok(listing) => {
@@ -327,13 +371,10 @@ impl Tracked {
         candidates.extend(self.left_out_in(at).into_iter().filter(|(child, _)| !on_disk.contains(child)));
         Ok(candidates
             .into_iter()
-            .filter(|(child, directory)| {
-                *directory
-                    && !never(child)
-                    && (dot || !child.starts_with('.') || name.starts_with('.'))
-                    && fast_glob::glob_match(name.as_bytes(), child.as_bytes())
+            .filter(|(child, _)| {
+                !never(child) && (dot || !child.starts_with('.') || name.starts_with('.')) && fast_glob::glob_match(name.as_bytes(), child.as_bytes())
             })
-            .map(|(child, _)| at.join(child))
+            .map(|(child, directory)| (at.join(child), directory))
             .collect())
     }
 

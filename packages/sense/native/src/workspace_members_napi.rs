@@ -7,6 +7,7 @@ use std::path::Path;
 
 use napi_derive::napi;
 
+use crate::read_napi::CheckoutText;
 use crate::workspace_members::{declares, members, Tracked};
 
 /// One member: its manifest's path and the text it holds.
@@ -75,15 +76,30 @@ impl WorkspaceCheckout {
     }
 
     /// The text of the file at `path`, absolute under the root, read as
-    /// `holds` finds it; none where the checkout holds no file there or its
-    /// bytes are not UTF-8.
+    /// `holds` finds it, or why a file it holds is not read: the disk refuses
+    /// it, git's blob is not the file checkout writes, or its bytes are not
+    /// UTF-8. None where the checkout holds no file there.
     #[napi(catch_unwind)]
-    pub fn text(&self, path: String) -> Option<String> {
-        let path = Path::new(&path);
-        if !self.checkout.is_file(path) {
+    pub fn text(&self, path: String) -> Option<CheckoutText> {
+        let at = Path::new(&path);
+        if !self.checkout.is_file(at) {
             return None;
         }
-        self.checkout.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+        let read = self.checkout.read(at).and_then(|bytes| String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8")));
+        Some(match read {
+            Ok(text) => CheckoutText { text: Some(text), unread: None },
+            Err(why) => CheckoutText { text: None, unread: Some(why) },
+        })
+    }
+
+    /// The files under `dir`, absolute under the root, that the glob
+    /// `pattern` matches, relative to `dir`, as the checkout holds them; the
+    /// reason where a directory on the way cannot be listed.
+    ///
+    /// bound: the files one published wildcard subpath matches.
+    #[napi(catch_unwind)]
+    pub fn files(&self, dir: String, pattern: String) -> napi::Result<Vec<String>> {
+        self.checkout.files(Path::new(&dir), &pattern).map_err(napi::Error::from_reason)
     }
 }
 

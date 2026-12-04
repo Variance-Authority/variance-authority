@@ -1,4 +1,4 @@
-import { existsSync, globSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense';
 import { type ImportTargets, declaresEntry, entrySubpaths, importTargets, isPublished } from './entry.js';
@@ -118,7 +118,7 @@ function sourceOf(dir: string, types: string, checkout: Checkout): string {
   if (!types.endsWith('.d.ts') && checkout.holds(emitted)) return emitted;
 
   const config = join(dir, 'tsconfig.json');
-  const held = checkout.text(config);
+  const held = textOf(config, checkout);
   if (held === undefined) {
     throw new Error(`\`${types}\` is not a source file, and \`${config}\` is not there to say what produced it`);
   }
@@ -217,7 +217,7 @@ function besideOf(dir: string, condition: unknown, checkout: Checkout): string |
 /** Whether `target` sits under the `outDir` the package's own tsconfig declares. */
 function emittedInto(dir: string, target: string, checkout: Checkout): boolean {
   const config = join(dir, 'tsconfig.json');
-  const held = checkout.text(config);
+  const held = textOf(config, checkout);
   if (held === undefined) return false;
   const outDir = (parsed(config, held, true) as { compilerOptions?: { outDir?: unknown } }).compilerOptions?.outDir;
   return typeof outDir === 'string' && posix.normalize(target).startsWith(posix.normalize(`${outDir}/`));
@@ -235,18 +235,27 @@ const EMITTED_AS: Readonly<Record<string, string>> = { ts: 'js', tsx: 'js', mts:
  * as. A pattern that matches no source, such as `./dist/*` in a checkout that
  * was never built, opens nothing.
  */
-function namedWithExtension(dir: string, subpath: string, condition: unknown): readonly Entrypoint[] {
+function namedWithExtension(dir: string, subpath: string, condition: unknown, checkout: Checkout): readonly Entrypoint[] {
   if (typeof condition !== 'string' || !condition.endsWith('*') || !subpath.endsWith('*')) return [];
   if ((condition.match(/\*/g)?.length ?? 0) !== 1 || (subpath.match(/\*/g)?.length ?? 0) !== 1) return [];
   const before = condition.replace(/^\.\//, '').slice(0, -1);
-  return globSync(`${before}*.{ts,tsx,mts,cts}`, { cwd: dir })
+  return checkout
+    .files(dir, `${before}*.{ts,tsx,mts,cts}`)
     .filter((matched) => !/\.d\.[mc]?ts$/.test(matched))
-    .sort()
     .map((matched) => {
       const found = /\.(ts|tsx|mts|cts)$/.exec(matched)!;
       const capture = `${matched.slice(before.length, found.index)}.${EMITTED_AS[found[1]!]}`;
       return { subpath: subpath.replace('*', capture), source: join(dir, matched) };
     });
+}
+
+/** What one subpath opens under the condition TypeScript takes for it. */
+function entrypointsOf(dir: string, subpath: string, condition: unknown, checkout: Checkout): readonly Entrypoint[] {
+  const authored = besideOf(dir, condition, checkout);
+  if (authored !== undefined && !authored.includes('*')) return [{ subpath, source: join(dir, authored) }];
+  const types = authored ?? declarationsOf(condition);
+  if (types === undefined) return namedWithExtension(dir, subpath, condition, checkout);
+  return openedBy(dir, subpath, types, checkout);
 }
 
 function openedBy(dir: string, subpath: string, types: string, checkout: Checkout): readonly Entrypoint[] {
@@ -260,8 +269,8 @@ function openedBy(dir: string, subpath: string, types: string, checkout: Checkou
 
   const normalized = types.replace(/^\.\//, '');
   const [before = '', after = ''] = normalized.split('*');
-  return globSync(normalized, { cwd: dir })
-    .sort()
+  return checkout
+    .files(dir, normalized)
     .map((matched) => {
       const capture = matched.slice(before.length, matched.length - after.length);
       return { subpath: subpath.replace('*', capture), source: join(dir, matched) };
@@ -281,7 +290,7 @@ function openedBy(dir: string, subpath: string, types: string, checkout: Checkou
 function customConditionsOf(dir: string, checkout: Checkout): ReadonlySet<string> {
   const chain = (path: string, seen: ReadonlySet<string>): readonly string[] | undefined => {
     if (seen.has(path)) return undefined;
-    const held = checkout.text(path);
+    const held = textOf(path, checkout);
     if (held === undefined) return undefined;
     const config = parsed(path, held, true) as { extends?: unknown; compilerOptions?: { customConditions?: unknown } };
     const own = config.compilerOptions?.customConditions;
@@ -376,7 +385,14 @@ export function readOfferings(root: string, options: OfferingOptions = {}): read
 }
 
 /** What a file at a path is, as the checkout holds it: on the disk, or left out of it by a sparse checkout. */
-type Checkout = Pick<WorkspaceCheckout, 'holds' | 'text'>;
+type Checkout = Pick<WorkspaceCheckout, 'files' | 'holds' | 'text'>;
+
+/** The text of a config the checkout holds; `undefined` where it holds none, and throws why it does not read one it holds. */
+function textOf(path: string, checkout: Checkout): string | undefined {
+  const held = checkout.text(path);
+  if (held !== undefined && 'unread' in held) throw new Error(held.unread);
+  return held?.text;
+}
 
 /** Each member's manifest path and what it holds, the root first, as {@link WorkspaceCheckout.members} lists them. */
 function manifestsOf(checkout: WorkspaceCheckout): readonly (readonly [path: string, manifest: Record<string, unknown>])[] {
@@ -408,21 +424,16 @@ function offeringsOf(
       if (options.tolerant !== true) throw error;
       unreadable.push(`${manifest['name']} — ${error instanceof Error ? error.message : String(error)}`);
     }
-    const custom = customConditionsOf(dir, checkout);
+    let custom: ReadonlySet<string> = new Set();
+    try {
+      custom = customConditionsOf(dir, checkout);
+    } catch (error) {
+      if (options.tolerant !== true) throw error;
+      unreadable.push(`${manifest['name']} — ${error instanceof Error ? error.message : String(error)}`);
+    }
     for (const [subpath, written] of subpaths) {
-      const condition = followed(dir, written, custom, checkout);
-      const authored = besideOf(dir, condition, checkout);
-      if (authored !== undefined && !authored.includes('*')) {
-        entrypoints.push({ subpath, source: join(dir, authored) });
-        continue;
-      }
-      const types = authored ?? declarationsOf(condition);
-      if (types === undefined) {
-        entrypoints.push(...namedWithExtension(dir, subpath, condition));
-        continue;
-      }
       try {
-        entrypoints.push(...openedBy(dir, subpath, types, checkout));
+        entrypoints.push(...entrypointsOf(dir, subpath, followed(dir, written, custom, checkout), checkout));
       } catch (error) {
         if (options.tolerant !== true) throw error;
         unreadable.push(`${manifest['name']} ${subpath} — ${error instanceof Error ? error.message : String(error)}`);

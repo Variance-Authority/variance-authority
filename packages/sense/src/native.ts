@@ -164,7 +164,10 @@ export interface NativeWorkspaceCheckout {
   declares(): boolean;
   /** Whether a file is at `path`, absolute under the root, on the disk or left out of it by a sparse checkout. */
   holds(path: string): boolean;
-  text(path: string): string | null;
+  /** The text of the file at `path`, or why a file it holds is not read; `null` where it holds none. */
+  text(path: string): NativeCheckoutText | null;
+  /** The files under `dir` that the glob `pattern` matches, relative to `dir`; throws why a directory cannot be listed. */
+  files(dir: string, pattern: string): string[];
 }
 
 export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
