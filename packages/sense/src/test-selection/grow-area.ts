@@ -62,6 +62,8 @@ export interface GrowAsk {
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
+  /** The suites asked about whose records were not read: their cases may run any region the records read leave without an own test. */
+  readonly unread?: readonly string[];
 }
 
 /** One row of the area: a region, or a region with the parts the record says the same of folded into it. */
@@ -85,6 +87,11 @@ export interface GrowRegion {
   readonly foreign: { readonly files: number; readonly cases: number };
   /** The regions inside it the record says the same of, read as part of it. */
   readonly branches: number;
+  /**
+   * For a region the records read leave without an own test, while a suite asked about was not read:
+   * those suites, and what the records read say of it. Its kind is then `unknown`.
+   */
+  readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
   /** For a region to read: the refs of the first `limit` of those cases, nearest test file first, then the file with the most of them, in {@link GrowArea.tests}. */
@@ -193,9 +200,11 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       const mine = row.callers!.filter((test) => own(test, row.file));
       return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
     }
+    // A suite not read may run what the records read do not: absent is not empty.
+    const unread = (ask.unread ?? []).length === 0 ? {} : { kind: 'unknown' as const, unread: { suites: ask.unread!, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
     return {
       region: {
-        id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base,
+        id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base, ...unread,
         ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
         move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
       },

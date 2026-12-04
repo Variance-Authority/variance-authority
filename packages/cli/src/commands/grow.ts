@@ -83,7 +83,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
 
   const limit = request.limit ?? DEEP_TESTS;
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
-  const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit });
+  const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit, unread: refused.map((one) => one.suite) });
   if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
   if (said.unnamed.length > 0) {
     const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))

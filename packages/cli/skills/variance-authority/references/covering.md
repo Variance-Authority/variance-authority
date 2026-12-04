@@ -477,7 +477,10 @@ read the test to decide. Every other region is *unguarded*: `foreign-only` when
 only tests of other packages ran it, `loaded-only` when it ran only as its
 module loaded, `unknown` when the record cannot say, and `unwalked` when no
 test ran it. An `unwalked` row whose reach is `hole` is one a case that could
-have reached stopped before.
+have reached stopped before. While a suite asked about was not read, its cases
+may run any of these, so each is `unknown`: its `unread` names the suites and
+what the records read say of it. `--suite <name>` asks about that suite
+alone.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount

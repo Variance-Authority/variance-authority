@@ -30,7 +30,7 @@ const INTEGRATION: GrowIndex = {
 
 interface Answer {
   readonly read: readonly string[];
-  readonly unguarded: readonly { readonly kind: string; readonly name: string; readonly region: string; readonly reach?: string; readonly role: string; readonly move: string }[];
+  readonly unguarded: readonly { readonly kind: string; readonly name: string; readonly region: string; readonly reach?: string; readonly role: string; readonly move: string; readonly unread?: unknown }[];
   readonly toRead: readonly { readonly name: string; readonly region: string; readonly own: number; readonly tests: readonly string[] }[];
   readonly tests: readonly { readonly name: string }[];
   readonly unrecorded: readonly string[];
@@ -45,13 +45,13 @@ const json = async (root: string, ...argv: string[]): Promise<Answer> => {
 };
 
 describe('variance grow, across suites', () => {
-  it('reads every declared suite, unit first, joins what they say of a region, and names the suite with no record', async () => {
-    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX, e2e: null } });
+  it('reads every declared suite, unit first, and joins what they say of a region', async () => {
+    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX } });
     const area = ['--file', 'packages/a/src/pay.ts,packages/a/src/table.ts,packages/b/src/other.ts', '--function', 'pay'];
     const answer = await json(root, ...area, '--limit', '1');
 
     expect(answer.read).toEqual(['unit', 'integration']);
-    expect(answer.refused).toEqual([{ suite: 'e2e', reason: expect.stringContaining('nothing is recorded') }]);
+    expect(answer.refused).toEqual([]);
     expect(answer.toRead.map((row) => [row.name, row.region, row.tests])).toEqual([['pay', 'function', ['t1']], ['', 'module', ['t2']], ['refund', 'function', ['t2']]]);
     expect(answer.tests.map((test) => test.name)).toEqual(['charges', 'refunds']);
     expect(answer.toRead[0]).toEqual(expect.objectContaining({ name: 'pay', own: 2, foreign: { files: 0, cases: 0 } }));
@@ -68,7 +68,20 @@ describe('variance grow, across suites', () => {
     expect(out).toContain('\nUnknown: the record cannot say whether any test runs it.');
     expect(out).toContain('    no case runs it; a case that could have reached it stopped before it\n');
     expect(out).not.toContain('the record says hole');
-    expect(out).toContain('\nNot read: e2e: nothing is recorded');
+  });
+
+  it('says a region no read suite runs from its own package is unknown while a suite was not read, naming it', async () => {
+    const root = await checkout({ suites: { unit: INDEX, integration: null } });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.refused).toEqual([{ suite: 'integration', reason: expect.stringContaining('nothing is recorded') }]);
+    expect(out).toContain('\nNot read: integration: nothing is recorded');
+    expect(answer.toRead.map((row) => row.name)).toEqual(['pay']);
+    expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
+    expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(out).not.toContain('\nUnguarded:');
+    expect(out).toMatch(/ unknown function refund, package a, touched, red\n {4}no case runs it in the records read; integration was not read, and its cases may run it\n/u);
   });
 
   it('pairs a region across suites recorded at different commits through the diff, not by its address alone', async () => {
