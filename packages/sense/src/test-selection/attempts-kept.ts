@@ -68,10 +68,9 @@ export interface AttemptsRun {
   readonly attempts?: readonly RecordedAttempt[];
   /** A section the run wrote, read against `index`; absent when it kept none. */
   readonly section?: Uint8Array | undefined;
-  /** The run's own case index, which `section` and `files` are read against. */
+  /** The run's own case index, which `section` is read against. */
   readonly index?: Uint8Array;
   readonly ran?: readonly string[];
-  readonly files?: readonly string[];
 }
 
 /** `rows` by case, in the order each case first appears. */
@@ -104,7 +103,6 @@ export function layAttempts(prior: Uint8Array | undefined, priorIndex: Uint8Arra
     ...(run.section === undefined ? {} : { section: run.section }),
     ...(run.index === undefined ? {} : { index: run.index }),
     ...(run.ran === undefined ? {} : { ran: [...run.ran] }),
-    ...(run.files === undefined ? {} : { files: [...run.files] }),
   })), index);
   if (laid.past != null) process.stderr.write(`variance-authority: ${laid.past}\n`);
   return laid.section ?? undefined;

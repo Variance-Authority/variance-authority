@@ -151,13 +151,12 @@ export interface NativeCaseAttempt {
   frame?: string | null;
 }
 
-/** One run of an attempts lay: its section over its own index, and the cases it ran — those named, and those of the files named. */
+/** One run of an attempts lay: its section over its own index, and the cases it ran. */
 export interface NativeAttemptsRun {
   attempts?: { case: string; attempts: NativeCaseAttempt[] }[] | undefined;
   section?: Uint8Array | undefined;
   index?: Uint8Array | undefined;
   ran?: string[] | undefined;
-  files?: string[] | undefined;
 }
 
 /** One file's text, or why it is not read. */

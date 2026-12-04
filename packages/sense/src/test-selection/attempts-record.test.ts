@@ -60,8 +60,8 @@ describe('the frame a failure names', () => {
   });
 });
 
-describe('one attempt two shards both handed over', () => {
-  it('is kept once, as the row whose JSON text sorts first by code unit, whichever shard came first', () => {
+describe('one attempt a run handed over twice', () => {
+  it('is kept once, as the row whose JSON text sorts first by code unit, whichever came first', () => {
     const failed = { case: 'a.test.ts > flaky', attempt: 1, ended: 'failed', message: 'boom' };
     const passed = { case: 'a.test.ts > flaky', attempt: 1, ended: 'passed' };
     expect(kept([passed, failed], [failed.case])).toEqual([failed]);
@@ -80,9 +80,9 @@ describe('the attempts of a run\'s cases, as a driver observed them', () => {
       { file: 'tests/a.spec.ts', name: 'once', id: '2', attempts: [{ attempt: 1, ended: 'passed', duration: 5 }] },
       { file: 'tests/a.spec.ts', name: 'unobserved', id: '3' },
     ], '/repo')).toEqual([
-      { case: 'tests/a.spec.ts > once', attempt: 1, ended: 'passed', duration: 5 },
-      { case: 'tests/a.spec.ts > retried', attempt: 1, ended: 'timedOut', duration: 30_000, message: 'boom\nmore', frame: 'tests/a.spec.ts:3' },
       { case: 'tests/a.spec.ts > retried', attempt: 2, ended: 'passed', duration: 5 },
+      { case: 'tests/a.spec.ts > retried', attempt: 1, ended: 'timedOut', duration: 30_000, message: 'boom\nmore', frame: 'tests/a.spec.ts:3' },
+      { case: 'tests/a.spec.ts > once', attempt: 1, ended: 'passed', duration: 5 },
     ]);
   });
 });

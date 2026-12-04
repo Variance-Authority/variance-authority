@@ -22,7 +22,7 @@ fn fold_attempts(shards: &[(&str, &[u8], &HashMap<String, String>)], rows: &Hash
 
 /// `runs`, each a section over its own index and the cases it ran, laid over `prior` beside `index`; `None` when not kept.
 fn lay_attempts(prior: Option<(&[u8], &[u8])>, runs: &[(Option<&[u8]>, &[u8], &[String])], index: &[u8]) -> Option<Vec<u8>> {
-    let own: Vec<Vec<String>> = runs.iter().map(|(_, index, _)| cases_of(index, false).unwrap().ids).collect();
+    let own: Vec<Vec<String>> = runs.iter().map(|(_, index, _)| cases_of(index).unwrap()).collect();
     let runs: Vec<Run> = runs
         .iter()
         .zip(&own)
@@ -33,7 +33,7 @@ fn lay_attempts(prior: Option<(&[u8], &[u8])>, runs: &[(Option<&[u8]>, &[u8], &[
             renames: None,
         })
         .collect();
-    match lay(Base::Record(prior), &runs, &cases_of(index, false).unwrap().ids, Unreadable::NotKept).unwrap() {
+    match lay(Base::Record(prior), &runs, &cases_of(index).unwrap(), Unreadable::NotKept).unwrap() {
         Lay::Kept(bytes) => Some(bytes),
         Lay::NotKept => None,
         Lay::Past(why) => panic!("{why}"),
@@ -133,7 +133,7 @@ fn index(cases: &[&str]) -> Vec<u8> {
 #[test]
 fn reads_a_section_only_against_an_index_of_its_length_and_its_layout_as_kept() {
     let two = section(r#"{"version":2,"cases":[null,[{"attempt":1,"ended":"failed"},{"attempt":2,"ended":"passed"}]]}"#);
-    assert_eq!(cases_of(&index(&["a", "b"]), false).unwrap().ids, ids(&["a", "b"]));
+    assert_eq!(cases_of(&index(&["a", "b"])).unwrap(), ids(&["a", "b"]));
     assert!(kept(&two, Some(&index(&["a", "b"]))).is_some());
     assert!(kept(&two, Some(&index(&["a"]))).is_none());
     assert!(kept(&two, None).is_none());
@@ -180,10 +180,31 @@ fn lays_nothing_when_a_run_kept_no_attempts_or_the_record_it_leans_on_did_not() 
 fn lays_a_runs_named_rows_over_the_index_and_none_past_what_the_record_keeps() {
     let row = |attempt: u64, message: &str| Laid { attempt, ended: "failed".to_owned(), duration: None, message: Some(message.to_owned()), frame: None };
     let ran = ids(&["a", "b"]);
-    let run = |rows: Vec<Laid>| Run { name: "run", held: Held::Named(vec![("a".to_owned(), rows), ("gone".to_owned(), vec![row(1, "no")])]), ran: ran.iter().map(String::as_str).collect(), renames: None };
+    let run = |rows: Vec<Laid>| Run { name: "run", held: Held::Named(vec![("a".to_owned(), rows)]), ran: ran.iter().map(String::as_str).collect(), renames: None };
     let Lay::Kept(bytes) = lay(Base::Record(None), &[run(vec![row(2, "no"), row(1, "no")])], &ran, Unreadable::NotKept).unwrap() else { panic!("not kept") };
     assert_eq!(text(&bytes), "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"failed\",\"message\":\"no\"},{\"attempt\":2,\"ended\":\"failed\",\"message\":\"no\"}],null]}\n");
     let long = "x".repeat(bound(2));
     let Lay::Past(why) = lay(Base::Record(None), &[run(vec![row(1, &long)])], &ran, Unreadable::NotKept).unwrap() else { panic!("laid") };
     assert!(why.contains("past what the record keeps"), "{why}");
+}
+
+#[test]
+fn refuses_a_runs_named_row_of_a_case_the_index_does_not_record() {
+    let ran = ids(&["a"]);
+    let gone = Laid { attempt: 1, ended: "failed".to_owned(), duration: None, message: None, frame: None };
+    let run = Run { name: "run", held: Held::Named(vec![("gone".to_owned(), vec![gone])]), ran: ran.iter().map(String::as_str).collect(), renames: None };
+    let message = lay(Base::Record(None), &[run], &ran, Unreadable::NotKept).err().unwrap();
+    assert_eq!(message, "an attempt names a case the run did not record: gone");
+}
+
+#[test]
+fn keeps_one_runs_whole_sequence_of_a_case_two_runs_ran_the_one_whose_text_sorts_first_whichever_came_first() {
+    let one = section(r#"{"version":2,"cases":[[{"attempt":1,"ended":"passed"}]]}"#);
+    let two = section(r#"{"version":2,"cases":[[{"attempt":2,"ended":"failed"},{"attempt":1,"ended":"timedOut"}]]}"#);
+    let a = index(&["a"]);
+    let ran = ids(&["a"]);
+    let forward = lay_attempts(None, &[(Some(&one), &a, &ran), (Some(&two), &a, &ran)], &a).unwrap();
+    let backward = lay_attempts(None, &[(Some(&two), &a, &ran), (Some(&one), &a, &ran)], &a).unwrap();
+    assert_eq!(text(&forward), "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"passed\"}]]}\n");
+    assert_eq!(forward, backward);
 }

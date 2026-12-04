@@ -72,16 +72,17 @@ describe('the attempts a run lays', () => {
       .toEqual([failed('a', 1), passed('a', 2)]);
   });
 
-  it('takes the cases a run ran from the test files it was handed', () => {
-    const shard = { section: section([failed('a', 1), passed('a', 2), failed('b', 1)], cases), index: indexOf(cases), files: ['a.test.ts'] };
-    expect(laid(layAttempts(section([], cases), indexOf(cases), [shard], indexOf(cases)), cases)).toEqual([failed('a', 1), passed('a', 2)]);
-  });
-
-  it('lays two runs\' attempts of one case as one, an attempt both report kept once, whichever run came first', () => {
+  it('lays one run\'s whole sequence of a case two runs ran, the one whose text sorts first, whichever run came first', () => {
+    const timedOut: RecordedAttempt = { case: 'a', attempt: 1, ended: 'timedOut', duration: 30 };
     const twice = (first: readonly RecordedAttempt[], then: readonly RecordedAttempt[]) =>
       laid(layAttempts(undefined, undefined, [run(first, cases), run(then, ['a'])], indexOf(cases)), cases);
-    expect(twice([failed('a', 1)], [passed('a', 1), passed('a', 2)])).toEqual([failed('a', 1), passed('a', 2)]);
-    expect(twice([passed('a', 1), passed('a', 2)], [failed('a', 1)])).toEqual([failed('a', 1), passed('a', 2)]);
+    expect(twice([passed('a', 1)], [timedOut, failed('a', 2)])).toEqual([passed('a', 1)]);
+    expect(twice([timedOut, failed('a', 2)], [passed('a', 1)])).toEqual([passed('a', 1)]);
+  });
+
+  it('refuses a row its writer handed over of a case the index does not record', () => {
+    expect(() => layAttempts(undefined, undefined, [{ attempts: [failed('z', 1)], ran: ['z'] }], indexOf(cases)))
+      .toThrow('an attempt names a case the run did not record: z');
   });
 });
 

@@ -340,7 +340,9 @@ export async function landCases(
       }
       for (const id of lastCaseRunOf(sections)?.cases ?? []) ran.add(id);
       tests.push(...run.tests);
-      tried.push({ section: kept.attempts, index: fresh.bytes, files: run.tests.map((test) => test.file) });
+      // A shard ran the cases its own last-run layer names, not every case of its
+      // files: shards may split one file's cases between them.
+      tried.push({ section: kept.attempts, index: fresh.bytes, ran: lastCaseRunOf(kept)?.cases ?? [] });
       laid += 1;
     } else if (dropsCasesWithoutAny(run)) {
       // It finished a file and kept no cases, as a seam not asked for them does.

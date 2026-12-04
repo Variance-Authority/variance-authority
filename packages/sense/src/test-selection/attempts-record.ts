@@ -10,7 +10,6 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
-import { orderedByAttempt } from './eyes-record.js';
 
 /** How one attempt of one case ended. */
 export interface RecordedAttempt {
@@ -138,15 +137,6 @@ export function attemptsOfCases(
   const kept = named.filter((observed) => observed.attempts !== undefined);
   if (kept.length === 0) return undefined;
   const ids = caseIds(named);
-  return orderedAttempts(kept.flatMap((observed) =>
-    observed.attempts!.map((attempt) => recordedAttempt(ids.get(caseKey(observed))!, attempt, root))));
-}
-
-/**
- * `rows` in case and then attempt order, as the section keeps them. Two rows
- * for one attempt of one case, as two shards that both ran it hand over, are
- * one: the row whose JSON text sorts first by code unit.
- */
-export function orderedAttempts(rows: readonly RecordedAttempt[]): readonly RecordedAttempt[] {
-  return orderedByAttempt(rows, (row) => JSON.stringify(row));
+  return kept.flatMap((observed) =>
+    observed.attempts!.map((attempt) => recordedAttempt(ids.get(caseKey(observed))!, attempt, root)));
 }

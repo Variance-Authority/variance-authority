@@ -661,9 +661,9 @@ rows. The section lays a case's rows at its row in the case index, as the
 last-run layer names a case, so no row repeats the case's id, and stores the
 text compressed. A run whose attempts take more than 64 KiB a case of the
 index keeps none of them, and says so on stderr rather than failing. A section read against an index of another length, or one an
-older build laid by id, reads as not kept. If two shards of one run both hand
-over a row for one attempt of one case, the record keeps the row whose JSON
-text sorts first. A Vitest older than 4.1 reports no
+older build laid by id, reads as not kept. A case keeps the attempts of one
+run whole: if two shards of one run both ran it, the record keeps the sequence
+whose JSON text sorts first, never one spliced from both. A Vitest older than 4.1 reports no
 attempts, and its record has no section. A case you pass to
 `startRecording().finish()` carries its own `attempts`. The case's `stopped`,
 duration and limit are what they are without the section.

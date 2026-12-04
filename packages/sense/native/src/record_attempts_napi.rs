@@ -36,15 +36,13 @@ pub struct NamedAttempts {
 }
 
 /// One run of a lay: the attempts it kept — as the rows its writer handed
-/// over, or as its section over its own index — and the cases it ran: those
-/// named in `ran`, and those of its index whose test file is in `files`.
+/// over, or as its section over its own index — and the cases it ran.
 #[napi(object)]
 pub struct AttemptsRun {
     pub attempts: Option<Vec<NamedAttempts>>,
     pub section: Option<Buffer>,
     pub index: Option<Buffer>,
     pub ran: Option<Vec<String>>,
-    pub files: Option<Vec<String>>,
 }
 
 /// What a lay leaves: the section, or none and, when the attempts were past
@@ -101,9 +99,8 @@ pub fn retried_attempts(section: Buffer, index: Option<Buffer>) -> Option<Vec<Ro
 /// bound: the cases the caller names
 #[napi(catch_unwind)]
 pub fn attempts_of(section: Buffer, index: Option<Buffer>, cases: Vec<String>) -> Option<Vec<NamedAttempts>> {
-    let Some(index) = index else { return None };
-    let Ok(ids) = record_attempts::cases_of(&index, false).map(|cases| cases.ids) else { return None };
-    let Ok(rows) = record_attempts::read_section(&section, ids.len()) else { return None };
+    let ids = record_attempts::cases_of(&index?).ok()?;
+    let rows = record_attempts::read_section(&section, ids.len()).ok()?;
     let asked: HashSet<&str> = cases.iter().map(String::as_str).collect();
     let at: HashMap<&str, usize> = ids.iter().enumerate().filter(|(_, id)| asked.contains(id.as_str())).map(|(row, id)| (id.as_str(), row)).collect();
     Some(
@@ -123,18 +120,14 @@ pub fn attempts_of(section: Buffer, index: Option<Buffer>, cases: Vec<String>) -
 /// bound: the cases each run ran, and the attempts it handed over
 #[napi(catch_unwind)]
 pub fn lay_attempts(prior: Option<Buffer>, prior_index: Option<Buffer>, runs: Vec<AttemptsRun>, index: Buffer) -> napi::Result<LaidAttempts> {
-    let ids = record_attempts::cases_of(&index, false).map_err(napi::Error::from_reason)?.ids;
+    let ids = record_attempts::cases_of(&index).map_err(napi::Error::from_reason)?;
     let mut sections = Vec::with_capacity(runs.len());
     let mut held = Vec::with_capacity(runs.len());
     let mut ran = Vec::with_capacity(runs.len());
     for run in runs {
-        // The run's own index, read once: its ids, and its files when the run names the cases it ran by file.
-        let own = run.index.as_deref().and_then(|index| record_attempts::cases_of(index, run.files.is_some()).ok());
-        let mut cases = run.ran.unwrap_or_default();
-        if let (Some(files), Some(own)) = (&run.files, &own) {
-            let named: HashSet<&str> = files.iter().map(String::as_str).collect();
-            cases.extend(own.ids.iter().zip(&own.files).filter(|(_, file)| named.contains(file.as_str())).map(|(id, _)| id.clone()));
-        }
+        // The run's own index, read once for the ids its section is read against.
+        let own = run.index.as_deref().and_then(|index| record_attempts::cases_of(index).ok());
+        let cases = run.ran.unwrap_or_default();
         ran.push(cases);
         held.push(run.attempts.map(|named| named.into_iter().map(|case| (case.case, case.attempts.into_iter().map(laid).collect())).collect::<Vec<_>>()));
         sections.push((run.section, own));
@@ -147,7 +140,7 @@ pub fn lay_attempts(prior: Option<Buffer>, prior_index: Option<Buffer>, runs: Ve
             name: "a run",
             held: match (named, section) {
                 (Some(named), _) => Held::Named(named),
-                (None, Some(bytes)) => Held::Section { bytes, ids: own.as_ref().map(|own| own.ids.as_slice()) },
+                (None, Some(bytes)) => Held::Section { bytes, ids: own.as_deref() },
                 (None, None) => Held::None,
             },
             ran: ran.iter().map(String::as_str).collect(),

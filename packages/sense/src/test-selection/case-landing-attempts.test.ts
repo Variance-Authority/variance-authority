@@ -21,8 +21,14 @@ const retried = (file: string): RecordedAttempt[] => [
 const ids = (bytes: Uint8Array): string[] => decodeExecutionIndex(bytes).tests.map((test) => test.id);
 
 /** A case index of one case a file, each calling `greet`. */
-function index(of: readonly string[]): Uint8Array {
-  const tests = of.map((file) => ({ id: id(file), file, name: 'greets', stopped: false }));
+const index = (of: readonly string[]): Uint8Array => casesIndex(of.map(id));
+
+/** A case index of the cases `of`, each in the file its id names, each calling `greet`. */
+function casesIndex(of: readonly string[]): Uint8Array {
+  const tests = of.map((test) => {
+    const [file = '', name = ''] = test.split(' > ');
+    return { id: test, file, name, stopped: false };
+  });
   const block = { ordinal: 0, kind: 'function' as const, digest: 'function', name: 'greet', path: 'greet', startLine: 1, endLine: 1, source: true };
   return encodeAsSetExecutionIndex({
     tests,
@@ -40,11 +46,20 @@ afterEach(async () => {
 });
 
 /** A shard that ran `file`, and the attempts its seam kept; `undefined` when it kept none. Its seed carried the cases of `carried`. */
-async function shard(file: string, attempts: readonly RecordedAttempt[] | undefined, carried: readonly string[] = []) {
-  const path = join(root, `${file}.bin`);
+const shard = (file: string, attempts: readonly RecordedAttempt[] | undefined, carried: readonly string[] = []) =>
+  shardOf(file, [...carried, file].map(id), [id(file)], attempts);
+
+/**
+ * A shard of `file` whose index holds `cases` and whose last-run layer names
+ * `ran`, the cases it ran; the attempts its seam kept, `undefined` when none.
+ */
+async function shardOf(file: string, cases: readonly string[], ran: readonly string[], attempts: readonly RecordedAttempt[] | undefined) {
+  const path = join(root, `${ran.join('+')}.bin`);
+  const last = { commit: 'c0ffee', at: '2026-12-04T00:00:00.000Z', files: [file], cases: ran };
   await writeTestCoverage(path, { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
-    index: index([...carried, file]),
-    ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, ids(index([...carried, file]))) }),
+    index: casesIndex(cases),
+    last: Buffer.from(JSON.stringify(last)),
+    ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, cases) }),
   });
   return { path, coverage: { commit: 'c0ffee', tests: [{ file, complete: true }], modules: [{ file: 'src/greet.ts', sourceDigest: 'v1:base' }] } };
 }
@@ -76,7 +91,7 @@ describe('the attempts a landing leaves when a shard that ran cases kept none', 
     expect(await landed([none, kept], retried('a.test.ts'))).toBeUndefined();
   });
   it('are kept beside a shard that ran no case, and so had none to keep', async () => {
-    const idle = { ...(await shard('a.test.ts', undefined)), coverage: { commit: 'c0ffee', tests: [], modules: [] } };
+    const idle = { ...(await shardOf('a.test.ts', [id('a.test.ts')], [], undefined)), coverage: { commit: 'c0ffee', tests: [], modules: [] } };
     expect(await landed([idle, await shard('b.test.ts', [])], retried('a.test.ts'))).toEqual(retried('a.test.ts'));
   });
 });
@@ -84,6 +99,21 @@ describe('the attempts a landing leaves when a shard that ran cases kept none', 
 describe('the attempts a landing leaves over a record that kept them', () => {
   it('are the record\'s for a case no shard ran, and the shard\'s for one it ran', async () => {
     expect(await landed([await shard('b.test.ts', [])], [...retried('a.test.ts'), ...retried('b.test.ts')])).toEqual(retried('a.test.ts'));
+  });
+});
+
+describe('the attempts a landing leaves when shards split one file\'s cases', () => {
+  it('are each shard\'s for the cases it ran, never a row it carried for a case another shard ran', async () => {
+    const [x, y] = ['a.test.ts > x', 'a.test.ts > y'];
+    const failed = (test: string): RecordedAttempt => ({ case: test, attempt: 1, ended: 'failed' });
+    const passed = (test: string): RecordedAttempt => ({ case: test, attempt: 1, ended: 'passed' });
+    const shards = [
+      await shardOf('a.test.ts', [x, y], [x], [passed(x), failed(y)]),
+      await shardOf('a.test.ts', [x, y], [y], [failed(x), passed(y)]),
+    ];
+    const previous = { index: casesIndex([x, y]), attempts: attemptsSection([failed(x), failed(y)], [x, y]) };
+    const { sections } = await landCases(join(root, 'coverage.bin'), previous, root, shards, new Map([['src/greet.ts', 'v1:base']]));
+    expect(keptAttemptsOf(sections.attempts!, sections.index, ids(sections.index!))).toEqual([passed(x), passed(y)]);
   });
 });
 
