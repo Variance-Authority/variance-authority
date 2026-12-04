@@ -15,10 +15,12 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
 import {
   growArea,
+  hunksByFile,
   type GrowArea,
   type GrowPackage,
   type GrowReading,
   type GrowTest as AreaTest,
+  type Hunk,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
@@ -27,6 +29,8 @@ import { changeSince, listedChange, nothingChanged } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
+import { diffSince } from './since.js';
+import { unreadDiff } from './base-diff.js';
 
 /** An own test of a region to read, where it is declared, and the command that prints what it ran. */
 export interface GrowTest extends AreaTest {
@@ -61,6 +65,8 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
   const read: string[] = [];
   const records: Parameters<typeof unheld>[1][] = [];
   const refused: { suite: string; reason: string }[] = [];
+  // The first record read is the frame: a record cut at another commit is joined to it through the diff between them.
+  let frame: string | undefined;
   for (const one of suites) {
     if ('reason' in one) {
       refused.push({ suite: one.suite, reason: one.reason });
@@ -69,7 +75,9 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     read.push(one.suite);
     records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
-    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }) });
+    frame ??= one.at;
+    const toFrame = one.at === undefined || frame === undefined || one.at === frame ? undefined : await diffBetween(one.at, frame, request.root);
+    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(toFrame === undefined ? {} : { toFrame }) });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
 
@@ -95,6 +103,13 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     }),
     refused,
   };
+}
+
+/** Each file's diff from the text at `from` to the text at `to`. */
+async function diffBetween(from: string, to: string, root: string): Promise<ReadonlyMap<string, readonly Hunk[]>> {
+  const diff = await diffSince(from, [], from, { cwd: root, unified: 0, to });
+  if (diff === undefined) throw new OperatorError(unreadDiff('The record', from), { kind: 'undiffed' });
+  return hunksByFile(diff);
 }
 
 /**

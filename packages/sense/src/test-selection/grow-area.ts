@@ -21,7 +21,9 @@ import { declaredCaseKey, joinedRecord, outermostOf, reachOf, regionRecord, type
 import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
 import type { CoveringChange, CoveringRegion } from './covering-change.js';
-import { nearerTest, type CoveringTest, type ExecutionTest } from './reverse.js';
+import { nearerTest, type CoveringTest, type ExecutionBlock, type ExecutionTest } from './reverse.js';
+import { matchedThrough } from './case-motion.js';
+import type { Hunk } from './placed.js';
 
 /** What the record says of a region, for the reader deciding which test to write; the unguarded kinds keep the word {@link Reach} has. */
 export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unwalked';
@@ -36,6 +38,14 @@ export interface GrowReading {
   readonly changes: readonly CoveringChange[];
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
+  /**
+   * For a record cut at another commit than the first reading's: each file's
+   * diff from this record's text to the first reading's. Its regions are then
+   * joined through the diff (`matchedThrough`), not by address, which an edit
+   * between the two cuts can give to another region. Absent: the same cut, or
+   * one whose commit is not known, joined by address.
+   */
+  readonly toFrame?: ReadonlyMap<string, readonly Hunk[]>;
 }
 
 /** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */
@@ -126,15 +136,17 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
-  for (const { changes, touched } of readings) {
+  const frame = new Map((readings[0]?.changes ?? []).map((change) => [change.file, change.regions]));
+  for (const [at, { changes, touched, toFrame }] of readings.entries()) {
     for (const change of changes) {
       if (!files.includes(change.file)) files.push(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
       const lines = touched?.get(change.file) ?? [];
       const functions = change.regions.filter((region) => region.kind === 'function');
+      const keyOf = at === 0 || toFrame === undefined ? undefined : framedKeys(change.regions, frame.get(change.file) ?? [], toFrame.get(change.file) ?? [], at);
       for (const region of change.regions) {
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
-        const key = regionKey(region.address, region.kind);
+        const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
         if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
         row.records.push(regionRecord(region));
@@ -250,6 +262,28 @@ function nearestCallers(records: readonly ReachRecord[], callers: readonly Execu
     }
   }
   return callers.map((test) => ({ ...test, distance: nearest.get(declaredCaseKey(test)) ?? 0 }));
+}
+
+/**
+ * The key each region of a record cut at another commit joins the first
+ * reading's by: the key of the region the diff carries it to (`matchedThrough`,
+ * the pairing `coverage` counts two cuts by). A region it carries to none, or
+ * to one of another path no edit explains, is a region of its own text, keyed
+ * by its reading so it joins nothing.
+ */
+function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], reading: number): ReadonlyMap<CoveringRegion, string> {
+  const blockOf = (region: CoveringRegion): ExecutionBlock => ({
+    kind: region.kind, name: region.name, path: region.address!.split('\0')[1]!, startLine: region.startLine, endLine: region.endLine, source: true, crossings: [],
+  });
+  const base = regions.map(blockOf);
+  const now = framed.map(blockOf);
+  const { pairs } = matchedThrough({ file: '', blocks: base }, { file: '', blocks: now }, hunks);
+  const to = new Map(pairs);
+  return new Map(regions.map((region, at) => {
+    const there = to.get(base[at]!);
+    const into = there === undefined ? undefined : framed[now.indexOf(there)]!;
+    return [region, into === undefined ? `${regionKey(region.address!, region.kind)}\0${reading}` : regionKey(into.address!, into.kind)];
+  }));
 }
 
 /**

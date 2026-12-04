@@ -456,7 +456,11 @@ variance covering --file src/checkout/total.ts --cases last --format refs
 `variance grow` reads the same record for the files a change is in and sorts
 their regions. Every file has a module row, for the lines no function holds;
 the other rows are its functions, plus any part of a function the record says
-something different of. A region a test of its own package ran is *to read*.
+something different of. Each suite's record is read, and lines are said in the
+first one's text: a record made at another commit joins it through the diff
+between the two, so an edit that renumbered a branch never lends one region's
+cases to another, and a region only that record's text holds is a row of its
+own. A region a test of its own package ran is *to read*.
 Its own package is the nearest manifest directory, the rule `covering
 --in-package` uses, so a test is own only under the same `package.json`. The
 row counts the cases of its own package that ran it and the test files of other
