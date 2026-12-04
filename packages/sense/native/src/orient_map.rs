@@ -75,6 +75,10 @@ pub(crate) struct Inputs {
     pub(crate) tsconfig: String,
     pub(crate) disk: Vec<crate::publication_inputs::Input>,
     pub(crate) listed: Vec<crate::publication_inputs::Asked>,
+    /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
+    /// and this for which files they are, which another checkout of the repository may not read.
+    #[serde(default)]
+    pub(crate) attributes: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

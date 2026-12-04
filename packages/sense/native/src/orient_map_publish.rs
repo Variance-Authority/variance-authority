@@ -81,7 +81,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             let attributes = seen.as_ref().and_then(|seen| {
                 let inputs = crate::held_listing::attribute_inputs(root)?;
                 inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-                Some(())
+                Some(crate::held_listing::attribute_sources(&checkout, &inputs))
             });
             Some((crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None), attributes))
         });
@@ -90,14 +90,14 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         ((start, marks), attributes)
     });
     let unmarked = !walked && marks.is_none();
-    let vouched = attributes.is_some() && marks.is_some();
+    let attributes = attributes.filter(|_| marks.is_some());
     let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
     let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
-    let inputs = seen.filter(|_| vouched).map(|seen| {
+    let inputs = seen.zip(attributes).map(|(seen, attributes)| {
         let (disk, listed) = seen.taken(&checkout);
-        Inputs { env, tsconfig: configured, disk, listed }
+        Inputs { env, tsconfig: configured, disk, listed, attributes }
     });
     let (made, unmade, pages, placed) = match folded {
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),

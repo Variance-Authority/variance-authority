@@ -280,7 +280,9 @@ lexicon and the questions start from the ones beside that index too, each whole
 or not at all, and never over one the worktree holds already: each is then
 kept, or updated from what differs, as after an edit, and the line of each says
 which. The questions have no partial update, so they are published again
-where the files differ.
+where the files differ. A worktree whose git reads attributes from other files,
+such as its own `core.attributesFile` set with `git config --worktree`, makes
+its code map as it would with nothing to start from.
 A record that holds a parse stands
 only where the parse store that checkout fills holds the same parse of the
 blob, so a file the other checkout edited without telling git is read again

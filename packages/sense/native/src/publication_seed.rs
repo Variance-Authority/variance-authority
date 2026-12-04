@@ -15,10 +15,17 @@ use std::path::{Path, PathBuf};
 /// the check that a publication is not here until it is in place, so no writer here publishes in between and
 /// is replaced; then the donor's, so what is copied is one generation of each, never one file of a
 /// publication from before a republish and another from after. No writer holds two, so the order cannot cross.
+///
+/// A donor with nothing published beside it is left as it was, its lock not made: an index fetched to stand
+/// on is removed once read, with nothing beside it left behind.
+///
+/// The code map is taken only where git here reads its marks from the files it was folded under: its keep
+/// checks those files' bytes, not that this checkout reads the same files.
 pub(crate) fn seeded(from: &str, index: &str, root: &str) {
+    if !publishes(from) { return }
     let Ok(Some(_ours)) = crate::log::Locked::at(index, crate::log::Over::Anything) else { return };
     let Ok(Some(_theirs)) = crate::log::Locked::at(from, crate::log::Over::Anything) else { return };
-    if let Ok(Some(head)) = crate::orient_map_head::read(from) {
+    if let Some(head) = crate::orient_map_head::read(from).ok().flatten().filter(|head| crate::orient_map_head::marked_alike(from, head, root)) {
         let (theirs, ours) = (crate::orient_map_head::files(from, &head), crate::orient_map_head::files(index, &head));
         taken(&theirs.into_iter().map(PathBuf::from).zip(ours.into_iter().map(PathBuf::from)).collect::<Vec<_>>());
     }
@@ -28,6 +35,14 @@ pub(crate) fn seeded(from: &str, index: &str, root: &str) {
         taken(&[(sites, own_sites), (catalogue, own_catalogue)]);
     }
     questions(Path::new(from), Path::new(index), root);
+}
+
+/// Whether any publication's last file, the one a reader opens, is beside the index at `from`.
+fn publishes(from: &str) -> bool {
+    let at = Path::new(from);
+    matches!(crate::orient_map_head::read(from), Ok(Some(_)))
+        || at.parent().is_some_and(|theirs| crate::dependency_lexicon::query::files(theirs).0.exists())
+        || named(at, ".help.bin").exists()
 }
 
 /// The questions store, whose head names the checkout it answers for, and the tree it names.

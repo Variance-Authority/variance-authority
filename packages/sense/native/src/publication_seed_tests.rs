@@ -7,13 +7,27 @@ use std::path::Path;
 use super::seeded;
 use crate::orient_map_head::Head;
 
-/// A code map's head that names a state and a basis when `full`, and neither when not.
-fn head(full: bool) -> Vec<u8> {
-    let stamp = || full.then(|| "stamp".to_owned());
+/// A code map's head that names a state when `state`, and a basis when `basis`.
+fn head(state: bool, basis: bool) -> Vec<u8> {
+    let stamp = |named: bool| named.then(|| "stamp".to_owned());
     serde_json::to_vec(&Head {
         format: crate::orient_map::FORMAT, index: "index".to_owned(), folded: "stamp".to_owned(), shipped: "stamp".to_owned(),
-        state: stamp(), basis: stamp(), content: None, workspaces: false, unmarked: false, made: None, unmade: None,
+        state: stamp(state), basis: stamp(basis), content: None, workspaces: false, unmarked: false, made: None, unmade: None,
     }).unwrap()
+}
+
+/// A code map's basis, stamped as `head` names it, folded under the files git reads attributes from in `checkout`
+/// when `alike`, and under another file when not.
+fn basis(checkout: &Path, alike: bool) -> Vec<u8> {
+    let attributes = match alike {
+        true => crate::held_listing::attribute_sources(checkout, &crate::held_listing::attribute_inputs(&checkout.to_string_lossy()).unwrap()),
+        false => vec!["elsewhere".to_owned()],
+    };
+    let inputs = crate::orient_map::Inputs { env: String::new(), tsconfig: String::new(), disk: Vec::new(), listed: Vec::new(), attributes };
+    let basis = crate::orient_map_head::Basis {
+        index: String::new(), inputs: Some(inputs), manifests: None, tracked: None, unlisted: Vec::new(), base: None, rows: Vec::new(),
+    };
+    crate::orient_map_head::payload(None, "stamp", &basis).unwrap()
 }
 
 fn names(directory: &Path) -> Vec<String> {
@@ -22,11 +36,13 @@ fn names(directory: &Path) -> Vec<String> {
     names
 }
 
+/// A donor's directory and a checkout's, which git lists.
 fn layers() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let (donor, here) = (directory.path().join("donor"), directory.path().join("here"));
     fs::create_dir_all(&donor).unwrap();
     fs::create_dir_all(&here).unwrap();
+    assert!(std::process::Command::new("git").arg("-C").arg(&here).args(["init", "-q"]).status().unwrap().success());
     (directory, donor, here)
 }
 
@@ -34,31 +50,67 @@ fn seed(donor: &Path, here: &Path) {
     seeded(&donor.join("index").to_string_lossy(), &here.join("index").to_string_lossy(), &here.to_string_lossy());
 }
 
+/// The names in `here` but git's own directory.
+fn placed(here: &Path) -> Vec<String> {
+    names(here).into_iter().filter(|name| name != ".git").collect()
+}
+
 #[test]
 fn a_checkout_with_no_publications_takes_each_whole_from_beside_the_index_it_stood_on() {
     let (_directory, donor, here) = layers();
-    for name in ["index.map", "index.map.basis", "index.map.state", "index.shipped", "dependency-lexicon.bin", "dependency-lexicon.sites.bin"] {
+    for name in ["index.map", "index.map.state", "index.shipped", "dependency-lexicon.bin", "dependency-lexicon.sites.bin"] {
         fs::write(donor.join(name), name).unwrap();
     }
-    fs::write(donor.join("index.map.head"), head(true)).unwrap();
+    fs::write(donor.join("index.map.basis"), basis(&here, true)).unwrap();
+    fs::write(donor.join("index.map.head"), head(true, true)).unwrap();
 
     seed(&donor, &here);
 
-    assert_eq!(names(&here), names(&donor), "every file, and no temporary left behind");
-    assert_eq!(fs::read(here.join("index.map.head")).unwrap(), head(true));
+    let mut every = names(&donor);
+    every.push(".git".to_owned());
+    every.sort();
+    assert_eq!(names(&here), every, "every file, and no temporary left behind");
+    assert_eq!(fs::read(here.join("index.map.head")).unwrap(), head(true, true));
     assert_eq!(fs::read_to_string(here.join("dependency-lexicon.bin")).unwrap(), "dependency-lexicon.bin");
 }
 
 #[test]
-fn a_map_whose_head_names_no_state_or_basis_is_taken_without_them() {
+fn a_map_whose_head_names_no_state_is_taken_without_it() {
     let (_directory, donor, here) = layers();
     for name in ["index.map", "index.shipped", "index.map.state"] { fs::write(donor.join(name), name).unwrap(); }
-    fs::write(donor.join("index.map.head"), head(false)).unwrap();
+    fs::write(donor.join("index.map.basis"), basis(&here, true)).unwrap();
+    fs::write(donor.join("index.map.head"), head(false, true)).unwrap();
 
     seed(&donor, &here);
 
-    assert_eq!(names(&here), ["index.lock", "index.map", "index.map.head", "index.shipped"], "a state the head does not name is not the map's");
+    assert_eq!(placed(&here), ["index.lock", "index.map", "index.map.basis", "index.map.head", "index.shipped"], "a state the head does not name is not the map's");
 }
+
+#[test]
+fn a_map_no_checkout_can_keep_here_is_not_taken() {
+    for (named, alike, why) in [(false, true, "a head that names no basis names nothing a keep compares"), (true, false, "git here reads attributes from other files")] {
+        let (_directory, donor, here) = layers();
+        for name in ["index.map", "index.shipped"] { fs::write(donor.join(name), name).unwrap(); }
+        fs::write(donor.join("index.map.basis"), basis(&here, alike)).unwrap();
+        fs::write(donor.join("index.map.head"), head(false, named)).unwrap();
+
+        seed(&donor, &here);
+
+        assert_eq!(placed(&here), ["index.lock"], "{why}");
+    }
+}
+
+#[test]
+fn a_donor_with_nothing_published_beside_it_is_left_as_it_was() {
+    let (_directory, donor, here) = layers();
+    fs::write(donor.join("index"), "manifest").unwrap();
+
+    seed(&donor, &here);
+
+    assert_eq!(names(&donor), ["index"], "no lock is made beside an index another process removes once read");
+    assert_eq!(placed(&here), Vec::<String>::new());
+}
+
 
 #[test]
 fn a_publication_this_checkout_holds_any_of_is_left_as_it_is() {
@@ -66,7 +118,7 @@ fn a_publication_this_checkout_holds_any_of_is_left_as_it_is() {
     for name in ["index.map", "index.map.basis", "index.map.state", "index.shipped", "dependency-lexicon.bin"] {
         fs::write(donor.join(name), "donor").unwrap();
     }
-    fs::write(donor.join("index.map.head"), head(true)).unwrap();
+    fs::write(donor.join("index.map.head"), head(true, true)).unwrap();
     fs::write(here.join("index.map.head"), "own").unwrap();
     fs::write(here.join("index.map.basis.keep"), "").unwrap();
 
@@ -75,7 +127,7 @@ fn a_publication_this_checkout_holds_any_of_is_left_as_it_is() {
     assert_eq!(fs::read_to_string(here.join("index.map.head")).unwrap(), "own");
     assert!(!here.join("index.map").exists(), "a publication is never taken in part");
     assert!(!here.join("dependency-lexicon.bin").exists(), "a publication missing a file beside the other index is not taken");
-    assert_eq!(names(&here), ["index.lock", "index.map.basis.keep", "index.map.head"], "a failed copy takes back only what it placed");
+    assert_eq!(placed(&here), ["index.lock", "index.map.basis.keep", "index.map.head"], "a failed copy takes back only what it placed");
 }
 
 /// What a writer of the index at `index` does, as each publication's writer does it: writes `files` under the
