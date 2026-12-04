@@ -95,22 +95,20 @@ export function retriedIn(record: Uint8Array): readonly RetriedCase[] | undefine
 
 /**
  * How the case `name` declared in `file` ended in the run `record` holds:
- * whether its last attempt failed, as the case index's `stopped` says, and how
- * each attempt ended — a case run once is its one attempt, and an attempt
- * that left no row is `unreported`. `attempts` is absent where the record kept
- * none, and the whole answer where the record holds no such case.
+ * how each attempt ended, as its runner said, and an attempt that left no row
+ * `unreported`. `attempts` is absent where the record kept none of this case:
+ * it kept no attempts at all, or the runner ran the case once, which the
+ * record keeps no end of. The case index's `stopped` is not that end: it says
+ * the body was cut short, which a case expected to fail passes with. The whole
+ * answer is absent where the record holds no such case.
  */
-export function recordedEnds(record: Uint8Array, file: string, name: string): { readonly failed?: boolean; readonly attempts?: readonly string[] } | undefined {
+export function recordedEnds(record: Uint8Array, file: string, name: string): { readonly attempts?: readonly string[] } | undefined {
   const tests = decodeExecutionTests(record);
-  const held = tests.find((test) => test.file === file && test.name === name);
-  if (held === undefined) return undefined;
-  const failed = held.stopped === undefined ? {} : { failed: held.stopped };
-  const retried = retriedAmong(record, tests);
-  if (retried === undefined) return failed;
-  const rows = retried.find((one) => one.file === file && one.name === name)?.attempts;
-  if (rows === undefined) return held.stopped === undefined ? failed : { ...failed, attempts: [held.stopped ? 'failed' : 'passed'] };
+  if (!tests.some((test) => test.file === file && test.name === name)) return undefined;
+  const rows = retriedAmong(record, tests)?.find((one) => one.file === file && one.name === name)?.attempts;
+  if (rows === undefined) return {};
   const last = rows.at(-1)?.attempt ?? 0;
-  return { ...failed, attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? 'unreported') };
+  return { attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? 'unreported') };
 }
 
 /** `retriedIn`, with the record's cases already decoded by a caller that counts them too. */

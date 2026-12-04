@@ -66,7 +66,7 @@ export interface GrowCheckout {
   readonly unreadCommit?: true;
   /** Package a's test file, in place of {@link PAY_TEST}. */
   readonly payTest?: string;
-  /** Every record keeps attempts: these, each case's by the index's id; absent, no record kept any. */
+  /** Every record keeps attempts: those of these whose case its index holds, by the index's id; absent, no record kept any. */
   readonly attempts?: readonly RecordedAttempt[];
   /** A second commit writing `pay` as its text, and the suites recorded at it; every record then names the commit it was made at. */
   readonly later?: { readonly pay: string; readonly suites: Readonly<Record<string, GrowIndex>> };
@@ -127,7 +127,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
         index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
           ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
           : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
-        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts) }),
+        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts.filter((row) => index.tests.some((test) => test.id === row.case))) }),
       });
     };
     const head = () => git('rev-parse', 'HEAD').trim();

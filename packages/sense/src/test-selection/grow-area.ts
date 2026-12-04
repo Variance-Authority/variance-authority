@@ -121,6 +121,8 @@ interface Row {
   /** The nearest suite's reading, whose lines and name the row is said in. */
   readonly region: CoveringRegion;
   readonly records: ReachRecord[];
+  /** The reading each of {@link records} came from, by its index in the readings. */
+  readonly readings: number[];
   touched: boolean;
   reach?: Reach;
   /** The cases that called in, each at its nearest crossing in any suite. */
@@ -214,12 +216,27 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 
 /**
  * The region with `id` among every row {@link growArea} joins, guarded or
- * not: its file, and the cases the record shows entering it, a loaded one left
- * out. Absent when no region of the readings has that id.
+ * not: its file, the cases the record shows entering it, a loaded one left
+ * out, and for each of them, by `declaredCaseKey`, the readings whose own run
+ * shows it entering. Absent when no region of the readings has that id.
  */
-export function growCallers(readings: readonly GrowReading[], id: string): { readonly file: string; readonly callers: readonly ExecutionTest[] } | undefined {
+export function growCallers(readings: readonly GrowReading[], id: string): GrowCallers | undefined {
   const row = joinedRows(readings).all.find((one) => growId(one.file, one.key) === id);
-  return row === undefined ? undefined : { file: row.file, callers: row.callers! };
+  if (row === undefined) return undefined;
+  const entered = new Map<string, number[]>();
+  for (const test of row.callers!) {
+    const key = declaredCaseKey(test);
+    entered.set(key, [...new Set(row.readings.filter((_, at) => row.records[at]!.tests.some((one) => one.loaded !== true && declaredCaseKey(one) === key)))]);
+  }
+  return { file: row.file, callers: row.callers!, entered };
+}
+
+/** {@link growCallers}'s answer. */
+export interface GrowCallers {
+  readonly file: string;
+  readonly callers: readonly ExecutionTest[];
+  /** Each caller's readings that show it entering, by `declaredCaseKey`, in reading order. */
+  readonly entered: ReadonlyMap<string, readonly number[]>;
 }
 
 /** Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in one cut, through the diff (`toFrame`) across two. */
@@ -241,8 +258,9 @@ function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly 
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
         const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
-        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], readings: [], touched: false }));
         row.records.push(regionRecord(region));
+        row.readings.push(at);
         if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
       }
     }

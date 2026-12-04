@@ -15,7 +15,7 @@ export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): s
   const { region, test } = answer;
   const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move}`;
   const lines = [
-    `Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Nothing ran: this reads what the recorded run left.`,
+    `Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded. Nothing ran: this reads what the recorded runs left.`,
     '',
     answer.verdict === 'accepted' ? `accepted: ${test.file} ${test.name} closes ${answer.id}` : `rejected: ${test.file} ${test.name} does not close ${answer.id}`,
     `  ${named}: ${answer.reason === undefined ? accepted(answer) : because(answer.reason, answer)}`,
@@ -31,7 +31,7 @@ export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): s
 function accepted(answer: GrowClosed): string {
   return answer.region.move === 'red'
     ? 'it entered the region and failed on the code as it is, as a red test does.'
-    : `it entered the region and every attempt passed: ${ran(answer)}.`;
+    : `it entered the region and every attempt passed: ${ran(answer, 'read')}.`;
 }
 
 /** The one reason, in words, for an agent deciding to delete the test or change it. */
@@ -48,12 +48,13 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
     case 'missed': return 'the record does not show it entering the region.';
     case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
     case 'unknown':
-      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no attempts, so whether it passes every time is not known.';
-    case 'unstable': return `unstable: ${failed} of the attempts did not pass. ${ran(answer)}, the runner's retries; another run is not read.`;
+      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no attempt of it, as it keeps none of a case run once, so whether it passes every time is not known.';
+    case 'unstable': return `${failed} of the attempts did not pass. ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
   }
 }
 
-function ran(answer: GrowClosed): string {
-  return `read one run, ${plural(answer.attempts?.length ?? 0, 'attempt')}`;
+/** The runs the ends were read from and their attempts, opening on `verb` as its sentence needs. */
+function ran(answer: GrowClosed, verb: 'read' | 'Read'): string {
+  return `${verb} ${plural(answer.runs, 'run')} that showed it entering, ${plural(answer.attempts?.length ?? 0, 'attempt')}`;
 }

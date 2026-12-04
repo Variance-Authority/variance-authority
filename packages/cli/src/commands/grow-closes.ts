@@ -3,8 +3,8 @@
  * `variance grow --closes`: whether a test closes a region `grow` named,
  * read from the records the area was read from and the checkout the test is
  * declared in. The verdict is `growCloses`'s; this file reads the claimed
- * case's ends from the nearest record that holds it and its body from the
- * checkout. Nothing runs.
+ * case's ends from the record of each suite the verdict asks about, and its
+ * body from the checkout. Nothing runs.
  */
 
 import { readFileSync } from 'node:fs';
@@ -24,9 +24,14 @@ export interface GrowClosed extends GrowVerdict {
 export async function growClosed(request: ParsedGrow & { readonly closes: GrowClaim }): Promise<GrowClosed> {
   const { readings, ask, read, from, refused, said } = await readArea(request);
   const { closes } = request;
-  const ends = from.map((record) => recordedEnds(readFileSync(record), closes.test.file, closes.test.name)).find((one) => one !== undefined);
+  // Each reading's record is decoded once, and only when the verdict asks how the case ended in it.
+  const ends = new Map<number, ReturnType<typeof recordedEnds>>();
+  const endsIn = (at: number) => {
+    if (!ends.has(at)) ends.set(at, recordedEnds(readFileSync(from[at]!), closes.test.file, closes.test.name));
+    return ends.get(at);
+  };
   const body = caseBody(request.root, closes.test.file, closes.test.name);
-  const held: ClaimedCase | undefined = ends === undefined ? undefined : { ...ends, ...(body === null ? {} : { body }) };
+  const held: ClaimedCase = { endsIn, ...(body === null ? {} : { body }) };
   const verdict = growCloses(readings, ask, said, closes, held);
   if (verdict === undefined) {
     throw new OperatorError(`No region of this area has the id \`${closes.id}\`. Ask \`variance grow\` with the same area for the ids it gives.`);
