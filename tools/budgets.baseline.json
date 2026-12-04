@@ -1681,9 +1681,6 @@
   "packages/package/src/manifest.ts docblock": [
     12
   ],
-  "packages/package/src/members.ts docblock": [
-    30
-  ],
   "packages/package/src/use.ts overview": [
     23
   ],
