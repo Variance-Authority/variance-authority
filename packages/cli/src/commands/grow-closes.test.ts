@@ -183,6 +183,15 @@ describe('variance grow --closes', () => {
     expect(out).toContain('it entered the region and every attempt passed: read 1 run that showed it entering, 2 attempts.');
     expect(code).toBe(0);
   });
+
+  it('says in text each suite it could not read, beside the verdict', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }), integration: null }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
+    const { out } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+
+    expect(out).toContain(`accepted: ${OWN} refunds closes ${id}`);
+    expect(out).toContain('\nNot read: integration: nothing is recorded');
+  });
 });
 
 describe('variance grow --closes, the rules', () => {
@@ -309,6 +318,23 @@ describe('variance grow --closes, refused', () => {
     const { code, err } = await grow(root, '--file', PAY, '--closes', '0123456789', '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
 
     expect(err).toContain('No region of this area has the id `0123456789`');
+    expect(code).toBe(2);
+  });
+
+  it('refuses the id of a region that, without the claimed test, folds into the function around it', async () => {
+    // `grow` named `pay`'s else branch while `charges` entered `pay`; since then `charges` stopped entering it, so
+    // without `refunds`, which enters the branch alone, the branch reads as `pay` does and folds into it.
+    const { out } = await grow(await checkout(), '--file', PAY, '--format', 'json');
+    const id = (JSON.parse(out) as { unguarded: { id: string; name: string; region: string }[] }).unguarded.find((one) => one.name === 'pay' && one.region === 'branch')!.id;
+    const index = recorded({});
+    const moved: GrowIndex = {
+      ...index,
+      modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name !== 'pay' ? one : one.startLine === 1 ? block('pay', 1, 3, []) : block('pay', 2, 2, [2], 'branch', 'if#0/else'))) }, ...index.modules.slice(1)],
+    };
+    const root = await checkout({ suites: { unit: moved }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
+    const { code, err } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+
+    expect(err).toContain(`No region of this area has the id \`${id}\``);
     expect(code).toBe(2);
   });
 
