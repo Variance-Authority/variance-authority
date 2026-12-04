@@ -75,9 +75,9 @@ An invariant is a fact every run keeps. Find them in order of trust:
 
 Assert an invariant at the boundary whose signal establishes it, as the
 [reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says, and
-in a state machine after each transition. If a refactor that keeps behaviour
-would turn the test red, the assertion reads the implementation, not the
-contract. If the effect shows nowhere, make it observable first:
+in a state machine after each transition. In a test of the supported
+interface, if a refactor that keeps behaviour would turn it red, the assertion
+reads the implementation, not the contract. If the effect shows nowhere, make it observable first:
 [observability](observability.md).
 
 ## Show the test notices a break
@@ -114,7 +114,9 @@ A reader decides from the test alone whether it is right. So:
 - **Repetition over indirection.** A helper hides setup the reader needs to
   judge the case; share only what no case varies.
 - **A snapshot is a record, not a requirement**: it says the output did not
-  change, never that it is right, as the reminder says of any baseline.
+  change, never that it is right, as the
+  [reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says of
+  any baseline.
 
 ## A test of a user interface
 
