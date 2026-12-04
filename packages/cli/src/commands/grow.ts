@@ -69,7 +69,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     ...rest,
     tests: tests.map((test) => {
       const line = caseBody(request.root, test.file, test.name)?.line;
-      return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
+      return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test, request.root) };
     }),
     refused,
   };
