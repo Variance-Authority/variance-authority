@@ -242,7 +242,7 @@ describe('variance grow, over a diff and an area', () => {
 
   it('names every asked file no record holds, whatever the limit, after one count', async () => {
     const root = await checkout();
-    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts', '--limit', '1');
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts,packages/a/src/split.ts', '--limit', '1');
 
     expect(out).toContain('\n2 asked files no record holds: packages/a/src/gone.ts, packages/a/src/table.ts\n');
     expect(out).not.toContain('more; --limit widens it\n\n');
@@ -305,6 +305,24 @@ describe('variance grow, over a diff and an area', () => {
     expect(err).toContain('`packages/a/src/table.ts` is not in the index at');
   });
 
+  it('refuses a diff that changed only a test file, naming it as one whose cases the record holds', async () => {
+    const root = await checkout({ testEdited: true });
+    const { code, err } = await grow(root, '--since', 'HEAD~1');
+
+    expect(code).not.toBe(0);
+    expect(err).toContain('`packages/a/src/pay.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said.');
+  });
+
+  it('names a changed test file once, with its cases, beside the code the diff changed', async () => {
+    const root = await checkout({ testEdited: true, payEdited: PAY.replace('  return -amount;', '  return 0 - amount;') });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly testFiles: unknown };
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.testFiles).toEqual([{ file: 'packages/a/src/pay.test.ts', cases: 1 }]);
+    expect(answer.uninstrumented).toEqual([]);
+    expect(out).toContain('\n1 asked test file, whose cases the record holds and not its lines: packages/a/src/pay.test.ts (1 case)\n');
+  });
+
   it('refuses a diff that changed nothing', async () => {
     const root = await checkout();
     const { code, err } = await grow(root, '--since', 'HEAD');
@@ -315,10 +333,11 @@ describe('variance grow, over a diff and an area', () => {
 
   it('names an asked file no record holds, and keeps a test file whose cases it declares out of that list', async () => {
     const root = await checkout();
-    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts');
-    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts');
+    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts,packages/a/src/split.ts') as Answer & { readonly testFiles: unknown };
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts,packages/a/src/split.ts');
 
     expect(answer.unrecorded).toEqual(['packages/a/src/table.ts']);
+    expect(answer.testFiles).toEqual([{ file: 'packages/b/src/use.test.ts', cases: 1 }]);
     expect(out).toContain('\n1 asked file no record holds: packages/a/src/table.ts\n');
   });
 

@@ -88,7 +88,9 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
   const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit, unread: refused.map((one) => one.suite) });
   if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
-  if (said.unrecorded.length + said.uninstrumented.length === area.length) throw uninstrumented(said.uninstrumented[0]!);
+  if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
+    throw said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+  }
   if (said.unnamed.length > 0) {
     const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
       .filter((region) => region.kind === 'function').map((region) => region.name));
@@ -168,6 +170,11 @@ function packagesOf(root: string, readings: readonly GrowReading[]): ReadonlyMap
     }
   }
   return packages;
+}
+
+/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
+function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
+  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
 }
 
 /** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */

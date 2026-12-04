@@ -515,9 +515,12 @@ function or scope is refused, naming the functions the files have; ask with
 asked, and the record decides: a file it holds through its built output is
 read, and the rest are named on one line after their count, every one of
 them, since the asked files bound the list. A file no suite instrumented has
-no line recorded, and is named on a line of its own as not instrumented. When no record holds any asked file, `grow` refuses as
-`covering` does, and when every one it holds is not instrumented, it refuses
-naming the file. `grow` reads no run history: it prints no comparison,
+no line recorded, and is named on a line of its own as not instrumented. A
+test file is not code a test guards: the record holds its cases, not its
+lines, so it is named once on a line of its own with how many cases it
+declares, and has no row. When no record holds any asked file, `grow` refuses as
+`covering` does, and when every one it holds is not instrumented or a test
+file, it refuses naming the file. `grow` reads no run history: it prints no comparison,
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

@@ -85,13 +85,12 @@ describe('variance grow', () => {
     expect(out).not.toContain('already read');
   });
 
-  it('says nothing of unguarded regions when it read no region', async () => {
+  it('refuses an area of only a test file, whose cases the record holds and not its lines', async () => {
     const root = await checkout();
-    const { code, out } = await grow(root, '--file', 'packages/b/src/use.test.ts');
+    const { code, err } = await grow(root, '--file', 'packages/b/src/use.test.ts');
 
-    expect(code).toBe(0);
-    expect(out).not.toContain('unguarded: none');
-    expect(out.trimEnd().split('\n').at(-1)).toBe('regions 0');
+    expect(code).not.toBe(0);
+    expect(err).toContain('`packages/b/src/use.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said.');
   });
 
   it('says it looked for unguarded regions when it found none', async () => {

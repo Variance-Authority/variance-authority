@@ -129,6 +129,8 @@ export interface GrowArea {
   readonly unrecorded: readonly string[];
   /** Asked files a run loaded without instrumenting them: recorded with no region, so no line of them is measured. */
   readonly uninstrumented: readonly string[];
+  /** Asked test files: a record declares their cases and measured no line of them. A test file is not code a test guards, so it has no row. */
+  readonly testFiles: readonly { readonly file: string; readonly cases: number }[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
 }
@@ -256,12 +258,24 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   for (const one of [...toRead.filter((row) => row.region.role !== 'neighbour'), ...toRead.filter((row) => row.region.role === 'neighbour')]) {
     refs.set(one, one.cited.map(cite));
   }
+  // A file a record declares cases in, each case once however many suites name it.
+  const cased = new Map<string, Set<string>>();
+  for (const { changes } of readings) {
+    for (const change of changes) {
+      for (const test of change.cases) {
+        let named = cased.get(change.file);
+        if (named === undefined) cased.set(change.file, (named = new Set()));
+        named.add(`${test.file}\0${test.name}`);
+      }
+    }
+  }
   return {
     unguarded: unguarded.map((one) => one.region),
     toRead: toRead.map((one) => ({ ...one.region, tests: refs.get(one)! })),
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
-    uninstrumented: files.filter((file) => readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
+    uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
+    testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
 }

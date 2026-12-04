@@ -75,6 +75,10 @@ function growText(answer: Grow): readonly string[] {
     // Bounded by the files asked, so every one is named.
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
   }
+  if (answer.testFiles.length > 0) {
+    const named = answer.testFiles.map(({ file, cases }) => `${file} (${plural(cases, 'case')})`);
+    lines.push('', `${plural(answer.testFiles.length, 'asked test file')}, whose cases the record holds and not its lines: ${named.join(', ')}`);
+  }
   if (answer.uninstrumented.length > 0) {
     lines.push('', `${plural(answer.uninstrumented.length, 'asked file')} the run loaded but did not instrument: ${answer.uninstrumented.join(', ')}`);
   }
