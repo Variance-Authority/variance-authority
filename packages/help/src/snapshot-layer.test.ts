@@ -45,9 +45,9 @@ function layered(): { readonly rows: string; readonly layer: string } {
 }
 
 describe('a questions store with a layer', () => {
-  it('is opened with the layer, and named by the rows and the layer together', () => {
+  it('is opened with the layer, and named by the rows and the layer together', async () => {
     const { rows, layer } = layered();
-    const files = openQuestionsStore(workspaceSnapshotPath(index));
+    const files = await openQuestionsStore(workspaceSnapshotPath(index));
     files.close();
     expect([files.rows.digest, files.layer?.digest, files.digest]).toEqual([rows, layer, `${rows}+${layer}`]);
   });

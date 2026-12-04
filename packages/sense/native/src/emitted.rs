@@ -407,7 +407,7 @@ fn declare(kept: &Configs, directory: &Path, real: &Path, names: &[OsString]) ->
     let mut layouts: Vec<Layout> = Vec::new();
     for config in configs {
         let path = real.join(config);
-        let set = |name: &str| matches!(kept.setting(&path, name), Some((Value::Bool(true), _)));
+        let set = |name: &str| matches!(kept.setting(&path, name).value, Some((Value::Bool(true), _)));
         if set("noEmit") {
             continue;
         }
@@ -453,7 +453,7 @@ fn spelled(path: &Path, real: &Path, directory: &Path) -> PathBuf {
 /// relative to the config that wrote it, and `${configDir}` is the directory of
 /// the config being built.
 fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Option<PathBuf> {
-    let (value, directory) = configs.setting(path, name)?;
+    let (value, directory) = configs.setting(path, name).value?;
     let value = value.as_str()?;
     Some(normalize(&match value.strip_prefix("${configDir}") {
         Some(rest) => {

@@ -69,8 +69,8 @@ afterAll(() => {
 });
 
 /** The files the published store names, each as its path, its inode and its bytes. */
-function published(): { readonly rows: readonly [string, number, Buffer]; readonly layer?: number } {
-  const files = openQuestionsStore(workspaceSnapshotPath(index));
+async function published(): Promise<{ readonly rows: readonly [string, number, Buffer]; readonly layer?: number }> {
+  const files = await openQuestionsStore(workspaceSnapshotPath(index));
   files.close();
   const rows = [files.rows.path, statSync(files.rows.path).ino, readFileSync(files.rows.path)] as const;
   return files.layer === undefined ? { rows } : { rows, layer: files.layer.length };
@@ -84,11 +84,11 @@ async function edited(): Promise<void> {
 
 describe('publishing the questions after a one-file edit', () => {
   it('leaves the rows standing as they were, and writes a layer beside them', async () => {
-    const before = published();
+    const before = await published();
 
     await edited();
 
-    const after = published();
+    const after = await published();
     expect(after.rows).toEqual(before.rows);
     // How small a layer must be to be written is the fold rule's (`ready_index::worth_folding`), weighed in the addon.
     expect(after.layer).toBeLessThan(before.rows[2].length);
@@ -101,7 +101,7 @@ describe('publishing the questions after a one-file edit', () => {
     rmSync(workspaceSnapshotPath(index));
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(published().layer).toBeUndefined();
+    expect((await published()).layer).toBeUndefined();
     expect(await readWorkspaceSnapshot(root, { index })).toEqual(layered);
   });
 
@@ -121,7 +121,7 @@ describe('publishing the questions after a one-file edit', () => {
     rmSync(workspaceSnapshotPath(index));
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(published().layer).toBeUndefined();
+    expect((await published()).layer).toBeUndefined();
     expect(await answers()).toEqual(layered);
   });
 });

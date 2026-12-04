@@ -15,7 +15,7 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 
-use crate::index_chain::{manifest_references_of, Reference};
+use crate::index_chain::{open_chain, Reference, Segment};
 use crate::log::{self, LogSegment, Over};
 
 /// One published store, as its manifest names it.
@@ -61,69 +61,44 @@ impl StoreFiles {
     /// is not read, and is published again. Nothing is opened or merged: a writer and a check of the head read the
     /// manifest alone.
     ///
-    /// A segment gone from under a manifest that moved since it was read was replaced by the writer that moved
-    /// it, and the manifest is read again.
+    /// The index's chain reader opens it ([`open_chain`]), so a segment gone from under a manifest that moved
+    /// since it was read is followed to the manifest the writer that moved it left.
     pub(crate) fn read(at: &str) -> io::Result<Self> {
-        Self::retried(at, |held| {
-            for (file, length) in held.named() {
-                if std::fs::metadata(file)?.len() != length { return Err(not_this_version()) }
-            }
-            Ok(held)
-        })
+        Self::followed::<std::fs::Metadata>(at).map(|(held, _)| held)
     }
 
     /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
     /// returns leaves what was opened as it was read. A layer is read whole, and refused when it does not parse.
     pub(crate) fn opened(at: &str) -> io::Result<(Self, File, Rows)> {
-        Self::retried(at, |held| {
-            // A segment of another length than its manifest names is not the one it names: a cut store is no store.
-            let open = |file: String, length: u64| {
-                let file = File::open(file)?;
-                if file.metadata()?.len() != length { return Err(not_this_version()) }
-                Ok(file)
-            };
-            let head = open(held.head(), held.head.length)?;
-            let file = open(held.rows(), held.rows.length)?;
-            let layer = match &held.layer {
-                None => None,
-                Some(layer) => {
-                    let mut over = Vec::new();
-                    open(held.file(&layer.digest), layer.length)?.read_to_end(&mut over)?;
-                    crate::stored::Stored::open_as(&over, crate::help_store::FORMAT, crate::help_store::VERSION)
-                        .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
-                    Some(over)
-                }
-            };
-            let rows = Rows { file, layer };
-            Ok((held, head, rows))
-        })
-    }
-
-    /// `then` over the store the manifest at `at` names, read again when a segment it named is gone and the
-    /// manifest moved meanwhile.
-    fn retried<T>(at: &str, then: impl Fn(Self) -> io::Result<T>) -> io::Result<T> {
-        let mut tries = 0;
-        loop {
-            let published = std::fs::read(at)?;
-            match Self::named_by(at, published.clone()).and_then(&then) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound && tries < 3 && std::fs::read(at)? != published => tries += 1,
-                done => return done,
+        let (held, mut files) = Self::followed::<File>(at)?;
+        let head = files.pop().ok_or_else(not_this_version)?;
+        let layer = match held.layer.is_some().then(|| files.pop()).flatten() {
+            None => None,
+            Some(mut layer) => {
+                let mut over = Vec::new();
+                layer.read_to_end(&mut over)?;
+                crate::stored::Stored::open_as(&over, crate::help_store::FORMAT, crate::help_store::VERSION)
+                    .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+                Some(over)
             }
-        }
+        };
+        let file = files.pop().ok_or_else(not_this_version)?;
+        Ok((held, head, Rows { file, layer }))
     }
 
-    fn named_by(at: &str, published: Vec<u8>) -> io::Result<Self> {
-        let (mut references, _) = manifest_references_of(&published).ok_or_else(not_this_version)?;
+    /// The store the manifest at `at` names, with each segment it names held as `S`, oldest first, as the index's
+    /// chain reader ([`open_chain`]) holds them. A segment missing, or of another length than its manifest names,
+    /// is not the one it names: a cut store is no store.
+    fn followed<S: Segment>(at: &str) -> io::Result<(Self, Vec<S>)> {
+        let chain = open_chain::<S>(at).map_err(io::Error::other)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let published = chain.manifest().ok_or_else(not_this_version)?.to_vec();
+        if chain.segments.len() != chain.references.len() { return Err(not_this_version()) }
+        let mut references = chain.references;
         if !(2..=3).contains(&references.len()) { return Err(not_this_version()) }
         let head = references.pop().ok_or_else(not_this_version)?;
         let layer = (references.len() == 2).then(|| references.pop()).flatten();
         let rows = references.pop().ok_or_else(not_this_version)?;
-        Ok(Self { published, rows, layer, head, directory: format!("{at}.segments") })
-    }
-
-    /// Every segment the manifest names, as its file and the length it names.
-    fn named(&self) -> Vec<(String, u64)> {
-        std::iter::once(&self.rows).chain(&self.layer).chain([&self.head]).map(|held| (self.file(&held.digest), held.length)).collect()
+        Ok((Self { published, rows, layer, head, directory: format!("{at}.segments") }, chain.segments))
     }
 
     fn file(&self, digest: &str) -> String {
@@ -214,6 +189,6 @@ pub fn layer_help_store(at: String, base: String, layer: napi::bindgen_prelude::
 /// The digest the rows are named by, which a later restamp names to say which rows it stamps.
 pub(crate) fn published(at: &str, rows: &[u8], head: &[u8]) -> io::Result<String> {
     let replaced = StoreFiles::read(at).map(|held| held.segments()).unwrap_or_default();
-    let added = log::published_as(at, &[], &[rows, head], &replaced)?;
+    let added = log::publish(at, &[], &[rows, head], &replaced)?;
     added.into_iter().next().map(|rows| rows.digest).ok_or_else(|| io::Error::other("the rows were not published"))
 }

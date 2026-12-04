@@ -170,7 +170,7 @@ describe('reading a workspace through the source index', () => {
       const tool = HELP.tools.find((candidate) => candidate.name === 'docs_search')!;
       expect(tool.run(recorded, { query: 'measure' })).toContain('\nSnapshot ');
 
-      const digest = publishedHead(root, at)?.graphDigest;
+      const digest = (await publishedHead(root, at))?.graphDigest;
       expect(digest).toBeDefined();
       if (digest === undefined) throw new Error('snapshot did not name its graph');
       await writeFile(`${at}.help-tree.${digest}.bin`, new Uint8Array([0]));
@@ -235,7 +235,7 @@ describe('reading a workspace through the source index', () => {
 
       expect(republished).toEqual(first);
       expect(workspaceGeneration(republished)).not.toBe('2000-01-01T00:00:00.000Z');
-      expect(publishedHead(root, at)?.generatedAt).toBe(workspaceGeneration(republished));
+      expect((await publishedHead(root, at))?.generatedAt).toBe(workspaceGeneration(republished));
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }
@@ -371,7 +371,7 @@ describe('reading a workspace through the source index', () => {
 
 /** Stamp the store published at `at` as generated in 2000, its rows as they were. */
 async function backdate(at: string): Promise<void> {
-  const files = openQuestionsStore(at);
+  const files = await openQuestionsStore(at);
   files.close();
   if (restampHelpStore(at, files.rows.digest, '2000-01-01T00:00:00.000Z') === undefined) throw new Error(`no store at ${at} to backdate`);
 }

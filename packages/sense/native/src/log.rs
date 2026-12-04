@@ -135,14 +135,9 @@ impl Locked {
 /// that order; then remove every one of `replaced` the manifest no longer
 /// names. A segment already under its digest is the same bytes, and is
 /// written again rather than trusted. A cold build's: whatever was at `path`
-/// is replaced.
-pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<()> {
-    written(path, Over::Anything, kept, segments, replaced, 0).map(drop)
-}
-
-/// [`publish`], saying what each of `segments` was named: the digest it was
-/// read for once, which a caller naming a segment again takes from here.
-pub(crate) fn published_as(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<Vec<LogSegment>> {
+/// is replaced. What each of `segments` was named: the digest it was read for
+/// once, which a caller naming a segment again takes from here.
+pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<Vec<LogSegment>> {
     Ok(write(path, Over::Anything, kept, segments, replaced, 0, None)?.unwrap_or_default())
 }
 
