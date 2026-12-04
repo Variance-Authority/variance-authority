@@ -262,17 +262,11 @@ name, these are two widths and not a sweep, and whether an Endpoint Security
 client is installed on this machine is not established, so the Endpoint
 Security row is what this machine pays and no more.
 
-Devon Govett [found the same
-thing](https://x.com/devongovett/status/2128553144162611352) profiling a Parcel
-benchmark that spends 54% of its time in `open()` on macOS: reads that stop
-getting faster after about four threads, with most of that time in the security
-sandbox rather than the filesystem, and parent directories searched for an app
-bundle on every open. Daniel Lemire [gets a similar
-ceiling](https://lemire.me/blog/2025/03/01/how-fast-can-you-open-1000-files/)
-from nothing but opening and closing empty files on an Apple M2, fastest at two
-threads, and Jarred Sumner
-[reported it in Bun](https://x.com/jarredsumner/status/1893195526427779112) and
-put it on a lock taken in `openat`.
+The kernel's own source says why every open pays it. Opening an existing file
+[calls `mac_vnode_check_open`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_subr.c#L8386),
+and that [runs every registered policy](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/security/mac_vfs.c#L1637)
+on the file in turn — the sandbox, code signing, Endpoint Security — before the
+filesystem is asked for anything.
 
 Contention, not saturation. A saturated device is widened by a faster device.
 This is not.
@@ -427,8 +421,7 @@ and four to six is what this one admitted — the sweep above bottoms out at six
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-None of it was measured on Linux, where Lemire's 64-core server opened files
-several times faster than his Mac did; what width ext4 or XFS admit is not
+None of it was measured on Linux: what width ext4 or XFS admit is not
 measured here. An overlay filesystem in a container, or anything over a network,
 usually admits fewer. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
@@ -517,8 +510,8 @@ file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
 against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
 machine whose endpoint agent inspects every open are where the store should win
-most; Linux, where Lemire measured a cheaper `open`, is where it should win
-least. None of the three is measured here. Below the crossover a scan reads
+most; Linux, whose `open` the macOS profile above does not describe, may
+move it either way. None of the three is measured here. Below the crossover a scan reads
 from disk, where the chunked pipeline overlaps the next open with the current
 parse. Both give the same answers, and the incremental table below is all below
 it.
