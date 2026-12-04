@@ -299,7 +299,7 @@ mod tests {
         std::fs::create_dir_all(root.join("dir.test.ts")).unwrap();
         let refused = case_body(at, "dir.test.ts".into(), "works".into()).unwrap();
         assert_eq!((refused.line, refused.end), (None, None));
-        assert!(refused.unread.as_deref().is_some_and(|why| why.starts_with("dir.test.ts does not read: ")), "{:?}", refused.unread);
+        assert!(refused.unread.as_deref().is_some_and(|why| why.starts_with("dir.test.ts could not be read: ")), "{:?}", refused.unread);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

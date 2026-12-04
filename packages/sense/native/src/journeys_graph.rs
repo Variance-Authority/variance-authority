@@ -287,6 +287,10 @@ impl Graph {
                         .collect();
                     Ok(Read { parsed: Some(parsed), specs, fell_back })
                 })
+                .collect::<Vec<Result<Read, String>>>()
+                // The first file in the frontier's order that does not read,
+                // whichever thread met it first.
+                .into_iter()
                 .collect::<Result<_, String>>()?;
             let mut next = Vec::new();
             for (&id, read) in frontier.iter().zip(read) {

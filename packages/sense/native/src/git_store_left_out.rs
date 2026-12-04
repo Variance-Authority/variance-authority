@@ -270,33 +270,41 @@ impl Lazy {
         self.read_all(&[file], u64::MAX).pop().flatten()
     }
 
-    /// The bytes of `file`, relative to the root, whole: off the disk, or,
-    /// where the disk does not hold it, the blob the checkout left out; `None`
-    /// where neither holds it, and why it is not read where the disk refuses
-    /// it or git's blob is not the file checkout writes ([`Committed::bytes`]).
+    /// The bytes of `file`, relative to the root or absolute under it, whole:
+    /// off the disk, or, where the disk does not hold it, the blob the checkout
+    /// left out; `None` where neither holds it, and why it is not read where the
+    /// disk refuses it or git's blob is not the file checkout writes
+    /// ([`Committed::bytes`]).
     pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, String> {
-        match std::fs::read(self.root.join(file)) {
+        match self.held(&self.root.join(file)) {
             Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.read(&index_spelling(file)).map(|committed| committed.bytes(file, u64::MAX)).transpose()
-            }
-            Err(error) => Err(format!("{file} does not read: {error}")),
+            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some),
+            Err((error, None)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err((error, None)) => Err(format!("{file} could not be read: {error}")),
         }
     }
 
     /// The bytes of the file at `path` under the root: off the disk, or, where
     /// the disk does not hold it, the blob the checkout left out; the disk's
-    /// error where git does not hold it either.
+    /// error where git holds no blob checkout writes as committed.
     pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.held(path).map_err(|(error, _)| error)
+    }
+
+    /// The one disk-first read: the bytes at `path` off the disk, or, where
+    /// the disk does not find them, the blob the checkout left out; otherwise
+    /// the disk's error, with what git holds of a file the checkout leaves out
+    /// that is not a blob it writes as committed.
+    fn held(&self, path: &Path) -> Result<Vec<u8>, (std::io::Error, Option<Committed>)> {
         match std::fs::read(path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling);
                 match file.and_then(|file| self.read(&file)) {
                     Some(Committed::Blob(bytes)) => Ok(bytes),
-                    _ => Err(error),
+                    committed => Err((error, committed)),
                 }
             }
-            read => read,
+            read => read.map_err(|error| (error, None)),
         }
     }
 }
