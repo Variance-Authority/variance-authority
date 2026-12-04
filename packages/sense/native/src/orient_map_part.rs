@@ -17,18 +17,18 @@
 //!
 //! A file added to a package or deleted from one moves the counted files: the
 //! graph is numbered again around it, and the files whose records import it
-//! are read again (`orient_map_counted.rs`).
+//! are read again (`orient_map_counted.rs`). A manifest added, removed, or
+//! naming or offering other than it did moves the packages themselves: they
+//! are numbered again, and the files whose package or whose requests' package
+//! may have moved are read again as moved files (`orient_map_packages.rs`).
 //!
 //! What this does not carry folds, and the line says which it was (`Refused`):
-//! a manifest added, removed,
-//! changing its name or what it offers, or naming a package where it named
-//! none, a `.gitattributes` that moved, and git starting or stopping
+//! a `.gitattributes` that came, went or moved, and git starting or stopping
 //! listing a file the index holds.
 
 // compass: variance-authority.reach.relations
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use rayon::prelude::*;
 
@@ -115,9 +115,7 @@ pub(super) enum Refused {
     Listing,
     Attributes,
     Stateless,
-    Named,
     Unread,
-    Renamed,
     Unmarked,
     Unparsed,
     Moving,
@@ -131,12 +129,10 @@ impl std::fmt::Display for Refused {
             Refused::Rebased => "the index's working layer was folded into its base",
             Refused::Tracked => "git started or stopped listing a file the index holds",
             Refused::Unlisted => "the last fold had no listing of the manifests",
-            Refused::Listing => "a manifest or a .gitattributes was added or removed",
+            Refused::Listing => "a .gitattributes was added or removed",
             Refused::Attributes => "a .gitattributes moved",
             Refused::Stateless => "the last fold left no state",
-            Refused::Named => "a manifest the map does not show names a package",
             Refused::Unread => "a manifest did not read",
-            Refused::Renamed => "a package's name or what it offers moved",
             Refused::Unmarked => "git did not say whether an added file is generated",
             Refused::Unparsed => "a file did not read from the index",
             Refused::Moving => "the index moved during the update",
@@ -218,15 +214,23 @@ fn updated(
         return Ok(super::written::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }
     let mut state = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)).ok_or(Refused::Stateless)?;
-    let declared = redeclare(&mut state, root, &manifested)?;
+    let redeclared = super::packages::redeclare(&mut state, root, layers, snapshot, &manifested)?;
+    let (mut moved, left) = (moved, redeclared.packages.as_ref().map(|packages| packages.left.clone()).unwrap_or_default());
+    let repackaged = redeclared.packages.is_some();
+    if let Some(packages) = redeclared.packages {
+        moved.extend(packages.paths);
+        moved.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+        moved.dedup();
+    }
+    let declared = redeclared.declared;
     let resolving = Resolving { tsconfig, unmarked: head.unmarked, kept: basis.inputs.as_ref() };
-    let mut recounted = super::counted::recount(&mut state, root, layers, snapshot, &moved, resolving)?;
+    let mut recounted = super::counted::recount(&mut state, root, layers, snapshot, &moved, resolving, repackaged)?;
     if let Some(inputs) = recounted.as_mut().and_then(|recounted| recounted.resolved.take()) {
         basis.inputs = inputs;
     }
     let held = state.records;
     state.records = u32::try_from((i64::from(state.records) + records).max(0)).unwrap_or(u32::MAX);
-    let derived = refile(&mut state, layers, &moved, recounted.as_ref())?;
+    let derived = refile(&mut state, layers, &moved, recounted.as_ref(), &left)?;
     // No record left, or the first again: the fold says why there is no map, or folds one.
     let tables = derived.tables || (held == 0) != (state.records == 0);
 
@@ -286,53 +290,21 @@ pub(super) fn pages_changed(before: &[Page], after: &[Page]) -> u32 {
     (moved + before.keys().filter(|id| !now.contains(*id)).count()) as u32
 }
 
-/// The manifests whose blob moved, when git lists the same ones and no
-/// `.gitattributes` moved.
-fn changed(before: &[(String, String)], now: &[(String, String)]) -> Result<Vec<String>, Refused> {
-    if before.len() != now.len() {
-        return Err(Refused::Listing);
-    }
+/// The manifests added, removed or whose blob moved, each with whether git
+/// lists it now, when no `.gitattributes` came, went or moved.
+fn changed(before: &[(String, String)], now: &[(String, String)]) -> Result<Vec<(String, bool)>, Refused> {
+    let was: HashMap<&str, &str> = before.iter().map(|(path, oid)| (path.as_str(), oid.as_str())).collect();
+    let is: HashSet<&str> = now.iter().map(|(path, _)| path.as_str()).collect();
+    let moved = now.iter().filter(|(path, oid)| was.get(path.as_str()) != Some(&oid.as_str())).map(|(path, _)| (path, true));
+    let gone = before.iter().filter(|(path, _)| !is.contains(path.as_str())).map(|(path, _)| (path, false));
     let mut changed = Vec::new();
-    for ((path, oid), (now_path, now_oid)) in before.iter().zip(now) {
-        if path != now_path {
-            return Err(Refused::Listing);
+    for (path, listed) in moved.chain(gone) {
+        if !crate::package_owners::is_manifest(path) {
+            return Err(if listed && was.contains_key(path.as_str()) { Refused::Attributes } else { Refused::Listing });
         }
-        if oid != now_oid {
-            if !crate::package_owners::is_manifest(path) {
-                return Err(Refused::Attributes);
-            }
-            changed.push(path.clone());
-        }
+        changed.push((path.clone(), listed));
     }
     Ok(changed)
-}
-
-/// Read each changed manifest again; whether what it declares it takes moved.
-/// A manifest that names no package, before and after, moves nothing the map
-/// reads. Refused when one names a package where it named none, or none where
-/// it named one, or one other than it named, or offers other files: the
-/// packages themselves moved.
-fn redeclare(state: &mut State, root: &str, changed: &[String]) -> Result<bool, Refused> {
-    let mut moved = false;
-    for path in changed {
-        let directory = crate::package_owners::parent(path);
-        let bytes = std::fs::read(Path::new(root).join(path)).map_err(|_| Refused::Unread)?;
-        let read = crate::package_owners::package(path, &bytes);
-        let Some(at) = state.manifests.iter().position(|package| package.directory == directory) else {
-            if read.is_none() {
-                continue;
-            }
-            return Err(Refused::Named);
-        };
-        let read = read.ok_or(Refused::Renamed)?;
-        let kept = &mut state.manifests[at];
-        if read.name != kept.name || read.offers != kept.offers {
-            return Err(Refused::Renamed);
-        }
-        moved |= read.depends != kept.depends || read.develops != kept.develops;
-        (kept.depends, kept.develops) = (read.depends, read.develops);
-    }
-    Ok(moved)
 }
 
 /// What putting the moved files back into the graph moved.
@@ -352,7 +324,7 @@ struct Derived {
 /// Read again each moved file that is counted, and each that imports a file
 /// that came or went, and put it back into the graph; walk what its reading
 /// moved, and derive again the tables that read it.
-fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Option<&Recounted>) -> Result<Derived, Refused> {
+fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Option<&Recounted>, left: &[u32]) -> Result<Derived, Refused> {
     let graph = &mut state.graph;
     let mut reread: Vec<usize> = moved.iter().filter_map(|path| graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
     if let Some(recounted) = recounted {
@@ -393,6 +365,7 @@ fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Opti
     let mut owners: HashSet<u32> = reread.iter().map(|&at| graph.owner[at]).collect();
     owners.extend(flipped.iter().map(|&at| graph.owner[at]));
     owners.extend(recounted.iter().flat_map(|recounted| recounted.emptied.iter().copied()));
+    owners.extend(left);
     if !flipped.is_empty() {
         owners.extend((0..graph.out.len()).filter(|&at| graph.out[at].iter().any(|to| flipped.contains(to))).map(|at| graph.owner[at]));
     }

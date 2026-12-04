@@ -116,6 +116,17 @@ impl<'a> Records<'a> {
         rows.map(move |at| reverse_row.at(at) as usize)
     }
 
+    /// The rows of the records here whose imports resolve to a path whose id
+    /// is in `ids`, the rows of each path ascending: `importing` over a run of
+    /// the dictionary, such as every path under one directory.
+    pub fn importing_any(&self, ids: std::ops::Range<u32>) -> impl Iterator<Item = usize> + use<'a> {
+        let to = self.reverse_to;
+        let (low, high) = (crate::stored::partition(to.len(), |at| to.at(at) < ids.start), crate::stored::partition(to.len(), |at| to.at(at) < ids.end));
+        let rows = if low < high { self.reverse.at(low) as usize..self.reverse.at(high) as usize } else { 0..0 };
+        let reverse_row = self.reverse_row;
+        rows.map(move |at| reverse_row.at(at) as usize)
+    }
+
     /// The directories the record at `row` was answered from.
     pub fn witnesses_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> impl Iterator<Item = &'s str> + use<'s, 'a> {
         let (offsets, directory) = (self.witnesses, self.witness_directory);

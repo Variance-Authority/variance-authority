@@ -210,12 +210,12 @@ pub(crate) fn shallowest_first(packages: &[Package]) -> Vec<u32> {
 /// Each package's name as a reader is shown it, and the packages shallowest
 /// first. The shallowest manifest keeps a name two declare; a deeper one is
 /// shown with its directory.
-pub(crate) fn shown(owners: &Owners) -> (Vec<u32>, Vec<String>) {
-    let order = shallowest_first(&owners.packages);
+pub(crate) fn shown(packages: &[Package]) -> (Vec<u32>, Vec<String>) {
+    let order = shallowest_first(packages);
     let mut claimed: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    let mut shown: Vec<String> = vec![String::new(); owners.packages.len()];
+    let mut shown: Vec<String> = vec![String::new(); packages.len()];
     for &at in &order {
-        let package = &owners.packages[at as usize];
+        let package = &packages[at as usize];
         shown[at as usize] = if claimed.insert(&package.name) { package.name.clone() } else { format!("{} ({})", package.name, package.directory) };
     }
     (order, shown)

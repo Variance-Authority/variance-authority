@@ -29,9 +29,8 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     let folded = fold(layers);
     let records = folded.len() as u32;
     let owners = owners(root, paths);
-    let (order, shown) = shown(&owners);
-    let mut by_name: Vec<u32> = (0..owners.packages.len() as u32).collect();
-    by_name.sort_by(|&a, &b| crate::order::code_unit(&shown[a as usize], &shown[b as usize]));
+    let (order, shown) = shown(&owners.packages);
+    let by_name = by_name(&shown);
     let mut index = vec![0u32; owners.packages.len()];
     for (at, &owner) in by_name.iter().enumerate() { index[owner as usize] = at as u32; }
     // Each file folded holds a record; whether it is output is asked later (`finish`).
@@ -50,6 +49,13 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     Start { owners, crossings, entries, records, order, shown, by_name, index }
 }
 
+/// The packages in code-unit order of the name each is shown by: the order
+/// the map numbers them in.
+pub(crate) fn by_name(shown: &[String]) -> Vec<u32> {
+    let mut by_name: Vec<u32> = (0..shown.len() as u32).collect();
+    by_name.sort_by(|&a, &b| crate::order::code_unit(&shown[a as usize], &shown[b as usize]));
+    by_name
+}
 
 /// The package a file is counted in before output is set apart: git lists
 /// it, the chain holds its record, and a package owns it. `listed` is the

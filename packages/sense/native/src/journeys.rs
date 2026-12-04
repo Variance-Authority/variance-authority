@@ -311,7 +311,7 @@ fn prepare(
     let walked: Vec<Walked> =
         pool.install(|| (0..record.tests.len()).into_par_iter().map(|case| walk(&graph, &record, &helpers, case)).collect());
 
-    let (_, names) = shown(&owners);
+    let (_, names) = shown(&owners.packages);
     let directories: Vec<String> = owners.packages.iter().map(|package| package.directory.clone()).collect();
 
     let mut folded = fold(&record, &walked, &package);
