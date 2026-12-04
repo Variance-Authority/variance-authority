@@ -480,11 +480,13 @@ is configured and no attributes file over those files names
 
 A symbolic link the cone leaves out is not read either: its blob holds the
 path it points to, not a file's text. A git-LFS pointer it leaves out is not
-read, and its record and `ask orient` say it is a pointer.
+read, and its record and `ask orient` say it is a pointer. One whose blob is
+over the size the scan opens is not read out of Git's objects either, by the
+scan, `ask grep` or `ask orient`, and each says so in the scan's words.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
-held; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
+held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
 `ask uses` finds nothing, it names the files that are not held.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are

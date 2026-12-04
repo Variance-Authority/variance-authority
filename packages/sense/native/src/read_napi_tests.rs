@@ -21,3 +21,41 @@ fn a_file_left_out_whose_blob_is_an_lfs_pointer_is_unread_with_its_reason() {
     assert_eq!(pointer.unread.as_deref(), Some(crate::lfs::checked_out("out.bin").as_str()));
     assert!(texts[1].is_none(), "a file neither the disk nor git holds is not in the checkout");
 }
+
+/// A path asked with Windows separators names the same file the index holds
+/// with `/`: a file the checkout leaves out is read from its blob all the same.
+#[test]
+fn a_file_left_out_asked_with_backslashes_is_read_from_its_blob() {
+    let root = repository("read-texts-backslash", &[("in.ts", b"export const kept = 1;\n"), ("packages/b/src/index.ts", b"export const left = 1;\n")]);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    git(&root, &["update-index", "--skip-worktree", "packages/b/src/index.ts"]);
+    std::fs::remove_file(root.join("packages/b/src/index.ts")).unwrap();
+    let absolute = format!("{}/packages\\b\\src\\index.ts", root.display());
+
+    let texts = read_texts(vec![r"packages\b\src\index.ts".to_owned(), absolute], root.to_string_lossy().into_owned()).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    for text in &texts {
+        assert_eq!(text.as_ref().and_then(|text| text.text.as_deref()), Some("export const left = 1;\n"));
+    }
+}
+
+/// A file the checkout leaves out whose blob is over the size the scan opens
+/// is not inflated: its text is not read, and the reader says why, in the
+/// scan's words.
+#[test]
+fn a_file_left_out_over_the_largest_is_unread_with_the_scans_reason() {
+    let largest = u64::from(crate::acquire::LARGEST_FILE);
+    let big = vec![b'x'; largest as usize + 1];
+    let root = repository("read-texts-large-left-out", &[("in.ts", b"export const kept = 1;\n"), ("big.ts", &big)]);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    git(&root, &["update-index", "--skip-worktree", "big.ts"]);
+    std::fs::remove_file(root.join("big.ts")).unwrap();
+
+    let texts = read_texts(vec!["big.ts".to_owned()], root.to_string_lossy().into_owned()).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let read = texts[0].as_ref().expect("a tracked file is in the checkout");
+    assert_eq!(read.text, None);
+    assert_eq!(read.unread.as_deref(), Some(crate::acquire::too_large("big.ts", largest + 1, largest).as_str()));
+}

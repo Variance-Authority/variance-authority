@@ -55,6 +55,10 @@ pub struct Read {
     pub(crate) own_uses: Vec<OwnUse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unknown: Option<String>,
+    /// The checkout leaves the file out of the working tree and git's objects
+    /// hold no blob for it (`git_store::Committed::NotHeld`).
+    #[serde(rename = "notHeld", skip_serializing_if = "is_false")]
+    pub(crate) not_held: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) size: Option<Size>,
     /// The module's own doc comment, inside its marks, as [`Harvest`] reads it.
@@ -369,6 +373,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         member_uses: member_uses_in(&parsed.program, &lines),
         own_uses: own_uses_in(&parsed.program, scoping, &lines),
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
+        not_held: false,
         size: Some(size),
         doc: harvest.module_doc,
         signature: None,

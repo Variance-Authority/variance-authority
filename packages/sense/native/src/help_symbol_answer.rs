@@ -306,15 +306,12 @@ pub(crate) fn nowhere(name: &str, published: &[&str], layers: &[crate::compact::
 
 /// Which of `unread` the checkout does not hold at all: left out of the
 /// working tree, with no blob in git's objects, as a `blob:none` sparse clone
-/// leaves one. Its record says so (`acquire::absent`).
+/// leaves one. Its record says so (`FileRecord::not_held`).
 pub(crate) fn not_held_line(layers: &[crate::compact::Layer], unread: &[String]) -> Option<String> {
     let held_not: Vec<&str> = unread
         .iter()
         .map(String::as_str)
-        .filter(|file| {
-            let unknown = crate::chain_lookup::record(layers, file).and_then(|(_, (layer, row))| layers[layer].records.unknown_of(&layers[layer].stored, row));
-            unknown.is_some_and(|unknown| crate::git_store::was_not_held(file, unknown))
-        })
+        .filter(|file| crate::chain_lookup::record(layers, file).is_some_and(|(_, (layer, row))| layers[layer].records.not_held_of(row)))
         .collect();
     match held_not.as_slice() {
         [] => None,

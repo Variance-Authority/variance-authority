@@ -224,3 +224,32 @@ fn exact_literal_prunes_negative_signatures_but_still_reads_an_edited_file() {
     assert_eq!(edited.read.ruled_out, 0);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// Files the sparse checkout leaves out are searched in their blobs, every one
+/// of them however many there are, but one over the size the scan opens is
+/// not inflated: it is unread, and the search says why, as the scan's record
+/// does.
+#[test]
+fn files_left_out_are_searched_in_their_blobs_but_one_over_the_largest_is_unread_with_its_reason() {
+    let largest = u64::from(crate::acquire::LARGEST_FILE);
+    let mut big = b"needle big\n".to_vec();
+    big.resize(largest as usize + 1, b'x');
+    let small: Vec<(String, Vec<u8>)> = (0..300).map(|at| (format!("out/{at:03}.ts"), format!("needle {at}\n").into_bytes())).collect();
+    let mut files: Vec<(&str, &[u8])> = small.iter().map(|(file, bytes)| (file.as_str(), bytes.as_slice())).collect();
+    files.push(("big.ts", &big));
+    let root = repository("help-grep-left-out-large", &files);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    let asked: Vec<String> = files.iter().map(|(file, _)| (*file).to_owned()).collect();
+    for file in &asked {
+        git(&root, &["update-index", "--skip-worktree", file]);
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+
+    let (found, _) = answer(&root, "needle", &asked, usize::MAX);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let hits = found.iter().filter(|line| line.starts_with("out/")).count();
+    assert_eq!(hits, 300, "every small file left out is searched: {found:?}");
+    let size = largest + 1;
+    assert!(found.contains(&format!("error {}", crate::acquire::too_large("big.ts", size, largest))), "{found:?}");
+}

@@ -61,7 +61,8 @@ pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, ask
 /// order asked: off the disk, or for a file the checkout leaves out, its
 /// committed blob, the files the disk does not hold asked of git together,
 /// once. `Err` holds why a file is not read: git holds no blob for it, its blob
-/// is not what checkout writes, or the disk refuses it; `None` is a file
+/// is not what checkout writes or is over the size the scan opens, or the disk
+/// refuses it; `None` is a file
 /// neither the disk nor git holds. Each path is relative to `root` or absolute
 /// under it; one outside it is no file of the checkout, and the disk alone
 /// answers it. Bytes that are not UTF-8 read as U+FFFD.
@@ -70,10 +71,11 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     let under = |file: &str| {
         let path = Path::new(file);
+        // The index spells a path with `/`, as `Lazy::bytes` asks it.
         if path.is_relative() {
-            return Some(file.to_owned());
+            return Some(file.replace('\\', "/"));
         }
-        path.strip_prefix(root).ok()?.to_str().map(str::to_owned)
+        path.strip_prefix(root).ok()?.to_str().map(|file| file.replace('\\', "/"))
     };
     // `Err` holds a file the disk does not hold, relative to the root.
     let mut texts: Vec<Result<Option<Result<String, String>>, String>> = paths
@@ -87,7 +89,8 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
     let missing: Vec<usize> = (0..texts.len()).filter(|&at| texts[at].is_err()).collect();
     if !missing.is_empty() {
         let asked: Vec<&str> = missing.iter().map(|&at| texts[at].as_ref().err().map_or("", String::as_str)).collect();
-        let committed = Lazy::new(root).read_all(&asked);
+        let largest = u64::from(crate::acquire::LARGEST_FILE);
+        let committed = Lazy::new(root).read_all(&asked, largest);
         for (at, committed) in missing.into_iter().zip(committed) {
             let file = &paths[at];
             texts[at] = Ok(committed.map(|committed| match committed {
@@ -96,7 +99,7 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
                 Committed::Rewritten(why) => Err(why),
                 // Checkout would have smudged the pointer, as the scan says.
                 Committed::Pointer => Err(crate::lfs::checked_out(file)),
-                Committed::Large(size) => Err(format!("{file} is not read: the checkout leaves it out of the working tree, and its blob is {size} bytes")),
+                Committed::Large(size) => Err(crate::acquire::too_large(file, size, largest)),
             }));
         }
     }
@@ -106,16 +109,6 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
 pub(crate) fn not_held(file: &str) -> String {
     format!("{file} is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it")
-}
-
-/// Whether a record's `unknown` says `file` was not held. A record persists a
-/// file it could not read only as its reason, so the state is read back from
-/// the words `not_held` writes, here beside them.
-// TODO: a record carries "not held" only in its reason's words, as it does a
-// decline for size (`acquire::declined_for_size`); a field for it would let the
-// note ask without matching them.
-pub(crate) fn was_not_held(file: &str, unknown: &str) -> bool {
-    unknown == not_held(file)
 }
 
 /// A checkout's index and object store, for the files it leaves out.
@@ -144,20 +137,37 @@ impl LeftOut {
     }
 
     /// What git holds of each of `files`, relative to the root this was
-    /// opened at, by the id the index names for it ([`committed`]), or `None`
-    /// where the index does not leave it out of the working tree as a regular
-    /// file. Git is asked once for the files' attributes.
-    pub(crate) fn read_all(&self, files: &[&str]) -> Vec<Option<Committed>> {
+    /// opened at, by the id the index names for it ([`committed`]), its bytes
+    /// up to `largest`, or `None` where the index does not leave it out of the
+    /// working tree as a regular file. Git is asked once for the files' attributes.
+    pub(crate) fn read_all(&self, files: &[&str], largest: u64) -> Vec<Option<Committed>> {
+        let mut read = Vec::with_capacity(files.len());
+        self.read_each(files, largest, files.len(), |batch| read.extend(batch.into_iter().map(|(_, committed)| committed)));
+        read
+    }
+
+    /// As [`LeftOut::read_all`], handing `each` at most `batch` files at a
+    /// time, each with its place in `files`, so a caller that is done with a
+    /// blob once it has read it never holds more than a batch of them. Git is
+    /// still asked once for every file's attributes, before the first batch.
+    pub(crate) fn read_each(&self, files: &[&str], largest: u64, batch: usize, mut each: impl FnMut(Vec<(usize, Option<Committed>)>)) {
         let mut reader = self.objects.reader();
         let ids: Vec<Option<gix_hash::ObjectId>> = files.iter().map(|file| self.id(&mut reader, file)).collect();
-        let found: Vec<(&str, gix_hash::ObjectId)> = files.iter().zip(&ids).filter_map(|(file, id)| Some((*file, (*id)?))).collect();
+        let found: Vec<&str> = files.iter().zip(&ids).filter_map(|(file, id)| id.map(|_| *file)).collect();
         self.asked.call_once(|| {
             let mut asking = self.skipped();
-            asking.extend(found.iter().map(|(file, _)| *file));
+            asking.extend(found.iter().copied());
             self.rewrites.of(&self.root, &asking);
         });
-        let mut read = committed(&self.objects, &self.rewrites, &self.root, &found, u64::MAX).into_iter();
-        ids.iter().map(|id| id.and_then(|_| read.next())).collect()
+        // A file a sparse index lists under its directory, not asked before.
+        self.rewrites.of(&self.root, &found);
+        let batch = batch.max(1);
+        for start in (0..files.len()).step_by(batch) {
+            let end = (start + batch).min(files.len());
+            let asked: Vec<(&str, gix_hash::ObjectId)> = (start..end).filter_map(|at| Some((files[at], ids[at]?))).collect();
+            let mut read = committed(&self.objects, &self.rewrites, &self.root, &asked, largest).into_iter();
+            each((start..end).map(|at| (at, ids[at].and_then(|_| read.next()))).collect());
+        }
     }
 
     /// The files under the root the index marks skip-worktree, relative to it.
@@ -219,10 +229,18 @@ impl Lazy {
     }
 
     /// As [`LeftOut::read_all`], opening the checkout on the first ask.
-    pub(crate) fn read_all(&self, files: &[&str]) -> Vec<Option<Committed>> {
+    pub(crate) fn read_all(&self, files: &[&str], largest: u64) -> Vec<Option<Committed>> {
         match self.opened.get_or_init(|| LeftOut::open(&self.root)) {
-            Some(left_out) => left_out.read_all(files),
+            Some(left_out) => left_out.read_all(files, largest),
             None => files.iter().map(|_| None).collect(),
+        }
+    }
+
+    /// As [`LeftOut::read_each`], opening the checkout on the first ask.
+    pub(crate) fn read_each(&self, files: &[&str], largest: u64, batch: usize, mut each: impl FnMut(Vec<(usize, Option<Committed>)>)) {
+        match self.opened.get_or_init(|| LeftOut::open(&self.root)) {
+            Some(left_out) => left_out.read_each(files, largest, batch, each),
+            None => each(files.iter().enumerate().map(|(at, _)| (at, None)).collect()),
         }
     }
 
@@ -232,9 +250,10 @@ impl Lazy {
         self.opened.get().and_then(Option::as_ref).map_or(0, |left_out| left_out.rewrites.asks())
     }
 
-    /// As [`Lazy::read_all`] for one file.
+    /// As [`Lazy::read_all`] for one file, whole: a by-path reader holds one
+    /// blob at a time, and reads a file the disk holds at any size.
     pub(crate) fn read(&self, file: &str) -> Option<Committed> {
-        self.read_all(&[file]).pop().flatten()
+        self.read_all(&[file], u64::MAX).pop().flatten()
     }
 
     /// The bytes of the file at `path` under the root: off the disk, or, where

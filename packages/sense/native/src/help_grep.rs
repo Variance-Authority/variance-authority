@@ -298,6 +298,11 @@ impl<R: Reading> Sink for TextLines<'_, R> {
     }
 }
 
+/// How many files the sparse checkout leaves out are read out of git's objects
+/// at once: a search over them holds this many blobs, at most the size the scan
+/// opens each, rather than every one of them.
+const LEFT_OUT_BATCH: usize = 128;
+
 /// Each file of `files` searched, out of `store` where it proves the bytes,
 /// but for one whose signature among `signed` rules the reading out; the files
 /// the sparse checkout leaves out of the disk, together, in their committed
@@ -344,24 +349,28 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
             return searched;
         }
         let asked: Vec<&str> = missing.iter().map(|&at| files[at].as_str()).collect();
-        let read: Vec<(usize, Option<Committed>)> = missing.into_iter().zip(LeftOutLazily::new(root).read_all(&asked)).collect();
-        let redone: Vec<(usize, Searched)> = read
-            .into_par_iter()
-            .map_init(
+        // A blob over the size the scan opens is not inflated, and the rest a
+        // batch at a time, each searched and let go before the next is read.
+        let largest = u64::from(crate::acquire::LARGEST_FILE);
+        let mut redone: Vec<(usize, Searched)> = Vec::with_capacity(missing.len());
+        LeftOutLazily::new(root).read_each(&asked, largest, LEFT_OUT_BATCH, |batch| {
+            redone.par_extend(batch.into_par_iter().map_init(
                 || SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build(),
-                |searcher, (at, committed)| {
+                |searcher, (asked_at, committed)| {
+                    let at = missing[asked_at];
                     let (file, Source::LeftOut(error)) = (&files[at], &searched[at].1) else { unreachable!("a file the disk did not hold") };
                     let mut hits = TextLines { rows: Vec::new(), reading };
                     let result = match committed {
                         Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits).map(|()| hits.rows).map_err(|error| format!("{file}: {error}")),
                         Some(Committed::NotHeld) => Err(crate::git_store::not_held(file)),
                         Some(Committed::Rewritten(why)) => Err(why),
-                        Some(Committed::Pointer | Committed::Large(_)) | None => Err(error.clone()),
+                        Some(Committed::Large(size)) => Err(crate::acquire::too_large(file, size, largest)),
+                        Some(Committed::Pointer) | None => Err(error.clone()),
                     };
                     (at, (result, Source::LeftOut(String::new())))
                 },
-            )
-            .collect();
+            ));
+        });
         for (at, redone) in redone {
             searched[at] = redone;
         }

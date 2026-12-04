@@ -71,7 +71,7 @@ fn recorded(file: &str, committed: Committed, largest: u64, digests: bool, symbo
             Err(_) => unread(format!("{file} is not UTF-8, so this scan does not parse it: stream did not contain valid UTF-8"), Outcome::Declined),
         },
         Committed::Large(size) => unread(too_large(file, size, largest), Outcome::Declined),
-        Committed::NotHeld => unread(crate::git_store::not_held(file), Outcome::Failed),
+        Committed::NotHeld => ((Read { unknown: Some(crate::git_store::not_held(file)), not_held: true, ..Read::default() }, String::new(), Outcome::Failed), false),
         // Checkout would have smudged the pointer.
         Committed::Pointer => unread(crate::lfs::checked_out(file), Outcome::Failed),
         Committed::Rewritten(why) => unread(why, Outcome::Failed),

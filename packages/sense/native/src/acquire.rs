@@ -408,7 +408,7 @@ fn open<'a>(
     (file, Opened::Source(source), digest, named)
 }
 
-fn too_large(file: &str, size: u64, largest: u64) -> String {
+pub(crate) fn too_large(file: &str, size: u64, largest: u64) -> String {
     format!(
         "{file} is {size} bytes, over the {largest} this scan opens: parsing it \
          costs about fifty times that in memory, and it is almost certainly built \

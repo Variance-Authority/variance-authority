@@ -27,6 +27,7 @@ pub(crate) struct Records<'a> {
     unresolved: U32s<'a>,
     unresolved_present: &'a [u8],
     unknown: U32s<'a>,
+    not_held: &'a [u8],
     witnesses: U32s<'a>,
     pub targets: U32s<'a>,
     pub targets_present: &'a [u8],
@@ -68,6 +69,7 @@ impl<'a> Records<'a> {
             unresolved: stored.offsets("records.unresolved", rows, unresolved_value.len())?,
             unresolved_present: stored.codes("records.unresolved-present", 1)?,
             unknown: u32s("records.unknown")?,
+            not_held: stored.codes("records.not-held", 1)?,
             witnesses: stored.offsets("records.witnesses", rows, witness_directory.len())?,
             targets: stored.offsets("records.targets", rows, target_path.len())?,
             targets_present: stored.codes("records.targets-present", 1)?,
@@ -87,6 +89,7 @@ impl<'a> Records<'a> {
             ("records.packages-present", records.packages_present.len()),
             ("records.unresolved-present", records.unresolved_present.len()),
             ("records.unknown", records.unknown.len()),
+            ("records.not-held", records.not_held.len()),
             ("records.targets-present", records.targets_present.len()),
         ])?;
         same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len())])?;
@@ -120,6 +123,11 @@ impl<'a> Records<'a> {
     }
 
     /// Why the file at `row` could not be read, when it could not.
+    /// Whether the record at `row` says git's objects hold no blob for its file.
+    pub fn not_held_of(&self, row: usize) -> bool {
+        flag(self.not_held, row)
+    }
+
     pub fn unknown_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> Option<&'s str> {
         stored.optional(self.unknown.at(row))
     }
@@ -170,6 +178,7 @@ impl<'a> Records<'a> {
                 declares: present(self.declares_present).then(|| texts(self.declares, self.declare_name)),
                 unresolved: present(self.unresolved_present).then(|| texts(self.unresolved, self.unresolved_value)),
                 unknown: stored.optional(self.unknown.at(row)).map(str::to_owned),
+                not_held: present(self.not_held),
             },
             witnesses: texts(self.witnesses, self.witness_directory),
             targets: present(self.targets_present).then(|| {

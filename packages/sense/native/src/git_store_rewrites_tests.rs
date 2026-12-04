@@ -46,7 +46,7 @@ fn files_below_a_sparse_directory_read_together_ask_git_their_attributes_once() 
     git(&root, &["sparse-checkout", "set", "--cone", "--sparse-index", "in"]);
 
     let left_out = LeftOutLazily::new(&root);
-    let read: Vec<bool> = left_out.read_all(&files).into_iter().map(|read| matches!(read, Some(Committed::Blob(_)))).collect();
+    let read: Vec<bool> = left_out.read_all(&files, u64::MAX).into_iter().map(|read| matches!(read, Some(Committed::Blob(_)))).collect();
     let asks = left_out.asks();
     std::fs::remove_dir_all(&root).unwrap();
 

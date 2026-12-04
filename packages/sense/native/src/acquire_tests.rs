@@ -234,6 +234,7 @@ fn a_file_neither_the_disk_nor_the_objects_hold_is_recorded_as_not_held() {
     assert_eq!(below, above);
     assert_eq!(below.1, Outcome::Failed, "a blob fetched later is read then");
     assert!(below.0.contains("out.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it"), "{}", below.0);
+    assert!(below.0.contains("\"notHeld\":true"), "the read says so as a state, not only in its words: {}", below.0);
 }
 
 #[test]
