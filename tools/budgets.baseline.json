@@ -1395,6 +1395,9 @@
   "packages/help/src/read.ts overview": [
     25
   ],
+  "packages/help/src/scan-scope.ts docblock": [
+    13
+  ],
   "packages/help/src/search-index.ts overview": [
     17
   ],
