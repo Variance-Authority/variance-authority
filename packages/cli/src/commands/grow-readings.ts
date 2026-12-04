@@ -10,12 +10,14 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { caseBody } from '@variance-authority/sense';
 import {
   framesOf,
   hunksByFile,
   regionCaseFiles,
   type GrowPackage,
   type GrowReading,
+  type GrowTest as AreaTest,
   type Hunk,
   type LineRange,
 } from '@variance-authority/sense/test-selection';
@@ -27,6 +29,7 @@ import { askEach, missedSaid, recordAt, suitesToRead } from './covering-read.js'
 import { changeSince, listedChange, nothingChanged } from './covering-since.js';
 import type { StatedChange } from './covering.js';
 import { unreadDiff } from './base-diff.js';
+import { storyCommand } from './evidence-gap.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import { diffSince } from './since.js';
 import { recordedOrMainline } from './suite-base.js';
@@ -173,4 +176,18 @@ export function packagesOf(root: string, readings: readonly GrowReading[]): Read
     }
   }
   return packages;
+}
+
+/** An own test of a region to read, where it is declared, and the command that prints what it ran. */
+export interface GrowTest extends AreaTest {
+  readonly line?: number;
+  readonly story: string;
+}
+
+/** Each cited test with the line its case is declared on, when the file says, and the `variance story` command for it. */
+export function citedTests(root: string, tests: readonly AreaTest[]): readonly GrowTest[] {
+  return tests.map((test) => {
+    const line = caseBody(root, test.file, test.name)?.line;
+    return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test, root) };
+  });
 }

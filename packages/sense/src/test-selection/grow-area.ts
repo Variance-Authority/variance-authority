@@ -66,7 +66,7 @@ export interface GrowPackage {
 export interface GrowAsk {
   /** The package of every region's file and every case's file. */
   readonly packages: ReadonlyMap<string, GrowPackage>;
-  /** `--function`: the scopes the change is in, each owning the regions under it. Absent: what the readings' change touched, or every region. */
+  /** `--function`: the scopes the change is in, each owning the regions under it. Absent or empty: what the readings' change touched, or every region. */
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
@@ -162,6 +162,8 @@ const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
+  // No scope named is no narrowing: the change touched what the readings say, or everything.
+  const scopes = ask.functions === undefined || ask.functions.length === 0 ? undefined : ask.functions;
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
@@ -193,7 +195,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
     Object.assign(row, standingOf(record, row, own));
   }
-  const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
+  const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), scopes);
 
   // A part folds into the region around it in its file when the record says the same of both: the same kind and
   // the same reach word, so a hole never folds into a region nobody could have reached, nor the reverse. A function
@@ -279,7 +281,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
-    unplaced: ask.functions === undefined ? unplacedOf(readings, frames) : [],
+    unplaced: scopes === undefined ? unplacedOf(readings, frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
