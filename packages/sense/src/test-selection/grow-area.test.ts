@@ -35,6 +35,19 @@ describe('the regions an area holds, and what guards each', () => {
     ]);
   });
 
+  it('keeps a part a row when its reach word differs from its function\'s, though both are unwalked', () => {
+    // `e2e` records functions alone, and a case of it stopped: `fee` is a hole, while its branch, which only `unit` holds, nobody could have reached.
+    const answer = growArea([
+      reading('a/pay.ts', [region('fee', 5, 10, []), region('fee', 6, 8, [], { kind: 'branch', path: 'if#0/then' })]),
+      reading('a/pay.ts', [region('fee', 5, 10, [], { stopped: [charges] })]),
+    ], ask);
+
+    expect(answer.unguarded.map((row) => [row.region, row.kind, row.reach, row.branches])).toEqual([
+      ['function', 'unwalked', 'hole', 0],
+      ['branch', 'unwalked', undefined, 0],
+    ]);
+  });
+
   it('reads a region once across suites, so a case of either suite stands in it', () => {
     const answer = growArea([
       reading('a/pay.ts', [region('pay', 1, 3, [])]),

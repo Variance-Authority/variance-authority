@@ -88,6 +88,22 @@ describe('variance grow, across suites', () => {
     expect(answer.toRead.filter((row) => row.name === 'fee').map((row) => [row.region, row.own])).toEqual([['function', 1]]);
   });
 
+  it('frames a file by the first suite that recorded it, so later suites cut at one other commit join on it', async () => {
+    // `unit` holds only `split.ts`; `integration` and `e2e` both ran later, over the same text of `pay.ts`.
+    const splitOnly: GrowIndex = { tests: [INDEX.tests[0]!], modules: [INDEX.modules[2]!] };
+    const ran = (id: string, name: string): GrowIndex => ({
+      tests: [{ id, file: 'packages/a/src/pay.test.ts', name, stopped: false }],
+      modules: [{ file: 'packages/a/src/pay.ts', blocks: [block('pay', 1, 3, [0]), block('refund', 12, 14, [])] }],
+    });
+    const later = { pay: PAY.replace('  return -amount;', '  return 0 - amount;'), suites: { integration: ran('r', 'refunds'), e2e: ran('e', 'checks out') } };
+    const root = await checkout({ suites: { unit: splitOnly, integration: null, e2e: null }, later });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration', 'e2e']);
+    expect(answer.toRead.map((row) => [row.name, row.own, row.tests.length])).toEqual([['pay', 2, 2]]);
+    expect(answer.unguarded.filter((row) => row.name === 'refund').map((row) => row.kind)).toEqual(['unwalked']);
+  });
+
   it('reads only the suite asked for, and refuses it when it has no record', async () => {
     const root = await checkout({ suites: { unit: INDEX, integration: null } });
 

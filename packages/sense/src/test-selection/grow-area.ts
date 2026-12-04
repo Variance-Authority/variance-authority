@@ -39,11 +39,12 @@ export interface GrowReading {
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
   /**
-   * For a record cut at another commit than the first reading's: each file's
-   * diff from this record's text to the first reading's. Its regions are then
-   * joined through the diff (`matchedThrough`), not by address, which an edit
-   * between the two cuts can give to another region. Absent: the same cut, or
-   * one whose commit is not known, joined by address.
+   * Each file this record cut at another commit than the reading that frames
+   * the file ({@link framesOf}), with its diff from this record's text to that
+   * reading's. Its regions are then joined through the diff (`matchedThrough`),
+   * not by address, which an edit between the two cuts can give to another
+   * region. A file it leaves out was cut at the same commit, or at one that is
+   * not known, and is joined by address.
    */
   readonly toFrame?: ReadonlyMap<string, readonly Hunk[]>;
 }
@@ -136,14 +137,16 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
-  const frame = new Map((readings[0]?.changes ?? []).map((change) => [change.file, change.regions]));
+  const frames = framesOf(readings);
   for (const [at, { changes, touched, toFrame }] of readings.entries()) {
     for (const change of changes) {
       if (!files.includes(change.file)) files.push(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
       const lines = touched?.get(change.file) ?? [];
       const functions = change.regions.filter((region) => region.kind === 'function');
-      const keyOf = at === 0 || toFrame === undefined ? undefined : framedKeys(change.regions, frame.get(change.file) ?? [], toFrame.get(change.file) ?? [], at);
+      const framed = frames.get(change.file);
+      const hunks = framed === undefined || framed === at ? undefined : toFrame?.get(change.file);
+      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, readings[framed!]!.changes.find((one) => one.file === change.file)!.regions, hunks, at);
       for (const region of change.regions) {
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
         const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
@@ -163,14 +166,15 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   }
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
-  // A part folds into the region around it in its file when the record says the same of both. A function is
-  // always a row: its reach is read with its own name, which its branches and loops carry and a nested function
+  // A part folds into the region around it in its file when the record says the same of both: the same kind and
+  // the same reach word, so a hole never folds into a region nobody could have reached, nor the reverse. A function
+  // is always a row: its reach is read with its own name, which its branches and loops carry and a nested function
   // does not, so nothing folds across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
   const kept = [...groupBy(all, (row) => row.file).values()].flatMap((inFile) => [
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
-      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: `${row.kind!}\0${row.region.name}` })),
+      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: `${row.kind!}\0${row.reach!}\0${row.region.name}` })),
       (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
     ).map(({ row }) => row),
   ]);
@@ -227,6 +231,19 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     unnamed,
   };
+}
+
+/**
+ * The reading each file's rows are said in: the first, nearest, reading that
+ * recorded the file. A later reading of it joins that one's regions, by address
+ * or through its diff to that reading's text.
+ */
+export function framesOf(readings: readonly Pick<GrowReading, 'changes'>[]): ReadonlyMap<string, number> {
+  const frames = new Map<string, number>();
+  for (const [at, { changes }] of readings.entries()) {
+    for (const change of changes) if (change.recorded && !frames.has(change.file)) frames.set(change.file, at);
+  }
+  return frames;
 }
 
 function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
