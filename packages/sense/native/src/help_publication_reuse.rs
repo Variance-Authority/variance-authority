@@ -36,8 +36,9 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
 }
 
 /// The seeded store `files` published as the store at `at`, its segments linked beside it, when nothing is there.
-/// A store published there first stands, and the links made for this one that it does not name are taken back:
-/// the same segments linked by another adopter that published are that store's.
+/// A store published there first stands, and the links made for this one that it does not name are taken back,
+/// under the store's writer lock: a writer that publishes the same segment holds it, so none can name a link
+/// between the read of what is named and its removal.
 fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> {
     let directory = format!("{at}.segments");
     std::fs::create_dir_all(&directory)?;
@@ -53,11 +54,13 @@ fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> 
     }
     if outcome.is_ok() { outcome = crate::log::written(at, crate::log::Over::Nothing, &files.segments(), &[], &[], 0) }
     if !matches!(outcome, Ok(true)) {
-        let named = std::fs::read(at).ok().and_then(|bytes| crate::index_chain::manifest_references_of(&bytes)).map(|(references, _)| references).unwrap_or_default();
-        for (digest, link) in linked {
-            if !named.iter().any(|reference| reference.digest == digest) { let _ = std::fs::remove_file(link); }
+        if let Ok(Some(_writer)) = crate::log::Locked::at(at, crate::log::Over::Anything) {
+            let named = std::fs::read(at).ok().and_then(|bytes| crate::index_chain::manifest_references_of(&bytes)).map(|(references, _)| references).unwrap_or_default();
+            for (digest, link) in linked {
+                if !named.iter().any(|reference| reference.digest == digest) { let _ = std::fs::remove_file(link); }
+            }
+            let _ = std::fs::remove_dir(&directory);
         }
-        let _ = std::fs::remove_dir(&directory);
     }
     outcome
 }
