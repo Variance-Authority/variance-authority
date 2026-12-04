@@ -638,7 +638,7 @@ failing hook.
 | Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt |
 | Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none |
 | Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none |
-| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` included | `testInfo.error`, unless the attempt passed | `testInfo.duration` |
+| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` and `interrupted` kept as Playwright spells them | `testInfo.error`, unless the attempt passed | `testInfo.duration` |
 
 A case declared skipped, with `it.skip` or `test.skip` outside its body, never
 runs and reaches nothing, so the case index has no row of it and the record

@@ -26,7 +26,7 @@ export const stories = createRequire(import.meta.url)(resolve(repository, 'packa
 
 export type Story = ReturnType<typeof stories.decodeStory>;
 
-/** One run of the fixture with `env`; the directory its record went to. A run `failing` on purpose is not refused for its exit code. */
+/** One run of the fixture with `env`; the directory its record went to. A run `failing` on purpose must exit 1, a case failing: any other end is refused. */
 export async function runWith(env: Readonly<Record<string, string>>, failing = false): Promise<string> {
   const directory = await runDirectory('variance-authority-playwright-story-');
   const run = promisify(execFile)(
@@ -42,6 +42,13 @@ export async function runWith(env: Readonly<Record<string, string>>, failing = f
       },
     },
   );
-  await (failing ? run.catch(() => undefined) : run);
+  if (!failing) await run;
+  else {
+    const code = await run.then(
+      () => 0,
+      (error: { code?: unknown }) => error.code,
+    );
+    if (code !== 1) throw new Error(`the run meant to fail on a case exited with ${String(code)}, not 1`);
+  }
   return directory;
 }

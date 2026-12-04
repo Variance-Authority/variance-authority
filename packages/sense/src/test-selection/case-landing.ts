@@ -12,11 +12,12 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { layCaseRun, layerBefore } from './case-layer.js';
-import { landAttempts, layAttempts, readableAttempts, type RecordedAttempt, type ShardAttempts } from './attempts-record.js';
+import { encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
+import { layAttempts, type AttemptsRun } from './attempts-kept.js';
 import { inputsIn } from './case-readings.js';
 import { caseSectionsAt, withoutChecks, type CaseSections } from './case-record.js';
 import { lastCaseRunOf, type LastCaseRun } from './case-last-run.js';
-import { caseIdsOf, decodeExecutionIndex } from './execution-format.js';
+import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetExecutionIndex } from './execution-set-format.js';
 import { layEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { editsBetween, type Edit } from './region-edit.js';
@@ -179,7 +180,10 @@ export async function layCases(
     cases: last,
   };
   const journals = layEyes(previous.eyes, eyes, () => cases, announced);
-  const attempts = layAttempts(readableAttempts(previous.attempts, caseIdsOf(previous.index)), run.attempts, () => cases, announced);
+  // A run that kept no attempts lays none: absent is not "none retried".
+  const attempts = run.attempts === undefined
+    ? undefined
+    : layAttempts(previous.attempts, previous.index, [{ section: encodeRecordedAttempts(run.attempts, cases), index: merged, ran: [...announced] }], merged);
   return {
     index: merged,
     last: spelledLast(named, cases),
@@ -289,7 +293,7 @@ export function unansweredOver(
 /**
  * The case sections of `record` once a landing lays its shards' cases into it, and what that did. Each shard is laid over the sections
  * the record held but its last run's checks, which a landing never carries, as the run it was, in the order the shards were named; their
- * attempts are laid once, as one run's ({@link landAttempts}). Nothing is written here: the landing writes the sections under the record's lock.
+ * attempts are laid once, as one run's ({@link layAttempts}). Nothing is written here: the landing writes the sections under the record's lock.
  */
 export async function landCases(
   record: string,
@@ -313,7 +317,7 @@ export async function landCases(
   let laid = 0;
   const ran = new Set<string>();
   const tests: Pick<CoverageTest, 'file' | 'complete'>[] = [];
-  const tried: ShardAttempts[] = [];
+  const tried: AttemptsRun[] = [];
   for (const shard of shards) {
     // A shard's seam kept its cases in the shard's own record. One whose run
     // instrumented nothing is laid as the run its last-run section names, or
@@ -336,7 +340,7 @@ export async function landCases(
       }
       for (const id of lastCaseRunOf(sections)?.cases ?? []) ran.add(id);
       tests.push(...run.tests);
-      tried.push({ kept: readableAttempts(kept.attempts, fresh.tests.map((test) => test.id)), cases: fresh.tests, files: run.tests });
+      tried.push({ section: kept.attempts, index: fresh.bytes, files: run.tests.map((test) => test.file) });
       laid += 1;
     } else if (dropsCasesWithoutAny(run)) {
       // It finished a file and kept no cases, as a seam not asked for them does.
@@ -350,7 +354,7 @@ export async function landCases(
   const unfinished = laid === 0 ? [] : unansweredOver(previous, snapshot, tests, root);
   if (unfinished.length > 0) return { landing: { unlaid: record, shards: laid, unfinished }, sections: previous };
   const whole = laid > 1 ? lastOfEveryShard(sections, ran) : sections;
-  const attempts = laid === 0 ? undefined : landAttempts(readableAttempts(previous.attempts, caseIdsOf(previous.index)), tried, caseIdsOf(whole.index)!);
+  const attempts = laid === 0 ? undefined : layAttempts(previous.attempts, previous.index, tried, whole.index!);
   return { landing: { laid: record, shards: laid }, sections: attempts === undefined ? whole : { ...whole, attempts } };
 }
 

@@ -145,21 +145,19 @@ function ordered(rows: readonly RecordedEyes[]): readonly RecordedEyes[] {
  * Rows of cases' attempts in the order a section keeps them: by case, then by
  * attempt. Two shards that ran one case hand one attempt twice; the row whose
  * `text` sorts first is kept, so the section does not depend on the shards' order.
+ * `text` is asked only of the rows of an attempt handed twice.
  */
 export function orderedByAttempt<Row extends { readonly case: string; readonly attempt: number }>(
   rows: readonly Row[],
   text: (row: Row) => string,
 ): readonly Row[] {
-  const byKey = new Map<string, { row: Row; text: string }>();
+  const byKey = new Map<string, Row>();
   for (const row of rows) {
     const key = `${row.case}\0${row.attempt}`;
-    const own = text(row);
     const held = byKey.get(key);
-    if (held === undefined || codeUnitOrder(own, held.text) < 0) byKey.set(key, { row, text: own });
+    if (held === undefined || codeUnitOrder(text(row), text(held)) < 0) byKey.set(key, row);
   }
-  return [...byKey.values()]
-    .map(({ row }) => row)
-    .sort((left, right) => codeUnitOrder(left.case, right.case) || left.attempt - right.attempt);
+  return [...byKey.values()].sort((left, right) => codeUnitOrder(left.case, right.case) || left.attempt - right.attempt);
 }
 
 function checked(row: unknown): void {

@@ -142,6 +142,23 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
+/** How one attempt of one case ended, as the attempts section keeps it: `native/src/record_attempts_napi.rs`. */
+export interface NativeCaseAttempt {
+  attempt: number;
+  ended: string;
+  duration?: number | null;
+  message?: string | null;
+  frame?: string | null;
+}
+
+/** One run of an attempts lay: its section over its own index, and the cases it ran — those named, and those of the files named. */
+export interface NativeAttemptsRun {
+  section?: Uint8Array | undefined;
+  index: Uint8Array;
+  ran?: string[] | undefined;
+  files?: string[] | undefined;
+}
+
 /** One file's text, or why it is not read. */
 export interface NativeCheckoutText {
   readonly text?: string | null;
@@ -315,6 +332,14 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];
   /** The cases the last-run layer `last` names, by test file in `index`'s order: `native/src/case_last_napi.rs`. */
   casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
+  /** Whether an attempts section reads against the case index `index`: `native/src/record_attempts_napi.rs`. */
+  attemptsKept?(section: Uint8Array, index: Uint8Array | undefined): boolean;
+  /** The cases of `index` with an attempt past their first, by row; `null` when the section does not read against it. */
+  retriedAttempts?(section: Uint8Array, index: Uint8Array | undefined): { row: number; attempts: NativeCaseAttempt[] }[] | null;
+  /** The attempts of each of `cases` the section holds rows of, in the order asked; `null` when it does not read against `index`. */
+  attemptsOf?(section: Uint8Array, index: Uint8Array | undefined, cases: string[]): { case: string; attempts: NativeCaseAttempt[] }[] | null;
+  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; `null` when attempts were not kept. */
+  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): Buffer | null;
   /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
   layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */

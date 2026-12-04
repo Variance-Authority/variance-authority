@@ -26,7 +26,7 @@ const MAIN = { kind: 'mainline', name: 'main' } as const;
 const IN_GIT = async (kept: ReadonlySet<string>) => [C0, C1, C2, C3].filter((commit) => kept.has(commit));
 
 /** A record of two test files, the second's cases with one retried once. */
-function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean } = {}): Uint8Array {
+function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean; readonly attempts?: Uint8Array } = {}): Uint8Array {
   const coverage = encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture',
@@ -55,7 +55,7 @@ function record(durations: readonly [number, number], options: { readonly retrie
           { case: 'p', attempt: options.gap === true ? 3 : 2, ended: 'passed', duration: 8 },
           ...(options.refunds === true ? [{ case: 'r', attempt: 1, ended: 'failed', duration: 50 } as const, { case: 'r', attempt: 2, ended: 'passed', duration: 9 } as const] : []),
         ], ['a', 'p', 'r']) }
-      : {}),
+      : options.attempts === undefined ? {} : { attempts: options.attempts }),
   });
 }
 
@@ -110,6 +110,14 @@ describe('one record, summarised', () => {
 
   it('says nothing of retries where the record kept no attempts', () => {
     expect(summaryOf(record([12, 30]))).not.toHaveProperty('retried');
+  });
+
+  it('summarises a record whose attempts section this build does not read, and says nothing of its retries', () => {
+    const v1 = Buffer.from(`${JSON.stringify({ version: 1, attempts: [{ case: 'p', attempt: 1, ended: 'failed' }, { case: 'p', attempt: 2, ended: 'passed' }] })}\n`);
+    const summary = summaryOf(record([12, 30], { attempts: v1 }));
+
+    expect(summary).toEqual(summaryOf(record([12, 30])));
+    expect(summary).not.toHaveProperty('retried');
   });
 });
 

@@ -2,9 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { decodeRecordedAttempts, encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
+import { keptAttemptsOf } from './attempts-kept.js';
+import { encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
 import { landCases } from './case-landing.js';
-import { caseIdsOf } from './execution-format.js';
+import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import { writeTestCoverage } from './index.js';
 
@@ -14,6 +15,9 @@ const retried = (file: string): RecordedAttempt[] => [
   { case: id(file), attempt: 1, ended: 'failed', duration: 2, message: 'expected hello' },
   { case: id(file), attempt: 2, ended: 'passed', duration: 1 },
 ];
+
+/** The ids of the cases `bytes` holds, in row order. */
+const ids = (bytes: Uint8Array): string[] => decodeExecutionIndex(bytes).tests.map((test) => test.id);
 
 /** A case index of one case a file, each calling `greet`. */
 function index(of: readonly string[]): Uint8Array {
@@ -39,16 +43,16 @@ async function shard(file: string, attempts: readonly RecordedAttempt[] | undefi
   const path = join(root, `${file}.bin`);
   await writeTestCoverage(path, { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
     index: index([...carried, file]),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts, caseIdsOf(index([...carried, file]))!) }),
+    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts, ids(index([...carried, file]))) }),
   });
   return { path, coverage: { commit: 'c0ffee', tests: [{ file, complete: true }], modules: [{ file: 'src/greet.ts', sourceDigest: 'v1:base' }] } };
 }
 
 /** The attempts a landing of `shards` leaves over a record of both files that held `held`. */
 async function landed(shards: Awaited<ReturnType<typeof shard>>[], held?: readonly RecordedAttempt[]) {
-  const previous = { index: index(files), ...(held === undefined ? {} : { attempts: encodeRecordedAttempts(held, caseIdsOf(index(files))!) }) };
+  const previous = { index: index(files), ...(held === undefined ? {} : { attempts: encodeRecordedAttempts(held, ids(index(files))) }) };
   const { sections } = await landCases(join(root, 'coverage.bin'), previous, root, shards, new Map([['src/greet.ts', 'v1:base']]));
-  return sections.attempts === undefined ? undefined : decodeRecordedAttempts(sections.attempts, caseIdsOf(sections.index)!);
+  return sections.attempts === undefined ? undefined : keptAttemptsOf(sections.attempts, sections.index, ids(sections.index!));
 }
 
 describe('the attempts a landing leaves over a record that kept none', () => {

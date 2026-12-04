@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import {
-  attemptsOfCases, decodeRecordedAttempts, encodeRecordedAttempts, endedDifferently, frameIn, layAttempts, readableAttempts, retriedAttempts,
-  type RecordedAttempt,
-} from './attempts-record.js';
+import { keptAttemptsOf } from './attempts-kept.js';
+import { attemptsOfCases, encodeRecordedAttempts, endedDifferently, frameIn, type RecordedAttempt } from './attempts-record.js';
+import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 
 const failed = (id: string, attempt: number): RecordedAttempt =>
   ({ case: id, attempt, ended: 'failed', duration: 12, message: 'expected 1 to be 2', frame: 'test/a.test.ts:7' });
 const passed = (id: string, attempt: number): RecordedAttempt => ({ case: id, attempt, ended: 'passed', duration: 3 });
 const index = ['a', 'b', 'c', 'gone'];
-const laid = (bytes: Uint8Array | undefined, cases: readonly string[] = ['a', 'b', 'c']) => (bytes === undefined ? undefined : decodeRecordedAttempts(bytes, cases));
-const kept = (rows: readonly RecordedAttempt[], cases: readonly string[] = index) => decodeRecordedAttempts(encodeRecordedAttempts(rows, cases), cases);
+/** A case index of `cases`, in row order. */
+const indexOf = (cases: readonly string[]): Uint8Array =>
+  encodeAsSetExecutionIndex({ tests: cases.map((id) => ({ id, file: 'a.test.ts', name: id, stopped: false })), modules: [] });
+/** What the section `encodeRecordedAttempts` writes of `rows` reads back as, by case in row order. */
+const kept = (rows: readonly RecordedAttempt[], cases: readonly string[] = index) =>
+  keptAttemptsOf(encodeRecordedAttempts(rows, cases), indexOf(cases), cases);
 
 describe('the attempts section', () => {
   it('reads back what it was written with, by case and then by attempt, whatever order the rows came in', () => {
@@ -24,69 +27,16 @@ describe('the attempts section', () => {
     const bytes = Buffer.from(encodeRecordedAttempts(rows, cases));
     expect(bytes.includes(cases[0]!)).toBe(false);
     expect(bytes.length).toBeLessThan(cases.length * 4);
-    expect(decodeRecordedAttempts(bytes, cases)).toEqual(rows.toSorted((x, y) => (x.case < y.case ? -1 : 1)));
+    expect(keptAttemptsOf(bytes, indexOf(cases), cases)).toEqual(rows);
   });
 
   it('refuses an attempt of a case the index does not hold', () => {
     expect(() => encodeRecordedAttempts([failed('z', 1)], index)).toThrow('an attempt names a case the index does not hold: z');
   });
 
-  it('refuses a section of another layout or version, one laid over another index, and an attempt that names no attempt and ending', () => {
-    expect(() => decodeRecordedAttempts(Buffer.from('{"version":1,"attempts":[]}\n'), [])).toThrow('is not one this build reads');
-    expect(() => decodeRecordedAttempts(encodeRecordedAttempts([], ['a', 'b']), ['a'])).toThrow('was laid over another case index');
-    const section = (body: object) => Buffer.concat([Buffer.of(0), Buffer.from(JSON.stringify(body))]);
-    expect(() => decodeRecordedAttempts(section({ version: 3, cases: [] }), [])).toThrow('is not version 2');
-    for (const attempt of [{ attempt: 0, ended: 'passed' }, { attempt: 1 }]) {
-      expect(() => decodeRecordedAttempts(section({ version: 2, cases: [[attempt]] }), ['a']))
-        .toThrow('holds a row that names no case, attempt and ending');
-    }
-  });
-
-  it('reads as not kept when it is absent, unreadable or has no index to read it against, and as kept with no row when the runner reported none', () => {
-    expect(readableAttempts(undefined, index)).toBeUndefined();
-    expect(readableAttempts(Buffer.from('{"version":2}'), index)).toBeUndefined();
-    expect(readableAttempts(encodeRecordedAttempts([], index), undefined)).toBeUndefined();
-    expect(readableAttempts(encodeRecordedAttempts([], index), ['a'])).toBeUndefined();
-    expect(readableAttempts(encodeRecordedAttempts([], index), index)).toEqual([]);
-  });
-});
-
-describe('the attempts a run lays', () => {
-  const cases = () => ['a', 'b', 'c'];
-
-  it('replaces the attempts of a case that ran, keeps those of a case that did not, and drops a case the index lost', () => {
-    const prior = [failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2), failed('gone', 1), passed('gone', 2)];
-    expect(laid(layAttempts(prior, [failed('c', 1), failed('c', 2)], cases, ['a', 'c'])))
-      .toEqual([failed('b', 1), passed('b', 2), failed('c', 1), failed('c', 2)]);
-  });
-
-  it('writes a section with no row for a run that kept attempts and retried nothing, and none for a run that kept none', () => {
-    expect(laid(layAttempts(undefined, [], cases, ['a', 'b', 'c']))).toEqual([]);
-    expect(layAttempts(undefined, undefined, cases, ['a'])).toBeUndefined();
-  });
-
-  it('does not lay what the run holds of a case it did not record, as a shard\'s seed carries it', () => {
-    expect(laid(layAttempts([], [failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2)], cases, ['a'])))
-      .toEqual([failed('a', 1), passed('a', 2)]);
-  });
-
-  it('refuses an attempt whose case the run did not record', () => {
-    expect(() => layAttempts(undefined, [failed('z', 1), passed('z', 2)], cases, ['z']))
-      .toThrow('an attempt names a case the run did not record: z');
-  });
-});
-
-describe('a laid record that claims no more than was observed', () => {
-  const cases = () => ['a', 'b'];
-  const retried = [failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2)];
-
-  it('has no section once a run that kept no attempts ran one of its cases: that case is not "not retried"', () => {
-    expect(layAttempts(retried, undefined, cases, ['a'])).toBeUndefined();
-  });
-
-  it('has no section when a run that kept attempts carries cases of a record that kept none', () => {
-    expect(layAttempts(undefined, [failed('a', 1), passed('a', 2)], cases, ['a'])).toBeUndefined();
-    expect(laid(layAttempts(undefined, [failed('a', 1), passed('a', 2)], cases, ['a', 'b']), cases())).toEqual([failed('a', 1), passed('a', 2)]);
+  it('refuses attempts past what the record keeps of its cases, which a reader would take for damage', () => {
+    const rows = Array.from({ length: 400 }, (_, at) => ({ case: 'a', attempt: at + 1, ended: 'failed', message: 'x'.repeat(500) }));
+    expect(() => encodeRecordedAttempts(rows, ['a'])).toThrow('past what the record keeps');
   });
 });
 
@@ -94,13 +44,6 @@ describe('the frame of a checkout whose path a URL escapes', () => {
   it('is found under the path as the disk spells it', () => {
     const stack = 'Error: boom\n    at file:///private/tmp/pr1322%20space/failure.mjs:2:15';
     expect(frameIn(stack, '/private/tmp/pr1322 space')).toBe('failure.mjs:2');
-  });
-});
-
-describe('the attempts of a retried case', () => {
-  it('are those of a case that was entered more than once, a gap included', () => {
-    expect(retriedAttempts([passed('once', 1), failed('twice', 1), passed('twice', 2), passed('gap', 2)]))
-      .toEqual([passed('gap', 2), failed('twice', 1), passed('twice', 2)]);
   });
 });
 

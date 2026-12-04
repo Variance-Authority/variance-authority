@@ -18,7 +18,7 @@ fn section(text: &str) -> Vec<u8> {
 }
 
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8(decompress(bytes, LIMIT).unwrap()).unwrap()
+    String::from_utf8(decompress(bytes, bound(64)).unwrap()).unwrap()
 }
 
 #[test]
@@ -72,4 +72,65 @@ fn refuses_an_attempt_of_a_case_the_index_does_not_record_a_section_laid_over_an
     for bytes in unread {
         assert!(fold_attempts(&[("one", &bytes, &none())], &held, Some(&ids(&["a"])), &HashMap::new()).is_err(), "{bytes:?}");
     }
+}
+
+/// A case index naming only `cases`, in row order.
+fn index(cases: &[&str]) -> Vec<u8> {
+    use crate::journey_columns::Column;
+    let (mut blob, mut offsets) = (Vec::new(), vec![0]);
+    for case in cases {
+        blob.extend_from_slice(case.as_bytes());
+        offsets.push(blob.len() as u32);
+    }
+    let ids = (0..cases.len() as u32).collect();
+    journey_columns::encode(
+        vec![Column::Blob("strings.blob", blob, offsets.clone()), Column::Words("strings.off", offsets), Column::Words("tests.id", ids)],
+        LAYOUT.cases.format,
+    )
+    .unwrap()
+}
+
+#[test]
+fn reads_a_section_only_against_an_index_of_its_length_and_its_layout_as_kept() {
+    let two = section(r#"{"version":2,"cases":[null,[{"attempt":1,"ended":"failed"},{"attempt":2,"ended":"passed"}]]}"#);
+    assert_eq!(case_ids(&index(&["a", "b"])).unwrap(), ids(&["a", "b"]));
+    assert!(kept(&two, Some(&index(&["a", "b"]))).is_some());
+    assert!(kept(&two, Some(&index(&["a"]))).is_none());
+    assert!(kept(&two, None).is_none());
+    assert!(kept(&section(r#"{"version":1,"attempts":[]}"#), Some(&index(&["a", "b"]))).is_none());
+    assert!(kept(b"not a section", Some(&index(&["a", "b"]))).is_none());
+}
+
+#[test]
+fn refuses_a_section_that_decodes_past_the_layout_bound_for_its_cases() {
+    let message = "x".repeat(bound(1));
+    let long = section(&format!(r#"{{"version":2,"cases":[[{{"attempt":1,"ended":"failed","message":"{message}"}}]]}}"#));
+    assert_eq!(read_section(&long, 1).err(), Some("is not one this build reads"));
+}
+
+#[test]
+fn lays_a_run_over_the_record_keeping_the_cases_it_did_not_run_and_dropping_those_the_index_no_longer_holds() {
+    let prior = section(r#"{"version":2,"cases":[[{"attempt":1,"ended":"failed"},{"attempt":2,"ended":"passed"}],[{"attempt":1,"ended":"failed"}],[{"attempt":1,"ended":"failed"}]]}"#);
+    let prior_index = index(&["a", "b", "gone"]);
+    let fresh = section(r#"{"version":2,"cases":[null,[{"attempt":2,"ended":"passed"},{"attempt":1,"ended":"failed"}]]}"#);
+    let fresh_index = index(&["b", "c"]);
+    let ran = ids(&["b", "c"]);
+    let laid = lay_attempts(Some((&prior, &prior_index)), &[Run { section: Some(&fresh), index: &fresh_index, ran: &ran }], &index(&["a", "b", "c"])).unwrap().unwrap();
+    assert_eq!(
+        text(&laid),
+        "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"failed\"},{\"attempt\":2,\"ended\":\"passed\"}],null,[{\"attempt\":1,\"ended\":\"failed\"},{\"attempt\":2,\"ended\":\"passed\"}]]}\n"
+    );
+}
+
+#[test]
+fn lays_nothing_when_a_run_kept_no_attempts_or_the_record_it_leans_on_did_not() {
+    let ran = ids(&["a"]);
+    let one = index(&["a"]);
+    let none = section(r#"{"version":2,"cases":[null]}"#);
+    assert!(lay_attempts(None, &[Run { section: None, index: &one, ran: &ran }], &one).unwrap().is_none());
+    assert!(lay_attempts(None, &[Run { section: Some(&none), index: &one, ran: &ran }], &index(&["a", "b"])).unwrap().is_none());
+    let unread = section(r#"{"version":1,"attempts":[]}"#);
+    assert!(lay_attempts(Some((&unread, &one)), &[], &one).unwrap().is_none());
+    assert_eq!(text(&lay_attempts(None, &[Run { section: Some(&none), index: &one, ran: &ran }], &one).unwrap().unwrap()), "{\"version\":2,\"cases\":[null]}\n");
+    assert_eq!(text(&lay_attempts(Some((&none, &one)), &[Run { section: None, index: &one, ran: &[] }], &one).unwrap().unwrap()), "{\"version\":2,\"cases\":[null]}\n");
 }

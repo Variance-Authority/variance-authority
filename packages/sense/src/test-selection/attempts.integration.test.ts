@@ -83,7 +83,7 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
       env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory, ...runner.env?.(directory) },
     }).catch(() => undefined);
     tests = decodeExecutionIndex(await readFile(coverageFile)).tests;
-    attempts = recordedAttemptsAt(coverageFile);
+    attempts = recordedAttemptsAt(coverageFile, tests.map((test) => test.id));
   }, 120_000);
 
   afterAll(async () => {

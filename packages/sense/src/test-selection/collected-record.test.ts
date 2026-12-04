@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { encodeRecordedAttempts, readableAttempts } from './attempts-record.js';
+import { keptAttemptsOf } from './attempts-kept.js';
+import { encodeRecordedAttempts } from './attempts-record.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { collectedRecord } from './collected-record.js';
 import { CrossingSets } from './crossing-sets.js';
-import { caseIdsOf, decodeExecutionIndex } from './execution-format.js';
+import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { encodeRecordedEyes, readableEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
@@ -78,11 +79,12 @@ describe('collectedRecord', () => {
 
   it('retires the attempts of a case it retires and keeps the others, and leaves a record that kept none without any', () => {
     const tried = (id: string) => [{ case: id, attempt: 1, ended: 'failed' }, { case: id, attempt: 2, ended: 'passed' }];
-    const attempts = encodeRecordedAttempts([...tried(`${FOREIGN} > opens`), ...tried(`${KEPT} > counts`)], caseIdsOf(cases())!);
+    const attempts = encodeRecordedAttempts([...tried(`${FOREIGN} > opens`), ...tried(`${KEPT} > counts`)], decodeExecutionIndex(cases()).tests.map((test) => test.id));
     const kept = collectedRecord(withCaseSections(encodeTestCoverage(coverage), { index: cases(), attempts }), new Set([KEPT]));
     const none = collectedRecord(withCaseSections(encodeTestCoverage(coverage), { index: cases() }), new Set([KEPT]));
 
-    expect(readableAttempts(caseSectionsOf(kept.record).attempts, caseIdsOf(caseSectionsOf(kept.record).index))).toEqual(tried(`${KEPT} > counts`));
+    const { attempts: laid, index } = caseSectionsOf(kept.record);
+    expect(keptAttemptsOf(laid, index, decodeExecutionIndex(index!).tests.map((test) => test.id))).toEqual(tried(`${KEPT} > counts`));
     expect(caseSectionsOf(none.record).attempts).toBeUndefined();
   });
 
