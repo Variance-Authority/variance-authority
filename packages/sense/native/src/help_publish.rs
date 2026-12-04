@@ -97,6 +97,8 @@ pub struct HelpPublish {
     pub packages: Vec<PublishPackage>,
     /// The digest of the tree the caller publishes, when the reading drew none.
     pub graph_digest: Option<String>,
+    /// What reading the manifests saw on disk, kept beside the READMEs for a keep that reads no manifest.
+    pub observed: Option<Vec<crate::publication_inputs::Observed>>,
 }
 
 /// The store's bytes, and the tree's when the reading drew it, under its digest.
@@ -372,6 +374,7 @@ impl Held {
             (None, None) => return Err(napi::Error::from_reason("a reading that drew no tree is encoded under the digest of the caller's")),
         };
         let names = self.names.as_ref().map_err(|refused| napi::Error::from_reason(refused.clone()))?;
+        let observed = o.observed.map(|seen| crate::publication_inputs::vouched(Path::new(&o.graph_root), seen)).unwrap_or_default();
         let meta = StoreMeta {
             root: o.root,
             graph_root: o.graph_root,
@@ -382,7 +385,8 @@ impl Held {
             packages_digest: Some(o.packages_digest),
         };
         let skeleton = skeleton_of(&o.packages);
-        let (mentions, inputs) = crate::help_join::mentions_with_inputs(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
+        let (mentions, mut inputs) = crate::help_join::mentions_with_inputs(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
+        inputs.extend(observed);
         let packages = Joined::new(skeleton, names, &self.uses, &mentions).map_err(napi::Error::from_reason)?;
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from './observed.js';
 import { dirname, join, posix } from 'node:path';
 import { globSync, isDynamicPattern } from 'tinyglobby';
 import { parse } from 'yaml';
@@ -230,7 +230,7 @@ function pnpmMembers(root: string): readonly string[] | undefined {
 
   let held: unknown;
   try {
-    held = parse(readFileSync(path, 'utf8'));
+    held = parse(readFileSync(path));
   } catch (error) {
     throw new Error(`${path} is not readable YAML: ${error instanceof Error ? error.message : String(error)}`);
   }

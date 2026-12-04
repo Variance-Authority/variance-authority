@@ -146,13 +146,16 @@ impl Listed<'_> {
 /// manifest that may name a package and every `.gitattributes`, with its blob
 /// id, in git's order. `None` when git gave no blob id for one of them.
 fn listing(snapshot: &Listed) -> Option<Vec<(String, String)>> {
-    let counts = |path: &str| {
-        crate::package_owners::is_manifest(path) || path.rsplit('/').next() == Some(".gitattributes")
-    };
-    if snapshot.unhashed.iter().any(|path| counts(path)) {
+    manifests(snapshot.paths, snapshot.oids, snapshot.unhashed)
+}
+
+/// [`listing`] of `tree`, without the files it carries for the fold.
+pub(crate) fn manifests(paths: &[String], oids: &[crate::git::Oid], unhashed: &[String]) -> Option<Vec<(String, String)>> {
+    let counts = |path: &str| crate::package_owners::is_manifest(path) || path.rsplit('/').next() == Some(".gitattributes");
+    if unhashed.iter().any(|path| counts(path)) {
         return None;
     }
-    Some(snapshot.paths.iter().zip(snapshot.oids).filter(|(path, _)| counts(path)).map(|(path, oid)| (path.clone(), hex(oid))).collect())
+    Some(paths.iter().zip(oids).filter(|(path, _)| counts(path)).map(|(path, oid)| (path.clone(), hex(oid))).collect())
 }
 
 /// What preparing the map made of the checkout.

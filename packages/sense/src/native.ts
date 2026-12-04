@@ -51,6 +51,8 @@ export interface NativeGitTree extends NativeOrientMapListing, NativeJourneysLis
   has(path: string): boolean;
   digest(path: string): string | null;
   digestsFor(paths: string[]): string[];
+  /** Every listed manifest and `.gitattributes` with its blob id, as one digest; `null` when one has none. */
+  manifestsDigest(): string | null;
   /** The parses the `stores` a scan read hold for `files` at `digests`, as a parse-only segment. */
   keptParses(stores: string[], files: string[], digests: string[]): Uint8Array;
   scanBatch(

@@ -7,14 +7,17 @@ import {
   stepped,
   updateSourceIndex,
   reusableHelpPublication,
+  type SourceUpdate,
   type Progress,
 } from '@variance-authority/sense';
 
 import {
+  observing,
   readWorkspaceManifests,
   type Help,
   type HelpOptions,
   type ImportTargets,
+  type Observation,
   type Offering,
 } from '@variance-authority/package/help';
 import {
@@ -36,6 +39,8 @@ export type FromIndexOptions = HelpOptions & {
   readonly progress?: Progress;
   /** When the update of that index began reading the checkout: the read this publish rests on is the caller's. */
   readonly readStartedAt: string;
+  /** The listing of the checkout that update's scan took: with it, a value nothing moved under is kept before a manifest is read. */
+  readonly listing?: Pick<NonNullable<SourceUpdate['listing']>, 'manifestsDigest'>;
 };
 
 /** What {@link publishWorkspaceFromIndex} did: the generation it published, or the one it kept. */
@@ -57,10 +62,19 @@ export interface IndexPublication {
  */
 export async function publishWorkspaceFromIndex(root: string, options: FromIndexOptions): Promise<IndexPublication | undefined> {
   const where = resolve(root);
-  const { offerings, targets } = await stepped(options.progress, `reading the package manifests of ${where}`, () =>
-    readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true }));
-  const scope = scanScope(where, offerings);
   const own = options.index ?? sourceIndexPath(where);
+  const listed = listedDigest(options);
+  // The members and their manifests as git listed them, and every other look the last reading took at the disk,
+  // stand for the manifests: a value nothing moved under is kept without reading one.
+  if (listed !== undefined) {
+    const manifest = await indexManifest(own);
+    const real = realpathSync(where);
+    const kept = manifest?.source === undefined ? undefined : await reusableHelpPublication(real, real, own, own, manifest.digest, manifest.source, listed);
+    if (kept !== undefined) return { generation: kept, kept: true };
+  }
+  const [{ offerings, targets }, observed] = await stepped(options.progress, `reading the package manifests of ${where}`, () =>
+    observing(() => readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true })));
+  const scope = scanScope(where, offerings);
   const index = scopeSourceIndexPath(own, scope.dirs);
   // A member list reaching beside the root keeps its own index, which only the list can update.
   if (!coversWhole(scope.dirs)) {
@@ -74,7 +88,9 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   const manifest = await indexManifest(index);
   if (manifest === undefined) return undefined;
   const { digest: indexDigest, source: sourceIdentity } = manifest;
-  const kept = sourceIdentity === undefined ? undefined : await reusableHelpPublication(
+  // A member list reaching beside the root reads an index only that list says, so the listing does not stand for it.
+  const byListing = listed !== undefined && coversWhole(scope.dirs);
+  const kept = sourceIdentity === undefined || byListing ? undefined : await reusableHelpPublication(
     realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
   );
   if (kept !== undefined) return { generation: kept, kept: true };
@@ -86,6 +102,7 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     index,
     own,
     readStartedAt: options.readStartedAt,
+    ...(byListing ? { packages: listed, observed } : {}),
     ...(options.progress === undefined ? {} : { progress: options.progress }),
   });
   const generation = help === undefined ? undefined : workspaceGeneration(help.help);
@@ -105,6 +122,10 @@ export interface HelpPublication {
   /** The workspace's own index, beside which the value is published. */
   readonly own: string;
   readonly readStartedAt: string;
+  /** What the store's head says the value was read over, in place of the digest of `offerings`. */
+  readonly packages?: string;
+  /** What reading the manifests saw on disk, for a later keep to ask again. */
+  readonly observed?: readonly Observation[];
   /** The tree to publish in place of the one the addon draws off the index, such as one a caller's taints joined. */
   readonly tree?: Uint8Array;
   readonly progress?: Progress;
@@ -144,7 +165,8 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
       readStartedAt: publication.readStartedAt,
       ...(indexDigest === undefined ? {} : { indexDigest }),
       ...(sourceIdentity === undefined ? {} : { sourceIdentity }),
-      packagesDigest: packagesDigest(root, offerings, targets),
+      packagesDigest: publication.packages ?? packagesDigest(root, offerings, targets),
+      ...(publication.observed === undefined ? {} : { observed: publication.observed }),
       readmeRoot: where,
       unreadable: offerings.flatMap((offering) => offering.unreadable ?? []),
       // In the order of `entries`: the addon pairs each opening with the names the reading read for it.
@@ -165,6 +187,18 @@ function pathOf(root: string, file: string): string {
   } catch {
     return relative(root, file);
   }
+}
+
+/**
+ * What a value read over `listing` is kept by: the digest of every manifest
+ * git listed, beside the options the offerings are read under. `undefined`
+ * when no listing was carried, or git gave no blob id for a manifest.
+ */
+function listedDigest(options: FromIndexOptions): string | undefined {
+  const listed = options.listing?.manifestsDigest();
+  return listed === null || listed === undefined
+    ? undefined
+    : digestString(JSON.stringify(['listed', listed, options.offered ?? null, options.tolerant ?? true]));
 }
 
 /**

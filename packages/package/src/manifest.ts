@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, isFile, readFileSync } from './observed.js';
 import { dirname, join, posix, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { type ImportTargets, declaresEntry, entrySubpaths, importTargets, isPublished } from './entry.js';
@@ -71,7 +71,7 @@ export interface OfferingOptions {
  * chain reaches — Kibana's `tsconfig.base.json` — is read as `tsconfig: true`.
  */
 function read(path: string, tsconfig = path.endsWith('tsconfig.json')): Record<string, unknown> {
-  const source = readFileSync(path, 'utf8');
+  const source = readFileSync(path);
   const yaml = path.endsWith('.yaml');
   try {
     const held: unknown = yaml ? parseYaml(source) : JSON.parse(tsconfig ? jsonc(source) : source);
@@ -364,7 +364,6 @@ function customConditionsOf(dir: string): ReadonlySet<string> {
 
 /** The config an `extends` entry names: a path, or a package under a `node_modules` above. */
 function extendedFile(directory: string, specifier: string): string | undefined {
-  const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
   const candidates = (at: string) => [at, `${at}.json`, join(at, 'tsconfig.json')];
   if (specifier.startsWith('.') || specifier.startsWith('/')) {
     return candidates(resolve(directory, specifier)).find(isFile);

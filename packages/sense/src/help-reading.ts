@@ -149,6 +149,11 @@ export interface HelpPublish {
   readonly packages: readonly PublishPackage[];
   /** The digest of the tree the caller publishes, when the reading drew none. */
   readonly graphDigest?: string;
+  /**
+   * What reading the manifests saw on disk — a text read, what is at a path, a directory's names, where a path
+   * resolves — kept beside the READMEs, so a keep asks the disk the same rather than read the manifests.
+   */
+  readonly observed?: readonly { readonly path: string; readonly look: string; readonly answer?: string }[];
 }
 
 /** The store's bytes, and the tree's when the reading drew it, under its digest. */

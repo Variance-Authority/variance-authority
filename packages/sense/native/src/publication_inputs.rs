@@ -120,6 +120,49 @@ pub(crate) fn holds(root: &Path, input: &Input) -> bool {
     }
 }
 
+/// What the reading of the manifests saw at one path, as it used it.
+#[napi_derive::napi(object)]
+pub struct Observed {
+    pub path: String,
+    /// `read` its text, `kind` what is there through links, `names` a directory's names, or `canonical` where it
+    /// resolves; any other look is one no keep can repeat.
+    pub look: String,
+    /// The text, `file` or `directory`, the names joined by NUL, or the resolved path; absent when nothing was there.
+    pub answer: Option<String>,
+}
+
+/// Each of `seen` as an observation under `root`, taken now, stamp first, and `Unknown` where the disk no longer
+/// answers what the reading saw: a change racing the reading is a miss, never a keep.
+pub(crate) fn vouched(root: &Path, seen: Vec<Observed>) -> Vec<Input> {
+    let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+    let mut inputs: Vec<Input> = seen.into_par_iter().map(|seen| {
+        let path = Path::new(&seen.path);
+        let state = match (seen.look.as_str(), seen.answer.as_deref()) {
+            ("read", Some(text)) => read(path).ok().filter(|(bytes, _)| bytes == text.as_bytes()).map(|(_, state)| state),
+            ("names", Some(text)) => names(path).ok().filter(|(listed, _)| {
+                let mut said: Vec<&str> = text.split('\0').filter(|name| !name.is_empty()).collect();
+                said.sort_unstable();
+                let mut listed: Vec<&str> = listed.iter().map(String::as_str).collect();
+                listed.sort_unstable();
+                said == listed
+            }).map(|(_, state)| state),
+            ("kind", said) => {
+                let said = match said { Some("file") => State::Kind(Kind::File), Some("directory") => State::Kind(Kind::Directory), None => State::Missing, Some(_) => State::Unknown };
+                Some(probed(path, true)).filter(|state| *state == said)
+            }
+            ("canonical", Some(at)) => match canonical(path) {
+                State::Canonical(now) if now == at => Some(State::Canonical(crate::path::checkout_spelling(Path::new(&now), &[&real]))),
+                _ => None,
+            },
+            ("read" | "names" | "canonical", None) => Some(probed(path, true)).filter(|state| *state == State::Missing),
+            _ => None,
+        };
+        Input { path: crate::path::checkout_spelling(path, &[root]), state: state.unwrap_or(State::Unknown) }
+    }).collect();
+    inputs.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
+    inputs
+}
+
 /// Whether `state`, observed at `path`, still stands.
 pub(crate) fn stands(path: &Path, state: &State) -> bool {
     match state {
