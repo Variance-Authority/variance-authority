@@ -1,5 +1,5 @@
 //! The fold of the attempts part beside the index: how each attempt of a
-//! retried case ended, as `attempts-record.ts` writes it, with every case named
+//! case ended, as `attempts-record.ts` writes it, with every case named
 //! by the id the folded index gives it. A part that does not parse is refused:
 //! the fold says what the shards said, or nothing.
 
@@ -37,14 +37,14 @@ struct AttemptsOut {
 }
 
 /// The shards' attempts (`attempts-record.ts`) as the one run they were: each
-/// retried case's rows from the shard that ran it. A row a shard carried from
+/// case's rows from the shard that ran it. A row a shard carried from
 /// its seed, of a case its last-run layer does not name, yields to the shard
-/// that ran the case — which retried it no more when it holds no row — and
+/// that ran the case — which reported none of it when it holds no row — and
 /// stands when no shard ran it. Two rows left for one attempt are one, the one
 /// that sorts first as JSON, as `attempts-record.ts` keeps it. A row of a case
 /// the folded index, `cases`, does not hold is refused as `layAttempts` refuses
-/// it. The section is written with no row when no case was retried: the shards
-/// kept attempts.
+/// it. The section is written with no row when no shard reported an attempt:
+/// the shards kept attempts.
 pub(crate) fn fold_attempts(
     shards: &[(&str, &[u8], &HashMap<String, String>)],
     cases: Option<&HashSet<String>>,

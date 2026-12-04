@@ -34,7 +34,7 @@ export interface LaidRun {
   readonly modules?: readonly Pick<CoverageModule, 'file' | 'sourceDigest'>[];
   /** What each test file the run recorded ran over, as `inputsOf` digests it; absent when the run measured nothing. */
   readonly inputs?: ReadonlyMap<string, string>;
-  /** How each attempt of a case the run retried ended, none when it retried none; absent when the run kept no attempts. */
+  /** How each attempt of each case the run ran ended, one row for a case run once; absent when the run kept no attempts. */
   readonly attempts?: readonly RecordedAttempt[];
 }
 

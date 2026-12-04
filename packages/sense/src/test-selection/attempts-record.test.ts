@@ -78,7 +78,7 @@ describe('the frame of a checkout whose path a URL escapes', () => {
   });
 });
 
-describe('the attempts worth keeping', () => {
+describe('the attempts of a retried case', () => {
   it('are those of a case that was entered more than once, a gap included', () => {
     expect(retriedAttempts([passed('once', 1), failed('twice', 1), passed('twice', 2), passed('gap', 2)]))
       .toEqual([passed('gap', 2), failed('twice', 1), passed('twice', 2)]);
@@ -116,7 +116,7 @@ describe('one attempt two shards both handed over', () => {
 });
 
 describe('the attempts of a run\'s cases, as a driver observed them', () => {
-  it('join each case by the id the run gives it, keep no attempt of a case that ran once, and take the colour off its message', () => {
+  it('join each case by the id the run gives it, keep the one end of a case that ran once, and take the colour off its message', () => {
     const stack = 'Error: boom\n    at /repo/tests/a.spec.ts:3:1';
     expect(attemptsOfCases([
       { file: 'tests/a.spec.ts', name: 'retried', id: '1', attempts: [
@@ -126,6 +126,7 @@ describe('the attempts of a run\'s cases, as a driver observed them', () => {
       { file: 'tests/a.spec.ts', name: 'once', id: '2', attempts: [{ attempt: 1, ended: 'passed', duration: 5 }] },
       { file: 'tests/a.spec.ts', name: 'unobserved', id: '3' },
     ], '/repo')).toEqual([
+      { case: 'tests/a.spec.ts > once', attempt: 1, ended: 'passed', duration: 5 },
       { case: 'tests/a.spec.ts > retried', attempt: 1, ended: 'timedOut', duration: 30_000, message: 'boom\nmore', frame: 'tests/a.spec.ts:3' },
       { case: 'tests/a.spec.ts > retried', attempt: 2, ended: 'passed', duration: 5 },
     ]);

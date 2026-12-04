@@ -538,8 +538,9 @@ with. The reasons, in the order they are checked:
 - a `red` test passed an attempt on the code as it is: it pins nothing the
   change does;
 - the record kept no attempt that says how the test ended: unknown, since
-  absent is not empty. A record keeps the attempts of a case its runner ran
-  more than once, and none of a case run once;
+  absent is not empty. A record keeps every attempt its runner reported, the
+  one attempt of a case run once included, and a record written before it
+  did keeps none;
 - any other test, a `pin` most often, did not pass an attempt: unstable.
 
 How the test ended is read from the attempts each suite's recorded run kept,

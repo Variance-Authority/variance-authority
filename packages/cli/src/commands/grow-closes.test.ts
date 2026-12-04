@@ -279,16 +279,22 @@ describe('variance grow --closes, the run that proved entry', () => {
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', attempts: ['passed', 'passed'] });
   });
 
-  it('says a red test run once is unknown: a runner that marks an expected failure stopped can pass it, and a run once keeps no end', async () => {
+  it('says a red test expected to fail is passing when its runner passed it, though its body stopped', async () => {
     const id = await idOf('refund', '--file', PAY);
-    // Playwright's `test.fail()` passes when its body throws, and the record marks the body stopped.
-    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: true }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], []);
+    // Playwright's `test.fail()` passes when its body throws: the record marks the body stopped and keeps the runner's end.
+    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: true }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'passed' }]);
 
-    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', region: { move: 'red' } });
-    expect(verdict.attempts).toBeUndefined();
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', region: { move: 'red' }, attempts: ['passed'], runs: 1 });
   });
 
-  it('says a pin run once is unknown: the record keeps no end of a case its runner did not retry', async () => {
+  it('accepts a pin run once that passed: the record keeps the one end of a case its runner did not retry', async () => {
+    const id = await idOf('rate', '--file', `${PAY},${RATE}`);
+    const { verdict } = await closes(recorded({ rates: 'rate' }), ['--file', `${PAY},${RATE}`, '--function', 'fee', '--closes', id, '--test', `${OWN}:rates`, '--cites', `${OWN}:14`], [{ case: 'q', attempt: 1, ended: 'passed' }]);
+
+    expect(verdict).toMatchObject({ verdict: 'accepted', region: { move: 'pin' }, attempts: ['passed'], runs: 1 });
+  });
+
+  it('says a pin is unknown when the run that entered it kept no end of it', async () => {
     const id = await idOf('rate', '--file', `${PAY},${RATE}`);
     const { verdict } = await closes(recorded({ rates: 'rate' }), ['--file', `${PAY},${RATE}`, '--function', 'fee', '--closes', id, '--test', `${OWN}:rates`, '--cites', `${OWN}:14`], []);
 

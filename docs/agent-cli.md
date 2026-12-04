@@ -369,7 +369,7 @@ variance ask retried-tests --limit 50
 
 A runner that retries a failing test reports the last attempt, so a test that
 failed once and passed on the retry is a pass in its report. The
-[execution record](execution-record.md) keeps how each attempt of a retried case
+[execution record](execution-record.md) keeps how each attempt of every case
 ended, and `retried-tests` lists the cases whose attempts ended differently in
 the recorded run:
 

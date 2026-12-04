@@ -96,10 +96,11 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
     expect(kept).toEqual(runner.ended);
   });
 
-  it('keeps no row but those: a case that ran once, and a name two declarations share', () => {
-    const named = new Set(Object.keys(runner.ended).flatMap((name) => rowsOf(name)));
+  it('keeps the one end of a case that ran once, and no row of a name two declarations share', () => {
+    const once = ['runs once', 'waits for the late answer'];
+    for (const name of once) expect(rowsOf(name).map(({ attempt, ended }) => [attempt, ended]), name).toEqual([[1, 'passed']]);
+    const named = new Set([...Object.keys(runner.ended), ...once].flatMap((name) => rowsOf(name)));
     expect(attempts!.filter((row) => !named.has(row))).toEqual([]);
-    expect(rowsOf('runs once')).toEqual([]);
   });
 
   it('names what the runner stopped an attempt with', () => {

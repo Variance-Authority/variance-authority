@@ -59,7 +59,7 @@ function record(attempts?: readonly RecordedAttempt[], cases: ExecutionIndex | n
 
 describe('the recorded cases whose attempts ended differently', () => {
   it('lists a case that failed and then passed with each attempt, its limit and the record it was read from', () => {
-    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2)]);
+    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)).toEqual([{
       recording: at,
@@ -96,8 +96,8 @@ describe('the recorded cases whose attempts ended differently', () => {
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [{ name: 'pays > twice', attempts: [{ attempt: 2 }] }], differing: 1, retried: 1 });
   });
 
-  it('answers with no case for a run that kept attempts and retried none', () => {
-    record([]);
+  it('answers with no case for a run that kept attempts and retried none, each case ended once', () => {
+    record([failed('b', 1), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [], differing: 0, retried: 0, cases: 3 });
   });
