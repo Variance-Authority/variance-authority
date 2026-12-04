@@ -262,17 +262,11 @@ name, these are two widths and not a sweep, and whether an Endpoint Security
 client is installed on this machine is not established, so the Endpoint
 Security row is what this machine pays and no more.
 
-Devon Govett [found the same
-thing](https://x.com/devongovett/status/2128553144162611352) profiling a Parcel
-benchmark that spends 54% of its time in `open()` on macOS: reads that stop
-getting faster after about four threads, with most of that time in the security
-sandbox rather than the filesystem, and parent directories searched for an app
-bundle on every open. Daniel Lemire [gets a similar
-ceiling](https://lemire.me/blog/2025/03/01/how-fast-can-you-open-1000-files/)
-from nothing but opening and closing empty files on an Apple M2, fastest at two
-threads, and Jarred Sumner
-[reported it in Bun](https://x.com/jarredsumner/status/1893195526427779112) and
-put it on a lock taken in `openat`.
+The kernel's own source says why every open pays it. Opening an existing file
+[calls `mac_vnode_check_open`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_subr.c#L8386),
+and that [runs every registered policy](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/security/mac_vfs.c#L1637)
+on the file in turn — the sandbox, code signing, Endpoint Security — before the
+filesystem is asked for anything.
 
 Contention, not saturation. A saturated device is widened by a faster device.
 This is not.
@@ -551,9 +545,9 @@ a scan's wave makes, so only where the bytes come from differs. The disk path
 reads on a tree, the handle one index or update holds, that has not reached
 the crossover; the store path reads with its opening
 inside the clock; each cell is a median of seven, a different sample of the
-repository each time, the orders rotated. Linux, where `open` is cheap, is where
-the store should win least, and on GitHub's hosted runners it ties within a fifth
-of the constant:
+repository each time, the orders rotated. On GitHub's hosted Linux runners,
+where the width sweep above measured 12 to 15 µs of kernel time per file, it
+ties within a fifth of the constant:
 
 | Files, warm, disk against the store with its opening | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
 | ---: | ---: | ---: | ---: | ---: |
