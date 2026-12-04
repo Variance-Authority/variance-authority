@@ -106,6 +106,20 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['fee', 'foreign-only']]);
   });
 
+  it('cites the cases that took a touched folded part first within the limit, though nearer ones ran its function', () => {
+    const far = { id: 'f', file: 'a/area.test.ts', name: 'far', distance: 3 };
+    const near = { id: 't', file: 'a/two.test.ts', name: 'near', distance: 0 };
+    const split = { id: 's', file: 'a/split.test.ts', name: 'split', distance: 0 };
+    const regions = [
+      region('pay', 1, 10, [], { tests: [near, split, far] }),
+      region('pay', 4, 5, [], { kind: 'branch', path: 'if#0/then', tests: [far] }),
+    ];
+    const answer = growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: 4, end: 4 }]]]) }], { ...ask, limit: 1 });
+
+    expect(answer.toRead.map((row) => [row.name, row.branches, row.own])).toEqual([['pay', 1, 3]]);
+    expect(answer.tests).toEqual([{ ref: 't1', file: 'a/area.test.ts', name: 'far' }]);
+  });
+
   it('cites the nearest own cases first, then by file and name', () => {
     const far = { id: 'f', file: 'a/area.test.ts', name: 'far', distance: 3 };
     const near = { id: 't', file: 'a/two.test.ts', name: 'near', distance: 0 };

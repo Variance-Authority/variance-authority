@@ -219,7 +219,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     if (row.kind === 'to-read') {
       const mine = row.callers!.filter((test) => own(test, row.file));
       regions.set(growId(row.file, row.key), { ...base, own: mine.length });
-      return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
+      return { region: { ...base, own: mine.length }, home: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
     const suites = unreadOf(row.file);
@@ -394,6 +394,18 @@ function standingOf(record: ReachRecord, row: Row, own: (test: ExecutionTest, fi
   if (reach === 'loaded') return { reach, kind: 'loaded-only' };
   // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.
   return { reach, kind: reach === 'unwalked' || reach === 'hole' ? 'unwalked' : 'unknown' };
+}
+
+/**
+ * A region's cases with those that took a part folded into it first, a touched part's before an untouched one's,
+ * each tier in the order given: a part's cases are a subset of its region's, and a limit must not cut them all.
+ */
+function takersFirst(cases: readonly CoveringTest[], parts: readonly Row[]): readonly CoveringTest[] {
+  const keys = (rows: readonly Row[]) => new Set(rows.flatMap((part) => part.callers!.map(declaredCaseKey)));
+  const touched = keys(parts.filter((part) => part.touched));
+  const took = keys(parts);
+  const tier = (test: CoveringTest) => (touched.has(declaredCaseKey(test)) ? 0 : took.has(declaredCaseKey(test)) ? 1 : 2);
+  return [...cases].sort((left, right) => tier(left) - tier(right));
 }
 
 /**
