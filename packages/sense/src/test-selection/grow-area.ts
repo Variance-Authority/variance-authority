@@ -88,7 +88,7 @@ export interface GrowArea {
   /** Ranked: a touched package first, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. */
   readonly unguarded: readonly GrowRegion[];
   readonly toRead: readonly GrowRegion[];
-  /** Every case a region to read cites, once, in the order the regions first cite them. */
+  /** Every case a region to read cites, once, in the order the regions first cite them, a neighbour's after every other row's. */
   readonly tests: readonly GrowTest[];
   /** Asked files no reading recorded and none declares cases in: nothing is known of them. */
   readonly unrecorded: readonly string[];
@@ -191,9 +191,14 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     tests.set(caseKey(test), { ref, file: test.file, name: test.name, ...(line === undefined ? {} : { line }) });
     return ref;
   };
+  // A neighbour to read cites last: a reader that leaves it out reads t1, t2, ... with no gap.
+  const refs = new Map(toRead.map((one) => [one, [] as string[]]));
+  for (const one of [...toRead.filter((row) => row.region.role !== 'neighbour'), ...toRead.filter((row) => row.region.role === 'neighbour')]) {
+    refs.set(one, one.cited.map(cite));
+  }
   return {
     unguarded: unguarded.map((one) => one.region),
-    toRead: toRead.map((one) => ({ ...one.region, tests: one.cited.map(cite) })),
+    toRead: toRead.map((one) => ({ ...one.region, tests: refs.get(one)! })),
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)),
     unnamed,

@@ -99,4 +99,15 @@ describe('the regions an area holds, and what guards each', () => {
 
     expect(answer.toRead).toEqual([expect.objectContaining({ own: 5, tests: ['t1', 't2', 't3'], foreign: { files: 1, cases: 1 } })]);
   });
+
+  it('cites the cases of a neighbour to read after every other row, so a reader that skips neighbours reads no gap', () => {
+    const area: ExecutionTest = { id: 'a', file: 'a/area.test.ts', name: 'area' };
+    const answer = growArea([reading('a/pay.ts', [
+      region('pay', 1, 3, [charges]),
+      region('split', 5, 7, [charges, usesFee, { ...usesFee, id: 'v', file: 'a/split.test.ts', name: 'splits' }]),
+      region('table', 9, 11, [area]),
+    ])], { ...ask, functions: ['pay'] });
+
+    expect(answer.toRead.map((row) => [row.name, row.role, row.tests])).toEqual([['pay', 'touched', ['t1']], ['split', 'neighbour', ['t1', 't3']], ['table', 'area', ['t2']]]);
+  });
 });

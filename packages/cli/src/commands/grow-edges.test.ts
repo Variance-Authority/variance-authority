@@ -28,6 +28,7 @@ interface Answer {
   readonly toRead: readonly { readonly name: string; readonly region: string; readonly own: number; readonly tests: readonly string[] }[];
   readonly tests: readonly { readonly name: string }[];
   readonly unrecorded: readonly string[];
+  readonly unindexed?: number;
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
 
@@ -98,6 +99,17 @@ describe('variance grow, over a diff and an area', () => {
       expect.objectContaining({ name: 'pay', region: 'branch', role: 'area', move: 'none' }),
       expect.objectContaining({ name: 'refund', role: 'touched', move: 'red' }),
     ]);
+  });
+
+  it('counts a changed file no suite can record in one line, and reads it as no part of the area', async () => {
+    const root = await checkout({ refundEdited: true });
+    const answer = await json(root, '--since', 'HEAD~1');
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.unrecorded).toEqual([]);
+    expect(answer.unindexed).toBe(1);
+    expect(out).toContain('\n1 changed file no suite records: not read\n');
+    expect(out).not.toContain('README.md');
   });
 
   it('refuses a diff that changed nothing', async () => {

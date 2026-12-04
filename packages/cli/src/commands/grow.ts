@@ -11,7 +11,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseBody } from '@variance-authority/sense';
+import { caseBody, languageOf } from '@variance-authority/sense';
 import { growArea, type GrowArea, type GrowReading, type GrowTest as AreaTest } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
@@ -30,6 +30,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   /** The suites whose records were read, nearest first. */
   readonly read: readonly string[];
   readonly tests: readonly GrowTest[];
+  /** Under `--since`: how many changed files no index parses, so no suite records them; none of them is read. */
+  readonly unindexed?: number;
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
@@ -38,7 +40,12 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const listed = request.since === undefined ? undefined : await listedChange(request.since, request.root);
   if (listed !== undefined && listed.lines.size === 0) throw nothingChanged(request.since!);
-  const area = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
+  const changed = request.files.length > 0 ? undefined : [...listed!.lines.keys()].sort(codeUnitOrder);
+  // A changed file no index parses is in no suite's record: it is counted, never read as a region.
+  const area = changed?.filter((file) => languageOf(file) !== undefined) ?? request.files;
+  if (changed !== undefined && area.length === 0) {
+    throw new OperatorError(`every file changed since \`${request.since!}\` is one no suite records (${changed.length}): there is no region to read.`);
+  }
   const answer = await coveringAnswer({
     command: 'covering',
     root: request.root,
@@ -80,5 +87,6 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     throw noFunction(area.join('`, `'), unnamed, { blocks });
   }
   const { unnamed: _, tests, ...rest } = said;
-  return { read, ...rest, tests: tests.map((test) => ({ ...test, story: storyCommand(test) })), refused };
+  const unindexed = changed === undefined ? {} : { unindexed: changed.length - area.length };
+  return { read, ...rest, tests: tests.map((test) => ({ ...test, story: storyCommand(test) })), ...unindexed, refused };
 }

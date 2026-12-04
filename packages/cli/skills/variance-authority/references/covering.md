@@ -481,6 +481,9 @@ other unguarded row, under its own heading: the record cannot say whether a test
 ran it, which is not the same as no test running it. A branch, loop, callback,
 nested function or other part of a function is counted on the function's row,
 and gets a row of its own when the record says something else of it, such as a
-branch no test ran. The
+branch no test ran. A neighbour already read licenses no move, so the text
+counts it on the last line instead of listing it; `--format json` keeps its
+row. Under `--since`, a changed file no index parses, such as Markdown or JSON,
+is in no record: one line counts those files, and none of them is read. The
 last line counts the rows by kind, and the same record prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

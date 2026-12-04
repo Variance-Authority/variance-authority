@@ -57,7 +57,7 @@ export interface GrowCheckout {
   readonly suites?: Readonly<Record<string, GrowIndex | null>>;
   /** No `variance.config.json`: the one record lies where a repository without suites keeps it. */
   readonly undeclared?: true;
-  /** A second commit that rewrites `refund`'s body, after the record. */
+  /** A second commit that rewrites `refund`'s body, after the record, and adds a README no suite can record. */
   readonly refundEdited?: true;
 }
 
@@ -118,7 +118,9 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     }
     if (options.refundEdited === true) {
       await write('packages/a/src/pay.ts', PAY.replace('  return -amount;', '  return 0 - amount;'));
-      git('commit', '--quiet', '-am', 'refund');
+      await write('packages/a/README.md', '# a\n');
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'refund');
     }
     return at;
   };

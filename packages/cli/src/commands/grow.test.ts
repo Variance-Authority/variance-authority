@@ -72,6 +72,16 @@ describe('variance grow', () => {
     expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n');
   });
 
+  it('prints a neighbour already read only as a count, and keeps its row in the JSON', async () => {
+    const root = await checkout();
+    const area = ['--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay'];
+    const { out } = await grow(root, ...area);
+
+    expect((await json(root, ...area)).toRead.map((row) => row.role)).toEqual(['touched', 'neighbour']);
+    expect(out).not.toContain('split.ts:1-3');
+    expect(out.trimEnd().split('\n').at(-1)).toMatch(/, 1 neighbour already read$/u);
+  });
+
   it('says it looked for unguarded regions when it found none', async () => {
     const root = await checkout();
     const { out } = await grow(root, '--file', 'packages/a/src/split.ts');
