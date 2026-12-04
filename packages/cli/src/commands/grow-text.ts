@@ -9,7 +9,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
-import type { GrowKind, GrowReading, GrowRegion } from '@variance-authority/sense/test-selection';
+import type { GrowArea, GrowKind, GrowReading, GrowRegion } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
@@ -146,26 +146,44 @@ function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<
   return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
 }
 
+/**
+ * Why the area licenses no answer, when it licenses none: no record read holds
+ * any asked file, every file a record holds is uninstrumented or a test file,
+ * or a `--function` names nothing recorded. Undefined when the area answers.
+ */
+export function growRefusal(
+  said: GrowArea,
+  area: readonly string[],
+  readings: readonly GrowReading[],
+  records: readonly GrowRecord[],
+): OperatorError | undefined {
+  if (said.unrecorded.length === area.length) return unheld(said.unrecorded[0]!, records[0]!);
+  if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
+    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+  }
+  return said.unnamed.length > 0 ? unnamedScopes(said.unnamed, readings, area) : undefined;
+}
+
 /** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
-export function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
+function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
   return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
 }
 
 /** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
-export function uninstrumented(file: string): OperatorError {
+function uninstrumented(file: string): OperatorError {
   return new OperatorError(
     `\`${file}\` is not instrumented: the run loaded it, and no line of it is recorded, so no region of it can be said.`,
   );
 }
 
 /** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */
-export function unheld(file: string, record: GrowRecord): OperatorError {
+function unheld(file: string, record: GrowRecord): OperatorError {
   const absentAt = record.changed?.find((change) => change.file === file)?.absentAt;
   return absentAt === undefined ? unloadedFile(file, record.from) : addedSince(file, record.from, absentAt);
 }
 
 /** A `--function` no recorded function or scope of the area answers to, named with the functions it has. */
-export function unnamedScopes(unnamed: readonly string[], readings: readonly GrowReading[], area: readonly string[]): OperatorError {
+function unnamedScopes(unnamed: readonly string[], readings: readonly GrowReading[], area: readonly string[]): OperatorError {
   const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
     .filter((region) => region.kind === 'function').map((region) => region.name));
   return new OperatorError(

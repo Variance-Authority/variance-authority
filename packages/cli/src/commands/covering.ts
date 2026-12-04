@@ -44,7 +44,6 @@ import {
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
-import { recordedExecutionFile } from './execution-input.js';
 import { recordedOrMainline, type FoundRecord, type RecordSource } from './suite-base.js';
 import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
@@ -54,14 +53,15 @@ import { motionFor, type CoveringMotion } from './covering-motion.js';
 import { scopeCases, type CoveringScope } from './covering-scope.js';
 import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
-import { heldText, placementFor, recordOf, type CoveringRange } from './covering-frame.js';
+import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
+import { missedSaid, recordAt } from './covering-read.js';
 import { ranOf, type CoveringRan } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
 import { lineStatus, type AskedLines } from './covering-lines.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
-import type { CoveringAt, CoveringOver, CoveringQuestion, ParsedCovering } from '../covering-args.js';
+import type { CoveringAt, CoveringQuestion, ParsedCovering } from '../covering-args.js';
 
 /**
  * How the answer is written. `text` reads; `refs` names every case once, for an
@@ -294,17 +294,14 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   if (request.since !== undefined && request.listed.lines.size === 0) throw nothingChanged(request.since);
   // `--execution` names its record, so nothing is asked of the share. Every other question reads the record every
   // base reader reads, and a handed text, an editor's repaint, reads it without waiting for the wire.
-  const handed = request.file !== undefined && request.since === undefined && (request.text !== undefined || request.held !== undefined);
+  const handed = request.since === undefined && (request.text !== undefined || request.held !== undefined);
   let found: FoundRecord | undefined;
   let from = request.execution;
   try {
-    if (from === undefined) {
-      found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
-      from = await recordedExecutionFile(request.root, request.suite, found.at);
-      request = { ...request, record: found.at };
-    }
-    record = await recordOf(request, from);
-    text = request.file !== undefined && request.since === undefined ? await heldText(request) : undefined;
+    if (request.execution === undefined) found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
+    ({ from, record } = await recordAt(request, found));
+    if (found !== undefined) request = { ...request, record: found.at };
+    text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
     const held = {
       text,
       placing: () => (placed ??= placementFor(request as CoveringAt, record?.snapshot, text)),
@@ -335,7 +332,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     // The refusal is the answer; a record that cannot be found again only leaves it without a note.
     const probes = from === undefined || !RECORD_SHAPED.has(error.kind ?? '') ? undefined : await gapOf(request, from, undefined);
     // No record was held: what the mainline answered is why, and the only thing a reader can act on.
-    const missed = found?.held === false ? found.source?.says : undefined;
+    const missed = missedSaid(found);
     if (probes === undefined && gap === undefined && missed === undefined) throw error;
     const said = [error.message, ...(probes === undefined ? [] : [probes.note]), ...(missed === undefined ? [] : [`${missed}.`])].join(' ');
     const kind = error.kind === undefined ? {} : { kind: error.kind };
@@ -346,12 +343,10 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     const listed = listedIn(answer);
     where = whereOver(where, listed, reached ?? listed);
   }
-  // Whole files read for `grow`, which prints no comparison, freshness, probes or gap: none of them is read.
-  if ('over' in request) return { ...answer, ...(found?.source === undefined ? {} : { source: found.source }) };
   // The comparison and the freshness stand on one read of where each test last ran.
   const runs = runsOnce(answer.from, request.root);
   const motion = await motionFor(request, answer.from, scope, full, runs);
-  const hops = answer.tests !== undefined && request.file !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
+  const hops = answer.tests !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
   // A whole file ranks its test files as a line does, over every case that called into one of its ranges.
   const called = answer.tests ?? (answer.ranges === undefined ? undefined : calledInto(answer.ranges));
   const files = called === undefined || whole === undefined ? undefined : coveringFiles(called, whole, hops?.byFile);
@@ -402,7 +397,7 @@ const RECORD_SHAPED: ReadonlySet<string> = new Set(['older', 'unloaded']);
  * The probes gap of the record `from`, with, for one asked file the record
  * holds, how its regions there stand against this build's cut.
  */
-async function gapOf(request: ParsedCovering | CoveringOver, from: string, index: ExecutionIndex | undefined): Promise<Covering['probes']> {
+async function gapOf(request: ParsedCovering, from: string, index: ExecutionIndex | undefined): Promise<Covering['probes']> {
   const gap = await probesGap(from, request.root, request.suite);
   if (gap === undefined) return undefined;
   // `covering --file` is where a note sends a reader for one file's cut, so when it compared none it says why, not where to ask.
