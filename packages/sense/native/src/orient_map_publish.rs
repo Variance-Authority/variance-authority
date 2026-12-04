@@ -11,7 +11,8 @@ use rayon::prelude::*;
 use super::*;
 use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
-use crate::publication_inputs::{self, Look, Seen};
+use crate::orient_map_inputs::Notes;
+use crate::publication_inputs;
 
 /// Fold the index at `index` into the code map and write it beside the index.
 /// When there is no package to fold, what is written beside the index is why,
@@ -59,16 +60,14 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
     if let (Some((head, basis)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted).map_err(fail)? {
+        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }
     }
     // Only a listed checkout can keep its map, so only its fold notes what it read.
-    let seen = listed.is_some().then(|| Arc::new(Seen::default()));
-    let mut emitted = Emitted::listed(&checkout, snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)));
-    if let Some(seen) = &seen { emitted = emitted.seeing(Arc::clone(seen)); }
-    let resolvers = Resolvers::over(tsconfig, None, emitted);
+    let notes = Notes::new(&checkout, listed.is_some());
+    let resolvers = notes.resolvers(snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)), tsconfig);
     let beside;
     let paths = match snapshot.as_ref() {
         Some(snapshot) => snapshot.paths,
@@ -78,12 +77,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let ((start, marks), attributes) = std::thread::scope(|scope| {
         let marks = scope.spawn(|| {
             snapshot.as_ref()?;
-            let attributes = seen.as_ref().and_then(|seen| {
-                let inputs = crate::held_listing::attribute_inputs(root)?;
-                inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-                Some(crate::held_listing::attribute_sources(&checkout, &inputs))
-            });
-            Some((crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None), attributes))
+            let attributes = notes.attributes(root);
+            Some((super::counted::marks(root, None), attributes))
         });
         let start = crate::orient_map_inputs::start(root, &layers_read, paths, &resolvers);
         let (marks, attributes) = marks.join().ok().flatten().unwrap_or((None, None));
@@ -95,10 +90,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
     let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
-    let inputs = seen.zip(attributes).map(|(seen, attributes)| {
-        let (disk, listed) = seen.taken(&checkout);
-        Inputs { env, tsconfig: configured, disk, listed, attributes }
-    });
+    let inputs = notes.inputs(attributes, env, configured);
     let (made, unmade, pages, placed) = match folded {
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),

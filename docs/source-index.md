@@ -57,21 +57,22 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   metadata, such as a compaction or a file touched without a change, keeps the
   map and binds it to the new index. So does an update whose changed files
   hold the same lines and the same imports as before. Any other edit to files
-  the map already counts, and a `package.json` that keeps its name and what
-  it offers, updates the map from what moved: only those files are read
-  again, only the packages they sit in are derived again, the steps over the
+  the map already counts, a file added to a package or deleted from one, and
+  a `package.json` that keeps its name and what it offers, updates the map
+  from what moved: only those files, and the files that import one that came
+  or went, are read again, only the packages they sit in are derived again, the steps over the
   whole package graph run only when a package's sums or its declared
   dependencies moved, and a `package.json` field the map does not read, or
   a workspace glob, rewrites only the small files that name what the map was
   folded from. The map is one file, so a page that changed, or a package's
   closure, rewrites it whole. The line then says how much, as `updated from
   what moved: packages derived again: 1, pages changed: 0, files rewritten:
-  map, state, basis, head`. A file added, deleted or no longer counted, a
-  package added or renamed, a git attributes file that changed, git starting
-  or stopping listing a file the index holds, and an index whose working
-  layer was folded into its base fold the map again, and the
-  line says which, as `folded whole, because a file was added or is no longer
-  counted`. With nothing to fold, the line
+  map, state, basis, head`. A package added or renamed, a git attributes file
+  that changed, git starting or stopping listing a file the index holds, and
+  an index whose working layer was folded into its base, and an added file
+  git did not say whether it marks generated, fold the map again, and the
+  line says which, as `folded whole, because a package's name or what
+  it offers moved`. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none
