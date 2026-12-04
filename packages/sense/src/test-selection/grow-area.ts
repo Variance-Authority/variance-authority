@@ -152,6 +152,8 @@ interface Row {
   /** The reading each of {@link records} came from, by its index in the readings. */
   readonly readings: number[];
   touched: boolean;
+  /** {@link records} joined. */
+  record?: ReachRecord;
   reach?: Reach;
   /** The cases that called in, each at its nearest crossing in any suite. */
   callers?: readonly CoveringTest[];
@@ -172,7 +174,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
   const { all, recorded, files, measured, frames } = joinedRows(readings);
-  for (const row of all) row.kind = kindOf(row, own);
+  for (const row of all) Object.assign(row, standingOf(row.record!, row, own));
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
   // A part folds into the region around it in its file when the record says the same of both: the same kind and
@@ -321,7 +323,7 @@ function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly 
   const all = [...rows.values()];
   for (const row of all) {
     const record = joinedRecord(row.records);
-    row.reach = reachOf(record);
+    row.record = record;
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
   }
   return { all, recorded, files, measured, frames };
@@ -360,11 +362,20 @@ function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string
   });
 }
 
-function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
-  if (row.reach === 'entered') return row.callers!.some((test) => own(test, row.file)) ? 'to-read' : 'foreign-only';
-  if (row.reach === 'loaded') return 'loaded-only';
+/**
+ * A region's reach and kind. Only foreign cases entering it is `foreign-only` while the record knows no own case
+ * did; an own case that ran it in a text an edit wrote over may have, so the region is `unknown`, said `overwritten`.
+ * An own case that stopped before it is known not to have entered: that leaves it `foreign-only`.
+ */
+function standingOf(record: ReachRecord, row: Row, own: (test: ExecutionTest, file: string) => boolean): { reach: Reach; kind: GrowKind } {
+  const reach = reachOf(record);
+  if (reach === 'entered') {
+    if (row.callers!.some((test) => own(test, row.file))) return { reach, kind: 'to-read' };
+    return (record.overwritten ?? []).some((test) => own(test, row.file)) ? { reach: 'overwritten', kind: 'unknown' } : { reach, kind: 'foreign-only' };
+  }
+  if (reach === 'loaded') return { reach, kind: 'loaded-only' };
   // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.
-  return row.reach === 'unwalked' || row.reach === 'hole' ? 'unwalked' : 'unknown';
+  return { reach, kind: reach === 'unwalked' || reach === 'hole' ? 'unwalked' : 'unknown' };
 }
 
 /**
