@@ -23,7 +23,7 @@ use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
 use crate::orient_map_read::Read;
-use crate::resolve::{Resolvers, Tsconfig};
+use crate::resolve::Tsconfig;
 use crate::emitted::{Emitted, Listing};
 use std::sync::Arc;
 use crate::orient_map_signals::signals;
