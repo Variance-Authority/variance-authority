@@ -2474,6 +2474,12 @@ reason share a sentence by kind, and each hole keeps its own with the cases that
 stopped short of it. `whyUnentered(stopped)` closes each: unwalked, a hole, or
 neither when the record cannot tell.
 
+`coveringChange(index, changed)` reads the regions a set of changed lines falls
+in, each with its cases, its passengers and the cases that stopped short of it.
+With `addresses` set each region also carries the address the case index
+keeps it by, the same in every record of its module, so a reader joins one
+region across several suites' records.
+
 Every seam here writes an `ExecutionIndex` into its snapshot. In the snapshot
 a crossing joins the whole test file, which is the granularity selection
 spends; in the index it joins the case.
