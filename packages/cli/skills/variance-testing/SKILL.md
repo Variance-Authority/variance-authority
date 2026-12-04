@@ -154,6 +154,11 @@ The process holds these rules:
 - **The stop is set by risk, never by a ratio.** A coverage percentage is
   reported; no decision reads it.
 
+What a test asserts, and how it reads, comes from the requirement, not the
+code: the rules and examples, the state machine the code does not declare, the
+invariants it keeps, and the rung a claim stands on are in
+[writing](references/writing.md).
+
 A change of behaviour then starts from the case you chose, before the code:
 
 1. Amend or replace it, or add one beside it.
