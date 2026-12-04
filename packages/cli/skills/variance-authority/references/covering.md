@@ -526,20 +526,21 @@ variance grow --file src/checkout/total.ts --closes 4ff790cad4 \
 ```
 
 The answer is `accepted` or `rejected` with one reason, read from the record
-and the test file. Nothing runs. The id is looked up in the area as it stood
-before the test ran, so take the same `--file`, `--since` or `--function` you
-asked `grow` with. The reasons, in the order they are checked:
+and the test file. Nothing runs. The id is looked up in the area as `grow`
+named it, before this test and any other test of its package entered the
+region, so take the same `--file`, `--since` or `--function` you asked `grow`
+with. The reasons, in the order they are checked:
 
 - the record holds no such case: run it first;
 - no `--cites`, or a cited line outside the test's own `it`;
 - the record does not show the test entering the region;
 - the test belongs to another package, and `grow` counts only the region's own;
-- the row is marked neither `red` nor `pin`, so `grow` licenses no test there;
 - a `red` test passed on the code as it is: it pins nothing the change does;
-- a `pin` failed on every attempt, or on some of them: unstable. This reads
-  the attempts of the one run the record holds, which are the runner's
-  retries. Another run is not read. A record that kept no attempts cannot say
-  whether a pin is stable, and the answer says so.
+- a `red` test the record does not say failed, or any other test over a record
+  that kept no attempts: unknown, since absent is not empty;
+- any other test, a `pin` most often, did not pass an attempt: unstable. This
+  reads the attempts of the one run the record holds, which are the runner's
+  retries. Another run is not read.
 
 An accepted test is named with the id it closed, and `grow`'s counts before
 the test and after it. Whether the cited line truly reads the region is your
