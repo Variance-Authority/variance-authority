@@ -7,7 +7,8 @@
 
 import type { GrowRejection } from '@variance-authority/sense/test-selection';
 import type { GrowClosed } from './grow-closes.js';
-import { countLine, place, plural } from './grow-text.js';
+import { plural } from '@variance-authority/help/tools';
+import { countLine, place } from './grow-text.js';
 
 /** Say the verdict as asked. */
 export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): string {

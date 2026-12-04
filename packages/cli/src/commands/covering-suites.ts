@@ -29,7 +29,7 @@ import { OperatorError, type RefusalKind } from '../exit.js';
 import { heldText } from './covering-frame.js';
 import { listedChange } from './covering-since.js';
 import { covering, type Covering, type CoveringFormat } from './covering.js';
-import { coveringText, formatCovering } from './covering-text.js';
+import { coveringJson, coveringText, formatCovering } from './covering-text.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import { marksOf, type GutterMark } from './covering-marks.js';
 import { evidenceGapText, GapRefusal, type EvidenceGap } from './evidence-gap.js';
@@ -164,7 +164,7 @@ export function formatCoveringAnswer(
   asked?: readonly string[],
 ): string {
   if (!('suites' in answer)) return formatCovering(answer, format, now, page, asked);
-  if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
+  if (format === 'json') return coveringJson(answer);
 
   const named = (one: SuiteAnswer): string => `${one.suite} (${one.kind})`;
   const next: string[] = [];

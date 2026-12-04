@@ -31,6 +31,14 @@ import { frameText, ranText } from './covering-fresh-text.js';
 import type { Covering, CoveringFormat, CoveringTarget, StatedChange } from './covering.js';
 
 /**
+ * The answer as JSON, without each region's `address`: the key `grow` joins one region across records by,
+ * internal to the case index and spelled with NUL separators, so no reader of covering is handed it.
+ */
+export function coveringJson(answer: object): string {
+  return `${JSON.stringify(answer, (key, value: unknown) => (key === 'address' ? undefined : value), 2)}\n`;
+}
+
+/**
  * Say the answer in the shape the caller asked for.
  *
  * @param now The clock the answer is dated against, in ms.
@@ -41,7 +49,7 @@ import type { Covering, CoveringFormat, CoveringTarget, StatedChange } from './c
  */
 export function formatCovering(answer: Covering, format: CoveringFormat, now: number, page: Page = FIRST_PAGE, asked?: readonly string[]): string {
   if (format === 'refs') return formatCoveringRefs(answer);
-  if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
+  if (format === 'json') return coveringJson(answer);
   const { lines, next } = coveringText(answer, now, page, asked);
   return `${[...lines, ...next].join('\n')}\n`;
 }

@@ -12,7 +12,7 @@ import { caseBody, recordedEnds } from '@variance-authority/sense';
 import { growCloses, type ClaimedCase, type GrowClaim, type GrowVerdict } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
-import { readArea } from './grow.js';
+import { readArea } from './grow-readings.js';
 
 export interface GrowClosed extends GrowVerdict {
   /** The suites whose records were read, nearest first. */
@@ -22,12 +22,12 @@ export interface GrowClosed extends GrowVerdict {
 
 /** The verdict on the claim `request.closes` makes, refused when no region of the area has its id. */
 export async function growClosed(request: ParsedGrow & { readonly closes: GrowClaim }): Promise<GrowClosed> {
-  const { readings, ask, read, from, refused, said } = await readArea(request);
+  const { readings, ask, read, records, refused, said } = await readArea(request);
   const { closes } = request;
   // Each reading's record is decoded once, and only when the verdict asks how the case ended in it.
   const ends = new Map<number, ReturnType<typeof recordedEnds>>();
   const endsIn = (at: number) => {
-    if (!ends.has(at)) ends.set(at, recordedEnds(readFileSync(from[at]!), closes.test.file, closes.test.name));
+    if (!ends.has(at)) ends.set(at, recordedEnds(readFileSync(records[at]!.from), closes.test.file, closes.test.name));
     return ends.get(at);
   };
   const body = caseBody(request.root, closes.test.file, closes.test.name);

@@ -20,7 +20,7 @@ import { regionKey } from './coverage-count.js';
 import { declaredCaseKey, joinedRecord, outermostOf, reachOf, regionRecord, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
-import type { CoveringChange, CoveringRegion } from './covering-change.js';
+import { unheldLines, type CoveringChange, type CoveringRegion } from './covering-change.js';
 import { nearerTest, type CoveringTest, type ExecutionBlock, type ExecutionTest } from './reverse.js';
 import { matchedThrough } from './case-motion.js';
 import type { Hunk } from './placed.js';
@@ -34,7 +34,7 @@ export type GrowMove = 'red' | 'pin' | 'none';
 
 /** One suite's reading of the area. */
 export interface GrowReading {
-  /** Every region of the asked files, each with its address (`coveringChange` with `addresses`). */
+  /** Every region of the asked files, each with its address, as `coveringChange` reads it. */
   readonly changes: readonly CoveringChange[];
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
@@ -132,6 +132,11 @@ export interface GrowArea {
   readonly uninstrumented: readonly string[];
   /** Asked test files: a record declares their cases and measured no line of them. A test file is not code a test guards, so it has no row. */
   readonly testFiles: readonly { readonly file: string; readonly cases: number }[];
+  /**
+   * Per file, the changed lines no region of its frame's record holds, in that record's numbers: the record cannot
+   * say whether a case runs them. None under `functions`, whose scopes hold no line outside every region.
+   */
+  readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
 }
@@ -166,7 +171,7 @@ const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
-  const { all, recorded, files, measured } = joinedRows(readings);
+  const { all, recorded, files, measured, frames } = joinedRows(readings);
   for (const row of all) row.kind = kindOf(row, own);
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
@@ -254,6 +259,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
+    unplaced: ask.functions === undefined ? unplacedOf(readings, frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
   };
@@ -285,7 +291,7 @@ export interface GrowCallers {
 }
 
 /** Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in one cut, through the diff (`toFrame`) across two. */
-function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string> } {
+function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number> } {
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
@@ -318,7 +324,7 @@ function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly 
     row.reach = reachOf(record);
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
   }
-  return { all, recorded, files, measured };
+  return { all, recorded, files, measured, frames };
 }
 
 /** The rows of `area` counted by kind. */
@@ -343,6 +349,15 @@ export function framesOf(readings: readonly Pick<GrowReading, 'changes'>[]): Rea
     for (const change of changes) if (change.regions.length > 0 && !frames.has(change.file)) frames.set(change.file, at);
   }
   return frames;
+}
+
+/** Each file's changed lines no region of its frame's record holds, as `covering --since` counts them. */
+function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string, number>): GrowArea['unplaced'] {
+  return [...frames].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
+    const reading = readings[at]!;
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    return lines.length === 0 ? [] : [{ file, lines }];
+  });
 }
 
 function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {

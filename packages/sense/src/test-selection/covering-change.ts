@@ -5,6 +5,7 @@
  * stopped before it.
  */
 import type { Relations } from '@variance-authority/core/relate';
+import type { LineRange } from './diff-lines.js';
 import { regionAddresses } from './case-motion.js';
 import { ownedBlocks } from './shadowed.js';
 import { stoppedIn } from './stopped.js';
@@ -49,7 +50,7 @@ export interface CoveringRegion {
   readonly stopped?: readonly ExecutionTest[];
   /** Cases whose run of the region is not known, none of them named; see `overwritten.ts`. */
   readonly overwritten?: readonly ExecutionTest[];
-  /** Under {@link CoveringChangeOptions.addresses}: the address the case index carries the region by, one region's in every record of its module (`regionAddresses`). */
+  /** The address the case index carries the region by, one region's in every record of its module (`regionAddresses`): a reader joins one region across several records by it. */
   readonly address?: string;
 }
 
@@ -80,8 +81,6 @@ export interface CoveringChangeOptions {
    * crossing stands, which is the record as written.
    */
   readonly relations?: Relations;
-  /** Give each region its address, for a reader that joins one region across several records. */
-  readonly addresses?: true;
 }
 
 /**
@@ -121,10 +120,10 @@ export function coveringChange(
 
     const stopped = stoppedIn(index, module, options.relations);
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
-    const addresses = options.addresses === true ? regionAddresses(module.blocks).map(([address]) => address) : undefined;
+    const addresses = regionAddresses(module.blocks).map(([address]) => address);
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
-      .map((block, at) => ({ block, address: addresses?.[at] }))
+      .map((block, at) => ({ block, address: addresses[at] }))
       .filter(({ block }) =>
         block.source && ranges.some((range) => block.startLine <= range.end && range.start <= block.endLine),
       )
@@ -143,4 +142,25 @@ export function coveringChange(
     answers.push({ file, recorded: true, regions, cases });
   }
   return answers;
+}
+
+/**
+ * The changed lines no recorded region holds, as ranges: each changed range less every region's lines, so a range
+ * a region only partly holds keeps the rest. The record cannot say whether any case runs them.
+ */
+export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly LineRange[] {
+  const held = [...regions].sort((a, b) => a.startLine - b.startLine);
+  return ranges.flatMap((range) => {
+    const rest: LineRange[] = [];
+    let from = range.start;
+    for (const region of held) {
+      if (region.endLine < from) continue;
+      if (region.startLine > range.end) break;
+      if (region.startLine > from) rest.push({ start: from, end: region.startLine - 1 });
+      from = region.endLine + 1;
+      if (from > range.end) break;
+    }
+    if (from <= range.end) rest.push({ start: from, end: range.end });
+    return rest;
+  });
 }

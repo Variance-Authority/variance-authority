@@ -7,8 +7,13 @@
  * row whole.
  */
 
-import { GROW_KINDS, growCounts, type GrowCounts, type GrowRegion } from '@variance-authority/sense/test-selection';
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import { plural } from '@variance-authority/help/tools';
+import { GROW_KINDS, growCounts, type GrowCounts, type GrowReading, type GrowRegion } from '@variance-authority/sense/test-selection';
+import { OperatorError } from '../exit.js';
+import { addedSince, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
+import type { GrowRecord } from './grow-readings.js';
 
 /** Say the answer as asked. */
 export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
@@ -138,6 +143,30 @@ function said(region: GrowRegion): string {
   }
 }
 
-export function plural(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
+export function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
+  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
+}
+
+/** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
+export function uninstrumented(file: string): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is not instrumented: the run loaded it, and no line of it is recorded, so no region of it can be said.`,
+  );
+}
+
+/** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */
+export function unheld(file: string, record: GrowRecord): OperatorError {
+  const absentAt = record.changed?.find((change) => change.file === file)?.absentAt;
+  return absentAt === undefined ? unloadedFile(file, record.from) : addedSince(file, record.from, absentAt);
+}
+
+/** A `--function` no recorded function or scope of the area answers to, named with the functions it has. */
+export function unnamedScopes(unnamed: readonly string[], readings: readonly GrowReading[], area: readonly string[]): OperatorError {
+  const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
+    .filter((region) => region.kind === 'function').map((region) => region.name));
+  return new OperatorError(
+    `${unnamed.map((name) => `\`${name}\``).join(', ')} is not a recorded function or scope of \`${area.join('`, `')}\`. ` +
+      `It has ${names.size === 0 ? 'none' : [...names].sort(codeUnitOrder).join(', ')}. Ask with --file alone to see every region.`,
+  );
 }
