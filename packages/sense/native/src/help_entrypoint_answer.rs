@@ -21,7 +21,8 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
             ("pkg.openOff", 4),
             ("open.subpath", 4),
             ("open.entryOff", 4),
-            ("pub.usedByOff", 4),
+            ("pub.sitesOff", 4),
+            ("use.by", 4),
             ("pub.doc", 4),
             ("deep.specifier", 4),
             ("deep.by", 4),
@@ -35,7 +36,6 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
             ("names.name", 4),
             ("pub.name", 4),
             ("pub.kind", 4),
-            ("pub.uses", 4),
         ],
     )?;
     let surface = Surface(&rows);
@@ -181,7 +181,7 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
     } else {
         let mut names = Sites::just(format!("{} — {}", entry.spec, count(entry.names, "name")));
         names.lines.push(String::new());
-        for row in rows.range("open.entryOff", entry.row)? {
+        for row in rows.entries_of(entry.row)? {
             names.lines.push(entry_line(&rows, row)?);
         }
         names
@@ -200,14 +200,14 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
 fn entry_line(rows: &Rows, row: usize) -> Option<String> {
     let name = rows.string("names.name", rows.number("pub.name", row)? as usize)?;
     let kind = rows.string("pub.kind", row)?;
-    let uses = rows.number("pub.uses", row)? as usize;
+    let uses = rows.uses(row)?;
     let read = if uses == 0 {
         "no other package imports it by its published path".to_owned()
     } else {
         format!(
             "{} by published path from {}",
             count(uses, "import"),
-            count(rows.range("pub.usedByOff", row)?.len(), "other package")
+            count(rows.used_by(row)?.len(), "other package")
         )
     };
     let doc = rows.optional("pub.doc", row)?.map_or_else(

@@ -43,7 +43,10 @@ export interface StoreUse {
   readonly name?: string;
 }
 
-/** `Entry`, with its uses as {@link StoreUse}. */
+/**
+ * `Entry`, with its uses as {@link StoreUse}, short of who uses it and how
+ * often: a reader counts those off the sites.
+ */
 export interface StoreEntry {
   readonly name: string;
   readonly kind: string;
@@ -52,8 +55,6 @@ export interface StoreEntry {
   readonly line: number;
   readonly signature?: string;
   readonly doc?: string;
-  readonly usedBy: readonly string[];
-  readonly uses: number;
   readonly sites: readonly StoreUse[];
   readonly throughDefault: readonly StoreUse[];
   readonly mention?: { readonly at: string; readonly line: number; readonly text: string };

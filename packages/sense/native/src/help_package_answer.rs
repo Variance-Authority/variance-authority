@@ -40,7 +40,8 @@ pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
             ("pkg.openOff", 4),
             ("open.subpath", 4),
             ("open.entryOff", 4),
-            ("pub.usedByOff", 4),
+            ("pub.sitesOff", 4),
+            ("use.by", 4),
             ("pub.doc", 4),
             ("deep.specifier", 4),
             ("deep.by", 4),
@@ -199,7 +200,7 @@ impl<'a> Surface<'a> {
         let mut used = 0;
         let mut documented = 0;
         for entry in entries.clone() {
-            used += usize::from(!self.0.range("pub.usedByOff", entry)?.is_empty());
+            used += usize::from(!self.0.used_by(entry)?.is_empty());
             documented += usize::from(self.0.number("pub.doc", entry)? != crate::help_store::NONE);
         }
         Some(Opening {
