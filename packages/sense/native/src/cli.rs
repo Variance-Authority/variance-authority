@@ -90,7 +90,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
     };
     let text = match question {
         Question::Packages(page) => Ok(help_package_answer::packages(&mut file, &page)?),
-        Question::Gaps => Ok(help_package_answer::gaps(&mut file)?),
+        Question::Gaps => Ok(crate::help_gaps_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
         Question::Discover(request) => {
             if root != published.graph_root { return None }

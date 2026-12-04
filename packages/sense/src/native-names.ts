@@ -1,5 +1,5 @@
 /**
- * `symbol` and `uses` answered by the addon, with the same reading the
+ * `symbol`, `uses` and `gaps` answered by the addon, with the same reading the
  * standalone executable answers them with, over the help store a tool holds.
  */
 
@@ -70,6 +70,15 @@ export function answerSymbol(root: string, store: Uint8Array, asked: NameAsked, 
 /** `uses`'s answer about `asked.name`, as {@link answerSymbol} reads it, cut at `asked.limit`. */
 export function answerUses(root: string, store: Uint8Array, asked: NameAsked, layer?: Uint8Array): NameAnswer | undefined {
   return answered(root, (opened) => entry('answerUses')(root, opened, store, asked, layer ?? null));
+}
+
+/**
+ * `gaps`' answer, read from the help store `store` and the layer `layer` over
+ * it, as the standalone executable reads it. A row that does not read throws,
+ * saying why.
+ */
+export function answerGaps(store: Uint8Array, layer?: Uint8Array): string {
+  return entry('answerGaps')(store, layer ?? null);
 }
 
 /** `answer` over the index of `root`, opened once for the question. */

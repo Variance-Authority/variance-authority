@@ -1,5 +1,5 @@
 import { PassThrough } from 'node:stream';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ afterAll(INDEXED.remove);
 function call(name: string, args: Record<string, unknown> = {}): string {
   const tool = HELP_TOOLS.find((candidate) => candidate.name === name);
   if (tool === undefined) throw new Error(`no tool named \`${name}\``);
-  return name === 'docs_symbol' || name === 'docs_uses' ? tool.run(INDEXED.help, args, { root: INDEXED.root }) : tool.run(READING, args);
+  return name === 'docs_symbol' || name === 'docs_uses' || name === 'docs_gaps' ? tool.run(INDEXED.help, args, { root: INDEXED.root }) : tool.run(READING, args);
 }
 
 describe('the question that takes no argument', () => {
@@ -278,9 +278,34 @@ describe('the gap', () => {
     expect(call('docs_gaps')).not.toContain('widths');
   });
 
-  it('says so plainly when there is no gap', () => {
+  it('says so plainly when there is no gap', async () => {
+    const source = await mkdtemp(join(tmpdir(), 'help-no-gap-'));
+    const files: Record<string, string> = {
+      'package.json': JSON.stringify({ name: 'no-gap', private: true, workspaces: ['packages/*'] }),
+      'packages/kit/package.json': JSON.stringify({ name: 'kit', type: 'module', exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } } }),
+      'packages/kit/tsconfig.json': JSON.stringify({ compilerOptions: { rootDir: './src', outDir: './dist' } }),
+      'packages/kit/src/index.ts': '/** Twice `value`. */\nexport function twice(value: number): number { return value * 2; }\n',
+      'packages/app/package.json': JSON.stringify({ name: 'app', type: 'module', dependencies: { kit: '*' } }),
+      'packages/app/src/main.ts': "import { twice } from 'kit';\n\nexport const four = twice(2);\n",
+    };
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(source, path)), { recursive: true });
+      await writeFile(join(source, path), text);
+    }
+    const documented = await indexedCopy(source);
+    try {
+      const tool = HELP_TOOLS.find((candidate) => candidate.name === 'docs_gaps')!;
+      expect(tool.run(documented.help, {}, { root: documented.root })).toContain('carries documentation');
+    } finally {
+      await documented.remove();
+      await rm(source, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the published store, and refuses a value no store holds', () => {
+    // One answer to the question, the one `variance ask gaps` gives: the addon reads the rows and any layer over them.
     const tool = HELP_TOOLS.find((candidate) => candidate.name === 'docs_gaps')!;
-    expect(tool.run({ ...READING, packages: [] }, {})).toContain('carries documentation');
+    expect(() => tool.run({ ...READING }, {})).toThrow(/reads a published workspace snapshot, and this host holds none/);
   });
 });
 
