@@ -147,6 +147,12 @@ pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&
     write(path, over, kept, segments, replaced, working, None)
 }
 
+/// [`written`] of the same source facts as the index published as `other`, another checkout's this one
+/// stood on and read nothing past: the publications made from that one's facts are this one's too.
+pub(crate) fn written_as(path: &str, over: Over, other: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, over, kept, segments, replaced, working, crate::index_chain::content_identity(other))
+}
+
 /// A proven metadata-only rewrite or compaction. The exact expected manifest
 /// still guards the write; only derived publications retain their identity.
 pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {

@@ -30,6 +30,9 @@ pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
 const META: usize = 9;
+const ROOT: usize = 0;
+const GRAPH_ROOT: usize = 1;
+pub(crate) const GRAPH: usize = 2;
 const GENERATED_AT: usize = 3;
 const INDEX: usize = 7;
 
@@ -159,6 +162,24 @@ pub(crate) fn restamped<'a>(bytes: &'a [u8], generated_at: &'a str, index: Optio
     let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
     meta[GENERATED_AT] = Some(generated_at);
     if let Some(index) = index { meta[INDEX] = Some(index); }
+    let mut columns = Vec::from(head_columns(&meta));
+    columns.extend(stored.copied(|name| !is_head(name)));
+    Ok(segment::encode_as(FORMAT, VERSION, columns))
+}
+
+/// The same store answered for checkout `to` rather than `from`: the head's root and graph root, under `from`,
+/// are spelled under `to`, and every column but the head's is copied as it is. Its rows hold no absolute path.
+pub(crate) fn rerooted(bytes: &[u8], from: &str, to: &str) -> Result<Vec<u8>, String> {
+    let stored = Stored::open_as(bytes, FORMAT, VERSION)?;
+    let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
+    let moved: [Option<String>; 2] = [ROOT, GRAPH_ROOT].map(|field| {
+        let rest = meta[field]?.strip_prefix(from)?;
+        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
+    });
+    for (field, moved) in [ROOT, GRAPH_ROOT].into_iter().zip(&moved) {
+        if moved.is_none() { return Err(format!("a help store head whose roots do not lie under {from}")); }
+        meta[field] = moved.as_deref();
+    }
     let mut columns = Vec::from(head_columns(&meta));
     columns.extend(stored.copied(|name| !is_head(name)));
     Ok(segment::encode_as(FORMAT, VERSION, columns))

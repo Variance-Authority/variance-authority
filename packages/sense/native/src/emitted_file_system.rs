@@ -9,7 +9,6 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 
 use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
@@ -20,15 +19,6 @@ use crate::publication_inputs::Look;
 
 pub(super) fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
-}
-
-pub(crate) fn file_metadata_stamp(meta: &std::fs::Metadata) -> String {
-    let len = meta.len();
-    match meta.modified().map(|at| at.duration_since(UNIX_EPOCH)) {
-        Ok(Ok(since)) => format!("{}:{len}", since.as_nanos()),
-        Ok(Err(before)) => format!("-{}:{len}", before.duration().as_nanos()),
-        Err(_) => format!("unknown:{len}"),
-    }
 }
 
 type ProjectStamps = Arc<DashMap<PathBuf, String>>;
@@ -71,6 +61,8 @@ impl Emitted {
 
     /// What a retained project lookup can read at this spelling. The contents of a directory
     /// are probed by name, so its existence is enough. An emitted file is stamped at its source.
+    /// A file is stamped by its bytes, never by when it was written, so another checkout of the
+    /// same files reads the same stamp.
     pub(crate) fn project_stamp(&self, root: &Path, path: &Path) -> String {
         let logical = root.join(path);
         let file = match self.origin(&logical) {
@@ -81,9 +73,10 @@ impl Emitted {
         };
         let Ok(meta) = std::fs::metadata(&file) else { return "absent".to_owned() };
         if meta.is_dir() { return "directory".to_owned(); }
+        let Ok(bytes) = std::fs::read(&file) else { return "unreadable".to_owned() };
         let real = file.canonicalize().unwrap_or(file);
         let name = real.strip_prefix(root).unwrap_or(&real).to_string_lossy();
-        format!("{}:{}", file_metadata_stamp(&meta), name.replace('\\', "/"))
+        format!("{}:{}", crate::help_store::graph_digest(&bytes), name.replace('\\', "/"))
     }
 }
 

@@ -330,6 +330,10 @@ impl GitTree {
         loop {
             let (updated, lost) = once(true)?;
             if !lost || attempts == WRITER_ATTEMPTS {
+                // An index that stood on another's starts its publications from those beside it.
+                if let (Some(from), None) = (&updated.from, &updated.refused) {
+                    crate::publication_seed::seeded(from, &options.index, &options.root);
+                }
                 return Ok(updated);
             }
             attempts += 1;

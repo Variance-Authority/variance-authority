@@ -1747,7 +1747,10 @@ primary checkout's, for later updates and for `variance ask grep`, which skips a
 file its signatures rule out; checkouts sharing a cache that start from
 different checkouts each keep theirs. When that checkout, or the primary
 checkout, was itself started this way, the stores it started from are listed
-after it. With no such index, it reads
+after it. The publications beside that index, the code map, the dependency
+lexicon and the questions, are copied beside the new one where it has none of
+its own, so each one's next update keeps it or updates it from what differs
+rather than making it again. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
 published: it is asked as the update starts when the index is missing or

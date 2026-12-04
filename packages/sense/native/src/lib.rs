@@ -133,6 +133,7 @@ mod listing;
 mod loads;
 mod log;
 mod publication_inputs;
+mod publication_seed;
 mod louvain;
 mod mainline_kept;
 mod members;
