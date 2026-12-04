@@ -33,6 +33,21 @@ pub(crate) enum Committed {
     Large(u64),
 }
 
+impl Committed {
+    /// The blob's bytes, or why `file` is not read, in the scan's words; a blob
+    /// over `largest` is declined as the scan declines it.
+    pub(crate) fn bytes(self, file: &str, largest: u64) -> Result<Vec<u8>, String> {
+        match self {
+            Committed::Blob(bytes) => Ok(bytes),
+            Committed::NotHeld => Err(not_held(file)),
+            Committed::Rewritten(why) => Err(why),
+            // Checkout would have smudged the pointer, as the scan says.
+            Committed::Pointer => Err(crate::lfs::checked_out(file)),
+            Committed::Large(size) => Err(crate::acquire::too_large(file, size, largest)),
+        }
+    }
+}
+
 /// The one read of files the checkout leaves out, each by the blob id its
 /// caller holds — the listing's, or the index's ([`LeftOut::read_all`]): declined
 /// where checkout would rewrite it, not held where the store lacks it, and
@@ -99,14 +114,7 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
         let committed = Lazy::new(root).read_all(&asked, largest);
         for (at, committed) in missing.into_iter().zip(committed) {
             let file = &paths[at];
-            texts[at] = Ok(committed.map(|committed| match committed {
-                Committed::Blob(bytes) => Ok(text(bytes)),
-                Committed::NotHeld => Err(not_held(file)),
-                Committed::Rewritten(why) => Err(why),
-                // Checkout would have smudged the pointer, as the scan says.
-                Committed::Pointer => Err(crate::lfs::checked_out(file)),
-                Committed::Large(size) => Err(crate::acquire::too_large(file, size, largest)),
-            }));
+            texts[at] = Ok(committed.map(|committed| committed.bytes(file, largest).map(text)));
         }
     }
     texts.into_iter().map(|text| text.unwrap_or(None)).collect()
@@ -260,6 +268,20 @@ impl Lazy {
     /// blob at a time, and reads a file the disk holds at any size.
     pub(crate) fn read(&self, file: &str) -> Option<Committed> {
         self.read_all(&[file], u64::MAX).pop().flatten()
+    }
+
+    /// The bytes of `file`, relative to the root, whole: off the disk, or,
+    /// where the disk does not hold it, the blob the checkout left out; `None`
+    /// where neither holds it, and why it is not read where the disk refuses
+    /// it or git's blob is not the file checkout writes ([`Committed::bytes`]).
+    pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, String> {
+        match std::fs::read(self.root.join(file)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.read(&index_spelling(file)).map(|committed| committed.bytes(file, u64::MAX)).transpose()
+            }
+            Err(error) => Err(format!("{file} does not read: {error}")),
+        }
     }
 
     /// The bytes of the file at `path` under the root: off the disk, or, where

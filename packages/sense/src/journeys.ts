@@ -372,13 +372,23 @@ export function linesThen(root: string, commit: string, file: string, lines: rea
   return entry('linesThen')(root, commit, file, [...lines]);
 }
 
+/** The lines of a case's `it`, or why the file that declares it is not read. */
+export type CaseBody = { readonly line: number; readonly end: number } | { readonly unread: string };
+
 /**
  * The lines of the `it` that declares the case `name` in the test file `file`
- * under `root`, as the checkout has it; `null` when the file does not read or
- * declares no body for it, as a shared or data-driven suite does not.
+ * under `root`, as the checkout has it: off the disk, or for a file a sparse
+ * checkout leaves out of the working tree, its committed blob. Why the file is
+ * not read where git holds no blob for it, as a `blob:none` clone leaves one,
+ * its blob is not the file checkout writes, or the disk refuses it; `null`
+ * when neither holds the file, or it declares no body for the case, as a
+ * shared or data-driven suite does not.
  */
-export function caseBody(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null {
-  return entry('caseBody')(root, file, name) ?? null;
+export function caseBody(root: string, file: string, name: string): CaseBody | null {
+  const body = entry('caseBody')(root, file, name);
+  if (body?.unread != null) return { unread: body.unread };
+  if (body?.line == null || body.end == null) return null;
+  return { line: body.line, end: body.end };
 }
 
 /**

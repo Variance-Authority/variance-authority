@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use crate::chain_lookup::{fold, At};
 use crate::commit_text::{absent, contents, Blob};
 use crate::compact::Layer;
-use crate::git_store::{not_held, Committed, LeftOutLazily};
+use crate::git_store::LeftOutLazily;
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
@@ -204,23 +204,11 @@ struct Read {
 /// the scan fails it ([`crate::lfs::checked_out`]), never parsed as source; so
 /// does a file the system will not read, a left-out blob git's objects do not
 /// hold, or one checkout would rewrite, each with its reason.
-pub(crate) fn on_disk(left_out: &LeftOutLazily, root: &str, file: &str) -> Result<Option<String>, String> {
-    let bytes = match std::fs::read(Path::new(root).join(file)) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => match left_out.read(file) {
-            // `read` takes a blob at any size, as the disk does: none is large.
-            None | Some(Committed::Large(_)) => return Ok(None),
-            Some(Committed::Blob(bytes)) => bytes,
-            Some(Committed::NotHeld) => return Err(not_held(file)),
-            Some(Committed::Rewritten(why)) => return Err(why),
-            Some(Committed::Pointer) => return Err(crate::lfs::checked_out(file)),
-        },
-        Err(error) => return Err(format!("{file} does not read: {error}")),
-    };
-    match String::from_utf8(bytes) {
-        Ok(text) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
-        Ok(text) => Ok(Some(text)),
-        Err(_) => Ok(None),
+pub(crate) fn on_disk(left_out: &LeftOutLazily, file: &str) -> Result<Option<String>, String> {
+    match left_out.file(file)?.map(String::from_utf8) {
+        Some(Ok(text)) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
+        Some(Ok(text)) => Ok(Some(text)),
+        Some(Err(_)) | None => Ok(None),
     }
 }
 
@@ -268,7 +256,7 @@ impl Graph {
                     let file = graph.files[id as usize].as_str();
                     let text = match then.get(file) {
                         Some(then) => then.clone(),
-                        None if code(file) => on_disk(&left_out, root, file)?,
+                        None if code(file) => on_disk(&left_out, file)?,
                         None => None,
                     };
                     let Some(parsed) = text.filter(|_| code(file)).and_then(|text| parse(file, &text)) else {

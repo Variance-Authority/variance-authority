@@ -452,6 +452,6 @@ export interface NativeJourneys {
   testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
-  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
-  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it, or why that file is not read. */
+  caseBody?(root: string, file: string, name: string): { readonly line?: number | null; readonly end?: number | null; readonly unread?: string | null } | null;
 }

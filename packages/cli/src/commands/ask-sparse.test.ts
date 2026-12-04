@@ -37,6 +37,9 @@ const FILES: Readonly<Record<string, string>> = {
     "import { alphaCheckout } from '../../a/src/index.js';\nimport { BETA_LIMIT, computeTotal } from '../../b/src/index.js';\n\n/** Reports the gamma total against the limit. */\nexport function gammaReport(prices: number[]): string {\n  return `${alphaCheckout(prices)} ${computeTotal(prices)} of ${BETA_LIMIT}`;\n}\n",
 };
 
+/** The question whose answer packs the recorded case's body. */
+const ORIENT = 'ask orient --files packages/b/src/total.ts:2 --budget 2000';
+
 /** The questions a full checkout and a sparse one must answer alike. */
 const QUESTIONS: readonly (readonly string[])[] = [
   ['ask', 'symbol', '--name', 'computeTotal'],
@@ -50,7 +53,7 @@ const QUESTIONS: readonly (readonly string[])[] = [
   ['ask', 'search', '--query', 'gamma report'],
   ['ask', 'grep', '--query', 'computeTotal', '--from', 'packages/b'],
   ['ask', 'grep', '--query', 'computeTotal', '--from', 'packages/'],
-  ['ask', 'orient', '--files', 'packages/b/src/total.ts:2', '--budget', '2000'],
+  ORIENT.split(' '),
   ['journeys', '--file', 'packages/b/src/total.ts'],
 ];
 
@@ -141,6 +144,8 @@ describe('a sparse checkout asked about paths outside its cone', () => {
   it('answers every question as a full checkout of the same commit does', { timeout: 120_000 }, async () => {
     unwatched();
     const full = await answers(clone('full', [], false));
+    expect(full.journeys).toMatch(/^journeys: 1 case walked; a caller is placed for 1 of the 1 functions/);
+    expect(full[ORIENT]).toContain('==> packages/b/test/total.test.ts:3-5  case `sums`, which ran the line <==');
     unwatched();
     const sparse = await answers(clone('sparse', [], []));
     expect(sparse).toEqual(full);
@@ -158,7 +163,8 @@ describe('a sparse checkout asked about paths outside its cone', () => {
     unwatched();
     const root = clone('partial', ['--filter=blob:none', '--sparse'], []);
     const said = await answers(root);
-    expect(said.journeys).toBe('journeys: not prepared: packages/b/test/total.test.ts is not held: the checkout leaves it out of the working tree, and git\'s objects hold no blob for it');
+    // The walk reads its files in parallel, and names the first it finds not held.
+    expect(said.journeys).toMatch(/^journeys: not prepared: packages\/b\/(src\/total|test\/total\.test)\.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it$/);
     expect(said['ask uses --name computeTotal']).toMatch(/packages\/b\/src\/total\.ts is not held|are not held: .*packages\/b\/src\/total\.ts/);
   });
 });
