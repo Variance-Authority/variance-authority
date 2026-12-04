@@ -10,7 +10,14 @@ use std::path::{Path, PathBuf};
 
 /// Start every publication `index` lacks from the one beside `from`, the index it was seeded from, for
 /// checkout `root`. What could not be taken is left to be made here, as it would be with no seed at all.
+///
+/// Every publication is written under its index's writer lock, so the seed holds both: this checkout's, from
+/// the check that a publication is not here until it is in place, so no writer here publishes in between and
+/// is replaced; then the donor's, so what is copied is one generation of each, never one file of a
+/// publication from before a republish and another from after. No writer holds two, so the order cannot cross.
 pub(crate) fn seeded(from: &str, index: &str, root: &str) {
+    let Ok(Some(_ours)) = crate::log::Locked::at(index, crate::log::Over::Anything) else { return };
+    let Ok(Some(_theirs)) = crate::log::Locked::at(from, crate::log::Over::Anything) else { return };
     if let Ok(Some(head)) = crate::orient_map_head::read(from) {
         let (theirs, ours) = (crate::orient_map_head::files(from, &head), crate::orient_map_head::files(index, &head));
         taken(&theirs.into_iter().map(PathBuf::from).zip(ours.into_iter().map(PathBuf::from)).collect::<Vec<_>>());
@@ -48,6 +55,7 @@ fn taken(files: &[(PathBuf, PathBuf)]) -> bool {
     for (from, to) in files {
         let copy = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let temporary = named(to, &format!(".seed-{}-{copy}", std::process::id()));
+        installing(to);
         if fs::copy(from, &temporary).is_ok() && fs::rename(&temporary, to).is_ok() {
             placed.push(to);
             continue;
@@ -58,6 +66,20 @@ fn taken(files: &[(PathBuf, PathBuf)]) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+thread_local! {
+    /// What runs just before each file is copied into place, so a test can interleave another writer there.
+    static INSTALLING: std::cell::RefCell<Option<Box<dyn FnMut(&Path)>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn installing(to: &Path) {
+    INSTALLING.with(|hook| if let Some(hook) = hook.borrow_mut().as_mut() { hook(to) });
+}
+
+#[cfg(not(test))]
+fn installing(_: &Path) {}
 
 fn named(index: &Path, suffix: &str) -> PathBuf {
     let mut name = index.as_os_str().to_owned();

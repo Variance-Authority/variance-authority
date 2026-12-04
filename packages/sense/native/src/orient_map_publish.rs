@@ -139,6 +139,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         state: stated.then_some(&state),
         basis: basis.as_ref(),
     };
+    // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one map.
+    let _writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| fail(format!("{index}.lock: {error}")))?;
     super::written::publish(index, &digest, &mut head, payloads).map_err(fail)?;
     Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, changed: None, rewritten: None, refused, line: String::new() }))
 }

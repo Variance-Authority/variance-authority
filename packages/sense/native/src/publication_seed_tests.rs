@@ -57,7 +57,7 @@ fn a_map_whose_head_names_no_state_or_basis_is_taken_without_them() {
 
     seed(&donor, &here);
 
-    assert_eq!(names(&here), ["index.map", "index.map.head", "index.shipped"], "a state the head does not name is not the map's");
+    assert_eq!(names(&here), ["index.lock", "index.map", "index.map.head", "index.shipped"], "a state the head does not name is not the map's");
 }
 
 #[test]
@@ -75,5 +75,74 @@ fn a_publication_this_checkout_holds_any_of_is_left_as_it_is() {
     assert_eq!(fs::read_to_string(here.join("index.map.head")).unwrap(), "own");
     assert!(!here.join("index.map").exists(), "a publication is never taken in part");
     assert!(!here.join("dependency-lexicon.bin").exists(), "a publication missing a file beside the other index is not taken");
-    assert_eq!(names(&here), ["index.map.basis.keep", "index.map.head"], "a failed copy takes back only what it placed");
+    assert_eq!(names(&here), ["index.lock", "index.map.basis.keep", "index.map.head"], "a failed copy takes back only what it placed");
+}
+
+/// What a writer of the index at `index` does, as each publication's writer does it: writes `files` under the
+/// index's lock. Unless it is to `wait` for that lock, `false` when another holds it, and nothing is written.
+fn published(index: &Path, files: &[(&Path, &str)], wait: bool) -> bool {
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(super::named(index, ".lock")).unwrap();
+    match if wait { lock.lock().map_err(fs::TryLockError::Error) } else { lock.try_lock() } {
+        Ok(()) => {}
+        Err(fs::TryLockError::WouldBlock) => return false,
+        Err(fs::TryLockError::Error(error)) => panic!("{error}"),
+    }
+    for (file, text) in files { fs::write(file, text).unwrap(); }
+    true
+}
+
+/// Runs `writer` the first time a seed is about to copy a file named `name` into place.
+fn before(name: &'static str, mut writer: impl FnMut() + 'static) {
+    let mut ran = false;
+    super::INSTALLING.with(|hook| *hook.borrow_mut() = Some(Box::new(move |to: &Path| {
+        if !ran && to.file_name().is_some_and(|file| file == name) { ran = true; writer() }
+    })));
+}
+
+fn lexicon(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    (directory.join("dependency-lexicon.sites.bin"), directory.join("dependency-lexicon.bin"))
+}
+
+fn read(file: &Path) -> Option<String> {
+    fs::read_to_string(file).ok()
+}
+
+#[test]
+fn a_lexicon_its_donor_republishes_while_it_is_taken_is_one_generation() {
+    let (_directory, donor, here) = layers();
+    let (sites, catalogue) = lexicon(&donor);
+    fs::write(&sites, "old sites").unwrap();
+    fs::write(&catalogue, "old catalogue").unwrap();
+    let index = donor.join("index");
+    // Between the seed's copy of the sites and its copy of the catalogue.
+    before("dependency-lexicon.bin", move || { published(&index, &[(&catalogue, "new catalogue"), (&sites, "new sites")], false); });
+
+    seed(&donor, &here);
+
+    let (sites, catalogue) = lexicon(&here);
+    let taken = (read(&sites), read(&catalogue));
+    let generation = |text: &Option<String>| text.as_deref().and_then(|text| text.split(' ').next()).map(str::to_owned);
+    assert_eq!(generation(&taken.0), generation(&taken.1), "the sites and the catalogue of one donor generation, or neither: {taken:?}");
+}
+
+#[test]
+fn a_lexicon_another_writer_publishes_here_while_the_seed_runs_is_never_replaced() {
+    let (_directory, donor, here) = layers();
+    let (sites, catalogue) = lexicon(&donor);
+    fs::write(&sites, "donor sites").unwrap();
+    fs::write(&catalogue, "donor catalogue").unwrap();
+    let (own_sites, own_catalogue) = lexicon(&here);
+    let index = here.join("index");
+    let write = { let (own_sites, own_catalogue) = (own_sites.clone(), own_catalogue.clone());
+        move |wait| published(&index, &[(&own_catalogue, "own catalogue"), (&own_sites, "own sites")], wait) };
+    let waited = std::rc::Rc::new(std::cell::Cell::new(false));
+    // After the seed found this checkout without a lexicon, before it places the first file.
+    before("dependency-lexicon.sites.bin", { let (waited, write) = (waited.clone(), write.clone()); move || waited.set(!write(false)) });
+
+    seed(&donor, &here);
+    // A writer the seed kept waiting publishes once it is let in.
+    if waited.get() { write(true); }
+
+    assert_eq!((read(&own_sites), read(&own_catalogue)), (Some("own sites".to_owned()), Some("own catalogue".to_owned())),
+        "what another writer published stands");
 }

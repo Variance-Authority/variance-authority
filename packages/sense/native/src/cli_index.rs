@@ -390,8 +390,11 @@ fn publish(
     .ok_or_else(missing)?;
     let tree = encoded.tree.ok_or("the reading drew no tree, and none was handed to it")?;
     let path = format!("{index}.help-tree.{}.bin", encoded.graph_digest);
+    // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one store.
+    let writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| format!("{index}.lock: {error}"))?;
     replace(&path, &tree)?;
     replace(&at, &encoded.store)?;
+    drop(writing);
     let head = read_head(&mut File::open(&at).map_err(|error| format!("{at}: {error}"))?)?;
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
