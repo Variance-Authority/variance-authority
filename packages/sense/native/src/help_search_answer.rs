@@ -4,7 +4,6 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs::File;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -33,7 +32,7 @@ use crate::text_cut::blank;
 const PUBLISHED_CAP: usize = 20;
 const OTHER_CAP: usize = 10;
 
-pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, limit: Option<usize>, scope: Option<&Scope>) -> Option<String> {
+pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_files::Rows, query: &str, limit: Option<usize>, scope: Option<&Scope>) -> Option<String> {
     let lowered = query.to_lowercase();
     let words = code_words(&lowered);
     let multiword = words.values().collect::<HashSet<_>>().len() >= 2;

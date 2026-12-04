@@ -6,7 +6,8 @@ import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import {
-  openQuestionsStore, publishHelpStore, readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity,
+  layerHelpStore, mergedQuestionsRows, openQuestionsStore, publishHelpStore, readSourceRecords, restampHelpStore, sourceIndexPath,
+  sourcePublicationIdentity,
 } from '@variance-authority/sense';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, type SearchIndex } from './search-index.js';
@@ -54,9 +55,10 @@ export function workspaceReadStarted(help: Help): number | undefined {
 
 /**
  * The answerable workspace value published beside one source-index generation:
- * a manifest naming two segments, the rows — the packages, the imports by
- * path, the export list and the search over them, opened in place — and the
- * head, the generation they belong to.
+ * a manifest naming the rows — the packages, the imports by path, the export
+ * list and the search over them, opened in place — a layer over them when a
+ * small edit was published as one, read merged with them, and the head, the
+ * generation they belong to.
  */
 export function workspaceSnapshotPath(index: string): string {
   return `${index}.help.bin`;
@@ -76,7 +78,8 @@ export async function readWorkspaceSnapshot(
   try {
     const files = openQuestionsStore(at);
     try {
-      [bytes, rows] = [await readOpen(files.rows.fd), files.rows.digest];
+      const base = await readOpen(files.rows.fd);
+      [bytes, rows] = [files.layer === undefined ? base : mergedQuestionsRows(base, await readOpen(files.layer.fd)), files.digest];
       opened = openHelpStore(bytes, readFileSync(files.head.fd));
     } finally {
       files.close();
@@ -216,6 +219,21 @@ export async function publishStore(index: string, store: Uint8Array, head: Uint8
     // This value is complete. An unwritable cache costs reuse, not this answer.
   }
   return help;
+}
+
+/**
+ * Publish the layer `layer` and the head `head` at `index` over the rows
+ * whose digest is `base`, with the tree `tree` beside them under
+ * `graphDigest`, as {@link publishStore} publishes rows. The generation the
+ * head states, or absent when other rows were published there since, so the
+ * layer lies over none.
+ */
+export async function publishLayer(
+  index: string, base: string, layer: Uint8Array, head: Uint8Array, tree: Uint8Array, graphDigest: string,
+): Promise<string | undefined> {
+  const graph = workspaceTreePath(index, graphDigest);
+  if ((await stat(graph).catch(() => undefined))?.size !== tree.length) await writeReplacing(graph, tree);
+  return layerHelpStore(workspaceSnapshotPath(index), base, layer, head) ? storeHeadOf(head)?.generatedAt : undefined;
 }
 
 /** The help store's rows `help` was read from, for a question the addon answers over the store itself; absent for a value read from no store. */

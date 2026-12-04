@@ -1,17 +1,19 @@
 //! The questions' store on disk: a log (`log.rs`) whose manifest, at
-//! `<index>.help.bin`, names two segments — the rows, then the head.
+//! `<index>.help.bin`, names the rows, a layer over them when there is one
+//! (`help_store_layer.rs`), and the head.
 //!
 //! The head is the generation the rows belong to and nothing else
 //! (`help_store.rs`): which checkout, which manifest, when. A rebind over a
 //! moved manifest, a restamp and a reroot change only that, so each writes a
 //! head segment and a manifest naming the rows it kept: the rows, every
 //! export of the repository, are never written again for a change of date.
-//! A full publish writes both.
+//! A publish over a few owners writes a layer and a head, and keeps the rows
+//! too; any other publish writes the rows and the head.
 
 // compass: variance-authority.report.agent-surface
 
 use std::fs::File;
-use std::io;
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 use crate::index_chain::{manifest_references_of, Reference};
 use crate::log::{self, LogSegment, Over};
@@ -21,8 +23,27 @@ pub(crate) struct StoreFiles {
     /// The manifest's bytes, which a writer of the next head checks are still there.
     published: Vec<u8>,
     rows: Reference,
+    layer: Option<Reference>,
     head: Reference,
     directory: String,
+}
+
+/// The rows a reader answers from: the rows file itself, or the rows and the layer over them read as one.
+pub(crate) enum Rows {
+    File(File),
+    Merged(Cursor<Vec<u8>>),
+}
+
+impl Read for Rows {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        match self { Rows::File(file) => file.read(into), Rows::Merged(held) => held.read(into) }
+    }
+}
+
+impl Seek for Rows {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        match self { Rows::File(file) => file.seek(to), Rows::Merged(held) => held.seek(to) }
+    }
 }
 
 impl StoreFiles {
@@ -37,8 +58,8 @@ impl StoreFiles {
     }
 
     /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
-    /// returns leaves what was opened as it was read.
-    pub(crate) fn opened(at: &str) -> io::Result<(Self, File, File)> {
+    /// returns leaves what was opened as it was read. Rows with a layer over them are read whole and merged.
+    pub(crate) fn opened(at: &str) -> io::Result<(Self, File, Rows)> {
         let mut tries = 0;
         loop {
             let published = std::fs::read(at)?;
@@ -49,18 +70,38 @@ impl StoreFiles {
         }
     }
 
-    fn opened_from(at: &str, published: Vec<u8>) -> io::Result<(Self, File, File)> {
+    fn opened_from(at: &str, published: Vec<u8>) -> io::Result<(Self, File, Rows)> {
         let not = || io::Error::new(io::ErrorKind::InvalidData, "not a questions store of this version");
-        let (references, _) = manifest_references_of(&published).ok_or_else(not)?;
-        let [rows, head]: [Reference; 2] = references.try_into().map_err(|_| not())?;
-        let held = Self { published, rows, head, directory: format!("{at}.segments") };
+        let (mut references, _) = manifest_references_of(&published).ok_or_else(not)?;
+        if !(2..=3).contains(&references.len()) { return Err(not()) }
+        let head = references.pop().ok_or_else(not)?;
+        let layer = (references.len() == 2).then(|| references.pop()).flatten();
+        let rows = references.pop().ok_or_else(not)?;
+        let held = Self { published, rows, layer, head, directory: format!("{at}.segments") };
         // A segment of another length than its manifest names is not the one it names: a cut store is no store.
-        let [head, rows] = [(held.head(), held.head.length), (held.rows(), held.rows.length)].map(|(file, length)| {
+        let open = |file: String, length: u64| {
             let file = File::open(file)?;
             if file.metadata()?.len() != length { return Err(not()) }
             Ok(file)
-        });
-        Ok((held, head?, rows?))
+        };
+        let head = open(held.head(), held.head.length)?;
+        let mut rows = open(held.rows(), held.rows.length)?;
+        let rows = match &held.layer {
+            None => Rows::File(rows),
+            Some(layer) => {
+                let mut layered = open(held.file(&layer.digest), layer.length)?;
+                let (mut base, mut over) = (Vec::new(), Vec::new());
+                rows.read_to_end(&mut base)?;
+                layered.read_to_end(&mut over)?;
+                let merged = crate::help_store_merge::merged(&base, &over).map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+                Rows::Merged(Cursor::new(merged))
+            }
+        };
+        Ok((held, head, rows))
+    }
+
+    fn file(&self, digest: &str) -> String {
+        log::file_name(&self.directory, digest)
     }
 
     /// The file the rows are in.
@@ -73,28 +114,76 @@ impl StoreFiles {
         log::file_name(&self.directory, &self.head.digest)
     }
 
-    /// The digest the rows are named by: the identity of what a reader answers from.
-    pub(crate) fn rows_digest(&self) -> &str {
-        &self.rows.digest
+    /// The file the layer is in, when there is one.
+    pub(crate) fn layer(&self) -> Option<String> {
+        self.layer.as_ref().map(|layer| self.file(&layer.digest))
     }
 
-    /// Both segments, for a writer that names them again.
-    pub(crate) fn segments(&self) -> [LogSegment; 2] {
-        [&self.rows, &self.head].map(|held| LogSegment { digest: held.digest.clone(), length: held.length as i64 })
+    /// The newest of the rows: the layer when there is one. It holds the inputs the store was published over.
+    pub(crate) fn newest(&self) -> String {
+        self.layer().unwrap_or_else(|| self.rows())
+    }
+
+    /// The identity of what a reader answers from: the rows' digest, and the layer's after it when there is one.
+    pub(crate) fn rows_digest(&self) -> String {
+        match &self.layer {
+            None => self.rows.digest.clone(),
+            Some(layer) => format!("{}+{}", self.rows.digest, layer.digest),
+        }
+    }
+
+    /// The rows and the layer: what a reader answers from.
+    pub(crate) fn answered(&self) -> Vec<LogSegment> {
+        std::iter::once(&self.rows).chain(&self.layer).map(segment).collect()
+    }
+
+    /// Every segment, the head last, for a writer that names them again.
+    pub(crate) fn segments(&self) -> Vec<LogSegment> {
+        let mut held = self.answered();
+        held.push(segment(&self.head));
+        held
     }
 
     /// The store at `at` with `head` in place of the head it had, when `at` still holds the store this was read
     /// from: the rows stay the file they were. `false`, with nothing written, when another writer published since.
     pub(crate) fn reheaded(&self, at: &str, head: &[u8]) -> io::Result<bool> {
-        let [rows, old] = self.segments();
-        log::written(at, Over::Published(&self.published), &[rows], &[head], &[old], 0)
+        log::written(at, Over::Published(&self.published), &self.answered(), &[head], &[segment(&self.head)], 0)
     }
+}
+
+fn segment(held: &Reference) -> LogSegment {
+    LogSegment { digest: held.digest.clone(), length: held.length as i64 }
+}
+
+/// The rows of the store at `at`, without any layer over them, for a publish to write its layer over: the digest
+/// they are named by, and their bytes. `None` when no store of this version is there.
+pub(crate) fn base_of(at: &str) -> Option<(String, Vec<u8>)> {
+    let files = StoreFiles::read(at).ok()?;
+    let rows = std::fs::read(files.rows()).ok()?;
+    Some((files.rows.digest, rows))
+}
+
+/// Publish `layer` and `head` as the store at `at`, over the rows named `base`, while `at` still names those
+/// rows: the rows stay the file they were, and the layer and head they had are removed. `false`, with nothing
+/// written, when other rows were published there since. A layer is written against the rows alone, so one
+/// published over the same rows meanwhile is replaced as a publish of rows replaces what it finds.
+pub(crate) fn layered(at: &str, base: &str, layer: &[u8], head: &[u8]) -> io::Result<bool> {
+    let files = StoreFiles::read(at)?;
+    if files.rows.digest != base { return Ok(false) }
+    let replaced: Vec<LogSegment> = files.layer.iter().chain([&files.head]).map(segment).collect();
+    log::written(at, Over::Published(&files.published), &[segment(&files.rows)], &[layer, head], &replaced, 0)
+}
+
+/// [`layered`], for a writer in JavaScript.
+#[napi_derive::napi(catch_unwind)]
+pub fn layer_help_store(at: String, base: String, layer: napi::bindgen_prelude::Buffer, head: napi::bindgen_prelude::Buffer) -> napi::Result<bool> {
+    layered(&at, &base, &layer, &head).map_err(|error| napi::Error::from_reason(format!("{at}: {error}")))
 }
 
 /// Publish `rows` and `head` as the store at `at`, over whatever was there, and remove the segments it named.
 /// The digest the rows are named by, which a later restamp names to say which rows it stamps.
 pub(crate) fn published(at: &str, rows: &[u8], head: &[u8]) -> io::Result<String> {
-    let replaced = StoreFiles::read(at).map(|held| held.segments().to_vec()).unwrap_or_default();
+    let replaced = StoreFiles::read(at).map(|held| held.segments()).unwrap_or_default();
     let added = log::published_as(at, &[], &[rows, head], &replaced)?;
     added.into_iter().next().map(|rows| rows.digest).ok_or_else(|| io::Error::other("the rows were not published"))
 }

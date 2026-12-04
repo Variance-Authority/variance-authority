@@ -3,9 +3,11 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /**
  * The layout of the questions' store, as `help_store.rs` in the sense addon
- * writes it: two segments in the source index's framing, under one format
- * name, which a manifest beside the index names (`help_store_files.rs`). The
- * rows hold the value and the search over it. The head holds only the
+ * writes it: segments in the source index's framing, under one format name,
+ * which a manifest beside the index names (`help_store_files.rs`). The rows
+ * hold the value and the search over it; a layer over them, when there is
+ * one, is merged with them before they reach this reader
+ * (`help_store_merge.rs`). The head holds only the
  * generation they belong to — a small dictionary and one id per field — so
  * whether a published store is current is read off that small file, and a
  * restamp writes that file alone.
@@ -13,7 +15,7 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /** `FORMAT` and `VERSION` in `help_store.rs`. */
 const FORMAT = 'variance-authority-help-store';
-const VERSION = 10;
+const VERSION = 11;
 const WHAT = 'help store';
 
 export const USE_KINDS: readonly UseKind[] = ['source', 'test', 'story'];

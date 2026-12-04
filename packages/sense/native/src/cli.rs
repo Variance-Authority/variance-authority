@@ -312,7 +312,7 @@ struct Publication {
 
 /// The published head of the help store beside `index`, with its rows opened, or why it is not this
 /// checkout's readable publication, said as a name question prints it.
-fn publication(root: &str, index: &Path) -> Result<(std::fs::File, Publication), String> {
+fn publication(root: &str, index: &Path) -> Result<(crate::help_store_files::Rows, Publication), String> {
     let index = index.to_str().ok_or_else(|| format!("variance: the source index path {} is not UTF-8\n", index.display()))?;
     let at = format!("{index}.help.bin");
     let unread = |why: &str| format!("The workspace snapshot at {at} does not read: {why}. Run `variance index` to publish it again.\n");

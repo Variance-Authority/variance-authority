@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 static WRAPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\n[ \t]*").expect("a fixed line break"));
 
-pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
+pub(super) fn answer(file: &mut crate::help_store_files::Rows, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
     let rows = Rows::columns(
         file,
         [

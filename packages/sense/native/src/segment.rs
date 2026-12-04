@@ -41,6 +41,15 @@ impl Column {
     fn len(&self) -> usize {
         self.parts.iter().map(Vec::len).sum()
     }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Its bytes, its parts joined.
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        self.parts.concat()
+    }
 }
 
 #[derive(Serialize)]

@@ -57,6 +57,11 @@ impl<'a> U32s<'a> {
         u32::from_le_bytes([self.0[at], self.0[at + 1], self.0[at + 2], self.0[at + 3]])
     }
 
+    /// Every entry, in order.
+    pub fn iter(&self) -> impl Iterator<Item = u32> + 'a {
+        self.0.chunks_exact(4).map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
+    }
+
     /// Where `value` stands in a column that ascends, when it is there.
     pub fn search(&self, value: u32) -> Option<usize> {
         let at = partition(self.len(), |index| self.at(index) < value);

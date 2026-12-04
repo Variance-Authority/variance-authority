@@ -93,6 +93,16 @@ pub(crate) mod help_store_files;
 pub(crate) mod help_publication_reuse;
 #[path = "help_store_encode.rs"]
 pub(crate) mod help_store_encode;
+#[path = "help_store_layer.rs"]
+pub(crate) mod help_store_layer;
+#[path = "help_store_merge.rs"]
+pub(crate) mod help_store_merge;
+#[path = "help_store_merge_rows.rs"]
+pub(crate) mod help_store_merge_rows;
+#[path = "help_store_merge_terms.rs"]
+pub(crate) mod help_store_merge_terms;
+#[path = "help_store_owners.rs"]
+pub(crate) mod help_store_owners;
 #[path = "help_surface.rs"]
 pub(crate) mod help_surface;
 #[path = "help_symbol_answer.rs"]

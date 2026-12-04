@@ -3,7 +3,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::ops::Range;
 
 use crate::help_name_scope::owner_of;
@@ -29,7 +28,7 @@ pub(crate) const SHOWN: usize = 20;
 const ENTRIES: &str = "Published entries, one row per import specifier:";
 
 /// Every list is a page: one offset skips the first rows of each list alike, and `page.limit` rows follow in each.
-pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
+pub(crate) fn packages(file: &mut crate::help_store_files::Rows, page: &Page) -> Option<String> {
     let rows = Rows::columns(
         file,
         [
@@ -148,7 +147,7 @@ pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
     Some(answer.join("\n"))
 }
 
-pub(crate) fn names(file: &mut File, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
+pub(crate) fn names(file: &mut crate::help_store_files::Rows, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
     entrypoint::answer(file, package, subpath)
 }
 
