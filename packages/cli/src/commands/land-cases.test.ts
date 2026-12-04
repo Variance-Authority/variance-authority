@@ -129,7 +129,7 @@ describe('landJourneys and the run its shards were', () => {
     return { id: `${file} > ${name}`, file, name, stopped: false, said: JSON.stringify({ said: [['auth:user', JSON.stringify(value), `${file}:2`, 65535]] }) };
   }
 
-  /** A shard at `commit` that finished `test`'s file, entered `src/total.ts`, and kept `test` as its one case. */
+  /** A shard at `commit` that finished `test`'s file, entered `src/total.ts`, and kept `test` as its one case, named in its last run as a seam names it. */
   async function casedShard(name: string, commit: string, test: ExecutionTest): Promise<string> {
     const shard = join(home, name);
     const block = { kind: 'function', name: 'applyDiscount', path: 'applyDiscount', startLine: 1, endLine: 3, source: true, crossings: [{ test: 0, distance: 0 }] };
@@ -139,7 +139,10 @@ describe('landJourneys and the run its shards were', () => {
       commit,
       tests: [{ file: test.file, complete: true, preconditions: [] }],
       modules: [probedModule([test.file])],
-    }, { index: encodeAsSetExecutionIndex({ tests: [test], modules: [{ file: 'src/total.ts', blocks: [block] }] }) });
+    }, {
+      index: encodeAsSetExecutionIndex({ tests: [test], modules: [{ file: 'src/total.ts', blocks: [block] }] }),
+      last: Buffer.from(JSON.stringify({ commit, at: '2026-12-04T00:00:00.000Z', files: [test.file], cases: [test.id] })),
+    });
     return shard;
   }
 
