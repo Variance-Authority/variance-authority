@@ -121,9 +121,27 @@ describe('the attempts a landing leaves when shards split one file\'s cases', ()
 });
 
 describe('a landing of shards whose records name no last run, as records that crossed a checkout', () => {
-  it('keeps the attempts of the cases of the files each ran, never drops them', async () => {
+  it('credits them with no case, so their attempts are not kept and the record\'s stand', async () => {
     const shards = [await shardOf('a.test.ts', [id('a.test.ts')], undefined, []), await shardOf('b.test.ts', [id('b.test.ts')], undefined, retried('b.test.ts'))];
-    expect(await landed(shards)).toEqual(retried('b.test.ts'));
+    expect(await landed(shards)).toBeUndefined();
+    expect(await landed(shards, retried('a.test.ts'))).toEqual(retried('a.test.ts'));
+  });
+});
+
+describe('a landing of shards that split one file and name no last run, as records that crossed a checkout', () => {
+  it('credits neither with a case, so no carried row beats the record and its last-run layer names no case', async () => {
+    const [x, y, z] = ['a.test.ts > x', 'a.test.ts > y', 'a.test.ts > z'];
+    const failed = (test: string): RecordedAttempt => ({ case: test, attempt: 1, ended: 'failed' });
+    const passed = (test: string): RecordedAttempt => ({ case: test, attempt: 1, ended: 'passed' });
+    const shards = [
+      await shardOf('a.test.ts', [x, y, z], undefined, [passed(x), failed(y), passed(z)]),
+      await shardOf('a.test.ts', [x, y, z].reverse(), undefined, [failed(x), passed(y), passed(z)]),
+    ];
+    const previous = { index: casesIndex([x, y, z]), attempts: attemptsSection([failed(z)], [x, y, z]) };
+    const { sections } = await landCases(join(root, 'coverage.bin'), previous, root, shards, new Map([['src/greet.ts', 'v1:base']]));
+    const kept = sections.attempts === undefined ? undefined : keptAttemptsOf(sections.attempts, sections.index, ids(sections.index!));
+    expect([undefined, [failed(z)]]).toContainEqual(kept);
+    expect(lastCaseRunOf(sections)?.cases).toEqual([]);
   });
 });
 
