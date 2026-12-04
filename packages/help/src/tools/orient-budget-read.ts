@@ -170,5 +170,6 @@ function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read:
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;
   if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no \`it\` of that title, so its body sits in a shared suite or is built from data, and is not packed` };
+  if ('unread' in body) return { note: `case \`${best.name}\` ran the line, and its body is not packed: ${body.unread}` };
   return { item: read(best.file, body.line, body.end, role) };
 }

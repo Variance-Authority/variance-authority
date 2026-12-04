@@ -23,6 +23,8 @@ fn graph(files: &[(&str, &str)]) -> Graph {
         targets: Vec::new(),
         calls_from: Vec::new(),
         fell_back: 0,
+        unread: 0,
+        first_unread: None,
     };
     for (file, text) in files {
         let id = graph.intern(file);
@@ -254,12 +256,13 @@ fn a_file_checked_out_as_an_lfs_pointer_fails_the_read_rather_than_parsing_as_em
     std::fs::write(root.join("a.ts"), pointer).unwrap();
     std::fs::write(root.join("b.ts"), "export function b() {}\n").unwrap();
     let root = root.to_str().unwrap();
+    let left_out = crate::git_store::LeftOutLazily::new(std::path::Path::new(root));
 
-    let refused = on_disk(root, "a.ts").unwrap_err();
+    let refused = on_disk(&left_out, "a.ts").unwrap_err();
     assert!(refused.starts_with("a.ts is a git-LFS pointer, not its content"), "the pointer is named, never parsed: {refused}");
     assert!(refused.contains("`git lfs install --local` and `git lfs pull`"), "the refusal says how to give git-lfs the content: {refused}");
-    assert_eq!(on_disk(root, "b.ts"), Ok(Some("export function b() {}\n".to_owned())));
-    assert_eq!(on_disk(root, "gone.ts"), Ok(None), "a file the checkout does not hold is no text");
+    assert_eq!(on_disk(&left_out, "b.ts"), Ok(OnDisk::Text("export function b() {}\n".to_owned())));
+    assert_eq!(on_disk(&left_out, "gone.ts"), Ok(OnDisk::Absent), "a file the checkout does not hold is no text");
     std::fs::remove_dir_all(root).unwrap();
 }
 

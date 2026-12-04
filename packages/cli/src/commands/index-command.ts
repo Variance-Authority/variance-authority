@@ -302,6 +302,7 @@ export function journeysLine(one: PreparedJourneys): string {
   const notes = [
     prepared.kept ? 'kept, because the recording, the index and the walk are the ones they were made from' : '',
     prepared.fellBack > 0 ? `${count(prepared.fellBack, 'import specifier')} the index did not resolve were resolved by the walk` : '',
+    prepared.unread > 0 ? `${count(prepared.unread, 'left-out file')} not read${prepared.firstUnread ? ` (first: ${prepared.firstUnread})` : ''}` : '',
   ].filter((note) => note !== '');
   // A function two cases entered is two entries: the share is over entries,
   // and the calls and flows are distinct over every case.

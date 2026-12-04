@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { encodeAsSetExecutionIndex, encodeTestCoverage, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -14,6 +15,9 @@ import { main } from '../bin.js';
  * checkout is a clone of one commit with its own cache, so none starts from
  * another's index, sparse in the cone `packages/a`, or under a sparse index
  * that holds each directory outside it as one entry. No Watchman serves them.
+ * Each holds one recording of a case outside the cone that ran `computeTotal`,
+ * so the journeys `variance index` walks and the case body `ask orient` packs
+ * read the files the cone leaves out.
  */
 
 const FILES: Readonly<Record<string, string>> = {
@@ -23,6 +27,7 @@ const FILES: Readonly<Record<string, string>> = {
   'packages/b/src/index.ts': "export { computeTotal, BETA_LIMIT } from './total.js';\n",
   'packages/b/src/total.ts':
     '/** Sums prices under the beta ceiling. */\nexport function computeTotal(prices: number[]): number {\n  return Math.min(prices.reduce((sum, price) => sum + price, 0), BETA_LIMIT);\n}\n\nexport const BETA_LIMIT = 100;\n',
+  'packages/b/test/total.test.ts': "import { computeTotal } from '../src/total.js';\n\nit('sums', () => {\n  computeTotal([1, 2]);\n});\n",
   'packages/c/src/index.ts':
     "import { alphaCheckout } from '../../a/src/index.js';\nimport { BETA_LIMIT, computeTotal } from '../../b/src/index.js';\n\n/** Reports the gamma total against the limit. */\nexport function gammaReport(prices: number[]): string {\n  return `${alphaCheckout(prices)} ${computeTotal(prices)} of ${BETA_LIMIT}`;\n}\n",
 };
@@ -54,6 +59,9 @@ const WORKSPACE: Readonly<Record<string, string>> = {
 /** The workspace whose cone leaves `@fx/b`'s `tsconfig.json` to a filter this scan does not apply. */
 const FILTERED: Readonly<Record<string, string>> = { ...WORKSPACE, '.gitattributes': 'packages/b/tsconfig.json filter=upper\n' };
 
+/** The question whose answer packs the recorded case's body. */
+const ORIENT = 'ask orient --files packages/b/src/total.ts:2 --budget 2000';
+
 /** The questions a full checkout and a sparse one must answer alike. */
 const QUESTIONS: readonly (readonly string[])[] = [
   ['ask', 'symbol', '--name', 'computeTotal'],
@@ -67,7 +75,7 @@ const QUESTIONS: readonly (readonly string[])[] = [
   ['ask', 'search', '--query', 'gamma report'],
   ['ask', 'grep', '--query', 'computeTotal', '--from', 'packages/b'],
   ['ask', 'grep', '--query', 'computeTotal', '--from', 'packages/'],
-  ['ask', 'orient', '--files', 'packages/b/src/total.ts:2', '--budget', '2000'],
+  ORIENT.split(' '),
   ['journeys', '--file', 'packages/b/src/total.ts'],
 ];
 
@@ -110,17 +118,36 @@ function clone(name: string, options: readonly string[], cone: false | readonly 
   return root;
 }
 
+/** The recording a run of `sums` leaves at `root`'s commit: it ran `computeTotal`. */
+function record(root: string): void {
+  const at = testCoverageFile(root);
+  mkdirSync(dirname(at), { recursive: true });
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const coverage = encodeTestCoverage({ version: 3, instrumentation: 'fixture', tests: [], modules: [], commit });
+  const block = { kind: 'function', name: 'computeTotal', path: 'computeTotal', startLine: 2, endLine: 4, source: true };
+  writeFileSync(at, withCaseSections(coverage, {
+    index: encodeAsSetExecutionIndex({
+      tests: [{ id: 'packages/b/test/total.test.ts > sums', file: 'packages/b/test/total.test.ts', name: 'sums', stopped: false }],
+      modules: [{ file: 'packages/b/src/total.ts', blocks: [{ ...block, crossings: [{ test: 0, distance: 0 }] }] }],
+    }),
+  }));
+}
+
 /** Every answer `root` gives, its own path spelled `<root>`, after `variance index` in its own cache. */
 async function answers(root: string, questions = QUESTIONS): Promise<Record<string, string>> {
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', temporary('va-sparse-cache-'));
+  const cache = temporary('va-sparse-cache-');
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
+  record(root);
   process.chdir(root);
   const said: Record<string, string> = {};
   const run = async (argv: readonly string[]) => {
     let text = '';
     const code = await main(argv, { out: (part) => { text += part; }, err: (part) => { text += part; } });
-    return `${code}\n${text.split(root).join('<root>').replace(/Snapshot \S+/g, 'Snapshot <at>')}`;
+    return `${code}\n${text.split(cache).join('<cache>').split(root).join('<root>').replace(/Snapshot \S+/g, 'Snapshot <at>')}`;
   };
-  said.index = (await run(['index'])).split('\n')[0]!;
+  const indexed = (await run(['index'])).split('\n');
+  said.index = indexed[0]!;
+  said.journeys = indexed.find((line) => line.startsWith('journeys:')) ?? '';
   for (const question of questions) said[question.join(' ')] = await run(question);
   return said;
 }
@@ -163,6 +190,8 @@ describe('a sparse checkout asked about paths outside its cone', () => {
   it('answers every question as a full checkout of the same commit does', { timeout: 120_000 }, async () => {
     unwatched();
     const full = await answers(clone('full', [], false));
+    expect(full.journeys).toMatch(/^journeys: 1 case walked; a caller is placed for 1 of the 1 functions/);
+    expect(full[ORIENT]).toContain('==> packages/b/test/total.test.ts:3-5  case `sums`, which ran the line <==');
     unwatched();
     const sparse = await answers(clone('sparse', [], []));
     expect(sparse).toEqual(full);
@@ -180,6 +209,12 @@ describe('a sparse checkout asked about paths outside its cone', () => {
     unwatched();
     const root = clone('partial', ['--filter=blob:none', '--sparse'], []);
     const said = await answers(root);
+    // The walk skips each file it cannot read, as it skips a file the commit
+    // never held, and names the first in its seeds' order, the recorded module,
+    // however its threads ran.
+    expect(said.journeys).toBe(
+      "journeys: 1 case walked; a caller is placed for 0 of the 1 functions the cases entered, counted once per case that entered each (0%); 0 distinct calls, 1 distinct package flow; 2 left-out files not read (first: packages/b/src/total.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it)",
+    );
     expect(said['ask uses --name computeTotal']).toMatch(/packages\/b\/src\/total\.ts is not held|are not held: .*packages\/b\/src\/total\.ts/);
   });
 });

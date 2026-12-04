@@ -17,6 +17,7 @@ const walk = {
   calls: 55,
   flows: 3,
   fellBack: 0,
+  unread: 0,
 } as const;
 
 describe('the journeys line', () => {
@@ -31,6 +32,13 @@ describe('the journeys line', () => {
     expect(journeysLine({ suite: 'unit', out: 'journeys.unit.bin', prepared: { ...walk, cases: 1, functionsEntered: 1, placed: 1, calls: 1, flows: 1, fellBack: 2 } })).toBe(
       'journeys, suite unit: 1 case walked; a caller is placed for 1 of the 1 functions the cases entered, counted once per case that entered each (100%); ' +
         '1 distinct call, 1 distinct package flow; 2 import specifiers the index did not resolve were resolved by the walk',
+    );
+  });
+
+  it('counts the left-out files the walk could not read, and says why the first is not', () => {
+    expect(journeysLine({ out: 'journeys.bin', prepared: { ...walk, unread: 2, firstUnread: 'b.ts is not held: no blob' } })).toBe(
+      'journeys: 12 cases walked; a caller is placed for 30 of the 40 functions the cases entered, counted once per case that entered each (75%); ' +
+        '55 distinct calls, 3 distinct package flows; 2 left-out files not read (first: b.ts is not held: no blob)',
     );
   });
 });

@@ -145,23 +145,33 @@ fn test_roots(parsed: &Parsed, name: &str, path: Option<&[&str]>) -> Option<Foun
     Some(Found { body, hooks, scopes })
 }
 
-/// The lines of a case's `it`, as `case_body` reads them from the checkout.
+/// The lines of a case's `it`, as `case_body` reads them from the checkout, or
+/// why the file that declares it is not read.
 #[napi(object)]
 pub struct CaseBody {
-    pub line: u32,
-    pub end: u32,
+    pub line: Option<u32>,
+    pub end: Option<u32>,
+    pub unread: Option<String>,
 }
 
 /// The lines of the `it` that declares the case `name` in the test file
-/// `file` under `root`, as the checkout has it; absent when the file does not
-/// read or declares no body for it, as a shared or data-driven suite does not.
+/// `file` under `root`, as the checkout has it: off the disk, or, where a
+/// sparse checkout leaves it out of the working tree, from its committed blob.
+/// Why the file is not read where the disk refuses it or git's blob is not the
+/// file checkout writes, as a partial clone that holds no blob for it; absent
+/// when neither holds the file, or it declares no body for the case, as a
+/// shared or data-driven suite does not.
 #[napi(catch_unwind)]
 pub fn case_body(root: String, file: String, name: String) -> Option<CaseBody> {
-    let text = std::fs::read_to_string(std::path::Path::new(&root).join(&file)).ok()?;
+    let bytes = match crate::git_store::LeftOutLazily::new(std::path::Path::new(&root)).file(&file) {
+        Ok(bytes) => bytes?,
+        Err(unread) => return Some(CaseBody { line: None, end: None, unread: Some(unread.why()) }),
+    };
+    let text = String::from_utf8(bytes).ok()?;
     let parsed = crate::journeys_parse::parse(&file, &text)?;
     let found = test_roots(&parsed, &name, None)?;
     let body = &parsed.fns[found.body as usize];
-    Some(CaseBody { line: body.line, end: body.end_line })
+    Some(CaseBody { line: Some(body.line), end: Some(body.end_line), unread: None })
 }
 
 /// Files up to three imports or re-exports out of a test file that register
@@ -282,9 +292,14 @@ mod tests {
         std::fs::write(root.join("a.test.ts"), "describe('suite', () => {\n  it('works', () => {\n    run();\n  });\n});\n").unwrap();
         let at = root.to_string_lossy().into_owned();
         let body = case_body(at.clone(), "a.test.ts".into(), "suite > works".into()).unwrap();
-        assert_eq!((body.line, body.end), (2, 4));
+        assert_eq!((body.line, body.end, body.unread), (Some(2), Some(4), None));
         assert!(case_body(at.clone(), "a.test.ts".into(), "suite > missing".into()).is_none());
-        assert!(case_body(at, "absent.test.ts".into(), "works".into()).is_none());
+        assert!(case_body(at.clone(), "absent.test.ts".into(), "works".into()).is_none());
+        // A file the system will not read says why, never that it declares no body.
+        std::fs::create_dir_all(root.join("dir.test.ts")).unwrap();
+        let refused = case_body(at, "dir.test.ts".into(), "works".into()).unwrap();
+        assert_eq!((refused.line, refused.end), (None, None));
+        assert!(refused.unread.as_deref().is_some_and(|why| why.starts_with("dir.test.ts could not be read: ")), "{:?}", refused.unread);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

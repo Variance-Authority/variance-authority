@@ -21,6 +21,10 @@ export interface NativeJourneysPrepared {
   readonly flows: number;
   /** Specifiers the index did not answer, which the walk resolved itself. */
   readonly fellBack: number;
+  /** Files the checkout leaves out that the walk could not read, each skipped. */
+  readonly unread: number;
+  /** Why the first of them, in the walk's order, is not read. */
+  readonly firstUnread?: string | null;
   /** The commit the recording ran at, when it names one. */
   readonly commit?: string | null;
 }
@@ -452,6 +456,6 @@ export interface NativeJourneys {
   testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
-  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
-  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it, or why that file is not read. */
+  caseBody?(root: string, file: string, name: string): { readonly line?: number | null; readonly end?: number | null; readonly unread?: string | null } | null;
 }
