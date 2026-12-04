@@ -1,7 +1,7 @@
 # Review a change against what the code did
 
-A review has the diff, and the diff is the one thing that cannot show whether
-the changed lines are watched. Two readings answer that from the same change
+A review has the diff, and the diff is the one thing that cannot show which
+tests ran the changed lines. Two readings answer that from the same change
 set: the [execution record](execution-record.md) records which named cases
 covered each changed region, and composition counts how many of the subjects
 it affected are one decision. Both join a change set against what a run
@@ -12,7 +12,7 @@ an agent holding a patch can ask both before it forms an opinion.
 
 You are asked whether the change is safe to merge. A diff states what changed
 and can state nothing about what depended on it, so you close the gap by
-reading the surrounding code and judging whether it looks watched. That is a
+reading the surrounding code and guessing which tests reach it. That is a
 guess about a fact — and the fact was recorded, by running the suite, an hour
 ago. Three parts of the gap are worth naming separately, because each one fails
 in a different direction.
@@ -31,8 +31,9 @@ identically.** They are different facts. A single witness is very often the
 case that was written from the implementation it covers — the code and its test
 are one artifact, and an edit that moves both keeps them agreeing with each
 other about something that was never checked against intent. Fourteen cases
-across nine files is an independent constraint: break it and you are told
-immediately, in a form somebody else can read. You have a fixed amount of
+across nine files are fourteen places to look for an assertion, written apart
+from the code; whether breaking the region fails any of them is in those
+assertions, not in the count. You have a fixed amount of
 attention for a review, and without the count you spread it evenly over lines
 that deserve it very unevenly.
 
@@ -137,7 +138,7 @@ joined against what one run recorded:
 
 | reading | joins the diff to | answers |
 |---|---|---|
-| `covering --since` | the regions a suite covered, per named case | whether the changed code is watched, and by how many |
+| `covering --since` | the regions a suite covered, per named case | which named cases ran the changed code, and how many |
 | `composition` | the component boundaries the subjects share | how much of the affected report is one edit, and what explains it |
 
 So they fail independently, and that is the useful part. A change with no

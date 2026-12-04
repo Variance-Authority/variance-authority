@@ -661,7 +661,8 @@ paints it with:
 
 - `walked`: two or more cases called into it.
 - `alone`: exactly one case did, and every case that could have reached it
-  finished. That case is the only one that fails if this code breaks.
+  finished. That case is the only one that ran this code; it fails when the
+  code breaks only if one of its assertions reads what the code produces.
 - `loaded`: it ran only while its module evaluated.
 - `hole`: nobody entered it, and a case that could have reached it stopped
   first. A failed case, or a flake your CI suppressed, never finished its trip,
