@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useState, useSyncExternalStore } from "react";
+import { Suspense, use, useSyncExternalStore } from "react";
 
 let diagramSequence = 0;
 
@@ -61,8 +61,10 @@ function mermaid() {
       },
       // A chart here is a handful of horizontal bars; Mermaid's default
       // 500px height spends most of it on the gaps between them.
+      // A chart that names its series, `line "Kibana" [...]`, gets a legend.
       xyChart: {
         height: 150,
+        showLegend: true,
       },
       flowchart: {
         curve: "basis",
@@ -127,7 +129,7 @@ export default function MermaidDiagram({ source }: { source: string }) {
 
 function Placeholder({ title }: { title: string }) {
   return (
-    <div className="mermaid-canvas is-fit" role="img" aria-label={title} aria-busy>
+    <div className="mermaid-canvas" role="img" aria-label={title} aria-busy>
       <p>Rendering diagram…</p>
     </div>
   );
@@ -135,26 +137,16 @@ function Placeholder({ title }: { title: string }) {
 
 function Diagram({ source, title }: { source: string; title: string }) {
   const drawn = use(drawing(source));
-  const [fit, setFit] = useState(true);
   if (!("svg" in drawn)) {
     return (
-      <div className="mermaid-canvas is-fit" role="img" aria-label={title}>
+      <div className="mermaid-canvas" role="img" aria-label={title}>
         <p>The diagram could not be rendered.</p>
       </div>
     );
   }
   return (
-    <>
-      <div className={`mermaid-canvas${fit ? " is-fit" : ""}`} role="img" aria-label={title}>
-        <div dangerouslySetInnerHTML={{ __html: drawn.svg }} />
-      </div>
-      <button
-        className="mermaid-size-control"
-        type="button"
-        onClick={() => setFit((current) => !current)}
-      >
-        {fit ? "Inspect at full size" : "Fit diagram"}
-      </button>
-    </>
+    <div className="mermaid-canvas" role="img" aria-label={title}>
+      <div dangerouslySetInnerHTML={{ __html: drawn.svg }} />
+    </div>
   );
 }
