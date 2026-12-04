@@ -33,9 +33,13 @@ function growText(answer: Grow): readonly string[] {
     );
     for (const region of known) lines.push(...row(region));
   }
-  if (unknown.length > 0) {
+  if (unknown.length > 0 || answer.unplaced.length > 0) {
     lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
     for (const region of unknown) lines.push(...row(region));
+    for (const { file, lines: ranges } of answer.unplaced) {
+      const said = ranges.map((range) => (range.start === range.end ? `${range.start}` : `${range.start}–${range.end}`)).join(', ');
+      lines.push(`  ${file}: changed since the record; no region of the record holds line${ranges.length === 1 && ranges[0]!.start === ranges[0]!.end ? '' : 's'} ${said}`);
+    }
   }
   // A neighbour an own test runs licenses no move: one line says it is there, the JSON keeps its tests.
   const toRead = answer.toRead.filter((region) => region.role !== 'neighbour');

@@ -98,6 +98,20 @@ describe('variance grow, across suites', () => {
     expect(out).toContain('    no case runs it in the records read; no line of it was read from integration, whose cases may run it\n');
   });
 
+  it('says a region unknown, naming the suite, when that suite\'s record predates its file', async () => {
+    // `unit` was made before `tip.ts` existed; `integration`, made after, holds `tip`, which no case entered.
+    const later = {
+      pay: PAY.replace('  return -amount;', '  return 0 - amount;'),
+      add: { 'packages/a/src/tip.ts': 'export function tip(): number {\n  return 1;\n}\n' },
+      suites: { integration: { tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }], modules: [{ file: 'packages/a/src/tip.ts', blocks: [block('tip', 1, 3, [])] }] } },
+    };
+    const root = await checkout({ suites: { unit: INDEX, integration: null }, later });
+    const answer = await json(root, '--file', 'packages/a/src/tip.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration']);
+    expect(answer.unguarded).toEqual([expect.objectContaining({ name: 'tip', kind: 'unknown', unread: { suites: ['unit'], kind: 'unwalked' } })]);
+  });
+
   it('pairs a region across suites recorded at different commits through the diff, not by its address alone', async () => {
     // `integration` ran after a branch was written above `fee`'s: the old branch is now `if#1`, and the new one took `if#0`.
     const fee = ['export function fee(amount: number): number {', '  if (amount < 0) {', '    return 2;', '  }', '  if (amount > 10) {', '    return 1;', '  }', '  return 0;', '}'];
@@ -263,6 +277,16 @@ describe('variance grow, over a diff and an area', () => {
 
     expect(module(inside)?.role).toBe('neighbour');
     expect(module(outside)?.role).toBe('touched');
+  });
+
+  it('says the changed lines no recorded region holds, as unknown, in text and JSON', async () => {
+    // `unit`'s record of `pay.ts` has no module region, so the constant written on line 11 lands in none.
+    const root = await checkout({ moduleEdited: true });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly unplaced: unknown };
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.unplaced).toEqual([{ file: 'packages/a/src/pay.ts', lines: [{ start: 11, end: 11 }] }]);
+    expect(out).toContain('\n  packages/a/src/pay.ts: changed since the record; no region of the record holds line 11\n');
   });
 
   it('refuses when no record holds any asked file, saying why', async () => {

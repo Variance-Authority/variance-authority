@@ -207,7 +207,9 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 
   const unreadOf = (file: string): readonly string[] => [...new Set([
     ...ask.unread ?? [],
-    ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && change.recorded && change.regions.length === 0) ? [reading.suite ?? `reading ${at + 1}`] : []),
+    // A record that measured no line of the file, or was made before the file existed, read none of it.
+    ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
+      ? [reading.suite ?? `reading ${at + 1}`] : []),
   ])];
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';

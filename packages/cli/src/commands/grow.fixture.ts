@@ -63,8 +63,8 @@ export interface GrowCheckout {
   readonly moduleEdited?: true;
   /** Every record says it was made at a commit this checkout's git cannot read. */
   readonly unreadCommit?: true;
-  /** A second commit writing `pay` as its text, and the suites recorded at it; every record then names the commit it was made at. */
-  readonly later?: { readonly pay: string; readonly suites: Readonly<Record<string, GrowIndex>> };
+  /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
+  readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly suites: Readonly<Record<string, GrowIndex>> };
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -129,7 +129,9 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
     if (options.later !== undefined) {
       await write('packages/a/src/pay.ts', options.later.pay);
-      git('commit', '--quiet', '-am', 'later');
+      for (const [file, text] of Object.entries(options.later.add ?? {})) await write(file, text);
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'later');
       for (const [suite, index] of Object.entries(options.later.suites)) await record(suite, index, head());
     }
     if (options.refundEdited === true) {

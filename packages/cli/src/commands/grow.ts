@@ -22,11 +22,12 @@ import {
   type GrowReading,
   type GrowTest as AreaTest,
   type Hunk,
+  type LineRange,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
-import { changeSince, listedChange, nothingChanged } from './covering-since.js';
+import { changeSince, listedChange, nothingChanged, outsideRegions } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
@@ -45,6 +46,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly tests: readonly GrowTest[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  /** Under `--since`: per file, the changed lines no region of its record holds, in that record's numbers. Unknown: no region says whether a case runs them. */
+  readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
 }
 
 /** Read the area from every record the question names, and say what each region licenses. */
@@ -103,7 +106,17 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
       return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
     }),
     refused,
+    unplaced: request.functions.length > 0 ? [] : unplacedOf(readings),
   };
+}
+
+/** Each file's changed lines no region of its frame's record holds, said in that record's numbers, as `covering --since` counts them. */
+function unplacedOf(readings: readonly GrowReading[]): Grow['unplaced'] {
+  return [...framesOf(readings)].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
+    const reading = readings[at]!;
+    const lines = outsideRegions(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    return lines.length === 0 ? [] : [{ file, lines }];
+  });
 }
 
 /**
