@@ -34,7 +34,7 @@ use rayon::prelude::*;
 
 use crate::acquire::opening_pool;
 use crate::checkout_layers::Layers;
-use crate::git_store::{Committed, LeftOutLazily, Store, STORE_CROSSOVER};
+use crate::git_store::{LeftOutLazily, Store, STORE_CROSSOVER};
 use crate::grep_fold::Folded;
 #[path = "grep_literal.rs"]
 mod literal;
@@ -360,12 +360,10 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
                     let at = missing[asked_at];
                     let (file, Source::LeftOut(error)) = (&files[at], &searched[at].1) else { unreachable!("a file the disk did not hold") };
                     let mut hits = TextLines { rows: Vec::new(), reading };
-                    let result = match committed {
-                        Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits).map(|()| hits.rows).map_err(|error| format!("{file}: {error}")),
-                        Some(Committed::NotHeld) => Err(crate::git_store::not_held(file)),
-                        Some(Committed::Rewritten(why)) => Err(why),
-                        Some(Committed::Large(size)) => Err(crate::acquire::too_large(file, size, largest)),
-                        Some(Committed::Pointer) | None => Err(error.clone()),
+                    let result = match committed.map(|committed| committed.bytes(file, largest)) {
+                        Some(Ok(bytes)) => searcher.search_slice(reading, &bytes, &mut hits).map(|()| hits.rows).map_err(|error| format!("{file}: {error}")),
+                        Some(Err(declined)) => Err(declined.why()),
+                        None => Err(error.clone()),
                     };
                     (at, (result, Source::LeftOut(String::new())))
                 },

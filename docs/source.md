@@ -480,7 +480,7 @@ is configured and no attributes file over those files names
 
 A symbolic link the cone leaves out is not read either: its blob holds the
 path it points to, not a file's text. A git-LFS pointer it leaves out is not
-read, and its record and `ask orient` say it is a pointer. One whose blob is
+read, and its record, `ask grep` and `ask orient` say it is a pointer. One whose blob is
 over the size the scan opens is not read out of Git's objects either, by the
 scan, `ask grep` or `ask orient`, and each says so in the scan's words.
 

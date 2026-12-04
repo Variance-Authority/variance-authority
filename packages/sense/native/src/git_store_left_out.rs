@@ -35,15 +35,36 @@ pub(crate) enum Committed {
 
 impl Committed {
     /// The blob's bytes, or why `file` is not read, in the scan's words; a blob
-    /// over `largest` is declined as the scan declines it.
-    pub(crate) fn bytes(self, file: &str, largest: u64) -> Result<Vec<u8>, String> {
+    /// over `largest` is declined as the scan declines it. The one mapping from
+    /// what git holds to its reason: every reader of a left-out file goes
+    /// through it.
+    pub(crate) fn bytes(self, file: &str, largest: u64) -> Result<Vec<u8>, Declined> {
         match self {
             Committed::Blob(bytes) => Ok(bytes),
-            Committed::NotHeld => Err(not_held(file)),
-            Committed::Rewritten(why) => Err(why),
+            Committed::NotHeld => Err(Declined::NotHeld(not_held(file))),
+            Committed::Rewritten(why) => Err(Declined::Rewritten(why)),
             // Checkout would have smudged the pointer, as the scan says.
-            Committed::Pointer => Err(crate::lfs::checked_out(file)),
-            Committed::Large(size) => Err(crate::acquire::too_large(file, size, largest)),
+            Committed::Pointer => Err(Declined::Rewritten(crate::lfs::checked_out(file))),
+            Committed::Large(size) => Err(Declined::Large(crate::acquire::too_large(file, size, largest))),
+        }
+    }
+}
+
+/// Why a left-out file's blob is not read, by what the record makes of it.
+pub(crate) enum Declined {
+    /// The store holds no blob for it, which the record carries as `notHeld`.
+    NotHeld(String),
+    /// Checkout would write it other than as committed, a git-LFS pointer
+    /// among them.
+    Rewritten(String),
+    /// Its blob is over the size the caller reads.
+    Large(String),
+}
+
+impl Declined {
+    pub(crate) fn why(self) -> String {
+        match self {
+            Declined::NotHeld(why) | Declined::Rewritten(why) | Declined::Large(why) => why,
         }
     }
 }
@@ -131,7 +152,7 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
         let committed = Lazy::new(root).read_all(&asked, largest);
         for (at, committed) in missing.into_iter().zip(committed) {
             let file = &paths[at];
-            texts[at] = Ok(committed.map(|committed| committed.bytes(file, largest).map(text)));
+            texts[at] = Ok(committed.map(|committed| committed.bytes(file, largest).map_err(Declined::why).map(text)));
         }
     }
     texts.into_iter().map(|text| text.unwrap_or(None)).collect()
@@ -295,7 +316,7 @@ impl Lazy {
     pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
         match self.held(&self.root.join(file)) {
             Ok(bytes) => Ok(Some(bytes)),
-            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(Unread::LeftOut),
+            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
             Err((error, None)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err((error, None)) => Err(Unread::Refused(format!("{file} could not be read: {error}"))),
         }
