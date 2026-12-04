@@ -265,8 +265,18 @@ export interface NativeOrientMapPrepared {
   readonly unmarked: boolean;
   /** No scan's listing was carried to the map, so git listed the checkout again for it. */
   readonly relisted: boolean;
-  /** The map kept beside the index was folded from this index and these manifests, so it was kept as it is and nothing was read or folded. */
+  /** Every file and manifest the map reads holds what its fold read, so it was kept and nothing was folded: the index moved, if at all, only in files that read as they did. */
   readonly kept: boolean;
+  /** When the map was updated from the files and manifests that moved, the packages whose table was derived again; absent when it was kept or folded whole. */
+  readonly derived?: number | null;
+  /** When the map was updated, the pages that came out other than they were. */
+  readonly changed?: number | null;
+  /** When the map was updated, the files beside the index written again, joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
+  readonly rewritten?: string | null;
+  /** When an update from what moved was refused and the map folded whole, why, as a clause: `a file was added or is no longer counted`. */
+  readonly refused?: string | null;
+  /** The line `variance index` prints for this map. */
+  readonly line: string;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */

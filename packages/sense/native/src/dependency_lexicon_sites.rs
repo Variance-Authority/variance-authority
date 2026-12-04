@@ -247,12 +247,7 @@ pub(super) fn increment(index: &str, chain: &[crate::index_chain::Reference], ba
     let segments = crate::index_chain::read_tail(index, chain, base)?;
     let layers = open_layers(&segments)?;
     // What the working layer says of each file it names: written at a row, or deleted.
-    let mut status: HashMap<&str, Option<(usize, usize)>> = HashMap::new();
-    for (at, layer) in layers.iter().enumerate() {
-        let (stored, records) = (&layer.stored, &layer.records);
-        for row in 0..records.deleted.len() { status.insert(stored.text(records.deleted.at(row)), None); }
-        for row in 0..records.file.len() { status.insert(stored.text(records.file.at(row)), Some((at, row))); }
-    }
+    let status = crate::chain_lookup::named_records(&layers);
     let mut named: Vec<(&str, Option<(usize, usize)>)> = status.iter().filter(|(file, _)| is_source(file)).map(|(file, at)| (*file, *at)).collect();
     named.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
     let mut writer = Writer::default();

@@ -1,8 +1,9 @@
 //! Which record of an opened source-index chain answers for a file: the
 //! newest layer that puts or deletes the file decides, and within one layer a
 //! put wins over a delete. `walked` applies that rule to every key of a kind
-//! at once, and `live_records`, `fold`, `parse_fold`, `directory_fold` and
-//! `held_parses` are its projections;
+//! at once, and `live_records`, `fold`, `named_records`, `parse_fold`,
+//! `directory_fold` and `held_parses` are its projections, as is
+//! `working_files`, the files an update's working layer moved;
 //! `record`, `newest`, `importers` and `parse` apply it to one key, by a binary
 //! search per layer over columns sorted by key in code-unit order, rather than
 //! a pass over every row of every layer. `in_key_order` lays the winners out
@@ -41,6 +42,16 @@ pub(crate) fn live_records<'a>(layers: &'a [Layer<'a>]) -> Vec<(&'a str, At)> {
         let puts = (0..records.file.len()).map(|row| (stored.text(records.file.at(row)), row)).collect();
         (puts, (0..records.deleted.len()).map(|row| stored.text(records.deleted.at(row))).collect())
     })
+}
+
+/// Every file the layers put or delete, with its newest record by `walked`'s
+/// rule, or `None` where the newest word on it deletes it.
+pub(crate) fn named_records<'a>(layers: &'a [Layer<'a>]) -> HashMap<&'a str, Option<At>> {
+    let mut named: HashMap<&str, Option<At>> = layers.iter()
+        .flat_map(|layer| (0..layer.records.deleted.len()).map(move |row| (layer.stored.text(layer.records.deleted.at(row)), None)))
+        .collect();
+    named.extend(live_records(layers).into_iter().map(|(file, at)| (file, Some(at))));
+    named
 }
 
 /// Every parse key's newest row, keyed `(digest, way)`, by `walked`'s rule.
@@ -246,4 +257,30 @@ pub(crate) fn held_parses(layers: &[Layer], digests: &HashSet<&str>) -> HashSet<
     .into_iter()
     .map(|((digest, way), _)| (digest.to_owned(), way.to_owned()))
     .collect()
+}
+
+/// Every file the layers from `base` on put or delete, and every file whose
+/// record holds a digest they parse again or delete a parse of, in code-unit
+/// order: a file outside the layers reads the newer parse, so it moved with
+/// them. A parse no record holds, such as one an update pruned after the file
+/// that held it changed back, adds no file.
+pub(crate) fn working_files<'a>(layers: &'a [Layer<'a>], base: usize) -> Vec<String> {
+    let mut files: Vec<&str> = named_records(&layers[base..]).into_keys().collect();
+    let mut digests: HashSet<&str> = HashSet::new();
+    for layer in &layers[base..] {
+        let (stored, parsed) = (&layer.stored, &layer.parses);
+        digests.extend((0..parsed.key.len()).map(|row| stored.text(parsed.key.at(row))));
+        digests.extend((0..parsed.deleted.len()).map(|row| stored.text(parsed.deleted.at(row))));
+    }
+    // A layer whose dictionary lacks a digest holds no record of it.
+    for layer in layers {
+        let (stored, records) = (&layer.stored, &layer.records);
+        let ids: HashSet<u32> = digests.iter().filter_map(|digest| stored.id_of(digest)).collect();
+        if !ids.is_empty() {
+            files.extend((0..records.digest.len()).filter(|&row| ids.contains(&records.digest.at(row))).map(|row| stored.text(records.file.at(row))));
+        }
+    }
+    files.sort_unstable_by(|a, b| code_unit(a, b));
+    files.dedup();
+    files.into_iter().map(str::to_owned).collect()
 }

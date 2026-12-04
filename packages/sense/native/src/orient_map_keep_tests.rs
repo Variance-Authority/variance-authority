@@ -41,7 +41,7 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     let scanned = crate::git_tree(root.clone()).expect("a checkout");
     let first = carried(&scanned, &root, &index).unwrap().unwrap();
     assert!(!first.walked && !first.relisted && !first.kept && first.map.is_some());
-    let folded = inode(&map_path(&index));
+    let (folded, state) = (inode(&map_path(&index)), inode(&format!("{index}.map.state")));
     // Reuse reads the path table to verify actual entry-resolution inputs,
     // while skipping request decoding and runtime closure computation.
     let again = carried(&scanned, &root, &index).unwrap().unwrap();
@@ -52,12 +52,15 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     let alone = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
     assert!(alone.relisted && !alone.walked && alone.kept);
     assert_eq!(inode(&map_path(&index)), folded);
-    // A manifest git holds a new blob for folds the map again.
+    // A manifest git holds a new blob for is read again; a field the map does not read writes no page.
     std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "private": true}"#).unwrap();
     git(&root, &["add", "-A"]);
-    assert!(!carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap().kept);
+    let updated = carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.derived, updated.changed), (false, Some(0), Some(0)));
+    assert_eq!(updated.rewritten.as_deref(), Some("basis, head"), "the blob moved in the basis; nothing the map or its state holds moved");
     let refolded = inode(&map_path(&index));
-    assert_ne!(refolded, folded);
+    assert_eq!(refolded, folded);
+    assert_eq!(inode(&format!("{index}.map.state")), state, "the state stands under the stamp it was written with");
     // So does a new answer to whether the root declares workspaces, with nothing
     // git lists changed: the file that says so may be one git ignores.
     prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();

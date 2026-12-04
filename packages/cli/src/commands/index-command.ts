@@ -137,6 +137,7 @@ async function written(request: IndexRequest, alone: Alone): Promise<SourceUpdat
     ...(request.noGit ? { packs: false } : {}),
     ...(request.progress === undefined ? {} : { progress: request.progress }),
     fetch: fetchFromMainline,
+    layer: true,
   }));
   // A scan treats an unwritable cache as a cold next run. This step exists to
   // write it, so a refusal is the answer, and nothing after it has an index to read.
@@ -326,29 +327,19 @@ async function codeMap(cwd: string, update: SourceUpdate): Promise<string> {
 }
 
 function mapped({ prepared }: PreparedCodeMap): string {
-  if (prepared === undefined) return 'code map: not prepared: there is no source index';
-  const notes = [
-    prepared.walked ? 'git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them' : '',
-    prepared.unmarked ? 'git could not say which files are generated or vendored, so none were set aside' : '',
-    prepared.relisted ? 'no scan\'s listing of the checkout was carried, so git listed it again for the map' : '',
-    prepared.kept ? 'kept, because the index and the manifests are the ones it was folded from' : '',
-  ].filter((note) => note !== '');
-  const map = prepared.map;
-  if (map === undefined || map === null) return [`code map: none, because ${prepared.unmade ?? 'there is no package to fold'}`, ...notes].join('; ');
-  const unread = map.unread === 0 ? [] : [`${map.unread} files could not be read against their parse, so the names they take are not on it`];
-  return [`code map: ${map.packages} packages in ${map.areas} areas, ${map.levels} deep, over ${map.layers} dependency layers`, ...unread, ...notes].join('; ');
+  return prepared === undefined ? 'code map: not prepared: there is no source index' : prepared.line;
 }
 
 function describe(update: SourceUpdate): string {
   const files = `${update.files} ${update.files === 1 ? 'file' : 'files'}`;
   const reread = `${update.reread} read again`;
   // An index started from another checkout's names it, and what it read beyond it.
-  // An index fetched in place of another release's names whose it is.
+  // An index started from CI's fetched one names whose it is.
   const from = update.fetched !== undefined ? ` from the one fetched, ${update.fetched}` : update.from === undefined ? '' : ` from the one at ${update.from}`;
   switch (update.was) {
     case 'missing': return from === '' ? `source index built: ${files}, at ${update.path}` : `source index built${from}: ${files}, ${reread}, at ${update.path}`;
     case 'damaged': return `source index repaired${from}: ${files}, ${reread}, at ${update.path}`;
     case 'other-version': return `source index rebuilt${from} over one written in format version ${String(update.written)}: ${files}, ${reread}, at ${update.path}`;
-    case 'published': return `source index updated: ${files}, ${reread}, at ${update.path}`;
+    case 'published': return `source index updated${from}: ${files}, ${reread}, at ${update.path}`;
   }
 }
