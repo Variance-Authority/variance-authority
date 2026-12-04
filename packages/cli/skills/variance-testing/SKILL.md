@@ -81,8 +81,8 @@ variance grow --file src/cart.ts --function removeItem
 
 Once you have written and run one, ask whether it closes the row, naming its id,
 the test and the assertion line it rests on. A test that never entered the region,
-cites no line inside itself, fails an attempt as a pin or passes as a red test is
-rejected with that one reason.
+cites no line inside itself, fails an attempt as a pin, passes as a red test, or
+whose record kept no attempt of it is rejected with that one reason.
 
 ```bash
 variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:removes the last item" --cites <test file>:<line>

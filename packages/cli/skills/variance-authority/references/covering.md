@@ -535,12 +535,16 @@ with. The reasons, in the order they are checked:
 - no `--cites`, or a cited line outside the test's own `it`;
 - the record does not show the test entering the region;
 - the test belongs to another package, and `grow` counts only the region's own;
-- a `red` test passed on the code as it is: it pins nothing the change does;
-- a `red` test the record does not say failed, or any other test over a record
-  that kept no attempts: unknown, since absent is not empty;
-- any other test, a `pin` most often, did not pass an attempt: unstable. This
-  reads the attempts of the one run the record holds, which are the runner's
-  retries. Another run is not read.
+- a `red` test passed an attempt on the code as it is: it pins nothing the
+  change does;
+- the record kept no attempt that says how the test ended: unknown, since
+  absent is not empty. A record keeps the attempts of a case its runner ran
+  more than once, and none of a case run once;
+- any other test, a `pin` most often, did not pass an attempt: unstable.
+
+How the test ended is read from the attempts each suite's recorded run kept,
+in the suites whose run shows it entering the region, never from another
+suite's run of it. Those are the runner's attempts; no other run is read.
 
 An accepted test is named with the id it closed, and `grow`'s counts before
 the test and after it. Whether the cited line truly reads the region is your
