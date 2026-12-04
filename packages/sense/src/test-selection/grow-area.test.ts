@@ -13,8 +13,10 @@ const region = (name: string, startLine: number, endLine: number, tests: readonl
   return { kind: 'function', name, startLine, endLine, tests: tests.map(called), stopped: [], address: `${name}\0${path}\0${1}`, ...rest };
 };
 
-const ownerOf = (file: string) => file.split('/')[0]!;
-const ask = { ownerOf, lineOf: () => 5, limit: 3 };
+const FILES = ['a/pay.ts', 'a/pay.test.ts', 'a/area.test.ts', 'a/split.test.ts', 'a/two.test.ts', 'b/use.test.ts', 'b/other.ts'];
+/** Each file's package: its manifest directory, and the name a reader is shown. */
+const packages = new Map(FILES.map((file) => [file, { home: file.split('/')[0]!, name: file.split('/')[0]! }]));
+const ask = { packages, limit: 3 };
 const reading = (file: string, regions: readonly CoveringRegion[]): GrowReading => ({ changes: [{ file, recorded: true, regions, cases: [] }] });
 
 describe('the regions an area holds, and what guards each', () => {
@@ -28,7 +30,7 @@ describe('the regions an area holds, and what guards each', () => {
 
     expect(answer.unguarded.map((row) => [row.name, row.region, row.kind, row.branches])).toEqual([
       ['fee', 'function', 'foreign-only', 2],
-      ['fee', 'branch', 'unreached', 0],
+      ['fee', 'branch', 'unwalked', 0],
     ]);
   });
 
@@ -39,7 +41,7 @@ describe('the regions an area holds, and what guards each', () => {
     ], ask);
 
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', own: 1, tests: ['t1'] })]);
-    expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges', line: 5 }]);
+    expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges' }]);
   });
 
   it('joins a region by its address, not its order among same-named ones', () => {
@@ -68,7 +70,7 @@ describe('the regions an area holds, and what guards each', () => {
       region('pay', 5, 7, []),
     ])], ask);
 
-    expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['pay', 'unreached'], ['lost', 'unknown']]);
+    expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['pay', 'unwalked'], ['lost', 'unknown']]);
   });
 
   it('spreads a change to every part of the function it touched, as `--function` does', () => {
@@ -109,5 +111,34 @@ describe('the regions an area holds, and what guards each', () => {
     ])], { ...ask, functions: ['pay'] });
 
     expect(answer.toRead.map((row) => [row.name, row.role, row.tests])).toEqual([['pay', 'touched', ['t1']], ['split', 'neighbour', ['t1', 't3']], ['table', 'area', ['t2']]]);
+  });
+
+  it('ranks a touched hole above a neighbour of its package that more traffic reaches', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('pay', 1, 3, [usesFee]),
+      region('pay', 2, 2, [], { kind: 'branch', path: 'if#0/then' }),
+      region('fee', 5, 9, [usesFee, { ...usesFee, id: 'w', file: 'b/two.test.ts', name: 'two' }]),
+    ])], { ...ask, functions: ['pay'] });
+
+    expect(answer.unguarded.map((row) => [row.name, row.role])).toEqual([['pay', 'touched'], ['pay', 'touched'], ['fee', 'neighbour']]);
+  });
+
+  it('reads a case as its package by manifest directory, whatever name two manifests share', () => {
+    const named = new Map([...packages].map(([file, { home }]) => [file, { home, name: 'same' }]));
+    const answer = growArea([reading('a/pay.ts', [region('fee', 5, 10, [usesFee])])], { ...ask, packages: named });
+
+    expect(answer.unguarded.map((row) => [row.kind, row.package])).toEqual([['foreign-only', 'same']]);
+  });
+
+  it('touches the module under a change only where a changed line is outside every function in it', () => {
+    const regions = [region('', 1, 15, [charges], { kind: 'module', path: 'module' }), region('fee', 5, 10, [charges])];
+    const at = (line: number) => growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: line, end: line }]]]) }], ask);
+
+    expect(at(6).toRead.map((row) => [row.region, row.role])).toEqual([['function', 'touched'], ['module', 'neighbour']]);
+    expect(at(12).toRead.map((row) => [row.region, row.role])).toEqual([['module', 'touched'], ['function', 'neighbour']]);
+  });
+
+  it('joins only regions the reader gave an address', () => {
+    expect(() => growArea([reading('a/pay.ts', [{ ...region('pay', 1, 3, []), address: undefined }])], ask)).toThrow(/address/u);
   });
 });

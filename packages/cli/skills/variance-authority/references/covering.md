@@ -454,16 +454,20 @@ variance covering --file src/checkout/total.ts --cases last --format refs
 ## Before a change: what to read and what is unguarded
 
 `variance grow` reads the same record for the files a change is in and sorts
-each recorded function in them. A function a test of its own package ran is
-*to read*. Its row counts the cases of its own package that ran it and the test
-files of other packages that did, and cites up to `--limit` of its own cases
-(three by default) as `t1`, `t2`, ..., saying how many more ran it when it cut
-the list. Each test is listed once after the regions, with its `variance story`
-command. The record shows that the test ran the function, not
-that it checks the result: read the test to decide. Every other function is
-*unguarded*: `foreign-only` when only tests of other packages ran it,
-`loaded-only` when it ran only as its module loaded, `unknown` when the record
-cannot say, and `unreached` when no test ran it.
+their regions. Every file has a module row, for the lines no function holds;
+the other rows are its functions, plus any part of a function the record says
+something different of. A region a test of its own package ran is *to read*.
+Its own package is the nearest manifest directory, the rule `covering
+--in-package` uses, so a test is own only under the same `package.json`. The
+row counts the cases of its own package that ran it and the test files of other
+packages that did, and cites up to `--limit` of its own cases (three by
+default) as `t1`, `t2`, ..., saying how many more ran it when it cut the list.
+Each test is listed once after the regions, with its `variance story` command.
+The record shows that the test ran the region, not that it checks the result:
+read the test to decide. Every other region is *unguarded*: `foreign-only` when
+only tests of other packages ran it, `loaded-only` when it ran only as its
+module loaded, `unknown` when the record cannot say, and `unwalked` when no
+test ran it.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount
@@ -471,19 +475,25 @@ variance grow --since origin/main
 ```
 
 `--function`, or the lines the diff from `--since` changed, mark the touched
-functions, and a touched function brings every part of it. A function that shares a case with a touched one is a `neighbour`.
-An unguarded touched function is marked `red`: write a test that fails before
-the change. An unguarded neighbour is marked `pin`: write a test that passes now
-and keeps what it does. Unguarded rows come first, the touched package first,
-and each has an id that is stable between runs on unchanged code. When there
-are none, the answer says `unguarded: none`. An `unknown` row follows every
-other unguarded row, under its own heading: the record cannot say whether a test
-ran it, which is not the same as no test running it. A branch, loop, callback,
-nested function or other part of a function is counted on the function's row,
-and gets a row of its own when the record says something else of it, such as a
-branch no test ran. A neighbour already read licenses no move, so the text
-counts it on the last line instead of listing it; `--format json` keeps its
-row. Under `--since`, a changed file no index parses, such as Markdown or JSON,
-is in no record: one line counts those files, and none of them is read. The
-last line counts the rows by kind, and the same record prints the same bytes.
+regions, and a touched function brings every part of it. A module row is
+touched only by a changed line outside every function in it. A region that
+shares a case with a touched one is a `neighbour`. An unguarded touched region
+is marked `red`: write a test that fails before the change. An unguarded
+neighbour is marked `pin`: write a test that passes now and keeps what it
+does. Unguarded rows come first, ranked by the touched package, then touched
+before neighbour before the rest, then by foreign traffic and parts, and each
+has an id that is stable between runs on unchanged code. When there are none,
+the answer says `unguarded: none`. An `unknown` row follows every other
+unguarded row, under its own heading: the record cannot say whether a test ran
+it, which is not the same as no test running it. A neighbour its own tests run
+licenses no move: after the rows to read, one line each under "Neighbours with
+own tests" gives its place, kind, name and how many own and foreign cases ran
+it, and `--format json` keeps its tests. A `--function` that names no recorded
+function or scope is refused, naming the functions the files have; ask with
+`--file` alone to see every region. Under `--since` every changed file is
+asked, and the record decides: a file it holds through its built output is
+read, and the rest are named on one line, up to `--limit` of them, with the
+full list in the JSON. When no record holds any asked file, `grow` refuses as
+`covering` does. The last line counts the rows by kind, and the same record
+prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

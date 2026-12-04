@@ -6,23 +6,31 @@
  * Every suite's record is read through `covering`'s reader over the whole of
  * each asked file, so the record each suite reads, how it is fetched, and when
  * it is refused are covering's. `growArea` decides the rest from those readings;
- * this file only hands it each file's package, where each test is declared, and
- * under `--since` the lines the diff changed in each record's numbers. Nothing runs.
+ * this file only hands it each file's package and, under `--since`, the lines
+ * the diff changed in each record's numbers, then says where each cited test is
+ * declared. Nothing runs.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseBody, languageOf } from '@variance-authority/sense';
-import { growArea, type GrowArea, type GrowReading, type GrowTest as AreaTest } from '@variance-authority/sense/test-selection';
+import { caseBody } from '@variance-authority/sense';
+import {
+  growArea,
+  type GrowArea,
+  type GrowPackage,
+  type GrowReading,
+  type GrowTest as AreaTest,
+} from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
-import { noFunction } from './covering-at.js';
 import { changeSince, listedChange, nothingChanged } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
+import { addedSince, unloadedFile } from './covering-unloaded.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
 
-/** An own test of a region to read, with the command that prints what it ran. */
+/** An own test of a region to read, where it is declared, and the command that prints what it ran. */
 export interface GrowTest extends AreaTest {
+  readonly line?: number;
   readonly story: string;
 }
 
@@ -30,8 +38,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   /** The suites whose records were read, nearest first. */
   readonly read: readonly string[];
   readonly tests: readonly GrowTest[];
-  /** Under `--since`: how many changed files no index parses, so no suite records them; none of them is read. */
-  readonly unindexed?: number;
+  /** How many own tests a region to read names, and how many asked files no record holds the text names. */
+  readonly limit: number;
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
@@ -40,12 +48,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const listed = request.since === undefined ? undefined : await listedChange(request.since, request.root);
   if (listed !== undefined && listed.lines.size === 0) throw nothingChanged(request.since!);
-  const changed = request.files.length > 0 ? undefined : [...listed!.lines.keys()].sort(codeUnitOrder);
-  // A changed file no index parses is in no suite's record: it is counted, never read as a region.
-  const area = changed?.filter((file) => languageOf(file) !== undefined) ?? request.files;
-  if (changed !== undefined && area.length === 0) {
-    throw new OperatorError(`every file changed since \`${request.since!}\` is one no suite records (${changed.length}): there is no region to read.`);
-  }
+  // Every changed file is asked: whether a record holds it is the record's to say, through a built output or not at all.
+  const area = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
   const answer = await coveringAnswer({
     command: 'covering',
     root: request.root,
@@ -57,6 +61,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
   const suites: readonly SuiteAnswer[] = 'suites' in answer ? answer.suites : [{ ...answer, suite: request.suite ?? 'execution', kind: 'unit' }];
   const readings: GrowReading[] = [];
   const read: string[] = [];
+  const records: Parameters<typeof unheld>[1][] = [];
   const refused: { suite: string; reason: string }[] = [];
   for (const one of suites) {
     if ('reason' in one) {
@@ -64,29 +69,62 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
       continue;
     }
     read.push(one.suite);
+    records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }) });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
 
-  const owners = new Map<string | undefined, string>();
-  const ownerOf = (file: string): string => {
-    const home = packageOf(request.root, file);
-    return owners.get(home) ?? owners.set(home, home === undefined ? '.' : packageName(request.root, home)).get(home)!;
-  };
+  const limit = request.limit ?? DEEP_TESTS;
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
-  const said = growArea(readings, {
-    ownerOf,
-    lineOf: (test) => caseBody(request.root, test.file, test.name)?.line,
-    ...functions,
-    limit: request.limit ?? DEEP_TESTS,
-  });
-  const [unnamed] = said.unnamed;
-  if (unnamed !== undefined) {
-    const blocks = readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions));
-    throw noFunction(area.join('`, `'), unnamed, { blocks });
+  const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit });
+  if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
+  if (said.unnamed.length > 0) {
+    const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
+      .filter((region) => region.kind === 'function').map((region) => region.name));
+    throw new OperatorError(
+      `${said.unnamed.map((name) => `\`${name}\``).join(', ')} is not a recorded function or scope of \`${area.join('`, `')}\`. ` +
+        `It has ${names.size === 0 ? 'none' : [...names].sort(codeUnitOrder).join(', ')}. Ask with --file alone to see every region.`,
+    );
   }
   const { unnamed: _, tests, ...rest } = said;
-  const unindexed = changed === undefined ? {} : { unindexed: changed.length - area.length };
-  return { read, ...rest, tests: tests.map((test) => ({ ...test, story: storyCommand(test) })), ...unindexed, refused };
+  return {
+    read,
+    ...rest,
+    tests: tests.map((test) => {
+      const line = caseBody(request.root, test.file, test.name)?.line;
+      return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
+    }),
+    limit,
+    refused,
+  };
+}
+
+/**
+ * Every region's file and every case's file, each with its package: own is the
+ * same manifest directory, the rule `covering --in-package` reads (`inPackage`);
+ * the name is only what a reader is shown.
+ */
+function packagesOf(root: string, readings: readonly GrowReading[]): ReadonlyMap<string, GrowPackage> {
+  const named = new Map<string, string>();
+  const packages = new Map<string, GrowPackage>();
+  const add = (file: string): void => {
+    if (packages.has(file)) return;
+    const home = packageOf(root, file) ?? '';
+    const name = named.get(home) ?? named.set(home, home === '' ? '.' : packageName(root, home)).get(home)!;
+    packages.set(file, { home, name });
+  };
+  for (const reading of readings) {
+    for (const change of reading.changes) {
+      add(change.file);
+      for (const region of change.regions) for (const test of region.tests) add(test.file);
+    }
+  }
+  return packages;
+}
+
+/** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */
+function unheld(file: string, record: { readonly from: string; readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[] }): OperatorError {
+  const absentAt = record.changed?.find((change) => change.file === file)?.absentAt;
+  return absentAt === undefined ? unloadedFile(file, record.from) : addedSince(file, record.from, absentAt);
 }

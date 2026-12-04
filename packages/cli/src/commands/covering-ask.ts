@@ -50,7 +50,7 @@ export async function ask(
 ): Promise<Covering> {
   const { from, at } = record;
 
-  if (request.since !== undefined || request.file === undefined) {
+  if ('over' in request || request.since !== undefined) {
     // The snapshot's commit is the coordinate of what was recorded beside it,
     // and of nothing else: a journey file handed in by path names no commit, and
     // diffing it from the snapshot's would land its hunks on another text.

@@ -59,6 +59,8 @@ export interface GrowCheckout {
   readonly undeclared?: true;
   /** A second commit that rewrites `refund`'s body, after the record, and adds a README no suite can record. */
   readonly refundEdited?: true;
+  /** A second commit that writes a constant on line 11, outside every function, after the record. */
+  readonly moduleEdited?: true;
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -121,6 +123,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       await write('packages/a/README.md', '# a\n');
       git('add', '.');
       git('commit', '--quiet', '-m', 'refund');
+    }
+    if (options.moduleEdited === true) {
+      await write('packages/a/src/pay.ts', PAY.split('\n').map((line, at) => (at === 10 ? 'export const VAT = 2;' : line)).join('\n'));
+      git('commit', '--quiet', '-am', 'vat');
     }
     return at;
   };

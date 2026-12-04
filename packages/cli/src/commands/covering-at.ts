@@ -27,6 +27,7 @@ import {
   outermostOf,
   overwrittenOn,
   ranWhileLoading,
+  regionsUnder,
   stateOf,
   stoppedBefore,
   type CoveringTest,
@@ -191,8 +192,7 @@ function unrunParts(
   placement: Placement | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
-  const regions = (coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [])
-    .filter((region) => region.kind !== 'module' && (region.name === scope || region.name.startsWith(`${scope}/`)))
+  const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope)
     .map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostOf(regions)) {
@@ -292,13 +292,9 @@ function functionLines(module: ExecutionModule, named: string, placement: Placem
 }
 
 /** A name no recorded function has, and no recorded function is under. The ones it ends are first: a method asked for by its bare name. */
-export function noFunction(
-  file: string,
-  named: string,
-  module: { readonly blocks: readonly { readonly source?: boolean; readonly kind: string; readonly name: string }[] },
-): OperatorError {
+export function noFunction(file: string, named: string, module: ExecutionModule): OperatorError {
   const functions = module.blocks
-    .filter((block) => block.source !== false && block.kind === 'function')
+    .filter((block) => block.source && block.kind === 'function')
     .map((block) => block.name);
   const ends = (name: string) => name.endsWith(`/${named}`);
   const listed = [...functions.filter(ends), ...functions.filter((name) => !ends(name))];

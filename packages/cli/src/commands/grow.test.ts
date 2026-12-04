@@ -43,8 +43,8 @@ describe('variance grow', () => {
 
     expect(answer.unguarded).toEqual([
       expect.objectContaining({ kind: 'foreign-only', name: 'fee', region: 'function', role: 'touched', move: 'red', branches: 2, foreign: { files: 1, cases: 1 } }),
-      expect.objectContaining({ kind: 'unreached', name: 'pay', region: 'branch', role: 'touched', move: 'red' }),
-      expect.objectContaining({ kind: 'unreached', name: 'refund', role: 'touched', move: 'red' }),
+      expect.objectContaining({ kind: 'unwalked', name: 'pay', region: 'branch', role: 'touched', move: 'red' }),
+      expect.objectContaining({ kind: 'unwalked', name: 'refund', role: 'touched', move: 'red' }),
     ]);
     expect(answer.unguarded.map((row) => row.id)).toEqual(Array.from({ length: 3 }, () => expect.stringMatching(/^[0-9a-f]{10}$/)));
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', tests: ['t1'] })]);
@@ -58,7 +58,7 @@ describe('variance grow', () => {
     const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts,packages/b/src/other.ts', '--function', 'pay');
 
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour', branches: 1 })]);
-    expect(answer.unguarded.map((row) => row.name)).toEqual(['fee', 'pay', 'refund', 'other']);
+    expect(answer.unguarded.map((row) => row.name)).toEqual(['pay', 'fee', 'refund', 'other']);
   });
 
   it('names each test once, and the regions it ran cite it', async () => {
@@ -72,14 +72,23 @@ describe('variance grow', () => {
     expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n');
   });
 
-  it('prints a neighbour already read only as a count, and keeps its row in the JSON', async () => {
+  it('lists a neighbour with own tests on one compact line after the rows to read, and keeps its row in the JSON', async () => {
     const root = await checkout();
     const area = ['--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay'];
     const { out } = await grow(root, ...area);
 
     expect((await json(root, ...area)).toRead.map((row) => row.role)).toEqual(['touched', 'neighbour']);
-    expect(out).not.toContain('split.ts:1-3');
-    expect(out.trimEnd().split('\n').at(-1)).toMatch(/, 1 neighbour already read$/u);
+    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n\nNeighbours with own tests:\n  packages/a/src/split.ts:1-3 function split, 1 own, 0 foreign\n');
+    expect(out).not.toContain('already read');
+  });
+
+  it('says nothing of unguarded regions when it read no region', async () => {
+    const root = await checkout();
+    const { code, out } = await grow(root, '--file', 'packages/b/src/use.test.ts');
+
+    expect(code).toBe(0);
+    expect(out).not.toContain('unguarded: none');
+    expect(out.trimEnd().split('\n').at(-1)).toBe('regions 0');
   });
 
   it('says it looked for unguarded regions when it found none', async () => {
@@ -96,8 +105,8 @@ describe('variance grow', () => {
     expect(answer.unguarded).toEqual([
       expect.objectContaining({ name: 'fee', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'rate', kind: 'foreign-only', role: 'neighbour', move: 'pin' }),
-      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unreached', role: 'area', move: 'none' }),
-      expect.objectContaining({ name: 'refund', kind: 'unreached', role: 'area', move: 'none' }),
+      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unwalked', role: 'area', move: 'none' }),
+      expect.objectContaining({ name: 'refund', kind: 'unwalked', role: 'area', move: 'none' }),
     ]);
   });
 
@@ -108,8 +117,8 @@ describe('variance grow', () => {
 
     expect(first.code).toBe(0);
     expect(second.out).toBe(first.out);
-    expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 4: to read 1, foreign-only 1, unreached 2');
-    expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:2 unreached branch pay, package a, touched, red$/mu);
+    expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 4: to read 1, foreign-only 1, unwalked 2');
+    expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:2 unwalked branch pay, package a, touched, red$/mu);
     expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:5-10 foreign-only function fee, package a, touched, red$/mu);
   });
 

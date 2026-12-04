@@ -58,6 +58,15 @@ export function functionsUnder<Block extends NamedRegion>(blocks: readonly Block
   );
 }
 
+/**
+ * Every recorded region a scope owns: the functions {@link functionsUnder}
+ * names, and their branches, loops and other parts, which carry their
+ * function's name. Never the module, which no scope is inside.
+ */
+export function regionsUnder<Region extends { readonly kind: string; readonly name: string }>(regions: readonly Region[], scope: string): readonly Region[] {
+  return regions.filter((region) => region.kind !== 'module' && (region.name === scope || region.name.startsWith(`${scope}/`)));
+}
+
 /** The regions of one module a target lands on. */
 export function blocksOfTarget<Block extends NamedRegion>(blocks: readonly Block[], target: SourceTestTarget): readonly Block[] {
   if ('function' in target) return functionsUnder(blocks, target.function);

@@ -10,20 +10,21 @@
  * region does. Every other region is unguarded and keeps the word the record
  * has for it. A part the record says the same of as the region around it is
  * read as part of that region (`outermostOf`); one it says otherwise of keeps a
- * row. Nothing here reads a file: the caller names each file's package and
- * where each test is declared.
+ * row. Nothing here reads a file: the caller names each file's package, and
+ * says where each cited case is declared once this answers.
  */
 
 import { digestString } from '../digest.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseKey, joinedRecord, outermostOf, reachOf, regionRecord, type Reach, type ReachRecord } from './range-state.js';
-import { functionsUnder } from './source-target.js';
+import { regionKey } from './coverage-count.js';
+import { declaredCaseKey, joinedRecord, outermostOf, reachOf, regionRecord, type Reach, type ReachRecord } from './range-state.js';
+import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
 import type { CoveringChange, CoveringRegion } from './covering-change.js';
 import type { ExecutionTest } from './reverse.js';
 
-/** What the record says of a region, for the reader deciding which test to write. */
-export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unreached';
+/** What the record says of a region, for the reader deciding which test to write; the unguarded kinds keep the word {@link Reach} has. */
+export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unwalked';
 /** Where a region stands to the change: in it, sharing a case with it, or only in the asked files. */
 export type GrowRole = 'touched' | 'neighbour' | 'area';
 /** The test an unguarded region licenses: `red` fails before the change, `pin` passes now and keeps what it does. */
@@ -37,12 +38,16 @@ export interface GrowReading {
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
 }
 
+/** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */
+export interface GrowPackage {
+  readonly home: string;
+  readonly name: string;
+}
+
 export interface GrowAsk {
-  /** The package of a source file or a test file. */
-  readonly ownerOf: (file: string) => string;
-  /** The line a test is declared on, when its file declares a body for it. */
-  readonly lineOf: (test: ExecutionTest) => number | undefined;
-  /** `--function`: the scopes the change is in, each owning the functions under it. Absent: what the readings' change touched, or every region. */
+  /** The package of every region's file and every case's file. */
+  readonly packages: ReadonlyMap<string, GrowPackage>;
+  /** `--function`: the scopes the change is in, each owning the regions under it. Absent: what the readings' change touched, or every region. */
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
@@ -57,10 +62,11 @@ export interface GrowRegion {
   readonly reach?: Reach;
   readonly file: string;
   readonly name: string;
-  /** `function`, `branch` or another kind of code region, as the record names it. */
+  /** `module`, `function`, `branch` or another kind of code region, as the record names it. */
   readonly region: string;
   readonly startLine: number;
   readonly endLine: number;
+  /** The name of the region's package. */
   readonly package: string;
   readonly role: GrowRole;
   readonly move?: GrowMove;
@@ -80,26 +86,26 @@ export interface GrowTest {
   readonly ref: string;
   readonly file: string;
   readonly name: string;
-  readonly line?: number;
 }
 
 /** The area as `variance grow` says it: the unguarded regions, the regions to read, and the cases they cite. */
 export interface GrowArea {
-  /** Ranked: a touched package first, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. */
+  /** Ranked: a touched package first, then touched before neighbour before the rest, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. */
   readonly unguarded: readonly GrowRegion[];
   readonly toRead: readonly GrowRegion[];
   /** Every case a region to read cites, once, in the order the regions first cite them, a neighbour's after every other row's. */
   readonly tests: readonly GrowTest[];
   /** Asked files no reading recorded and none declares cases in: nothing is known of them. */
   readonly unrecorded: readonly string[];
-  /** Under `functions`: the scopes no region of the area is under. */
+  /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
 }
 
 /** One region, every suite's reading of it joined. */
 interface Row {
   readonly file: string;
-  readonly address: string;
+  /** The key {@link regionKey} joins it by. */
+  readonly key: string;
   /** The nearest suite's reading, whose lines and name the row is said in. */
   readonly region: CoveringRegion;
   readonly records: ReachRecord[];
@@ -110,9 +116,12 @@ interface Row {
 }
 
 const ROLES: readonly GrowRole[] = ['touched', 'neighbour', 'area'];
+const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 
 /** The readings of every suite, nearest first, as the regions to read and the regions nothing in their package guards. */
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
+  const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
+  const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
@@ -120,13 +129,15 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     for (const change of changes) {
       if (!files.includes(change.file)) files.push(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
+      const lines = touched?.get(change.file) ?? [];
+      const functions = change.regions.filter((region) => region.kind === 'function');
       for (const region of change.regions) {
-        const address = `${region.address ?? `${region.name}\0${region.startLine}`}\0${region.kind}`;
-        const key = `${change.file}\0${address}`;
-        let row = rows.get(key);
-        if (row === undefined) rows.set(key, (row = { file: change.file, address, region, records: [], touched: false }));
+        if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
+        const key = regionKey(region.address, region.kind);
+        let row = rows.get(`${change.file}\0${key}`);
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
         row.records.push(regionRecord(region));
-        if (touched?.get(change.file)?.some((range) => region.startLine <= range.end && range.start <= region.endLine) === true) row.touched = true;
+        if (lines.some((range) => changedIn(range, region, region.kind === 'module' ? functions : []))) row.touched = true;
       }
     }
   }
@@ -135,7 +146,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     const record = joinedRecord(row.records);
     row.reach = reachOf(record);
     row.callers = record.tests.filter((test) => test.loaded !== true);
-    row.kind = kindOf(row, ask.ownerOf);
+    row.kind = kindOf(row, own);
   }
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
@@ -149,49 +160,48 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     ).map(({ row }) => row),
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
-  const cases = new Set(all.filter((row) => row.touched).flatMap((row) => row.callers!.map(caseKey)));
-  const homes = new Set(kept.filter(touchedRow).map((row) => ask.ownerOf(row.file)));
+  const cases = new Set(all.filter((row) => row.touched).flatMap((row) => row.callers!.map(declaredCaseKey)));
+  const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
 
   const said = kept.map((row) => {
-    const owner = ask.ownerOf(row.file);
-    const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(caseKey(test))) ? 'neighbour' : 'area';
-    const foreign = row.callers!.filter((test) => ask.ownerOf(test.file) !== owner);
+    const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
+    const foreign = row.callers!.filter((test) => !own(test, row.file));
     const base = {
       kind: row.kind!, file: row.file, name: row.region.name, region: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine,
-      package: owner, role, foreign: { files: new Set(foreign.map((test) => test.file)).size, cases: foreign.length }, branches: into.get(row)?.length ?? 0,
+      package: packageOf(row.file).name, role, foreign: { files: new Set(foreign.map((test) => test.file)).size, cases: foreign.length }, branches: into.get(row)?.length ?? 0,
     };
     if (row.kind === 'to-read') {
-      const own = row.callers!.filter((test) => ask.ownerOf(test.file) === owner)
+      const mine = row.callers!.filter((test) => own(test, row.file))
         .sort((a, b) => codeUnitOrder(a.file, b.file) || codeUnitOrder(a.name, b.name));
-      return { region: { ...base, own: own.length }, home: false, cited: own.slice(0, ask.limit) };
+      return { region: { ...base, own: mine.length }, home: false, cited: mine.slice(0, ask.limit) };
     }
     return {
       region: {
-        id: digestString(`${row.file}\0${row.address}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base,
+        id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base,
         ...(row.kind === 'unknown' || row.kind === 'loaded-only' ? { reach: row.reach! } : {}),
         move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
       },
-      home: homes.has(owner),
+      home: homes.has(packageOf(row.file).home),
       cited: [],
     };
   });
 
   const unguarded = said.filter((one) => one.region.kind !== 'to-read').sort((a, b) =>
     Number(a.region.kind === 'unknown') - Number(b.region.kind === 'unknown') || Number(b.home) - Number(a.home)
+    || ROLES.indexOf(a.region.role) - ROLES.indexOf(b.region.role)
     || b.region.foreign.files - a.region.foreign.files || b.region.foreign.cases - a.region.foreign.cases
     || b.region.branches - a.region.branches || codeUnitOrder(a.region.file, b.region.file) || a.region.startLine - b.region.startLine);
   const toRead = said.filter((one) => one.region.kind === 'to-read').sort((a, b) =>
     ROLES.indexOf(a.region.role) - ROLES.indexOf(b.region.role) || codeUnitOrder(a.region.file, b.region.file) || a.region.startLine - b.region.startLine);
   const tests = new Map<string, GrowTest>();
   const cite = (test: ExecutionTest): string => {
-    const known = tests.get(caseKey(test));
+    const known = tests.get(declaredCaseKey(test));
     if (known !== undefined) return known.ref;
-    const line = ask.lineOf(test);
     const ref = `t${tests.size + 1}`;
-    tests.set(caseKey(test), { ref, file: test.file, name: test.name, ...(line === undefined ? {} : { line }) });
+    tests.set(declaredCaseKey(test), { ref, file: test.file, name: test.name });
     return ref;
   };
-  // A neighbour to read cites last: a reader that leaves it out reads t1, t2, ... with no gap.
+  // A neighbour to read cites last: a reader that leaves its refs out reads t1, t2, ... with no gap.
   const refs = new Map(toRead.map((one) => [one, [] as string[]]));
   for (const one of [...toRead.filter((row) => row.region.role !== 'neighbour'), ...toRead.filter((row) => row.region.role === 'neighbour')]) {
     refs.set(one, one.cited.map(cite));
@@ -200,42 +210,47 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     unguarded: unguarded.map((one) => one.region),
     toRead: toRead.map((one) => ({ ...one.region, tests: refs.get(one)! })),
     tests: [...tests.values()],
-    unrecorded: files.filter((file) => !recorded.has(file)),
+    unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     unnamed,
   };
 }
 
-function kindOf(row: Row, ownerOf: (file: string) => string): GrowKind {
-  if (row.reach === 'entered') return row.callers!.some((test) => ownerOf(test.file) === ownerOf(row.file)) ? 'to-read' : 'foreign-only';
+function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
+  if (row.reach === 'entered') return row.callers!.some((test) => own(test, row.file)) ? 'to-read' : 'foreign-only';
   if (row.reach === 'loaded') return 'loaded-only';
-  return row.reach === 'unwalked' ? 'unreached' : 'unknown';
+  return row.reach === 'unwalked' ? 'unwalked' : 'unknown';
+}
+
+/**
+ * Whether a changed range lands in a region: on a line of it outside every one
+ * of `functions`. A module's own lines are the ones no function of it holds, so
+ * an edit inside a function changes that function and not the module around it.
+ */
+function changedIn(range: LineRange, region: CoveringRegion, functions: readonly CoveringRegion[]): boolean {
+  const end = Math.min(range.end, region.endLine);
+  for (let line = Math.max(range.start, region.startLine); line <= end; line++) {
+    if (!functions.some((inner) => inner.startLine <= line && line <= inner.endLine)) return true;
+  }
+  return false;
 }
 
 /**
  * Mark the rows the change is in. A function the change is in brings every
- * region under it, whether `--function` named it or the diff touched a line of
- * it; without either, the whole area is. Returns the asked scopes no region is under.
+ * region under it (`regionsUnder`), whether `--function` named it or the diff
+ * touched a line of it; without either, the whole area is. Returns the asked
+ * scopes no function is under.
  */
 function touch(rows: readonly Row[], bySince: boolean, functions: readonly string[] | undefined): readonly string[] {
   if (functions === undefined && !bySince) {
     for (const row of rows) row.touched = true;
     return [];
   }
-  const unnamed: string[] = [];
-  for (const [, inFile] of groupBy(rows, (row) => row.file)) {
-    const lines = inFile.map((row) => ({ row, kind: row.region.kind, name: row.region.name, startLine: row.region.startLine, endLine: row.region.endLine, source: true }));
-    const scopes = functions ?? inFile.filter((row) => row.touched && row.region.kind === 'function').map((row) => row.region.name);
-    for (const scope of scopes) for (const { row } of functionsUnder(lines, scope)) row.touched = true;
-    // A function's parts carry its name: a branch of `fee` is under `fee` as `fee/inner` is.
-    const named = new Set(inFile.filter((row) => row.touched && row.region.kind === 'function').map((row) => row.region.name));
-    for (const row of inFile) if (row.region.kind !== 'module' && named.has(row.region.name)) row.touched = true;
+  const named = rows.map((row) => ({ row, kind: row.region.kind, name: row.region.name, startLine: row.region.startLine, endLine: row.region.endLine, source: true }));
+  for (const [, inFile] of groupBy(named, (one) => one.row.file)) {
+    const scopes = functions ?? inFile.filter((one) => one.row.touched && one.kind === 'function').map((one) => one.name);
+    for (const scope of scopes) for (const { row } of regionsUnder(inFile, scope)) row.touched = true;
   }
-  if (functions !== undefined) {
-    for (const scope of functions) {
-      if (!rows.some((row) => row.region.kind === 'function' && (row.region.name === scope || row.region.name.startsWith(`${scope}/`)))) unnamed.push(scope);
-    }
-  }
-  return unnamed;
+  return (functions ?? []).filter((scope) => functionsUnder(named, scope).length === 0);
 }
 
 function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): Map<string, Item[]> {

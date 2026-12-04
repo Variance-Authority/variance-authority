@@ -28,7 +28,6 @@ interface Answer {
   readonly toRead: readonly { readonly name: string; readonly region: string; readonly own: number; readonly tests: readonly string[] }[];
   readonly tests: readonly { readonly name: string }[];
   readonly unrecorded: readonly string[];
-  readonly unindexed?: number;
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
 
@@ -74,6 +73,15 @@ describe('variance grow, across suites', () => {
     expect(refused.err).toContain('nothing is recorded');
   });
 
+  it('refuses a function no suite records once, naming each function once and how to see every region', async () => {
+    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX } });
+    const { code, err } = await grow(root, '--file', 'packages/a/src/pay.ts', '--function', 'nope');
+
+    expect(code).not.toBe(0);
+    expect(err).toContain('`nope` is not a recorded function or scope of `packages/a/src/pay.ts`. It has fee, pay, refund. Ask with --file alone to see every region.');
+    expect(err).not.toContain('--line');
+  });
+
   it('refuses when no declared suite has a record', async () => {
     const root = await checkout({ suites: { unit: null, integration: null } });
     const { code, err } = await grow(root, '--file', 'packages/a/src/pay.ts');
@@ -95,21 +103,45 @@ describe('variance grow, over a diff and an area', () => {
     const answer = await json(root, '--since', 'HEAD~1');
 
     expect(answer.unguarded).toEqual([
+      expect.objectContaining({ name: 'refund', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'fee', role: 'area', move: 'none' }),
       expect.objectContaining({ name: 'pay', region: 'branch', role: 'area', move: 'none' }),
-      expect.objectContaining({ name: 'refund', role: 'touched', move: 'red' }),
     ]);
   });
 
-  it('counts a changed file no suite can record in one line, and reads it as no part of the area', async () => {
+  it('reads every changed file, and names the ones no record holds on one line', async () => {
     const root = await checkout({ refundEdited: true });
     const answer = await json(root, '--since', 'HEAD~1');
     const { out } = await grow(root, '--since', 'HEAD~1');
 
-    expect(answer.unrecorded).toEqual([]);
-    expect(answer.unindexed).toBe(1);
-    expect(out).toContain('\n1 changed file no suite records: not read\n');
-    expect(out).not.toContain('README.md');
+    expect(answer).not.toHaveProperty('unindexed');
+    expect(answer.unrecorded).toEqual(['packages/a/README.md']);
+    expect(out).toContain('\n1 asked file no record holds: packages/a/README.md\n');
+  });
+
+  it('cuts the files no record holds at the limit, and says how many more', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts', '--limit', '1');
+
+    expect(out).toContain('\n2 asked files no record holds: packages/a/src/gone.ts and 1 more; --limit widens it\n');
+  });
+
+  it('touches the module under a diff only by a line outside every function in it', async () => {
+    const suites = { unit: INDEX, integration: INTEGRATION };
+    const inside = await json(await checkout({ suites, refundEdited: true }), '--since', 'HEAD~1');
+    const outside = await json(await checkout({ suites, moduleEdited: true }), '--since', 'HEAD~1');
+    const module = (answer: Answer) => answer.toRead.find((row) => row.region === 'module') as { readonly role?: string } | undefined;
+
+    expect(module(inside)?.role).toBe('neighbour');
+    expect(module(outside)?.role).toBe('touched');
+  });
+
+  it('refuses when no record holds any asked file, saying why', async () => {
+    const root = await checkout();
+    const { code, err } = await grow(root, '--file', 'packages/a/src/table.ts');
+
+    expect(code).not.toBe(0);
+    expect(err).toContain('`packages/a/src/table.ts` is not in the index at');
   });
 
   it('refuses a diff that changed nothing', async () => {
@@ -126,7 +158,7 @@ describe('variance grow, over a diff and an area', () => {
     const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/b/src/use.test.ts');
 
     expect(answer.unrecorded).toEqual(['packages/a/src/table.ts']);
-    expect(out).toContain('\nNot in any record read: packages/a/src/table.ts.');
+    expect(out).toContain('\n1 asked file no record holds: packages/a/src/table.ts\n');
   });
 
   it.each([
@@ -134,7 +166,6 @@ describe('variance grow, over a diff and an area', () => {
     [[], 'grow needs `--file <path>` or `--since <ref>`'],
     [['--since', 'HEAD', '--function', 'pay'], '`--since` and `--function` are alternatives'],
     [['--file', 'packages/a/src/pay.ts', '--format', 'xml'], '--format must be text or json, not `xml`'],
-    [['--file', 'packages/a/src/pay.ts', '--function', 'nope'], '`nope` is not a recorded function or scope of `packages/a/src/pay.ts`. It has '],
   ])('refuses %j', async (argv, said) => {
     const root = await checkout();
     const { code, err } = await grow(root, ...argv);

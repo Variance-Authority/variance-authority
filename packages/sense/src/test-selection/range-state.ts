@@ -67,8 +67,8 @@ export function joinedRecord(ranges: readonly ReachRecord[]): ReachRecord {
     ? once(ranges.flatMap((range) => range.stopped!))
     : undefined;
   const tests = once(ranges.flatMap((range) => range.tests));
-  const called = new Set(tests.filter((test) => test.loaded !== true).map(caseKey));
-  const overwritten = once(ranges.flatMap((range) => range.overwritten ?? [])).filter((test) => !called.has(caseKey(test)));
+  const called = new Set(tests.filter((test) => test.loaded !== true).map(declaredCaseKey));
+  const overwritten = once(ranges.flatMap((range) => range.overwritten ?? [])).filter((test) => !called.has(declaredCaseKey(test)));
   return {
     tests,
     ...(ranges.some((range) => range.loaded === true) ? { loaded: true as const } : {}),
@@ -78,7 +78,7 @@ export function joinedRecord(ranges: readonly ReachRecord[]): ReachRecord {
 }
 
 /** A declared case by where it is declared, since each record numbers its own cases. */
-export function caseKey(test: Pick<ExecutionTest, 'file' | 'name'>): string {
+export function declaredCaseKey(test: Pick<ExecutionTest, 'file' | 'name'>): string {
   return `${test.file}\0${test.name}`;
 }
 
@@ -89,8 +89,8 @@ export function caseKey(test: Pick<ExecutionTest, 'file' | 'name'>): string {
 function once<Case extends ExecutionTest & { readonly loaded?: true }>(cases: readonly Case[]): Case[] {
   const kept = new Map<string, Case>();
   for (const one of cases) {
-    const held = kept.get(caseKey(one));
-    if (held === undefined || (held.loaded === true && one.loaded !== true)) kept.set(caseKey(one), one);
+    const held = kept.get(declaredCaseKey(one));
+    if (held === undefined || (held.loaded === true && one.loaded !== true)) kept.set(declaredCaseKey(one), one);
   }
   return [...kept.values()];
 }

@@ -2,14 +2,15 @@
 /**
  * `variance grow` as text or JSON. The text lists unguarded regions first,
  * ranked, then the regions to read with their own tests, and ends on one line
- * of counts, so the same record always prints the same bytes. A neighbour
- * already read is only counted there; the JSON keeps every row.
+ * of counts, so the same record always prints the same bytes. A neighbour an
+ * own test runs is one compact line, with no test named; the JSON keeps every
+ * row whole.
  */
 
 import type { GrowKind, GrowRegion } from '@variance-authority/sense/test-selection';
 import type { Grow } from './grow.js';
 
-const KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unreached'];
+const KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unwalked'];
 
 /** Say the answer as asked. */
 export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
@@ -21,7 +22,9 @@ function growText(answer: Grow): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
   const known = answer.unguarded.filter((region) => region.kind !== 'unknown');
   const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
-  if (known.length === 0) lines.push('', 'unguarded: none');
+  if (known.length === 0) {
+    if (countsOf(answer).regions > 0) lines.push('', 'unguarded: none');
+  }
   else {
     lines.push(
       '',
@@ -34,8 +37,9 @@ function growText(answer: Grow): readonly string[] {
     lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
     for (const region of unknown) lines.push(...row(region));
   }
-  // A neighbour already read licenses no move: the JSON keeps its row, the text counts it.
+  // A neighbour an own test runs licenses no move: one line says it is there, the JSON keeps its tests.
   const toRead = answer.toRead.filter((region) => region.role !== 'neighbour');
+  const neighbours = answer.toRead.filter((region) => region.role === 'neighbour');
   const cited = new Set(toRead.flatMap((region) => region.tests ?? []));
   if (toRead.length > 0) {
     lines.push(
@@ -52,20 +56,25 @@ function growText(answer: Grow): readonly string[] {
       );
     }
   }
+  if (neighbours.length > 0) {
+    lines.push('', 'Neighbours with own tests:');
+    for (const region of neighbours) {
+      lines.push(`  ${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.own ?? 0} own, ${region.foreign.cases} foreign`);
+    }
+  }
   const tests = answer.tests.filter((test) => cited.has(test.ref));
   if (tests.length > 0) {
     lines.push('', 'Tests:');
     for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
   if (answer.unrecorded.length > 0) {
-    lines.push('', `Not in any record read: ${answer.unrecorded.join(', ')}. Nothing is known of them, which is not the same as no test running them.`);
+    const more = answer.unrecorded.length - answer.limit;
+    lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.slice(0, answer.limit).join(', ')}` +
+      (more > 0 ? ` and ${more} more; --limit widens it` : ''));
   }
-  if (answer.unindexed !== undefined && answer.unindexed > 0) lines.push('', `${plural(answer.unindexed, 'changed file')} no suite records: not read`);
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   const counts = countsOf(answer);
   const named = KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
-  const read = answer.toRead.length - toRead.length;
-  if (read > 0) named.push(`${plural(read, 'neighbour')} already read`);
   lines.push('', `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`);
   return lines;
 }
