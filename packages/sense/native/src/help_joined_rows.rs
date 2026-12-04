@@ -10,26 +10,22 @@ use std::collections::HashSet;
 use super::Rows;
 
 impl Rows {
-    /// How many places import entry `row` by its published path: its sites,
-    /// those read through the module's `default` apart.
-    pub(crate) fn uses(&self, row: usize) -> Option<usize> {
-        Some(self.uses_of("pub.sitesOff", row)?.len())
-    }
-
     /// The other packages whose sites import entry `row`, each once, in the
-    /// order its sites name them; its own package's reads are not among them.
-    /// Joined here, off the rows each importing file owns, never stored.
-    pub(crate) fn used_by(&self, row: usize) -> Option<Vec<&str>> {
-        let (_, package) = self.opening_of(row)?;
+    /// order its sites name them, its own package's reads not among them; and
+    /// how many places import it by its published path: its sites, those read
+    /// through the module's `default` apart. Joined here, off the rows each
+    /// importing file owns, never stored, and both off one walk of its sites.
+    pub(crate) fn used_by(&self, row: usize) -> Option<(Vec<&str>, usize)> {
         // A string lives once in the pool: the same id is the same package.
-        let owner = self.number("pkg.name", package)?;
+        let owner = self.owner_of(row)?;
+        let sites = self.uses_of("pub.sitesOff", row)?;
         let mut seen = HashSet::new();
         let mut found = Vec::new();
-        for site in self.uses_of("pub.sitesOff", row)? {
+        for &site in &sites {
             let by = self.number("use.by", site)?;
             if by != owner && seen.insert(by) { found.push(self.text(by)?); }
         }
-        Some(found)
+        Some((found, sites.len()))
     }
 
     /// The entries of opening `row`, most used first: by how many other
@@ -38,7 +34,8 @@ impl Rows {
     pub(crate) fn entries_of(&self, row: usize) -> Option<Vec<usize>> {
         let mut ranked = Vec::new();
         for entry in self.range("open.entryOff", row)? {
-            ranked.push((self.used_by(entry)?.len(), self.uses(entry)?, self.number("pub.name", entry)?, entry));
+            let (by, uses) = self.used_by(entry)?;
+            ranked.push((by.len(), uses, self.number("pub.name", entry)?, entry));
         }
         ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
         Some(ranked.into_iter().map(|(.., entry)| entry).collect())

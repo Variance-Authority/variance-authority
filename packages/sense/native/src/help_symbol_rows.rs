@@ -3,7 +3,7 @@
 // compass: variance-authority.report.agent-surface
 
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::io::{Read, Seek};
 
 use crate::help_store::NONE;
@@ -61,7 +61,7 @@ const EXPORTED_COLUMNS: [(&str, u8); 9] = [
 
 #[derive(Default)]
 pub(crate) struct Rows {
-    columns: HashMap<String, Vec<u8>>,
+    columns: rustc_hash::FxHashMap<String, Vec<u8>>,
     /// The layer over these rows, when there is one: every read goes through it.
     over: Option<Box<layered::Over>>,
     exports: files::ByFile,
@@ -211,8 +211,8 @@ impl Rows {
     /// over where `optional` allows one.
     fn rows_saying(&self, key: &str, text: &str, optional: bool) -> Option<Vec<usize>> {
         let (pooled, mut id, mut found) = (self.count("strings.off")?, None, Vec::new());
-        for (row, held) in self.values(key)? {
-            if held == NONE && optional { continue }
+        self.each(key, |row, held| {
+            if held == NONE && optional { return Some(()) }
             if held as usize >= pooled { return None }
             let says = match id {
                 Some(id) => held == id,
@@ -222,7 +222,8 @@ impl Rows {
                 id = Some(held);
                 found.push(row);
             }
-        }
+            Some(())
+        })?;
         Some(found)
     }
 
@@ -393,6 +394,7 @@ impl Rows {
             Some(at) => Some((at, self.number("pub.mentionLine", row)?, self.string("pub.mentionText", row)?)),
             None => None,
         };
+        let (used_by, uses) = self.used_by(row)?;
         Some(Entry {
             name: self.string("names.name", self.number("pub.name", row)? as usize)?,
             declared: self.string("pub.declared", row)?,
@@ -406,8 +408,8 @@ impl Rows {
             signature: self.optional("pub.signature", row)?,
             doc: self.optional("pub.doc", row)?,
             mention,
-            used_by: self.used_by(row)?,
-            uses: self.uses(row)? as u32,
+            used_by,
+            uses: uses as u32,
             sites,
         })
     }

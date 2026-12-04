@@ -61,6 +61,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
     }
     let question = match args.as_slice() {
         ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),
+        ["ask", "gaps"] => Question::Gaps,
         ["ask", "entrypoint", rest @ ..] => {
             let (package, subpath) = entrypoint_args(rest)?;
             Question::Entrypoint(package, subpath)
@@ -89,6 +90,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
     };
     let text = match question {
         Question::Packages(page) => Ok(help_package_answer::packages(&mut file, &page)?),
+        Question::Gaps => Ok(help_package_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
         Question::Discover(request) => {
             if root != published.graph_root { return None }
@@ -147,6 +149,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
 
 enum Question<'a> {
     Packages(Page),
+    Gaps,
     Entrypoint(&'a str, Option<&'a str>),
     Discover(discover::Request<'a>),
     Grep(QueryRequest<'a>),

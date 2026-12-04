@@ -255,7 +255,10 @@ fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
     let index = Path::new(&fixture.index);
     let (_, _, mut rows) = crate::help_store_files::StoreFiles::opened(&format!("{}.help.bin", fixture.index)).unwrap();
     let chain = crate::cli::name_chain(index).unwrap();
-    let mut said = vec![crate::help_package_answer::packages(&mut rows, &crate::help_page::Page { offset: 0, limit: 1000 }).unwrap()];
+    let mut said = vec![
+        crate::help_package_answer::packages(&mut rows, &crate::help_page::Page { offset: 0, limit: 1000 }).unwrap(),
+        crate::help_package_answer::gaps(&mut rows).unwrap(),
+    ];
     for at in 0..PACKAGES {
         said.push(format!("{:?}", crate::help_package_answer::names(&mut rows, &format!("@fixture/p{at}"), None)));
     }

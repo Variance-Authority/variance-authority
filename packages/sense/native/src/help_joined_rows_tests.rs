@@ -27,13 +27,13 @@ fn rows() -> Rows {
         ("pub.sitesOff", u32s(&[0, 1, 3, 4, 7, 9])),
         ("use.by", u32s(&[app, lib, lib, app, app, web, app, app, app])),
     ].into_iter().map(|(key, bytes)| (key.to_owned(), bytes)).collect();
-    Rows { columns, ..Rows::default() }
+    Rows { columns: columns.into_iter().collect(), ..Rows::default() }
 }
 
 #[test]
 fn an_entry_is_used_by_the_other_packages_its_sites_name_each_once_and_as_often_as_it_has_sites() {
     let rows = rows();
-    let held: Vec<_> = (0..5).map(|row| (rows.used_by(row).unwrap(), rows.uses(row).unwrap())).collect();
+    let held: Vec<_> = (0..5).map(|row| rows.used_by(row).unwrap()).collect();
     assert_eq!(held, [
         (vec!["@acme/app"], 1),
         (vec![], 2),

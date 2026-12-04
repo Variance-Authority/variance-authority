@@ -184,12 +184,13 @@ fn doc_order(a: Option<&str>, b: Option<&str>) -> Ordering {
 
 
 pub(crate) fn published_hit<'a>(rows: &'a Rows, row: usize, field: u8, area: Option<&HashMap<&str, u32>>) -> Option<PublishedHit<'a>> {
+    let (used_by, uses) = rows.used_by(row)?;
     Some(PublishedHit {
         row,
         name: rows.number("pub.name", row)? as usize,
         field,
-        packages: rows.used_by(row)?.len(),
-        uses: rows.uses(row)?,
+        packages: used_by.len(),
+        uses,
         specifier: rows.string("pub.spec", row)?,
         at: rows.string("pub.at", row)?,
         kind: rows.string("pub.kind", row)?,

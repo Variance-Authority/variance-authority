@@ -200,14 +200,14 @@ pub(super) fn answer(file: &mut crate::help_store_files::Rows, package: &str, su
 fn entry_line(rows: &Rows, row: usize) -> Option<String> {
     let name = rows.string("names.name", rows.number("pub.name", row)? as usize)?;
     let kind = rows.string("pub.kind", row)?;
-    let uses = rows.uses(row)?;
+    let (used_by, uses) = rows.used_by(row)?;
     let read = if uses == 0 {
         "no other package imports it by its published path".to_owned()
     } else {
         format!(
             "{} by published path from {}",
             count(uses, "import"),
-            count(rows.used_by(row)?.len(), "other package")
+            count(used_by.len(), "other package")
         )
     };
     let doc = rows.optional("pub.doc", row)?.map_or_else(

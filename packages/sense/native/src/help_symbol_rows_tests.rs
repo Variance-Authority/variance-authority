@@ -19,7 +19,7 @@ fn rows(names: &[u32]) -> Rows {
         ("deep.namesOff", u32s(&[0, names.len() as u32])),
         ("use.name", u32s(names)),
     ].into_iter().map(|(key, bytes)| (key.to_owned(), bytes)).collect();
-    Rows { columns, ..Rows::default() }
+    Rows { columns: columns.into_iter().collect(), ..Rows::default() }
 }
 
 #[test]

@@ -4,6 +4,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+use std::cell::Cell;
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -21,6 +22,10 @@ pub(super) struct Segments {
     total: u32,
     /// Each side's runs, by where they start on that side.
     by_side: [Vec<u32>; 2],
+    /// The run the last id was found in, then each side's last run by place: a reader walks rows in order, so the
+    /// next one most often falls in the same run, as a cursor over sorted runs keeps its place.
+    last: Cell<u32>,
+    last_side: [Cell<u32>; 2],
 }
 
 impl Segments {
@@ -59,16 +64,29 @@ impl Segments {
     }
 
     /// The side and the row there that id `id` stands for.
+    #[inline]
     pub(super) fn local(&self, id: usize) -> Option<(bool, usize)> {
         if id >= self.total() { return None }
-        let at = partition(self.start.len(), |at| self.start[at] as usize <= id).checked_sub(1)?;
+        let mut at = self.last.get() as usize;
+        if at >= self.start.len() || self.start[at] as usize > id || self.end(at) as usize <= id {
+            at = partition(self.start.len(), |at| self.start[at] as usize <= id).checked_sub(1)?;
+            self.last.set(at as u32);
+        }
         Some((self.layer[at], self.local[at] as usize + id - self.start[at] as usize))
     }
 
     /// The id of row `local` of a side, or `None` when no id stands for it: the layer replaced it.
+    #[inline]
     pub(super) fn global(&self, layer: bool, local: usize) -> Option<usize> {
-        let held = &self.by_side[usize::from(layer)];
-        let at = held[partition(held.len(), |at| self.local[held[at] as usize] as usize <= local).checked_sub(1)?] as usize;
+        let (held, last) = (&self.by_side[usize::from(layer)], &self.last_side[usize::from(layer)]);
+        let mut place = last.get() as usize;
+        let holds = |place: usize| place < held.len() && self.local[held[place] as usize] as usize <= local
+            && held.get(place + 1).is_none_or(|&next| self.local[next as usize] as usize > local);
+        if !holds(place) {
+            place = partition(held.len(), |at| self.local[held[at] as usize] as usize <= local).checked_sub(1)?;
+            last.set(place as u32);
+        }
+        let at = held[place] as usize;
         let off = local - self.local[at] as usize;
         (off < (self.end(at) - self.start[at]) as usize).then(|| self.start[at] as usize + off)
     }

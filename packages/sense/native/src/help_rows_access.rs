@@ -189,6 +189,18 @@ impl Rows {
         }
     }
 
+    /// Every row of `key`'s table in id order with its value, as [`Rows::values`] yields them, handed to `visit`
+    /// until it refuses: a scan of a whole column reads each word in place, with no call through an iterator per row.
+    pub(crate) fn each(&self, key: &str, mut visit: impl FnMut(usize, u32) -> Option<()>) -> Option<()> {
+        match &self.over {
+            None => {
+                for (row, value) in self.raw_column(key).iter().enumerate() { visit(row, value)? }
+                Some(())
+            }
+            Some(over) => over.each(self, key, visit),
+        }
+    }
+
     /// Each side's run of `blob` cut by `offsets`, and the id each of its rows has.
     pub(crate) fn blobs<'a>(&'a self, blob: &str, offsets: &str) -> Option<Vec<(&'a [u8], U32s<'a>, Box<dyn Fn(usize) -> Option<usize> + 'a>)>> {
         match &self.over {
@@ -200,6 +212,11 @@ impl Rows {
     /// The opening entry `row` is published through, and that opening's package.
     pub(super) fn opening_of(&self, row: usize) -> Option<(usize, usize)> {
         match &self.over { None => self.raw_opening_of(row), Some(over) => over.opening_of(self, row) }
+    }
+
+    /// The pooled name of the package entry `row` is published from.
+    pub(super) fn owner_of(&self, row: usize) -> Option<u32> {
+        match &self.over { None => self.raw("pkg.name", self.raw_opening_of(row)?.1), Some(over) => over.owner_of(self, row) }
     }
 
     /// The export rows of file `at`: exports lie by file, in code units, as a cold store writes them.
