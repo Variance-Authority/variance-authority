@@ -173,6 +173,7 @@ mod rarity;
 mod source_trees;
 mod promisor;
 mod read;
+mod region_effects;
 mod read_any;
 mod read_napi;
 mod read_rows;

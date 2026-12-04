@@ -5,13 +5,14 @@
  *
  * `growReadings` reads every suite's record over the whole of each asked file,
  * through the record reading `covering` shares (`covering-read.ts`);
+ * `regionEffects` reads what each asked file's functions do that no test sees,
  * `growArea` decides what each region licenses, `growRefusal` whether the
  * area licenses nothing, and `citedTests` says where each cited test is
  * declared. This file reads the arguments and calls them, and `grow --closes`
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { growArea, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
+import { growArea, regionEffects, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
@@ -34,7 +35,9 @@ export interface AreaRead extends GrowReadings {
 export async function readArea(request: ParsedGrow): Promise<AreaRead> {
   const read = await growReadings(request);
   const { area, readings, records, refused } = read;
-  const ask: GrowAsk = { packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite) };
+  const ask: GrowAsk = {
+    packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite), effects: regionEffects(request.root, area),
+  };
   const said = growArea(readings, ask);
   const refusal = growRefusal(said, area, readings, records);
   if (refusal !== undefined) throw refusal;

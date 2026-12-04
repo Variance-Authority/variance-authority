@@ -15,7 +15,7 @@ import { countLine, place } from './grow-text.js';
 export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): string {
   if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
   const { region, test } = answer;
-  const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move}`;
+  const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move ?? 'observability hole'}`;
   const lines = [
     `Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded. Nothing ran: this reads what the recorded runs left.`,
     '',

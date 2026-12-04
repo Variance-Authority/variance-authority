@@ -503,7 +503,17 @@ before neighbour before the rest, then by foreign traffic and parts, and each
 has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
-it, which is not the same as no test running it. Under `--since`, a changed
+it, which is not the same as no test running it. An unguarded function that
+returns no value and writes module state, or calls the global clock, random
+source or `fetch` without handing the result to a call, is an *observability
+hole*: no test can see what it does, so it is listed under "Observability
+holes", after the unguarded rows, with no move, and is never offered as a test
+to write. Each line under it names the effect and the move that would expose
+it: return the value it writes for module state, and take the clock, the
+random source or `fetch` as a function argument for the others. A parameter,
+local or import of that name is not the global. `--format json` lists these
+rows under `holes`, each with its `unobserved` effects, and the last line
+counts them apart. Under `--since`, a changed
 line no region of the record holds, such as a function written after the
 recording, is said there too, per file: `changed since the record; no region
 of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run
