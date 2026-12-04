@@ -428,13 +428,14 @@ constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
 On a hosted Linux runner, four cores on ext4, there is no ceiling to find. Every
-width from one to sixteen reads Kibana's whole list within 1.2% of the others,
-and the kernel's time per file holds between 14.2 and 15.0 µs. A kernel profile
+width the table shows reads Kibana's whole list within 0.8% of the others, and
+the kernel's time per file holds between 14.2 and 14.9 µs. A kernel profile
 of one reader against eight finds the kernel in about a tenth of all the
 samples taken over Kibana at both widths, with `openat` near 1%, `read` near 1.5%, and no lock
 among the functions that hold the most. The hosted macOS runner, a three-core
 virtual M1, pays about 110 µs of kernel time for each of Kibana's files at every
-width, and more readers only spread that wait over more cores:
+width. More readers do not lower that cost, but they run it on more cores at
+once, so Kibana's wall clock falls from one reader to eight:
 
 | Readers | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
 | ---: | ---: | ---: | ---: | ---: |
@@ -449,8 +450,9 @@ Each cell is the wall clock over every module file and the kernel's time per
 file. The runners differ more than the widths do: one Linux runner in four ran
 the whole sweep about half again slower than the others, and a hosted macOS
 cell's runners span up to nearly threefold. So the shipped six costs nothing on
-Linux, and on these runners only macOS gives the width an answer. An overlay filesystem in
-a container, or anything over a network, usually admits fewer. The parse width is the
+Linux. On hosted macOS the best width is four on Material UI and eight on
+Kibana, 8% ahead of six, inside that spread. An overlay filesystem in a
+container, or anything over a network, usually admits fewer. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
 two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
@@ -547,8 +549,8 @@ reads on a tree, the handle one index or update holds, that has not reached
 the crossover; the store path reads with its opening
 inside the clock; each cell is a median of seven, a different sample of the
 repository each time, the orders rotated. Linux, where `open` is cheap, is where
-the store should win least, and on GitHub's hosted runners it ties where the
-constant does:
+the store should win least, and on GitHub's hosted runners it ties within a fifth
+of the constant:
 
 | Files, warm, disk against the store with its opening | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
 | ---: | ---: | ---: | ---: | ---: |
@@ -563,13 +565,22 @@ constant does:
 
 On Linux an open store reads no faster than the disk below the crossover —
 Kibana's 2,000 files take 226.70 ms from a store already open, before the
-opening is counted, against 223.49 from disk — and its lead
-starts where the constant does, on every runner, so `STORE_CROSSOVER` is one
-number for both systems. The hosted macOS runner is the other extreme: its disk
-is slow enough that Kibana's store wins from the first hundred files with the
-opening inside the clock. Its Material UI ties scatter from 144 to 2,395 under
-load averages up to 33 on three cores, and a three-core virtual machine is not
-the machine the constant was set on.
+opening is counted, against 223.49 from disk. Each runner's tie is read
+between two measured sizes a thousand files apart: Material UI's fall between 2,463
+and 2,678 and Kibana's between 3,084 and 3,378, on both sides of 3,000, so
+`STORE_CROSSOVER` is one number for both systems. The hosted macOS runner is the
+other extreme: its disk is slow enough that Kibana's store wins from the first
+hundred files with the opening inside the clock, and its Material UI ties
+scatter from 144 to 2,395. A three-core virtual machine is not the machine the
+constant was set on.
+
+No hosted row ran on an idle machine. The one-minute load average the script
+records was 4.1 to 12.5 on Linux's four cores and 6.6 to 33 on macOS's three,
+because it still counts the release build and the width sweep that ran just
+before, and the store's own readers use every core. Rejecting every row above
+the core count would reject them all. What the Linux figure rests on is that
+four runners, each a median of seven, put the tie within the same fifth of
+3,000.
 
 Nothing changes for dirty or untracked files. Those are hashed with
 `hash-object`, which does not write the object, so the store holds nothing by

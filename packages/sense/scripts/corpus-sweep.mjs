@@ -17,6 +17,7 @@ import { availableParallelism, cpus, platform, release, totalmem } from 'node:os
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { foldStacks, kernelShares } from './perf-shares.mjs';
 
 /**
  * The corpora `docs/performance.md` measures, at its commits, cloned one commit
@@ -55,6 +56,11 @@ if (!existsSync(join(root, '.git'))) {
   git('remote', 'add', 'origin', corpus.url);
   git('fetch', '--quiet', '--depth', '1', 'origin', corpus.commit);
   git('-c', 'advice.detachedHead=false', 'checkout', '--quiet', 'FETCH_HEAD');
+}
+const head = git('rev-parse', 'HEAD').trim();
+if (head !== corpus.commit) {
+  console.error(`${root} is at ${head}, not ${name}'s pinned ${corpus.commit}: give --work a clean directory`);
+  process.exit(1);
 }
 
 /** Run `command` with its output both shown and written to `file`. */
@@ -110,58 +116,21 @@ if (profile) {
 }
 
 /**
- * Fold `perf script`'s stacks — a line a stack, root first, `_[k]` on a kernel
- * frame, then its samples — and name the kernel functions that hold the most,
- * by self and by inclusive count. perf must be allowed kernel stacks:
- * `kernel.perf_event_paranoid` -1 and `kernel.kptr_restrict` 0.
+ * Fold `perf script`'s stacks and name the kernel functions that hold the most,
+ * by self and by inclusive count, with `perf-shares.mjs`. perf must be allowed
+ * kernel stacks: `kernel.perf_event_paranoid` -1 and `kernel.kptr_restrict` 0.
  */
 async function fold(data, width) {
-  const stacks = new Map();
   const child = spawn('perf', ['script', '-i', data, '-F', 'comm,ip,sym,dso'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  let comm;
-  let frames = [];
-  const close = () => {
-    if (comm !== undefined && frames.length > 0) {
-      const key = [comm, ...frames.reverse()].join(';');
-      stacks.set(key, (stacks.get(key) ?? 0) + 1);
-    }
-    comm = undefined;
-    frames = [];
-  };
-  for await (const line of createInterface({ input: child.stdout })) {
-    if (line.trim() === '') {
-      close();
-    } else if (!/^\s/u.test(line)) {
-      close();
-      comm = line.trim().replaceAll(/\s+/gu, '_');
-    } else {
-      const frame = /^\s*[0-9a-f]+\s+(.+?)\s+\((.*)\)\s*$/u.exec(line);
-      if (frame === null) continue;
-      const symbol = frame[1].replace(/\+0x[0-9a-f]+$/u, '');
-      frames.push(frame[2].includes('kernel') ? `${symbol}_[k]` : symbol);
-    }
-  }
-  close();
+  const stacks = await foldStacks(createInterface({ input: child.stdout }));
   writeFileSync(join(out, `read-width-${width}.folded`), [...stacks].map(([stack, count]) => `${stack} ${count}`).join('\n') + '\n');
 
-  let total = 0;
-  const self = new Map();
-  const inclusive = new Map();
-  for (const [stack, count] of stacks) {
-    total += count;
-    const frames = stack.split(';');
-    const leaf = frames[frames.length - 1];
-    if (leaf.endsWith('_[k]')) self.set(leaf, (self.get(leaf) ?? 0) + count);
-    for (const frame of new Set(frames.filter((frame) => frame.endsWith('_[k]')))) {
-      inclusive.set(frame, (inclusive.get(frame) ?? 0) + count);
-    }
-  }
-  const kernel = [...self.values()].reduce((sum, count) => sum + count, 0);
+  const { total, kernel, self, inclusive } = kernelShares(stacks);
   const listed = (counts) =>
     [...counts]
       .sort((a, b) => b[1] - a[1])
       .slice(0, TOP)
-      .map(([frame, count]) => `${((count / total) * 100).toFixed(1).padStart(6)}%  ${frame.replace(/_\[k\]$/u, '')}`);
+      .map(([frame, count]) => `${((count / total) * 100).toFixed(1).padStart(6)}%  ${frame}`);
   const summary = [
     `${width} readers: ${total} samples, ${((kernel / total) * 100).toFixed(1)}% in the kernel`,
     '',

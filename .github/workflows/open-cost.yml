@@ -5,9 +5,10 @@ name: open cost
 # crossover, on the two corpora `docs/performance.md` measures, at its commits.
 #
 # On demand only. It answers a question about the machine, not about a change,
-# and each run clones Kibana and builds the addon in release on six to twelve
-# runners. `STORE_CROSSOVER` in `packages/sense/native/src/git_store.rs` and
-# the tables in "Then stop opening the file" come from its artifacts.
+# and each run clones Kibana and builds the addon in release on four runners a
+# round. The hosted rows in `docs/performance.md`, which check
+# `STORE_CROSSOVER` in `packages/sense/native/src/git_store.rs` on Linux, come
+# from its artifacts.
 #
 # Everything a job measures is `packages/sense/scripts/corpus-sweep.mjs`; this
 # file only provisions the runner, so the same command runs anywhere.

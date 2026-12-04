@@ -1,0 +1,20 @@
+node
+	    ffffffff8100a1b2 _raw_spin_unlock+0x12 ([kernel.kallsyms])
+	    ffffffff8100c3d4 do_sys_openat2+0x40 ([kernel.kallsyms])
+	    ffffffff8100e5f6 entry_SYSCALL_64+0x7 ([kernel.kallsyms])
+	        7f0000001000 open64 (/usr/lib/libc.so.6)
+
+node
+	    ffffffff8100a1b2 _raw_spin_unlock+0x12 ([kernel.kallsyms])
+	    ffffffff8100c3d4 do_sys_openat2+0x40 ([kernel.kallsyms])
+	    ffffffff8100e5f6 entry_SYSCALL_64+0x7 ([kernel.kallsyms])
+	        7f0000001000 open64 (/usr/lib/libc.so.6)
+
+node
+	    ffffffff8100b111 filemap_read+0x22 ([kernel.kallsyms])
+	    ffffffff8100e5f6 entry_SYSCALL_64+0x7 ([kernel.kallsyms])
+	        7f0000002000 read (/usr/lib/libc.so.6)
+
+tokio-runtime-w
+	        7f0000003000 scan_batch (/work/sense.node)
+	        7f0000004000 start_thread (/usr/lib/libc.so.6)
