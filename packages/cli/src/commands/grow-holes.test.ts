@@ -32,13 +32,18 @@ const json = async (root: string, ...argv: string[]) => {
  */
 const tallied = (
   lines: readonly string[], functions: readonly (readonly [string, number, number])[],
-  options: { readonly unreadSuite?: string; readonly add?: Readonly<Record<string, string>>; readonly edited?: Readonly<Record<string, string>> } = {},
+  options: {
+    readonly unreadSuite?: string; readonly add?: Readonly<Record<string, string>>; readonly edited?: Readonly<Record<string, string>>;
+    readonly ranOver?: string; readonly uncommitted?: true;
+  } = {},
 ) => {
   const index = { ...INDEX, modules: [...INDEX.modules, { file: TALLY, blocks: functions.map(([name, from, to]) => block(name, from, to, [])) }] };
   return checkout({
     ...(options.unreadSuite === undefined ? {} : { suites: { unit: INDEX, [options.unreadSuite]: null } }),
     later: { pay: PAY, add: { ...options.add, [TALLY]: [...lines, ''].join('\n') }, suites: { unit: index } },
     ...(options.edited === undefined ? {} : { edited: options.edited }),
+    ...(options.ranOver === undefined ? {} : { ranOver: { [TALLY]: options.ranOver } }),
+    ...(options.uncommitted === undefined ? {} : { uncommitted: options.uncommitted }),
   } as Parameters<typeof checkout>[0]);
 };
 
@@ -139,6 +144,26 @@ describe('variance grow, observability holes', () => {
     const root = await tallied(lines, [['add', 2, 4]], { edited: { [TALLY]: [...lines, 'export function current(): number {', '  return total;', '}', ''].join('\n') } });
 
     expect((await json(root, '--file', TALLY)).unguarded).toEqual([expect.objectContaining({ name: 'add', move: 'expose', unobserved: [{ effect: 'module-state', expose: 'return' }] })]);
+  });
+
+  it('reads what a function does in the text its record ran over, the checkout\'s uncommitted one, not the commit\'s', async () => {
+    const committed = ['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'];
+    const ran = ['let total = 0;', 'export function add(n: number): number {', '  total += n;', '  return total;', '}', ''].join('\n');
+    const root = await tallied(committed, [['add', 2, 5]], { ranOver: ran, uncommitted: true });
+    const answer = await json(root, '--file', TALLY);
+
+    expect(answer.unguarded).toEqual([expect.objectContaining({ name: 'add', move: 'pin' })]);
+    expect(answer.effectsUnread).toEqual([]);
+  });
+
+  it('says it could not read what a file\'s functions do when no text it holds is the one its record ran over, rather than read the commit\'s', async () => {
+    const committed = ['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'];
+    const ran = ['let total = 0;', 'export function add(n: number): number {', '  total += n;', '  return total;', '}', ''].join('\n');
+    const root = await tallied(committed, [['add', 2, 5]], { ranOver: ran });
+    const answer = await json(root, '--file', TALLY);
+
+    expect(answer.unguarded).toEqual([expect.objectContaining({ name: 'add', move: 'pin' })]);
+    expect(answer.effectsUnread).toEqual([{ file: TALLY, reason: 'the text its record ran over is neither in the checkout, at the record\'s commit, nor kept' }]);
   });
 
   it('counts a read handed to an import of the repository\'s own source as shown, and one handed to a package as not', async () => {
