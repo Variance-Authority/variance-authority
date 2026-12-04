@@ -16,6 +16,7 @@ import { caseBody } from '@variance-authority/sense';
 import {
   growArea,
   type GrowArea,
+  type GrowAsk,
   type GrowPackage,
   type GrowReading,
   type GrowTest as AreaTest,
@@ -42,8 +43,35 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
 
+/** The area as every record the question names reads it, before anything is decided of it. */
+export interface AreaRead {
+  readonly readings: readonly GrowReading[];
+  readonly ask: GrowAsk;
+  /** The suites whose records were read, nearest first, and the record each was read from. */
+  readonly read: readonly string[];
+  readonly from: readonly string[];
+  readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  /** The area `growArea` says of the whole record; refused as `grow` refuses it. */
+  readonly said: GrowArea;
+}
+
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow> {
+  const { read, refused, said } = await readArea(request);
+  const { unnamed: _, tests, ...rest } = said;
+  return {
+    read,
+    ...rest,
+    tests: tests.map((test) => {
+      const line = caseBody(request.root, test.file, test.name)?.line;
+      return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
+    }),
+    refused,
+  };
+}
+
+/** Every suite's reading of the area the question names, and what `growArea` says of it. */
+export async function readArea(request: ParsedGrow): Promise<AreaRead> {
   const listed = request.since === undefined ? undefined : await listedChange(request.since, request.root);
   if (listed !== undefined && listed.lines.size === 0) throw nothingChanged(request.since!);
   // Every changed file is asked: whether a record holds it is the record's to say, through a built output or not at all.
@@ -75,7 +103,8 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
 
   const limit = request.limit ?? DEEP_TESTS;
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
-  const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit });
+  const ask: GrowAsk = { packages: packagesOf(request.root, readings), ...functions, limit };
+  const said = growArea(readings, ask);
   if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
   if (said.unnamed.length > 0) {
     const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
@@ -85,16 +114,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
         `It has ${names.size === 0 ? 'none' : [...names].sort(codeUnitOrder).join(', ')}. Ask with --file alone to see every region.`,
     );
   }
-  const { unnamed: _, tests, ...rest } = said;
-  return {
-    read,
-    ...rest,
-    tests: tests.map((test) => {
-      const line = caseBody(request.root, test.file, test.name)?.line;
-      return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
-    }),
-    refused,
-  };
+  return { readings, ask, read, from: records.map((record) => record.from), refused, said };
 }
 
 /**

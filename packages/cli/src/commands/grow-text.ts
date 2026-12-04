@@ -7,14 +7,12 @@
  * row whole.
  */
 
-import type { GrowKind, GrowRegion } from '@variance-authority/sense/test-selection';
+import { GROW_KINDS, growCounts, type GrowCounts, type GrowRegion } from '@variance-authority/sense/test-selection';
 import type { Grow } from './grow.js';
-
-const KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unwalked'];
 
 /** Say the answer as asked. */
 export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
-  if (format === 'json') return `${JSON.stringify({ ...answer, counts: countsOf(answer) }, undefined, 2)}\n`;
+  if (format === 'json') return `${JSON.stringify({ ...answer, counts: growCounts(answer) }, undefined, 2)}\n`;
   return `${growText(answer).join('\n')}\n`;
 }
 
@@ -23,7 +21,7 @@ function growText(answer: Grow): readonly string[] {
   const known = answer.unguarded.filter((region) => region.kind !== 'unknown');
   const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
   if (known.length === 0) {
-    if (countsOf(answer).regions > 0) lines.push('', 'unguarded: none');
+    if (growCounts(answer).regions > 0) lines.push('', 'unguarded: none');
   }
   else {
     lines.push(
@@ -72,10 +70,14 @@ function growText(answer: Grow): readonly string[] {
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
   }
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
-  const counts = countsOf(answer);
-  const named = KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
-  lines.push('', `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`);
+  lines.push('', countLine(growCounts(answer)));
   return lines;
+}
+
+/** The line `grow` ends on: how many regions, and how many of each kind. */
+export function countLine(counts: GrowCounts): string {
+  const named = GROW_KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
+  return `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`;
 }
 
 /** An unguarded region: its id, place and kind, and what the record says of it. */
@@ -93,7 +95,7 @@ function where(region: GrowRegion): string {
   return `${place(region)} ${name}${standing(region)}`;
 }
 
-function place(region: GrowRegion): string {
+export function place(region: GrowRegion): string {
   return `${region.file}:${region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`}`;
 }
 
@@ -120,11 +122,6 @@ function said(region: GrowRegion): string {
   }
 }
 
-function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<GrowKind, number>> {
-  const all: readonly GrowRegion[] = [...answer.unguarded, ...answer.toRead];
-  return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
-}
-
-function plural(n: number, noun: string): string {
+export function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }

@@ -116,6 +116,12 @@ interface Row {
   kind?: GrowKind;
 }
 
+/** How many rows of each kind an area holds, and how many in all: the line `grow` ends on. */
+export type GrowCounts = { readonly regions: number } & Readonly<Record<GrowKind, number>>;
+
+/** Every kind, in the order `grow` counts them. */
+export const GROW_KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unwalked'];
+
 const ROLES: readonly GrowRole[] = ['touched', 'neighbour', 'area'];
 const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 
@@ -177,7 +183,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     }
     return {
       region: {
-        id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base,
+        id: growId(row.file, row.key), ...base,
         ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
         move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
       },
@@ -213,6 +219,17 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     unnamed,
   };
+}
+
+/** The rows of `area` counted by kind. */
+export function growCounts(area: Pick<GrowArea, 'unguarded' | 'toRead'>): GrowCounts {
+  const all = [...area.unguarded, ...area.toRead];
+  return { regions: all.length, ...Object.fromEntries(GROW_KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as GrowCounts;
+}
+
+/** A region's id: its file and the key {@link regionKey} joins it by, hashed, so it holds between runs on unchanged code. */
+export function growId(file: string, key: string): string {
+  return digestString(`${file}\0${key}`).replace(/^[^:]*:/u, '').slice(0, 10);
 }
 
 function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
