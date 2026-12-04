@@ -114,15 +114,24 @@ const median = (values) => {
 };
 
 /**
- * Off the disk: slices under the crossover, each on a tree that has read
- * nothing, since one tree reading that many would open the store.
+ * Every arm reads in the same batches, one short of the crossover each, so the
+ * three differ only in where the bytes come from and never in how many calls
+ * carry them: the disk arm cannot read more in one tree without opening the store.
  */
+function batches(files) {
+  const out = [];
+  for (let at = 0; at < files.length; at += crossover - 1) out.push(files.slice(at, at + crossover - 1));
+  return out;
+}
+
+/** `files` read on `tree` batch by batch, each batch on its own clock. */
+function sliced(tree, files) {
+  return batches(files).reduce((ms, batch) => ms + timed(tree, batch), 0);
+}
+
+/** Off the disk: each batch on a tree that has read nothing, since one tree reading more would open the store. */
 function disk(files) {
-  let ms = 0;
-  for (let at = 0; at < files.length; at += crossover - 1) {
-    ms += timed(fresh(), files.slice(at, at + crossover - 1));
-  }
-  return ms;
+  return batches(files).reduce((ms, batch) => ms + timed(fresh(), batch), 0);
 }
 
 /**
@@ -136,11 +145,15 @@ async function settle() {
   await new Promise((done) => setImmediate(done));
 }
 
-/** With the store's opening inside the clock; `feed` brings a short list's tree to one short of the crossover. */
+/**
+ * With the store's opening inside the clock: `feed`, read before it, brings the
+ * tree to where the first batch reaches the crossover, and the batches after it
+ * read from the store that batch opened.
+ */
 function opening(files, feed) {
   const tree = fresh();
-  read(tree, feed.slice(0, Math.max(0, crossover - files.length)));
-  return timed(tree, files);
+  read(tree, feed.slice(0, crossover - Math.min(files.length, crossover - 1)));
+  return sliced(tree, files);
 }
 
 const all = fresh()
@@ -196,9 +209,9 @@ for (const size of firstSizes) {
     measured.load.push(loadavg()[0]);
     if (attempt % 2 === 0) {
       measured.disk.push(disk(toDisk));
-      measured.store.push(timed(store, toStore));
+      measured.store.push(sliced(store, toStore));
     } else {
-      measured.store.push(timed(store, toStore));
+      measured.store.push(sliced(store, toStore));
       measured.disk.push(disk(toDisk));
     }
   }
@@ -225,7 +238,7 @@ for (const asked of sizes) {
     measured.load.push(loadavg()[0]);
     const paths = [
       () => measured.disk.push(disk(files)),
-      () => measured.store.push(timed(store, files)),
+      () => measured.store.push(sliced(store, files)),
       () => measured.opening.push(opening(files, others)),
     ];
     for (let step = 0; step < paths.length; step += 1) paths[(step + attempt) % paths.length]();

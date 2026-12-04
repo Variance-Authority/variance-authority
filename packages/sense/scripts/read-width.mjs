@@ -72,7 +72,8 @@ if (files.length === 0) {
 }
 
 // Warm the page cache, so what follows measures syscalls rather than the disk.
-addon.readBatch(root, files, NO_CAP, false, 6);
+// It reads at the first width asked, so a profile held at one width samples no other.
+addon.readBatch(root, files, NO_CAP, false, WIDTHS[0]);
 
 console.log(`${root}\n${files.length} module files, best of ${repeat}\n`);
 
