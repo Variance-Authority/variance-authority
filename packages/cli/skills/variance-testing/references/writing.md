@@ -111,8 +111,12 @@ A reader decides from the test alone whether it is right. So:
   value. A test that computes its answer repeats the code's mistake.
 - **Literal expected values.** The expected total is written as `42`, not
   derived from the input the way the code derives it.
-- **Repetition over indirection.** A helper hides setup the reader needs to
-  judge the case; share only what no case varies.
+- **A helper hides noise, never signal.** Signal is what decides the case:
+  the input it varies, the act and the expected value. Noise is the rest:
+  wiring, defaults, a page object's selectors and steps. A helper pays when
+  the test reads as its case and nothing else, and costs when the reader must
+  open it to judge the case: pass what decides the case as a visible argument,
+  and keep the assertion in the test.
 - **A snapshot is a record, not a requirement**: it says the output did not
   change, never that it is right, as the
   [reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says of
