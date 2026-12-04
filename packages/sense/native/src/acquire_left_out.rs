@@ -5,14 +5,13 @@
 // compass: variance-authority.reach.source-index
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use gix_hash::ObjectId;
 
-use super::{parsed, too_large, Named, Outcome, TreeObjects, LARGEST_FILE};
+use super::{parsed, Named, Outcome, TreeObjects, LARGEST_FILE};
 use crate::git::Oid;
-use crate::git_store::{committed, Committed, Rewrites};
+use crate::git_store::{committed, missing, Committed, Declined, Rewrites};
 use crate::read::Read;
 
 impl TreeObjects {
@@ -46,7 +45,9 @@ pub(crate) fn absent(
         .enumerate()
         .filter(|(_, ((_, _, outcome), _))| *outcome == Outcome::Failed)
         .filter_map(|(row, _)| Some((row, oid_of(row)?)))
-        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| error.kind() == ErrorKind::NotFound))
+        // The entry, not what it points to: a link the disk holds is no file
+        // the checkout left out, whatever its target.
+        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| missing(&error)))
         .collect();
     if missing.is_empty() {
         return;
@@ -64,16 +65,14 @@ pub(crate) fn absent(
 /// The record of a file the disk does not hold, as [`committed`] read it.
 fn recorded(file: &str, committed: Committed, largest: u64, digests: bool, symbols: bool) -> Named {
     let unread = |unknown: String, outcome: Outcome| ((Read { unknown: Some(unknown), ..Read::default() }, String::new(), outcome), false);
-    match committed {
-        Committed::Blob(bytes) => match String::from_utf8(bytes) {
+    match committed.bytes(file, largest) {
+        Ok(bytes) => match String::from_utf8(bytes) {
             Ok(source) => (parsed(file, source, digests, symbols), true),
             // The words `read_to_string` gives the same bytes on the disk.
             Err(_) => unread(format!("{file} is not UTF-8, so this scan does not parse it: stream did not contain valid UTF-8"), Outcome::Declined),
         },
-        Committed::Large(size) => unread(too_large(file, size, largest), Outcome::Declined),
-        Committed::NotHeld => ((Read { unknown: Some(crate::git_store::not_held(file)), not_held: true, ..Read::default() }, String::new(), Outcome::Failed), false),
-        // Checkout would have smudged the pointer.
-        Committed::Pointer => unread(crate::lfs::checked_out(file), Outcome::Failed),
-        Committed::Rewritten(why) => unread(why, Outcome::Failed),
+        Err(Declined::Large(why)) => unread(why, Outcome::Declined),
+        Err(Declined::NotHeld(why)) => ((Read { unknown: Some(why), not_held: true, ..Read::default() }, String::new(), Outcome::Failed), false),
+        Err(Declined::Rewritten(why)) => unread(why, Outcome::Failed),
     }
 }

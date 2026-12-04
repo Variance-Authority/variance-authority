@@ -33,6 +33,60 @@ pub(crate) enum Committed {
     Large(u64),
 }
 
+impl Committed {
+    /// The blob's bytes, or why `file` is not read, in the scan's words; a blob
+    /// over `largest` is declined as the scan declines it. The one mapping from
+    /// what git holds to its reason: every reader of a left-out file goes
+    /// through it.
+    pub(crate) fn bytes(self, file: &str, largest: u64) -> Result<Vec<u8>, Declined> {
+        match self {
+            Committed::Blob(bytes) => Ok(bytes),
+            Committed::NotHeld => Err(Declined::NotHeld(not_held(file))),
+            Committed::Rewritten(why) => Err(Declined::Rewritten(why)),
+            // Checkout would have smudged the pointer, as the scan says.
+            Committed::Pointer => Err(Declined::Rewritten(crate::lfs::checked_out(file))),
+            Committed::Large(size) => Err(Declined::Large(crate::acquire::too_large(file, size, largest))),
+        }
+    }
+}
+
+/// Why a left-out file's blob is not read, by what the record makes of it.
+pub(crate) enum Declined {
+    /// The store holds no blob for it, which the record carries as `notHeld`.
+    NotHeld(String),
+    /// Checkout would write it other than as committed, a git-LFS pointer
+    /// among them.
+    Rewritten(String),
+    /// Its blob is over the size the caller reads.
+    Large(String),
+}
+
+impl Declined {
+    pub(crate) fn why(self) -> String {
+        match self {
+            Declined::NotHeld(why) | Declined::Rewritten(why) | Declined::Large(why) => why,
+        }
+    }
+}
+
+/// Why [`Lazy::file`] did not read a file, with the reason.
+pub(crate) enum Unread {
+    /// The checkout leaves the file out, and git's blob is not the file
+    /// checkout writes: not held, rewritten, or a git-LFS pointer.
+    LeftOut(String),
+    /// The disk holds the file and it is not read: the system refuses it, or
+    /// it is a git-LFS pointer a checkout made without git-lfs left there.
+    Refused(String),
+}
+
+impl Unread {
+    pub(crate) fn why(self) -> String {
+        match self {
+            Unread::LeftOut(why) | Unread::Refused(why) => why,
+        }
+    }
+}
+
 /// The one read of files the checkout leaves out, each by the blob id its
 /// caller holds — the listing's, or the index's ([`LeftOut::read_all`]): declined
 /// where checkout would rewrite it, not held where the store lacks it, and
@@ -86,10 +140,10 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
     // `Err` holds a file the disk does not hold, relative to the root.
     let mut texts: Vec<Result<Option<Result<String, String>>, String>> = paths
         .par_iter()
-        .map(|file| match std::fs::read(root.join(file)) {
-            Ok(bytes) => Ok(Some(Ok(text(bytes)))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => under(file).ok_or(()).map_or(Ok(None), Err),
-            Err(error) => Ok(Some(Err(format!("{file} could not be read: {error}")))),
+        .map(|file| match disk(&root.join(file)) {
+            Disk::Held(bytes) => Ok(Some(Ok(text(bytes)))),
+            Disk::Missing(_) => under(file).ok_or(()).map_or(Ok(None), Err),
+            Disk::Refused(error) => Ok(Some(Err(refused(file, &error)))),
         })
         .collect();
     let missing: Vec<usize> = (0..texts.len()).filter(|&at| texts[at].is_err()).collect();
@@ -99,17 +153,40 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
         let committed = Lazy::new(root).read_all(&asked, largest);
         for (at, committed) in missing.into_iter().zip(committed) {
             let file = &paths[at];
-            texts[at] = Ok(committed.map(|committed| match committed {
-                Committed::Blob(bytes) => Ok(text(bytes)),
-                Committed::NotHeld => Err(not_held(file)),
-                Committed::Rewritten(why) => Err(why),
-                // Checkout would have smudged the pointer, as the scan says.
-                Committed::Pointer => Err(crate::lfs::checked_out(file)),
-                Committed::Large(size) => Err(crate::acquire::too_large(file, size, largest)),
-            }));
+            texts[at] = Ok(committed.map(|committed| committed.bytes(file, largest).map_err(Declined::why).map(text)));
         }
     }
     texts.into_iter().map(|text| text.unwrap_or(None)).collect()
+}
+
+/// What the disk answers for one path, before git is asked of it.
+enum Disk {
+    Held(Vec<u8>),
+    /// The disk holds nothing at the path: the one answer a file the
+    /// checkout leaves out is asked of git after.
+    Missing(std::io::Error),
+    /// The disk holds the path and refuses to read it.
+    Refused(std::io::Error),
+}
+
+/// The one disk read of a file the checkout may leave out.
+fn disk(path: &Path) -> Disk {
+    match std::fs::read(path) {
+        Ok(bytes) => Disk::Held(bytes),
+        Err(error) if missing(&error) => Disk::Missing(error),
+        Err(error) => Disk::Refused(error),
+    }
+}
+
+/// Whether the disk's `error` says it holds nothing at the path, the one
+/// case git is asked what the checkout left out there.
+pub(crate) fn missing(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+}
+
+/// Why a file the disk holds is not read: the system refuses it.
+fn refused(file: &str, error: &std::io::Error) -> String {
+    format!("{file} could not be read: {error}")
 }
 
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
@@ -262,19 +339,55 @@ impl Lazy {
         self.read_all(&[file], u64::MAX).pop().flatten()
     }
 
+    /// The bytes of `file`, relative to the root or absolute under it, whole:
+    /// off the disk, or, where the disk does not hold it, the blob the checkout
+    /// left out; `None` where neither holds it, and why it is not read where the
+    /// disk refuses it or holds a git-LFS pointer, as the scan fails it
+    /// ([`crate::lfs::checked_out`]), or git's blob is not the file checkout
+    /// writes ([`Committed::bytes`]). Every by-path text reader goes through
+    /// it, so none takes a pointer for the file.
+    pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
+        match self.held(&self.root.join(file)) {
+            // A left-out blob that is a pointer never reaches here: `committed`
+            // answers it as `Committed::Pointer`.
+            Ok(bytes) if crate::lfs::pointer(&bytes) => Err(Unread::Refused(crate::lfs::checked_out(file))),
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(Miss::Missing(_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
+            Err(Miss::Missing(_, None)) => Ok(None),
+            Err(Miss::Refused(error)) => Err(Unread::Refused(refused(file, &error))),
+        }
+    }
+
     /// The bytes of the file at `path` under the root: off the disk, or, where
     /// the disk does not hold it, the blob the checkout left out; the disk's
-    /// error where git does not hold it either.
+    /// error where git holds no blob checkout writes as committed.
     pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        match std::fs::read(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        self.held(path).map_err(|(Miss::Missing(error, _) | Miss::Refused(error))| error)
+    }
+
+    /// The one disk-first read by path: the bytes at `path` off the disk, or,
+    /// where the disk does not find them, the blob the checkout left out;
+    /// otherwise the disk's error, with what git holds of a file the checkout
+    /// leaves out that is not a blob it writes as committed.
+    fn held(&self, path: &Path) -> Result<Vec<u8>, Miss> {
+        match disk(path) {
+            Disk::Held(bytes) => Ok(bytes),
+            Disk::Missing(error) => {
                 let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling);
                 match file.and_then(|file| self.read(&file)) {
                     Some(Committed::Blob(bytes)) => Ok(bytes),
-                    _ => Err(error),
+                    committed => Err(Miss::Missing(error, committed)),
                 }
             }
-            read => read,
+            Disk::Refused(error) => Err(Miss::Refused(error)),
         }
     }
+}
+
+/// Why [`Lazy::held`] has no bytes: the disk holds nothing at the path, with
+/// what git holds of it when that is not a blob checkout writes as
+/// committed, or the disk refuses it.
+enum Miss {
+    Missing(std::io::Error, Option<Committed>),
+    Refused(std::io::Error),
 }

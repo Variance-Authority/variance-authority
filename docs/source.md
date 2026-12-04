@@ -462,7 +462,7 @@ or, under a sparse index, from the tree of the directory a sparse index lists
 as one entry. The source scan reads it the same way, and its record is the
 same whatever number of files a run reads. The package manifests that say which
 package owns a file, the resolver, the use lines of `ask uses --consumer`,
-`ask grep` and `ask orient` read it the same way too. The workspace's member list is read from the
+`ask grep` and `ask orient`, with the case body it packs, and the journeys `variance index` walks from a recording read it the same way too. The workspace's member list is read from the
 disk, so a member the cone leaves out is not a package of its own.
 
 Checkout writes some blobs other than as committed: through a smudge filter,
@@ -480,14 +480,19 @@ is configured and no attributes file over those files names
 
 A symbolic link the cone leaves out is not read either: its blob holds the
 path it points to, not a file's text. A git-LFS pointer it leaves out is not
-read, and its record and `ask orient` say it is a pointer. One whose blob is
+read, and its record, `ask grep` and `ask orient` say it is a pointer. One whose blob is
 over the size the scan opens is not read out of Git's objects either, by the
 scan, `ask grep` or `ask orient`, and each says so in the scan's words.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
 held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
-`ask uses` finds nothing, it names the files that are not held.
+`ask uses` finds nothing, it names the files that are not held. The journeys
+walk goes on without such a file, as without a file the commit never held, and
+`variance index` counts the files it did not read and says why the first is not.
+A walk that skipped such a file is not kept: the next `variance index` walks
+again, so a blob fetched since, or a checkout that now writes the file, places
+its callers.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.

@@ -111,11 +111,7 @@ export interface FileRecord {
    */
   readonly unknown?: string;
 
-  /**
-   * The checkout leaves the file out of the working tree and git's objects hold
-   * no blob for it, as a `blob:none` sparse clone leaves one: `unknown` says so
-   * in words, and this says so to a reader that asks.
-   */
+  /** A `blob:none` partial clone holds no blob for the file the cone leaves out: it is not held, which `unknown` says in words. */
   readonly notHeld?: true;
 }
 

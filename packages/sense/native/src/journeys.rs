@@ -33,7 +33,7 @@ pub(crate) const FORMAT: u8 = 2;
 /// The walk that prepared a file: the addon's version, and a revision moved
 /// whenever the walk or the fold changes what it writes within one version.
 /// A file another walk prepared is prepared again, never answered from.
-pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.7");
+pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.8");
 /// The caller of a case's first placed function: the test itself.
 pub(crate) const TEST: u32 = u32::MAX;
 /// The package of a file no named manifest sits above.
@@ -70,6 +70,12 @@ pub(crate) struct Meta {
     pub flows: u32,
     /// Specifiers the index did not answer, which the graph resolved itself.
     pub fell_back: u32,
+    /// Files the checkout leaves out that the walk could not read, and why
+    /// the first of them is not.
+    #[serde(default)]
+    pub unread: u32,
+    #[serde(default)]
+    pub first_unread: Option<String>,
     /// The recording's and the index's size and modification time when they
     /// were digested, so a question finds them unmoved without hashing them.
     pub recording_stat: Option<Stat>,
@@ -125,13 +131,20 @@ pub struct JourneysPrepared {
     pub calls: u32,
     pub flows: u32,
     pub fell_back: u32,
+    /// Files the checkout leaves out that the walk could not read.
+    pub unread: u32,
+    /// Why the first of them, in the walk's order, is not read.
+    pub first_unread: Option<String>,
     /// The commit the recording ran at, when it names one.
     pub commit: Option<String>,
+    /// What `variance index` says of the walk, after the suite's label: the
+    /// one wording of these counts, whichever CLI prints them.
+    pub line: String,
 }
 
 impl From<(&Meta, bool)> for JourneysPrepared {
     fn from((meta, kept): (&Meta, bool)) -> Self {
-        JourneysPrepared {
+        let mut prepared = JourneysPrepared {
             kept,
             cases: meta.cases,
             functions_entered: meta.functions_entered as f64,
@@ -139,17 +152,58 @@ impl From<(&Meta, bool)> for JourneysPrepared {
             calls: meta.calls,
             flows: meta.flows,
             fell_back: meta.fell_back,
+            unread: meta.unread,
+            first_unread: meta.first_unread.clone(),
             commit: meta.commit.clone(),
+            line: String::new(),
+        };
+        prepared.line = prepared.described();
+        prepared
+    }
+}
+
+impl JourneysPrepared {
+    /// What share of the functions the recorded cases entered has a caller,
+    /// each count in the one unit it is counted in. A function two cases
+    /// entered is two entries: the share is over entries, and the calls and
+    /// flows are distinct over every case.
+    fn described(&self) -> String {
+        let JourneysPrepared { kept, cases, functions_entered, placed, calls, flows, fell_back, unread, ref first_unread, .. } = *self;
+        let count = |n: u32, unit: &str| format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
+        let percentage = if functions_entered == 0.0 {
+            String::new()
+        } else {
+            let share = placed / functions_entered * 100.0;
+            if share > 0.0 && share < 0.5 { " (<1%)".to_owned() } else { format!(" ({}%)", share.round()) }
+        };
+        let mut notes = vec![format!(
+            "{} walked; a caller is placed for {placed} of the {functions_entered} functions the cases entered, counted once per case that entered each{percentage}; {}, {}",
+            count(cases, "case"), count(calls, "distinct call"), count(flows, "distinct package flow")
+        )];
+        if kept {
+            notes.push("kept, because the recording, the index and the walk are the ones they were made from".to_owned());
         }
+        if fell_back > 0 {
+            notes.push(format!("{} the index did not resolve were resolved by the walk", count(fell_back, "import specifier")));
+        }
+        if unread > 0 {
+            let first = first_unread.as_ref().map_or_else(String::new, |why| format!(" (first: {why})"));
+            notes.push(format!("{} not read{first}", count(unread, "left-out file")));
+        }
+        notes.join("; ")
     }
 }
 
 /// The journeys kept at `out`, when this walk prepared them from this
-/// recording and this index; `None` otherwise.
+/// recording and this index and read every file it reached; `None` otherwise.
+/// A walk that skipped a left-out file is never kept: the blob arriving, or the
+/// checkout's configuration changing so the file reads, moves neither stamp.
 #[napi(catch_unwind)]
 pub fn journeys_kept(index: String, recording: String, out: String) -> Option<JourneysPrepared> {
     let meta = kept_meta(&out)?;
-    let fresh = same(&index, meta.index_stat.as_ref(), &meta.index) && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
+    let fresh = meta.unread == 0
+        && same(&index, meta.index_stat.as_ref(), &meta.index)
+        && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
     fresh.then(|| (&meta, true).into())
 }
 
@@ -276,6 +330,8 @@ fn prepare(
         calls: folded.calls.len() as u32,
         flows: folded.flows.len() as u32,
         fell_back: graph.fell_back,
+        unread: graph.unread,
+        first_unread: graph.first_unread.clone(),
         recording_stat,
         index_stat,
     };
@@ -286,4 +342,100 @@ fn prepare(
         .and_then(|()| std::fs::rename(&written, out))
         .map_err(|error| fail(format!("{out} was not written: {error}")))?;
     Ok(Some((&meta, false).into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JourneysPrepared;
+
+    fn walk() -> JourneysPrepared {
+        JourneysPrepared {
+            kept: false,
+            cases: 12,
+            functions_entered: 40.0,
+            placed: 30.0,
+            calls: 55,
+            flows: 3,
+            fell_back: 0,
+            unread: 0,
+            first_unread: None,
+            commit: None,
+            line: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_line_names_the_unit_of_every_count() {
+        assert_eq!(
+            walk().described(),
+            "12 cases walked; a caller is placed for 30 of the 40 functions the cases entered, counted once per case that entered each (75%); 55 distinct calls, 3 distinct package flows"
+        );
+    }
+
+    #[test]
+    fn the_line_counts_one_in_the_singular_and_the_specifiers_the_walk_resolved() {
+        let one = JourneysPrepared { cases: 1, functions_entered: 1.0, placed: 1.0, calls: 1, flows: 1, fell_back: 2, ..walk() };
+        assert_eq!(
+            one.described(),
+            "1 case walked; a caller is placed for 1 of the 1 functions the cases entered, counted once per case that entered each (100%); 1 distinct call, 1 distinct package flow; 2 import specifiers the index did not resolve were resolved by the walk"
+        );
+    }
+
+    /// A walk stamped over a recording and an index, `unread` left-out files
+    /// skipped, kept at `out` in `directory`.
+    fn kept(directory: &std::path::Path, unread: u32) -> (String, String, String) {
+        use super::{digest_of, Meta, Stat, FORMAT, WALK};
+        let path = |name: &str| directory.join(name).to_str().unwrap().to_owned();
+        let (recording, index, out) = (path("recording"), path("index"), path("journeys"));
+        std::fs::write(&recording, b"recorded").unwrap();
+        std::fs::write(&index, b"indexed").unwrap();
+        let meta = Meta {
+            format: FORMAT,
+            walk: WALK.to_owned(),
+            recording: digest_of(&recording).unwrap(),
+            index: digest_of(&index).unwrap(),
+            commit: None,
+            cases: 1,
+            functions_entered: 1,
+            placed: 0,
+            unstarted: 0,
+            starts: Default::default(),
+            steps: Default::default(),
+            calls: 0,
+            flows: 0,
+            fell_back: 0,
+            unread,
+            first_unread: (unread > 0).then(|| "b.ts is not held: no blob".to_owned()),
+            recording_stat: Stat::of(&recording),
+            index_stat: Stat::of(&index),
+        };
+        let columns = vec![crate::journey_columns::Column::Bytes("meta.json", serde_json::to_vec(&meta).unwrap())];
+        std::fs::write(&out, crate::journey_columns::encode(columns, FORMAT).unwrap()).unwrap();
+        (index, recording, out)
+    }
+
+    #[test]
+    fn a_walk_that_read_every_file_is_kept_while_the_recording_and_the_index_are_unmoved() {
+        let directory = tempfile::tempdir().unwrap();
+        let (index, recording, out) = kept(directory.path(), 0);
+        assert!(super::journeys_kept(index, recording, out).is_some_and(|kept| kept.kept));
+    }
+
+    #[test]
+    fn a_walk_that_skipped_unread_files_is_walked_again_though_nothing_stamped_moved() {
+        // A blob that arrives, or a checkout that now writes the file, moves
+        // neither stamp: only a walk again finds the callers it left out.
+        let directory = tempfile::tempdir().unwrap();
+        let (index, recording, out) = kept(directory.path(), 2);
+        assert!(super::journeys_kept(index, recording, out).is_none(), "a walk that skipped files is not kept");
+    }
+
+    #[test]
+    fn the_line_counts_the_left_out_files_not_read_and_why_the_first_is_not() {
+        let unread = JourneysPrepared { unread: 2, first_unread: Some("b.ts is not held: no blob".to_owned()), ..walk() };
+        assert_eq!(
+            unread.described(),
+            "12 cases walked; a caller is placed for 30 of the 40 functions the cases entered, counted once per case that entered each (75%); 55 distinct calls, 3 distinct package flows; 2 left-out files not read (first: b.ts is not held: no blob)"
+        );
+    }
 }

@@ -253,3 +253,23 @@ fn files_left_out_are_searched_in_their_blobs_but_one_over_the_largest_is_unread
     let size = largest + 1;
     assert!(found.contains(&format!("error {}", crate::acquire::too_large("big.ts", size, largest))), "{found:?}");
 }
+
+/// A file the sparse checkout leaves out whose blob is a git-LFS pointer is
+/// not searched as source: the search says it is a pointer, as the scan's
+/// record and the journeys walk do, not that the disk lacks it.
+#[test]
+fn a_left_out_lfs_pointer_is_unread_as_the_scan_says_it() {
+    let root = repository("help-grep-left-out-pointer", &[("big.ts", POINTER), ("plain.ts", b"needle plain\n")]);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    let asked: Vec<String> = ["big.ts", "plain.ts"].map(String::from).to_vec();
+    for file in &asked {
+        git(&root, &["update-index", "--skip-worktree", file]);
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+
+    let (found, _) = answer(&root, "needle|version", &asked, usize::MAX);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert!(found.contains(&"plain.ts:1:needle plain".to_owned()), "{found:?}");
+    assert!(found.contains(&format!("error {}", crate::lfs::checked_out("big.ts"))), "{found:?}");
+}
