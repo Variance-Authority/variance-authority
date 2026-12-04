@@ -334,7 +334,7 @@ fn lay(runs: Vec<Vec<u8>>) -> Vec<u8> {
     out
 }
 
-fn compress(bytes: &[u8], level: i32) -> Result<Vec<u8>, String> {
+pub(crate) fn compress(bytes: &[u8], level: i32) -> Result<Vec<u8>, String> {
     // One shot, as `zlib.zstdCompressSync` does: the frame names its size, and
     // zstd sizes its window and tables to it, so the bytes are the TypeScript
     // writer's and a stream's larger frame is not.

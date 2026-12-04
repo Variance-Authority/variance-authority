@@ -46,7 +46,7 @@ async function recorded(attempts: Parameters<typeof encodeRecordedAttempts>[0] |
       ],
       modules: [],
     }),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts) }),
+    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts, ['a', 'b']) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: new Date().toISOString(), runs: 1, landings: [] }));
   return at;

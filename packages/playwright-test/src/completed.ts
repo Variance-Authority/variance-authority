@@ -90,12 +90,15 @@ export const varianceCompletedFixtures: Fixtures<
       // hooks and the fixtures set up for it; `afterEach` and teardown are not in it.
       // What the runner folds into one outcome when it retries: this attempt's own.
       if (testInfo.status !== undefined) {
+        const ended = runnerEnded(testInfo.status, testInfo.expectedStatus);
+        // A `test.fail()` body that threw is an attempt the runner passed: its error is what it expected.
+        const error = ended === 'passed' ? undefined : testInfo.error;
         varianceRecorder.ended(varianceRecorder.owner(testInfo), testOf(testInfo), {
           attempt: testInfo.retry + 1,
-          ended: testInfo.status,
+          ended,
           duration: Math.round(testInfo.duration),
-          ...(testInfo.error?.message === undefined ? {} : { message: testInfo.error.message }),
-          ...(testInfo.error?.stack === undefined ? {} : { stack: testInfo.error.stack }),
+          ...(error?.message === undefined ? {} : { message: error.message }),
+          ...(error?.stack === undefined ? {} : { stack: error.stack }),
         });
       }
       varianceRecorder.mark(
@@ -136,4 +139,17 @@ export const varianceCompletedFixtures: Fixtures<
  */
 function usableOutcome(status: TestInfo['status']): boolean {
   return status === 'passed' || status === 'skipped';
+}
+
+/**
+ * How Playwright ended one attempt: its `status` read against its
+ * `expectedStatus`, as the runner's own outcome reads them. An attempt that
+ * ended as expected passed, so a `test.fail()` case whose body threw is
+ * `passed`; one expected to fail whose body passed is `failed`; any other
+ * status stays the runner's word, and a skip stays a skip.
+ */
+export function runnerEnded(status: NonNullable<TestInfo['status']>, expected: TestInfo['expectedStatus']): string {
+  if (status === 'skipped') return status;
+  if (status === expected) return 'passed';
+  return status === 'passed' ? 'failed' : status;
 }

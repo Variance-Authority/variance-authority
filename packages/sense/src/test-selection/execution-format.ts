@@ -230,6 +230,11 @@ export function decodeExecutionTests(bytes: Uint8Array): readonly ExecutionTest[
   return tests;
 }
 
+/** The ids of the cases `index` holds, in row order, which a section laid by row is read against; `undefined` for no index. */
+export function caseIdsOf(index: Uint8Array | undefined): readonly string[] | undefined {
+  return index === undefined ? undefined : decodeExecutionTests(index).map((test) => test.id);
+}
+
 // A landing asks one index for its cases from the case lay, the last-run
 // section and the runs record in turn; the bytes it wrote do not change after.
 const decodedTests = new WeakMap<Uint8Array, readonly ExecutionTest[]>();

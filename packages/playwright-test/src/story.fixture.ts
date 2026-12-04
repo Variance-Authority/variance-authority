@@ -26,10 +26,10 @@ export const stories = createRequire(import.meta.url)(resolve(repository, 'packa
 
 export type Story = ReturnType<typeof stories.decodeStory>;
 
-/** One run of the fixture with `env`; the directory its record went to. */
-export async function runWith(env: Readonly<Record<string, string>>): Promise<string> {
+/** One run of the fixture with `env`; the directory its record went to. A run `failing` on purpose is not refused for its exit code. */
+export async function runWith(env: Readonly<Record<string, string>>, failing = false): Promise<string> {
   const directory = await runDirectory('variance-authority-playwright-story-');
-  await promisify(execFile)(
+  const run = promisify(execFile)(
     process.execPath,
     [resolve(repository, 'node_modules/@playwright/test/cli.js'), 'test', '--config', resolve(fixture, 'playwright.config.mjs')],
     {
@@ -42,5 +42,6 @@ export async function runWith(env: Readonly<Record<string, string>>): Promise<st
       },
     },
   );
+  await (failing ? run.catch(() => undefined) : run);
   return directory;
 }

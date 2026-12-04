@@ -26,7 +26,7 @@ const MAIN = { kind: 'mainline', name: 'main' } as const;
 const IN_GIT = async (kept: ReadonlySet<string>) => [C0, C1, C2, C3].filter((commit) => kept.has(commit));
 
 /** A record of two test files, the second's cases with one retried once. */
-function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly stray?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean } = {}): Uint8Array {
+function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean } = {}): Uint8Array {
   const coverage = encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture',
@@ -54,8 +54,7 @@ function record(durations: readonly [number, number], options: { readonly retrie
           options.untimed === true ? { case: 'p', attempt: 1, ended: 'failed' } as const : { case: 'p', attempt: 1, ended: 'failed', duration: 31 } as const,
           { case: 'p', attempt: options.gap === true ? 3 : 2, ended: 'passed', duration: 8 },
           ...(options.refunds === true ? [{ case: 'r', attempt: 1, ended: 'failed', duration: 50 } as const, { case: 'r', attempt: 2, ended: 'passed', duration: 9 } as const] : []),
-          ...(options.stray === true ? [{ case: 'gone', attempt: 1, ended: 'failed', duration: 5 } as const, { case: 'gone', attempt: 2, ended: 'passed', duration: 5 } as const] : []),
-        ]) }
+        ], ['a', 'p', 'r']) }
       : {}),
   });
 }
@@ -99,10 +98,6 @@ describe('one record, summarised', () => {
       { name: 'checkout > refunds', file: 'test/pay.test.ts', lost: 50 },
       { name: 'checkout > pays', file: 'test/pay.test.ts', lost: 31 },
     ]);
-  });
-
-  it('refuses a record whose attempts name a case it does not hold, as sense does', () => {
-    expect(() => summaryOf(record([12, 30], { retried: true, stray: true }))).toThrow(/a case the record does not hold: gone/u);
   });
 
   it('says nothing of the time lost where an earlier attempt kept no time, rather than counting it as none', () => {

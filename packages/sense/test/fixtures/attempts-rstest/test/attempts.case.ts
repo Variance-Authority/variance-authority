@@ -40,3 +40,14 @@ it('runs once', () => {
 it('waits for the late answer', async () => {
   await new Promise((settle) => setTimeout(settle, 400));
 });
+
+// One case for each way a case run once ends: `runs once` passed.
+it('fails', () => {
+  expect(total([1])).toBe(2);
+});
+
+// Skipped once it ran, so it reached the code and the record has a row for it.
+it('is skipped', (context) => {
+  total([1]);
+  context.skip();
+});

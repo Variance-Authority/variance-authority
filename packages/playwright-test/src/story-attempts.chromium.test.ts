@@ -7,8 +7,9 @@ import { BROWSER_AVAILABLE, removeRuns } from './runs.fixture.js';
 import { at, fixture, runWith, stories, type Story } from './story.fixture.js';
 
 // A real Playwright run over a case that fails its first attempt and passes its
-// second, recorded through `withTestSelection`. The story of a case that ran
-// once is `story.chromium.test.ts`.
+// second, and one over cases run once that pass, fail and skip, each recorded
+// through `withTestSelection`. The story of a case that ran once is
+// `story.chromium.test.ts`.
 
 if (!BROWSER_AVAILABLE) {
   console.warn('\npackages/playwright-test story attempts: skipped.\n  no browser — npx playwright install chromium\n');
@@ -67,5 +68,15 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case retried after its first att
     expect(retried).toMatchObject({ name: 'pays on its second attempt', stopped: false });
     expect(retried!.duration).toBeGreaterThanOrEqual(0);
     expect(retried!.limit).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe.runIf(BROWSER_AVAILABLE)('Playwright cases run once', () => {
+  it('reads back how each ended: one that passed, one that failed and one Playwright skipped', async () => {
+    const coverageFile = resolve(await runWith({ FIXTURE_ENDS: '1' }, true), 'coverage.bin');
+    const { tests } = decodeExecutionIndex((await caseIndexOf(coverageFile))!);
+    const attempts = recordedAttemptsAt(coverageFile)!;
+    const ends = Object.fromEntries(tests.map((test) => [test.name, attempts.filter((row) => row.case === test.id).map(({ attempt, ended }) => [attempt, ended])]));
+    expect(ends).toEqual({ passes: [[1, 'passed']], fails: [[1, 'failed']], 'is skipped': [[1, 'skipped']] });
   }, 120_000);
 });

@@ -1,10 +1,18 @@
 /**
- * How each attempt of a retried case ended: what the case index's fold of
- * them — `stopped`, `duration`, `limit` — loses. One row per attempt of a case
- * its runner reported more than one attempt of, joined to its case by the
- * index's id, as an Eyes journal is. Absent, attempts were not kept; empty, no
- * case was retried. Two rows for one attempt of one case, as two shards that
- * both ran it hand over, are one: the row whose JSON text sorts first by code unit.
+ * How each attempt of a case ended, as its runner said: what the case index's
+ * fold of them — `stopped`, `duration`, `limit` — loses. One row per attempt
+ * the runner reported, the one attempt of a case it ran once included, as an
+ * Eyes journal is. A case was retried when it has an attempt past its first
+ * ({@link retriedAttempts}), never because it has rows. Absent, attempts were
+ * not kept; empty, the runner reported none. Two rows for one attempt of one
+ * case, as two shards that both ran it hand over, are one: the row whose JSON
+ * text sorts first by code unit.
+ *
+ * The section lays a case's attempts at its row in the record's case index,
+ * as the last-run layer names a case by its row, so no row repeats the case's
+ * id, and stores the text compressed as a column run is. A section read
+ * against an index of another length, or of a layout before it, reads as not
+ * kept.
  *
  * No selection reads it and no digest a selection compares takes it in; the
  * digest of the whole record file covers it as it covers every section.
@@ -13,6 +21,7 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
+import { compress, decompress, TEXT } from './column-codec.js';
 import { orderedByAttempt } from './eyes-record.js';
 
 /** How one attempt of one case ended. */
@@ -77,46 +86,70 @@ export function endedDifferently(attempts: readonly Pick<RecordedAttempt, 'attem
   return new Set(attempts.map((one) => one.ended)).size > 1 || attempts.length < (attempts.at(-1)?.attempt ?? 0);
 }
 
+/** One attempt as the section lays it, at its case's row. */
+type Laid = Omit<RecordedAttempt, 'case'>;
+
 interface Section {
-  readonly version: 1;
-  readonly attempts: readonly RecordedAttempt[];
+  readonly version: 2;
+  /** Each case of the index, in its row order: its attempts, or `null` when the runner reported none. */
+  readonly cases: readonly (readonly Laid[] | null)[];
 }
 
 /** Enough to name a failure without carrying the diff of two large values. */
 const MESSAGE = 500;
 
-/** The section bytes for `attempts`, in case and then attempt order, each attempt once. */
-export function encodeRecordedAttempts(attempts: readonly RecordedAttempt[]): Uint8Array {
-  const section: Section = { version: 1, attempts: ordered(attempts) };
-  return Buffer.from(`${JSON.stringify(section)}\n`);
+/**
+ * The section bytes for `attempts`, each laid at its case's row among `cases`,
+ * the ids of the record's case index in row order. An attempt of a case the
+ * index does not hold is refused.
+ */
+export function encodeRecordedAttempts(attempts: readonly RecordedAttempt[], cases: readonly string[]): Uint8Array {
+  const rows = new Map(cases.map((id, row) => [id, row]));
+  const laid: (Laid[] | null)[] = cases.map(() => null);
+  for (const { case: id, ...attempt } of orderedAttempts(attempts)) {
+    const row = rows.get(id);
+    if (row === undefined) throw new Error(`an attempt names a case the index does not hold: ${id}`);
+    (laid[row] ??= []).push(attempt);
+  }
+  const section: Section = { version: 2, cases: laid };
+  return compress(Buffer.from(`${JSON.stringify(section)}\n`), TEXT);
 }
 
-/** What an attempts section holds, refusing a section that is not one. */
-export function decodeRecordedAttempts(bytes: Uint8Array): readonly RecordedAttempt[] {
+/** What an attempts section holds of `cases`, the ids of its record's case index, refusing a section that is not one. */
+export function decodeRecordedAttempts(bytes: Uint8Array, cases: readonly string[]): readonly RecordedAttempt[] {
   let section: unknown;
   try {
-    section = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    section = JSON.parse(Buffer.from(decompress(bytes)).toString('utf8'));
   } catch {
-    throw new Error('the record\'s attempts section is not JSON');
+    throw new Error('the record\'s attempts section is not one this build reads');
   }
   const candidate = section as Partial<Section> | null;
-  if (typeof candidate !== 'object' || candidate === null || candidate.version !== 1 || !Array.isArray(candidate.attempts)) {
-    throw new Error('the record\'s attempts section is not version 1');
+  if (typeof candidate !== 'object' || candidate === null || candidate.version !== 2 || !Array.isArray(candidate.cases)) {
+    throw new Error('the record\'s attempts section is not version 2');
   }
-  for (const row of candidate.attempts) checked(row);
-  return ordered(candidate.attempts);
+  if (candidate.cases.length !== cases.length) throw new Error('the record\'s attempts section was laid over another case index');
+  const rows = candidate.cases.flatMap((laid, row) => {
+    if (laid === null) return [];
+    if (!Array.isArray(laid)) throw new Error('the record\'s attempts section holds a case that is not a list of attempts');
+    return laid.map((attempt: unknown) => {
+      const one = { ...(attempt as object), case: cases[row]! };
+      checked(one);
+      return one as RecordedAttempt;
+    });
+  });
+  return orderedAttempts(rows);
 }
 
 /**
- * What an attempts section holds, or `undefined` when attempts were not kept:
- * the record has no section, or this build cannot read the one it has. An
- * empty answer is a different one — attempts were kept, and no case was
- * retried.
+ * What an attempts section holds of `cases`, or `undefined` when attempts were
+ * not kept: the record has no section, no case index to read it against, or
+ * one this build cannot read. An empty answer is a different one — attempts
+ * were kept, and the runner reported none.
  */
-export function readableAttempts(bytes: Uint8Array | undefined): readonly RecordedAttempt[] | undefined {
-  if (bytes === undefined) return undefined;
+export function readableAttempts(bytes: Uint8Array | undefined, cases: readonly string[] | undefined): readonly RecordedAttempt[] | undefined {
+  if (bytes === undefined || cases === undefined) return undefined;
   try {
-    return decodeRecordedAttempts(bytes);
+    return decodeRecordedAttempts(bytes, cases);
   } catch {
     return undefined;
   }
@@ -125,35 +158,35 @@ export function readableAttempts(bytes: Uint8Array | undefined): readonly Record
 /**
  * The attempts section once a run's attempts are laid over the record's.
  *
- * A case in `ran` has its attempts replaced by the run's, and by none when the
- * run retried it no more; a case `cases` no longer holds loses its own; every
- * other keeps what it had. A fresh attempt whose case is not in `cases` is
- * refused.
+ * A case in `ran` has its attempts in `prior` replaced by the run's, and by
+ * none when the run reported none of it; a case `cases`, the index written
+ * beside the section, no longer holds loses its own. A fresh attempt whose case
+ * is not in `cases` is refused.
  *
  * The section says of every case the record holds that its attempts were
  * kept, so it is written only when they were: the run kept attempts, and the
  * cases it did not run come from a record that kept them. `undefined`
  * otherwise, which reads as not kept: a section over a case nobody kept the
- * attempts of would say it was not retried.
+ * attempts of would say its runner reported none.
  */
 export function layAttempts(
-  previous: Uint8Array | undefined,
+  prior: readonly RecordedAttempt[] | undefined,
   fresh: readonly RecordedAttempt[] | undefined,
   cases: () => readonly string[],
   ran: readonly string[],
 ): Uint8Array | undefined {
   if (fresh === undefined) return undefined;
-  const prior = readableAttempts(previous);
-  const held = new Set(cases());
+  const index = cases();
+  const held = new Set(index);
   for (const row of fresh) {
     if (!held.has(row.case)) throw new Error(`an attempt names a case the run did not record: ${row.case}`);
   }
   const replaced = new Set(ran);
-  if (prior === undefined && [...held].some((id) => !replaced.has(id))) return undefined;
+  if (prior === undefined && index.some((id) => !replaced.has(id))) return undefined;
   return encodeRecordedAttempts([
     ...(prior?.filter((row) => held.has(row.case) && !replaced.has(row.case)) ?? []),
     ...fresh.filter((row) => replaced.has(row.case)),
-  ]);
+  ], index);
 }
 
 /** What one shard of a landing says of attempts. */
@@ -174,7 +207,7 @@ export interface ShardAttempts {
  * one's. A shard that ran cases and kept no attempts leaves the whole landing
  * with none; one that ran no case had none to keep.
  */
-export function landAttempts(previous: Uint8Array | undefined, shards: readonly ShardAttempts[], cases: readonly string[]): Uint8Array | undefined {
+export function landAttempts(prior: readonly RecordedAttempt[] | undefined, shards: readonly ShardAttempts[], cases: readonly string[]): Uint8Array | undefined {
   const held = new Set(cases);
   const ran = new Set<string>();
   let rows: readonly RecordedAttempt[] | undefined = [];
@@ -186,7 +219,7 @@ export function landAttempts(previous: Uint8Array | undefined, shards: readonly 
     const kept = shard.kept?.filter((row) => own.has(row.case) && held.has(row.case));
     rows = rows === undefined || kept === undefined ? undefined : [...rows.filter((row) => !own.has(row.case)), ...kept];
   }
-  return layAttempts(previous, rows, () => cases, [...ran]);
+  return layAttempts(prior, rows, () => cases, [...ran]);
 }
 
 /**
@@ -197,7 +230,7 @@ export function landAttempts(previous: Uint8Array | undefined, shards: readonly 
 export function retriedAttempts(attempts: readonly RecordedAttempt[]): readonly RecordedAttempt[] {
   const most = new Map<string, number>();
   for (const row of attempts) most.set(row.case, Math.max(most.get(row.case) ?? 0, row.attempt));
-  return ordered(attempts.filter((row) => most.get(row.case)! > 1));
+  return orderedAttempts(attempts.filter((row) => most.get(row.case)! > 1));
 }
 
 /**
@@ -247,8 +280,8 @@ export function recordedAttempt(caseId: string, observed: ObservedAttempt, root:
 
 /**
  * The attempts of a run's cases as the record keeps them, each joined to its
- * case by the id the run's index gives it, and only for a case that ran more
- * than once.
+ * case by the id the run's index gives it: every attempt the runner reported,
+ * the one attempt of a case it ran once included.
  *
  * A case whose `attempts` is present was observed attempt by attempt.
  * `undefined` when no case was: the run kept no attempts.
@@ -261,16 +294,12 @@ export function attemptsOfCases(
   const kept = named.filter((observed) => observed.attempts !== undefined);
   if (kept.length === 0) return undefined;
   const ids = caseIds(named);
-  return retriedAttempts(kept.filter((observed) => triedAgain(observed.attempts!)).flatMap((observed) =>
+  return orderedAttempts(kept.flatMap((observed) =>
     observed.attempts!.map((attempt) => recordedAttempt(ids.get(caseKey(observed))!, attempt, root))));
 }
 
-/** Whether a case's attempts go past its first: one that ran once has no rows, and nothing is worked out for it. */
-export function triedAgain(attempts: readonly ObservedAttempt[]): boolean {
-  return attempts.some((one) => one.attempt > 1);
-}
-
-function ordered(rows: readonly RecordedAttempt[]): readonly RecordedAttempt[] {
+/** `rows` in case and then attempt order, as the section keeps them. */
+export function orderedAttempts(rows: readonly RecordedAttempt[]): readonly RecordedAttempt[] {
   return orderedByAttempt(rows, (row) => JSON.stringify(row));
 }
 

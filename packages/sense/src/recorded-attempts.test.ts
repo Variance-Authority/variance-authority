@@ -45,13 +45,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function record(attempts?: readonly RecordedAttempt[], cases: ExecutionIndex | null = CASES, suite?: string): string {
+function record(attempts?: readonly RecordedAttempt[] | Uint8Array, cases: ExecutionIndex | null = CASES, suite?: string): string {
   const at = testCoverageFile(root, { suite });
   mkdirSync(dirname(at), { recursive: true });
   const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
   writeFileSync(at, cases === null ? bytes : withCaseSections(bytes, {
     index: encodeExecutionIndex(cases),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts) }),
+    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : encodeRecordedAttempts(attempts, cases.tests.map((test) => test.id)) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 1, landings: [] }));
   return at;
@@ -59,7 +59,7 @@ function record(attempts?: readonly RecordedAttempt[], cases: ExecutionIndex | n
 
 describe('the recorded cases whose attempts ended differently', () => {
   it('lists a case that failed and then passed with each attempt, its limit and the record it was read from', () => {
-    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2)]);
+    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)).toEqual([{
       recording: at,
@@ -96,8 +96,8 @@ describe('the recorded cases whose attempts ended differently', () => {
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [{ name: 'pays > twice', attempts: [{ attempt: 2 }] }], differing: 1, retried: 1 });
   });
 
-  it('answers with no case for a run that kept attempts and retried none', () => {
-    record([]);
+  it('answers with no case for a run that kept attempts and retried none, each case ended once', () => {
+    record([failed('b', 1), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [], differing: 0, retried: 0, cases: 3 });
   });
@@ -130,9 +130,9 @@ describe('the recorded cases whose attempts ended differently', () => {
     ]);
   });
 
-  it('refuses attempts that name a case the index does not hold', () => {
-    record([failed('z', 1), passed('z', 2)]);
+  it('reads attempts laid over another case index as unread, never as another case\'s', () => {
+    record(encodeRecordedAttempts([failed('z', 1), passed('z', 2)], ['z']));
 
-    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unread: expect.stringContaining('names a case the record does not hold: z') });
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unread: expect.stringContaining('was laid over another case index') });
   });
 });
