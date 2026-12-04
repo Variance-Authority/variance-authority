@@ -57,9 +57,12 @@ if (!existsSync(join(root, '.git'))) {
   git('fetch', '--quiet', '--depth', '1', 'origin', corpus.commit);
   git('-c', 'advice.detachedHead=false', 'checkout', '--quiet', 'FETCH_HEAD');
 }
+// A reused checkout must be the pinned commit and nothing else: a changed or
+// untracked file is read from disk on the store's arm too.
 const head = git('rev-parse', 'HEAD').trim();
-if (head !== corpus.commit) {
-  console.error(`${root} is at ${head}, not ${name}'s pinned ${corpus.commit}: give --work a clean directory`);
+const dirty = git('status', '--porcelain', '--untracked-files=normal').trim() !== '';
+if (head !== corpus.commit || dirty) {
+  console.error(`${root} is ${dirty ? 'dirty' : `at ${head}`}, not ${name}'s pinned ${corpus.commit}: give --work a clean directory`);
   process.exit(1);
 }
 
