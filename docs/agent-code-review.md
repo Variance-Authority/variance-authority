@@ -24,7 +24,7 @@ it to be wrong. A coverage percentage does not close this. It is a union over
 the whole suite, so two files at 94% differ by *which* 6%, and the 6% you are
 about to change is exactly the part the number does not break out. What gets
 approved this way is not code somebody decided was low risk; it is code nobody
-knew was unwatched.
+knew no test ran.
 
 **A region one case covered and a region fourteen cases covered report
 identically.** They are different facts. A single witness is very often the
@@ -151,8 +151,8 @@ those two apart.
 
 1. [`variance reach`](selecting.md) or `variance select` — what the diff can
    reach, and which test files are worth running for it.
-2. `variance covering --since <ref>` — the evidence already standing under the
-   changed regions, and the regions standing on nothing. When a bot reviews the
+2. `variance covering --since <ref>` — the cases that ran each changed region,
+   and the regions no case ran. When a bot reviews the
    pull request, `variance review --format handover` puts a short form of this
    reading in its body (below).
 3. The run itself, over the selected files.
