@@ -90,6 +90,15 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['pay', 'unwalked'], ['lost', 'unknown']]);
   });
 
+  it('touches a nested function by a line in it alone: not the function around it, nor a sibling nested beside it', () => {
+    const regions = [region('f', 1, 12, [charges]), region('f/g', 3, 5, []), region('f/h', 7, 9, []), region('f', 10, 11, [charges], { kind: 'branch', path: 'if#0/then' })];
+    const at = (line: number) => growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: line, end: line }]]]) }], ask);
+    const roles = (answer: ReturnType<typeof at>) => [...answer.unguarded, ...answer.toRead].map((row) => [row.name, row.region, row.role]);
+
+    expect(roles(at(4))).toEqual([['f/g', 'function', 'touched'], ['f/h', 'function', 'area'], ['f', 'function', 'area']]);
+    expect(roles(at(2))).toEqual([['f/g', 'function', 'area'], ['f/h', 'function', 'area'], ['f', 'function', 'touched']]);
+  });
+
   it('spreads a change to every part of the function it touched, as `--function` does', () => {
     const regions = [region('fee', 5, 10, [usesFee]), region('fee', 9, 9, [], { kind: 'branch', path: 'if#0/else' })];
     const bySince = growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: 6, end: 6 }]]]) }], ask);

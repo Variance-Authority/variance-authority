@@ -69,6 +69,8 @@ export interface GrowCheckout {
   readonly payTest?: string;
   /** Every record keeps attempts: these, each case's by the index's id; absent, no record kept any. */
   readonly attempts?: readonly RecordedAttempt[];
+  /** A second commit writing `pay` as its text, and the suites recorded at it; every record then names the commit it was made at. */
+  readonly later?: { readonly pay: string; readonly suites: Readonly<Record<string, GrowIndex>> };
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -118,17 +120,24 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     git('commit', '--quiet', '-m', 'pay');
     // Under CI nothing builds the source index implicitly; the fixture publishes it, as the pipeline's `variance index` step does.
     await updateSourceIndex(at);
-    for (const [suite, index] of Object.entries(suites)) {
-      if (index === null) continue;
+    const record = async (suite: string, index: GrowIndex, commit: string | undefined) => {
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
-      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(options.unreadCommit === true ? { commit: 'f'.repeat(40) } : {}) }, {
+      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(commit === undefined ? {} : { commit }) }, {
         // The set spelling records no depth, so a record with one is written in the row spelling.
         index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
           ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
           : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
         ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts) }),
       });
+    };
+    const head = () => git('rev-parse', 'HEAD').trim();
+    const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined ? undefined : head();
+    for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
+    if (options.later !== undefined) {
+      await write('packages/a/src/pay.ts', options.later.pay);
+      git('commit', '--quiet', '-am', 'later');
+      for (const [suite, index] of Object.entries(options.later.suites)) await record(suite, index, head());
     }
     if (options.refundEdited === true) {
       await write('packages/a/src/pay.ts', PAY.replace('  return -amount;', '  return 0 - amount;'));

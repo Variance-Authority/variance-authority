@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it, vi } from 'vitest';
-import { INDEX, block, growFixture, type GrowIndex } from './grow.fixture.js';
+import { INDEX, PAY, block, growFixture, type GrowIndex } from './grow.fixture.js';
 import { runsOnce } from './record-runs.js';
 
 vi.mock('./record-runs.js', async (actual) => {
@@ -69,6 +69,23 @@ describe('variance grow, across suites', () => {
     expect(out).toContain('    no case runs it; a case that could have reached it stopped before it\n');
     expect(out).not.toContain('the record says hole');
     expect(out).toContain('\nNot read: e2e: nothing is recorded');
+  });
+
+  it('pairs a region across suites recorded at different commits through the diff, not by its address alone', async () => {
+    // `integration` ran after a branch was written above `fee`'s: the old branch is now `if#1`, and the new one took `if#0`.
+    const fee = ['export function fee(amount: number): number {', '  if (amount < 0) {', '    return 2;', '  }', '  if (amount > 10) {', '    return 1;', '  }', '  return 0;', '}'];
+    const lines = PAY.split('\n');
+    const later: GrowIndex = {
+      tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }],
+      modules: [{ file: 'packages/a/src/pay.ts', blocks: [block('fee', 5, 13, [0]), block('fee', 6, 8, [], 'branch', 'if#0/then'), block('fee', 9, 11, [0], 'branch', 'if#1/then')] }],
+    };
+    const root = await checkout({ suites: { unit: INDEX, integration: null }, later: { pay: [...lines.slice(0, 4), ...fee, ...lines.slice(10)].join('\n'), suites: { integration: later } } });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts', '--function', 'fee');
+
+    expect(answer.read).toEqual(['unit', 'integration']);
+    // The branch both suites ran is one region: its own case reads it. The branch only `integration`'s text holds, no case ran.
+    expect(answer.unguarded.filter((row) => row.name === 'fee').map((row) => [row.region, row.kind])).toEqual([['continuation', 'foreign-only'], ['branch', 'unwalked']]);
+    expect(answer.toRead.filter((row) => row.name === 'fee').map((row) => [row.region, row.own])).toEqual([['function', 1]]);
   });
 
   it('reads only the suite asked for, and refuses it when it has no record', async () => {

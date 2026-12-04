@@ -85,7 +85,7 @@ cites no line inside itself, fails an attempt as a pin or passes as a red test i
 rejected with that one reason.
 
 ```bash
-variance grow --file src/cart.ts --function removeItem --closes <id> --test src/cart.test.ts:'removes the last item' --cites src/cart.test.ts:18
+variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:removes the last item" --cites <test file>:<line>
 ```
 
 These tests are candidates. Choose the case whose assertion states the required

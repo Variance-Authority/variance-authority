@@ -36,6 +36,7 @@ export interface ClaimedCase {
 /** Why a claim is rejected: one word per rule, in the order they are checked. */
 export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'unlicensed' | 'unknown' | 'failing' | 'unstable' | 'passing';
 
+/** Accepted or rejected with one reason, the region the id names, and `grow`'s counts before the case and after it. */
 export interface GrowVerdict {
   readonly verdict: 'accepted' | 'rejected';
   readonly reason?: GrowRejection;
