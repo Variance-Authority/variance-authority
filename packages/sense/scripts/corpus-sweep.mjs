@@ -126,7 +126,12 @@ if (profile) {
  */
 async function fold(data, width) {
   const child = spawn('perf', ['script', '-i', data, '-F', 'comm,ip,sym,dso'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const stacks = await foldStacks(createInterface({ input: child.stdout }));
+  const exited = new Promise((done, failed) => {
+    child.on('error', failed);
+    child.on('close', (code) => (code === 0 ? done() : failed(new Error(`perf script -i ${data} exited ${code}`))));
+  });
+  const [stacks] = await Promise.all([foldStacks(createInterface({ input: child.stdout })), exited]);
+  if (stacks.size === 0) throw new Error(`perf script -i ${data} printed no stacks`);
   writeFileSync(join(out, `read-width-${width}.folded`), [...stacks].map(([stack, count]) => `${stack} ${count}`).join('\n') + '\n');
 
   const { total, kernel, self, inclusive } = kernelShares(stacks);
