@@ -203,38 +203,6 @@ struct Read {
     unread: Option<String>,
 }
 
-/// What [`on_disk`] holds of a file.
-#[derive(Debug, PartialEq)]
-pub(crate) enum OnDisk {
-    Text(String),
-    /// Neither the disk nor git's objects hold it, or it is not UTF-8.
-    Absent,
-    /// The checkout leaves it out, and git's blob is not read, with why.
-    Unread(String),
-}
-
-/// `file` as the checkout holds it, for a file unchanged since the commit: off
-/// the disk, or, for a file a sparse checkout leaves out of the working tree,
-/// its committed blob, read from git's objects by `left_out` once the disk has
-/// not found it. A file neither holds is no text, and neither is one that is
-/// not UTF-8, which the scan declines too. A git-LFS pointer on the disk fails
-/// the read, as the scan fails it ([`crate::lfs::checked_out`]), never parsed
-/// as source; so does a file the system will not read, with its reason. A
-/// left-out file whose blob is not read — not held, rewritten by checkout, or
-/// a pointer — is unread, with its reason, and the walk goes on without it.
-pub(crate) fn on_disk(left_out: &LeftOutLazily, file: &str) -> Result<OnDisk, String> {
-    let bytes = match left_out.file(file) {
-        Ok(bytes) => bytes,
-        Err(Unread::LeftOut(why)) => return Ok(OnDisk::Unread(why)),
-        Err(Unread::Refused(why)) => return Err(why),
-    };
-    match bytes.map(String::from_utf8) {
-        Some(Ok(text)) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
-        Some(Ok(text)) => Ok(OnDisk::Text(text)),
-        Some(Err(_)) | None => Ok(OnDisk::Absent),
-    }
-}
-
 impl Graph {
     /// The graph over everything `seeds` reach, read from the index's layers.
     /// `seeds` are interned first and in order, so their ids are their places.
@@ -281,12 +249,18 @@ impl Graph {
                     let file = graph.files[id as usize].as_str();
                     let text = match then.get(file) {
                         Some(then) => then.clone(),
-                        None if code(file) => match on_disk(&left_out, file)? {
-                            OnDisk::Text(text) => Some(text),
-                            OnDisk::Absent => None,
-                            OnDisk::Unread(why) => {
+                        // Unchanged since the commit: the checkout's text, off
+                        // the disk or a left-out file's committed blob. One
+                        // that is not UTF-8 is no text, as the scan declines
+                        // it; a left-out file whose blob is not read is unread,
+                        // and the walk goes on without it; a file the disk
+                        // refuses, a git-LFS pointer among them, fails the build.
+                        None if code(file) => match left_out.file(file) {
+                            Ok(bytes) => bytes.and_then(|bytes| String::from_utf8(bytes).ok()),
+                            Err(Unread::LeftOut(why)) => {
                                 return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0, unread: Some(why) })
                             }
+                            Err(Unread::Refused(why)) => return Err(why),
                         },
                         None => None,
                     };

@@ -74,7 +74,8 @@ pub(crate) enum Unread {
     /// The checkout leaves the file out, and git's blob is not the file
     /// checkout writes: not held, rewritten, or a git-LFS pointer.
     LeftOut(String),
-    /// The disk holds the file and the system refuses to read it.
+    /// The disk holds the file and it is not read: the system refuses it, or
+    /// it is a git-LFS pointer a checkout made without git-lfs left there.
     Refused(String),
 }
 
@@ -341,10 +342,15 @@ impl Lazy {
     /// The bytes of `file`, relative to the root or absolute under it, whole:
     /// off the disk, or, where the disk does not hold it, the blob the checkout
     /// left out; `None` where neither holds it, and why it is not read where the
-    /// disk refuses it or git's blob is not the file checkout writes
-    /// ([`Committed::bytes`]).
+    /// disk refuses it or holds a git-LFS pointer, as the scan fails it
+    /// ([`crate::lfs::checked_out`]), or git's blob is not the file checkout
+    /// writes ([`Committed::bytes`]). Every by-path text reader goes through
+    /// it, so none takes a pointer for the file.
     pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
         match self.held(&self.root.join(file)) {
+            // A left-out blob that is a pointer never reaches here: `committed`
+            // answers it as `Committed::Pointer`.
+            Ok(bytes) if crate::lfs::pointer(&bytes) => Err(Unread::Refused(crate::lfs::checked_out(file))),
             Ok(bytes) => Ok(Some(bytes)),
             Err(Miss::Missing(_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
             Err(Miss::Missing(_, None)) => Ok(None),

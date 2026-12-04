@@ -245,27 +245,6 @@ fn a_file_git_holds_as_an_lfs_pointer_is_read_as_its_content_or_not_at_all() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[test]
-fn a_file_checked_out_as_an_lfs_pointer_fails_the_read_rather_than_parsing_as_empty() {
-    let root = std::env::temp_dir().join(format!("sense-journeys-lfs-disk-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let root = std::fs::canonicalize(root).unwrap();
-    // What a checkout made without git-lfs holds on disk: the pointer itself.
-    let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n";
-    std::fs::write(root.join("a.ts"), pointer).unwrap();
-    std::fs::write(root.join("b.ts"), "export function b() {}\n").unwrap();
-    let root = root.to_str().unwrap();
-    let left_out = crate::git_store::LeftOutLazily::new(std::path::Path::new(root));
-
-    let refused = on_disk(&left_out, "a.ts").unwrap_err();
-    assert!(refused.starts_with("a.ts is a git-LFS pointer, not its content"), "the pointer is named, never parsed: {refused}");
-    assert!(refused.contains("`git lfs install --local` and `git lfs pull`"), "the refusal says how to give git-lfs the content: {refused}");
-    assert_eq!(on_disk(&left_out, "b.ts"), Ok(OnDisk::Text("export function b() {}\n".to_owned())));
-    assert_eq!(on_disk(&left_out, "gone.ts"), Ok(OnDisk::Absent), "a file the checkout does not hold is no text");
-    std::fs::remove_dir_all(root).unwrap();
-}
-
 /// A clone of a five-file history made with `--filter=<filter>`, holding only
 /// what its checkout needed, so the five texts at the first commit are on the
 /// server alone. The server's `upload-pack` appends a line to `requests` for

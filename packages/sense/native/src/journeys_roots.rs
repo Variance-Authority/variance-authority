@@ -157,7 +157,8 @@ pub struct CaseBody {
 /// The lines of the `it` that declares the case `name` in the test file
 /// `file` under `root`, as the checkout has it: off the disk, or, where a
 /// sparse checkout leaves it out of the working tree, from its committed blob.
-/// Why the file is not read where the disk refuses it or git's blob is not the
+/// Why the file is not read where the disk refuses it or holds a git-LFS
+/// pointer, or git's blob is not the
 /// file checkout writes, as a partial clone that holds no blob for it; absent
 /// when neither holds the file, or it declares no body for the case, as a
 /// shared or data-driven suite does not.
@@ -301,5 +302,20 @@ mod tests {
         assert_eq!((refused.line, refused.end), (None, None));
         assert!(refused.unread.as_deref().is_some_and(|why| why.starts_with("dir.test.ts could not be read: ")), "{:?}", refused.unread);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_case_file_checked_out_as_an_lfs_pointer_is_unread_rather_than_declaring_no_body() {
+        let root = std::env::temp_dir().join(format!("sense-case-body-lfs-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // What a checkout made without git-lfs holds on disk: the pointer itself.
+        let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n";
+        std::fs::write(root.join("a.test.ts"), pointer).unwrap();
+        let body = case_body(root.to_string_lossy().into_owned(), "a.test.ts".into(), "works".into());
+        std::fs::remove_dir_all(&root).unwrap();
+
+        let body = body.expect("a pointer says why the file is not read, never that it declares no body");
+        assert_eq!((body.line, body.end), (None, None));
+        assert_eq!(body.unread, Some(crate::lfs::checked_out("a.test.ts")));
     }
 }
