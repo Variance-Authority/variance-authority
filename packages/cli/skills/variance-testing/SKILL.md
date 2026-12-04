@@ -110,21 +110,18 @@ Each move below is licensed by what an answer says, and counts only once its
 gate passes. Read `grow` again after every gate: its last line counts the rows
 by kind, so progress is read, not claimed.
 
-The answers it reads:
+Beside `grow` and `grow --closes`, the process reads:
 
-- `grow`: the area's regions, touched or neighbour, the own tests to read, and
-  each unguarded row, `red` or `pin`, with its id.
 - `story --name <name>`: what one test handed each function, which branches it
   took and missed, and what the code printed.
-- `grow --closes <id>`: whether one test closes one row, or the one reason it
-  does not.
 - `covering --file <path> --line <n> --cases last`: whether the run you just made
   ran a line.
 - `covering --since <ref>`: what the change wrote that no case ran.
 
 | Signal | Move | Gate |
 |---|---|---|
-| A `pin` row, or a neighbour whose own tests, read with their stories, assert nothing it produces | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: it entered the region, cites its assertion, and every attempt passed |
+| A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: it entered the region, cites its assertion, and every attempt passed |
+| A neighbour whose own tests, read with their stories, assert nothing it produces | Pin it the same way | `grow --closes` refuses a guarded id, so break the line the pin cites, see it fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
 | A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is, and the edit then makes it pass |
 | A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
 | No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
@@ -135,9 +132,7 @@ follow what the region produces, its returned value, what it hands on or what it
 prints, to the assertion that reads it. Write the judgement down as that line,
 `<test file>:<line>`, which is the `--cites` the gate takes, or as *none*. An
 own test that asserts nothing the region produces leaves it unchecked though
-`grow` counts it guarded, and the gate refuses that id: pin it the same way, and
-check the pin lands by breaking the line, as [after the
-change](#after-the-change-what-it-left-unpinned) says.
+`grow` counts it guarded: the table's second row closes it.
 
 The process holds these rules:
 
