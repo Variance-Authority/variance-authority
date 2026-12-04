@@ -153,3 +153,18 @@ function checkOffsets(segment: OpenSegment): void {
   }
   if (start !== rows('use.by')) throw reject();
 }
+
+/**
+ * The row of the ascending offsets `off` that starts at or before `at`: the
+ * last such, so a row that owns nothing is passed over.
+ */
+export function rowAt(off: Uint32Array, at: number): number {
+  let low = 0;
+  let high = off.length - 2;
+  while (low < high) {
+    const middle = (low + high + 1) >>> 1;
+    if ((off[middle] ?? 0) <= at) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}

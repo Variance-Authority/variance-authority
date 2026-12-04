@@ -6,6 +6,9 @@ import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 // compass: variance-authority.report.agent-surface
 
 /** The decoders of one store's rows, which the whole lists and a single row share, and the figures joined over them. */
+export type Decoders = ReturnType<typeof decodersOf>;
+
+/** {@link Decoders} over `sections`. */
 export function decodersOf(sections: Sections): {
   readonly use: (row: number) => Use;
   readonly entry: (row: number) => Entry;

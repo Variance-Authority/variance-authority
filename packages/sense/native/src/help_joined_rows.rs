@@ -43,17 +43,6 @@ impl Rows {
         Some(found)
     }
 
-    /// Whether another package imports entry `row`: `used_by` short of naming them.
-    #[cfg(feature = "standalone-cli")]
-    pub(crate) fn used_elsewhere(&self, row: usize) -> Option<bool> {
-        let (_, package) = self.opening_of(row)?;
-        let owner = self.number("pkg.name", package)?;
-        for site in self.range("pub.sitesOff", row)? {
-            if self.number("use.by", site)? != owner { return Some(true) }
-        }
-        Some(false)
-    }
-
     /// The entries of opening `row`, most used first: by how many other
     /// packages import them, then how often, then by name in code units.
     #[cfg(feature = "standalone-cli")]
@@ -66,3 +55,7 @@ impl Rows {
         Some(ranked.into_iter().map(|(.., entry)| entry).collect())
     }
 }
+
+#[cfg(test)]
+#[path = "help_joined_rows_tests.rs"]
+mod tests;

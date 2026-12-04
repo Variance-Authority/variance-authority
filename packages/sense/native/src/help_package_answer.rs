@@ -200,7 +200,7 @@ impl<'a> Surface<'a> {
         let mut used = 0;
         let mut documented = 0;
         for entry in entries.clone() {
-            used += usize::from(self.0.used_elsewhere(entry)?);
+            used += usize::from(!self.0.used_by(entry)?.is_empty());
             documented += usize::from(self.0.number("pub.doc", entry)? != crate::help_store::NONE);
         }
         Some(Opening {

@@ -4,7 +4,7 @@ import { helpOf } from './store-value.js';
 import { rowsOf, type StoreRows } from './store-rows.js';
 import { decodersOf } from './store-decoders.js';
 import { NONE } from '@variance-authority/core/segment';
-import { USE_KINDS, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
+import { USE_KINDS, rowAt, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
 
 /**
  * The questions' store: the Help value and the search over it, in one file a
@@ -305,16 +305,4 @@ function containing(
     at = blob.indexOf(needle, off[row + 1] ?? blob.length);
   }
   return found;
-}
-
-/** The row whose bytes start at or before `at`. */
-function rowAt(off: Uint32Array, at: number): number {
-  let low = 0;
-  let high = off.length - 2;
-  while (low < high) {
-    const middle = (low + high + 1) >>> 1;
-    if ((off[middle] ?? 0) <= at) low = middle;
-    else high = middle - 1;
-  }
-  return low;
 }

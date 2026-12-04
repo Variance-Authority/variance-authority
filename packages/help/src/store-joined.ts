@@ -1,12 +1,12 @@
 import { NONE } from '@variance-authority/core/segment';
-import type { Sections } from './store-layout.js';
+import { rowAt, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface
 
 /**
  * What one store's entries are joined into at read time: who imports each, how
  * often, and the order an opening lists them in. No row stores these, because
- * each is counted across the sites other files own; `help_symbol_rows.rs`
+ * each is counted across the sites other files own; `help_joined_rows.rs`
  * counts them the same way in the addon.
  */
 export interface Joined {
@@ -18,6 +18,10 @@ export interface Joined {
   uses(row: number): number;
   /** The entry rows of opening `row`: by how many other packages import them, then how often, then by name. */
   entriesOf(opening: number): readonly number[];
+  /** The opening entry `row` is published through. */
+  openingOf(row: number): number;
+  /** The package opening `row` belongs to. */
+  packageOf(opening: number): number;
 }
 
 /** The read-time figures of one store's rows. */
@@ -29,8 +33,10 @@ export function joinedOf({ u32, string }: Sections): Joined {
   const openOff = u32('pkg.openOff');
   const pkgName = u32('pkg.name');
 
+  const openingOf = (row: number): number => rowAt(entryOff, row);
+  const packageOf = (opening: number): number => rowAt(openOff, opening);
   /** The pooled name of the package entry `row` is published by: a string lives once in the pool. */
-  const ownerOf = (row: number): number => pkgName[last(openOff, last(entryOff, row))] ?? NONE;
+  const ownerOf = (row: number): number => pkgName[packageOf(openingOf(row))] ?? NONE;
   /** The pooled ids of the other packages entry `row` is imported from, each once, in site order. */
   const others = (row: number): number[] => {
     const owner = ownerOf(row);
@@ -55,17 +61,7 @@ export function joinedOf({ u32, string }: Sections): Joined {
       ranked.sort((a, b) => b.by - a.by || b.uses - a.uses || a.name - b.name);
       return ranked.map((held) => held.row);
     },
+    openingOf,
+    packageOf,
   };
-}
-
-/** The last place in the ascending offsets `off` that starts at or before `row`. */
-function last(off: Uint32Array, row: number): number {
-  let low = 0;
-  let high = off.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >>> 1;
-    if ((off[middle] ?? 0) <= row) low = middle;
-    else high = middle - 1;
-  }
-  return low;
 }
