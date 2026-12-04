@@ -474,7 +474,9 @@ not the file a full checkout holds. The same answer decides which files `ask gre
 may read out of Git's objects in place of the disk: a file whose checkout a
 filter, an encoding or `ident` rewrites is read from the disk, and every other
 file still from its blob. Git is asked once for all the files a question
-reads.
+reads, and not at all in a full checkout where no filter or CRLF line ending
+is configured and no attributes file over those files names
+`working-tree-encoding`, `ident` or `eol=crlf`.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not

@@ -219,6 +219,12 @@ impl Store {
         Some((entry.id, metadata.len()))
     }
 
+    /// How many times this store asked `git check-attr`.
+    #[cfg(test)]
+    pub(crate) fn asks(&self) -> usize {
+        self.rewrites.asks()
+    }
+
     /// A handle for one thread; lookups never re-read the pack directory.
     pub(crate) fn reader(&self) -> Reader {
         self.objects.reader()

@@ -13,17 +13,23 @@
 //! `git check-attr` over the files asked, whatever attributes file sets them,
 //! each file's answer kept so it is asked once. On Kibana (134,734 tracked
 //! files) that call takes 305 ms for every file and 33 ms for 10,000, so no
-//! reading of the attributes files stands before it. What git does not expose
-//! is decided here: the line ending `core.eol=native` means, CRLF on Windows.
+//! reading of the attributes files stands before it where the configuration
+//! may rewrite, or the checkout is sparse. Where neither is so, as in most full
+//! checkouts, git is not asked at all unless an attributes source that applies
+//! to the files asked names `working-tree-encoding`, `ident` or `eol=crlf`: only
+//! those can rewrite a checkout with no filter configured and no CRLF default
+//! (`may_rewrite`). On Kibana that call cost a search over every file 124 ms;
+//! the sources' reading costs it a few. What git does not expose is decided
+//! here: the line ending `core.eol=native` means, CRLF on Windows.
 
 // compass: variance-authority.reach.source-index
 
 use std::io::Write as _;
-use std::path::Path;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// What a checkout's configuration may rewrite.
 pub(crate) struct Rewrites {
@@ -44,6 +50,12 @@ pub(crate) struct Rewrites {
     asks: AtomicUsize,
     /// Each file asked, relative to the root, and how checkout rewrites it.
     answers: Mutex<HashMap<String, Option<Rewrite>>>,
+    /// The top of the worktree and whether an attributes source outside it
+    /// names a rewrite, read once; `None` where git could not say.
+    outside: OnceLock<Option<(PathBuf, bool)>>,
+    /// Each directory whose `.gitattributes` was read, and whether it names a
+    /// rewrite.
+    directories: Mutex<HashMap<PathBuf, bool>>,
 }
 
 /// How checkout rewrites a file's blob.
@@ -75,7 +87,7 @@ impl Rewrites {
 
     /// A configuration that could not be read: every file is rewritten.
     pub(crate) fn unread() -> Rewrites {
-        Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true, asks: AtomicUsize::new(0), answers: Mutex::default() }
+        Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() }
     }
 
     fn configured(root: &Path, native_crlf: bool) -> Option<Rewrites> {
@@ -107,7 +119,7 @@ impl Rewrites {
             None if native_crlf => Some("core.eol's default, native, whose line ending is CRLF here"),
             _ => None,
         };
-        Some(Rewrites { drivers, autocrlf, eol, sparse, unread: false, asks: AtomicUsize::new(0), answers: Mutex::default() })
+        Some(Rewrites { drivers, autocrlf, eol, sparse, unread: false, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() })
     }
 
     /// How many times `git check-attr` was asked.
@@ -155,6 +167,9 @@ impl Rewrites {
         if self.unread {
             return None;
         }
+        if !self.may_rewrite(root, files) {
+            return Some(vec![None; files.len()]);
+        }
         let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
         let mut asking: Vec<&str> = files.iter().copied().filter(|file| !answers.contains_key(*file)).collect();
         asking.sort_unstable();
@@ -166,6 +181,42 @@ impl Rewrites {
             }
         }
         Some(files.iter().map(|file| answers.get(*file).cloned().flatten()).collect())
+    }
+
+    /// Whether checkout may rewrite any of `files`, relative to `root`, as
+    /// the configuration and the attributes sources that apply to them say:
+    /// always where a filter or a CRLF line ending is configured, or the
+    /// checkout is sparse, whose attributes files may be off the disk;
+    /// otherwise only where a source names `working-tree-encoding`, `ident` or
+    /// `eol=crlf`, a macro defining them included, or cannot be read (the
+    /// words, not the attributes: `autocrlf` in a comment opens nothing, and
+    /// `text` alone rewrites nothing without a CRLF default). A source is git's system, global or `info` attributes file, or a
+    /// `.gitattributes` in a directory from the top of the worktree down to a
+    /// file asked, tracked or not.
+    fn may_rewrite(&self, root: &Path, files: &[&str]) -> bool {
+        if !self.drivers.is_empty() || self.autocrlf || self.eol.is_some() || self.sparse {
+            return true;
+        }
+        let Some((top, outside)) = self.outside.get_or_init(|| outside(root)) else { return true };
+        if *outside {
+            return true;
+        }
+        let mut wanted = HashSet::new();
+        for directory in root.ancestors().take_while(|directory| directory.starts_with(top)) {
+            wanted.insert(directory.to_owned());
+        }
+        for file in files {
+            let mut at = *file;
+            // A directory met before had its own parents met with it.
+            while let Some((parent, _)) = at.rsplit_once('/') {
+                if !wanted.insert(root.join(parent)) {
+                    break;
+                }
+                at = parent;
+            }
+        }
+        let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
+        wanted.into_iter().any(|directory| *directories.entry(directory).or_insert_with_key(|directory| names_a_rewrite(&directory.join(".gitattributes"))))
     }
 
     fn how(&self, filter: &str, encoding: &str, ident: &str, eol: &str, text: &str) -> Option<Rewrite> {
@@ -191,6 +242,41 @@ impl Rewrites {
         };
         Some(Rewrite { how: how.to_owned(), line_ending: true })
     }
+}
+
+/// The top of the worktree `root` lies in, and whether git's system, global or
+/// `info` attributes file names a rewrite; `None` where git could not say, as
+/// git before 2.42 names no system or global file to `git var`.
+fn outside(root: &Path) -> Option<(PathBuf, bool)> {
+    let (located, listed) = std::thread::scope(|scope| {
+        let listed = scope.spawn(|| git(root, &["var", "-l"]));
+        (git(root, &["rev-parse", "--show-prefix", "--git-path", "info/attributes"]), listed.join().ok().flatten())
+    });
+    let (located, listed) = (located?, listed?);
+    let mut lines = located.lines();
+    let (prefix, info) = (lines.next()?, root.join(lines.next()?));
+    let top = root.ancestors().nth(prefix.matches('/').count())?.to_owned();
+    let named = |key: &str| listed.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::to_owned);
+    // Git resolves a relative `core.attributesFile` from the top of the worktree.
+    let files = [named("GIT_ATTR_SYSTEM")?, named("GIT_ATTR_GLOBAL")?].map(|path| (!path.is_empty()).then(|| top.join(path)));
+    let outside = files.into_iter().flatten().chain([info]).any(|path| names_a_rewrite(&path));
+    Some((top, outside))
+}
+
+/// Whether the attributes file at `path` names what can rewrite a checkout
+/// with no filter configured and no CRLF default, or cannot be read; a file
+/// that is not there names nothing.
+fn names_a_rewrite(path: &Path) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => [&b"working-tree-encoding"[..], b"ident", b"eol=crlf"].iter().any(|word| memchr::memmem::find(&bytes, word).is_some()),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// A git command's standard output, from `root`, where it succeeded.
+fn git(root: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).current_dir(root).output().ok()?;
+    output.status.success().then(|| String::from_utf8(output.stdout).ok()).flatten()
 }
 
 /// `git config` with `args`, from `root`: what it printed, nothing where the
