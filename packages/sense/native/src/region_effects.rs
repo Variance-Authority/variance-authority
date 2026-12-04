@@ -21,7 +21,8 @@
 //! A write to a module binding, or to a member of one, is seen when the
 //! binding is exported, when it is handed to a call a story can record, as a
 //! kept read is, or when a read of it sits in a function, at any depth
-//! around the read, that returns a value, or that is exported and writes it
+//! around the read, that returns a value and a test can reach — exported, or
+//! named in a function a test reaches — or that is exported and writes it
 //! nowhere within. Reads are oxc's resolved references, so a local of the same
 //! name is not one. A member of an imported binding is another module's state.
 
@@ -51,7 +52,7 @@ pub struct RegionEffects {
     /// It returns a value: `return <expression>`, or an arrow's expression body.
     pub returns: bool,
     /// It assigns, updates or deletes a module-level binding, or a member of one, that the module does not
-    /// export or hand to a call a story records, and no function that returns a value, or is exported and writes it nowhere, reads.
+    /// export or hand to a call a story records, and no function a test reaches that returns a value, or exported one and writes it nowhere, reads.
     pub writes: bool,
     /// `Date.now()`, `Date()`, `new Date()` or `performance.now()`, on the globals, handed to no call a story records.
     pub clock: bool,
@@ -101,6 +102,8 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
     let handed_on: HashSet<u32> = visit.kept.iter().filter(|(_, local)| visit.handed_on(*local)).map(|(at, _)| *at).collect();
     visit.sites.retain(|(at, site)| *site == Site::Returns || !handed_on.contains(at));
 
+    // A return shows the write only from a function a test can reach.
+    let reached = reach::reached(nodes, scoping, &exported);
     let seen = |symbol: SymbolId| -> bool {
         exported.contains(&symbol)
             // Handed to a call a story records, its value shows there, as a kept direct read does.
@@ -109,7 +112,7 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
                 nodes.ancestors(reference.node_id()).any(|node| {
                     let Some(span) = function_span(node.kind()) else { return false };
                     let writes = visit.written.iter().any(|(at, written)| *written == symbol && span.start <= *at && *at < span.end);
-                    visit.returning.contains(&span.start) || (!writes && exported_function(nodes, node.id(), &exported))
+                    (visit.returning.contains(&span.start) && reached.contains(&span.start)) || (!writes && exported_function(nodes, node.id(), &exported))
                 })
             })
     };
@@ -154,15 +157,20 @@ fn exported_function(nodes: &AstNodes, id: NodeId, exported: &HashSet<SymbolId>)
     if matches!(parent, AstKind::ExportDeclaration(_) | AstKind::ExportDefaultDeclaration(_)) {
         return true;
     }
+    function_symbols(nodes, id).iter().any(|symbol| exported.contains(symbol))
+}
+
+/// The names the function at `id` is bound to: its own, and the `const` it initialises.
+fn function_symbols(nodes: &AstNodes, id: NodeId) -> Vec<SymbolId> {
     let own = match nodes.kind(id) {
         AstKind::Function(it) => it.id.as_ref().and_then(|name| name.symbol_id.get()),
         _ => None,
     };
-    let bound = match parent {
+    let bound = match nodes.parent_kind(id) {
         AstKind::VariableDeclarator(it) => it.id.get_binding_identifier().and_then(|name| name.symbol_id.get()),
         _ => None,
     };
-    own.or(bound).is_some_and(|symbol| exported.contains(&symbol))
+    own.into_iter().chain(bound).collect()
 }
 
 /// The bindings of the imports whose specifier lands on the repository's own source.
@@ -451,6 +459,9 @@ impl<'a> Visit<'a> for Sites<'_, '_> {
         walk::walk_unary_expression(self, it);
     }
 }
+
+#[path = "region_effects_reach.rs"]
+mod reach;
 
 #[cfg(test)]
 #[path = "region_effects_tests.rs"]

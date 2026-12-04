@@ -141,6 +141,20 @@ fn a_write_only_a_function_that_returns_nothing_and_is_not_exported_reads_is_uns
 }
 
 #[test]
+fn a_returning_reader_no_exported_function_reaches_does_not_show_the_write_and_one_an_export_calls_does() {
+    let unreached = "let n = 0;\nexport function set() { n = 1; }\nfunction unused() { return n; }\n";
+    assert_eq!(effects(unreached), [("set".to_owned(), [false, true, false, false, false])]);
+    let reached = "let n = 0;\nexport function set() { n = 1; }\nfunction get() { return n; }\nexport function read() { return get(); }\n";
+    assert_eq!(effects(reached), []);
+    let chained = "let n = 0;\nexport function set() { n = 1; }\nconst get = () => n;\nfunction via() { return get(); }\nexport const read = () => via();\n";
+    assert_eq!(effects(chained), []);
+    let listed = "let n = 0;\nexport function set() { n = 1; }\nexport const api = { get: () => n };\n";
+    assert_eq!(effects(listed), []);
+    let cycle = "let n = 0;\nexport function set() { n = 1; }\nfunction a(): number { return b() + n; }\nfunction b(): number { return a(); }\n";
+    assert_eq!(effects(cycle), [("set".to_owned(), [false, true, false, false, false])]);
+}
+
+#[test]
 fn a_written_binding_handed_to_a_call_a_story_records_is_seen_and_one_handed_to_a_package_is_not() {
     let handed = "let total = 0;\nexport function add(n: number, report: (t: number) => void) { total += n; report(total); }\n";
     assert_eq!(effects(handed), []);
