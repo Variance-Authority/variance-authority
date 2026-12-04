@@ -125,7 +125,7 @@ fn a_repository_whose_checkout_may_differ_at_the_same_length_is_searched_from_th
 
     let (worktree, _) = answer(&smudged, "bbbb", &files, usize::MAX);
     let (stored, read) = answer(&smudged, "bbbb", &files, 0);
-    assert_eq!(read, 0, "refused whole, the clean file with it");
+    assert_eq!(read, 1, "the plain file from the store, the filtered one from the disk");
     assert_eq!(stored, worktree);
     assert!(worktree.iter().any(|line| line.starts_with("a.txt:1:")), "{worktree:?}");
 }
@@ -140,7 +140,7 @@ fn a_working_tree_encoding_that_keeps_the_length_is_searched_from_the_worktree()
     for pattern in ["中", "-N"] {
         let (worktree, _) = answer(&root, pattern, &files, usize::MAX);
         let (stored, read) = answer(&root, pattern, &files, 0);
-        assert_eq!(read, 0, "refused whole, the plain file with it");
+        assert_eq!(read, 1, "the plain file from the store, the encoded one from the disk");
         assert_eq!(stored, worktree, "{pattern}");
     }
 }
@@ -159,7 +159,7 @@ fn a_working_tree_encoding_in_an_untracked_attributes_file_is_searched_from_the_
 
     let (worktree, _) = answer(&root, "中", &files, usize::MAX);
     let (stored, read) = answer(&root, "中", &files, 0);
-    assert_eq!(read, 0, "refused whole, the plain file with it");
+    assert_eq!(read, 1, "the plain file from the store, the encoded one from the disk");
     assert_eq!(stored, worktree);
 }
 

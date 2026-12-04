@@ -470,7 +470,11 @@ a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
 `core.autocrlf` or `core.eol` asks for (`core.eol` unset or `native` means
 CRLF on Windows), as `git check-attr` reports it from any attributes file Git
 applies, committed or untracked. Such a file the cone leaves out is not read, and its record and `ask grep` and `ask orient` say why, since its blob is
-not the file a full checkout holds.
+not the file a full checkout holds. The same answer decides which files `ask grep`
+may read out of Git's objects in place of the disk: a file whose checkout a
+filter, an encoding or `ident` rewrites is read from the disk, and every other
+file still from its blob. Git is asked once for all the files a question
+reads.
 
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not

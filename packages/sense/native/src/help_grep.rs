@@ -14,8 +14,11 @@
 //! files left opens git's object store for the question (`store`): a tracked
 //! file the index holds as unchanged is then read out of it as `rg` reads a
 //! file, and left unread where its blob's signature rules the name out
-//! (`signatures`); every other file is opened. An untracked attributes file
-//! that can rewrite a checkout runs the search again from the worktree.
+//! (`signatures`); every other file is opened. Whether checkout rewrites a
+//! file is asked of git once for the list, beside the search (`Store::rewritten`),
+//! and a file it rewrites is searched again from the worktree. The files a
+//! sparse checkout leaves out are read together, out of their blobs, after the
+//! rest (`LeftOutLazily::read_all`).
 
 // compass: variance-authority.report.agent-surface
 
@@ -207,11 +210,8 @@ impl<'r> Reader<'r> {
 
     /// The signatures beside the parse stores of the root's cache, opened once.
     /// A signature is of a blob's bytes: an update signs only a parse whose
-    /// bytes it proved are the blob's (`source_update`), and a reading asks one
-    /// only where the store proves the checkout is the blob (`Store::open`
-    /// refuses a filter other than git-lfs's or an encoding, `verbatim` an
-    /// `ident`, and a rewrite below the files reads them again without it),
-    /// while the fold drops the `\r` an `autocrlf` adds.
+    /// bytes it proved are the blob's (`source_update`), and a file checkout
+    /// rewrites (`Store::rewritten`) is read again without it.
     fn signatures(&self) -> Option<&Signatures> {
         let paths = self.signed_at.get_or_init(|| {
             let parses = Layers::found(self.root).ok().and_then(|layers| layers.parse_store_paths()).unwrap_or_default();
@@ -222,20 +222,27 @@ impl<'r> Reader<'r> {
 
     fn read<R: Reading>(&self, reading: &R, files: &[String]) -> Found {
         let store = crate::stages::timed("grep/store", || self.store(files));
-        // A blob is its file's bytes only where no `ident` may have rewritten the checkout.
-        let signed = crate::stages::timed("grep/signatures", || store.filter(|store| store.verbatim() && reading.signed()).and_then(|_| self.signatures()));
-        let (searched, rewritten) = crate::stages::timed("grep/files", || std::thread::scope(|scope| {
-            let below = store.map(|store| scope.spawn(|| store.rewritten_below(files)));
+        let signed = crate::stages::timed("grep/signatures", || store.filter(|_| reading.signed()).and_then(|_| self.signatures()));
+        let (mut searched, rewritten) = crate::stages::timed("grep/files", || std::thread::scope(|scope| {
+            let rewritten = store.map(|store| scope.spawn(|| store.rewritten(files)));
             let searched = each(self.root, reading, files, store, signed);
-            (searched, below.is_some_and(|below| below.join().unwrap_or(true)))
+            (searched, rewritten.map(|rewritten| rewritten.join().unwrap_or_else(|_| vec![true; files.len()])))
         }));
-        // A rewrite the store cannot see makes its every answer suspect, a signature's too.
-        let searched = if rewritten { each(self.root, reading, files, None, None) } else { searched };
+        // A file checkout rewrites is its worktree's bytes, not its blob's, nor its signature's.
+        let again: Vec<usize> = rewritten.map_or_else(Vec::new, |rewritten| {
+            (0..files.len()).filter(|&at| rewritten[at] && matches!(searched[at].1, Source::Store | Source::RuledOut)).collect()
+        });
+        if !again.is_empty() {
+            let asked: Vec<String> = again.iter().map(|&at| files[at].clone()).collect();
+            for (at, redone) in again.into_iter().zip(each(self.root, reading, &asked, None, None)) {
+                searched[at] = redone;
+            }
+        }
         let mut found = Found { lines: Grepped { file: Vec::new(), line: Vec::new(), text: Vec::new(), errors: Vec::new() }, edited: Vec::new(), read: Read::default() };
         for (at, (result, source)) in searched.into_iter().enumerate() {
             match source {
                 Source::Store => found.read.stored += 1,
-                Source::Disk => found.read.disk += 1,
+                Source::Disk | Source::LeftOut(_) => found.read.disk += 1,
                 Source::RuledOut => found.read.ruled_out += 1,
             }
             match result {
@@ -260,6 +267,8 @@ enum Source {
     Store,
     Disk,
     RuledOut,
+    /// Not the disk, which says why: the checkout may leave the file out.
+    LeftOut(String),
 }
 
 /// One file's matching lines, numbered, each with whether it took an edit, or
@@ -290,12 +299,12 @@ impl<R: Reading> Sink for TextLines<'_, R> {
 }
 
 /// Each file of `files` searched, out of `store` where it proves the bytes,
-/// but for one whose signature among `signed` rules the reading out; one the
-/// sparse checkout leaves out of the disk, in its committed blob.
+/// but for one whose signature among `signed` rules the reading out; the files
+/// the sparse checkout leaves out of the disk, together, in their committed
+/// blobs.
 fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&Store>, signed: Option<&Signatures>) -> Vec<Searched> {
-    let left_out = LeftOutLazily::new(root);
     let search = || -> Vec<Searched> {
-        files
+        let mut searched: Vec<Searched> = files
             .par_iter()
             .map_init(
                 || {
@@ -316,13 +325,9 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
                     let searched = match stored {
                         Some(bytes) => searcher.search_reader(reading, bytes, &mut hits),
                         None => match searcher.search_path(reading, root.join(file), &mut hits) {
-                            // A file a sparse checkout leaves out is searched in its committed blob.
-                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => match left_out.read(file) {
-                                Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits),
-                                Some(Committed::NotHeld) => return (Err(crate::git_store::not_held(file)), source),
-                                Some(Committed::Rewritten(why)) => return (Err(why), source),
-                                Some(Committed::Pointer | Committed::Large(_)) | None => Err(error),
-                            },
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                                return (Ok(Vec::new()), Source::LeftOut(format!("{file}: {error}")));
+                            }
                             searched => searched,
                         },
                     };
@@ -332,7 +337,35 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
                     }
                 },
             )
-            .collect()
+            .collect();
+        // The files the disk does not hold are asked of the checkout together: one `git check-attr`.
+        let missing: Vec<usize> = (0..files.len()).filter(|&at| matches!(searched[at].1, Source::LeftOut(_))).collect();
+        if missing.is_empty() {
+            return searched;
+        }
+        let asked: Vec<&str> = missing.iter().map(|&at| files[at].as_str()).collect();
+        let read: Vec<(usize, Option<Committed>)> = missing.into_iter().zip(LeftOutLazily::new(root).read_all(&asked)).collect();
+        let redone: Vec<(usize, Searched)> = read
+            .into_par_iter()
+            .map_init(
+                || SearcherBuilder::new().line_number(true).binary_detection(BinaryDetection::quit(b'\0')).build(),
+                |searcher, (at, committed)| {
+                    let (file, Source::LeftOut(error)) = (&files[at], &searched[at].1) else { unreachable!("a file the disk did not hold") };
+                    let mut hits = TextLines { rows: Vec::new(), reading };
+                    let result = match committed {
+                        Some(Committed::Blob(bytes)) => searcher.search_slice(reading, &bytes, &mut hits).map(|()| hits.rows).map_err(|error| format!("{file}: {error}")),
+                        Some(Committed::NotHeld) => Err(crate::git_store::not_held(file)),
+                        Some(Committed::Rewritten(why)) => Err(why),
+                        Some(Committed::Pointer | Committed::Large(_)) | None => Err(error.clone()),
+                    };
+                    (at, (result, Source::LeftOut(String::new())))
+                },
+            )
+            .collect();
+        for (at, redone) in redone {
+            searched[at] = redone;
+        }
+        searched
     };
     // Every search looks its file up and opens it or inflates its blob, at the disk reader's width.
     match opening_pool(None, files.len()) {

@@ -1,27 +1,34 @@
-//! Whether checkout writes a blob as committed: a smudge filter, a
-//! `working-tree-encoding`, `ident` or a CRLF line ending rewrites it. A file
-//! the checkout leaves out of the working tree is read from its blob, and a
-//! blob checkout would rewrite is not the file a full checkout holds, so it is
-//! not read. Applying the rewrite is not this reader's: it is declined.
+//! Whether a file's blob is its bytes as checked out: a clean, smudge or
+//! process filter, a `working-tree-encoding`, `ident` or a CRLF line ending
+//! rewrites it. The one decision of it, for the search's store, which reads a
+//! blob in place of a file the disk holds, and for the files a sparse
+//! checkout leaves out, read from their blobs. A blob checkout would rewrite
+//! is not read in place of the file: the store reads the disk, and a file the
+//! disk does not hold is declined. Applying the rewrite is checkout's. A CRLF
+//! line ending changes the length of every file it rewrites, so the store,
+//! which holds the file to compare, leaves that one to the size check.
 //!
 //! Git answers what it can: the configuration through `git config`, booleans
 //! as it reads them, and each file's attributes through one batched
-//! `git check-attr` over the files asked, whatever attributes file sets them.
-//! On Kibana (134,734 tracked files) that call takes 305 ms for every file and
-//! 33 ms for 10,000, so no reading of the attributes files stands before it.
-//! What git does not expose is decided here: the line ending `core.eol=native`
-//! means, CRLF on Windows.
+//! `git check-attr` over the files asked, whatever attributes file sets them,
+//! each file's answer kept so it is asked once. On Kibana (134,734 tracked
+//! files) that call takes 305 ms for every file and 33 ms for 10,000, so no
+//! reading of the attributes files stands before it. What git does not expose
+//! is decided here: the line ending `core.eol=native` means, CRLF on Windows.
 
 // compass: variance-authority.reach.source-index
 
 use std::io::Write as _;
 use std::path::Path;
+use std::collections::HashMap;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 /// What a checkout's configuration may rewrite.
 pub(crate) struct Rewrites {
-    /// The filters configured to smudge or process a checkout, but git-lfs's,
-    /// whose pointers the blob reader already refuses.
+    /// The filters configured to clean, smudge or process a checkout, but
+    /// git-lfs's, whose pointers the blob reader already refuses.
     drivers: Vec<String>,
     autocrlf: bool,
     /// The CRLF line ending `core.eol` asks for, as said: `crlf`, or `native`,
@@ -33,6 +40,18 @@ pub(crate) struct Rewrites {
     /// Whether the configuration could not be read: every file is then
     /// declined.
     unread: bool,
+    /// How many times `git check-attr` was asked.
+    asks: AtomicUsize,
+    /// Each file asked, relative to the root, and how checkout rewrites it.
+    answers: Mutex<HashMap<String, Option<Rewrite>>>,
+}
+
+/// How checkout rewrites a file's blob.
+#[derive(Clone)]
+struct Rewrite {
+    how: String,
+    /// Whether it rewrites only the line endings, which changes the length.
+    line_ending: bool,
 }
 
 /// Why a file the checkout leaves out is not read: checkout would rewrite it.
@@ -51,11 +70,16 @@ impl Rewrites {
     /// [`Rewrites::asked`] on a platform whose native line ending is CRLF, or
     /// is not.
     pub(crate) fn asked_on(root: &Path, native_crlf: bool) -> Rewrites {
-        Rewrites::configured(root, native_crlf).unwrap_or(Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true })
+        Rewrites::configured(root, native_crlf).unwrap_or_else(Rewrites::unread)
+    }
+
+    /// A configuration that could not be read: every file is rewritten.
+    pub(crate) fn unread() -> Rewrites {
+        Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true, asks: AtomicUsize::new(0), answers: Mutex::default() }
     }
 
     fn configured(root: &Path, native_crlf: bool) -> Option<Rewrites> {
-        let listed = config(root, &["--null", "--get-regexp", r"^(filter\..*\.(smudge|process)|core\.autocrlf|core\.eol|core\.sparsecheckout)$"])?;
+        let listed = config(root, &["--null", "--get-regexp", r"^(filter\..*\.(clean|smudge|process)|core\.autocrlf|core\.eol|core\.sparsecheckout)$"])?;
         let mut drivers = Vec::new();
         let (mut autocrlf, mut eol, mut sparse) = (None, None, false);
         for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
@@ -83,7 +107,13 @@ impl Rewrites {
             None if native_crlf => Some("core.eol's default, native, whose line ending is CRLF here"),
             _ => None,
         };
-        Some(Rewrites { drivers, autocrlf, eol, sparse, unread: false })
+        Some(Rewrites { drivers, autocrlf, eol, sparse, unread: false, asks: AtomicUsize::new(0), answers: Mutex::default() })
+    }
+
+    /// How many times `git check-attr` was asked.
+    #[cfg(test)]
+    pub(crate) fn asks(&self) -> usize {
+        self.asks.load(Ordering::Relaxed)
     }
 
     /// Whether the checkout may leave files out of the working tree.
@@ -91,41 +121,75 @@ impl Rewrites {
         self.sparse
     }
 
-    /// For each of `files`, relative to `root`, how checkout would rewrite its
-    /// blob, as [`rewritten`] says it; `None` where it writes it as committed.
-    /// Git is asked once for them all.
-    pub(crate) fn of(&self, root: &Path, files: &[&str]) -> Vec<Option<String>> {
-        if files.is_empty() {
-            return Vec::new();
-        }
-        let unread = || files.iter().map(|file| Some(rewritten(file, "attributes this scan could not read"))).collect();
-        if self.unread {
-            return unread();
-        }
-        let Some(attributes) = check_attr(root, files) else { return unread() };
-        files.iter().zip(attributes).map(|(file, [filter, encoding, ident, eol, text])| self.how(&filter, &encoding, &ident, &eol, &text).map(|how| rewritten(file, &how))).collect()
+    /// Whether the configuration was read; where it was not, every file is
+    /// rewritten.
+    pub(crate) fn read(&self) -> bool {
+        !self.unread
     }
 
-    fn how(&self, filter: &str, encoding: &str, ident: &str, eol: &str, text: &str) -> Option<String> {
+    /// For each of `files`, relative to `root`, how checkout would rewrite its
+    /// blob, as [`rewritten`] says it; `None` where it writes it as committed.
+    /// Git is asked once for every file not asked before, and a caller that
+    /// asks meanwhile waits for that answer rather than asking again.
+    pub(crate) fn of(&self, root: &Path, files: &[&str]) -> Vec<Option<String>> {
+        match self.answered(root, files) {
+            Some(answers) => files.iter().zip(answers).map(|(file, rewrite)| rewrite.map(|rewrite| rewritten(file, &rewrite.how))).collect(),
+            None => files.iter().map(|file| Some(rewritten(file, "attributes this scan could not read"))).collect(),
+        }
+    }
+
+    /// For each of `files`, relative to `root`, whether checkout may rewrite
+    /// its blob and keep its length: as [`Rewrites::of`], but for a rewrite of
+    /// the line endings alone, which a size compared with the file's catches.
+    pub(crate) fn of_length(&self, root: &Path, files: &[&str]) -> Vec<bool> {
+        match self.answered(root, files) {
+            Some(answers) => answers.into_iter().map(|rewrite| rewrite.is_some_and(|rewrite| !rewrite.line_ending)).collect(),
+            None => vec![true; files.len()],
+        }
+    }
+
+    /// Each of `files`' rewrite, git asked once for those not asked before; a
+    /// caller that asks meanwhile waits for that answer rather than asking
+    /// again. `None` where the configuration or the attributes were not read.
+    fn answered(&self, root: &Path, files: &[&str]) -> Option<Vec<Option<Rewrite>>> {
+        if self.unread {
+            return None;
+        }
+        let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut asking: Vec<&str> = files.iter().copied().filter(|file| !answers.contains_key(*file)).collect();
+        asking.sort_unstable();
+        asking.dedup();
+        if !asking.is_empty() {
+            self.asks.fetch_add(1, Ordering::Relaxed);
+            for (file, [filter, encoding, ident, eol, text]) in asking.iter().zip(check_attr(root, &asking)?) {
+                answers.insert((*file).to_owned(), self.how(&filter, &encoding, &ident, &eol, &text));
+            }
+        }
+        Some(files.iter().map(|file| answers.get(*file).cloned().flatten()).collect())
+    }
+
+    fn how(&self, filter: &str, encoding: &str, ident: &str, eol: &str, text: &str) -> Option<Rewrite> {
+        let kept = |how: String| Some(Rewrite { how, line_ending: false });
         if !UNSET.contains(&filter) && self.drivers.iter().any(|driver| driver == filter) {
-            return Some(format!("the `{filter}` filter"));
+            return kept(format!("the `{filter}` filter"));
         }
         if !UNSET.contains(&encoding) {
-            return Some(format!("working-tree-encoding={encoding}"));
+            return kept(format!("working-tree-encoding={encoding}"));
         }
         if ident == "set" {
-            return Some("ident".to_owned());
+            return kept("ident".to_owned());
         }
         if text == "unset" || eol == "lf" {
             return None;
         }
-        if eol == "crlf" {
-            return Some("eol=crlf".to_owned());
-        }
-        if self.autocrlf {
-            return Some("core.autocrlf=true".to_owned());
-        }
-        self.eol.filter(|_| text == "set" || text == "auto").map(str::to_owned)
+        let how = if eol == "crlf" {
+            "eol=crlf"
+        } else if self.autocrlf {
+            "core.autocrlf=true"
+        } else {
+            self.eol.filter(|_| text == "set" || text == "auto")?
+        };
+        Some(Rewrite { how: how.to_owned(), line_ending: true })
     }
 }
 
@@ -173,3 +237,7 @@ fn check_attr(root: &Path, files: &[&str]) -> Option<Vec<[String; 5]>> {
         .collect();
     (answered.len() == files.len()).then_some(answered)
 }
+
+#[cfg(test)]
+#[path = "git_store_rewrites_tests.rs"]
+mod tests;

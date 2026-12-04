@@ -10,6 +10,9 @@ use crate::git_fixture::{commit, git, repository, settle, write};
 /// The bytes the store gives for `file` under `root`, or `None` when the file
 /// is to be read from the worktree.
 fn stored(store: &Store, file: &str) -> Option<Vec<u8>> {
+    if store.rewritten(&[file.to_owned()]) != [false] {
+        return None;
+    }
     let blob = store.recorded(file).and_then(|record| store.fresh(record))?;
     store.reader().checkout_bytes(&blob).map(<[u8]>::to_vec)
 }
@@ -186,53 +189,55 @@ fn a_loose_replace_ref_seen_from_a_linked_worktree_keeps_the_store_shut() {
 }
 
 #[test]
-fn a_custom_smudge_filter_keeps_the_store_shut_and_lfs_does_not() {
-    let root = repository("git-store-filter", &[("a.ts", A)]);
+fn a_file_a_custom_filter_cleans_or_smudges_is_read_from_the_worktree_and_lfs_is_not() {
+    let root = repository("git-store-filter", &[(".gitattributes", b"a.ts filter=same\nb.ts filter=canonical\nc.ts filter=lfs\n"), ("a.ts", A), ("b.ts", A), ("c.ts", A), ("d.ts", A)]);
     git(&root, &["config", "filter.lfs.clean", "git-lfs clean -- %f"]);
     git(&root, &["config", "filter.lfs.smudge", "git-lfs smudge -- %f"]);
     git(&root, &["config", "filter.lfs.process", "git-lfs filter-process"]);
-    assert!(Store::open(&root).is_some(), "git-lfs smudges into the bytes a pointer stands for, which the pointer check refuses");
-
+    // A smudge that keeps the length is caught by nothing else; a clean filter
+    // commits other bytes than the checkout holds, at the same length.
     git(&root, &["config", "filter.same.smudge", "tr a b"]);
-    assert!(Store::open(&root).is_none(), "a smudge that keeps the length is caught by nothing per file");
-}
-
-#[test]
-fn a_custom_clean_filter_alone_keeps_the_store_shut() {
-    let root = repository("git-store-clean-filter", &[("a.ts", A)]);
     git(&root, &["config", "filter.canonical.clean", "tr b a"]);
-    assert!(Store::open(&root).is_none(), "a clean filter commits other bytes than the checkout holds, at the same length");
+
+    let store = Store::open(&root).expect("a filter is a file's, not the store's");
+    assert_eq!(stored(&store, "a.ts"), None, "a smudge filter");
+    assert_eq!(stored(&store, "b.ts"), None, "a clean filter");
+    // git-lfs smudges into the bytes a pointer stands for, which the pointer
+    // check refuses whenever the blob is one: its attribute rewrites nothing.
+    assert_eq!(store.rewritten(&["c.ts".to_owned()]), [false], "git-lfs");
+    assert_eq!(stored(&store, "d.ts").as_deref(), Some(A), "no filter");
 }
 
 #[test]
-fn a_working_tree_encoding_anywhere_keeps_the_store_shut() {
-    // `中中a\n` is eight bytes in UTF-8 and in UTF-16LE: the size proves nothing.
-    let utf16: Vec<u8> = "中中a\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    assert_eq!(utf16.len(), "中中a\n".len());
-    let root = repository("git-store-encoding", &[(".gitattributes", b"a.ts working-tree-encoding=UTF-16LE\n"), ("a.ts", &utf16)]);
-    assert!(Store::open(&root).is_none(), "a checked-in attribute");
-
-    let root = repository("git-store-encoding-info", &[("a.ts", A)]);
+fn a_file_under_a_working_tree_encoding_from_any_attributes_source_is_read_from_the_worktree() {
+    let root = repository("git-store-encoding-info", &[("a.ts", A), ("a.js", A)]);
     write(&root, ".git/info/attributes", b"*.ts working-tree-encoding=UTF-16LE\n");
-    assert!(Store::open(&root).is_none(), "the repository's own attributes");
+    let store = Store::open(&root).unwrap();
+    assert_eq!([stored(&store, "a.ts"), stored(&store, "a.js")], [None, Some(A.to_vec())], "the repository's own attributes");
 
     // Git reads a relative `core.attributesFile` from the top of the worktree,
     // whatever directory asked: here neither this process's nor the root's.
-    let root = repository("git-store-encoding-global", &[("apps/x/a.ts", A)]);
+    let root = repository("git-store-encoding-global", &[("apps/x/a.ts", A), ("apps/x/a.js", A)]);
     write(&root, "attrs", b"*.ts working-tree-encoding=UTF-16LE\n");
     git(&root, &["config", "core.attributesFile", "attrs"]);
-    assert!(Store::open(&root.join("apps/x")).is_none(), "a relative global attributes file");
+    let store = Store::open(&root.join("apps/x")).unwrap();
+    assert_eq!([stored(&store, "a.ts"), stored(&store, "a.js")], [None, Some(A.to_vec())], "a relative global attributes file");
+
+    let root = repository("git-store-encoding-below", &[("in/a.ts", A), ("a.ts", A)]);
+    write(&root, "in/.gitattributes", b"*.ts working-tree-encoding=UTF-16LE\n");
+    let store = Store::open(&root).unwrap();
+    assert_eq!([stored(&store, "in/a.ts"), stored(&store, "a.ts")], [None, Some(A.to_vec())], "an untracked attributes file below the root");
 }
 
 #[test]
-fn a_blob_holding_an_id_under_an_ident_attribute_is_read_from_the_worktree() {
+fn a_file_under_an_ident_attribute_is_read_from_the_worktree() {
     // Checkout writes `$Id: <the blob's id> $` over whatever `$Id: … $` the
     // blob holds, at the same length when the blob holds forty characters there.
-    let root = repository("git-store-ident", &[(".gitattributes", b"*.txt ident\n"), ("a.txt", b"$Id$ x\n"), ("b.txt", b"plain\n")]);
+    let root = repository("git-store-ident", &[(".gitattributes", b"*.txt ident\n"), ("a.txt", b"$Id$ x\n"), ("b.ts", b"plain\n")]);
 
     let store = Store::open(&root).unwrap();
     assert_eq!(stored(&store, "a.txt"), None);
-    assert_eq!(stored(&store, "b.txt").as_deref(), Some(&b"plain\n"[..]), "a blob holding no id");
+    assert_eq!(stored(&store, "b.ts").as_deref(), Some(&b"plain\n"[..]), "a file the attribute does not name");
 }
 
 #[test]
@@ -296,13 +301,12 @@ fn any_git_call_that_failed_keeps_the_store_shut() {
     let root = repository("git-store-asked", &[("a.ts", A)]);
     assert!(Store::answered(&root, super::Answers::asked(&root)).is_some());
 
-    for failed in ["located", "unfiltered", "replaced", "attributes"] {
+    for failed in ["located", "replaced", "rewrites"] {
         let mut answers = super::Answers::asked(&root);
         match failed {
             "located" => answers.located = None,
-            "unfiltered" => answers.unfiltered = None,
             "replaced" => answers.replaced = None,
-            _ => answers.attributes = None,
+            _ => answers.rewrites = super::Rewrites::unread(),
         }
         assert!(Store::answered(&root, answers).is_none(), "{failed}");
     }

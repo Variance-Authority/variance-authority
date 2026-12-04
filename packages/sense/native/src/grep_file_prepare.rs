@@ -51,8 +51,11 @@ pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old:
     let covered = watchman::regular_files(&watch, moved.as_deref())?;
     let store = Store::open(root);
     let inspect = moved.clone().unwrap_or_else(|| files.iter().map(|file| (*file).to_owned()).collect());
-    let canonical = store.as_ref().is_some_and(|store| store.verbatim() && !store.rewritten_below(&inspect));
-    let signed = canonical.then(|| {
+    // A blob's signature is its file's only where checkout writes the blob as committed.
+    let rewritten: std::collections::HashSet<&str> = store.as_ref().map_or_else(Default::default, |store| {
+        inspect.iter().zip(store.rewritten(&inspect)).filter(|(_, rewritten)| *rewritten).map(|(file, _)| file.as_str()).collect()
+    });
+    let signed = store.is_some().then(|| {
         let paths = Layers::found(root).ok()?.parse_store_paths()?;
         Signatures::open(&paths.iter().filter_map(|path| beside(path)).collect::<Vec<_>>())
     }).flatten();
@@ -63,7 +66,7 @@ pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old:
             }
         }
         if !covered.contains(*file) { return None; }
-        if let (Some(store), Some(signed), Some(reader)) = (&store, &signed, reader.as_mut()) {
+        if let (Some(store), Some(signed), Some(reader), false) = (&store, &signed, reader.as_mut(), rewritten.contains(*file)) {
             if let Some((blob, size)) = store.recorded(file) {
                 if reader.size(&blob) == Some(size) {
                     if let Some(words) = signed.of(blob.as_slice().try_into().ok()?) { return Some(words); }

@@ -3,14 +3,17 @@
 //! names the tree of a directory it leaves out whole — and the store
 //! holds that blob, or — in a partial clone that never fetched it — does not.
 //!
-//! A reader that finds no file on disk asks [`LeftOut::read`] before it says
-//! the file is not there; a full checkout's file is on disk and never asks.
-//! [`Lazy`] opens the index and the store on that first miss, once.
+//! A reader that finds no file on disk asks [`LeftOut::read_all`] before it
+//! says the file is not there; a full checkout's file is on disk and never
+//! asks. [`Lazy`] opens the index and the store on that first miss, once. The
+//! first read asks git, in one `git check-attr`, how checkout rewrites every
+//! file the index leaves out, so a caller that reads them one by one, as a
+//! resolver does, spawns no git per file.
 
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Once, OnceLock};
 
 use gix_index::entry::{Flags, Mode, Stage};
 
@@ -31,7 +34,7 @@ pub(crate) enum Committed {
 }
 
 /// The one read of files the checkout leaves out, each by the blob id its
-/// caller holds — the listing's, or the index's ([`LeftOut::read`]): declined
+/// caller holds — the listing's, or the index's ([`LeftOut::read_all`]): declined
 /// where checkout would rewrite it, not held where the store lacks it, and
 /// otherwise its bytes, up to `largest`.
 pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, asked: &[(&str, gix_hash::ObjectId)], largest: u64) -> Vec<Committed> {
@@ -67,6 +70,8 @@ pub(crate) struct LeftOut {
     prefix: String,
     root: PathBuf,
     rewrites: Rewrites,
+    /// Whether the index's skip-worktree files were asked of `rewrites`.
+    asked: Once,
 }
 
 impl LeftOut {
@@ -79,21 +84,45 @@ impl LeftOut {
         let objects = Objects::at(format, &root.join(objects), replaced(root)?)?;
         let index = gix_index::File::at(root.join(index), gix_hash::Kind::Sha1, false, Default::default()).ok()?;
         let rewrites = Rewrites::asked(root);
-        Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites })
+        Some(LeftOut { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites, asked: Once::new() })
     }
 
-    /// What git holds of `file`, relative to the root this was opened at, by
-    /// the id the index names for it ([`committed`]), or `None` where the
-    /// index does not leave it out of the working tree as a regular file.
-    pub(crate) fn read(&self, file: &str) -> Option<Committed> {
-        let path = format!("{}{file}", self.prefix);
+    /// What git holds of each of `files`, relative to the root this was
+    /// opened at, by the id the index names for it ([`committed`]), or `None`
+    /// where the index does not leave it out of the working tree as a regular
+    /// file. Git is asked once for the files' attributes.
+    pub(crate) fn read_all(&self, files: &[&str]) -> Vec<Option<Committed>> {
         let mut reader = self.objects.reader();
-        let id = match self.index.entry_by_path_and_stage(path.as_bytes().into(), Stage::Unconflicted) {
-            Some(entry) if entry.flags.contains(Flags::SKIP_WORKTREE) && (entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) => entry.id,
-            Some(_) => return None,
-            None => self.below_sparse_directory(&mut reader, &path)?,
-        };
-        committed(&self.objects, &self.rewrites, &self.root, &[(file, id)], u64::MAX).pop()
+        let ids: Vec<Option<gix_hash::ObjectId>> = files.iter().map(|file| self.id(&mut reader, file)).collect();
+        let found: Vec<(&str, gix_hash::ObjectId)> = files.iter().zip(&ids).filter_map(|(file, id)| Some((*file, (*id)?))).collect();
+        self.asked.call_once(|| {
+            let mut asking = self.skipped();
+            asking.extend(found.iter().map(|(file, _)| *file));
+            self.rewrites.of(&self.root, &asking);
+        });
+        let mut read = committed(&self.objects, &self.rewrites, &self.root, &found, u64::MAX).into_iter();
+        ids.iter().map(|id| id.and_then(|_| read.next())).collect()
+    }
+
+    /// The files under the root the index marks skip-worktree, relative to it.
+    fn skipped(&self) -> Vec<&str> {
+        self.index
+            .entries()
+            .iter()
+            .filter(|entry| entry.flags.contains(Flags::SKIP_WORKTREE) && (entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE))
+            .filter_map(|entry| std::str::from_utf8(entry.path(&self.index)).ok()?.strip_prefix(self.prefix.as_str()))
+            .collect()
+    }
+
+    /// The blob id the index names for `file`, where it leaves it out of the
+    /// working tree as a regular file.
+    fn id(&self, reader: &mut super::Reader, file: &str) -> Option<gix_hash::ObjectId> {
+        let path = format!("{}{file}", self.prefix);
+        match self.index.entry_by_path_and_stage(path.as_bytes().into(), Stage::Unconflicted) {
+            Some(entry) if entry.flags.contains(Flags::SKIP_WORKTREE) && (entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) => Some(entry.id),
+            Some(_) => None,
+            None => self.below_sparse_directory(reader, &path),
+        }
     }
 
     /// The blob id of `path` where a sparse index holds a directory above it
@@ -133,9 +162,23 @@ impl Lazy {
         Lazy { root: root.to_owned(), opened: OnceLock::new() }
     }
 
-    /// As [`LeftOut::read`], opening the checkout on the first ask.
+    /// As [`LeftOut::read_all`], opening the checkout on the first ask.
+    pub(crate) fn read_all(&self, files: &[&str]) -> Vec<Option<Committed>> {
+        match self.opened.get_or_init(|| LeftOut::open(&self.root)) {
+            Some(left_out) => left_out.read_all(files),
+            None => files.iter().map(|_| None).collect(),
+        }
+    }
+
+    /// How many times the opened checkout asked `git check-attr`.
+    #[cfg(test)]
+    pub(crate) fn asks(&self) -> usize {
+        self.opened.get().and_then(Option::as_ref).map_or(0, |left_out| left_out.rewrites.asks())
+    }
+
+    /// As [`Lazy::read_all`] for one file.
     pub(crate) fn read(&self, file: &str) -> Option<Committed> {
-        self.opened.get_or_init(|| LeftOut::open(&self.root)).as_ref()?.read(file)
+        self.read_all(&[file]).pop().flatten()
     }
 
     /// The bytes of the file at `path` under the root: off the disk, or, where
