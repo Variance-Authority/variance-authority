@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it, vi } from 'vitest';
+import { storyCommand } from './evidence-gap.js';
 import { growFixture } from './grow.fixture.js';
 
 const spawned = vi.hoisted(() => [] as string[]);
@@ -49,8 +50,13 @@ describe('variance grow', () => {
     expect(answer.unguarded.map((row) => row.id)).toEqual(Array.from({ length: 3 }, () => expect.stringMatching(/^[0-9a-f]{10}$/)));
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', tests: ['t1'] })]);
     expect(answer.tests).toEqual([
-      { ref: 't1', file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: "variance story --file packages/a/src/pay.test.ts --name 'charges'" },
+      { ref: 't1', file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: `variance story --file packages/a/src/pay.test.ts --name 'charges' --root ${root}` },
     ]);
+  });
+
+  it('names no root in a story command asked from the root it reads', () => {
+    expect(storyCommand({ file: 'a.test.ts', name: 'charges' }, '/repo', '/repo')).toBe("variance story --file a.test.ts --name 'charges'");
+    expect(storyCommand({ file: 'a.test.ts', name: 'charges' }, '/my repo', '/elsewhere')).toBe("variance story --file a.test.ts --name 'charges' --root '/my repo'");
   });
 
   it('marks what shares a case with the asked function as its neighbour', async () => {

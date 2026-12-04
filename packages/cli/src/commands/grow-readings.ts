@@ -14,6 +14,7 @@ import {
   hunksByFile,
   type GrowArea,
   type GrowAsk,
+  regionCaseFiles,
   type GrowPackage,
   type GrowReading,
   type Hunk,
@@ -99,7 +100,7 @@ async function diffBetween(from: string, to: string, root: string): Promise<Read
 }
 
 /**
- * Every region's file and every case's file, each with its package: own is the
+ * Every region's file and the file of every case its record names (`regionCaseFiles`), each with its package: own is the
  * same manifest directory (`packageOf`), the rule `covering --in-package`
  * narrows by; the name is only what a reader is shown.
  */
@@ -115,7 +116,7 @@ export function packagesOf(root: string, readings: readonly GrowReading[]): Read
   for (const reading of readings) {
     for (const change of reading.changes) {
       add(change.file);
-      for (const region of change.regions) for (const test of region.tests) add(test.file);
+      for (const region of change.regions) for (const file of regionCaseFiles(region)) add(file);
     }
   }
   return packages;

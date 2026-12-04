@@ -216,6 +216,23 @@ describe('variance grow, across suites', () => {
 
     expect((await json(root, '--file', 'packages/a/src/pay.ts')).toRead.map((row) => row.name)).toEqual(['pay']);
   });
+
+  it('says a region only a foreign case entered unknown while an own case ran it overwritten, from a test file nothing else names', async () => {
+    // `fees`, of package a, ran `fee` in a text an edit wrote over: the record cannot say whether it entered.
+    const overwritten = { test: 2, distance: 0, overwritten: true as const };
+    const index = {
+      tests: [...INDEX.tests, { id: 'f', file: 'packages/a/src/fee.test.ts', name: 'fees', stopped: false }],
+      modules: INDEX.modules.map((module) => module.file !== 'packages/a/src/pay.ts' ? module : {
+        ...module,
+        blocks: module.blocks.map((one) => one.name === 'fee' && one.kind === 'function' ? { ...one, crossings: [...one.crossings, overwritten] } : one),
+      }),
+    } as GrowIndex;
+    const root = await checkout({ suites: { unit: index } });
+    const { code, out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(code).toBe(0);
+    expect(out).toContain('\n  ee6c9d5de7 packages/a/src/pay.ts:5-10 unknown function fee, package a, touched, red\n    the record says overwritten\n');
+  });
 });
 
 describe('variance grow, over a diff and an area', () => {

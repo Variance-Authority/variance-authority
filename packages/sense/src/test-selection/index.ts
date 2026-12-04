@@ -38,7 +38,7 @@ export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, Structur
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
-export { framesOf, GROW_KINDS, growArea, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest } from './grow-area.js';
+export { areaOf, framesOf, GROW_KINDS, growArea, growCallers, growCounts, regionCaseFiles, type GrowArea, type GrowAsk, type GrowCallers, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest } from './grow-area.js';
 export { growCloses, type CaseEnds, type ClaimedCase, type GrowClaim, type GrowRejection, type GrowVerdict } from './grow-closes.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
