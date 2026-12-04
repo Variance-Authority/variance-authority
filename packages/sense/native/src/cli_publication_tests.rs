@@ -44,25 +44,34 @@ impl Fixture {
     }
 
     fn mention(&self) -> String {
-        let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
+        let bytes = fs::read(self.rows_file()).unwrap();
         let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
         let mentions = store.u32s("pub.mentionText").unwrap();
         (0..mentions.len()).filter_map(|row| store.optional(mentions.at(row))).collect::<Vec<_>>().join("\n")
     }
 
-    /// The columns that answer questions: not the head, which names the
-    /// generation and the manifest it describes, nor the `publication.`
-    /// columns a keep is checked by.
+    /// The columns that answer questions: not the `publication.` columns a
+    /// keep is checked by.
     fn body(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
-        let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
+        let bytes = fs::read(self.rows_file()).unwrap();
         let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
-        let answers = |name: &str| name != "head" && !name.starts_with("head.") && !name.starts_with("publication.");
+        let answers = |name: &str| !name.starts_with("publication.");
         store.columns().into_iter().filter(|(name, _, _)| answers(name)).map(|(name, _, bytes)| (name.to_owned(), bytes.to_vec())).collect()
+    }
+
+    /// The file the questions' rows are read from.
+    fn rows_file(&self) -> String {
+        crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", self.index)).unwrap().rows()
+    }
+
+    /// The file the questions' head is read from.
+    fn head_file(&self) -> String {
+        crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", self.index)).unwrap().head()
     }
 
     /// The source tree the questions' head names.
     fn tree(&self) -> Vec<u8> {
-        let head = read_head(&mut File::open(format!("{}.help.bin", self.index)).unwrap()).unwrap();
+        let head = read_head(&mut File::open(self.head_file()).unwrap()).unwrap();
         fs::read(format!("{}.help-tree.{}.bin", self.index, head[2].as_deref().unwrap())).unwrap()
     }
 }
@@ -81,6 +90,20 @@ fn questions_kept_over_a_metadata_refresh_answer_what_a_fresh_publish_answers() 
 }
 
 #[test]
+fn a_rebind_writes_the_head_and_leaves_the_rows_file_as_it_was() {
+    use std::os::unix::fs::MetadataExt;
+    let fixture = Fixture::new();
+    let rows = fixture.rows_file();
+    let before = (fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap());
+    fixture.carry();
+    assert!(fixture.publish().starts_with("questions: kept"));
+    let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
+    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
+    assert_eq!(fixture.rows_file(), rows);
+    assert_eq!((fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap()), before, "a rebind rewrote the rows");
+}
+
+#[test]
 fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_source_edits_invalidate_them() {
     let fixture = Fixture::new();
     let legacy = fs::read(&fixture.index).unwrap();
@@ -89,7 +112,7 @@ fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_sou
     let before = fixture.body();
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
-    let head = read_head(&mut File::open(format!("{}.help.bin", fixture.index)).unwrap()).unwrap();
+    let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
     assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
     assert_eq!(fixture.body(), before);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "export const Replacement = 3;\n").unwrap();

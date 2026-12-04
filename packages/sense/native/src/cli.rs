@@ -310,14 +310,18 @@ struct Publication {
     generated_at: String,
 }
 
-/// The published head of the help store beside `index`, or why it is not this
+/// The published head of the help store beside `index`, with its rows opened, or why it is not this
 /// checkout's readable publication, said as a name question prints it.
 fn publication(root: &str, index: &Path) -> Result<(std::fs::File, Publication), String> {
     let index = index.to_str().ok_or_else(|| format!("variance: the source index path {} is not UTF-8\n", index.display()))?;
     let at = format!("{index}.help.bin");
-    let mut file = std::fs::File::open(&at).map_err(|error| unopened(&at, &error))?;
     let unread = |why: &str| format!("The workspace snapshot at {at} does not read: {why}. Run `variance index` to publish it again.\n");
-    let head = read_head(&mut file).map_err(|why| unread(&why))?;
+    let files = match crate::help_store_files::StoreFiles::read(&at) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => return Err(unread(&error.to_string())),
+        held => held.map_err(|error| unopened(&at, &error))?,
+    };
+    let head = read_head(&mut std::fs::File::open(files.head()).map_err(|error| unopened(&at, &error))?).map_err(|why| unread(&why))?;
+    let file = std::fs::File::open(files.rows()).map_err(|error| unopened(&at, &error))?;
     let [Some(owner), Some(graph_root), Some(digest), Some(generated_at), Some(_), Some(_), ..] = head else { return Err(unread("its head is cut short")) };
     if owner != root {
         return Err(format!("The workspace snapshot at {at} was published for another checkout, {owner}. Run `variance index` here to publish this one's.\n"));

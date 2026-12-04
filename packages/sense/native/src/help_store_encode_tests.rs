@@ -103,16 +103,17 @@ fn store() -> (HelpStore, Vec<NamedExport>) {
     (store, (0..40_000).map(export).collect())
 }
 
-/// The store's length and sha256, encoded from `packages`.
+/// The length and sha256 of the store's rows followed by its head, encoded from `packages`.
 fn written(packages: impl FnOnce(Vec<PackageRef>) -> Box<dyn Packages + '_>, held: &HelpStore, exported: &[NamedExport]) -> (usize, String) {
     let deep = [&held.deep, &held.by_path, &held.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let packages = packages(held.packages.iter().map(PackageRef::from).collect());
     let input = StoreRef { packages: packages.as_ref(), deep, unreadable: &held.unreadable };
-    let (bytes, _) = encode(&input, exported, None, None, None, None);
+    let (rows, head, _) = encode(&input, exported, None, None, None, None);
+    let bytes = [rows, head].concat();
     (bytes.len(), Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-const PINNED: (usize, &str) = (10_350_440, "152ca417c3506f6f2271d90f6e0a2b50fc1129a75890f599cadff7d6ad3c9de4");
+const PINNED: (usize, &str) = (10_350_512, "5762414862050a3c0bf829c1c4a6c1a23e422be6c5e78443891fec310b231891");
 
 #[test]
 fn the_store_is_written_byte_for_byte_as_before() {

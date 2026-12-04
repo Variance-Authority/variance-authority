@@ -3,7 +3,7 @@ import { PARAGRAPH_BREAK } from '@variance-authority/package/help';
 import { helpOf } from './store-value.js';
 import { rowsOf, type StoreRows } from './store-rows.js';
 import { NONE } from '@variance-authority/core/segment';
-import { USE_KINDS, generationOf, sectionsOf, type StoreHead } from './store-layout.js';
+import { USE_KINDS, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
 
 /**
  * The questions' store: the Help value and the search over it, in one file a
@@ -140,22 +140,17 @@ export interface OpenedStore {
   readonly search: SearchIndex;
   /** Absent for a store encoded in memory. */
   readonly generation?: StoreHead;
-  /** The digest of the export list, which every store carries. */
-  readonly exportedDigest: string;
-}
-
-/** Open one encoded store's search. Throws on anything that is not this format and version. */
-export function openSearchIndex(bytes: Uint8Array): SearchIndex {
-  return openHelpStore(bytes).search;
 }
 
 /**
- * Open one encoded store. Throws on anything that is not this format and
- * version; nothing past the head is decoded until something reads it.
+ * Open one encoded store: its rows `store`, and the head `head` that says which generation
+ * they belong to, absent for a store encoded in memory. Throws on anything
+ * that is not this format and version; nothing is decoded until something
+ * reads it.
  */
-export function openHelpStore(bytes: Uint8Array): OpenedStore {
-  const sections = sectionsOf(bytes);
-  const { fields, bytesOf, u32, string, maybe, slice } = sections;
+export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore {
+  const sections = sectionsOf(store);
+  const { bytesOf, u32, string, maybe, slice } = sections;
 
   const nameString = u32('names.name');
   const namesLowerOff = u32('names.lowerOff');
@@ -195,7 +190,7 @@ export function openHelpStore(bytes: Uint8Array): OpenedStore {
   // Each doc in a lowercase blob is followed by its separator, the last one included.
   const docLength = (docs: Uint32Array, off: Uint32Array, row: number): number | undefined =>
     (docs[row] ?? NONE) === NONE ? undefined : (off[row + 1] ?? 0) - (off[row] ?? 0) - 1;
-  const generation = generationOf(fields);
+  const generation = head === undefined ? undefined : storeHeadOf(head);
   const rows = rowsOf(sections);
 
   const search: SearchIndex = {
@@ -270,9 +265,7 @@ export function openHelpStore(bytes: Uint8Array): OpenedStore {
     return (pub.usedByOff[row + 1] ?? 0) - (pub.usedByOff[row] ?? 0);
   }
 
-  const exportedDigest = fields.exportedDigest;
-  if (exportedDigest === undefined) throw new Error('the help store states no digest of its export list');
-  return { help: helpOf(sections), search, exportedDigest, ...(generation === undefined ? {} : { generation }) };
+  return { help: helpOf(sections), search, ...(generation === undefined ? {} : { generation }) };
 }
 
 /**

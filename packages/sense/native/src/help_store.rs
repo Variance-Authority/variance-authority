@@ -1,12 +1,13 @@
-//! The questions' store: one binary file beside the index holding the Help
-//! value and the search over it.
+//! The questions' store: the Help value and the search over it, published
+//! beside the index as two segments (`help_store_files.rs`) — the rows, and
+//! the head that says which generation they belong to.
 //!
-//! `openHelpStore` in `packages/help/src/search-index.ts` reads it. It is a
-//! segment in the source index's framing (`segment::encode_as`), under its own
-//! format name. The head comes first: the generation it belongs to, as its own
-//! small dictionary (`head.blob`, `head.off`) and one id per field (`head`), so
-//! a reader asking whether a store is current reads the header and those three
-//! columns and nothing after them. Every other string lives once in one pool.
+//! `openHelpStore` in `packages/help/src/search-index.ts` reads it. Each
+//! segment is in the source index's framing (`segment::encode_as`), under its
+//! own format name. The head is the generation, as its own small dictionary
+//! (`head.blob`, `head.off`) and one id per field (`head`), so a reader asking
+//! whether a store is current reads that small file alone, and a rebind writes
+//! it alone. In the rows every string lives once in one pool.
 //!
 //! A question reads the columns it prints. The export list, 249,214 rows on
 //! Kibana, is never printed as text: it was 162 MB of JSON parsed in front of
@@ -21,11 +22,11 @@ use sha2::{Digest, Sha256};
 use crate::help_search::{exported_digest, joined};
 use crate::help_usage::{DeepRequest, NameUse, NamedExport};
 use crate::segment::{self, Column};
-use crate::stored::{read_sections, Stored, U32s};
+use crate::stored::{read_sections, U32s};
 
 /// `FORMAT` and `VERSION` in `packages/help/src/store-layout.ts`.
 pub(crate) const FORMAT: &str = "variance-authority-help-store";
-pub(crate) const VERSION: u8 = 8;
+pub(crate) const VERSION: u8 = 9;
 pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
@@ -135,7 +136,10 @@ pub struct StoreMeta {
 
 #[napi(object)]
 pub struct EncodedStore {
+    /// The rows: what every question but "is this current" reads.
     pub bytes: Buffer,
+    /// The head: which generation the rows belong to.
+    pub head: Buffer,
     /// sha256 over the export list as a set of file, name, kind and type, which
     /// the store's head states.
     pub exported: String,
@@ -147,31 +151,42 @@ pub fn encode_help_store(store: HelpStore, exported: Vec<NamedExport>, meta: Opt
     let deep = [&store.deep, &store.by_path, &store.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let packages: Vec<PackageRef> = store.packages.iter().map(PackageRef::from).collect();
     let input = StoreRef { packages: &packages, deep, unreadable: &store.unreadable };
-    let (bytes, digest) = encode(&input, &exported, meta.as_ref(), None, None, None);
-    EncodedStore { bytes: bytes.into(), exported: digest }
+    let (rows, head, digest) = encode(&input, &exported, meta.as_ref(), None, None, None);
+    EncodedStore { bytes: rows.into(), head: head.into(), exported: digest }
 }
 
-/// The same store with a new `generatedAt`: every column but the head's is copied as it is.
+/// Publish the rows `rows` and the head `head` as the store at `at`, and the digest the rows are named by.
 #[napi(catch_unwind)]
-pub fn restamp_help_store(bytes: Buffer, generated_at: String) -> napi::Result<Buffer> {
-    restamped(&bytes, &generated_at, None).map(Into::into).map_err(napi::Error::from_reason)
+pub fn publish_help_store(at: String, rows: Buffer, head: Buffer) -> napi::Result<String> {
+    crate::help_store_files::published(&at, &rows, &head).map_err(|error| napi::Error::from_reason(format!("{at}: {error}")))
 }
 
+/// Stamp the store at `at` with a new `generatedAt`, when it still holds the rows named `rows`: a head is written,
+/// and the rows stay the file they were. The new head, or nothing when another store was published there since.
+#[napi(catch_unwind)]
+pub fn restamp_help_store(at: String, rows: String, generated_at: String) -> napi::Result<Option<Buffer>> {
+    let failed = |why: String| napi::Error::from_reason(format!("{at}: {why}"));
+    let files = crate::help_store_files::StoreFiles::read(&at).map_err(|error| failed(error.to_string()))?;
+    if files.rows_digest() != rows { return Ok(None) }
+    let held = std::fs::read(files.head()).map_err(|error| failed(error.to_string()))?;
+    let head = restamped(&held, &generated_at, None).map_err(failed)?;
+    Ok(files.reheaded(&at, &head).map_err(|error| failed(error.to_string()))?.then(|| head.into()))
+}
+
+/// The head `bytes` with a new `generatedAt`, and the index manifest it describes when `index` names one.
 pub(crate) fn restamped<'a>(bytes: &'a [u8], generated_at: &'a str, index: Option<&'a str>) -> Result<Vec<u8>, String> {
-    let stored = Stored::open_as(bytes, FORMAT, VERSION)?;
-    let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
+    let held = read_head(&mut std::io::Cursor::new(bytes))?;
+    let mut meta = held.each_ref().map(Option::as_deref);
     meta[GENERATED_AT] = Some(generated_at);
     if let Some(index) = index { meta[INDEX] = Some(index); }
-    let mut columns = Vec::from(head_columns(&meta));
-    columns.extend(stored.copied(|name| !is_head(name)));
-    Ok(segment::encode_as(FORMAT, VERSION, columns))
+    Ok(head_segment(&meta))
 }
 
-/// The same store answered for checkout `to` rather than `from`: the head's root and graph root, under `from`,
-/// are spelled under `to`, and every column but the head's is copied as it is. Its rows hold no absolute path.
+/// The head `bytes` answered for checkout `to` rather than `from`: its root and graph root, under `from`, are
+/// spelled under `to`. The rows hold no absolute path, so they answer for either.
 pub(crate) fn rerooted(bytes: &[u8], from: &str, to: &str) -> Result<Vec<u8>, String> {
-    let stored = Stored::open_as(bytes, FORMAT, VERSION)?;
-    let mut meta = decode_head(stored.u8s("head.blob")?, stored.u32s("head.off")?, stored.u32s("head")?)?;
+    let held = read_head(&mut std::io::Cursor::new(bytes))?;
+    let mut meta = held.each_ref().map(Option::as_deref);
     let moved: [Option<String>; 2] = [ROOT, GRAPH_ROOT].map(|field| {
         let rest = meta[field]?.strip_prefix(from)?;
         (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
@@ -180,9 +195,7 @@ pub(crate) fn rerooted(bytes: &[u8], from: &str, to: &str) -> Result<Vec<u8>, St
         if moved.is_none() { return Err(format!("a help store head whose roots do not lie under {from}")); }
         meta[field] = moved.as_deref();
     }
-    let mut columns = Vec::from(head_columns(&meta));
-    columns.extend(stored.copied(|name| !is_head(name)));
-    Ok(segment::encode_as(FORMAT, VERSION, columns))
+    Ok(head_segment(&meta))
 }
 
 /// Read the generation without loading the store's dictionary or its rows.
@@ -208,8 +221,9 @@ fn decode_head<'a>(blob: &'a [u8], off: U32s<'_>, ids: U32s<'_>) -> Result<[Opti
     Ok(meta)
 }
 
-fn is_head(name: &str) -> bool {
-    name == "head" || name.starts_with("head.")
+/// The head segment of the generation `meta`.
+fn head_segment(meta: &[Option<&str>]) -> Vec<u8> {
+    segment::encode_as(FORMAT, VERSION, Vec::from(head_columns(meta)))
 }
 
 /// The generation as its own dictionary and one id per field, `NONE` for absent.
@@ -395,9 +409,10 @@ impl Packages for Vec<PackageRef<'_>> {
 
 use crate::help_store_encode::body_of;
 
-/// The store's bytes and the digest of `exported`: `digest` when the caller
-/// holds it, computed beside the body when not.
-pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>) -> (Vec<u8>, String) {
+/// The rows and the head of `input` and `exported`, and the digest of the
+/// export list the head states: `digest` when the caller holds it, computed
+/// beside the rows when not.
+pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>) -> (Vec<u8>, Vec<u8>, String) {
     let (body, digest) = rayon::join(|| body_of(input, exported),|| digest.map_or_else(|| exported_digest(exported), str::to_owned));
     let meta: [Option<&str>; META] = match meta {
         Some(held) => [
@@ -407,13 +422,13 @@ pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&S
         ],
         None => [None, None, None, None, None, Some(&digest), None, None, None],
     };
-    let mut columns = Vec::from(head_columns(&meta));
+    let mut columns = Vec::new();
     if let Some(inputs) = inputs {
         columns.push(segment::u8s(crate::publication_inputs::COLUMN, serde_json::to_vec(inputs).expect("file input stamps serialize")));
     }
     if let Some(source) = source { columns.push(segment::u8s(crate::publication_inputs::SOURCE, source.as_bytes().to_vec())); }
     columns.extend(body);
-    (segment::encode_as(FORMAT, VERSION, columns), digest)
+    (segment::encode_as(FORMAT, VERSION, columns), head_segment(&meta), digest)
 }
 
 /// The flags of one use: type, kind, how it is read through, and whether
@@ -430,48 +445,4 @@ pub(crate) fn flags(held: &UseRef) -> u8 {
         flags |= u8::from(held.through_default) << 5 | u8::from(held.whole) << 6;
     }
     flags
-}
-
-#[cfg(test)]
-mod head_tests {
-    use super::*;
-
-    #[test]
-    fn reading_the_generation_does_not_read_the_store_body() {
-        use std::io::{Cursor, Read, Seek, SeekFrom};
-
-        struct HeadOnly {
-            file: Cursor<Vec<u8>>,
-            body: u64,
-        }
-
-        impl Read for HeadOnly {
-            fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
-                assert!(self.file.position() + bytes.len() as u64 <= self.body);
-                self.file.read(bytes)
-            }
-        }
-
-        impl Seek for HeadOnly {
-            fn seek(&mut self, at: SeekFrom) -> std::io::Result<u64> {
-                self.file.seek(at)
-            }
-        }
-
-        let columns = head_columns(&[
-            Some("/checkout"), Some("/checkout"), Some("graph"), Some("generated"),
-            Some("started"), Some("exports"), None, Some("index"), None,
-        ]);
-        let mut columns = Vec::from(columns);
-        columns.push(crate::segment::u8s("body", vec![0; 4096]));
-        let bytes = crate::segment::encode_as(FORMAT, VERSION, columns);
-        let body = (bytes.len() - 4096) as u64;
-        let mut file = HeadOnly { file: Cursor::new(bytes), body };
-        let head = read_head(&mut file).unwrap();
-        assert_eq!(head[0].as_deref(), Some("/checkout"));
-        assert_eq!(head[3].as_deref(), Some("generated"));
-        assert_eq!(head[7].as_deref(), Some("index"));
-        file.file.get_mut().pop();
-        assert!(read_head(&mut file).is_err());
-    }
 }

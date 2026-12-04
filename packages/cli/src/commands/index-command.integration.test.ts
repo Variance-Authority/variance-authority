@@ -252,9 +252,10 @@ describe('variance index', () => {
     const index = sourceIndexPath(root);
     const held = publishedHead(root, index);
     expect(Date.parse(held?.readStartedAt ?? '')).toBeLessThanOrEqual(statSync(index).mtimeMs);
-    // One binary file holds the questions: no JSON value and no search beside it.
+    // One store holds the questions, a manifest naming its rows and its head: no JSON value and no search beside it.
     expect(readdirSync(dirname(index)).filter((name) => name.includes('.help')).map((name) => name.replace(/\.help-tree\.[0-9a-f]+\.bin$/u, '.help-tree.<digest>.bin')).sort())
-      .toEqual(['source-index.bin.help-tree.<digest>.bin', 'source-index.bin.help.bin']);
+      .toEqual(['source-index.bin.help-tree.<digest>.bin', 'source-index.bin.help.bin', 'source-index.bin.help.bin.lock', 'source-index.bin.help.bin.segments']);
+    expect(readdirSync(`${index}.help.bin.segments`)).toHaveLength(2);
   });
 
   it('leaves a fresh checkout answering `ask search` from what `index` published', async () => {

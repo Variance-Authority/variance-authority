@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import { type Help } from '@variance-authority/package/help';
 import { readHelp } from './walk.js';
-import { restampHelpStore } from '@variance-authority/sense';
+import { decodeManifest, restampHelpStore } from '@variance-authority/sense';
 import { taintTable } from '@variance-authority/sense/taint';
 import { publishedHead, readWorkspaceSnapshot, workspaceGeneration, workspaceReadStarted, workspaceSnapshotPath } from './snapshot.js';
 import { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';
@@ -194,7 +194,7 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
+      await backdate(snapshot);
       const values = join(root, 'packages/alpha/src/values.ts');
       await writeFile(values, (await readFile(values, 'utf8')).replace('Measures the thing', 'Changed later'));
 
@@ -229,7 +229,7 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       const first = await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
+      await backdate(snapshot);
 
       const republished = await readWorkspaceForAnswer(root, { index: at, changed: [] });
 
@@ -368,3 +368,9 @@ describe('reading a workspace through the source index', () => {
     );
   });
 });
+
+/** Stamp the store published at `at` as generated in 2000, its rows as they were. */
+async function backdate(at: string): Promise<void> {
+  const [rows] = decodeManifest(await readFile(at));
+  if (rows === undefined || restampHelpStore(at, rows.digest, '2000-01-01T00:00:00.000Z') === undefined) throw new Error(`no store at ${at} to backdate`);
+}

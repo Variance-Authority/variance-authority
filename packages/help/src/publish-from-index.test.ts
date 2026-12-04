@@ -2,14 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { codeUnitOrder, SegmentCutShort } from '@variance-authority/core/segment';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import * as help from '@variance-authority/package/help';
 import * as sense from '@variance-authority/sense';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { decodeManifest, segmentPath, updateSourceIndex } from '@variance-authority/sense';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
-import { storeHeadOf } from './store-layout.js';
 import { publishWorkspaceFromIndex } from './refresh-native.js';
 
 /**
@@ -138,28 +137,23 @@ describe('publishing the questions from the index', () => {
     expect(written()).toEqual(before);
   });
 
-  /** Cut the published store to its head: all a keep check reads, with no body behind it. */
-  function cutToHead(): void {
+  /** The file the published store's rows are in. */
+  function rowsFile(): string {
     const at = workspaceSnapshotPath(index);
-    const bytes = readFileSync(at);
-    let length = 4;
-    for (;;) {
-      try {
-        storeHeadOf(bytes.subarray(0, length));
-        break;
-      } catch (error) {
-        if (!(error instanceof SegmentCutShort)) throw error;
-        length = error.needed;
-      }
-    }
-    writeFileSync(at, bytes.subarray(0, length));
+    const [rows] = decodeManifest(readFileSync(at));
+    if (rows === undefined) throw new Error(`no store at ${at}`);
+    return segmentPath(at, rows.digest);
   }
 
-  /** Cut the last `bytes` bytes off the published store's body. */
+  /** Take the published store's rows away, and leave its head: all a keep check reads of its generation. */
+  function cutToHead(): void {
+    rmSync(rowsFile());
+  }
+
+  /** Cut the last `bytes` bytes off the published store's rows. */
   function cutBody(bytes: number): void {
-    const at = workspaceSnapshotPath(index);
-    const held = readFileSync(at);
-    writeFileSync(at, held.subarray(0, held.length - bytes));
+    const held = readFileSync(rowsFile());
+    writeFileSync(rowsFile(), held.subarray(0, held.length - bytes));
   }
 
   it.each([

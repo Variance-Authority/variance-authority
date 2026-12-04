@@ -203,8 +203,9 @@ fn a_lexicon_another_writer_publishes_here_while_the_seed_runs_is_never_replaced
 const PACKAGES: &str = "packages";
 
 /// A questions store answered for the checkout at `root`, over the tree named `graph`, built from the source index
-/// whose manifest is `manifest`, over the package manifests `packages` and the files `inputs` names.
-fn questions(root: &Path, graph: &str, manifest: &str, inputs: &[crate::publication_inputs::Input], packages: &str) -> Vec<u8> {
+/// whose manifest is `manifest`, over the package manifests `packages` and the files `inputs` names: its rows and
+/// its head.
+fn questions(root: &Path, graph: &str, manifest: &str, inputs: &[crate::publication_inputs::Input], packages: &str) -> (Vec<u8>, Vec<u8>) {
     let root = fs::canonicalize(root).unwrap().to_string_lossy().into_owned();
     let meta = crate::help_store::StoreMeta {
         root: root.clone(), graph_root: root, graph_digest: graph.to_owned(), generated_at: "then".to_owned(),
@@ -214,7 +215,18 @@ fn questions(root: &Path, graph: &str, manifest: &str, inputs: &[crate::publicat
     let packages: Vec<crate::help_store::PackageRef> = Vec::new();
     let input = crate::help_store::StoreRef { packages: &packages, deep: [Vec::new(), Vec::new(), Vec::new()], unreadable: &[] };
     let source = crate::index_chain::content_identity(manifest.as_bytes()).unwrap();
-    crate::help_store::encode(&input, &[], Some(&meta), None, Some(inputs), Some(&source)).0
+    let (rows, head, _) = crate::help_store::encode(&input, &[], Some(&meta), None, Some(inputs), Some(&source));
+    (rows, head)
+}
+
+/// `store` published as the questions beside the index in `directory`.
+fn publish(directory: &Path, (rows, head): (Vec<u8>, Vec<u8>)) {
+    crate::help_store_files::published(&directory.join("index.help.bin").to_string_lossy(), &rows, &head).unwrap();
+}
+
+/// The questions' files beside the index in `directory`: their rows' and their head's.
+fn files(directory: &Path) -> crate::help_store_files::StoreFiles {
+    crate::help_store_files::StoreFiles::read(&directory.join("index.help.bin").to_string_lossy()).unwrap()
 }
 
 /// A source tree of one file, and the digest a store names it by.
@@ -251,7 +263,7 @@ fn donated(readme: &str) -> (tempfile::TempDir, std::path::PathBuf, std::path::P
     fs::write(here.join("README.md"), readme).unwrap();
     let read = crate::publication_inputs::Input { path: "README.md".to_owned(), state: crate::publication_inputs::read(&donor.join("README.md")).unwrap().1 };
     let (tree, graph) = tree();
-    fs::write(donor.join("index.help.bin"), questions(&donor, &graph, "manifest", &[read], PACKAGES)).unwrap();
+    publish(&donor, questions(&donor, &graph, "manifest", &[read], PACKAGES));
     fs::write(donor.join(format!("index.help-tree.{graph}.bin")), tree).unwrap();
     (directory, donor, here, graph)
 }
@@ -282,9 +294,14 @@ fn a_questions_store_the_publishers_keep_would_keep_here_is_kept_rerooted_with_t
     assert!(!here.join("index.help.bin").exists(), "no reader opens a store before the publisher's keep");
     assert!(kept(&here, "manifest", PACKAGES).is_some(), "the README reads the same here, and the package manifests are the same");
     let read = crate::publication_inputs::Input { path: "README.md".to_owned(), state: crate::publication_inputs::read(&donor.join("README.md")).unwrap().1 };
-    assert_eq!(fs::read(here.join("index.help.bin")).unwrap(), questions(&here, &graph, "manifest", &[read], PACKAGES));
+    let (rows, head) = questions(&here, &graph, "manifest", &[read], PACKAGES);
+    assert_eq!((fs::read(files(&here).rows()).unwrap(), fs::read(files(&here).head()).unwrap()), (rows, head));
+    use std::os::unix::fs::MetadataExt;
+    let inode = |file: String| fs::metadata(file).unwrap().ino();
+    assert_eq!(inode(files(&here).rows()), inode(files(&donor).rows()), "the rows are the donor's file: only the head names a checkout");
     assert_eq!(fs::read(here.join(&tree)).unwrap(), fs::read(donor.join(&tree)).unwrap());
-    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.lock"], "no temporary left behind");
+    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.help.bin.lock", "index.help.bin.segments", "index.lock"], "no temporary left behind");
+    assert_eq!(names(&here.join("index.help.bin.segments")).len(), 2, "the store's rows and its head, and nothing the seed left");
 }
 
 #[test]
@@ -299,7 +316,7 @@ fn a_questions_store_a_writer_outside_the_lock_publishes_while_the_seed_runs_is_
 
     assert_eq!(read(&own).as_deref(), Some("own store"), "what another writer published stands");
     let tree = format!("index.help-tree.{graph}.bin");
-    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.lock"], "no temporary left behind");
+    assert_eq!(placed(&here), ["README.md", "index", tree.as_str(), "index.help.bin", "index.help.bin.lock", "index.lock"], "no temporary left behind");
 }
 
 #[test]
@@ -307,7 +324,7 @@ fn a_questions_store_built_from_other_source_than_this_index_holds_is_not_taken(
     let (_directory, donor, here) = layers();
     // The checkout read edits past the index it stood on: its index names other source facts than the store was built from.
     fs::write(here.join("index"), "edited manifest").unwrap();
-    fs::write(donor.join("index.help.bin"), questions(&donor, "graph", "donor manifest", &[], PACKAGES)).unwrap();
+    publish(&donor, questions(&donor, "graph", "donor manifest", &[], PACKAGES));
     fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
 
     seed(&donor, &here);
