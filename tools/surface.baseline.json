@@ -3743,6 +3743,7 @@
         "recordedEyesAt": "function",
         "recordedEyesOf": "function",
         "recordedRun": "function",
+        "regionCaseFiles": "function",
         "regionRecord": "function",
         "regionRun": "function",
         "regionTouched": "function",

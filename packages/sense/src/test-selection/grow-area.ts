@@ -286,6 +286,14 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 }
 
 /**
+ * The test file of every case a region's record names (callers, passengers, cases that stopped before it and
+ * cases that ran it overwritten): each one `growArea` may ask the package of, so a caller hands it them all.
+ */
+export function regionCaseFiles(region: CoveringRegion): readonly string[] {
+  return [...region.tests, ...region.passengers ?? [], ...region.stopped ?? [], ...region.overwritten ?? []].map((test) => test.file);
+}
+
+/**
  * The reading each file's rows are said in: the first, nearest, reading that
  * recorded a region of the file; one that loaded it uninstrumented holds none. A later reading of it joins that one's regions, by address
  * or through its diff to that reading's text.
