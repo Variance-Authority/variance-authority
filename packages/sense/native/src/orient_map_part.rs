@@ -15,8 +15,12 @@
 //! when what it holds moved. The basis (`orient_map_head.rs`) takes the new
 //! working rows and blobs, and the head is written last.
 //!
+//! A file added to a package or deleted from one moves the counted files: the
+//! graph is numbered again around it, and the files whose records import it
+//! are read again (`orient_map_counted.rs`).
+//!
 //! What this does not carry folds, and the line says which it was (`Refused`):
-//! a file added, deleted or no longer counted, a manifest added, removed,
+//! a manifest added, removed,
 //! changing its name or what it offers, or naming a package where it named
 //! none, a `.gitattributes` that moved, and git starting or stopping
 //! listing a file the index holds.
@@ -35,6 +39,7 @@ use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_state::State;
 use crate::orient_map_read::{context, file, loads_of, out_of, Leaves};
 use crate::orient_map_tables::{table, Table};
+use super::counted::{Recounted, Resolving};
 
 /// Every file the working layers from `at` on name, with what the map reads of it.
 pub(super) fn rows(layers: &[Layer], at: usize, snapshot: &Listed) -> Rows {
@@ -73,8 +78,9 @@ type Rows = Vec<(String, String)>;
 /// The working layer's rows, with every file whose reading moved since the
 /// basis's fold, when the map was folded over the same base: a file the
 /// basis's rows name against its row there, and any other against the base,
-/// which is what that fold read of it.
-fn moved(basis: &Basis, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Result<(Rows, Vec<String>), Refused> {
+/// which is what that fold read of it. And by how many the files the chain
+/// holds a record of moved: a row is empty where it holds none.
+fn moved(basis: &Basis, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> Result<(Rows, Vec<String>, i64), Refused> {
     let (base, at) = chain.base().ok_or(Refused::Unbased)?;
     if basis.base.as_ref() != Some(&base) {
         return Err(Refused::Rebased);
@@ -83,13 +89,20 @@ fn moved(basis: &Basis, chain: &Chain, layers: &[Layer], snapshot: &Listed) -> R
     let before: HashMap<&str, &str> = basis.rows.iter().map(|(path, row)| (path.as_str(), row.as_str())).collect();
     let named: HashSet<&str> = now.iter().map(|(path, _)| path.as_str()).collect();
     let based = |path: &str| crate::orient_map_rows::row(&layers[..at], path, snapshot.lists(path));
-    let mut moved: Vec<String> = now
+    let held = |row: &str| i64::from(!row.is_empty());
+    let mut moved: Vec<(String, i64)> = now
         .par_iter()
-        .filter(|(path, row)| before.get(path.as_str()).map_or_else(|| based(path) != *row, |kept| kept != row))
-        .map(|(path, _)| path.clone())
+        .filter_map(|(path, row)| {
+            let was = before.get(path.as_str()).map_or_else(|| based(path), |kept| (*kept).to_owned());
+            (was != *row).then(|| (path.clone(), held(row) - held(&was)))
+        })
         .collect();
-    moved.par_extend(basis.rows.par_iter().filter(|(path, row)| !named.contains(path.as_str()) && based(path) != *row).map(|(path, _)| path.clone()));
-    Ok((now, moved))
+    moved.par_extend(basis.rows.par_iter().filter(|(path, _)| !named.contains(path.as_str())).filter_map(|(path, row)| {
+        let now = based(path);
+        (now != *row).then(|| (path.clone(), held(&now) - held(row)))
+    }));
+    let records = moved.iter().map(|(_, held)| held).sum();
+    Ok((now, moved.into_iter().map(|(path, _)| path).collect(), records))
 }
 
 /// Why an update was refused and the map folded whole, said as a clause.
@@ -105,8 +118,7 @@ pub(super) enum Refused {
     Named,
     Unread,
     Renamed,
-    Added,
-    Deleted,
+    Unmarked,
     Unparsed,
     Moving,
     Map,
@@ -125,8 +137,7 @@ impl std::fmt::Display for Refused {
             Refused::Named => "a manifest the map does not show names a package",
             Refused::Unread => "a manifest did not read",
             Refused::Renamed => "a package's name or what it offers moved",
-            Refused::Added => "a file was added or is no longer counted",
-            Refused::Deleted => "a file was deleted",
+            Refused::Unmarked => "git did not say whether an added file is generated",
             Refused::Unparsed => "a file did not read from the index",
             Refused::Moving => "the index moved during the update",
             Refused::Map => "the kept map did not read",
@@ -167,8 +178,9 @@ pub(super) fn update(
     manifests: &[(String, String)],
     walked: bool,
     relisted: bool,
+    tsconfig: &Tsconfig,
 ) -> Result<Result<OrientMapPrepared, Refused>, String> {
-    match updated(index, root, head, basis, chain, layers, snapshot, manifests, walked, relisted) {
+    match updated(index, root, head, basis, chain, layers, snapshot, manifests, walked, relisted, tsconfig) {
         Ok(Some(prepared)) => Ok(Ok(prepared)),
         // The index moved again since it was read: it is folded, as the questions are.
         Ok(None) => Ok(Err(Refused::Moving)),
@@ -189,8 +201,9 @@ fn updated(
     manifests: &[(String, String)],
     walked: bool,
     relisted: bool,
+    tsconfig: &Tsconfig,
 ) -> Result<Option<OrientMapPrepared>, Stop> {
-    let (now, moved) = moved(&basis, chain, layers, snapshot)?;
+    let (now, moved, records) = moved(&basis, chain, layers, snapshot)?;
     let before = basis.manifests.as_ref().ok_or(Refused::Unlisted)?;
     let manifested = changed(before, manifests)?;
     // Git's listing moved: the map stands only if no file the index holds was listed or unlisted by it.
@@ -206,8 +219,16 @@ fn updated(
     }
     let mut state = head.state.as_deref().and_then(|stamp| crate::orient_map_state::read(index, stamp)).ok_or(Refused::Stateless)?;
     let declared = redeclare(&mut state, root, &manifested)?;
-    let derived = refile(&mut state, layers, snapshot, &moved)?;
-    let tables = derived.tables;
+    let resolving = Resolving { tsconfig, unmarked: head.unmarked, kept: basis.inputs.as_ref() };
+    let mut recounted = super::counted::recount(&mut state, root, layers, snapshot, &moved, resolving)?;
+    if let Some(inputs) = recounted.as_mut().and_then(|recounted| recounted.resolved.take()) {
+        basis.inputs = inputs;
+    }
+    let held = state.records;
+    state.records = u32::try_from((i64::from(state.records) + records).max(0)).unwrap_or(u32::MAX);
+    let derived = refile(&mut state, layers, &moved, recounted.as_ref())?;
+    // No record left, or the first again: the fold says why there is no map, or folds one.
+    let tables = derived.tables || (held == 0) != (state.records == 0);
 
     // The source index moved under this update: it is folded again, as the questions are.
     let Some(_source) = crate::log::Locked::at(index, crate::log::Over::Digest(&digest)).map_err(|error| error.to_string())? else {
@@ -328,26 +349,30 @@ struct Derived {
     shipped: bool,
 }
 
-/// Read each moved file again and put it back into the graph, walk what its
-/// reading moved, and derive again the tables that read it. Refused when a
-/// moved file is not a counted file that stays counted.
-fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[String]) -> Result<Derived, Refused> {
+/// Read again each moved file that is counted, and each that imports a file
+/// that came or went, and put it back into the graph; walk what its reading
+/// moved, and derive again the tables that read it.
+fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Option<&Recounted>) -> Result<Derived, Refused> {
     let graph = &mut state.graph;
+    let mut reread: Vec<usize> = moved.iter().filter_map(|path| graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
+    if let Some(recounted) = recounted {
+        reread.extend(recounted.importers.iter().chain(&recounted.added));
+    }
+    reread.sort_unstable();
+    reread.dedup();
     let mut leaves = Leaves::of(std::mem::take(&mut graph.leaves));
-    let mut read = Vec::with_capacity(moved.len());
+    let mut read = Vec::with_capacity(reread.len());
     {
         let context = context(&graph.paths, &graph.owner, &graph.test, &state.manifests);
-        for path in moved {
-            let at = context.counted(path).ok_or(Refused::Added)?;
-            if !snapshot.lists(path) {
-                return Err(Refused::Deleted);
-            }
-            let now = file(layers, path, graph.owner[at]).ok_or(Refused::Unparsed)?;
+        for &at in &reread {
+            let now = file(layers, &graph.paths[at], graph.owner[at]).ok_or(Refused::Unparsed)?;
             read.push((at, out_of(&now, at, &context), loads_of(&now, &context, &mut leaves), now.lines, now.parsed));
         }
     }
     graph.leaves = leaves.keys;
-    let (mut imports, mut loads, mut parses) = (false, false, false);
+    // Files came or went, or an entry moved: every walk runs again, and the leaves are numbered again.
+    let recount = recounted.is_some_and(|recounted| recounted.moved);
+    let (mut imports, mut loads, mut parses) = (recount, recount, false);
     for (at, out, load, lines, parsed) in read {
         imports |= graph.out[at] != out;
         loads |= graph.loads[at] != load || graph.lines[at] != lines;
@@ -363,9 +388,11 @@ fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[Strin
     } else if loads {
         graph.close();
     }
-    let flipped: HashSet<usize> = (0..test.len()).filter(|&at| test[at] != graph.test[at]).collect();
-    let mut owners: HashSet<u32> = moved.iter().filter_map(|path| graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).map(|at| graph.owner[at]).collect();
+    let added: HashSet<usize> = recounted.map(|recounted| recounted.added.iter().copied().collect()).unwrap_or_default();
+    let flipped: HashSet<usize> = (0..test.len()).filter(|&at| !added.contains(&at) && test[at] != graph.test[at]).collect();
+    let mut owners: HashSet<u32> = reread.iter().map(|&at| graph.owner[at]).collect();
     owners.extend(flipped.iter().map(|&at| graph.owner[at]));
+    owners.extend(recounted.iter().flat_map(|recounted| recounted.emptied.iter().copied()));
     if !flipped.is_empty() {
         owners.extend((0..graph.out.len()).filter(|&at| graph.out[at].iter().any(|to| flipped.contains(to))).map(|at| graph.owner[at]));
     }
@@ -391,9 +418,12 @@ fn refile(state: &mut State, layers: &[Layer], snapshot: &Listed, moved: &[Strin
     }
     Ok(Derived {
         packages: owners.len() as u32,
-        graph: imports || loads || parses,
+        graph: imports || loads || parses || recounted.is_some(),
         tables,
         closures: closures != graph.closures,
-        shipped: !flipped.is_empty() || catalogued != graph.catalogued,
+        shipped: !flipped.is_empty()
+            || catalogued != graph.catalogued
+            || recounted.is_some_and(|recounted| recounted.listed)
+            || added.iter().any(|&at| !graph.test[at]),
     })
 }

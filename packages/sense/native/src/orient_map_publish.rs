@@ -59,7 +59,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
     if let (Some((head, basis)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted).map_err(fail)? {
+        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }

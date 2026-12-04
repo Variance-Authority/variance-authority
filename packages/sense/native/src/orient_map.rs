@@ -184,7 +184,7 @@ pub struct OrientMapPrepared {
     /// order. The map is one file, so a page that changed rewrites it whole.
     pub rewritten: Option<String>,
     /// When an update from what moved was refused and the map folded whole,
-    /// why, as a clause: `a file was added or is no longer counted`.
+    /// why, as a clause: `a package's name or what it offers moved`.
     pub refused: Option<String>,
     /// The line `variance index` prints for this map, whoever prints it.
     pub line: String,
@@ -329,6 +329,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
 }
 #[path = "orient_map_part.rs"]
 mod part;
+#[path = "orient_map_counted.rs"]
+mod counted;
 #[path = "orient_map_written.rs"]
 mod written;
 

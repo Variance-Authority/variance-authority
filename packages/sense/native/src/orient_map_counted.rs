@@ -1,0 +1,214 @@
+//! Which files the code map counts after an update, when a file was added to
+//! a package or deleted from one: the graph the last fold left
+//! (`orient_map_state.rs`) is numbered again around the files that came and
+//! went, rather than folded.
+//!
+//! A counted file is one the chain holds a record of, git lists, a package
+//! owns, and git does not mark output (`start` in `orient_map_inputs.rs`,
+//! `finish` in `orient_map_read.rs`). Each moved file is asked the first three
+//! again. Which package owns a path and whether git marks it output stand for
+//! a file counted or marked before, since a manifest or a `.gitattributes`
+//! that moved refuses the update first; only a file new to both is asked git.
+//! A file whose record imports one that came or went is read again, since
+//! whether its target is counted moved: the index names those
+//! (`chain_lookup::importers`). And where a manifest offers files, the entries
+//! are resolved again over the files counted now, as the fold resolves them,
+//! with what that resolution read noted for the next keep.
+
+// compass: variance-authority.reach.relations
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use rayon::prelude::*;
+
+use super::*;
+use super::part::Refused;
+use crate::order::code_unit;
+use crate::orient_map_read::{kept_entries, ByPath};
+use crate::orient_map_state::State;
+use crate::package_owners::nearest;
+use crate::publication_inputs::{Look, Seen};
+
+/// How the counted files moved.
+pub(super) struct Recounted {
+    /// Files counted now that were not, at their positions now.
+    pub(super) added: Vec<usize>,
+    /// The packages of the files counted before that are not now.
+    pub(super) emptied: Vec<u32>,
+    /// Whether a file no longer counted was shipped or a catalog showed it.
+    pub(super) listed: bool,
+    /// Counted files whose records import a file that came or went.
+    pub(super) importers: Vec<usize>,
+    /// Whether the counted files or a package's entries moved.
+    pub(super) moved: bool,
+    /// What the entries were resolved from again, when they were.
+    pub(super) resolved: Option<Option<Inputs>>,
+}
+
+/// What the fold would resolve the entries with, and the inputs it noted.
+pub(super) struct Resolving<'a> {
+    pub(super) tsconfig: &'a Tsconfig,
+    pub(super) unmarked: bool,
+    pub(super) kept: Option<&'a Inputs>,
+}
+
+/// Count the moved files again and number the graph around those that came
+/// or went; `None` when every moved file stays as counted as it was.
+pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot: &Listed, moved: &[String], resolving: Resolving) -> Result<Option<Recounted>, Refused> {
+    let found = |list: &[String], path: &str| list.binary_search_by(|probe| code_unit(probe, path)).ok();
+    let (mut removed, mut unmade, mut asked) = (Vec::new(), Vec::new(), Vec::new());
+    {
+        let directories = directories_of(&state.manifests);
+        for path in moved {
+            let countable = snapshot.lists(path) && crate::chain_lookup::record(layers, path).is_some() && nearest(&directories, path).is_some();
+            if let Some(at) = found(&state.graph.paths, path) {
+                if !countable {
+                    removed.push(at);
+                }
+            } else if let Some(at) = found(&state.made, path) {
+                if !countable {
+                    unmade.push(at);
+                }
+            } else if countable {
+                asked.push(path.as_str());
+            }
+        }
+    }
+    if removed.is_empty() && unmade.is_empty() && asked.is_empty() {
+        return Ok(None);
+    }
+    let marked = if resolving.unmarked || asked.is_empty() { HashSet::new() } else { marked(root, &asked).ok_or(Refused::Unmarked)? };
+    let added: Vec<String> = asked.iter().filter(|path| !marked.contains(**path)).map(|path| (*path).to_owned()).collect();
+    let made_moved = !unmade.is_empty() || added.len() != asked.len();
+    unmade.sort_unstable();
+    for at in unmade.into_iter().rev() {
+        state.made.remove(at);
+    }
+    state.made.extend(marked);
+    state.made.sort_unstable_by(|a, b| code_unit(a, b));
+
+    let came_or_went: Vec<String> = removed.iter().map(|&at| state.graph.paths[at].clone()).chain(added.iter().cloned()).collect();
+    let by_path = ByPath::new();
+    let (emptied, listed) = renumber(state, &removed, &added, &by_path);
+    let graph = &state.graph;
+    let mut importers: Vec<usize> = came_or_went
+        .par_iter()
+        .flat_map_iter(|path| crate::chain_lookup::importers(layers, path).into_iter().map(|(file, _)| file))
+        .filter_map(|file| found(&graph.paths, file))
+        .collect();
+    importers.sort_unstable();
+    importers.dedup();
+    let added: Vec<usize> = added.iter().filter_map(|path| found(&graph.paths, path)).collect();
+
+    let resolved = state.manifests.iter().any(|package| !package.offers.is_empty()).then(|| resolve(state, root, snapshot, &resolving, &by_path));
+    let mut entries_moved = false;
+    if let Some((entries, _)) = &resolved {
+        entries_moved = *entries != state.graph.entries;
+        state.graph.entries.clone_from(entries);
+    }
+    Ok(Some(Recounted {
+        moved: !came_or_went.is_empty() || entries_moved || made_moved,
+        added,
+        emptied,
+        listed,
+        importers,
+        resolved: resolved.map(|(_, inputs)| inputs),
+    }))
+}
+
+/// Which of `paths` git marks generated or vendored, as the fold's
+/// `:(attr:…)` pathspecs mark them: the attribute set, not given a value.
+/// `check-attr` answers for these paths alone.
+fn marked(root: &str, paths: &[&str]) -> Option<HashSet<String>> {
+    let mut asked: Vec<u8> = Vec::new();
+    for path in paths {
+        asked.extend_from_slice(path.as_bytes());
+        asked.push(0);
+    }
+    let said = crate::git::git(root, &["check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored"], Some(asked))?;
+    let fields: Vec<&[u8]> = said.split(|&byte| byte == 0).collect();
+    Some(fields.as_chunks::<3>().0.iter().filter(|said| said[2] == b"set").map(|said| String::from_utf8_lossy(said[0]).into_owned()).collect())
+}
+
+/// Number the graph again with the files at `removed` gone and `added` in
+/// place, each at its code-unit position. A node past the counted files is a
+/// leaf, and keeps its number past the new count; what an added file and an
+/// importer read is the caller's to read. Returns the packages that lost a
+/// file, and whether a file gone was shipped or catalogued.
+fn renumber(state: &mut State, removed: &[usize], added: &[String], by_path: &ByPath) -> (Vec<u32>, bool) {
+    let graph = &mut state.graph;
+    let gone: HashSet<usize> = removed.iter().copied().collect();
+    let catalogued: HashSet<usize> = graph.catalogued.iter().copied().collect();
+    let emptied: Vec<u32> = removed.iter().map(|&at| graph.owner[at]).collect();
+    let listed = removed.iter().any(|&at| !graph.test[at] || catalogued.contains(&at));
+    let old = graph.paths.len();
+    let mut paths: Vec<String> = graph.paths.iter().enumerate().filter(|(at, _)| !gone.contains(at)).map(|(_, path)| path.clone()).chain(added.iter().cloned()).collect();
+    paths.sort_unstable_by(|a, b| code_unit(a, b));
+    let counted = paths.len();
+    let remap: Vec<Option<usize>> =
+        graph.paths.iter().enumerate().map(|(at, path)| (!gone.contains(&at)).then(|| paths.binary_search_by(|probe| code_unit(probe, path)).ok()).flatten()).collect();
+    let node = |n: u32| if (n as usize) < old { remap[n as usize].map(|to| to as u32) } else { Some(n - old as u32 + counted as u32) };
+    let position = |at: &usize| remap[*at];
+
+    let mut owner = vec![0; counted];
+    let mut lines = vec![None; counted];
+    let (mut parsed, mut named, mut test) = (vec![false; counted], vec![false; counted], vec![false; counted]);
+    let (mut out, mut loads) = (vec![Vec::new(); counted], vec![Vec::new(); counted]);
+    for (at, to) in remap.iter().enumerate() {
+        let Some(to) = *to else { continue };
+        (owner[to], lines[to], parsed[to], named[to], test[to]) = (graph.owner[at], graph.lines[at], graph.parsed[at], graph.named[at], graph.test[at]);
+        out[to] = graph.out[at].iter().filter_map(position).collect();
+        loads[to] = graph.loads[at].iter().filter_map(|&n| node(n)).collect();
+    }
+    {
+        let directories = directories_of(&state.manifests);
+        for path in added {
+            let at = paths.binary_search_by(|probe| code_unit(probe, path)).expect("an added file is among the counted");
+            owner[at] = nearest(&directories, path).expect("an added file has a package");
+            named[at] = by_path.named(path, &state.manifests[owner[at] as usize].directory);
+        }
+    }
+    let entries = graph.entries.iter().map(|entries| entries.iter().filter_map(position).collect()).collect();
+    let roots = graph.roots.iter().filter_map(position).collect();
+    let catalogued = graph.catalogued.iter().filter_map(position).collect();
+    let graph = &mut state.graph;
+    (graph.paths, graph.owner, graph.lines, graph.parsed, graph.named, graph.test) = (paths, owner, lines, parsed, named, test);
+    (graph.out, graph.loads, graph.entries, graph.roots, graph.catalogued) = (out, loads, entries, roots, catalogued);
+    (emptied, listed)
+}
+
+/// Each package's directory, `''` at the root, by its position.
+fn directories_of(manifests: &[crate::package_owners::Package]) -> HashMap<&str, u32> {
+    manifests.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect()
+}
+
+/// Each package's entries over the files counted now, resolved as the fold
+/// resolves them (`declared` in `orient_map_entries.rs`, over the counted
+/// files and the ones git marks output, then those dropped), and the inputs
+/// the fold would note: `None` where it would vouch for none.
+fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath) -> (Vec<Vec<usize>>, Option<Inputs>) {
+    let graph = &state.graph;
+    let mut all: Vec<&str> = graph.paths.iter().chain(&state.made).map(String::as_str).collect();
+    all.sort_unstable_by(|a, b| code_unit(a, b));
+    let counted: HashMap<&str, usize> = all.iter().enumerate().map(|(at, path)| (*path, at)).collect();
+    let directories = directories_of(&state.manifests);
+    let found = |path: &str| graph.paths.binary_search_by(|probe| code_unit(probe, path)).ok();
+    let owner: Vec<u32> = all.iter().map(|path| found(path).map_or_else(|| nearest(&directories, path).unwrap_or(0), |at| graph.owner[at])).collect();
+    let kept: Vec<bool> = all.iter().map(|path| found(path).is_some()).collect();
+
+    let seen = Arc::new(Seen::default());
+    let attributes = crate::held_listing::attribute_inputs(root).map(|inputs| inputs.iter().for_each(|input| seen.disk(input, Look::Whole)));
+    let checkout = crate::resolve::checkout_root(Path::new(root));
+    let emitted = Emitted::listed(&checkout, Some(Arc::clone(&snapshot.files))).seeing(Arc::clone(&seen));
+    let resolvers = Resolvers::over(resolving.tsconfig.clone(), None, emitted);
+    let offering: Vec<&crate::package_owners::Package> = state.manifests.iter().collect();
+    let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner, &resolvers);
+    drop(resolvers);
+    let entries = kept_entries(declared, &kept, &state.shown, by_path);
+    let inputs = resolving.kept.filter(|_| attributes.is_some() && !resolving.unmarked).map(|kept| {
+        let (disk, listed) = seen.taken(&checkout);
+        Inputs { env: kept.env.clone(), tsconfig: kept.tsconfig.clone(), disk, listed }
+    });
+    (entries, inputs)
+}
