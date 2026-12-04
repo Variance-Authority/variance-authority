@@ -26,13 +26,20 @@ const json = async (root: string, ...argv: string[]) => {
   return JSON.parse(out) as { unguarded: Row[]; effectsUnread?: { file: string; reason: string }[]; counts: Record<string, number> };
 };
 
-/** A checkout whose later commit adds `tally.ts` as `lines`, each function a region of the record no case entered. */
-const tallied = (lines: readonly string[], functions: readonly (readonly [string, number, number])[], unreadSuite?: string) => {
+/**
+ * A checkout whose later commit adds `tally.ts` as `lines`, and `add`'s other files, each function a region of the
+ * record no case entered; `edited` is committed after the record.
+ */
+const tallied = (
+  lines: readonly string[], functions: readonly (readonly [string, number, number])[],
+  options: { readonly unreadSuite?: string; readonly add?: Readonly<Record<string, string>>; readonly edited?: Readonly<Record<string, string>> } = {},
+) => {
   const index = { ...INDEX, modules: [...INDEX.modules, { file: TALLY, blocks: functions.map(([name, from, to]) => block(name, from, to, [])) }] };
   return checkout({
-    ...(unreadSuite === undefined ? {} : { suites: { unit: INDEX, [unreadSuite]: null } }),
-    later: { pay: PAY, add: { [TALLY]: [...lines, ''].join('\n') }, suites: { unit: index } },
-  });
+    ...(options.unreadSuite === undefined ? {} : { suites: { unit: INDEX, [options.unreadSuite]: null } }),
+    later: { pay: PAY, add: { ...options.add, [TALLY]: [...lines, ''].join('\n') }, suites: { unit: index } },
+    ...(options.edited === undefined ? {} : { edited: options.edited }),
+  } as Parameters<typeof checkout>[0]);
 };
 
 describe('variance grow, observability holes', () => {
@@ -111,7 +118,7 @@ describe('variance grow, observability holes', () => {
   });
 
   it('keeps under Unknown a hole the record cannot place, with what the record says of it and the move that exposes it', async () => {
-    const root = await tallied(['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'], [['add', 2, 4]], 'integration');
+    const root = await tallied(['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'], [['add', 2, 4]], { unreadSuite: 'integration' });
     const { out } = await grow(root, '--file', TALLY);
 
     expect(out).toMatch(/^Unknown: .*\n {2}[0-9a-f]{10} packages\/a\/src\/tally\.ts:2-4 unknown function add, package a, area, expose\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n {4}writes module state and returns nothing: return the value it writes$/mu);
@@ -125,5 +132,36 @@ describe('variance grow, observability holes', () => {
 
     expect(answer.effectsUnread).toEqual([{ file: TALLY, reason: 'it does not parse' }]);
     expect(out).toContain(`\nEffects not read: ${TALLY}: it does not parse, so a row of it may be an observability hole offered as a test.\n`);
+  });
+
+  it('reads what a function does in the text the record was cut from, not in a later one that added a sibling reading the state', async () => {
+    const lines = ['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'];
+    const root = await tallied(lines, [['add', 2, 4]], { edited: { [TALLY]: [...lines, 'export function current(): number {', '  return total;', '}', ''].join('\n') } });
+
+    expect((await json(root, '--file', TALLY)).unguarded).toEqual([expect.objectContaining({ name: 'add', move: 'expose', unobserved: [{ effect: 'module-state', expose: 'return' }] })]);
+  });
+
+  it('counts a read handed to an import of the repository\'s own source as shown, and one handed to a package as not', async () => {
+    const root = await tallied([
+      "import { log } from 'pino';",
+      "import { note } from './note';",
+      'export function packaged(): void {',
+      '  log(Date.now());',
+      '}',
+      'export function own(): void {',
+      '  note(Date.now());',
+      '}',
+    ], [['packaged', 3, 5], ['own', 6, 8]], { add: { 'packages/a/src/note.ts': 'export function note(at: number): void {\n  void at;\n}\n' } });
+
+    expect((await json(root, '--file', TALLY)).unguarded.map((row) => [row.name, row.move])).toEqual([['packaged', 'expose'], ['own', 'pin']]);
+  });
+
+  it('says nothing of the effects of a file under `--since` that is not a module', async () => {
+    const root = await checkout({ refundEdited: true });
+    const answer = await json(root, '--since', 'HEAD~1');
+    const { out } = await grow(root, '--since', 'HEAD~1');
+
+    expect(answer.effectsUnread).toEqual([]);
+    expect(out).not.toContain('Effects not read');
   });
 });

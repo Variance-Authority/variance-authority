@@ -9,7 +9,7 @@ import type { GrowRejection } from '@variance-authority/sense/test-selection';
 import type { GrowClosed } from './grow-closes.js';
 import { plural } from '@variance-authority/help/tools';
 import { UNREPORTED, unpassedAttempt } from '@variance-authority/sense';
-import { countLine, EXPOSE, place } from './grow-text.js';
+import { countLine, exposing, place } from './grow-text.js';
 
 /** Say the verdict as asked. */
 export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): string {
@@ -68,7 +68,7 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
       return `${failed} ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
     }
     case 'unexposed': {
-      const moves = [...new Set((answer.region.unobserved ?? []).map((one) => EXPOSE[one.effect]))];
+      const moves = [...new Set((answer.region.unobserved ?? []).map(exposing))];
       return `no test can see what the region does until it is exposed: ${moves.join('; ')}. Expose it, then write the test.`;
     }
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';

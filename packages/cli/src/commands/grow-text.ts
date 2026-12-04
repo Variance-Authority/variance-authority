@@ -114,13 +114,18 @@ const DOES: Readonly<Record<Unobserved['effect'], string>> = {
   fetch: 'calls `fetch` directly',
 };
 
-/** The move that would let a test see what an observability hole does. */
-export const EXPOSE: Readonly<Record<Unobserved['effect'], string>> = {
-  'module-state': 'return the value it writes',
-  clock: 'take the clock as a function argument',
-  random: 'take the random source as a function argument',
-  fetch: 'take `fetch` as a function argument',
+/** What an effect's argument stands in for, when the move is to take it as one. */
+const SOURCE: Readonly<Record<Unobserved['effect'], string>> = {
+  'module-state': 'the module state',
+  clock: 'the clock',
+  random: 'the random source',
+  fetch: '`fetch`',
 };
+
+/** The move that would let a test see one effect of an observability hole, by the `expose` the area names. */
+export function exposing(one: Unobserved): string {
+  return one.expose === 'return' ? 'return the value it writes' : `take ${SOURCE[one.effect]} as a function argument`;
+}
 
 /** An unguarded region: its id, place and kind, what the record says of it, and for a hole, what would expose each effect. */
 function row(region: GrowRegion): readonly string[] {
@@ -128,7 +133,7 @@ function row(region: GrowRegion): readonly string[] {
   return [
     `  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === undefined || region.move === 'none' ? '' : `, ${region.move}`}`,
     `    ${said(region)}`,
-    ...(region.unobserved ?? []).map((one) => `    ${DOES[one.effect]}: ${EXPOSE[one.effect]}`),
+    ...(region.unobserved ?? []).map((one) => `    ${DOES[one.effect]}: ${exposing(one)}`),
   ];
 }
 

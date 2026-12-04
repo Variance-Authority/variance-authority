@@ -507,24 +507,32 @@ it, which is not the same as no test running it. An unguarded function that
 returns no value and assigns, updates or deletes a module-scope binding or a
 member of one, or calls the global clock (`Date.now()`, `new Date()`,
 `Date()`, `performance.now()`), random source (`Math.random()`,
-`crypto.getRandomValues()`, `crypto.randomUUID()`) or `fetch` (`globalThis.fetch`
-and `window.fetch` too) without handing the result to a call, is an
+`crypto.getRandomValues()`, `crypto.randomUUID()`) or `fetch`, read bare or
+through `globalThis`, `window` or `self`, without handing the result on, is an
 *observability hole*: no test can see what it does, so its move is `expose`,
 never a test to write. Each line under its row names the effect and the move
 that would expose it: return the value it writes for module state, and take
 the clock, the random source or `fetch` as a function argument for the others.
 A write a test can still see is no hole: one to an exported binding, or to a
-binding a function that returns a value or is exported reads. A read is handed
-on only to a call of an import, a parameter or a declared function, which a
-test can replace; handing it to a global or a module value, as
-`Math.floor(Math.random() * n)` does, is not. A parameter, local or import of
-the clock's, random source's or `fetch`'s name is not the global. The holes
+binding a function that returns a value or is exported reads, in its own body
+or a callback inside it. A write to a member of an imported binding is that
+module's state, not this one's. A read is handed on only to a call of an
+import of the repository's own source, a parameter, a declared function or a
+function the module binds to a `const`, which a test can replace, directly or
+through a local it was kept in first; handing it to a package's import, a
+global or a module value, as `Math.floor(Math.random() * n)` does, is not. A
+read in a parameter's default is the seam itself, not a direct read. A
+parameter, local or import of the clock's, random source's or `fetch`'s name is
+not the global. What a function does is read in the text the record of its
+rows was cut from, so the row and its effects come from one text, and only in
+a JavaScript or TypeScript module: a Markdown file, or one the text no longer
+holds, has no functions to read. The holes
 are listed under "Observability holes", after the unguarded rows; one the
 record cannot place stays under "Unknown". `--format json` keeps them in
 `unguarded`, each with `move: "expose"` and its `unobserved` effects, and the
 last line counts them apart. An asked file whose effects were not read, because
-the checkout does not hold it or it does not parse, is named on a line of its
-own, and `effectsUnread` in the JSON: a row of it may be a hole offered as a test. Under `--since`, a changed
+that text could not be read or does not parse, or holds no function where the
+record has one, is named on a line of its own, and `effectsUnread` in the JSON: a row of it may be a hole offered as a test. Under `--since`, a changed
 line no region of the record holds, such as a function written after the
 recording, is said there too, per file: `changed since the record; no region
 of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run

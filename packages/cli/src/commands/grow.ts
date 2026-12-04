@@ -6,13 +6,14 @@
  * `growReadings` reads every suite's record over the whole of each asked file,
  * through the record reading `covering` shares (`covering-read.ts`);
  * `regionEffects` reads what each asked file's functions do that no test sees,
+ * in the text the reading that frames the file was cut from,
  * `growArea` decides what each region licenses, `growRefusal` whether the
  * area licenses nothing, and `citedTests` says where each cited test is
  * declared. This file reads the arguments and calls them, and `grow --closes`
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { growArea, regionEffects, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
+import { framesOf, growArea, regionEffects, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
@@ -35,8 +36,11 @@ export interface AreaRead extends GrowReadings {
 export async function readArea(request: ParsedGrow): Promise<AreaRead> {
   const read = await growReadings(request);
   const { area, readings, records, refused } = read;
+  // A file's rows are said in the reading that frames it, so what its functions do is read in the text that reading was cut from.
+  const frames = framesOf(readings);
+  const cuts = new Map(area.map((file) => [file, frames.has(file) ? readings[frames.get(file)!]!.cut : undefined]));
   const ask: GrowAsk = {
-    packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite), effects: regionEffects(request.root, area),
+    packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite), effects: regionEffects(request.root, cuts),
   };
   const said = growArea(readings, ask);
   const refusal = growRefusal(said, area, readings, records);

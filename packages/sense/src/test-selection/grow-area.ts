@@ -78,8 +78,9 @@ export interface GrowAsk {
    */
   readonly unread?: readonly string[];
   /**
-   * Per asked file, its functions that write module state or read the clock, a random source or `fetch` directly
-   * (`regionEffects`), or why that was not read. A file absent here was not asked about.
+   * Per asked module, what each of its functions does that no test sees (`regionEffects`), read in the text the record
+   * of its rows was cut from, or why that was not read. A file absent here is not a module, or that text does not hold
+   * it. A function row whose address the text read holds no entry for was not read either, and is named so.
    */
   readonly effects?: ReadonlyMap<string, readonly RegionEffects[] | { readonly unread: string }>;
 }
@@ -222,6 +223,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
       ? [reading.suite ?? `reading ${at + 1}`] : []),
   ])];
   const regions = new Map<string, GrowRegion>();
+  const unaddressed: { file: string; reason: string }[] = [];
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
@@ -238,7 +240,12 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     const suites = unreadOf(row.file);
     const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
     const effects = ask.effects?.get(row.file);
-    const unobserved = unobservedOf(effects === undefined || 'unread' in effects ? undefined : effects.find((one) => one.address === row.region.address));
+    const read = effects === undefined || 'unread' in effects ? undefined : effects.find((one) => one.address === row.region.address);
+    // A function the record holds and the text read does not was not read: absent is not empty.
+    if (effects !== undefined && !('unread' in effects) && read === undefined && row.region.kind === 'function') {
+      unaddressed.push({ file: row.file, reason: `the text read holds no function \`${row.region.name}\` where the record does` });
+    }
+    const unobserved = unobservedOf(read);
     const region: GrowRegion = {
       id: growId(row.file, row.key), ...base, ...unread,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
@@ -290,7 +297,8 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     unplaced: scopes === undefined ? unplacedOf(readings, frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
-    effectsUnread: [...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])).sort((one, other) => codeUnitOrder(one.file, other.file)),
+    effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
+      .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
   return { area, regions };
 }

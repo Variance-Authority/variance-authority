@@ -185,7 +185,10 @@ describe('the regions an area holds, and what guards each', () => {
   });
 
   it('gives an unguarded region whose effect no test can see the move `expose`, keeps it in the one ranked list, and counts it apart', () => {
-    const effects = new Map([['a/pay.ts', [{ address: 'refund\0entry\0' + '1', returns: false, writes: true, clock: true, random: false, fetch: false }]]]);
+    const effects = new Map([['a/pay.ts', [
+      { address: 'fee\0entry\0' + '1', returns: true, writes: false, clock: false, random: false, fetch: false },
+      { address: 'refund\0entry\0' + '1', returns: false, writes: true, clock: true, random: false, fetch: false },
+    ]]]);
     const answer = growArea([reading('a/pay.ts', [region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])])], { ...ask, effects });
 
     expect(answer.unguarded.map((row) => [row.name, row.move, row.unobserved])).toEqual([
@@ -195,6 +198,14 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer).not.toHaveProperty('holes');
     expect(growCounts(answer)).toMatchObject({ regions: 2, holes: 1 });
     expect(answer.effectsUnread).toEqual([]);
+  });
+
+  it('says a function region the text read does not hold was not read, rather than that it is no hole', () => {
+    const effects = new Map([['a/pay.ts', [{ address: 'fee\0entry\0' + '1', returns: true, writes: false, clock: false, random: false, fetch: false }]]]);
+    const answer = growArea([reading('a/pay.ts', [region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])])], { ...ask, effects });
+
+    expect(answer.unguarded.map((row) => [row.name, row.move])).toEqual([['fee', 'pin'], ['refund', 'pin']]);
+    expect(answer.effectsUnread).toEqual([{ file: 'a/pay.ts', reason: 'the text read holds no function `refund` where the record does' }]);
   });
 
   it('says which asked files\' effects were not read, and offers their regions as tests', () => {

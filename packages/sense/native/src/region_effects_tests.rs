@@ -1,9 +1,16 @@
 use super::*;
 
 fn effects(source: &str) -> Vec<(String, [bool; 5])> {
-    effects_of(source, "f.ts")
+    handing_to(source, &[])
+}
+
+/// The functions that write module state or read directly, when the imports of `own` land on the repository's own source.
+fn handing_to(source: &str, own: &[&str]) -> Vec<(String, [bool; 5])> {
+    let own: Vec<String> = own.iter().map(|source| (*source).to_owned()).collect();
+    effects_of(source, "f.ts", &own)
         .expect("it parses")
         .into_iter()
+        .filter(|it| it.writes || it.clock || it.random || it.fetch)
         .map(|it| (it.address.split('\0').next().unwrap_or_default().to_owned(), [it.returns, it.writes, it.clock, it.random, it.fetch]))
         .collect()
 }
@@ -50,7 +57,7 @@ fn a_write_inside_a_nested_function_is_that_function_s_and_a_local_of_the_same_n
 #[test]
 fn the_address_is_the_one_the_case_index_carries_the_region_by() {
     let source = "let n = 0;\nexport function f() { n = 1; }\n";
-    let found = effects_of(source, "f.ts").expect("it parses");
+    let found = effects_of(source, "f.ts", &[]).expect("it parses");
     let block = cut(source, "f.ts", false).expect("it cuts").blocks.into_iter().find(|block| block.name == "f").expect("f is a region");
     assert_eq!(found[0].address, format!("f\0{}\01", block.path));
 }
@@ -63,13 +70,13 @@ fn a_site_after_text_that_is_not_ascii_lands_in_its_own_function() {
 
 #[test]
 fn a_module_that_does_not_parse_has_no_answer() {
-    assert_eq!(effects_of("export const = ;", "f.ts"), None);
+    assert_eq!(effects_of("export const = ;", "f.ts", &[]), None);
 }
 
 #[test]
-fn a_direct_read_is_handed_on_only_to_an_import_a_parameter_or_a_function_declaration() {
+fn a_direct_read_is_handed_on_only_to_an_own_import_a_parameter_or_a_function_declaration() {
     let source = "import { log } from './log';\nfunction note(at: number): void {}\nexport function imported() { log(Date.now()); }\nexport function passed(record: (at: number) => void) { record(Date.now()); }\nexport function declared() { note(Date.now()); }\nexport function member() { log.info(Date.now()); }\n";
-    assert_eq!(effects(source), []);
+    assert_eq!(handing_to(source, &["./log"]), []);
 }
 
 #[test]
@@ -134,8 +141,63 @@ fn a_write_only_a_function_that_returns_nothing_and_is_not_exported_reads_is_uns
 }
 
 #[test]
-fn a_returning_function_reading_a_local_of_the_same_name_withholds_the_hole_rather_than_adding_one() {
-    // The module's own walk does not resolve shadowing: a read of the name counts, which can only withhold a hole.
+fn a_returning_function_reading_a_local_of_the_same_name_does_not_show_the_write() {
     let source = "let total = 0;\nexport function add(n: number) { total += n; }\nexport function local() { const total = 1; return total; }\n";
+    assert_eq!(effects(source), [("add".to_owned(), [false, true, false, false, false])]);
+}
+
+#[test]
+fn a_direct_read_handed_to_a_package_import_is_not_handed_on_and_one_to_a_const_arrow_of_the_module_is() {
+    let source = "import { log } from 'pino';\nimport { note } from './note';\nconst record = (at: number) => { void at; };\nexport function packaged() { log(Date.now()); }\nexport function local() { record(Date.now()); }\nexport function own() { note(Date.now()); }\n";
+    assert_eq!(handing_to(source, &["./note"]), [("packaged".to_owned(), [false, false, true, false, false])]);
+}
+
+#[test]
+fn a_read_inside_a_callback_credits_the_function_around_it_that_returns() {
+    let source = "let items: number[] = [];\nexport function add(n: number) { items = [...items, n]; }\nexport function sum() { let s = 0; items.forEach((i) => { s += i; }); return s; }\n";
     assert_eq!(effects(source), []);
+}
+
+#[test]
+fn an_anonymous_default_export_reading_the_binding_shows_the_write() {
+    let source = "let total = 0;\nexport function add(n: number) { total += n; }\nexport default function () { console.log(total); }\n";
+    assert_eq!(effects(source), []);
+}
+
+#[test]
+fn a_read_in_a_parameter_default_is_the_seam_not_a_direct_read() {
+    let source = "export function tick(now = Date.now()) { console.log(now); }\n";
+    assert_eq!(effects(source), []);
+}
+
+#[test]
+fn a_read_kept_in_a_local_and_handed_to_a_recorded_call_is_handed_on_and_one_handed_to_a_global_is_not() {
+    let source = "import { report } from './report';\nexport function kept() { const t = Date.now(); report(t); }\nexport async function awaited() { const r = await fetch('/a'); report(r); }\nexport function logged() { const t = Date.now(); console.log(t); }\n";
+    assert_eq!(handing_to(source, &["./report"]), [("logged".to_owned(), [false, false, true, false, false])]);
+}
+
+#[test]
+fn a_write_to_a_member_of_an_imported_binding_is_not_this_module_s_state() {
+    let source = "import { state } from './s';\nexport function bump() { state.count += 1; }\n";
+    assert_eq!(effects(source), []);
+}
+
+#[test]
+fn the_clock_and_random_sources_read_through_global_this_are_direct_reads() {
+    let source = "export function a() { globalThis.Date.now(); }\nexport function b() { globalThis.Math.random(); }\nexport function c() { globalThis.crypto.randomUUID(); }\n";
+    assert_eq!(
+        effects(source),
+        [
+            ("a".to_owned(), [false, false, true, false, false]),
+            ("b".to_owned(), [false, false, false, true, false]),
+            ("c".to_owned(), [false, false, false, true, false]),
+        ]
+    );
+}
+
+#[test]
+fn every_function_region_of_the_text_is_answered_and_one_doing_nothing_says_so() {
+    let found = effects_of("export function a() { return 1; }\nexport function b() {}\n", "f.ts", &[]).expect("it parses");
+    let named: Vec<(&str, bool)> = found.iter().map(|it| (it.address.split('\0').next().unwrap_or_default(), it.returns || it.writes || it.clock || it.random || it.fetch)).collect();
+    assert_eq!(named, [("a", true), ("b", false)]);
 }
