@@ -534,9 +534,7 @@ files take 2.53 ms against 3.71, 500 take 7.83 against 10.34, 800 take 12.54
 against 15.59, and 2,000 take 28.91 against 38.41. That saving, about 5 µs a
 file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
-against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
-machine whose endpoint agent inspects every open are where the store should win
-most, and neither is measured here. Below the crossover a scan reads from disk,
+against 10.18), and at 2,000 it takes 30.20 against 58.58. Below the crossover a scan reads from disk,
 where the chunked pipeline overlaps the next open with the current parse. Both
 give the same answers, and the incremental table below is all below it.
 

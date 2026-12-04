@@ -40,7 +40,8 @@
 import { cpuUsage } from 'node:process';
 import { resolve } from 'node:path';
 import { native } from '../dist/addon.js';
-import { corpusModules } from './corpus-modules.mjs';
+import { trackedIn } from '../../../tools/modules.mjs';
+import { MODULE_EXTENSIONS } from '../dist/read.js';
 
 /** Every file, however large: both widths must be given the same bytes. */
 const NO_CAP = 0xffffffff;
@@ -64,7 +65,7 @@ if (addon === undefined) {
   process.exit(1);
 }
 
-const files = await corpusModules(root);
+const files = trackedIn(root, ...MODULE_EXTENSIONS.map((end) => `*${end}`));
 
 if (files.length === 0) {
   console.error(`no module files under ${root}`);
