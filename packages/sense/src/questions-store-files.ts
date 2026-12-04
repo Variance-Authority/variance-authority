@@ -1,13 +1,16 @@
 /**
  * The questions' store on disk, as a reader opens it: a log whose manifest,
  * at `<index>.help.bin`, names two segments — the rows, then the head
- * (`help_store_files.rs` is the addon's side of the same reading).
+ * (`help_store_files.rs` is the addon's side of the same reading). The
+ * index's chain reader opens it ({@link followLog}), holding each segment
+ * as an open file.
  */
 
 // compass: variance-authority.report.agent-surface
 
-import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
-import { decodeManifest, segmentPath } from './immutable-log.js';
+import { closeSync, fstat, open } from 'node:fs';
+import { promisify } from 'node:util';
+import { followLog, segmentPath, type SegmentOpener } from './immutable-log.js';
 
 /** One of the two files a questions store names, open. */
 export interface QuestionsStoreFile {
@@ -26,46 +29,39 @@ export interface QuestionsStoreFiles {
   close(): void;
 }
 
-/**
- * Open the files the questions store at `at` names, the head first. Throws the
- * file system's own `ENOENT` when nothing is published there, and "not a
- * questions store of this version" when the manifest does not name a rows
- * segment and a head segment, or either is of another length than it names: a
- * single-file store of an earlier version is not read, and is published again.
- * A segment gone from under a manifest that moved since it was read was
- * replaced by the writer that moved it, and the manifest is read again.
- */
-export function openQuestionsStore(at: string): QuestionsStoreFiles {
-  for (let tries = 0; ; tries++) {
-    const manifest = readFileSync(at);
-    try {
-      return opened(at, manifest);
-    } catch (error) {
-      if (tries === 2 || (error as NodeJS.ErrnoException).code !== 'ENOENT' || readFileSync(at).equals(manifest)) throw error;
-    }
-  }
-}
+const opened = promisify(open);
+const stat = promisify(fstat);
 
-function opened(at: string, manifest: Buffer): QuestionsStoreFiles {
-  const not = () => new Error('not a questions store of this version');
-  let references;
-  try { references = decodeManifest(manifest); } catch { throw not(); }
-  const [rows, head, ...more] = references;
-  if (rows === undefined || head === undefined || more.length !== 0) throw not();
-  const open: number[] = [];
-  const close = () => { for (const fd of open) closeSync(fd); };
-  try {
-    const [heldHead, heldRows] = [head, rows].map(({ digest, length }) => {
-      const path = segmentPath(at, digest);
-      const fd = openSync(path, 'r');
-      open.push(fd);
-      // The length is read off the file, not off its bytes: a reader asking whether a store is current reads no rows.
-      if (fstatSync(fd).size !== length) throw not();
-      return { path, fd, length, digest };
-    });
-    return { rows: heldRows!, head: heldHead!, close };
-  } catch (error) {
+/** A segment held open: its length is read off the file, not off its bytes, so a reader asking whether a store is current reads no rows. */
+const files: SegmentOpener<number> = {
+  async open(file) {
+    const fd = await opened(file, 'r');
+    try {
+      return { held: fd, length: (await stat(fd)).size };
+    } catch (error) {
+      closeSync(fd);
+      throw error;
+    }
+  },
+  release: closeSync,
+};
+
+/**
+ * Open the files the questions store at `at` names. Throws the file system's
+ * own `ENOENT` when nothing is published there, and "not a questions store of
+ * this version" when the manifest does not name a rows segment and a head
+ * segment, or either is missing or of another length than it names: a
+ * single-file store of an earlier version is not read, and is published again.
+ */
+export async function openQuestionsStore(at: string): Promise<QuestionsStoreFiles> {
+  const read = await followLog(at, files);
+  if (read.kind === 'none') throw read.error;
+  const held = read.kind === 'chain' ? read.segments : [];
+  const close = () => { for (const fd of held) closeSync(fd); };
+  if (read.kind !== 'chain' || read.references.length !== 2 || held.length !== 2) {
     close();
-    throw error;
+    throw new Error('not a questions store of this version');
   }
+  const [rows, head] = read.references.map(({ digest, length }, index) => ({ path: segmentPath(at, digest), fd: held[index]!, length, digest }));
+  return { rows: rows!, head: head!, close };
 }

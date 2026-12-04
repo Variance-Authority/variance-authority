@@ -462,8 +462,14 @@ or, under a sparse index, from the tree of the directory a sparse index lists
 as one entry. The source scan reads it the same way, and its record is the
 same whatever number of files a run reads. The package manifests that say which
 package owns a file, the resolver, the use lines of `ask uses --consumer`,
-`ask grep` and `ask orient`, with the case body it packs, and the journeys `variance index` walks from a recording read it the same way too. The workspace's member list is read from the
-disk, so a member the cone leaves out is not a package of its own.
+`ask grep` and `ask orient`, with the case body it packs, and the journeys
+`variance index` walks from a recording read it the same way too. So does the
+workspace's member list: a member the cone leaves out is listed from Git's
+index, its manifest, the `tsconfig.json` that maps a built entry back to
+source, and the source its entrypoints open are read from their blobs, a
+wildcard subpath such as `"./*": "./src/*.ts"` opens the files Git's index
+lists for it, and `ask packages`, `ask symbol`, `ask uses` and `ask search`
+name it as a full checkout of the same commit does.
 
 Checkout writes some blobs other than as committed: through a smudge filter,
 a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,

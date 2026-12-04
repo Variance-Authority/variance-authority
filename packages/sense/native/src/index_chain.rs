@@ -43,9 +43,31 @@ pub(crate) struct Reference {
     pub(crate) length: u64,
 }
 
+/// What a reader holds of a segment once it is open: its bytes, for a chain
+/// folded into answers, or the open file, for a store read in place. Either
+/// says its length, which [`segment`] checks against the manifest's.
+pub(crate) trait Segment: Sized + Send {
+    fn open(file: &str) -> std::io::Result<Self>;
+    fn length(&self) -> std::io::Result<u64>;
+    /// A file without the magic, which is its own single segment when it is bytes.
+    fn legacy(bytes: Vec<u8>) -> Option<Self>;
+}
+
+impl Segment for Vec<u8> {
+    fn open(file: &str) -> std::io::Result<Self> { std::fs::read(file) }
+    fn length(&self) -> std::io::Result<u64> { Ok(self.len() as u64) }
+    fn legacy(bytes: Vec<u8>) -> Option<Self> { Some(bytes) }
+}
+
+impl Segment for std::fs::File {
+    fn open(file: &str) -> std::io::Result<Self> { std::fs::File::open(file) }
+    fn length(&self) -> std::io::Result<u64> { Ok(self.metadata()?.len()) }
+    fn legacy(_: Vec<u8>) -> Option<Self> { None }
+}
+
 /// The valid prefix of a committed chain, oldest segment first.
-pub(crate) struct Chain {
-    pub segments: Vec<Vec<u8>>,
+pub(crate) struct Chain<S = Vec<u8>> {
+    pub segments: Vec<S>,
     /// Segments the manifest names past the first one that could not be used.
     pub dropped: u32,
     /// Whether the manifest moved under every read: `dropped` then counts
@@ -64,17 +86,24 @@ pub(crate) struct Chain {
 }
 
 impl Chain {
+    /// The bytes published at the chain's path, read once with the segments
+    /// they name, so a digest of them describes exactly this chain.
+    pub(crate) fn published(&self) -> &[u8] {
+        self.manifest.as_deref().or_else(|| self.segments.first().map(Vec::as_slice)).unwrap_or(&[])
+    }
+}
+
+impl<S> Chain<S> {
+    /// The manifest as read, when the file is one: the bytes a writer checks are still there.
+    pub(crate) fn manifest(&self) -> Option<&[u8]> {
+        self.manifest.as_deref()
+    }
+
     /// Segments lost to damage: a manifest that held still while one it named
     /// was missing. A read that lost the race to writers lost none, unless it
     /// kept nothing, which is no answer, late or not.
     pub(crate) fn damaged(&self) -> u32 {
         if self.moved && !self.segments.is_empty() { 0 } else { self.dropped }
-    }
-
-    /// The bytes published at the chain's path, read once with the segments
-    /// they name, so a digest of them describes exactly this chain.
-    pub(crate) fn published(&self) -> &[u8] {
-        self.manifest.as_deref().or_else(|| self.segments.first().map(Vec::as_slice)).unwrap_or(&[])
     }
 
     /// The digests of the base segments, oldest first, and how many there
@@ -96,6 +125,12 @@ const MOVED_ATTEMPTS: usize = 8;
 /// manifest that writer left, so only damage costs segments; a read the
 /// manifest moved under on every attempt keeps its prefix as `moved`.
 pub(crate) fn read_chain(path: &str) -> Result<Option<Chain>, String> {
+    open_chain(path)
+}
+
+/// [`read_chain`], holding each segment as `S`: the questions' store
+/// (`help_store_files.rs`) opens its segments as files and reads them in place.
+pub(crate) fn open_chain<S: Segment>(path: &str) -> Result<Option<Chain<S>>, String> {
     follow(|| read_chain_once(path), || match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -133,10 +168,10 @@ impl OpenedChain {
 
 /// `read_chain`'s retry, over a reader of the chain and of the manifest's
 /// current bytes.
-fn follow(
-    mut read: impl FnMut() -> Result<Option<Chain>, String>,
+fn follow<S>(
+    mut read: impl FnMut() -> Result<Option<Chain<S>>, String>,
     mut current: impl FnMut() -> Result<Option<Vec<u8>>, String>,
-) -> Result<Option<Chain>, String> {
+) -> Result<Option<Chain<S>>, String> {
     let mut attempt = 1;
     loop {
         let Some(mut chain) = read()? else { return Ok(None) };
@@ -151,18 +186,18 @@ fn follow(
     }
 }
 
-fn read_chain_once(path: &str) -> Result<Option<Chain>, String> {
+fn read_chain_once<S: Segment>(path: &str) -> Result<Option<Chain<S>>, String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("{path}: {error}")),
     };
     if !bytes.starts_with(MAGIC) {
-        return Ok(Some(Chain { segments: vec![bytes], dropped: 0, moved: false, manifest: None, references: Vec::new(), working: 0 }));
+        return Ok(Some(Chain { segments: S::legacy(bytes).into_iter().collect(), dropped: 0, moved: false, manifest: None, references: Vec::new(), working: 0 }));
     }
     let (references, working) = manifest(&bytes).ok_or_else(|| format!("{path}: invalid immutable log manifest"))?;
     let directory = format!("{path}.segments");
-    let read: Vec<Option<Vec<u8>>> = references.par_iter().map(|reference| segment(&directory, reference)).collect();
+    let read: Vec<Option<S>> = references.par_iter().map(|reference| segment(&directory, reference)).collect();
     let count = read.iter().position(Option::is_none).unwrap_or(read.len());
     let dropped = (references.len() - count) as u32;
     let segments = read.into_iter().take(count).map(Option::unwrap).collect();
@@ -232,9 +267,9 @@ pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option
 /// The segment `reference` names in `directory`, if it is there at the length the manifest gives. Reading
 /// is what is left of an open once nothing is hashed, half of it on Kibana, so the readers above read
 /// every segment at once.
-fn segment(directory: &str, reference: &Reference) -> Option<Vec<u8>> {
-    let segment = std::fs::read(crate::log::file_name(directory, &reference.digest)).ok()?;
-    (segment.len() as u64 == reference.length).then_some(segment)
+fn segment<S: Segment>(directory: &str, reference: &Reference) -> Option<S> {
+    let segment = S::open(&crate::log::file_name(directory, &reference.digest)).ok()?;
+    (segment.length().ok()? == reference.length).then_some(segment)
 }
 
 #[cfg(test)]
@@ -341,7 +376,7 @@ mod tests {
         *changed.last_mut().unwrap() ^= 1;
         std::fs::write(segment_file(&path), &changed).unwrap();
         let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
-        let read = read_chain_once(&path).unwrap().unwrap();
+        let read = read_chain_once::<Vec<u8>>(&path).unwrap().unwrap();
         assert_eq!((read.dropped, read.segments), (0, vec![changed.clone()]));
         assert_eq!(read_tail(&path, &references, 0), Some(vec![changed]));
         std::fs::remove_dir_all(directory).unwrap();
@@ -352,7 +387,7 @@ mod tests {
         let (directory, path, segment) = published("short");
         std::fs::write(segment_file(&path), &segment[1..]).unwrap();
         let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read_chain_once(&path).unwrap().unwrap().dropped, 1);
+        assert_eq!(read_chain_once::<Vec<u8>>(&path).unwrap().unwrap().dropped, 1);
         assert_eq!(read_tail(&path, &references, 0), None);
         std::fs::remove_dir_all(directory).unwrap();
     }
@@ -364,7 +399,7 @@ mod tests {
             *byte = 0xff;
         }
         std::fs::write(segment_file(&path), &segment).unwrap();
-        let read = read_chain_once(&path).unwrap().unwrap();
+        let read = read_chain_once::<Vec<u8>>(&path).unwrap().unwrap();
         assert!(crate::compact::Layer::open(&read.segments[0]).is_err());
         std::fs::remove_dir_all(directory).unwrap();
     }
