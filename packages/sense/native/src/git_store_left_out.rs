@@ -57,6 +57,52 @@ pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, ask
         .collect()
 }
 
+/// Each of `paths`' text as the checkout holds it, read on every core, in the
+/// order asked: off the disk, or for a file the checkout leaves out, its
+/// committed blob, the files the disk does not hold asked of git together,
+/// once. `Err` holds why a file is not read: git holds no blob for it, its blob
+/// is not what checkout writes, or the disk refuses it; `None` is a file
+/// neither the disk nor git holds. Each path is relative to `root` or absolute
+/// under it; one outside it is no file of the checkout, and the disk alone
+/// answers it. Bytes that are not UTF-8 read as U+FFFD.
+pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result<String, String>>> {
+    use rayon::prelude::*;
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    let under = |file: &str| {
+        let path = Path::new(file);
+        if path.is_relative() {
+            return Some(file.to_owned());
+        }
+        path.strip_prefix(root).ok()?.to_str().map(str::to_owned)
+    };
+    // `Err` holds a file the disk does not hold, relative to the root.
+    let mut texts: Vec<Result<Option<Result<String, String>>, String>> = paths
+        .par_iter()
+        .map(|file| match std::fs::read(root.join(file)) {
+            Ok(bytes) => Ok(Some(Ok(text(bytes)))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => under(file).ok_or(()).map_or(Ok(None), Err),
+            Err(error) => Ok(Some(Err(format!("{file} could not be read: {error}")))),
+        })
+        .collect();
+    let missing: Vec<usize> = (0..texts.len()).filter(|&at| texts[at].is_err()).collect();
+    if !missing.is_empty() {
+        let asked: Vec<&str> = missing.iter().map(|&at| texts[at].as_ref().err().map_or("", String::as_str)).collect();
+        let committed = Lazy::new(root).read_all(&asked);
+        for (at, committed) in missing.into_iter().zip(committed) {
+            let file = &paths[at];
+            texts[at] = Ok(committed.map(|committed| match committed {
+                Committed::Blob(bytes) => Ok(text(bytes)),
+                Committed::NotHeld => Err(not_held(file)),
+                Committed::Rewritten(why) => Err(why),
+                // Checkout would have smudged the pointer, as the scan says.
+                Committed::Pointer => Err(crate::lfs::checked_out(file)),
+                Committed::Large(size) => Err(format!("{file} is not read: the checkout leaves it out of the working tree, and its blob is {size} bytes")),
+            }));
+        }
+    }
+    texts.into_iter().map(|text| text.unwrap_or(None)).collect()
+}
+
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
 pub(crate) fn not_held(file: &str) -> String {
     format!("{file} is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it")

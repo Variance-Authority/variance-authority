@@ -276,3 +276,33 @@ fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_declined_so_whatever
     assert_eq!(below, above, "a run under the crossover writes the record one over it writes, whatever the blob's size");
     assert!(below.0.contains("would rewrite its blob through ident"), "{}", below.0);
 }
+
+/// A symbolic link the checkout leaves out has a blob that holds the path it
+/// points to, not the file's text: it is not parsed, whatever the run read.
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_the_checkout_leaves_out_is_not_parsed_whatever_the_run_read() {
+    let record = |name: &str, store: &dyn Fn(&Path) -> TreeObjects| {
+        let root = repository(name, &[("in.ts", b"export const kept = 1;\n")]);
+        std::os::unix::fs::symlink("in.ts", root.join("out.ts")).unwrap();
+        git(&root, &["add", "out.ts"]);
+        git(&root, &["commit", "-qm", "link"]);
+        git(&root, &["config", "core.sparseCheckout", "true"]);
+        git(&root, &["update-index", "--skip-worktree", "out.ts"]);
+        std::fs::remove_file(root.join("out.ts")).unwrap();
+        let oid = crate::git::parse_oid(git(&root, &["rev-parse", "HEAD:out.ts"]).as_bytes());
+        let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], None, Some(true), None, true);
+        std::fs::remove_dir_all(&root).unwrap();
+        (serde_json::to_string(&read.0[0].0).unwrap(), read.0[0].2)
+    };
+    let below = record("acquire-link-below", &|_| TreeObjects::default());
+    let above = record("acquire-link-above", &|root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
+    assert_eq!(below.1, Outcome::Failed, "a link's blob is no text of the file: {}", below.0);
+    assert!(below.0.contains("out.ts is not read: the checkout leaves it out of the working tree, and it is a symbolic link"), "{}", below.0);
+}

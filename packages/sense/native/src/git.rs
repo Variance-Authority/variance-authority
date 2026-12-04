@@ -48,6 +48,14 @@ pub fn snapshot(root: &str) -> Option<Snapshot> {
     snapshot_of(root, true, None).map(|(snapshot, _)| snapshot)
 }
 
+/// The tracked paths under `root` the index holds as symbolic links, relative
+/// to it, from the listing [`snapshot`] reads; `None` where git cannot answer.
+pub(crate) fn links(root: &std::path::Path) -> Option<std::collections::HashSet<String>> {
+    let checkout = crate::git_store::checkout(root)?;
+    let listed = inventory::read(&checkout)?;
+    Some(listed.blobs.into_iter().filter(|(_, _, link)| *link).map(|(path, _, _)| String::from_utf8_lossy(&path).into_owned()).collect())
+}
+
 /// A snapshot using the held listing where Watchman says no file moved.
 pub(crate) fn snapshot_since(root: &str, before: &worktree_moved::Before) -> Option<(Snapshot, bool)> {
     snapshot_of(root, true, Some(before))

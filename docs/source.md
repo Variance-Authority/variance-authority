@@ -478,6 +478,10 @@ reads, and not at all in a full checkout where no filter or CRLF line ending
 is configured and no attributes file over those files names
 `working-tree-encoding`, `ident` or `eol=crlf`.
 
+A symbolic link the cone leaves out is not read either: its blob holds the
+path it points to, not a file's text. A git-LFS pointer it leaves out is not
+read, and its record and `ask orient` say it is a pointer.
+
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
 held; `ask grep` and `ask orient` say so of it; and when `ask symbol` or

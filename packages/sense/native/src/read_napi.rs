@@ -1,7 +1,8 @@
 //! What one module reads, as TypeScript asks for it with source text it already
 //! holds: the oxc parse for a module, and the tree-sitter readers for the other
-//! languages. Each call answers with JSON and does its work in [`crate::read`] or
-//! [`crate::languages`].
+//! languages, and the checkout's texts of files. Each call answers with JSON
+//! and does its work in [`crate::read`], [`crate::languages`] or
+//! [`crate::git_store`].
 
 use napi_derive::napi;
 
@@ -55,44 +56,13 @@ pub struct CheckoutText {
 /// bound: the paths the caller names
 #[napi(catch_unwind)]
 pub fn read_texts(paths: Vec<String>, root: String) -> napi::Result<Vec<Option<CheckoutText>>> {
-    use crate::git_store::{not_held, Committed, LeftOutLazily};
-    use rayon::prelude::*;
-    use std::io::ErrorKind::NotFound;
-    use std::path::{Path, PathBuf};
-    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
-    let read = |text: String| Some(CheckoutText { text: Some(text), unread: None });
-    let unread = |why: String| Some(CheckoutText { text: None, unread: Some(why) });
-    let root = PathBuf::from(root);
-    // A file outside `root` is no file of the checkout: the disk alone answers it.
-    let under = |file: &str| {
-        let path = Path::new(file);
-        if path.is_relative() {
-            return Some(file.to_owned());
-        }
-        path.strip_prefix(&root).ok()?.to_str().map(str::to_owned)
-    };
-    // `Err` holds a file the disk does not hold, relative to the root.
-    let mut texts: Vec<Result<Option<CheckoutText>, String>> = paths
-        .par_iter()
-        .map(|file| match std::fs::read(root.join(file)) {
-            Ok(bytes) => Ok(read(text(bytes))),
-            Err(error) if error.kind() == NotFound => under(file).ok_or(()).map_or(Ok(None), Err),
-            Err(error) => Ok(unread(format!("{file} could not be read: {error}"))),
-        })
-        .collect();
-    let missing: Vec<usize> = (0..texts.len()).filter(|&at| texts[at].is_err()).collect();
-    if !missing.is_empty() {
-        let asked: Vec<&str> = missing.iter().map(|&at| texts[at].as_ref().err().map_or("", String::as_str)).collect();
-        let committed = LeftOutLazily::new(&root).read_all(&asked);
-        for (at, committed) in missing.into_iter().zip(committed) {
-            let file = &paths[at];
-            texts[at] = Ok(match committed {
-                Some(Committed::Blob(bytes)) => read(text(bytes)),
-                Some(Committed::NotHeld) => unread(not_held(file)),
-                Some(Committed::Rewritten(why)) => unread(why),
-                Some(Committed::Pointer | Committed::Large(_)) | None => None,
-            });
-        }
-    }
-    Ok(texts.into_iter().map(|text| text.unwrap_or(None)).collect())
+    let texts = crate::git_store::checkout_texts(std::path::Path::new(&root), &paths);
+    Ok(texts.into_iter().map(|text| text.map(|text| match text {
+        Ok(text) => CheckoutText { text: Some(text), unread: None },
+        Err(why) => CheckoutText { text: None, unread: Some(why) },
+    })).collect())
 }
+
+#[cfg(all(test, unix))]
+#[path = "read_napi_tests.rs"]
+mod tests;

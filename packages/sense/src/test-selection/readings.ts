@@ -150,14 +150,14 @@ export function ownCut(root: string, mode: InstrumentMode | undefined, run: Read
   };
 }
 
-/** Each path's text digest, read by the addon on every core; `null` where no file is there. */
-const digests = (paths: readonly string[]): readonly (string | null)[] => perFile('readDigests')([...paths]);
-
-/** The addon's reader of every path at once, or a refusal that says why it cannot read them. */
-function perFile(name: 'readDigests'): (paths: string[]) => (string | null)[] {
-  const read = native()?.[name];
+/**
+ * Each path's text digest, read by the addon on every core; `null` where no file is there.
+ * Throws where the addon cannot read them, and says why.
+ */
+function digests(paths: readonly string[]): readonly (string | null)[] {
+  const read = native()?.readDigests;
   if (read === undefined) {
-    throw new Error(`cutting each file read twice requires the Sense native addon: ${nativeRefusal() ?? `the loaded addon has no \`${name}\``}`);
+    throw new Error(`cutting each file read twice requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `readDigests`'}`);
   }
-  return read;
+  return read([...paths]);
 }

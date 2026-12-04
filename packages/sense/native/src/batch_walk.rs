@@ -314,8 +314,8 @@ fn confirmed(root: &str, store: &TreeObjects, files: &[String], hits: Vec<Option
         (Some(objects), Some(rewrites)) => crate::git_store::committed(&objects, rewrites, at, &pairs, u64::MAX),
         _ => Vec::new(),
     };
-    for (at, (row, _)) in asked.iter().enumerate() {
-        if !matches!(read.get(at), Some(crate::git_store::Committed::Blob(_))) {
+    for (read_at, (row, _)) in asked.iter().enumerate() {
+        if !matches!(read.get(read_at), Some(crate::git_store::Committed::Blob(_))) || store.link(at, &files[*row]) {
             hits[*row] = None;
         }
     }
