@@ -27,7 +27,7 @@ import {
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
-import { changeSince, listedChange, nothingChanged, outsideRegions } from './covering-since.js';
+import { changeSince, listedChange, nothingChanged, unheldLines } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
@@ -116,7 +116,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
 function unplacedOf(readings: readonly GrowReading[]): Grow['unplaced'] {
   return [...framesOf(readings)].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
     const reading = readings[at]!;
-    const lines = outsideRegions(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
     return lines.length === 0 ? [] : [{ file, lines }];
   });
 }
