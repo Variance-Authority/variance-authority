@@ -22,8 +22,10 @@ fn a_file_left_out_whose_blob_is_an_lfs_pointer_is_unread_with_its_reason() {
     assert!(texts[1].is_none(), "a file neither the disk nor git holds is not in the checkout");
 }
 
-/// A path asked with Windows separators names the same file the index holds
-/// with `/`: a file the checkout leaves out is read from its blob all the same.
+/// On Windows, a path asked with its separators names the same file the index
+/// holds with `/`: a file the checkout leaves out is read from its blob all the
+/// same.
+#[cfg(windows)]
 #[test]
 fn a_file_left_out_asked_with_backslashes_is_read_from_its_blob() {
     let root = repository("read-texts-backslash", &[("in.ts", b"export const kept = 1;\n"), ("packages/b/src/index.ts", b"export const left = 1;\n")]);
@@ -58,4 +60,23 @@ fn a_file_left_out_over_the_largest_is_unread_with_the_scans_reason() {
     let read = texts[0].as_ref().expect("a tracked file is in the checkout");
     assert_eq!(read.text, None);
     assert_eq!(read.unread.as_deref(), Some(crate::acquire::too_large("big.ts", largest + 1, largest).as_str()));
+}
+
+/// Where `\` is no path separator it is a character of the file's name: a
+/// file left out named `a\b.ts` is its own blob, not that of `a/b.ts`.
+#[cfg(unix)]
+#[test]
+fn a_file_left_out_whose_name_holds_a_backslash_is_its_own_blob() {
+    let root = repository("read-texts-backslash-name", &[("in.ts", b"export const kept = 1;\n"), ("a\\b.ts", b"export const named = 1;\n"), ("a/b.ts", b"export const nested = 1;\n")]);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    for file in ["a\\b.ts", "a/b.ts"] {
+        git(&root, &["update-index", "--skip-worktree", file]);
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+
+    let texts = read_texts(vec![r"a\b.ts".to_owned(), "a/b.ts".to_owned()], root.to_string_lossy().into_owned()).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let read: Vec<Option<&str>> = texts.iter().map(|text| text.as_ref().and_then(|text| text.text.as_deref())).collect();
+    assert_eq!(read, [Some("export const named = 1;\n"), Some("export const nested = 1;\n")]);
 }

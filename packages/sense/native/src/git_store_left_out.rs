@@ -57,6 +57,13 @@ pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, ask
         .collect()
 }
 
+/// `file` as the index spells it, with `/`. Only where `\` is the platform's
+/// path separator is it one; elsewhere it is a character of the file's name,
+/// and `a\b.ts` is not `a/b.ts`.
+fn index_spelling(file: &str) -> String {
+    if std::path::MAIN_SEPARATOR == '\\' { file.replace('\\', "/") } else { file.to_owned() }
+}
+
 /// Each of `paths`' text as the checkout holds it, read on every core, in the
 /// order asked: off the disk, or for a file the checkout leaves out, its
 /// committed blob, the files the disk does not hold asked of git together,
@@ -71,11 +78,10 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     let under = |file: &str| {
         let path = Path::new(file);
-        // The index spells a path with `/`, as `Lazy::bytes` asks it.
         if path.is_relative() {
-            return Some(file.replace('\\', "/"));
+            return Some(index_spelling(file));
         }
-        path.strip_prefix(root).ok()?.to_str().map(|file| file.replace('\\', "/"))
+        path.strip_prefix(root).ok()?.to_str().map(index_spelling)
     };
     // `Err` holds a file the disk does not hold, relative to the root.
     let mut texts: Vec<Result<Option<Result<String, String>>, String>> = paths
@@ -262,7 +268,7 @@ impl Lazy {
     pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
         match std::fs::read(path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(|file| file.replace('\\', "/"));
+                let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling);
                 match file.and_then(|file| self.read(&file)) {
                     Some(Committed::Blob(bytes)) => Ok(bytes),
                     _ => Err(error),
