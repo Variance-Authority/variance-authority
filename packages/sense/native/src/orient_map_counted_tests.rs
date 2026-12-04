@@ -114,6 +114,26 @@ fn a_file_added_that_git_marks_generated_is_not_counted_and_equals_a_fresh_fold(
 }
 
 #[test]
+fn a_file_added_that_git_marks_generated_but_does_not_track_yet_is_counted_as_a_fresh_fold_counts_it() {
+    let (fixture, root, index) = indexed("part-generated-untracked");
+    std::fs::write(fixture.0.join(".gitattributes"), "*.gen.ts linguist-generated\n").unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
+    let base = base(&index);
+    // Written and not added: git lists it among the untracked files, and its index holds no attributes for it.
+    let path = "packages/ui/ui1/src/made.gen.ts";
+    std::fs::write(fixture.0.join(path), "export const more = 1;\n").unwrap();
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    update(&index, &base, &[Put { path: path.to_owned(), ..member(0, "g1", 3) }]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((updated.kept, updated.derived, updated.refused.as_deref()), (false, Some(1), None), "{}", updated.line);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
 fn a_file_added_to_a_package_whose_manifest_offers_a_file_resolves_its_entries_again_and_the_next_run_keeps_the_map() {
     let (fixture, root, index) = indexed("part-offered");
     std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "main": "src/index.ts"}"#).unwrap();

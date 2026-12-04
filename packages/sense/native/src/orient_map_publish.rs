@@ -83,7 +83,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
                 Some(())
             });
-            Some((crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None), attributes))
+            Some((super::counted::marks(root, None), attributes))
         });
         let start = crate::orient_map_inputs::start(root, &layers_read, paths, &resolvers);
         let (marks, attributes) = marks.join().ok().flatten().unwrap_or((None, None));

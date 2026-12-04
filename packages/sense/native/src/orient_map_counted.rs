@@ -117,18 +117,29 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     }))
 }
 
-/// Which of `paths` git marks generated or vendored, as the fold's
-/// `:(attr:…)` pathspecs mark them: the attribute set, not given a value.
-/// `check-attr` answers for these paths alone.
-fn marked(root: &str, paths: &[&str]) -> Option<HashSet<String>> {
-    let mut asked: Vec<u8> = Vec::new();
-    for path in paths {
-        asked.extend_from_slice(path.as_bytes());
-        asked.push(0);
+/// The files git tracks and marks generated or vendored, NUL-separated, as
+/// `ls-files` answers; of `paths` alone when given, else of every file. A
+/// file git does not track is not marked, whatever its attributes say.
+pub(super) fn marks(root: &str, paths: Option<&[&str]>) -> Option<Vec<u8>> {
+    const ATTRIBUTES: [&str; 2] = ["linguist-generated", "linguist-vendored"];
+    let Some(paths) = paths else {
+        return crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None);
+    };
+    let mut marked = Vec::new();
+    for chunk in paths.chunks(512) {
+        let specs: Vec<String> = chunk.iter().flat_map(|path| ATTRIBUTES.map(|attribute| format!(":(literal,attr:{attribute}){path}"))).collect();
+        let mut args = vec!["ls-files", "-z", "--"];
+        args.extend(specs.iter().map(String::as_str));
+        marked.extend(crate::git::git(root, &args, None)?);
     }
-    let said = crate::git::git(root, &["check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored"], Some(asked))?;
-    let fields: Vec<&[u8]> = said.split(|&byte| byte == 0).collect();
-    Some(fields.as_chunks::<3>().0.iter().filter(|said| said[2] == b"set").map(|said| String::from_utf8_lossy(said[0]).into_owned()).collect())
+    Some(marked)
+}
+
+/// Which of `paths` git marks generated or vendored, asked as the fold asks
+/// it of every file (`marks`), of these paths alone.
+fn marked(root: &str, paths: &[&str]) -> Option<HashSet<String>> {
+    let listed = marks(root, Some(paths))?;
+    Some(listed.split(|&byte| byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).into_owned()).collect())
 }
 
 /// Number the graph again with the files at `removed` gone and `added` in
