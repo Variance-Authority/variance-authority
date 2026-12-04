@@ -120,7 +120,7 @@ Beside `grow` and `grow --closes`, the process reads:
 | Signal | Move | Gate |
 |---|---|---|
 | A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
-| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses a guarded id, so break the line the pin cites, see it fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
+| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses an id an own test already runs, so break a line of the region the pin is for, see its cited assertion fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
 | A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test already enters, which the gate refuses, the run fails at the assertion that states the behaviour. The edit then makes it pass |
 | A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
 | No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
@@ -298,10 +298,12 @@ Code that ran is read for what it lost:
 
 This is the process [before you edit](#before-you-edit-understand-then-turn-it-red)
 with no task: ask `grow --file <path>`. With no `--function` or `--since` it
-reads the whole file as the change, so it marks each unguarded row `red`. No
-behaviour changes here: write each as a pin, and do not ask `grow --closes`,
-which rejects a passing test on a `red` row as `passing`. Close it the way the
-table's guarded-neighbour row does, by breaking the line it cites.
+names no change, so each unguarded row is a `pin`: write a test that passes on
+the code as it is, run it, and ask `grow --closes` with the row's id, the test
+and the line it cites. An accepted pin says the test ran the region and passed
+every attempt, not that it checks the region: coverage chose where to write,
+and only the assertion checks. Break a line of the region, not the test, see
+the cited assertion fail, and restore it, as the table's second row does.
 `covering` reads one file's ranges closer:
 
 ```bash
@@ -325,8 +327,10 @@ For a long file, `--format json` with `--suite` and
 `jq -c '.ranges[] | select(.state != null and .state != "walked")'` keep the
 ranges to read; without `--suite` the ranges sit under `.suites[]`. A range
 with no state is one the record cannot rank. Write each test as the previous section does, run it, and read the range
-again with `--line <n> --cases last`: it lists the new case. Then break the line
-and see the case fail.
+again with `--line <n> --cases last`: it lists the new case. A range `grow
+--file` lists as an unguarded row is closed with `grow --closes` and that row's
+id; an `alone` range its own package already runs has no row to close. Either
+way, break the line, see the case fail, and restore it.
 [covering](../variance-authority/references/covering.md)
 
 ## Make a test smaller
