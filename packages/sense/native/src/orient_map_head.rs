@@ -130,6 +130,8 @@ pub(crate) fn write(index: &str, head: &Head) -> Result<(), String> {
 pub(crate) enum Payload {
     Pages,
     Shipped,
+    /// What the last fold leaves for the next (`orient_map_state.rs`).
+    State,
 }
 
 /// A stamp no earlier publication wrote: the digest of the manifest `digest`
@@ -152,11 +154,12 @@ pub(crate) fn answering(index: &str, payload: Payload, stamp: &str) -> String {
         index: String,
         folded: String,
         shipped: String,
+        state: Option<String>,
     }
     let names = std::fs::read(head_path(index)).ok().and_then(|bytes| serde_json::from_slice::<Names>(&bytes).ok());
     let names = names.filter(|names| names.format == FORMAT);
     match names {
-        Some(names) if stamp == match payload { Payload::Pages => &names.folded, Payload::Shipped => &names.shipped } => names.index,
+        Some(names) if Some(stamp) == match payload { Payload::Pages => Some(names.folded.as_str()), Payload::Shipped => Some(names.shipped.as_str()), Payload::State => names.state.as_deref() } => names.index,
         _ => stamp.to_owned(),
     }
 }

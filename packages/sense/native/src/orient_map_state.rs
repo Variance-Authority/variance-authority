@@ -143,17 +143,17 @@ pub(crate) fn read(index: &str, stamp: &str) -> Option<State> {
 /// their end are read, not the graph after them.
 pub(crate) fn packages(index: &str) -> Option<Vec<Package>> {
     use std::io::Read as _;
-    let head = crate::orient_map_head::read(index).ok()??;
-    let stamp = head.state.as_deref()?;
-    (crate::orient_map::manifest_digest(index)? == head.index).then_some(())?;
+    use crate::orient_map_head::{answering, Payload};
     let mut file = std::fs::File::open(state_path(index)).ok()?;
-    let (mut bytes, mut wanted) = (Vec::new(), 1u64 << 16);
+    let (mut bytes, mut wanted, mut checked) = (Vec::new(), 1u64 << 16, false);
     loop {
         let asked = wanted - bytes.len() as u64;
         let ended = ((&mut file).take(asked).read_to_end(&mut bytes).ok()? as u64) < asked;
         let mut from = In::new(&bytes);
-        if from.str().is_some_and(|written| written != stamp) {
-            return None;
+        let Some(written) = from.str() else { if ended { return None } wanted *= 4; continue };
+        if !checked {
+            (Some(answering(index, Payload::State, written)) == crate::orient_map::manifest_digest(index)).then_some(())?;
+            checked = true;
         }
         if let Some((_, packages)) = from.u32().and_then(|_| opening(&mut from)) {
             return Some(packages);
