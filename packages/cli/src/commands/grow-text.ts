@@ -24,7 +24,10 @@ function growText(answer: Grow): readonly string[] {
       'Unguarded: no test in the region\'s own package runs it.',
       'red: write a test that fails before the change. pin: write a test that passes now and keeps what the region does.',
     );
-    for (const region of answer.unguarded) lines.push(`  ${region.id} ${where(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${region.kind}: ${said(region)}`);
+    for (const region of answer.unguarded) {
+      const named = `${region.kind} ${region.region}${region.name === '' ? '' : ` ${region.name}`}`;
+      lines.push(`  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${said(region)}`);
+    }
   }
   if (answer.toRead.length > 0) {
     lines.push(
@@ -49,16 +52,23 @@ function growText(answer: Grow): readonly string[] {
 }
 
 function where(region: GrowRegion): string {
-  const lines = region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`;
   const name = region.region === 'function' ? region.name : region.name === '' ? `(${region.region})` : `${region.name} (${region.region})`;
-  return `${region.file}:${lines} ${name}, package ${region.package}, ${region.role}`;
+  return `${place(region)} ${name}${standing(region)}`;
 }
 
-/** What the record says of an unguarded region, in words. */
+function place(region: GrowRegion): string {
+  return `${region.file}:${region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`}`;
+}
+
+function standing(region: GrowRegion): string {
+  return `, package ${region.package}, ${region.role}`;
+}
+
 function branchesOf(region: GrowRegion): string {
   return region.branches === 0 ? '' : `, ${plural(region.branches, 'part')} inside`;
 }
 
+/** What the record says of an unguarded region, in words. */
 function said(region: GrowRegion): string {
   const branches = region.branches === 0 ? '' : `; ${plural(region.branches, 'part')} inside`;
   switch (region.kind) {
@@ -67,9 +77,7 @@ function said(region: GrowRegion): string {
     case 'loaded-only':
       return `run only while its module loaded, never called by a case${branches}`;
     case 'unknown':
-      return `${region.reach === 'overwritten'
-        ? 'a case ran it in text an edit replaced, so which case is not known'
-        : region.reach === 'hole' ? 'a case that could have run it stopped before it' : 'the record does not say whether the cases that could run it finished'}${branches}`;
+      return `the record cannot say whether a case ran it: ${String(region.reach)}${branches}`;
     default:
       return `no case runs it${branches}`;
   }

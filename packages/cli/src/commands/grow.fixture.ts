@@ -41,9 +41,25 @@ export const PAY_TEST = "import { it } from 'vitest';\nimport { pay } from './pa
 
 const USE_TEST = "import { it } from 'vitest';\nimport { fee } from '../../a/src/pay';\n\nit('uses fee', () => {\n  fee(20);\n});\n";
 
-const block = (name: string, startLine: number, endLine: number, tests: readonly number[], kind = 'function', path = 'entry') => ({
+export const block = (name: string, startLine: number, endLine: number, tests: readonly number[], kind = 'function', path = 'entry') => ({
   kind, name, path, startLine, endLine, source: true, crossings: tests.map((test) => ({ test, distance: 0 })),
 });
+
+/** What a fixture record holds: its cases, and the regions each module's cases entered. */
+export type GrowIndex = typeof INDEX | {
+  readonly tests: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped: boolean }[];
+  readonly modules: readonly { readonly file: string; readonly blocks: readonly (ReturnType<typeof block> & { readonly loaded?: true })[] }[];
+};
+
+/** How a checkout departs from the one suite `unit` holding {@link INDEX}. */
+export interface GrowCheckout {
+  /** Each declared suite, of the kind its name says, with its record, or `null` for none. */
+  readonly suites?: Readonly<Record<string, GrowIndex | null>>;
+  /** No `variance.config.json`: the one record lies where a repository without suites keeps it. */
+  readonly undeclared?: true;
+  /** A second commit that rewrites `refund`'s body, after the record. */
+  readonly refundEdited?: true;
+}
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
 export const INDEX = {
@@ -67,15 +83,18 @@ export const INDEX = {
 };
 
 /** A checkout holding {@link INDEX} as its `unit` record, under a cache the file's tests share and that is removed after them. */
-export function growFixture(): { readonly checkout: () => Promise<string>; readonly grow: (root: string, ...argv: string[]) => Promise<{ readonly code: number; readonly out: string; readonly err: string }> } {
+export function growFixture(): { readonly checkout: (options?: GrowCheckout) => Promise<string>; readonly grow: (root: string, ...argv: string[]) => Promise<{ readonly code: number; readonly out: string; readonly err: string }> } {
   const scoped = scopedCheckouts('variance-grow');
 
-  const checkout = async (): Promise<string> => {
+  const checkout = async (options: GrowCheckout = {}): Promise<string> => {
     const { at, write } = await scoped();
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: at, encoding: 'utf8' });
     git('init', '--quiet', '--initial-branch', 'main');
     await write('package.json', '{"name":"grow-fixture","private":true,"workspaces":["packages/*"]}\n');
-    await write('variance.config.json', JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+    const suites = options.suites ?? { unit: INDEX };
+    if (options.undeclared !== true) {
+      await write('variance.config.json', JSON.stringify({ suites: Object.fromEntries(Object.keys(suites).map((name) => [name, { kind: name }])) }));
+    }
     await write('packages/a/package.json', '{"name":"a"}\n');
     await write('packages/b/package.json', '{"name":"b"}\n');
     await write('packages/a/src/pay.ts', PAY);
@@ -83,16 +102,24 @@ export function growFixture(): { readonly checkout: () => Promise<string>; reado
     await write('packages/a/src/rate.ts', 'export function rate(): number {\n  return 2;\n}\n');
     await write('packages/a/src/pay.test.ts', PAY_TEST);
     await write('packages/b/src/use.test.ts', USE_TEST);
+    await write('packages/a/src/table.ts', 'export const table = [1, 2];\n');
     await write('packages/b/src/other.ts', 'export function other(): number {\n  return 1;\n}\n');
     git('add', '.');
     git('commit', '--quiet', '-m', 'pay');
     // Under CI nothing builds the source index implicitly; the fixture publishes it, as the pipeline's `variance index` step does.
     await updateSourceIndex(at);
-    const file = testCoverageFile(at, { suite: 'unit' });
-    await mkdir(dirname(file), { recursive: true });
-    await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, {
-      index: encodeAsSetExecutionIndex(INDEX as Parameters<typeof encodeAsSetExecutionIndex>[0]),
-    });
+    for (const [suite, index] of Object.entries(suites)) {
+      if (index === null) continue;
+      const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
+      await mkdir(dirname(file), { recursive: true });
+      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, {
+        index: encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
+      });
+    }
+    if (options.refundEdited === true) {
+      await write('packages/a/src/pay.ts', PAY.replace('  return -amount;', '  return 0 - amount;'));
+      git('commit', '--quiet', '-am', 'refund');
+    }
     return at;
   };
 

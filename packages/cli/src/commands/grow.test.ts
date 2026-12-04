@@ -98,6 +98,8 @@ describe('variance grow', () => {
     expect(first.code).toBe(0);
     expect(second.out).toBe(first.out);
     expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 4: to read 1, foreign-only 1, unreached 2');
+    expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:2 unreached branch pay, package a, touched, red$/mu);
+    expect(first.out).toMatch(/^ {2}[0-9a-f]{10} packages\/a\/src\/pay\.ts:5-10 foreign-only function fee, package a, touched, red$/mu);
   });
 
   it('runs no command but git', async () => {

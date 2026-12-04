@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll, vi } from 'vitest';
 
 /** A fresh directory, and a writer of files under it. */
 export interface ScopedCheckout {
@@ -17,18 +17,15 @@ export interface ScopedCheckout {
  */
 export function scopedCheckouts(prefix: string): () => Promise<ScopedCheckout> {
   let cache: string;
-  let previous: string | undefined;
   const made: string[] = [];
 
   beforeAll(async () => {
     cache = await mkdtemp(join(tmpdir(), `${prefix}-cache-`));
-    previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
   });
 
   afterAll(async () => {
-    if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-    else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
+    vi.unstubAllEnvs();
     await Promise.all([cache, ...made].map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
