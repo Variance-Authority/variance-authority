@@ -19,6 +19,10 @@ import { main } from '../bin.js';
  * a `blob:none` partial clone sparse in the same cone, whose objects hold no
  * blob of `packages/b` or `packages/c`; and a clone whose sparse index holds
  * each directory outside the cone as one entry, not a file's. No Watchman serves them.
+ *
+ * A workspace is asked the same: its root lists `packages/*`, and its members
+ * import each other by name, so the cone leaves out members, their manifests
+ * and the entry sources those manifests publish.
  */
 
 const FILES: Readonly<Record<string, string>> = {
@@ -30,6 +34,20 @@ const FILES: Readonly<Record<string, string>> = {
     '/** Sums prices under the beta ceiling. */\nexport function computeTotal(prices: number[]): number {\n  return Math.min(prices.reduce((sum, price) => sum + price, 0), BETA_LIMIT);\n}\n\nexport const BETA_LIMIT = 100;\n',
   'packages/c/src/index.ts':
     "import { alphaCheckout } from '../../a/src/index.js';\nimport { BETA_LIMIT, computeTotal } from '../../b/src/index.js';\n\n/** Reports the gamma total against the limit. */\nexport function gammaReport(prices: number[]): string {\n  return `${alphaCheckout(prices)} ${computeTotal(prices)} of ${BETA_LIMIT}`;\n}\n",
+};
+
+/** The same code as three members of a workspace, each imported by its name. */
+const WORKSPACE: Readonly<Record<string, string>> = {
+  'package.json': JSON.stringify({ name: 'fx-root', private: true, workspaces: ['packages/*'] }),
+  'packages/a/package.json': JSON.stringify({ name: '@fx/a', exports: { '.': './src/index.ts' } }),
+  'packages/a/src/index.ts':
+    "import { computeTotal } from '@fx/b';\n\n/** Checks the alpha cart out at its total. */\nexport function alphaCheckout(prices: number[]): number {\n  return computeTotal(prices);\n}\n",
+  'packages/b/package.json': JSON.stringify({ name: '@fx/b', exports: { '.': './src/index.ts' } }),
+  'packages/b/src/index.ts': FILES['packages/b/src/index.ts']!,
+  'packages/b/src/total.ts': FILES['packages/b/src/total.ts']!,
+  'packages/c/package.json': JSON.stringify({ name: '@fx/c', exports: { '.': './src/index.ts' } }),
+  'packages/c/src/index.ts':
+    "import { alphaCheckout } from '@fx/a';\nimport { BETA_LIMIT, computeTotal } from '@fx/b';\n\n/** Reports the gamma total against the limit. */\nexport function gammaReport(prices: number[]): string {\n  return `${alphaCheckout(prices)} ${computeTotal(prices)} of ${BETA_LIMIT}`;\n}\n",
 };
 
 /** The questions a full checkout and a sparse one must answer alike. */
@@ -49,9 +67,22 @@ const QUESTIONS: readonly (readonly string[])[] = [
   ['journeys', '--file', 'packages/b/src/total.ts'],
 ];
 
+/** The questions a workspace's sparse checkout must answer as its full one does. */
+const WORKSPACE_QUESTIONS: readonly (readonly string[])[] = [
+  ['ask', 'packages'],
+  ['ask', 'symbol', '--name', 'computeTotal'],
+  ['ask', 'symbol', '--name', 'alphaCheckout'],
+  ['ask', 'symbol', '--name', 'gammaReport'],
+  ['ask', 'uses', '--name', 'computeTotal'],
+  ['ask', 'uses', '--name', 'alphaCheckout'],
+  ['ask', 'search', '--query', 'sums prices ceiling'],
+  ['ask', 'search', '--query', 'gamma report'],
+];
+
 const made: string[] = [];
 const cwd = process.cwd();
 let origin = '';
+let workspaceOrigin = '';
 
 function temporary(prefix: string): string {
   const path = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -63,17 +94,17 @@ function git(at: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { cwd: at, stdio: 'pipe' });
 }
 
-/** A clone of the fixture's commit made with `options`, then sparse in `packages/a` with `cone`'s flags, unless it is `false`. */
-function clone(name: string, options: readonly string[], cone: false | readonly string[]): string {
+/** A clone of `from`'s commit made with `options`, then sparse in `packages/a` with `cone`'s flags, unless it is `false`. */
+function clone(name: string, options: readonly string[], cone: false | readonly string[], from = origin): string {
   const at = temporary(`va-sparse-${name}-`);
-  git(at, 'clone', '--quiet', ...options, `file://${origin}`, 'checkout');
+  git(at, 'clone', '--quiet', ...options, `file://${from}`, 'checkout');
   const root = join(at, 'checkout');
   if (cone !== false) git(root, 'sparse-checkout', 'set', '--cone', ...cone, 'packages/a');
   return root;
 }
 
 /** Every answer `root` gives, its own path spelled `<root>`, after `variance index` in its own cache. */
-async function answers(root: string): Promise<Record<string, string>> {
+async function answers(root: string, questions = QUESTIONS): Promise<Record<string, string>> {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', temporary('va-sparse-cache-'));
   process.chdir(root);
   const said: Record<string, string> = {};
@@ -83,22 +114,29 @@ async function answers(root: string): Promise<Record<string, string>> {
     return `${code}\n${text.split(root).join('<root>').replace(/Snapshot \S+/g, 'Snapshot <at>')}`;
   };
   said.index = (await run(['index'])).split('\n')[0]!;
-  for (const question of QUESTIONS) said[question.join(' ')] = await run(question);
+  for (const question of questions) said[question.join(' ')] = await run(question);
   return said;
 }
 
-beforeAll(() => {
+/** A bare repository holding one commit of `files`, which a clone may filter. */
+function committed(files: Readonly<Record<string, string>>): string {
   const source = temporary('va-sparse-source-');
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
   git(source, 'init', '--quiet', '--initial-branch', 'main');
   git(source, 'add', '-A');
   git(source, 'commit', '--quiet', '-m', 'fixture');
-  origin = join(temporary('va-sparse-bare-'), 'origin.git');
-  git(dirname(origin), 'clone', '--quiet', '--bare', source, origin);
-  git(origin, 'config', 'uploadpack.allowFilter', 'true');
+  const bare = join(temporary('va-sparse-bare-'), 'origin.git');
+  git(dirname(bare), 'clone', '--quiet', '--bare', source, bare);
+  git(bare, 'config', 'uploadpack.allowFilter', 'true');
+  return bare;
+}
+
+beforeAll(() => {
+  origin = committed(FILES);
+  workspaceOrigin = committed(WORKSPACE);
 });
 
 afterEach(() => {
@@ -135,5 +173,25 @@ describe('a sparse checkout asked about paths outside its cone', () => {
     const root = clone('partial', ['--filter=blob:none', '--sparse'], []);
     const said = await answers(root);
     expect(said['ask uses --name computeTotal']).toMatch(/packages\/b\/src\/total\.ts is not held|are not held: .*packages\/b\/src\/total\.ts/);
+  });
+});
+
+describe('a sparse checkout of a workspace whose cone leaves members out', () => {
+  const unwatched = () => vi.stubEnv('WATCHMAN_SOCK', join(tmpdir(), 'va-sparse-no-watchman'));
+
+  it('lists and reads the members it leaves out as a full checkout of the same commit does', { timeout: 120_000 }, async () => {
+    unwatched();
+    const full = await answers(clone('workspace-full', [], false, workspaceOrigin), WORKSPACE_QUESTIONS);
+    unwatched();
+    const sparse = await answers(clone('workspace-sparse', [], [], workspaceOrigin), WORKSPACE_QUESTIONS);
+    expect(sparse).toEqual(full);
+  });
+
+  it('lists and reads them so where its index holds the cone as directories', { timeout: 120_000 }, async () => {
+    unwatched();
+    const full = await answers(clone('workspace-full', [], false, workspaceOrigin), WORKSPACE_QUESTIONS);
+    unwatched();
+    const sparse = await answers(clone('workspace-sparse-index', [], ['--sparse-index'], workspaceOrigin), WORKSPACE_QUESTIONS);
+    expect(sparse).toEqual(full);
   });
 });
