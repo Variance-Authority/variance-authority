@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
+import { digestString } from '@variance-authority/core/format';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
@@ -76,6 +77,12 @@ export interface GrowCheckout {
   readonly attempts?: readonly RecordedAttempt[];
   /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
   readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly suites: Readonly<Record<string, GrowIndex>> };
+  /**
+   * The text every record's run ran over of each file named, by the digest its snapshot gives it as an instrumented
+   * module, as a run over uncommitted edits records it; the checkout holds each text uncommitted when `uncommitted`.
+   */
+  readonly ranOver?: Readonly<Record<string, string>>;
+  readonly uncommitted?: true;
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -125,6 +132,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     git('commit', '--quiet', '-m', 'pay');
     // Under CI nothing builds the source index implicitly; the fixture publishes it, as the pipeline's `variance index` step does.
     await updateSourceIndex(at);
+    const ranModules = Object.entries(options.ranOver ?? {}).map(([file, text]) => ({
+      file, sourceDigest: digestString(text), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module' as const, digest: `block:${file}`, name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: [] }],
+    }));
     const record = async (suite: string, index: GrowIndex, commit: string | undefined) => {
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
@@ -132,7 +143,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       const cases = index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
         ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
         : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]);
-      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(commit === undefined ? {} : { commit }) }, {
+      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: ranModules, ...(commit === undefined ? {} : { commit }) }, {
         index: cases,
         // The addon lays the section against the record's own index, as a run that ran every case of it does.
         ...(options.attempts === undefined ? {} : { attempts: layAttempts(undefined, undefined, [{ attempts: options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), ran: index.tests.map((test) => test.id) }], cases) }),
@@ -169,6 +180,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       git('add', '.');
       git('commit', '--quiet', '-m', 'edited');
     }
+    if (options.uncommitted === true) for (const [file, text] of Object.entries(options.ranOver ?? {})) await write(file, text);
     return at;
   };
 

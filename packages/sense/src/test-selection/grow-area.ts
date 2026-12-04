@@ -27,8 +27,11 @@ import { growId, joinedRows, type Row } from './grow-rows.js';
 export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unwalked';
 /** Where a region stands to the change: in it, sharing a case with it, or only in the asked files. */
 export type GrowRole = 'touched' | 'neighbour' | 'area';
-/** The test an unguarded region licenses: `red` fails before the change, `pin` passes now and keeps what it does. */
-export type GrowMove = 'red' | 'pin' | 'none';
+/**
+ * The test an unguarded region licenses: `red` fails before the change, `pin` passes now and keeps what it does.
+ * `expose` licenses none: no test can see what the region does until the region returns it or takes it as an argument.
+ */
+export type GrowMove = 'red' | 'pin' | 'expose' | 'none';
 
 /** One suite's reading of the area. */
 export interface GrowReading {
@@ -74,6 +77,31 @@ export interface GrowAsk {
    * without an own test. A suite that loaded a file without instrumenting it is unread for that file too.
    */
   readonly unread?: readonly string[];
+  /**
+   * Per asked module, what each of its functions does that no test sees (`regionEffects`), read in the text the record
+   * of its rows was cut from, or why that was not read. A file absent here is not a module, or that text does not hold
+   * it. A function row whose address the text read holds no entry for was not read either, and is named so.
+   */
+  readonly effects?: ReadonlyMap<string, readonly RegionEffects[] | { readonly unread: string }>;
+}
+
+/** What one function does that no test sees from outside it, by the address the case index carries it by. */
+export interface RegionEffects {
+  readonly address: string;
+  /** It returns a value. */
+  readonly returns: boolean;
+  /** It assigns, updates or deletes a module-level binding, or a member of one, that no export, call it is handed to, or returning or exported function shows. */
+  readonly writes: boolean;
+  /** It reads the global clock, random source or `fetch`, and hands what it read to no call. */
+  readonly clock: boolean;
+  readonly random: boolean;
+  readonly fetch: boolean;
+}
+
+/** What a region does that no test can see, and the move that would let one: a returned value, or a function argument. */
+export interface Unobserved {
+  readonly effect: 'module-state' | 'clock' | 'random' | 'fetch';
+  readonly expose: 'return' | 'argument';
 }
 
 /** One row of the area: a region, or a region with the parts the record says the same of folded into it. */
@@ -105,6 +133,8 @@ export interface GrowRegion {
   readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
+  /** For an observability hole, whose move is `expose`: what it does that neither a return nor a call it makes shows, and what would expose each. */
+  readonly unobserved?: readonly Unobserved[];
   /** For a region to read: the refs of the first `limit` of those cases, nearest test file first, then the file with the most of them, in {@link GrowArea.tests}. */
   readonly tests?: readonly string[];
 }
@@ -137,10 +167,12 @@ export interface GrowArea {
   readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
+  /** Asked files whose functions' effects were not read, and why: an observability hole among their rows is offered as a test. */
+  readonly effectsUnread: readonly { readonly file: string; readonly reason: string }[];
 }
 
 /** How many rows of each kind an area holds, and how many in all: the line `grow` ends on. */
-export type GrowCounts = { readonly regions: number } & Readonly<Record<GrowKind, number>>;
+export type GrowCounts = { readonly regions: number; readonly holes: number } & Readonly<Record<GrowKind, number>>;
 
 /** Every kind, in the order `grow` counts them. */
 export const GROW_KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unwalked'];
@@ -191,6 +223,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
       ? [reading.suite ?? `reading ${at + 1}`] : []),
   ])];
   const regions = new Map<string, GrowRegion>();
+  const unaddressed: { file: string; reason: string }[] = [];
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
@@ -206,11 +239,19 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
     const suites = unreadOf(row.file);
     const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
+    const effects = ask.effects?.get(row.file);
+    const read = effects === undefined || 'unread' in effects ? undefined : effects.find((one) => one.address === row.region.address);
+    // A function the record holds and the text read does not was not read: absent is not empty.
+    if (effects !== undefined && !('unread' in effects) && read === undefined && row.region.kind === 'function') {
+      unaddressed.push({ file: row.file, reason: `the text read holds no function \`${row.region.name}\` where the record does` });
+    }
+    const unobserved = unobservedOf(read);
     const region: GrowRegion = {
       id: growId(row.file, row.key), ...base, ...unread,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
+      // A test cannot see what an observability hole does, so it licenses none until the region exposes it.
       // With no change named nothing is about to change, so a test written for the region passes now: a pin.
-      move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none',
+      ...(unobserved === undefined ? { move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none' } : { move: 'expose', unobserved }),
     };
     regions.set(region.id!, region);
     return { region, home: homes.has(packageOf(row.file).home), cited: [] };
@@ -256,14 +297,30 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     unplaced: scopes === undefined ? unplacedOf(readings, frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
+    effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
+      .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
   return { area, regions };
 }
 
-/** The rows of `area` counted by kind. */
+/** The rows of `area` counted by kind, and how many of them are observability holes. */
 export function growCounts(area: Pick<GrowArea, 'unguarded' | 'toRead'>): GrowCounts {
   const all = [...area.unguarded, ...area.toRead];
-  return { regions: all.length, ...Object.fromEntries(GROW_KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as GrowCounts;
+  return { regions: all.length, holes: area.unguarded.filter((region) => region.move === 'expose').length, ...Object.fromEntries(GROW_KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as GrowCounts;
+}
+
+/**
+ * What a function does that no test can see: a write to module state, or a direct read of the clock, a random
+ * source or `fetch`, when it returns no value. A returned value would show the write; a function argument
+ * would let a test hand in the clock, the random source or the fetch. Nothing when its effect shows.
+ */
+function unobservedOf(effects: RegionEffects | undefined): readonly Unobserved[] | undefined {
+  if (effects === undefined || effects.returns) return undefined;
+  const found: Unobserved[] = [
+    ...(effects.writes ? [{ effect: 'module-state', expose: 'return' } as const] : []),
+    ...(['clock', 'random', 'fetch'] as const).filter((read) => effects[read]).map((effect) => ({ effect, expose: 'argument' }) as const),
+  ];
+  return found.length === 0 ? undefined : found;
 }
 
 /**

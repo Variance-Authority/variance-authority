@@ -39,6 +39,8 @@ export interface GrowRecord {
   readonly from: string;
   /** The commit the record names; absent where it names none. */
   readonly at?: string;
+  /** The snapshot beside the record, whose digests name the text each file's rows were cut from; absent where none is. */
+  readonly snapshot?: string;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
 }
 
@@ -58,6 +60,7 @@ export interface GrowReadings {
 interface WholeFiles {
   readonly from: string;
   readonly at?: string;
+  readonly snapshot?: string;
   readonly changed: readonly StatedChange[];
 }
 
@@ -96,7 +99,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
       continue;
     }
     read.push(one.suite);
-    records.push({ from: one.from, ...(one.at === undefined ? {} : { at: one.at }), changed: one.changed });
+    records.push({ from: one.from, ...(one.at === undefined ? {} : { at: one.at }), ...(one.snapshot === undefined ? {} : { snapshot: one.snapshot }), changed: one.changed });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     cuts.push(one.at);
     readings.push({ changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite });
@@ -121,7 +124,7 @@ async function wholeFiles(
     const changed = new Map(area.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
-    return { from, ...(at === undefined ? {} : { at }), changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }) };
+    return { from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }) };
   } catch (error) {
     const missed = missedSaid(found);
     if (!(error instanceof OperatorError) || missed === undefined) throw error;
