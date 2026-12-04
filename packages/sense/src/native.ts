@@ -160,12 +160,6 @@ export interface NativeAttemptsRun {
   files?: string[] | undefined;
 }
 
-/** What a lay of attempts leaves: the section, or none and, when the attempts were past what the record keeps, why. */
-export interface NativeLaidAttempts {
-  section?: Buffer | null;
-  past?: string | null;
-}
-
 /** One file's text, or why it is not read. */
 export interface NativeCheckoutText {
   readonly text?: string | null;
@@ -345,8 +339,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   retriedAttempts?(section: Uint8Array, index: Uint8Array | undefined): { row: number; attempts: NativeCaseAttempt[] }[] | null;
   /** The attempts of each of `cases` the section holds rows of, in the order asked; `null` when it does not read against `index`. */
   attemptsOf?(section: Uint8Array, index: Uint8Array | undefined, cases: string[]): { case: string; attempts: NativeCaseAttempt[] }[] | null;
-  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; `null` when attempts were not kept. */
-  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): NativeLaidAttempts;
+  /** The attempts section once `runs` are laid over `prior`, laid over `priorIndex`, beside `index`; none when attempts were not kept, and `past` says why when they took more than the record keeps. */
+  layAttempts?(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: NativeAttemptsRun[], index: Uint8Array): { section?: Buffer | null; past?: string | null };
   /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
   layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */
