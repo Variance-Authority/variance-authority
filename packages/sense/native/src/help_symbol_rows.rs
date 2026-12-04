@@ -13,6 +13,8 @@ use crate::stored::{partition, read_sections, U32s};
 
 #[path = "help_export_rows.rs"]
 mod files;
+#[path = "help_joined_rows.rs"]
+mod joined;
 
 const NAME_COLUMNS: [(&str, u8); 16] = [
     ("strings.blob", 1), ("strings.off", 4), ("names.name", 4),
@@ -22,11 +24,10 @@ const NAME_COLUMNS: [(&str, u8); 16] = [
     ("deep.namesOff", 4), ("use.name", 4),
 ];
 
-const ENTRY_COLUMNS: [(&str, u8); 26] = [
+const ENTRY_COLUMNS: [(&str, u8); 23] = [
     ("pub.spec", 4), ("pub.at", 4),
     ("pub.kind", 4), ("pub.line", 4), ("pub.signature", 4), ("pub.doc", 4),
     ("pub.mentionAt", 4), ("pub.mentionLine", 4), ("pub.mentionText", 4),
-    ("pub.usedByOff", 4), ("pub.usedByList", 4), ("pub.uses", 4),
     ("pub.sitesOff", 4), ("pub.tdOff", 4), ("open.wholeOff", 4), ("open.entryOff", 4),
     ("use.at", 4), ("use.by", 4), ("use.line", 4), ("use.local", 4), ("use.flags", 1), ("use.throughLine", 4),
     ("pkg.name", 4), ("pkg.openOff", 4), ("open.subpath", 4), ("open.source", 4),
@@ -428,10 +429,7 @@ impl Rows {
     }
 
     pub(crate) fn entry(&self, row: usize) -> Option<Entry<'_>> {
-        let opening = self.column("open.entryOff");
-        let parent = partition(opening.len(), |at| opening.at(at) as usize <= row).checked_sub(1)?;
-        let packages = self.column("pkg.openOff");
-        let package = partition(packages.len(), |at| packages.at(at) as usize <= parent).checked_sub(1)?;
+        let (parent, package) = self.opening_of(row)?;
         let sites = self.range("pub.sitesOff", row)?.chain(self.range("pub.tdOff", row)?)
             .chain(self.range("open.wholeOff", parent)?).map(|use_row| self.site(use_row)).collect::<Option<_>>()?;
         let mention = match self.optional("pub.mentionAt", row)? {
@@ -451,8 +449,8 @@ impl Rows {
             signature: self.optional("pub.signature", row)?,
             doc: self.optional("pub.doc", row)?,
             mention,
-            used_by: self.range("pub.usedByOff", row)?.map(|id| self.string("pub.usedByList", id)).collect::<Option<_>>()?,
-            uses: self.number("pub.uses", row)?,
+            used_by: self.used_by(row)?,
+            uses: self.uses(row)? as u32,
             sites,
         })
     }

@@ -53,9 +53,8 @@ export interface StoreRows {
 }
 
 /** The rows of one opened store, each lookup reading the columns it compares and the rows it found. */
-export function rowsOf(sections: Sections): StoreRows {
+export function rowsOf(sections: Sections, decoders = decodersOf(sections)): StoreRows {
   const { bytesOf, u32, string, slice } = sections;
-  const decoders = decodersOf(sections);
   const stringOff = u32('strings.off');
   const stringBlob = bytesOf('strings.blob');
   const files = u32('files');

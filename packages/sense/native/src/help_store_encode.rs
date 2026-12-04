@@ -178,7 +178,6 @@ pub(crate) fn body_of<'a>(input: &'a StoreRef<'a>, exported: &'a [NamedExport]) 
     // pooled as it comes; its uses, the openings' and the openings' own uses in
     // phases of their own, pooled after every row as the store orders them.
     let mut pub_cols: [Vec<u32>; 5] = Default::default(); // name, spec, kind, doc, at
-    let (mut used_by_off, mut used_by, mut pub_uses) = (vec![0u32], Vec::new(), Vec::new());
     let mut pub_more: [Vec<u32>; 6] = Default::default(); // declared, line, signature, mentionAt, mentionLine, mentionText
     let (mut sites, mut td, mut opened) = (Phase::default(), Phase::default(), Phase::default());
     let (mut sites_off, mut td_off) = (vec![0u32], vec![0u32]);
@@ -190,7 +189,13 @@ pub(crate) fn body_of<'a>(input: &'a StoreRef<'a>, exported: &'a [NamedExport]) 
     input.packages.each(&mut |run| {
         let entries: Vec<(&EntryRef<'a>, &'a str)> = run.iter()
             .flat_map(|owner| owner.openings.iter())
-            .flat_map(|opening| opening.entries.iter().map(move |entry| (entry, opening.spec)))
+            .flat_map(|opening| {
+                // An opening's entries in code units of their names: the order
+                // a reader lists them in is counted off the sites it reads.
+                let mut held: Vec<&EntryRef<'a>> = opening.entries.iter().collect();
+                held.sort_by(|a, b| code_unit(a.name, b.name));
+                held.into_iter().map(move |entry| (entry, opening.spec))
+            })
             .collect();
         for (at, (entry, spec)) in entries.iter().enumerate() {
             let name = name_of!(entry.name);
@@ -200,9 +205,6 @@ pub(crate) fn body_of<'a>(input: &'a StoreRef<'a>, exported: &'a [NamedExport]) 
             pub_cols[2].push(strings.id(entry.kind).0);
             pub_cols[3].push(maybe(&mut strings, entry.doc));
             pub_cols[4].push(strings.id(entry.at).0);
-            used_by.extend(entry.used_by.iter().map(|by| strings.id(by).0));
-            used_by_off.push(used_by.len() as u32);
-            pub_uses.push(entry.uses);
             pub_more[0].push(strings.id(entry.declared).0);
             pub_more[1].push(entry.line);
             pub_more[2].push(maybe(&mut strings, entry.signature));
@@ -329,7 +331,7 @@ pub(crate) fn body_of<'a>(input: &'a StoreRef<'a>, exported: &'a [NamedExport]) 
         u32s("names.name", name_string), u32s("names.lowerOff", lower_off), u8s("names.lower", lower_blob),
         u32s("names.pubOff", names_pub_off), u32s("names.pub", names_pub), u32s("names.expOff", names_exp_off), u32s("names.exp", names_exp),
         u32s("pub.name", pub_name), u32s("pub.spec", pub_spec), u32s("pub.kind", pub_kind), u32s("pub.doc", pub_doc), u32s("pub.at", pub_at),
-        u32s("pub.usedByOff", used_by_off), u32s("pub.usedByList", used_by), u32s("pub.uses", pub_uses), u32s("pub.sitesOff", sites_off), u32s("pub.tdOff", td_off),
+        u32s("pub.sitesOff", sites_off), u32s("pub.tdOff", td_off),
         u32s("pub.docLowerOff", doc_off), u8s("pub.docLower", doc_blob),
         u32s("pub.declared", pub_declared), u32s("pub.line", pub_line), u32s("pub.signature", pub_signature),
         u32s("pub.mentionAt", mention_at), u32s("pub.mentionLine", mention_line), u32s("pub.mentionText", mention_text),

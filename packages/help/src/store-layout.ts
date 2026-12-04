@@ -13,7 +13,7 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /** `FORMAT` and `VERSION` in `help_store.rs`. */
 const FORMAT = 'variance-authority-help-store';
-const VERSION = 9;
+const VERSION = 10;
 const WHAT = 'help store';
 
 export const USE_KINDS: readonly UseKind[] = ['source', 'test', 'story'];
@@ -133,7 +133,6 @@ function checkOffsets(segment: OpenSegment): void {
   separated('names.lowerOff', 'names.lower', names);
   into('names.pubOff', rows('names.pub'), names);
   into('names.expOff', rows('names.exp'), names);
-  into('pub.usedByOff', rows('pub.usedByList'), pub);
   separated('pub.docLowerOff', 'pub.docLower', pub);
   separated('exp.docLowerOff', 'exp.docLower', exp);
   into('pkg.openOff', openings, rows('pkg.name'));

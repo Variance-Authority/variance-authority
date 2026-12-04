@@ -9,6 +9,12 @@
 //! whether a store is current reads that small file alone, and a rebind writes
 //! it alone. In the rows every string lives once in one pool.
 //!
+//! Every row has one owner: an entry its manifest's opening, a use or a deep
+//! import the file that writes it, an export the file that exports it. No row
+//! holds a figure joined across owners: who uses an entry, how often, and the
+//! order an opening lists its entries in are read off the sites
+//! (`help_symbol_rows.rs`, `store-joined.ts`).
+//!
 //! A question reads the columns it prints. The export list, 249,214 rows on
 //! Kibana, is never printed as text: it was 162 MB of JSON parsed in front of
 //! every name question.
@@ -26,7 +32,7 @@ use crate::stored::{read_sections, U32s};
 
 /// `FORMAT` and `VERSION` in `packages/help/src/store-layout.ts`.
 pub(crate) const FORMAT: &str = "variance-authority-help-store";
-pub(crate) const VERSION: u8 = 9;
+pub(crate) const VERSION: u8 = 10;
 pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
@@ -75,8 +81,6 @@ pub struct StoreEntry {
     pub line: u32,
     pub signature: Option<String>,
     pub doc: Option<String>,
-    pub used_by: Vec<String>,
-    pub uses: u32,
     pub sites: Vec<StoreUse>,
     pub through_default: Vec<StoreUse>,
     pub mention: Option<StoreMention>,
@@ -304,8 +308,6 @@ pub(crate) struct EntryRef<'a> {
     pub(crate) line: u32,
     pub(crate) signature: Option<&'a str>,
     pub(crate) doc: Option<&'a str>,
-    pub(crate) used_by: Vec<&'a str>,
-    pub(crate) uses: u32,
     pub(crate) sites: Vec<UseRef<'a>>,
     pub(crate) through_default: Vec<UseRef<'a>>,
     pub(crate) mention: Option<MentionRef<'a>>,
@@ -345,8 +347,6 @@ impl<'a> From<&'a StorePackage> for PackageRef<'a> {
                     line: entry.line,
                     signature: entry.signature.as_deref(),
                     doc: entry.doc.as_deref(),
-                    used_by: entry.used_by.iter().map(String::as_str).collect(),
-                    uses: entry.uses,
                     sites: uses(&entry.sites),
                     through_default: uses(&entry.through_default),
                     mention: entry.mention.as_ref().map(|held| MentionRef { at: &held.at, line: held.line, text: &held.text }),
