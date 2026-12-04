@@ -160,7 +160,7 @@ pub(crate) fn restamped<'a>(bytes: &'a [u8], generated_at: &'a str, index: Optio
     meta[GENERATED_AT] = Some(generated_at);
     if let Some(index) = index { meta[INDEX] = Some(index); }
     let mut columns = Vec::from(head_columns(&meta));
-    columns.extend(stored.columns().into_iter().filter(|(name, _, _)| !is_head(name)).map(|(name, width, bytes)| segment::column(name.to_owned(), width, bytes.to_vec())));
+    columns.extend(stored.copied(|name| !is_head(name)));
     Ok(segment::encode_as(FORMAT, VERSION, columns))
 }
 

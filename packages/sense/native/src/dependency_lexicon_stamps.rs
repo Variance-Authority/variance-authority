@@ -12,7 +12,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -54,7 +54,7 @@ fn skill_homes(api: &Api) -> impl Iterator<Item = std::path::PathBuf> + '_ {
 }
 
 /// What one entry read: its digested sources, the manifests and README its purpose came from, and its skills.
-fn read_by(api: &Api) -> Vec<String> {
+pub(super) fn read_by(api: &Api) -> Vec<String> {
     let mut paths: Vec<String> = api.sources.iter().flatten().map(|source| source.at.clone()).collect();
     for identity in [&api.runtime, &api.declarations].into_iter().flatten() {
         paths.push(identity.manifest.clone());
@@ -80,8 +80,8 @@ fn skill_files(root: &Path, api: &Api) -> Vec<String> {
 
 /// Every path a catalogue over `apis` and `owners` was read from, each with what was seen there, in code-unit
 /// order: what the refresh's own read saw, or else what the last catalogue saw where that still stood when the
-/// refresh began, or else what is there now.
-pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
+/// refresh began, or else what is there now; and whether it is among `used`, the paths a reading used.
+pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
     let mut paths: BTreeSet<String> = apis.iter().flat_map(|api| read_by(api)).collect();
     paths.extend(apis.par_iter().flat_map_iter(|api| skill_files(root, api)).collect::<Vec<_>>());
     paths.extend(directories(root, owners));
@@ -90,6 +90,12 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
     paths.insert("package.json".to_owned());
     let mut paths: Vec<String> = paths.into_iter().collect();
     paths.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+    held_as(root, paths, read, held).into_iter().map(|(at, seen)| { let used = used.contains(&at); (at, seen, used) }).collect()
+}
+
+/// Each of `paths` with what was seen there: what the refresh's own read saw, or else what `held` says still
+/// stands, or else what is there now.
+pub(super) fn held_as(root: &Path, paths: Vec<String>, read: &HashMap<String, State>, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
     paths.into_par_iter().map(|at| {
         let seen = match (read.get(&at), held.get(at.as_str())) {
             (Some(state), _) => encoded(state),

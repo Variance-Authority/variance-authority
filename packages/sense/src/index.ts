@@ -70,6 +70,7 @@ export {
   type PublishedSources,
   type PublishedSourcesOptions,
   type SourceFetch,
+  type SourceFetched,
   type SourceUpdate,
   type SourceUpdateOptions,
 } from './published.js';
@@ -80,8 +81,10 @@ export {
   placeSourceIndex,
   SOURCE_INDEX_PIECE,
   sourceIndexChain,
+  sourceIndexLayered,
   sourceIndexWrittenIn,
   type SourceIndexChain,
+  type SourceIndexLayered,
 } from './source-index-copy.js';
 export { processAlive } from './process-alive.js';
 export { publishedNames, readPublishedNames, type PublishedNames } from './published-names.js';

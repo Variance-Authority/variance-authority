@@ -38,17 +38,19 @@ pub(crate) fn prepare(root: &Path, index: &Path, tree: &SourceTree) -> Option<Pr
 
 pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old: Option<Index>, watch: Watch) -> Option<Prepared> {
     let files: Vec<&str> = tree.index_paths().collect();
-    let moved: Option<Vec<String>> = old.as_ref().and_then(|old| {
-        let mut moved = Vec::new();
-        for (id, file) in files.iter().enumerate() {
-            if old.changed[id] {
-                if moved.len() == 256 { return None; }
-                moved.push((*file).to_owned());
-            }
-        }
-        Some(moved)
+    let moved: Option<Vec<String>> = old.as_ref().map(|old| {
+        files.iter().enumerate().filter(|&(id, _)| old.changed[id]).map(|(_, file)| (*file).to_owned()).collect()
     });
-    let covered = watchman::regular_files(&watch, moved.as_deref())?;
+    // The change answer already says what each file it named now is; only the
+    // files a moved directory widened to are listed again.
+    let unnamed: Option<Vec<String>> = old.as_ref().map(|old| {
+        files.iter().enumerate().filter(|&(id, _)| old.changed[id] && !old.named.contains_key(&id)).map(|(_, file)| (*file).to_owned()).collect()
+    });
+    let covered = match unnamed.as_deref() {
+        Some([]) => std::collections::HashSet::new(),
+        names => watchman::regular_files(&watch, names)?,
+    };
+    let regular = |id: usize, file: &str| old.as_ref().and_then(|old| old.named.get(&id).copied()).unwrap_or_else(|| covered.contains(file));
     let store = Store::open(root);
     let inspect = moved.clone().unwrap_or_else(|| files.iter().map(|file| (*file).to_owned()).collect());
     // A blob's signature is its file's only where checkout writes the blob as committed.
@@ -65,7 +67,7 @@ pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old:
                 return (old.known[id] != 0).then(|| old.words[old.offsets[id] as usize..old.offsets[id + 1] as usize].to_vec());
             }
         }
-        if !covered.contains(*file) { return None; }
+        if !regular(id, file) { return None; }
         if let (Some(store), Some(signed), Some(reader), false) = (&store, &signed, reader.as_mut(), rewritten.contains(*file)) {
             if let Some((blob, size)) = store.recorded(file) {
                 if reader.size(&blob) == Some(size) {

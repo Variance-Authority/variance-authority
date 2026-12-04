@@ -97,7 +97,12 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   could not be written. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
-  reason. The dependencies are kept the same way.
+  reason. The dependencies are kept the same way, and a manifest edit that
+  changes no workspace's name or declared dependencies keeps them too, unless
+  an installed entry or a resolution read it, a failed one included: a
+  dependency's, one of its subpaths' or an imported specifier's. A kept
+  line says so, as `dependency lexicon: kept: …`, and names the manifests whose
+  edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live
@@ -271,13 +276,22 @@ A git worktree keeps its own index under
 index` starts from the index of another checkout of the repository, its primary
 checkout's first, and reads only the files that differ from it, as an update
 would, and says which index it started from. A record that holds a parse stands
-only where the cache's parse store holds the same parse of the blob, so a file
-the other checkout edited without telling git is read again here. An index that
+only where the parse store that checkout fills holds the same parse of the
+blob, so a file the other checkout edited without telling git is read again
+here. That store is read where this run would find it, and never written, and a file
+resolved again here takes its parse from it. The worktree records that store
+beside its own, so its later updates and `variance ask grep` read it after their
+own, and `ask grep` skips a file its signatures rule out. Checkouts that share
+a cache and start from different checkouts each keep theirs. A checkout started
+from one that was itself started this way, the primary checkout included, reads
+the stores that one started from too. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
-no index in any checkout, the first `variance index` reads
-every file, and parses only the ones whose parse is not already in the cache's
-parse store.
+no index in any checkout, the first `variance index` starts from the one CI
+published, in a repository that opted in with
+[`share.sourceIndex`](sharing.md), and reads only the files that differ from
+it. Otherwise it reads every file, and parses only the ones whose parse is not
+already in the cache's parse store.
 `sourceIndexPath(root)` returns the path for a checkout. Cache the whole
 `<cache>` directory and you do not need to compute either.
 
@@ -306,10 +320,10 @@ variance index
 Cache the directory the file and its segments sit in, restore it, then run
 `variance index` before any command that reads it. Four rules decide whether a restored index is worth anything.
 
-**Restore it to the same absolute path it was written from.** The checkout root
-is one of the inputs to the digest every record is keyed under, so an index
-restored under a different checkout path keeps every parse and rebuilds every
-record. Runners that check out at a fixed workspace path keep both halves;
+**Restore it to the same absolute path it was written from.** A record holds no
+absolute path, but the index's directory is named for a digest of the checkout
+path, so an index restored under a different checkout path is not found there:
+the run keeps every parse and rebuilds every record. Runners that check out at a fixed workspace path keep both halves;
 runners that use a per-job directory keep the parses only.
 
 **Nothing about the branch or the commit belongs in the key for correctness.**

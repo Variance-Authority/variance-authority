@@ -30,6 +30,12 @@ fn regular_names(root: &Path, base: &Path, out: &mut Vec<String>) {
 }
 
 fn with_watch(fresh: bool, moved: &[&str], run: impl FnOnce(&Watch)) {
+    with_watch_answering(fresh, moved.iter().map(|name| serde_json::json!(name)).collect(), |watch, _| run(watch));
+}
+
+/// A fake watch whose change history is `events`, and which counts the file
+/// listings it is asked for: every query without `since`.
+fn with_watch_answering(fresh: bool, events: Vec<serde_json::Value>, run: impl FnOnce(&Watch, &AtomicUsize)) {
     use serde_json::json;
     use std::time::{Duration, Instant};
     let root = tempfile::tempdir().unwrap();
@@ -41,7 +47,9 @@ fn with_watch(fresh: bool, moved: &[&str], run: impl FnOnce(&Watch)) {
     listener.set_nonblocking(true).unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let watch = Watch { socket: socket.clone(), watched: root_name.clone(), relative: None, clock: "c:old".into(), ignored: vec!["ignored".into()], vcs: vec![] };
-    let changed: Vec<String> = moved.iter().map(|name| (*name).to_owned()).collect();
+    let changed = events;
+    let listings = Arc::new(AtomicUsize::new(0));
+    let listed = Arc::clone(&listings);
     let stopping = Arc::clone(&stop);
     let server = std::thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -57,6 +65,7 @@ fn with_watch(fresh: bool, moved: &[&str], run: impl FnOnce(&Watch)) {
                 "clock" => json!({"clock": "c:new"}),
                 "query" if asked[2].get("since").is_some() => json!({"is_fresh_instance": fresh, "files": changed}),
                 "query" => {
+                    listed.fetch_add(1, Ordering::Relaxed);
                     let mut files = Vec::new();
                     regular_names(Path::new(&root_name), Path::new(&root_name), &mut files);
                     json!({"files": files})
@@ -66,7 +75,7 @@ fn with_watch(fresh: bool, moved: &[&str], run: impl FnOnce(&Watch)) {
             writeln!(stream, "{answer}").unwrap();
         }
     });
-    run(&watch);
+    run(&watch, &listings);
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     std::fs::remove_file(socket).unwrap();
@@ -142,4 +151,40 @@ fn files_outside_watch_coverage_are_never_pruned() {
         let index = Index::open(root, &path(&source), &tree).unwrap();
         assert_eq!(index.candidates(&Folded::of("needlevalue").unwrap(), &[0, 1]), Some(vec![0, 1]));
     });
+}
+
+fn rows(at: &Path) -> (Vec<u8>, Vec<u32>, Vec<u32>) {
+    let bytes = std::fs::read(at).unwrap();
+    let stored = Stored::open_as(&bytes, FORMAT, VERSION).unwrap();
+    let known = stored.u8s("known").unwrap().to_vec();
+    let words = stored.u32s("words").unwrap();
+    let offsets = stored.offsets("offsets", known.len(), words.len()).unwrap();
+    (known, (0..words.len()).map(|i| words.at(i)).collect(), (0..offsets.len()).map(|i| offsets.at(i)).collect())
+}
+
+#[test]
+fn an_update_lists_only_the_files_a_moved_directory_widened_to_and_matches_a_cold_prepare() {
+    use serde_json::json;
+    let tree = tree_of(["a.json", "dir/b.json"]);
+    let file = json!({"name": "a.json", "type": "f", "exists": true, "new": false});
+    let directory = json!({"name": "dir", "type": "d", "exists": true, "new": true});
+    for (events, changes, expected_listings) in [(vec![file.clone()], vec!["a.json"], 0), (vec![directory.clone()], vec!["dir/b.json"], 1), (vec![file, directory], vec!["a.json", "dir/b.json"], 1)] {
+        with_watch_answering(false, events, |watch, listings| {
+            let root = Path::new(&watch.watched);
+            std::fs::create_dir(root.join("dir")).unwrap();
+            std::fs::write(root.join("a.json"), b"old content").unwrap();
+            std::fs::write(root.join("dir/b.json"), b"old content").unwrap();
+            let source = root.join("source-index.bin");
+            super::prepare::prepare_entries(root, &source, &tree, None, watch.clone()).unwrap();
+            for change in &changes { std::fs::write(root.join(change), br#"{ "name": "NEEDLEVALUE" }"#).unwrap(); }
+            let old = Index::open(root, &path(&source), &tree).unwrap();
+            let before = listings.load(Ordering::Relaxed);
+            let updated = super::prepare::prepare_entries(root, &source, &tree, Some(old), watch.clone()).unwrap();
+            assert_eq!(listings.load(Ordering::Relaxed) - before, expected_listings);
+            let cold = root.join("cold-index.bin");
+            let fresh = super::prepare::prepare_entries(root, &cold, &tree, None, watch.clone()).unwrap();
+            assert_eq!((updated.ready, updated.files), (fresh.ready, fresh.files));
+            assert_eq!(rows(&path(&source)), rows(&path(&cold)));
+        });
+    }
 }

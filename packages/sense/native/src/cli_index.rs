@@ -341,15 +341,7 @@ fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
     let catalogue = layer.join("dependency-lexicon.bin").to_string_lossy().into_owned();
     let sites = layer.join("dependency-lexicon.sites.bin").to_string_lossy().into_owned();
     match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
-        Ok(one) if one.unchanged => format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
-        Ok(one) => {
-            let read = if !one.rebuilt && one.appended > 0 {
-                format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
-            } else {
-                String::new()
-            };
-            format!("dependency lexicon: {read}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
-        }
+        Ok(one) => one.line,
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
     }
 }

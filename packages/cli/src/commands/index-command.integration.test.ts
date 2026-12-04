@@ -83,9 +83,10 @@ describe('variance index', () => {
     expect(await indexOutput({ cwd: root }))
       .toBe(`source index updated: 2 files, 0 read again, at ${at}\n${unprepared(root, published)}`);
 
+    // A source edit that asks for nothing the catalogue lacks keeps it.
     writeFileSync(join(root, 'src/unit.ts'), 'export const unit = 2;\n');
-    expect(await indexOutput({ cwd: root }))
-      .toBe(`source index updated: 2 files, 1 read again, at ${at}\n${unprepared(root)}`);
+    expect(await indexOutput({ cwd: root })).toBe(`source index updated: 2 files, 1 read again, at ${at}\n` +
+      unprepared(root).replace('dependency lexicon: ', 'dependency lexicon: kept: '));
   });
 
   it("waits while another checkout's index holds the repository's index turn, and names that process and its checkout once", async () => {
