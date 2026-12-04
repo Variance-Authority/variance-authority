@@ -14,7 +14,8 @@
  * {@link growCloses} checks.
  */
 
-import { areaOf, growCallers, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { areaOf, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { growId, joinedRows } from './grow-rows.js';
 import { declaredCaseKey } from './range-state.js';
 import type { ExecutionTest } from './reverse.js';
 
@@ -139,4 +140,29 @@ function withoutCases(reading: GrowReading, keys: ReadonlySet<string>): GrowRead
       })),
     })),
   };
+}
+
+/**
+ * The region with `id` among every row `growArea` joins, guarded or
+ * not: its file, the cases the record shows entering it, a loaded one left
+ * out, and for each of them, by `declaredCaseKey`, the readings whose own run
+ * shows it entering. Absent when no region of the readings has that id.
+ */
+export function growCallers(readings: readonly GrowReading[], id: string): GrowCallers | undefined {
+  const row = joinedRows(readings).all.find((one) => growId(one.file, one.key) === id);
+  if (row === undefined) return undefined;
+  const entered = new Map<string, number[]>();
+  for (const test of row.callers!) {
+    const key = declaredCaseKey(test);
+    entered.set(key, [...new Set(row.readings.filter((_, at) => row.records[at]!.tests.some((one) => one.loaded !== true && declaredCaseKey(one) === key)))]);
+  }
+  return { file: row.file, callers: row.callers!, entered };
+}
+
+/** {@link growCallers}'s answer. */
+export interface GrowCallers {
+  readonly file: string;
+  readonly callers: readonly ExecutionTest[];
+  /** Each caller's readings that show it entering, by `declaredCaseKey`, in reading order. */
+  readonly entered: ReadonlyMap<string, readonly number[]>;
 }

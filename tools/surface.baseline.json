@@ -3390,6 +3390,7 @@
         "GrowAsk": "interface",
         "GrowClaim": "interface",
         "GrowCounts": "type",
+        "GrowGuarded": "interface",
         "GrowKind": "type",
         "GrowMove": "type",
         "GrowPackage": "interface",
