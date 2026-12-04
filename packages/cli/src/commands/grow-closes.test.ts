@@ -2,83 +2,15 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { block, growFixture, INDEX, PAY as PAY_TEXT, PAY_TEST, type GrowIndex } from './grow.fixture.js';
+import { block, INDEX, PAY as PAY_TEXT, type GrowCheckout, type GrowIndex } from './grow.fixture.js';
+import { growClosesFixture, OWN, PAY, RATE, recorded, TESTS } from './grow-closes.fixture.js';
 
 /**
  * `variance grow --closes`: whether a test written against a region `grow`
- * named closes it, read from the record alone. `refunds` is the red test
- * of `refund`, which every question about `pay.ts` alone touches; `rates` pins
- * `rate`, the neighbour package b's `uses fee` shares with `fee`.
+ * named closes it, read from the record alone.
  */
 
-const { checkout, grow } = growFixture();
-
-const TESTS = `${PAY_TEST}
-it('refunds', () => {
-  expect(refund(2)).toBe(-2);
-});
-
-it('rates', () => {
-  expect(rate()).toBe(2);
-});
-`;
-const PAY = 'packages/a/src/pay.ts';
-const RATE = 'packages/a/src/rate.ts';
-const OWN = 'packages/a/src/pay.test.ts';
-
-/** {@link INDEX} with `refunds` (case 2) and `rates` (case 3) recorded, each entering what `entered` says. */
-function recorded(entered: { readonly refunds?: string; readonly rates?: string }, ends: { readonly refunds?: boolean | null; readonly rates?: boolean } = {}): GrowIndex {
-  const enters = (name: string, own: readonly number[]): readonly number[] =>
-    [...own, ...(entered.refunds === name ? [2] : []), ...(entered.rates === name ? [3] : [])];
-  return {
-    tests: [
-      ...INDEX.tests,
-      ends.refunds === null ? { id: 'r', file: OWN, name: 'refunds' } : { id: 'r', file: OWN, name: 'refunds', stopped: ends.refunds ?? true },
-      { id: 'q', file: OWN, name: 'rates', stopped: ends.rates ?? false },
-    ],
-    modules: [
-      {
-        file: PAY,
-        blocks: [
-          block('pay', 1, 3, enters('pay', [0])), block('pay', 2, 2, [], 'branch', 'if#0/else'),
-          block('fee', 5, 10, [1]), block('fee', 6, 8, [1], 'branch', 'if#0/then'), block('fee', 9, 9, [1], 'continuation', 'if#0/after'),
-          block('refund', 12, 14, enters('refund', [])),
-        ],
-      },
-      { file: RATE, blocks: [block('rate', 1, 3, enters('rate', [1]))] },
-      INDEX.modules[2]!,
-      INDEX.modules[3]!,
-    ],
-  };
-}
-
-/** The id `grow` gives a region before any test closes it. */
-async function idOf(name: string, ...area: string[]): Promise<string> {
-  const { out } = await grow(await checkout(), ...area, '--format', 'json');
-  const row = (JSON.parse(out) as { unguarded: { id: string; name: string; region: string }[] }).unguarded.find((one) => one.name === name && one.region === 'function');
-  return row!.id;
-}
-
-interface Verdict {
-  verdict: 'accepted' | 'rejected';
-  reason?: string;
-  id: string;
-  test: { file: string; name: string };
-  region: { name: string; move: string };
-  attempts?: string[];
-  body?: { unread: string } | { line: number; end: number };
-  before: Record<string, number>;
-  after: Record<string, number>;
-}
-
-async function closes(index: GrowIndex, argv: readonly string[], attempts?: Parameters<typeof checkout>[0]['attempts']): Promise<{ code: number; verdict: Verdict; err: string }> {
-  return closesIn(await checkout({ suites: { unit: index }, payTest: TESTS, ...(attempts === undefined ? {} : { attempts }) }), argv);
-}
-
-async function closesIn(root: string, argv: readonly string[]): Promise<{ code: number; verdict: Verdict; err: string }> {
-  const { code, out, err } = await grow(root, ...argv, '--format', 'json');
-  return { code, err, verdict: JSON.parse(out === '' ? 'null' : out) as Verdict };
-}
+const { checkout, grow, idOf, closes, closesIn } = growClosesFixture();
 
 describe('variance grow --closes', () => {
   it('rejects a test the record does not show entering the region as missing it', async () => {
@@ -356,12 +288,40 @@ describe('variance grow --closes, refused', () => {
 });
 
 describe('variance grow --closes, how a kept end counts', () => {
-  it.each(['timedOut', 'interrupted'])('accepts a red test whose runner ended it %s: any end but passed or skipped fails', async (ended) => {
+  it.each(['timedOut'])('accepts a red test whose runner ended it %s: a failure the runner reported', async (ended) => {
     const id = await idOf('refund', '--file', PAY);
     const { code, verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended }]);
 
     expect(verdict).toMatchObject({ verdict: 'accepted', region: { move: 'red' }, attempts: [ended] });
     expect(code).toBe(0);
+  });
+
+  it('says a red test whose run was interrupted is unknown: an interrupted run says nothing of the code', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'interrupted' }]);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', attempts: ['interrupted'] });
+  });
+
+  it('says a red test whose only reported attempt was skipped is unknown, not accepted', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 2, ended: 'skipped' }]);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', attempts: ['unreported', 'skipped'] });
+  });
+
+  it('says a red test whose last attempt was skipped after a failure is unknown', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'skipped' }]);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown' });
+  });
+
+  it('rejects a pin whose first attempt left no row as unstable: its runner retried it', async () => {
+    const id = await idOf('rate', '--file', `${PAY},${RATE}`);
+    const { verdict } = await closes(recorded({ rates: 'rate' }), ['--file', `${PAY},${RATE}`, '--function', 'fee', '--closes', id, '--test', `${OWN}:rates`, '--cites', `${OWN}:14`], [{ case: 'q', attempt: 2, ended: 'passed' }]);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unstable', attempts: ['unreported', 'passed'] });
   });
 
   it('rejects a pin as unstable on a known failing attempt, though another suite\'s run kept no end of it', async () => {
@@ -414,22 +374,26 @@ describe('variance grow --closes, each reason as text and exit code', () => {
     const index = recorded({});
     return { ...index, modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name === 'refund' ? block('refund', 12, 14, [1]) : one)) }, ...index.modules.slice(1)] };
   };
-  const cases: readonly { reason: string; region: string; index: () => GrowIndex; argv: readonly string[]; attempts?: Parameters<typeof checkout>[0]['attempts']; said: string; code: number }[] = [
+  const cases: readonly { reason: string; region: string; index: () => GrowIndex; argv: readonly string[]; attempts?: GrowCheckout['attempts']; options?: GrowCheckout; said: string; code: number }[] = [
     { reason: 'uncited', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: ['--file', PAY, '--test', `${OWN}:refunds`], said: 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.', code: 1 },
     { reason: 'outside', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: ['--file', PAY, '--test', `${OWN}:refunds`, '--cites', `${OWN}:6`], said: `${OWN}:6 is outside the test, which is ${OWN}:9-11.`, code: 1 },
     { reason: 'unrecorded', region: 'refund', index: () => recorded({}), argv: ['--file', PAY, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`], said: `the record holds no case \`refunds later\` in ${OWN}. Run it so the record holds it.`, code: 1 },
     { reason: 'foreign', region: 'refund', index: foreign, argv: ['--file', PAY, '--test', 'packages/b/src/use.test.ts:uses fee', '--cites', 'packages/b/src/use.test.ts:5'], said: 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.', code: 1 },
     { reason: 'unknown, red', region: 'refund', index: () => recorded({ refunds: 'refund' }, { refunds: null }), argv: RED, said: 'the record does not say it failed.', code: 1 },
     { reason: 'unknown, pin', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, said: 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.', code: 1 },
-    { reason: 'unstable', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, attempts: twice('q', 'failed', 'passed'), said: '1 of the attempts failed. Read 1 run that showed it entering, 2 attempts, the runner\'s retries; no other run is read.', code: 1 },
+    { reason: 'unstable', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, attempts: twice('q', 'failed', 'passed'), said: '1 of the attempts did not pass. Read 1 run that showed it entering, 2 attempts, the runner\'s retries; no other run is read.', code: 1 },
     { reason: 'passing', region: 'refund', index: () => recorded({ refunds: 'refund' }, { refunds: false }), argv: RED, attempts: twice('r', 'passed', 'passed'), said: 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.', code: 1 },
+    { reason: 'unknown, red, skipped', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'skipped'), said: 'the record does not say it failed: its last attempt ended `skipped`.', code: 1 },
+    { reason: 'unknown, unplaced', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'failed'), options: { ran: undefined }, said: 'whether its run ran over the text the checkout holds is not known: the record names no commit. Run it again so the record says.', code: 1 },
+    { reason: 'stale, red', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'failed'), options: { refundEdited: true }, said: `it ran over another text of ${PAY} than the checkout holds, so how it ended says nothing of the code as it is. Run it again so the record holds a run over this text.`, code: 1 },
+    { reason: 'unstable, unreported', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, attempts: [{ case: 'q', attempt: 2, ended: 'passed' }], said: '1 of the attempts did not pass, 1 of them retried by its runner after leaving no row.', code: 1 },
     { reason: 'accepted, red', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'failed'), said: 'it entered the region and failed on the code as it is, as a red test does.', code: 0 },
   ];
 
-  it.each(cases)('says $reason in its own words and exits $code', async ({ region, index, argv, attempts, said, code: expected }) => {
+  it.each(cases)('says $reason in its own words and exits $code', async ({ region, index, argv, attempts, options, said, code: expected }) => {
     const area = argv.slice(0, argv.indexOf('--test'));
     const id = await idOf(region, ...area);
-    const root = await checkout({ suites: { unit: index() }, payTest: TESTS, ...(attempts === undefined ? {} : { attempts }) });
+    const root = await checkout({ suites: { unit: index() }, payTest: TESTS, ...(attempts === undefined ? {} : { attempts }), ...options });
     const { code, out } = await grow(root, ...area, '--closes', id, ...argv.slice(argv.indexOf('--test')));
 
     expect(out).toContain(said);

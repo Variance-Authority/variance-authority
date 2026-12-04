@@ -21,6 +21,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
 import { keptAttemptsOf, retriedRows } from './test-selection/attempts-kept.js';
 import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
+import { newestRegions } from './test-selection/case-readings.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
@@ -95,22 +96,53 @@ export function retriedIn(record: Uint8Array): readonly RetriedCase[] | undefine
 }
 
 /**
+ * The end `recordedEnds` gives an attempt that left no row: its runner retried
+ * it, so it did not pass, and said nothing more of it. Never a word a runner says.
+ */
+export const UNREPORTED = 'unreported';
+
+/** Whether an attempt's end is a failure its runner reported: `failed`, or `timedOut`. A skip, a stop (`interrupted`) and {@link UNREPORTED} are not. */
+export function failedAttempt(ended: string): boolean {
+  return ended === 'failed' || ended === 'timedOut';
+}
+
+/** Whether an attempt's end tells against a pin: neither a pass nor a skip, so a reported failure, a stop (`interrupted`) or {@link UNREPORTED}. */
+export function unpassedAttempt(ended: string): boolean {
+  return ended !== 'passed' && ended !== 'skipped';
+}
+
+/** {@link recordedEnds}'s answer. */
+export interface RecordedEnds {
+  /** The case's id in this record. */
+  readonly id: string;
+  /** Each attempt's end, first first; absent where the record kept none of this case. */
+  readonly attempts?: readonly string[];
+  /** The modules the case's newest run entered, in code-unit order; absent where the record keeps no case index to read them from. */
+  readonly files?: readonly string[];
+}
+
+/**
  * How the case `name` declared in `file` ended in the run `record` holds:
  * how each attempt ended, as its runner said, the one attempt of a case it ran
- * once included, and an attempt that left no row `unreported`. `attempts` is
+ * once included, and an attempt that left no row {@link UNREPORTED}, which
+ * stands only before a later attempt, so its runner retried it. `attempts` is
  * absent where the record kept none of this case: it kept no attempts at all,
  * or its runner reported none for the case. The case index's `stopped` is not
  * that end: it says the body was cut short, which a case expected to fail
- * passes with. The whole answer is absent where the record holds no such case.
+ * passes with. `files` are the modules the newest run of the case entered,
+ * the texts its ends were reached over. The whole answer is absent where the
+ * record holds no such case.
  */
-export function recordedEnds(record: Uint8Array, file: string, name: string): { readonly attempts?: readonly string[] } | undefined {
+export function recordedEnds(record: Uint8Array, file: string, name: string): RecordedEnds | undefined {
   const held = decodeExecutionTests(record).find((test) => test.file === file && test.name === name);
   if (held === undefined) return undefined;
   const { attempts, index } = caseSectionsOf(record);
+  const regions = index === undefined ? undefined : newestRegions(index, held.id);
+  const files = regions === undefined ? {} : { files: [...new Set(regions.map(([module]) => module))].sort(codeUnitOrder) };
   const rows = keptAttemptsOf(attempts, index, [held.id]);
-  if (rows === undefined || rows.length === 0) return {};
+  if (rows === undefined || rows.length === 0) return { id: held.id, ...files };
   const last = rows.at(-1)!.attempt;
-  return { attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? 'unreported') };
+  return { id: held.id, attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? UNREPORTED), ...files };
 }
 
 /**

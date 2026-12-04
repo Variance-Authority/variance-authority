@@ -6,15 +6,18 @@
  * The region is found by its id among every region the record joins, and is
  * read in one pass without the claimed case: a region another own case still
  * enters is one to read, and no test closes it. Its move there says how the
- * case had to end: a red test failed,
- * any other passed every attempt. Those ends are read from the run of each
- * suite that shows the case entering, never from another suite's run of it.
+ * case had to end: a red test failed, as its runner reported a failure, any
+ * other passed every attempt. Those ends are read from the run of each suite
+ * that shows the case entering, never from another suite's run of it, and only
+ * from a run over the text the checkout holds of every file the case's
+ * footprint names: an end over another text says nothing of the code as it is.
  * The count before leaves out the claimed case alone, the count after reads
  * the whole record. A verdict carries one reason, the first of the order
  * {@link growCloses} checks.
  */
 
 import type { CaseBody } from '../journeys.js';
+import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
 import { growId, joinedRows } from './grow-rows.js';
 import { declaredCaseKey } from './range-state.js';
@@ -36,14 +39,24 @@ export interface ClaimedCase {
   readonly ends: readonly (CaseEnds | undefined)[];
 }
 
-/** How one recorded run of a case ended, as its runner said. */
+/** How one recorded run of a case ended, as its runner said, and over which text. */
 export interface CaseEnds {
   /** Each attempt's end, first first; absent when the record kept no section, or its runner reported nothing for the case. */
   readonly attempts?: readonly string[];
+  /**
+   * Whether the run that last ran the case ran over the text the checkout
+   * holds of every file of its footprint (`held`), over another text of the
+   * files in `other`, or why that is not known. Absent when it was not read,
+   * which counts as not known.
+   */
+  readonly over?: CaseOver;
 }
 
+/** {@link CaseEnds.over}. */
+export type CaseOver = 'held' | { readonly other: readonly string[] } | { readonly unknown: string };
+
 /** Why a claim is rejected: one word per rule, in the order they are checked. */
-export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'unknown' | 'unstable' | 'passing';
+export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'stale' | 'unknown' | 'unstable' | 'passing';
 
 /** Accepted or rejected with one reason, the region the id names, and `grow`'s counts before the case and after it. */
 export interface GrowVerdict {
@@ -60,6 +73,8 @@ export interface GrowVerdict {
   readonly runs: number;
   /** How each attempt ended in the runs that show the case entering, when their records kept them. */
   readonly attempts?: readonly string[];
+  /** The first of those runs not over the text the checkout holds: the files it read another text of, or why that is not known; absent when every one was. */
+  readonly over?: Exclude<CaseOver, 'held'>;
   readonly before: GrowCounts;
   readonly after: GrowCounts;
 }
@@ -72,11 +87,10 @@ export interface GrowGuarded {
 /**
  * The verdict on `claim`, `{ guarded }` when another own case already enters
  * the region, or `undefined` when no region of the area has its id. `after` is
- * `growArea(readings, ask)`, read once by the caller.
+ * `growArea(readings, ask)`, read once by the caller, and `joined`
+ * `growCallers(readings, claim.id)`, which the caller read to place the runs.
  */
-export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after: GrowArea, claim: GrowClaim, held: ClaimedCase): GrowVerdict | GrowGuarded | undefined {
-  const joined = growCallers(readings, claim.id);
-  if (joined === undefined) return undefined;
+export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after: GrowArea, claim: GrowClaim, held: ClaimedCase, joined: GrowCallers): GrowVerdict | GrowGuarded | undefined {
   // One pass without the claimed case gives the counts before it, and the region with the role and move it has there.
   const key = declaredCaseKey(claim.test);
   const { area: before, regions } = areaOf(readings.map((reading) => withoutCases(reading, new Set([key]))), ask);
@@ -84,20 +98,22 @@ export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after
   if (region === undefined) return undefined;
   if (region.kind === 'to-read') return { guarded: region };
   // The run that proved entry is the one whose ends count: another suite's run of the same case says nothing of this region.
-  const ends = (joined.entered.get(key) ?? []).map((at) => held.ends[at]);
+  const ends = enteredBy(joined, claim.test).map((at) => held.ends[at]);
   const recorded = held.ends.some((one) => one !== undefined);
   const attempts = ends.some((one) => one?.attempts !== undefined) ? ends.flatMap((one) => one?.attempts ?? []) : undefined;
+  const over = ends.map((one) => one?.over ?? UNREAD).find((one) => one !== 'held');
   const said = {
     id: claim.id, test: claim.test, ...(claim.cites === undefined ? {} : { cites: claim.cites }), region,
     ...(held.body === undefined ? {} : { body: held.body }), runs: ends.length, ...(attempts === undefined ? {} : { attempts }),
+    ...(over === undefined || ends.length === 0 ? {} : { over }),
     before: growCounts(before), after: growCounts(after),
   };
   const reason = rejection(ask, claim, region, joined.callers, recorded ? { body: held.body, ends } : undefined);
   return reason === undefined ? { verdict: 'accepted', ...said } : { verdict: 'rejected', reason, ...said };
 }
 
-/** Whether an attempt's end fails it: anything but a pass or a skip, `timedOut` and `interrupted` among them. */
-const failing = (ended: string): boolean => ended !== 'passed' && ended !== 'skipped';
+/** What an entering run whose text was not read says of it. */
+const UNREAD = { unknown: 'which text its run ran over was not read' } as const;
 
 function rejection(
   ask: GrowAsk, claim: GrowClaim, region: GrowRegion, callers: readonly ExecutionTest[],
@@ -111,16 +127,22 @@ function rejection(
   const key = declaredCaseKey(claim.test);
   if (!callers.some((test) => declaredCaseKey(test) === key)) return 'missed';
   if (ask.packages.get(claim.test.file)?.home !== ask.packages.get(region.file)?.home) return 'foreign';
-  // Only a kept attempt carries the runner's word. The case index's `stopped` says a body was cut short, which an expected failure passes with.
-  const attempts = held.ends.flatMap((one) => one?.attempts ?? []);
+  // Only a run over the text the checkout holds says how the code as it is ends. Only a kept attempt carries the runner's word:
+  // the case index's `stopped` says a body was cut short, which an expected failure passes with.
+  const fresh = held.ends.filter((one) => one?.over === 'held');
+  const stale = held.ends.some((one) => one?.over !== undefined && one.over !== 'held' && 'other' in one.over);
+  const attempts = fresh.flatMap((one) => one?.attempts ?? []);
   if (region.move === 'red') {
     if (attempts.includes('passed')) return 'passing';
-    return attempts.some(failing) ? undefined : 'unknown';
+    // A red test fails as its runner reported it in the last attempt of a run; a skip, a stop or a retry with no row says nothing.
+    if (fresh.some((one) => one?.attempts !== undefined && failedAttempt(one.attempts.at(-1)!))) return undefined;
+    return stale ? 'stale' : 'unknown';
   }
   // A pin, or a test of a region the change licenses no move for, holds every attempt of every run that entered:
-  // one known failing attempt settles it, whatever another run kept.
-  if (attempts.some(failing)) return 'unstable';
-  if (held.ends.some((one) => one?.attempts === undefined)) return 'unknown';
+  // one attempt of a fresh run that did not pass settles it, whatever another run kept. A retry with no row did not pass.
+  if (attempts.some(unpassedAttempt)) return 'unstable';
+  if (stale) return 'stale';
+  if (fresh.length < held.ends.length || fresh.some((one) => one?.attempts === undefined)) return 'unknown';
   return attempts.every((ended) => ended === 'passed') ? undefined : 'unstable';
 }
 
@@ -158,6 +180,11 @@ export function growCallers(readings: readonly GrowReading[], id: string): GrowC
     entered.set(key, [...new Set(row.readings.filter((_, at) => row.records[at]!.tests.some((one) => one.loaded !== true && declaredCaseKey(one) === key)))]);
   }
   return { file: row.file, callers: row.callers!, entered };
+}
+
+/** The readings whose own run shows `test` entering the region `joined` names, in reading order; none when it is not among its callers. */
+export function enteredBy(joined: GrowCallers, test: GrowClaim['test']): readonly number[] {
+  return joined.entered.get(declaredCaseKey(test)) ?? [];
 }
 
 /** {@link growCallers}'s answer. */

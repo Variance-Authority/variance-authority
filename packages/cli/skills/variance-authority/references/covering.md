@@ -547,17 +547,24 @@ with. The reasons, in the order they are checked:
 - no `--cites`, or a cited line outside the test's own `it`;
 - the record does not show the test entering the region;
 - the test belongs to another package, and `grow` counts only the region's own;
+- its run read another text of the test file, the region's file or a file it
+  entered than the checkout holds: stale, named with those files. Run it again;
 - a `red` test passed an attempt on the code as it is: it pins nothing the
   change does;
-- the record kept no attempt that says how the test ended: unknown, since
-  absent is not empty. A record keeps every attempt its runner reported, the
-  one attempt of a case run once included, and a record written before it
-  did keeps none;
-- any other test, a `pin` most often, did not pass an attempt: unstable.
+- the record does not say how the test ended: unknown, since absent is not
+  empty. That is a run whose text cannot be placed, as when no runs record
+  lies beside the record, a `red` test whose last attempt was no reported
+  failure (a skip, an interrupted run), or no kept attempt at all. A record
+  keeps every attempt its runner reported, the one attempt of a case run once
+  included, and a record written before it did keeps none;
+- any other test, a `pin` most often, had an attempt that did not pass, a
+  retried one that left no row included: unstable.
 
 How the test ended is read from the attempts each suite's recorded run kept,
 in the suites whose run shows it entering the region, never from another
-suite's run of it. Those are the runner's attempts; no other run is read.
+suite's run of it, and only from a run over the text the checkout holds. Those
+are the runner's attempts; no other run is read. A `red` test is accepted on a
+failure its runner reported, `failed` or `timedOut`.
 
 An accepted test is named with the id it closed, and `grow`'s counts before
 the test and after it. Whether the cited line truly reads the region is your

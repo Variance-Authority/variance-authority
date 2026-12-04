@@ -8,6 +8,7 @@
 import type { GrowRejection } from '@variance-authority/sense/test-selection';
 import type { GrowClosed } from './grow-closes.js';
 import { plural } from '@variance-authority/help/tools';
+import { UNREPORTED, unpassedAttempt } from '@variance-authority/sense';
 import { countLine, place } from './grow-text.js';
 
 /** Say the verdict as asked. */
@@ -38,7 +39,6 @@ function accepted(answer: GrowClosed): string {
 /** The one reason, in words, for an agent deciding to delete the test or change it. */
 function because(reason: GrowRejection, answer: GrowClosed): string {
   const { body, cites, test } = answer;
-  const failed = (answer.attempts ?? []).filter((ended) => ended !== 'passed' && ended !== 'skipped').length;
   switch (reason) {
     case 'unrecorded': return `the record holds no case \`${test.name}\` in ${test.file}. Run it so the record holds it.`;
     case 'uncited':
@@ -53,9 +53,20 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
     }
     case 'missed': return 'the record does not show it entering the region.';
     case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
-    case 'unknown':
-      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.';
-    case 'unstable': return `${failed} of the attempts failed. ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
+    case 'stale':
+      return `it ran over another text of ${answer.over !== undefined && 'other' in answer.over ? answer.over.other.join(', ') : 'its files'} than the checkout holds, so how it ended says nothing of the code as it is. Run it again so the record holds a run over this text.`;
+    case 'unknown': {
+      if (answer.over !== undefined && 'unknown' in answer.over) return `whether its run ran over the text the checkout holds is not known: ${answer.over.unknown}. Run it again so the record says.`;
+      const last = answer.attempts?.at(-1);
+      if (answer.region.move !== 'red') return 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.';
+      return last === undefined ? 'the record does not say it failed.' : `the record does not say it failed: its last attempt ended \`${last}\`.`;
+    }
+    case 'unstable': {
+      const attempts = answer.attempts ?? [];
+      const unreported = attempts.filter((ended) => ended === UNREPORTED).length;
+      const failed = `${attempts.filter(unpassedAttempt).length} of the attempts did not pass${unreported === 0 ? '' : `, ${unreported} of them retried by its runner after leaving no row`}.`;
+      return `${failed} ${ran(answer, 'Read')}, the runner's retries; no other run is read.`;
+    }
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
   }
 }

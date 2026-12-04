@@ -37,6 +37,8 @@ import { recordedOrMainline } from './suite-base.js';
 /** A read suite's record: the commit it names, and its files as the record says them. */
 export interface GrowRecord {
   readonly from: string;
+  /** The commit the record names; absent where it names none. */
+  readonly at?: string;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
 }
 
@@ -94,7 +96,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
       continue;
     }
     read.push(one.suite);
-    records.push({ from: one.from, changed: one.changed });
+    records.push({ from: one.from, ...(one.at === undefined ? {} : { at: one.at }), changed: one.changed });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     cuts.push(one.at);
     readings.push({ changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite });

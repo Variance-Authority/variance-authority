@@ -1,11 +1,12 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
+import { oneRun } from './covering-record.fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 import { layAttempts } from '../../../sense/src/test-selection/attempts-kept.js'; // sense publishes no writer of attempts
 import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
@@ -136,9 +137,12 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
         // The addon lays the section against the record's own index, as a run that ran every case of it does.
         ...(options.attempts === undefined ? {} : { attempts: layAttempts(undefined, undefined, [{ attempts: options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), ran: index.tests.map((test) => test.id) }], cases) }),
       });
+      if (options.ran === true && commit !== undefined) {
+        await writeFile(commitRunsFile(file), JSON.stringify({ commit, ...oneRun(new Date().toISOString(), [...new Set(index.tests.map((test) => test.file))]) }));
+      }
     };
     const head = () => git('rev-parse', 'HEAD').trim();
-    const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined ? undefined : head();
+    const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined && options.ran !== true ? undefined : head();
     for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
     if (options.later !== undefined) {
       await write('packages/a/src/pay.ts', options.later.pay);
@@ -160,6 +164,11 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     if (options.payEdited !== undefined) await write('packages/a/src/pay.ts', options.payEdited);
     if (options.testEdited === true) await write('packages/a/src/pay.test.ts', `${PAY_TEST}// charges once\n`);
     if (options.payEdited !== undefined || options.testEdited === true) git('commit', '--quiet', '-am', 'edit');
+    if (options.edited !== undefined) {
+      for (const [file, text] of Object.entries(options.edited)) await write(file, text);
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'edited');
+    }
     return at;
   };
 

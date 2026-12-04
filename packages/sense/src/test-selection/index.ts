@@ -40,7 +40,7 @@ export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, ty
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest } from './grow-area.js';
 export { framesOf } from './grow-rows.js';
-export { growCloses, type CaseEnds, type ClaimedCase, type GrowClaim, type GrowGuarded, type GrowRejection, type GrowVerdict } from './grow-closes.js';
+export { enteredBy, growCallers, growCloses, type CaseEnds, type CaseOver, type ClaimedCase, type GrowCallers, type GrowClaim, type GrowGuarded, type GrowRejection, type GrowVerdict } from './grow-closes.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';

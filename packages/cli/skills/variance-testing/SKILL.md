@@ -81,8 +81,9 @@ variance grow --file src/cart.ts --function removeItem
 
 Once you have written and run one, ask whether it closes the row, naming its id,
 the test and the assertion line it rests on. A test that never entered the region,
-cites no line inside itself, fails an attempt as a pin, passes as a red test, or
-whose record kept no end of it is rejected with that one reason. A data-driven
+cites no line inside itself, ran over another text than the checkout holds,
+fails an attempt as a pin, passes as a red test, or whose record does not say
+how it ended is rejected with that one reason. A data-driven
 case is rejected as citing no line: its body cannot be placed, so the line
 cannot be checked. An id another test of the package already enters is refused:
 no test closes a region that is already guarded.
