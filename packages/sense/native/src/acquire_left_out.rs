@@ -5,14 +5,13 @@
 // compass: variance-authority.reach.source-index
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use gix_hash::ObjectId;
 
 use super::{parsed, Named, Outcome, TreeObjects, LARGEST_FILE};
 use crate::git::Oid;
-use crate::git_store::{committed, Committed, Declined, Rewrites};
+use crate::git_store::{committed, missing, Committed, Declined, Rewrites};
 use crate::read::Read;
 
 impl TreeObjects {
@@ -46,7 +45,9 @@ pub(crate) fn absent(
         .enumerate()
         .filter(|(_, ((_, _, outcome), _))| *outcome == Outcome::Failed)
         .filter_map(|(row, _)| Some((row, oid_of(row)?)))
-        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| error.kind() == ErrorKind::NotFound))
+        // The entry, not what it points to: a link the disk holds is no file
+        // the checkout left out, whatever its target.
+        .filter(|(row, _)| fs::symlink_metadata(at.join(&files[*row])).is_err_and(|error| missing(&error)))
         .collect();
     if missing.is_empty() {
         return;

@@ -137,11 +137,14 @@ pub struct JourneysPrepared {
     pub first_unread: Option<String>,
     /// The commit the recording ran at, when it names one.
     pub commit: Option<String>,
+    /// What `variance index` says of the walk, after the suite's label: the
+    /// one wording of these counts, whichever CLI prints them.
+    pub line: String,
 }
 
 impl From<(&Meta, bool)> for JourneysPrepared {
     fn from((meta, kept): (&Meta, bool)) -> Self {
-        JourneysPrepared {
+        let mut prepared = JourneysPrepared {
             kept,
             cases: meta.cases,
             functions_entered: meta.functions_entered as f64,
@@ -152,7 +155,42 @@ impl From<(&Meta, bool)> for JourneysPrepared {
             unread: meta.unread,
             first_unread: meta.first_unread.clone(),
             commit: meta.commit.clone(),
+            line: String::new(),
+        };
+        prepared.line = prepared.described();
+        prepared
+    }
+}
+
+impl JourneysPrepared {
+    /// What share of the functions the recorded cases entered has a caller,
+    /// each count in the one unit it is counted in. A function two cases
+    /// entered is two entries: the share is over entries, and the calls and
+    /// flows are distinct over every case.
+    fn described(&self) -> String {
+        let JourneysPrepared { kept, cases, functions_entered, placed, calls, flows, fell_back, unread, ref first_unread, .. } = *self;
+        let count = |n: u32, unit: &str| format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
+        let percentage = if functions_entered == 0.0 {
+            String::new()
+        } else {
+            let share = placed / functions_entered * 100.0;
+            if share > 0.0 && share < 0.5 { " (<1%)".to_owned() } else { format!(" ({}%)", share.round()) }
+        };
+        let mut notes = vec![format!(
+            "{} walked; a caller is placed for {placed} of the {functions_entered} functions the cases entered, counted once per case that entered each{percentage}; {}, {}",
+            count(cases, "case"), count(calls, "distinct call"), count(flows, "distinct package flow")
+        )];
+        if kept {
+            notes.push("kept, because the recording, the index and the walk are the ones they were made from".to_owned());
         }
+        if fell_back > 0 {
+            notes.push(format!("{} the index did not resolve were resolved by the walk", count(fell_back, "import specifier")));
+        }
+        if unread > 0 {
+            let first = first_unread.as_ref().map_or_else(String::new, |why| format!(" (first: {why})"));
+            notes.push(format!("{} not read{first}", count(unread, "left-out file")));
+        }
+        notes.join("; ")
     }
 }
 
@@ -300,4 +338,51 @@ fn prepare(
         .and_then(|()| std::fs::rename(&written, out))
         .map_err(|error| fail(format!("{out} was not written: {error}")))?;
     Ok(Some((&meta, false).into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JourneysPrepared;
+
+    fn walk() -> JourneysPrepared {
+        JourneysPrepared {
+            kept: false,
+            cases: 12,
+            functions_entered: 40.0,
+            placed: 30.0,
+            calls: 55,
+            flows: 3,
+            fell_back: 0,
+            unread: 0,
+            first_unread: None,
+            commit: None,
+            line: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_line_names_the_unit_of_every_count() {
+        assert_eq!(
+            walk().described(),
+            "12 cases walked; a caller is placed for 30 of the 40 functions the cases entered, counted once per case that entered each (75%); 55 distinct calls, 3 distinct package flows"
+        );
+    }
+
+    #[test]
+    fn the_line_counts_one_in_the_singular_and_the_specifiers_the_walk_resolved() {
+        let one = JourneysPrepared { cases: 1, functions_entered: 1.0, placed: 1.0, calls: 1, flows: 1, fell_back: 2, ..walk() };
+        assert_eq!(
+            one.described(),
+            "1 case walked; a caller is placed for 1 of the 1 functions the cases entered, counted once per case that entered each (100%); 1 distinct call, 1 distinct package flow; 2 import specifiers the index did not resolve were resolved by the walk"
+        );
+    }
+
+    #[test]
+    fn the_line_counts_the_left_out_files_not_read_and_why_the_first_is_not() {
+        let unread = JourneysPrepared { unread: 2, first_unread: Some("b.ts is not held: no blob".to_owned()), ..walk() };
+        assert_eq!(
+            unread.described(),
+            "12 cases walked; a caller is placed for 30 of the 40 functions the cases entered, counted once per case that entered each (75%); 55 distinct calls, 3 distinct package flows; 2 left-out files not read (first: b.ts is not held: no blob)"
+        );
+    }
 }

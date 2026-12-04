@@ -139,10 +139,10 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
     // `Err` holds a file the disk does not hold, relative to the root.
     let mut texts: Vec<Result<Option<Result<String, String>>, String>> = paths
         .par_iter()
-        .map(|file| match std::fs::read(root.join(file)) {
-            Ok(bytes) => Ok(Some(Ok(text(bytes)))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => under(file).ok_or(()).map_or(Ok(None), Err),
-            Err(error) => Ok(Some(Err(format!("{file} could not be read: {error}")))),
+        .map(|file| match disk(&root.join(file)) {
+            Disk::Held(bytes) => Ok(Some(Ok(text(bytes)))),
+            Disk::Missing(_) => under(file).ok_or(()).map_or(Ok(None), Err),
+            Disk::Refused(error) => Ok(Some(Err(refused(file, &error)))),
         })
         .collect();
     let missing: Vec<usize> = (0..texts.len()).filter(|&at| texts[at].is_err()).collect();
@@ -156,6 +156,36 @@ pub(crate) fn checkout_texts(root: &Path, paths: &[String]) -> Vec<Option<Result
         }
     }
     texts.into_iter().map(|text| text.unwrap_or(None)).collect()
+}
+
+/// What the disk answers for one path, before git is asked of it.
+enum Disk {
+    Held(Vec<u8>),
+    /// The disk holds nothing at the path: the one answer a file the
+    /// checkout leaves out is asked of git after.
+    Missing(std::io::Error),
+    /// The disk holds the path and refuses to read it.
+    Refused(std::io::Error),
+}
+
+/// The one disk read of a file the checkout may leave out.
+fn disk(path: &Path) -> Disk {
+    match std::fs::read(path) {
+        Ok(bytes) => Disk::Held(bytes),
+        Err(error) if missing(&error) => Disk::Missing(error),
+        Err(error) => Disk::Refused(error),
+    }
+}
+
+/// Whether the disk's `error` says it holds nothing at the path, the one
+/// case git is asked what the checkout left out there.
+pub(crate) fn missing(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+}
+
+/// Why a file the disk holds is not read: the system refuses it.
+fn refused(file: &str, error: &std::io::Error) -> String {
+    format!("{file} could not be read: {error}")
 }
 
 /// Why a file the checkout leaves out is not read: git holds no blob for it.
@@ -393,9 +423,9 @@ impl Lazy {
     pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
         match self.held(&self.root.join(file)) {
             Ok(bytes) => Ok(Some(bytes)),
-            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
-            Err((error, None)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err((error, None)) => Err(Unread::Refused(format!("{file} could not be read: {error}"))),
+            Err(Miss::Missing(_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
+            Err(Miss::Missing(_, None)) => Ok(None),
+            Err(Miss::Refused(error)) => Err(Unread::Refused(refused(file, &error))),
         }
     }
 
@@ -403,23 +433,32 @@ impl Lazy {
     /// the disk does not hold it, the blob the checkout left out; the disk's
     /// error where git holds no blob checkout writes as committed.
     pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        self.held(path).map_err(|(error, _)| error)
+        self.held(path).map_err(|(Miss::Missing(error, _) | Miss::Refused(error))| error)
     }
 
-    /// The one disk-first read: the bytes at `path` off the disk, or, where
-    /// the disk does not find them, the blob the checkout left out; otherwise
-    /// the disk's error, with what git holds of a file the checkout leaves out
-    /// that is not a blob it writes as committed.
-    fn held(&self, path: &Path) -> Result<Vec<u8>, (std::io::Error, Option<Committed>)> {
-        match std::fs::read(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+    /// The one disk-first read by path: the bytes at `path` off the disk, or,
+    /// where the disk does not find them, the blob the checkout left out;
+    /// otherwise the disk's error, with what git holds of a file the checkout
+    /// leaves out that is not a blob it writes as committed.
+    fn held(&self, path: &Path) -> Result<Vec<u8>, Miss> {
+        match disk(path) {
+            Disk::Held(bytes) => Ok(bytes),
+            Disk::Missing(error) => {
                 let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling);
                 match file.and_then(|file| self.read(&file)) {
                     Some(Committed::Blob(bytes)) => Ok(bytes),
-                    committed => Err((error, committed)),
+                    committed => Err(Miss::Missing(error, committed)),
                 }
             }
-            read => read.map_err(|error| (error, None)),
+            Disk::Refused(error) => Err(Miss::Refused(error)),
         }
     }
+}
+
+/// Why [`Lazy::held`] has no bytes: the disk holds nothing at the path, with
+/// what git holds of it when that is not a blob checkout writes as
+/// committed, or the disk refuses it.
+enum Miss {
+    Missing(std::io::Error, Option<Committed>),
+    Refused(std::io::Error),
 }

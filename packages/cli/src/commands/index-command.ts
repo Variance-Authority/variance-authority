@@ -281,36 +281,12 @@ async function journeys(cwd: string, update: SourceUpdate, failed?: (why: string
   return prepared.map(journeysLine);
 }
 
-/** A share as a whole percent; a share that rounds to nothing but is not nothing is `<1%`. */
-function percent(part: number, whole: number): string {
-  const share = (part / whole) * 100;
-  return part > 0 && share < 0.5 ? '<1%' : `${Math.round(share)}%`;
-}
-
-/** `n` and its unit, the unit in the singular for one. */
-function count(n: number, unit: string): string {
-  return `${n} ${n === 1 ? unit : `${unit}s`}`;
-}
-
 /** The line `variance index` prints for one suite's journeys, and why they were not prepared when they were not. */
-export function journeysLine(one: PreparedJourneys): string {
+function journeysLine(one: PreparedJourneys): string {
   const named = one.suite === undefined ? 'journeys' : `journeys, suite ${one.suite}`;
   if ('unprepared' in one) return `${named}: not prepared: ${one.unprepared}`;
   if ('failed' in one) return `${named}: not prepared: ${one.failed}`;
-  const { prepared } = one;
-  const share = prepared.functionsEntered === 0 ? '' : ` (${percent(prepared.placed, prepared.functionsEntered)})`;
-  const notes = [
-    prepared.kept ? 'kept, because the recording, the index and the walk are the ones they were made from' : '',
-    prepared.fellBack > 0 ? `${count(prepared.fellBack, 'import specifier')} the index did not resolve were resolved by the walk` : '',
-    prepared.unread > 0 ? `${count(prepared.unread, 'left-out file')} not read${prepared.firstUnread ? ` (first: ${prepared.firstUnread})` : ''}` : '',
-  ].filter((note) => note !== '');
-  // A function two cases entered is two entries: the share is over entries,
-  // and the calls and flows are distinct over every case.
-  return [
-    `${named}: ${count(prepared.cases, 'case')} walked; a caller is placed for ${prepared.placed} of the ${prepared.functionsEntered} functions the cases entered, ` +
-      `counted once per case that entered each${share}; ${count(prepared.calls, 'distinct call')}, ${count(prepared.flows, 'distinct package flow')}`,
-    ...notes,
-  ].join('; ');
+  return `${named}: ${one.prepared.line}`;
 }
 
 /**
