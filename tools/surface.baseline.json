@@ -1706,7 +1706,6 @@
         "Reader": "interface",
         "countNames": "function",
         "createReader": "function",
-        "declaresWorkspaces": "const",
         "namesReachedBy": "function",
         "readOfferings": "function",
         "readSurface": "function"
@@ -3170,6 +3169,7 @@
         "pathKinds": "function",
         "pathsThrough": "function",
         "phraseOfNative": "function",
+        "physical": "function",
         "placeSourceIndex": "function",
         "placesOf": "function",
         "prepareCodeMap": "function",

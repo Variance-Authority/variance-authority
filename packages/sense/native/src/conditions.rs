@@ -26,6 +26,7 @@ use rustc_hash::FxBuildHasher;
 use serde_json::{Map, Value};
 
 use crate::publication_inputs::{Look, Seen};
+use crate::workspace_members::Tracked;
 
 /// What one config file says by itself: its `compilerOptions`, and the files
 /// its `extends` names, the last first.
@@ -45,9 +46,18 @@ pub struct Configs {
     files: Arc<DashMap<PathBuf, Arc<OnceLock<Option<Arc<Config>>>>, FxBuildHasher>>,
     /// Where a publication notes what it read, when one does.
     pub(crate) seen: Option<Arc<Seen>>,
+    /// The checkout a config is read from where a sparse checkout leaves it
+    /// out of the disk; the disk alone when none is given.
+    pub(crate) tracked: Option<Arc<Tracked>>,
 }
 
 impl Configs {
+    /// A reading of the configs `tracked` holds: off the disk, or from git's
+    /// objects for one a sparse checkout leaves out.
+    pub(crate) fn over(tracked: Arc<Tracked>) -> Configs {
+        Configs { tracked: Some(tracked), ..Configs::default() }
+    }
+
     /// What a config chain says about `customConditions`: nothing, or a list,
     /// where a `null` in the chain is the empty list.
     pub fn custom_conditions(&self, tsconfig: &Path) -> Option<Vec<String>> {
@@ -82,13 +92,16 @@ impl Configs {
         let cell = known.unwrap_or_else(|| Arc::clone(&self.files.entry(path.to_owned()).or_default()));
         cell.get_or_init(|| {
             if let Some(seen) = &self.seen { seen.disk(path, Look::Whole) }
-            read(path, self.seen.as_deref()).map(Arc::new)
+            read(path, self.seen.as_deref(), self.tracked.as_deref()).map(Arc::new)
         }).clone()
     }
 }
 
-fn read(path: &Path, seen: Option<&Seen>) -> Option<Config> {
-    let mut bytes = std::fs::read(path).ok()?;
+fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<Config> {
+    let mut bytes = match tracked {
+        Some(tracked) => tracked.read(path).ok()?,
+        None => std::fs::read(path).ok()?,
+    };
     if bytes.starts_with(b"\xEF\xBB\xBF") {
         bytes.drain(..3);
     }
@@ -103,7 +116,7 @@ fn read(path: &Path, seen: Option<&Seen>) -> Option<Config> {
         Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
         _ => Vec::new(),
     };
-    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base, seen)).collect();
+    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base, seen, tracked)).collect();
     let options = match config.get_mut("compilerOptions").map(Value::take) {
         Some(Value::Object(options)) => options,
         _ => Map::new(),
@@ -113,33 +126,34 @@ fn read(path: &Path, seen: Option<&Seen>) -> Option<Config> {
 
 /// The file an `extends` entry names: a path, or a package under a
 /// `node_modules` above the config. A `#` import is not followed.
-fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>) -> Option<PathBuf> {
+fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<PathBuf> {
     // FIXME: a package `extends` is read as the path `node_modules/<specifier>`
     // and never through the package's `exports`, which `oxc_resolver` follows
     // for the governing module resolver. A base published only behind
     // `exports` is missed here and found there, so conditions and resolution can read one
     // `tsconfig` under different bases.
     if specifier.starts_with('/') || specifier.starts_with('.') {
-        return config_file(&normalize(&directory.join(specifier)), seen);
+        return config_file(&normalize(&directory.join(specifier)), seen, tracked);
     }
     if specifier.starts_with('#') || specifier.is_empty() {
         return None;
     }
     directory
         .ancestors()
-        .find_map(|at| config_file(&at.join("node_modules").join(specifier), seen))
+        .find_map(|at| config_file(&at.join("node_modules").join(specifier), seen, tracked))
 }
 
 /// The order `oxc_resolver` loads an extended config in: the file, a
 /// directory's `tsconfig.json`, then the name with `.json` added, each path
 /// noted in `seen` before it is asked about.
-fn config_file(path: &Path, seen: Option<&Seen>) -> Option<PathBuf> {
+fn config_file(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<PathBuf> {
     let note = |at: &Path| if let Some(seen) = seen { seen.disk(at, Look::Whole) };
+    let is_file = |at: &Path| tracked.map_or_else(|| at.is_file(), |tracked| tracked.is_file(at));
     note(path);
-    if path.is_file() {
+    if is_file(path) {
         return Some(path.to_owned());
     }
-    let chosen = if path.is_dir() {
+    let chosen = if tracked.map_or_else(|| path.is_dir(), |tracked| tracked.is_dir(path)) {
         path.join("tsconfig.json")
     } else {
         let mut named = path.as_os_str().to_owned();
@@ -147,7 +161,7 @@ fn config_file(path: &Path, seen: Option<&Seen>) -> Option<PathBuf> {
         PathBuf::from(named)
     };
     note(&chosen);
-    chosen.is_file().then_some(chosen)
+    is_file(&chosen).then_some(chosen)
 }
 
 pub(crate) fn normalize(path: &Path) -> PathBuf {

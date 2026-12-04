@@ -40,7 +40,7 @@ struct Opening<'a> {
 }
 
 pub(super) fn read(root: &Path) -> Option<Manifests> {
-    let checkout = Tracked::new(root);
+    let checkout = std::sync::Arc::new(Tracked::new(root));
     let listed = members(&checkout).ok()?;
     // Workspace roots outside the source index need a scoped index of their own.
     if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| super::physical(dir).starts_with(root))) {
@@ -52,7 +52,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
     let mut entries = Vec::new();
     let [mut published, mut unentered, mut declared] = std::array::from_fn(|_| HashSet::new());
     let mut unreadable = Vec::new();
-    let configs = Configs::default();
+    let configs = Configs::over(std::sync::Arc::clone(&checkout));
     for (path, manifest) in listed.manifests {
         let Some(name) = manifest.get("name").and_then(Value::as_str) else { continue };
         let entry = ["exports", "main", "types", "typings"]
@@ -235,7 +235,7 @@ fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> 
         return Ok(emitted);
     }
     let config = dir.join("tsconfig.json");
-    if !config.exists() {
+    if !checkout.is_file(&config) {
         return Err(format!(
             "`{types}` is not a source file, and `{}` is not there to say what produced it",
             config.display()

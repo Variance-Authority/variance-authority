@@ -1,7 +1,7 @@
 //! The member list of [`crate::workspace_members`], as
 //! `@variance-authority/package` asks for it.
 
-// compass: variance-authority.report.agent-surface
+// compass: variance-authority.reach.source-index
 
 use std::path::Path;
 
@@ -72,6 +72,18 @@ impl WorkspaceCheckout {
     #[napi(catch_unwind)]
     pub fn holds(&self, path: String) -> bool {
         self.checkout.is_file(Path::new(&path))
+    }
+
+    /// The text of the file at `path`, absolute under the root, read as
+    /// `holds` finds it; none where the checkout holds no file there or its
+    /// bytes are not UTF-8.
+    #[napi(catch_unwind)]
+    pub fn text(&self, path: String) -> Option<String> {
+        let path = Path::new(&path);
+        if !self.checkout.is_file(path) {
+            return None;
+        }
+        self.checkout.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok())
     }
 }
 

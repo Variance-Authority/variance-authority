@@ -22,7 +22,8 @@ import { main } from '../bin.js';
  *
  * A workspace is asked the same: its root lists `packages/*`, and its members
  * import each other by name, so the cone leaves out members, their manifests
- * and the entry sources those manifests publish.
+ * and the entry sources those manifests publish. One member publishes its
+ * declarations from `dist`, which only its `tsconfig.json` maps back to source.
  */
 
 const FILES: Readonly<Record<string, string>> = {
@@ -42,7 +43,8 @@ const WORKSPACE: Readonly<Record<string, string>> = {
   'packages/a/package.json': JSON.stringify({ name: '@fx/a', exports: { '.': './src/index.ts' } }),
   'packages/a/src/index.ts':
     "import { computeTotal } from '@fx/b';\n\n/** Checks the alpha cart out at its total. */\nexport function alphaCheckout(prices: number[]): number {\n  return computeTotal(prices);\n}\n",
-  'packages/b/package.json': JSON.stringify({ name: '@fx/b', exports: { '.': './src/index.ts' } }),
+  'packages/b/package.json': JSON.stringify({ name: '@fx/b', exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } } }),
+  'packages/b/tsconfig.json': JSON.stringify({ compilerOptions: { rootDir: 'src', outDir: 'dist' } }),
   'packages/b/src/index.ts': FILES['packages/b/src/index.ts']!,
   'packages/b/src/total.ts': FILES['packages/b/src/total.ts']!,
   'packages/c/package.json': JSON.stringify({ name: '@fx/c', exports: { '.': './src/index.ts' } }),

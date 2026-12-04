@@ -164,6 +164,7 @@ export interface NativeWorkspaceCheckout {
   declares(): boolean;
   /** Whether a file is at `path`, absolute under the root, on the disk or left out of it by a sparse checkout. */
   holds(path: string): boolean;
+  text(path: string): string | null;
 }
 
 export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {

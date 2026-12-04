@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { relative } from 'node:path';
 import type { Offering } from '@variance-authority/package/help';
+import { physical } from '@variance-authority/sense';
 
 // compass: variance-authority.report.agent-surface
 
@@ -22,20 +23,6 @@ import type { Offering } from '@variance-authority/package/help';
  * resolved for the same reason: every path the reading derives is taken
  * relative to it, from offerings that are named resolved.
  */
-/**
- * `path` with every link followed, as far as the disk holds it: a directory or
- * a file a sparse checkout leaves out of the working tree keeps its name under
- * the nearest directory the disk holds, resolved.
- */
-export function physical(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(path) === path) throw error;
-    return join(physical(dirname(path)), basename(path));
-  }
-}
-
 export function scanScope(root: string, offerings: readonly Offering[]): { readonly root: string; readonly dirs: readonly string[] } {
   const real = realpathSync(root);
   const crossesRoot = offerings.some((offering) => relative(real, physical(offering.dir)).startsWith('..'));

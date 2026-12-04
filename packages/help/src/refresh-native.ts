@@ -2,6 +2,7 @@ import { digestString } from '@variance-authority/core/format';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import {
+  physical,
   readHelp,
   sourceIndexPath,
   stepped,
@@ -23,7 +24,7 @@ import {
   publishStore,
   workspaceGeneration,
 } from './snapshot.js';
-import { coversWhole, physical, scanScope, scopeSourceIndexPath } from './scan-scope.js';
+import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
 
 // compass: variance-authority.report.agent-surface

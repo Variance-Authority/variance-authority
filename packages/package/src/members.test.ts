@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { declaresWorkspaces, readOfferings } from './manifest.js';
+import { openWorkspace } from '@variance-authority/sense';
+import { readOfferings } from './manifest.js';
 
 /**
  * Which manifests a workspace lists, asked through the one reading that uses
@@ -403,6 +404,6 @@ describe('whether a root declares workspaces', () => {
     ['a `workspaces` the members refuse', { 'package.json': JSON.stringify({ workspaces: 'a' }) }, true],
     ['no root manifest', { 'pnpm-workspace.yaml': 'packages:\n  - a\n' }, false],
   ])('reads %s', (_, files, declared) => {
-    expect(declaresWorkspaces(rootWith(files))).toBe(declared);
+    expect(openWorkspace(rootWith(files)).declares()).toBe(declared);
   });
 });

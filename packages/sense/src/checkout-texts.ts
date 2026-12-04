@@ -58,6 +58,8 @@ export interface WorkspaceCheckout {
   declares(): boolean;
   /** Whether a file is at `path`, absolute under the root: on the disk, or left out of it by a sparse checkout. */
   holds(path: string): boolean;
+  /** The text of the file at `path`, absolute under the root, as {@link WorkspaceCheckout.holds} finds it; `undefined` where it holds none. */
+  text(path: string): string | undefined;
 }
 
 /** The checkout of the workspace at `root`. Nothing is read until it is asked. */
@@ -72,6 +74,7 @@ export function openWorkspace(root: string): WorkspaceCheckout {
     },
     declares: () => checkout.declares(),
     holds: (path) => checkout.holds(path),
+    text: (path) => checkout.text(path) ?? undefined,
   };
 }
 

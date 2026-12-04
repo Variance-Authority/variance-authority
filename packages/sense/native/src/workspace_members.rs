@@ -22,7 +22,7 @@
 //! is listed from git's index, and read from its blob, as a full checkout of
 //! the same commit lists and reads it from the disk.
 
-// compass: variance-authority.report.agent-surface
+// compass: variance-authority.reach.source-index
 
 use std::collections::HashSet;
 use std::fs;
@@ -216,7 +216,8 @@ impl Tracked {
         self.relative(directory).map(|dir| self.left_out.listed(&dir)).unwrap_or_default()
     }
 
-    fn is_dir(&self, path: &Path) -> bool {
+    /// Whether a directory is at `path`, on the disk or left out of it.
+    pub(crate) fn is_dir(&self, path: &Path) -> bool {
         path.is_dir() || !self.left_out_in(path).is_empty()
     }
 
@@ -339,13 +340,16 @@ impl Tracked {
     /// `dir` and every directory under it, following directory links, each
     /// spelling once per chain of ancestors so that a link cannot loop.
     fn descendants(&self, dir: PathBuf, dot: bool, found: &mut Vec<PathBuf>) -> Result<(), String> {
+        // A link is followed within the root, or within the directory the entry
+        // names, and not out of both: `**` beside a link to `/` walks no disk.
+        let within = [physical(&self.root), physical(&dir)];
         let mut pending = vec![(dir, Vec::new())];
         while let Some((at, mut ancestors)) = pending.pop() {
             if !self.is_dir(&at) {
                 continue;
             }
             let real = physical(&at);
-            if ancestors.contains(&real) {
+            if ancestors.contains(&real) || !within.iter().any(|inside| real.starts_with(inside)) {
                 continue;
             }
             ancestors.push(real);
