@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
 import { OperatorError } from './exit.js';
+import type { GrowClaim } from '@variance-authority/sense/test-selection';
 
 /** `variance grow`: the area asked about, what in it the change touches, and the record it is read from. */
 export interface ParsedGrow {
@@ -20,6 +21,8 @@ export interface ParsedGrow {
   readonly format: 'text' | 'json';
   /** `--limit`: how many own tests each region to read names. */
   readonly limit?: number;
+  /** `--closes <id> --test <file>:<name> [--cites <file>:<line>]`: whether that test closes the region `grow` named by that id. */
+  readonly closes?: GrowClaim;
 }
 
 /**
@@ -46,6 +49,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   const execution = flags.values.get('--execution');
   oneRecord(suite, execution, '--execution');
   const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region');
+  const closes = claimOf(flags, root);
   return {
     command: 'grow',
     root,
@@ -56,5 +60,29 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
     ...(execution === undefined ? {} : { execution: resolve(execution) }),
     format,
     ...(limit === undefined ? {} : { limit }),
+    ...(closes === undefined ? {} : { closes }),
+  };
+}
+
+/** `--closes`, `--test` and `--cites` as one claim: a case is named by its file and its name, a line by its file and its number. */
+function claimOf(flags: Flags, root: string): GrowClaim | undefined {
+  const id = flags.values.get('--closes');
+  const test = flags.values.get('--test');
+  const cites = flags.values.get('--cites');
+  if (id === undefined) {
+    if (test !== undefined || cites !== undefined) throw new OperatorError('`--test` and `--cites` name the test that closes a region: ask with `--closes <id>`, the id `grow` gave it.');
+    return undefined;
+  }
+  if (!/^[0-9a-f]{10}$/u.test(id)) throw new OperatorError(`\`--closes\` takes the id \`grow\` gave an unguarded region, ten hex digits, not \`${id}\`.`);
+  const at = test?.indexOf(':') ?? -1;
+  if (test === undefined || at <= 0 || at === test.length - 1) throw new OperatorError('`--closes` needs `--test <file>:<name>`: the test file and the name the record gives the case.');
+  const line = cites?.slice(cites.lastIndexOf(':') + 1);
+  if (cites !== undefined && (cites.lastIndexOf(':') <= 0 || !/^[1-9][0-9]*$/u.test(line!))) {
+    throw new OperatorError(`\`--cites\` takes \`<file>:<line>\`, the assertion the test rests on, not \`${cites}\`.`);
+  }
+  return {
+    id,
+    test: { file: checkoutFile(root, test.slice(0, at), '--test'), name: test.slice(at + 1) },
+    ...(cites === undefined ? {} : { cites: { file: checkoutFile(root, cites.slice(0, cites.lastIndexOf(':')), '--cites'), line: Number(line) } }),
   };
 }

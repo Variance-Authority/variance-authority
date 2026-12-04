@@ -194,7 +194,14 @@ export async function answerConfigless(
 
     // `covering`'s reason, asked of an area before a change: the records are
     // where the runs put them, and nothing runs.
+    // Under `--closes` a rejected test is the agent's to delete or change: `1`.
     case 'grow': {
+      if (parsed.closes !== undefined) {
+        const [{ growClosed }, { formatGrowClosed }] = await Promise.all([import('./grow-closes.js'), import('./grow-closes-text.js')]);
+        const closed = await growClosed({ ...parsed, closes: parsed.closes });
+        streams.out(formatGrowClosed(closed, parsed.format));
+        return closed.verdict === 'accepted' ? EXIT_CLEAN : EXIT_REVIEW;
+      }
       const [{ grow }, { formatGrow }] = await Promise.all([import('./grow.js'), import('./grow-text.js')]);
       streams.out(formatGrow(await grow(parsed), parsed.format));
       return EXIT_CLEAN;

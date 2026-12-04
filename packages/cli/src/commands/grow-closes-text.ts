@@ -1,0 +1,61 @@
+// compass: variance-authority.reach
+/**
+ * `variance grow --closes` as text or JSON: the verdict on one line, its one
+ * reason or what was accepted under it, then `grow`'s counts before the case
+ * and after it. A cited line is the agent's claim, and the text says so.
+ */
+
+import type { GrowRejection } from '@variance-authority/sense/test-selection';
+import type { GrowClosed } from './grow-closes.js';
+import { countLine, place, plural } from './grow-text.js';
+
+/** Say the verdict as asked. */
+export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): string {
+  if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
+  const { region, test } = answer;
+  const named = `${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.move}`;
+  const lines = [
+    `Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Nothing ran: this reads what the recorded run left.`,
+    '',
+    answer.verdict === 'accepted' ? `accepted: ${test.file} ${test.name} closes ${answer.id}` : `rejected: ${test.file} ${test.name} does not close ${answer.id}`,
+    `  ${named}: ${answer.reason === undefined ? accepted(answer) : because(answer.reason, answer)}`,
+  ];
+  if (answer.verdict === 'accepted' && answer.cites !== undefined) {
+    lines.push(`  It cites ${answer.cites.file}:${answer.cites.line}. That the line reads what the region produces is the claim; nothing checked it.`);
+  }
+  lines.push('', `before: ${countLine(answer.before)}`, `after:  ${countLine(answer.after)}`);
+  for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
+  return `${lines.join('\n')}\n`;
+}
+
+function accepted(answer: GrowClosed): string {
+  return answer.region.move === 'red'
+    ? 'it entered the region and failed on the code as it is, as a red test does.'
+    : `it entered the region and every attempt passed: ${ran(answer)}.`;
+}
+
+/** The one reason, in words, for an agent deciding to delete the test or change it. */
+function because(reason: GrowRejection, answer: GrowClosed): string {
+  const { body, cites, test } = answer;
+  const failed = (answer.attempts ?? []).filter((ended) => ended !== 'passed').length;
+  switch (reason) {
+    case 'unrecorded': return `the record holds no case \`${test.name}\` in ${test.file}. Run it so the record holds it.`;
+    case 'uncited': return 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.';
+    case 'outside':
+      return body === undefined
+        ? `no \`it\` in ${test.file} declares a body for it, so ${cites!.file}:${cites!.line} is not placed inside the test.`
+        : `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${body.line}-${body.end}.`;
+    case 'missed': return 'the record does not show it entering the region.';
+    case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
+    case 'unlicensed': return '`grow` licenses no test here: the change neither touches the region nor shares a case with it.';
+    case 'unknown':
+      return answer.region.move === 'red' ? 'the record does not say how it ended.' : 'the record kept no attempts, so whether it passes every time is not known.';
+    case 'failing': return `a pin passes on the code as it is, and every attempt failed: ${ran(answer)}.`;
+    case 'unstable': return `unstable: ${failed} of the attempts failed. ${ran(answer)}, the runner's retries; another run is not read.`;
+    case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
+  }
+}
+
+function ran(answer: GrowClosed): string {
+  return `read one run, ${plural(answer.attempts?.length ?? 0, 'attempt')}`;
+}

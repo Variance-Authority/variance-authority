@@ -7,6 +7,8 @@ import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
+// Sense publishes the reader of attempts and not their writer, which only a recording run calls.
+import { encodeRecordedAttempts, type RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
@@ -47,7 +49,7 @@ export const block = (name: string, startLine: number, endLine: number, tests: r
 
 /** What a fixture record holds: its cases, and the regions each module's cases entered. */
 export type GrowIndex = typeof INDEX | {
-  readonly tests: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped: boolean }[];
+  readonly tests: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped?: boolean }[];
   readonly modules: readonly { readonly file: string; readonly blocks: readonly (ReturnType<typeof block> & { readonly loaded?: true })[] }[];
 };
 
@@ -63,6 +65,10 @@ export interface GrowCheckout {
   readonly moduleEdited?: true;
   /** Every record says it was made at a commit this checkout's git cannot read. */
   readonly unreadCommit?: true;
+  /** Package a's test file, in place of {@link PAY_TEST}. */
+  readonly payTest?: string;
+  /** Every record keeps attempts: these, each case's by the index's id; absent, no record kept any. */
+  readonly attempts?: readonly RecordedAttempt[];
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -104,7 +110,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     await write('packages/a/src/pay.ts', PAY);
     await write('packages/a/src/split.ts', 'export function split(amount: number): number {\n  return amount / 2;\n}\n');
     await write('packages/a/src/rate.ts', 'export function rate(): number {\n  return 2;\n}\n');
-    await write('packages/a/src/pay.test.ts', PAY_TEST);
+    await write('packages/a/src/pay.test.ts', options.payTest ?? PAY_TEST);
     await write('packages/b/src/use.test.ts', USE_TEST);
     await write('packages/a/src/table.ts', 'export const table = [1, 2];\n');
     await write('packages/b/src/other.ts', 'export function other(): number {\n  return 1;\n}\n');
@@ -121,6 +127,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
         index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
           ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
           : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
+        ...(options.attempts === undefined ? {} : { attempts: encodeRecordedAttempts(options.attempts) }),
       });
     }
     if (options.refundEdited === true) {
