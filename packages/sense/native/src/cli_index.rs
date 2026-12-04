@@ -393,9 +393,10 @@ fn publish(
     // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one store.
     let writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| format!("{index}.lock: {error}"))?;
     replace(&path, &tree)?;
-    replace(&at, &encoded.store)?;
+    crate::help_store_files::published(&at, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))?;
     drop(writing);
-    let head = read_head(&mut File::open(&at).map_err(|error| format!("{at}: {error}"))?)?;
+    let files = crate::help_store_files::StoreFiles::read(&at).map_err(|error| format!("{at}: {error}"))?;
+    let head = read_head(&mut File::open(files.head()).map_err(|error| format!("{at}: {error}"))?)?;
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
     }

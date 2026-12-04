@@ -99,7 +99,10 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   could not be written. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
-  reason. The dependencies are kept the same way, and a manifest edit that
+  reason. Kept over an index that was written again with the same content,
+  they write only the small record of which index they answer for: the
+  questions themselves, every export of the repository, stay the file they
+  were. The dependencies are kept the same way, and a manifest edit that
   changes no workspace's name or declared dependencies keeps them too, unless
   an installed entry or a resolution read it, a failed one included: a
   dependency's, one of its subpaths' or an imported specifier's. A kept

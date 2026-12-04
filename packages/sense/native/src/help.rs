@@ -87,6 +87,8 @@ pub(crate) mod help_search_near;
 pub(crate) mod help_search_rows;
 #[path = "help_store.rs"]
 pub(crate) mod help_store;
+#[path = "help_store_files.rs"]
+pub(crate) mod help_store_files;
 #[path = "help_publication_reuse.rs"]
 pub(crate) mod help_publication_reuse;
 #[path = "help_store_encode.rs"]

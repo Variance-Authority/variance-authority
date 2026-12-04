@@ -154,7 +154,7 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
     });
     const tree = publication.tree ?? encoded.tree;
     if (tree === undefined || tree === null) throw new Error('the reading drew no tree, and none was handed to it');
-    return { help: await publishStore(publication.own, encoded.store, tree, encoded.graphDigest), tree };
+    return { help: await publishStore(publication.own, encoded.store, encoded.head, tree, encoded.graphDigest), tree };
   });
 }
 

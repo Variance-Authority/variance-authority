@@ -92,6 +92,7 @@ export { placesOf, stepped, type Progress } from './progress.js';
 export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
 export type { SourceIndexState } from './source-index-file.js';
+export { openQuestionsStore, type QuestionsStoreFile, type QuestionsStoreFiles } from './questions-store-files.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
@@ -274,6 +275,7 @@ export {
   memberDeclarationsOf,
   membersOn,
   namesFilterOf,
+  publishHelpStore,
   readHelp,
   restampHelpStore,
   sourcePublicationIdentity,

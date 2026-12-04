@@ -99,10 +99,11 @@ pub struct HelpPublish {
     pub graph_digest: Option<String>,
 }
 
-/// The store's bytes, and the tree's when the reading drew it, under its digest.
+/// The store's rows and its head, and the tree's bytes when the reading drew it, under its digest.
 #[napi(object)]
 pub struct HelpEncoded {
     pub store: Buffer,
+    pub head: Buffer,
     pub tree: Option<Buffer>,
     pub graph_digest: String,
 }
@@ -340,7 +341,7 @@ pub struct WalkedHelp {
     pub unreadable: Vec<String>,
 }
 
-/// The walk's whole store: its packages joined as the publish joins them,
+/// The walk's store rows: its packages joined as the publish joins them,
 /// mentions read, beside its imports and export list, with no generation.
 #[napi(catch_unwind)]
 pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
@@ -349,8 +350,8 @@ pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
     let packages = Joined::new(skeleton, &walked.names, &walked.uses, &mentions).map_err(napi::Error::from_reason)?;
     let deep = [&walked.deep, &walked.by_path, &walked.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let input = StoreRef { packages: &packages, deep, unreadable: &walked.unreadable };
-    let (store, _) = encode(&input, &walked.exported, None, None, None, None);
-    Ok(store.into())
+    let (rows, _, _) = encode(&input, &walked.exported, None, None, None, None);
+    Ok(rows.into())
 }
 
 fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
@@ -387,14 +388,14 @@ impl Held {
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+        let (store, head, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
         drop(input);
         drop(packages);
         drop(mentions);
         let Held { exported, deep, tree, uses, names, .. } = self;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((exported, deep, uses, names)));
-        Ok(HelpEncoded { store: store.into(), tree: tree.map(Buffer::from), graph_digest })
+        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest })
     }
 }
 

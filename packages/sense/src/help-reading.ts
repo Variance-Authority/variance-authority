@@ -103,9 +103,10 @@ export interface StoreMeta {
   readonly packagesDigest?: string;
 }
 
-/** A store's bytes, and the digest of the export list it was encoded from. */
+/** A store's rows and its head, and the digest of the export list it was encoded from. */
 export interface EncodedStore {
   readonly bytes: Uint8Array;
+  readonly head: Uint8Array;
   readonly exported: string;
 }
 
@@ -151,9 +152,10 @@ export interface HelpPublish {
   readonly graphDigest?: string;
 }
 
-/** The store's bytes, and the tree's when the reading drew it, under its digest. */
+/** The store's rows and head, and the tree's bytes when the reading drew it, under its digest. */
 export interface HelpEncoded {
   readonly store: Uint8Array;
+  readonly head: Uint8Array;
   readonly tree?: Uint8Array | null;
   readonly graphDigest: string;
 }
@@ -247,7 +249,8 @@ export interface NativeHelp {
   openIndex?(index: string): OpenedIndex;
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
-  restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
+  publishHelpStore?(at: string, rows: Uint8Array, head: Uint8Array): string;
+  restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
   sourcePublicationIdentity?(manifest: Uint8Array): string | null;
   reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
@@ -332,9 +335,22 @@ export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport
   return entry('encodeHelpStore')(store, [...exported], meta ?? null);
 }
 
-/** The same store with a new `generatedAt`: the body is copied as it is. */
-export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8Array {
-  return entry('restampHelpStore')(bytes, generatedAt);
+/**
+ * Publish `rows` and `head` as the questions store at `at`: a manifest naming
+ * the two segments, written beside it. The digest the rows are named by, which
+ * {@link restampHelpStore} takes.
+ */
+export function publishHelpStore(at: string, rows: Uint8Array, head: Uint8Array): string {
+  return entry('publishHelpStore')(at, rows, head);
+}
+
+/**
+ * Stamp the store at `at` with a new `generatedAt` while it holds the rows
+ * whose digest is `rows`: a head is written, and the rows stay the file they
+ * were. The new head, or absent when another store was published there since.
+ */
+export function restampHelpStore(at: string, rows: string, generatedAt: string): Uint8Array | undefined {
+  return entry('restampHelpStore')(at, rows, generatedAt) ?? undefined;
 }
 
 /** Identity of the source facts the manifest bytes `manifest` name, retained when a writer proves only metadata changed. */

@@ -3,15 +3,17 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /**
  * The layout of the questions' store, as `help_store.rs` in the sense addon
- * writes it: a segment in the source index's framing, under its own format
- * name. Its head comes first — the generation it belongs to, as a small
- * dictionary and one id per field — so whether a published store is current is
- * read off the header and those columns without reading the rest of it.
+ * writes it: two segments in the source index's framing, under one format
+ * name, which a manifest beside the index names (`help_store_files.rs`). The
+ * rows hold the value and the search over it. The head holds only the
+ * generation they belong to — a small dictionary and one id per field — so
+ * whether a published store is current is read off that small file, and a
+ * restamp writes that file alone.
  */
 
 /** `FORMAT` and `VERSION` in `help_store.rs`. */
 const FORMAT = 'variance-authority-help-store';
-const VERSION = 8;
+const VERSION = 9;
 const WHAT = 'help store';
 
 export const USE_KINDS: readonly UseKind[] = ['source', 'test', 'story'];
@@ -48,7 +50,7 @@ export interface StoreHead {
 const HEAD_FIELDS = [
   'root', 'graphRoot', 'graphDigest', 'generatedAt', 'readStartedAt', 'exportedDigest', 'forwardsDigest', 'indexDigest', 'packagesDigest',
 ] as const;
-export type HeadFields = Partial<Record<(typeof HEAD_FIELDS)[number], string>>;
+type HeadFields = Partial<Record<(typeof HEAD_FIELDS)[number], string>>;
 
 /** The head's fields, read off its three columns alone. */
 function fieldsOf(segment: OpenSegment): HeadFields {
@@ -63,7 +65,7 @@ function fieldsOf(segment: OpenSegment): HeadFields {
   return fields;
 }
 
-export function generationOf(fields: HeadFields): StoreHead | undefined {
+function generationOf(fields: HeadFields): StoreHead | undefined {
   const { root, graphRoot, graphDigest, generatedAt, readStartedAt, exportedDigest, indexDigest, packagesDigest } = fields;
   if (
     root === undefined || graphRoot === undefined || graphDigest === undefined
@@ -76,28 +78,13 @@ export function generationOf(fields: HeadFields): StoreHead | undefined {
   };
 }
 
-/** A store's head as {@link storeHeadOf} reads it, with the length of the store it heads. */
-export interface HeadRead {
-  /** The generation the head states; absent for a store encoded in memory, which carries none. */
-  readonly head: StoreHead | undefined;
-  /** The bytes the store's header declares: a file of any other length is not the store that head belongs to. */
-  readonly length: number;
+/** The generation the head segment `bytes` states; absent for a store encoded in memory, which states none. */
+export function storeHeadOf(bytes: Uint8Array): StoreHead | undefined {
+  return generationOf(fieldsOf(openSegment(FORMAT, VERSION, bytes, WHAT)));
 }
 
-/**
- * The head the store `bytes` starts with. `bytes` may be the store's first
- * bytes alone: a read past them throws `SegmentCutShort` with the length that
- * holds the head, so a caller asking whether a store is current reads no more
- * of it.
- */
-export function storeHeadOf(bytes: Uint8Array): HeadRead {
-  const segment = openSegment(FORMAT, VERSION, bytes, WHAT, { prefix: true });
-  return { head: generationOf(fieldsOf(segment)), length: segment.length };
-}
-
-/** The sections of one store, read in place, with the string pool every row refers to. */
+/** The sections of one store's rows, read in place, with the string pool every row refers to. */
 export interface Sections {
-  readonly fields: HeadFields;
   readonly bytesOf: (name: string) => Buffer;
   readonly u32: (name: string) => Uint32Array;
   /** The pooled string `id` names. */
@@ -108,7 +95,7 @@ export interface Sections {
   readonly slice: (off: Uint32Array, rows: Uint32Array, key: number) => Uint32Array;
 }
 
-/** The sections of one store, read in place. Throws on anything that is not this format and version. */
+/** The sections of one store's rows, read in place. Throws on anything that is not this format and version. */
 export function sectionsOf(bytes: Uint8Array): Sections {
   const segment = openSegment(FORMAT, VERSION, bytes, WHAT);
   const bytesOf = (name: string): Buffer => {
@@ -120,7 +107,7 @@ export function sectionsOf(bytes: Uint8Array): Sections {
   const maybe = (id: number | undefined): string | undefined => (id === undefined ? undefined : optional(id));
   const slice = (off: Uint32Array, rows: Uint32Array, key: number): Uint32Array =>
     rows.subarray(off[key] ?? 0, off[key + 1] ?? 0);
-  return { fields: fieldsOf(segment), bytesOf, u32: (name) => segment.u32(name), string: text, maybe, slice };
+  return { bytesOf, u32: (name) => segment.u32(name), string: text, maybe, slice };
 }
 
 /**

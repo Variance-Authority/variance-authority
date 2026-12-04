@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { readFile as readFileAt, readFileSync, realpathSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
-import { SegmentCutShort } from '@variance-authority/core/segment';
 import type { Help } from '@variance-authority/package/help';
-import { readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity } from '@variance-authority/sense';
+import {
+  openQuestionsStore, publishHelpStore, readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity,
+} from '@variance-authority/sense';
 import { scopeSourceIndexPath } from './scan-scope.js';
-import { openHelpStore, openSearchIndex, type SearchIndex } from './search-index.js';
+import { openHelpStore, type SearchIndex } from './search-index.js';
 import { storeHeadOf, type StoreHead } from './store-layout.js';
 
 export interface SnapshotOptions {
@@ -23,6 +25,8 @@ const generated = new WeakMap<Help, string>();
 const snapshots = new WeakMap<Help, StoreHead>();
 const searches = new WeakMap<Help, SearchIndex>();
 const stores = new WeakMap<Help, Uint8Array>();
+/** The digest the published rows of a value are named by, which a restamp names to say which rows it stamps. */
+const publishedRows = new WeakMap<Help, string>();
 
 /**
  * The source index a published value was read off, and the directory of the
@@ -50,8 +54,9 @@ export function workspaceReadStarted(help: Help): number | undefined {
 
 /**
  * The answerable workspace value published beside one source-index generation:
- * one binary store holding the packages, the imports by path, the export list
- * and the search over them, opened in place, with the generation in its head.
+ * a manifest naming two segments, the rows — the packages, the imports by
+ * path, the export list and the search over them, opened in place — and the
+ * head, the generation they belong to.
  */
 export function workspaceSnapshotPath(index: string): string {
   return `${index}.help.bin`;
@@ -66,10 +71,16 @@ export async function readWorkspaceSnapshot(
   const index = options.index ?? sourceIndexPath(where);
   const at = workspaceSnapshotPath(index);
   let bytes: Uint8Array;
+  let rows: string;
   let opened: ReturnType<typeof openHelpStore>;
   try {
-    bytes = await readFile(at);
-    opened = openHelpStore(bytes);
+    const files = await openQuestionsStore(at);
+    try {
+      [bytes, rows] = [await readOpen(files.rows.fd), files.rows.digest];
+      opened = openHelpStore(bytes, readFileSync(files.head.fd));
+    } finally {
+      files.close();
+    }
   } catch (error) {
     throw new Error(
       `no readable workspace snapshot at ${at}: ${error instanceof Error ? error.message : String(error)}`,
@@ -96,49 +107,35 @@ export async function readWorkspaceSnapshot(
   snapshots.set(help, held);
   searches.set(help, opened.search);
   stores.set(help, bytes);
+  publishedRows.set(help, rows);
   return help;
 }
 
 /**
  * The head of the store published at `index` for the checkout at `root`, read
- * off the head alone: the rest is every export of the repository, and a caller
- * asking whether a value is current has no use for it. Absent when there is
- * none, it is not this format, it belongs to another checkout, or the file is
- * not the length its header declares — a store cut short no reader opens.
+ * off the head alone: the rows are every export of the repository, and a
+ * caller asking whether a value is current has no use for them. Absent when
+ * there is none, it is not this format, it belongs to another checkout, or
+ * either segment is not the length the manifest names — a store cut short no
+ * reader opens.
  */
-export function publishedHead(root: string, index: string): StoreHead | undefined {
-  let file: number;
+export async function publishedHead(root: string, index: string): Promise<StoreHead | undefined> {
   try {
-    file = openSync(workspaceSnapshotPath(index), 'r');
+    const files = await openQuestionsStore(workspaceSnapshotPath(index));
+    let held: StoreHead | undefined;
+    try { held = storeHeadOf(readFileSync(files.head.fd)); } finally { files.close(); }
+    return held !== undefined && held.root === realpathSync(resolve(root)) ? held : undefined;
   } catch {
     return undefined;
-  }
-  try {
-    // The header's length, then the header, then the head: each read names the next.
-    let length = 4;
-    for (let read = 0; read < 3; read += 1) {
-      const held = Buffer.alloc(length);
-      if (readSync(file, held, 0, length, 0) !== length) return undefined;
-      try {
-        const { head, length: declared } = storeHeadOf(held);
-        if (head === undefined || head.root !== realpathSync(resolve(root)) || fstatSync(file).size !== declared) return undefined;
-        return head;
-      } catch (error) {
-        if (!(error instanceof SegmentCutShort) || error.needed <= length) return undefined;
-        length = error.needed;
-      }
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  } finally {
-    closeSync(file);
   }
 }
 
+/** The whole of the open file `fd`, read off the event loop. */
+const readOpen = promisify((fd: number, done: (error: NodeJS.ErrnoException | null, bytes: Buffer) => void) => readFileAt(fd, done));
+
 /** When the value at `index` was published, as {@link publishedHead} reads it for the checkout at `root`. */
 export async function publishedGeneration(root: string, index: string): Promise<string | undefined> {
-  return publishedHead(root, index)?.generatedAt;
+  return (await publishedHead(root, index))?.generatedAt;
 }
 
 /**
@@ -172,16 +169,17 @@ export async function indexManifest(index: string): Promise<{ readonly digest: s
  */
 export async function republishWorkspaceSnapshot(help: Help, index: string): Promise<void> {
   const held = snapshots.get(help);
-  const bytes = stores.get(help);
-  if (held === undefined || bytes === undefined) return;
+  const rows = publishedRows.get(help);
+  const search = searches.get(help);
+  if (held === undefined || rows === undefined || search === undefined) return;
   const generatedAt = new Date().toISOString();
   try {
-    const next = restampHelpStore(bytes, generatedAt);
-    await writeReplacing(workspaceSnapshotPath(index), next);
+    // The rows stay the file they were: only the head is written.
+    if (restampHelpStore(workspaceSnapshotPath(index), rows, generatedAt) === undefined) return;
+    const next = { ...held, generatedAt };
     generated.set(help, generatedAt);
-    snapshots.set(help, { ...held, generatedAt });
-    stores.set(help, next);
-    searches.set(help, openSearchIndex(next));
+    snapshots.set(help, next);
+    searches.set(help, { ...search, generation: next });
   } catch {
     // The previously committed generation remains answerable and keeps its time.
   }
@@ -193,14 +191,14 @@ export function publishedTree(graph: readonly FileRecord[] | Uint8Array, graphRo
 }
 
 /**
- * The value the store `store` holds, published at `index` with the tree
- * `tree` beside it under `graphDigest`: opened first, so it answers whether or
- * not it could be written, then the tree, which a store on disk names, then the
- * store. A tree of that digest and length already there is kept, since its
- * name is its content.
+ * The value the store's rows `store` and head `head` hold, published at
+ * `index` with the tree `tree` beside it under `graphDigest`: opened first, so
+ * it answers whether or not it could be written, then the tree, which a store
+ * on disk names, then the store. A tree of that digest and length already
+ * there is kept, since its name is its content.
  */
-export async function publishStore(index: string, store: Uint8Array, tree: Uint8Array, graphDigest: string): Promise<Help> {
-  const opened = openHelpStore(store);
+export async function publishStore(index: string, store: Uint8Array, head: Uint8Array, tree: Uint8Array, graphDigest: string): Promise<Help> {
+  const opened = openHelpStore(store, head);
   const { help, generation: held } = opened;
   if (held !== undefined) {
     snapshots.set(help, held);
@@ -213,14 +211,14 @@ export async function publishStore(index: string, store: Uint8Array, tree: Uint8
     await mkdir(dirname(at), { recursive: true });
     const graph = workspaceTreePath(index, graphDigest);
     if ((await stat(graph).catch(() => undefined))?.size !== tree.length) await writeReplacing(graph, tree);
-    await writeReplacing(at, store);
+    publishedRows.set(help, publishHelpStore(at, store, head));
   } catch {
     // This value is complete. An unwritable cache costs reuse, not this answer.
   }
   return help;
 }
 
-/** The help store's bytes `help` was read from, for a question the addon answers over the store itself; absent for a value read from no store. */
+/** The help store's rows `help` was read from, for a question the addon answers over the store itself; absent for a value read from no store. */
 export function storeBytesOf(help: Help): Uint8Array | undefined {
   return stores.get(help);
 }
@@ -236,7 +234,7 @@ export function searchIndexOf(help: Help): SearchIndex {
   return index;
 }
 
-/** The value one store holds, with the store and its search held beside it. */
+/** The value one store's rows hold, with the rows and their search held beside it. */
 export function heldStore(store: Uint8Array): Help {
   const opened = openHelpStore(store);
   stores.set(opened.help, store);
