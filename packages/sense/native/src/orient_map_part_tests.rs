@@ -56,8 +56,8 @@ fn member(n: usize, digest: &'static str, lines: u32) -> Put {
     Put { path: format!("packages/ui/ui{n}/src/index.ts"), digest, lines, takes, names: &["make"], loose: &[] }
 }
 
-/// Publish a working layer over `base` that puts `files`, and `parses` beside theirs.
-fn layer(index: &str, base: &[crate::log::LogSegment], files: &[Put], mut parses: Vec<String>) {
+/// Publish a working layer over `base` that puts `files`, and `parses` beside theirs, and deletes `deleted`.
+fn layer(index: &str, base: &[crate::log::LogSegment], files: &[Put], mut parses: Vec<String>, deleted: &[&str]) {
     let mut records = Vec::new();
     for put in files {
         let targets: Vec<String> =
@@ -79,13 +79,19 @@ fn layer(index: &str, base: &[crate::log::LogSegment], files: &[Put], mut parses
             .collect();
         parses.push(format!(r#"["{}\u0000.ts\u0000+", {{"requests": [{}], "size": {{"bytes": 200, "lines": {}}}}}]"#, put.digest, requests.join(", "), put.lines));
     }
-    let document = format!(r#"{{"records": [{}], "parses": [{}], "deletedRecords": [], "deletedParses": []}}"#, records.join(", "), parses.join(", "));
+    let deleted: Vec<String> = deleted.iter().map(|path| format!("\"{path}\"")).collect();
+    let document = format!(
+        r#"{{"records": [{}], "parses": [{}], "deletedRecords": [{}], "deletedParses": []}}"#,
+        records.join(", "),
+        parses.join(", "),
+        deleted.join(", ")
+    );
     let segment = merged(&[], &Delta::of(vec![document]).unwrap());
     assert!(crate::log::written(index, crate::log::Over::Anything, base, &[&segment], &[], 1).unwrap());
 }
 
 fn update(index: &str, base: &[crate::log::LogSegment], files: &[Put]) {
-    layer(index, base, files, Vec::new());
+    layer(index, base, files, Vec::new(), &[]);
 }
 
 /// The payload a fold of the index as it stands writes from nothing kept.
@@ -204,35 +210,19 @@ fn a_dependency_a_manifest_adds_runs_the_steps_over_packages_and_derives_no_tabl
 }
 
 #[test]
-fn a_file_the_last_fold_did_not_count_folds_the_map_a_fresh_fold_makes() {
-    let (fixture, root, index, _) = listed("part-added");
-    let base = base(&index);
-    std::fs::write(fixture.0.join("packages/ui/ui1/src/more.ts"), "export const more = 1;\n").unwrap();
-    git(&root, &["add", "-A"]);
-    let scanned = crate::git_tree(root.clone()).unwrap();
-
-    update(&index, &base, &[Put { path: "packages/ui/ui1/src/more.ts".to_owned(), ..member(0, "m1", 3) }]);
-    let folded = carried(&scanned, &root, &index).unwrap().unwrap();
-
-    assert_eq!((folded.kept, folded.derived), (false, None), "an added file is not carried, so the map is folded");
-    assert!(folded.line.ends_with("; folded whole, because a file was added or is no longer counted"), "{}", folded.line);
-    as_fresh(&scanned, &root, &index);
-}
-
-#[test]
 fn a_layer_that_parses_a_base_file_again_moves_that_file_and_the_next_edit_updates_too() {
     let (_fixture, root, index, scanned) = listed("part-reparsed");
     let base = base(&index);
     // A layer that puts no record moves a file of the base all the same when
     // it parses that file's digest again: the file reads the newer parse.
     let parse = r#"["d3\u0000.ts\u0000+", {"requests": [], "size": {"bytes": 200, "lines": 10}}]"#.to_owned();
-    layer(&index, &base, &[], vec![parse.clone()]);
+    layer(&index, &base, &[], vec![parse.clone()], &[]);
     let reparsed = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((reparsed.kept, reparsed.derived), (false, Some(1)), "a file outside the layer reads a parse it holds, and is updated");
     let updated = payload(&index);
     assert_eq!(fresh(&scanned, &root, &index), updated);
     // An edit after it, with the parse still in the layer, is an update too.
-    layer(&index, &base, &[member(1, "e1", 11)], vec![parse]);
+    layer(&index, &base, &[member(1, "e1", 11)], vec![parse], &[]);
     let edited = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((edited.kept, edited.derived), (false, Some(1)));
     as_fresh(&scanned, &root, &index);
@@ -245,7 +235,7 @@ fn a_parse_no_record_holds_moves_nothing_the_map_reads() {
     let folded = inode(&map_path(&index));
     // What an update leaves after a file changed and changed back: the parse of its passing bytes, which no record holds.
     let parse = r#"["gone\u0000.ts\u0000+", {"requests": [], "size": {"bytes": 1, "lines": 1}}]"#.to_owned();
-    layer(&index, &base, &[], vec![parse]);
+    layer(&index, &base, &[], vec![parse], &[]);
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept);
     assert_eq!(inode(&map_path(&index)), folded);
     let kept = payload(&index);
@@ -300,7 +290,8 @@ fn a_file_that_moves_between_the_tests_side_and_the_shipped_side_rewrites_the_sh
         ..member(0, "t1", 3)
     };
     update(&index, &base, &[helper(), test()]);
-    assert_eq!(carried(&scanned, &root, &index).unwrap().unwrap().derived, None, "added files fold");
+    let added = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((added.derived, added.refused.as_deref()), (None, Some("a package's name or what it offers moved")), "the manifest moved, so the map folds");
     let tests_side = payload(&index);
     let shipped = |index: &str| crate::orient_map_shipped::orient_shipped(index.to_owned()).unwrap().unwrap().files;
     assert!(!shipped(&index).contains(&"packages/ui/ui1/src/helper.ts".to_owned()));
@@ -482,3 +473,6 @@ fn a_file_git_starts_listing_leaves_the_map_a_fresh_fold_makes() {
     assert_eq!(again.refused.as_deref(), Some("git started or stopped listing a file the index holds"), "the map left out a file git lists now");
     as_fresh(&scanned, &root, &index);
 }
+
+#[path = "orient_map_counted_tests.rs"]
+mod counted;

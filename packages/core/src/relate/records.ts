@@ -110,6 +110,13 @@ export interface FileRecord {
    * recorded run, which sees the module load whatever named it.
    */
   readonly unknown?: string;
+
+  /**
+   * The checkout leaves the file out of the working tree and git's objects hold
+   * no blob for it, as a `blob:none` sparse clone leaves one: `unknown` says so
+   * in words, and this says so to a reader that asks.
+   */
+  readonly notHeld?: true;
 }
 
 const file = (name: string): Node => ({ kind: 'file', name });

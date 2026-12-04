@@ -21,7 +21,7 @@
  */
 
 import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
-import type { CoveringOver, ParsedCovering } from '../covering-args.js';
+import type { ParsedCovering } from '../covering-args.js';
 import type { RefusalKind } from '../exit.js';
 import { gapScope, selectionRun, type EvidenceGap } from './evidence-gap.js';
 import { declaredSuite, shareCommand } from './execution-input.js';
@@ -44,7 +44,7 @@ export interface RefusalContext {
  */
 export async function refusalGap(
   kind: RefusalKind | undefined,
-  request: ParsedCovering | CoveringOver,
+  request: ParsedCovering,
   whole: ExecutionIndex | undefined,
   context: RefusalContext = {},
 ): Promise<EvidenceGap | undefined> {

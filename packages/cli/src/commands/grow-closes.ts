@@ -12,7 +12,7 @@ import { caseBody, recordedEnds } from '@variance-authority/sense';
 import { growCloses, type ClaimedCase, type GrowClaim, type GrowVerdict } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
-import { readArea } from './grow-readings.js';
+import { readArea } from './grow.js';
 
 export interface GrowClosed extends GrowVerdict {
   /** The suites whose records were read, nearest first. */

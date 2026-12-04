@@ -456,6 +456,39 @@ disk. Git handles monitors, untracked caches and sparse checkouts, and expands
 sparse indexes with `ls-files`. A file edited back to its indexed contents
 returns to the indexed digest.
 
+A sparse checkout leaves tracked files out of the working tree, and the commit
+still holds them. Such a file is read from the blob Git's index names for it,
+or, under a sparse index, from the tree of the directory a sparse index lists
+as one entry. The source scan reads it the same way, and its record is the
+same whatever number of files a run reads. The package manifests that say which
+package owns a file, the resolver, the use lines of `ask uses --consumer`,
+`ask grep` and `ask orient` read it the same way too. The workspace's member list is read from the
+disk, so a member the cone leaves out is not a package of its own.
+
+Checkout writes some blobs other than as committed: through a smudge filter,
+a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
+`core.autocrlf` or `core.eol` asks for (`core.eol` unset or `native` means
+CRLF on Windows), as `git check-attr` reports it from any attributes file Git
+applies, committed or untracked. Such a file the cone leaves out is not read, and its record and `ask grep` and `ask orient` say why, since its blob is
+not the file a full checkout holds. The same answer decides which files `ask grep`
+may read out of Git's objects in place of the disk: a file whose checkout a
+filter, an encoding or `ident` rewrites is read from the disk, and every other
+file still from its blob. Git is asked once for all the files a question
+reads, and not at all in a full checkout where no filter or CRLF line ending
+is configured and no attributes file over those files names
+`working-tree-encoding`, `ident` or `eol=crlf`.
+
+A symbolic link the cone leaves out is not read either: its blob holds the
+path it points to, not a file's text. A git-LFS pointer it leaves out is not
+read, and its record and `ask orient` say it is a pointer. One whose blob is
+over the size the scan opens is not read out of Git's objects either, by the
+scan, `ask grep` or `ask orient`, and each says so in the scan's words.
+
+A partial clone made with `--filter=blob:none` may hold no blob for a file
+outside its cone, and nothing is fetched. The file's record says it is not
+held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
+`ask uses` finds nothing, it names the files that are not held.
+
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
 Outside a Git checkout, or when Git cannot answer, the scan reads and hashes

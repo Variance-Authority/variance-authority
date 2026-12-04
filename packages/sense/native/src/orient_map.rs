@@ -23,13 +23,13 @@ use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
 use crate::orient_map_read::Read;
-use crate::resolve::{Resolvers, Tsconfig};
+use crate::resolve::Tsconfig;
 use crate::emitted::{Emitted, Listing};
 use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 9;
+pub(crate) const FORMAT: u32 = 10;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -184,7 +184,7 @@ pub struct OrientMapPrepared {
     /// order. The map is one file, so a page that changed rewrites it whole.
     pub rewritten: Option<String>,
     /// When an update from what moved was refused and the map folded whole,
-    /// why, as a clause: `a file was added or is no longer counted`.
+    /// why, as a clause: `a package's name or what it offers moved`.
     pub refused: Option<String>,
     /// The line `variance index` prints for this map, whoever prints it.
     pub line: String,
@@ -329,6 +329,8 @@ fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, wo
 }
 #[path = "orient_map_part.rs"]
 mod part;
+#[path = "orient_map_counted.rs"]
+mod counted;
 #[path = "orient_map_written.rs"]
 mod written;
 

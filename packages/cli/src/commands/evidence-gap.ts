@@ -38,16 +38,7 @@ import { runsText, targetText } from './covering-at.js';
 import { casesByFile, type CoveringFile } from './covering-files.js';
 import type { Covering } from './covering.js';
 import { selectedFor, type GapSource, type Selected } from './gap-selection.js';
-
-/**
- * The most tests a Deep gap names. A story is recorded and read one case at a
- * time, never per suite, and three is the story skill's own rule for a
- * question reading leaves open: record the first three tests `covering
- * --hops` lists, and no more (`skills/variance-authority/references/story.md`).
- * The gap holds the same number, so the skill and the answer send a reader to
- * the same run.
- */
-export const DEEP_TESTS = 3;
+import { DEEP_TESTS } from '../deep-tests.js';
 
 /**
  * What the suite's own runner runs to close a gap, which no record names the

@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
+import { DEEP_TESTS } from './deep-tests.js';
 import { OperatorError } from './exit.js';
 import type { GrowClaim } from '@variance-authority/sense/test-selection';
 
@@ -19,8 +20,8 @@ export interface ParsedGrow {
   readonly suite?: string;
   readonly execution?: string;
   readonly format: 'text' | 'json';
-  /** `--limit`: how many own tests each region to read names. */
-  readonly limit?: number;
+  /** `--limit`: how many own tests each region to read names; {@link DEEP_TESTS} when not said, as covering's Deep gap names. */
+  readonly limit: number;
   /** `--closes <id> --test <file>:<name> [--cites <file>:<line>]`: whether that test closes the region `grow` named by that id. */
   readonly closes?: GrowClaim;
 }
@@ -48,7 +49,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   const suite = flags.values.get('--suite');
   const execution = flags.values.get('--execution');
   oneRecord(suite, execution, '--execution');
-  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region');
+  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region') ?? DEEP_TESTS;
   const closes = claimOf(flags, root);
   return {
     command: 'grow',
@@ -59,7 +60,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
     ...(suite === undefined ? {} : { suite }),
     ...(execution === undefined ? {} : { execution: resolve(execution) }),
     format,
-    ...(limit === undefined ? {} : { limit }),
+    limit,
     ...(closes === undefined ? {} : { closes }),
   };
 }

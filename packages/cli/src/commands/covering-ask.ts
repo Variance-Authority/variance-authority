@@ -31,7 +31,7 @@ import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
 import type { Graph } from './gap-selection.js';
-import type { Covering } from './covering.js';
+import type { Covering, StatedChange } from './covering.js';
 
 /**
  * @param record The record the question reads, and the commit it was made at when it says.
@@ -50,38 +50,21 @@ export async function ask(
 ): Promise<Covering> {
   const { from, at } = record;
 
-  if ('over' in request || request.since !== undefined) {
+  if (request.since !== undefined) {
     // The snapshot's commit is the coordinate of what was recorded beside it,
     // and of nothing else: a journey file handed in by path names no commit, and
     // diffing it from the snapshot's would land its hunks on another text.
-    // Whole files are read as a change over every line of them.
-    const changed = request.since === undefined
-      ? new Map(request.over.map((file) => [file, WHOLE]))
-      : await changeSince(request.listed, request.since, request.root, at);
+    const changed = await changeSince(request.listed, request.since, request.root, at);
     const { index, before } = await readIndex(from, changed);
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
-    const relations = await graph();
-    const answer = coveringChange(index, changed, { relations });
-    // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
-    const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
-    if (before !== undefined) reach?.(listedIn({ changed: reached }));
-    // A path is the file: one the record's commit did not hold is not held, and that is no statement about the run.
-    const unrecorded = answer.filter((file) => !file.recorded && file.cases.length === 0).map((file) => file.file);
-    const held = at === undefined ? undefined : existingAt(request.root, at, unrecorded);
-    if (held !== undefined && 'unread' in held) throw unreadCommit(unrecorded[0]!, from, at!, held.unread);
-    const absent = held === undefined ? new Set<string>() : new Set(unrecorded.filter((path) => !held.has(path)));
-    const every = answer.map((file, place) => ({
-      ...file,
-      ...(absent.has(file.file) ? { absentAt: at! } : {}),
-      regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
-    }));
+    const every = recordedChange({ index, ...(before === undefined ? {} : { before }) }, changed, await graph(), { root: request.root, from, at }, reach);
     // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
-    const stood = request.cases === undefined || request.since === undefined ? { changed: every } : stoodOn(every, changed);
+    const stood = request.cases === undefined ? { changed: every } : stoodOn(every, changed);
     return {
-      ...(request.since === undefined ? {} : { since: request.since }),
+      since: request.since,
       ...stood,
-      ...(request.cases === undefined || request.since === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
+      ...(request.cases === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
       ...(at === undefined ? {} : { at }),
       from,
     };
@@ -150,8 +133,39 @@ export async function ask(
   };
 }
 
-/** Every line of a file, as a change over the whole of it. */
-const WHOLE: readonly LineRange[] = [{ start: 1, end: Number.MAX_SAFE_INTEGER }];
+/**
+ * Every region of the record over `changed`, each stated over the cases
+ * before `--where` and carrying its address, and each file the record's commit
+ * did not hold marked absent at that commit.
+ *
+ * @param indexes The index the answer lists, and under `--where` the one
+ * before it narrowed the cases.
+ * @param reach Handed the cases the change reached before `--where`, when it narrowed them.
+ */
+export function recordedChange(
+  indexes: { readonly index: ExecutionIndex; readonly before?: ExecutionIndex },
+  changed: ReadonlyMap<string, readonly LineRange[]>,
+  relations: Awaited<ReturnType<Graph>>,
+  record: { readonly root: string; readonly from: string; readonly at: string | undefined },
+  reach?: (tests: readonly ExecutionTest[]) => void,
+): readonly StatedChange[] {
+  const { index, before } = indexes;
+  const { root, from, at } = record;
+  const answer = coveringChange(index, changed, { relations });
+  // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
+  const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
+  if (before !== undefined) reach?.(listedIn({ changed: reached }));
+  // A path is the file: one the record's commit did not hold is not held, and that is no statement about the run.
+  const unrecorded = answer.filter((file) => !file.recorded && file.cases.length === 0).map((file) => file.file);
+  const held = at === undefined ? undefined : existingAt(root, at, unrecorded);
+  if (held !== undefined && 'unread' in held) throw unreadCommit(unrecorded[0]!, from, at!, held.unread);
+  const absent = held === undefined ? new Set<string>() : new Set(unrecorded.filter((path) => !held.has(path)));
+  return answer.map((file, place) => ({
+    ...file,
+    ...(absent.has(file.file) ? { absentAt: at! } : {}),
+    regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
+  }));
+}
 
 /** The asked text of a question about one file, read once: absent when none is held. */
 export interface AskedText {

@@ -142,6 +142,12 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
+/** One file's text, or why it is not read. */
+export interface NativeCheckoutText {
+  readonly text?: string | null;
+  readonly unread?: string | null;
+}
+
 export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
@@ -241,8 +247,12 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   textDigests?(paths: string[]): string[];
   /** Each path's text digest, as {@link readTexts}' text digested by `digestString`, read in parallel, in the order asked; `null` where no file is there. */
   readDigests?(paths: string[]): (string | null)[];
-  /** Each path's text, as `readFileSync(path, 'utf8')` has it, read in parallel, in the order asked; `null` where no file is there. */
-  readTexts(paths: string[]): (string | null)[];
+  /**
+   * Each path's text, relative to `root` or absolute, as the checkout under `root` holds it, read in parallel, in the order asked:
+   * as `readFileSync(path, 'utf8')` has it, a file a sparse checkout leaves out from its committed blob,
+   * the reason where git holds no blob for it or the disk refuses it, and `null` where neither the disk nor git holds it.
+   */
+  readTexts(paths: string[], root: string): (NativeCheckoutText | null)[];
   /** One module's parse, as JSON, for source text already in hand. */
   readSource(file: string, source: string): string;
   /**
