@@ -1,0 +1,193 @@
+// compass: variance-authority.reach
+/**
+ * `variance grow` as text or JSON. The text lists unguarded regions first,
+ * ranked, then the regions to read with their own tests, and ends on one line
+ * of counts, so the same record always prints the same bytes. A neighbour an
+ * own test runs is one compact line, with no test named; the JSON keeps every
+ * row whole.
+ */
+
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import { plural } from '@variance-authority/help/tools';
+import type { GrowArea, GrowKind, GrowReading, GrowRegion } from '@variance-authority/sense/test-selection';
+import { OperatorError } from '../exit.js';
+import { addedSince, unloadedFile } from './covering-unloaded.js';
+import type { Grow } from './grow.js';
+import type { GrowRecord } from './grow-readings.js';
+
+const KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unwalked'];
+
+/** Say the answer as asked. */
+export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
+  if (format === 'json') return `${JSON.stringify({ ...answer, counts: countsOf(answer) }, undefined, 2)}\n`;
+  return `${growText(answer).join('\n')}\n`;
+}
+
+function growText(answer: Grow): readonly string[] {
+  const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
+  const known = answer.unguarded.filter((region) => region.kind !== 'unknown');
+  const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
+  if (known.length === 0) {
+    if (countsOf(answer).regions > 0) lines.push('', 'unguarded: none');
+  }
+  else {
+    lines.push(
+      '',
+      'Unguarded: no test in the region\'s own package runs it.',
+      'red: write a test that fails before the change. pin: write a test that passes now and keeps what the region does.',
+    );
+    for (const region of known) lines.push(...row(region));
+  }
+  if (unknown.length > 0 || answer.unplaced.length > 0) {
+    lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
+    for (const region of unknown) lines.push(...row(region));
+    for (const { file, lines: ranges } of answer.unplaced) {
+      const said = ranges.map((range) => (range.start === range.end ? `${range.start}` : `${range.start}–${range.end}`)).join(', ');
+      lines.push(`  ${file}: changed since the record; no region of the record holds line${ranges.length === 1 && ranges[0]!.start === ranges[0]!.end ? '' : 's'} ${said}`);
+    }
+  }
+  // A neighbour an own test runs licenses no move: one line says it is there, the JSON keeps its tests.
+  const toRead = answer.toRead.filter((region) => region.role !== 'neighbour');
+  const neighbours = answer.toRead.filter((region) => region.role === 'neighbour');
+  const cited = new Set(toRead.flatMap((region) => region.tests ?? []));
+  if (toRead.length > 0) {
+    lines.push(
+      '',
+      'To read: a test in the region\'s own package runs it.',
+      'The record shows that the test ran the region, not that it checks what the region does. Read the test to decide.',
+    );
+    for (const region of toRead) {
+      const refs = region.tests ?? [];
+      const more = (region.own ?? 0) - refs.length;
+      lines.push(
+        `  ${where(region)}${branchesOf(region)}, ${plural(region.own ?? 0, 'own case')}${foreignOf(region)}: ${refs.join(' ')}` +
+          (more > 0 ? ` and ${more} more; --limit widens it` : ''),
+      );
+    }
+  }
+  if (neighbours.length > 0) {
+    lines.push('', 'Neighbours with own tests:');
+    for (const region of neighbours) {
+      lines.push(`  ${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.own ?? 0} own, ${plural(region.foreign.files, 'foreign file')}`);
+    }
+  }
+  const tests = answer.tests.filter((test) => cited.has(test.ref));
+  if (tests.length > 0) {
+    lines.push('', 'Tests:');
+    for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
+  }
+  if (answer.unrecorded.length > 0) {
+    // Bounded by the files asked, so every one is named.
+    lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
+  }
+  if (answer.testFiles.length > 0) {
+    const named = answer.testFiles.map(({ file, cases }) => `${file} (${plural(cases, 'case')})`);
+    lines.push('', `${plural(answer.testFiles.length, 'asked test file')}, whose cases the record holds and not its lines: ${named.join(', ')}`);
+  }
+  if (answer.uninstrumented.length > 0) {
+    lines.push('', `${plural(answer.uninstrumented.length, 'asked file')} the run loaded but did not instrument: ${answer.uninstrumented.join(', ')}`);
+  }
+  for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
+  const counts = countsOf(answer);
+  const named = KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
+  lines.push('', `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`);
+  return lines;
+}
+
+/** An unguarded region: its id, place and kind, and what the record says of it. */
+function row(region: GrowRegion): readonly string[] {
+  const named = `${region.kind} ${region.region}${region.name === '' ? '' : ` ${region.name}`}`;
+  return [`  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${said(region)}`];
+}
+
+function foreignOf(region: GrowRegion): string {
+  return region.foreign.files === 0 ? '' : `, ${plural(region.foreign.files, 'test file')} of other packages`;
+}
+
+function where(region: GrowRegion): string {
+  const name = region.region === 'function' ? region.name : region.name === '' ? `(${region.region})` : `${region.name} (${region.region})`;
+  return `${place(region)} ${name}${standing(region)}`;
+}
+
+function place(region: GrowRegion): string {
+  return `${region.file}:${region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`}`;
+}
+
+function standing(region: GrowRegion): string {
+  return `, package ${region.package}, ${region.role}`;
+}
+
+function branchesOf(region: GrowRegion): string {
+  return region.branches === 0 ? '' : `, ${plural(region.branches, 'part')} inside`;
+}
+
+/** What the record says of an unguarded region, in words. */
+function said(region: GrowRegion): string {
+  if (region.unread !== undefined) {
+    const { unread: { suites, kind }, ...rest } = region;
+    const read = said({ ...rest, kind }).replace(/(; \d+ parts? inside)?$/u, ' in the records read$1');
+    return `${read}; no line of it was read from ${suites.join(', ')}, whose cases may run it`;
+  }
+  const branches = region.branches === 0 ? '' : `; ${plural(region.branches, 'part')} inside`;
+  switch (region.kind) {
+    case 'foreign-only':
+      return `run only by ${plural(region.foreign.cases, 'case')} in ${plural(region.foreign.files, 'test file')} of other packages${branches}`;
+    case 'loaded-only':
+      return `run only while its module loaded, never called by a case${branches}`;
+    case 'unknown':
+      return `the record says ${String(region.reach)}${branches}`;
+    default:
+      return `no case runs it${region.reach === 'hole' ? '; a case that could have reached it stopped before it' : ''}${branches}`;
+  }
+}
+
+function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<GrowKind, number>> {
+  const all: readonly GrowRegion[] = [...answer.unguarded, ...answer.toRead];
+  return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
+}
+
+/**
+ * Why the area licenses no answer, when it licenses none: no record read holds
+ * any asked file, every file a record holds is uninstrumented or a test file,
+ * or a `--function` names nothing recorded. Undefined when the area answers.
+ */
+export function growRefusal(
+  said: GrowArea,
+  area: readonly string[],
+  readings: readonly GrowReading[],
+  records: readonly GrowRecord[],
+): OperatorError | undefined {
+  if (said.unrecorded.length === area.length) return unheld(said.unrecorded[0]!, records[0]!);
+  if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
+    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+  }
+  return said.unnamed.length > 0 ? unnamedScopes(said.unnamed, readings, area) : undefined;
+}
+
+/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
+function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
+  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
+}
+
+/** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
+function uninstrumented(file: string): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is not instrumented: the run loaded it, and no line of it is recorded, so no region of it can be said.`,
+  );
+}
+
+/** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */
+function unheld(file: string, record: GrowRecord): OperatorError {
+  const absentAt = record.changed?.find((change) => change.file === file)?.absentAt;
+  return absentAt === undefined ? unloadedFile(file, record.from) : addedSince(file, record.from, absentAt);
+}
+
+/** A `--function` no recorded function or scope of the area answers to, named with the functions it has. */
+function unnamedScopes(unnamed: readonly string[], readings: readonly GrowReading[], area: readonly string[]): OperatorError {
+  const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
+    .filter((region) => region.kind === 'function').map((region) => region.name));
+  return new OperatorError(
+    `${unnamed.map((name) => `\`${name}\``).join(', ')} is not a recorded function or scope of \`${area.join('`, `')}\`. ` +
+      `It has ${names.size === 0 ? 'none' : [...names].sort(codeUnitOrder).join(', ')}. Ask with --file alone to see every region.`,
+  );
+}

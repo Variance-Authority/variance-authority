@@ -4,7 +4,7 @@
  * coordinates, and each changed region stated over every case that reached it.
  */
 
-import { changedLines, changeInRecord, hunksByFile, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
+import { changedLines, changeInRecord, hunksByFile, unheldLines, type ChangeRead, type CoveringRegion, type LineRange } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { requireCommit, unreadDiff } from './base-diff.js';
 import { regionState } from './covering-frame.js';
@@ -117,8 +117,8 @@ function entered(region: StatedRegion): boolean {
 /** The changes in a recorded file the record cannot say the cases reached: regions with unnamed loaders no case entered, and changed lines outside every recorded region. */
 function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
   const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
-  const outside = ranges.filter((range) => !file.regions.some((region) => region.startLine <= range.end && range.start <= region.endLine)).length;
-  return loaders + outside;
+  // A change is one changed range, however many pieces of it the regions leave.
+  return loaders + ranges.filter((range) => unheldLines(file.regions, [range]).length > 0).length;
 }
 
 /** The first-parent line since the change's base, read once per invocation however many suites ask. */
