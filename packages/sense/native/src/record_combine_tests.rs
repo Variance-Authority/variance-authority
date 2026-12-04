@@ -231,7 +231,7 @@ fn folds_sets_of_every_spelling_and_width() {
     assert_eq!(modules[0].2[1].1, files(&[left[2], right[1], right[right.len() - 1]]));
 }
 
-fn cases(file: &str, runner: &str) -> Vec<u8> {
+pub(super) fn cases(file: &str, runner: &str) -> Vec<u8> {
     index(file, runner, 1, Vec::new())
 }
 
@@ -267,7 +267,7 @@ fn regions_in(regions: u32) -> Module {
     }
 }
 
-fn last(commit: &str, files: &[&str], cases: &[&str]) -> Vec<u8> {
+pub(super) fn last(commit: &str, files: &[&str], cases: &[&str]) -> Vec<u8> {
     let quoted = |values: &[&str]| values.iter().map(|value| format!("\"{value}\"")).collect::<Vec<_>>().join(",");
     format!("{{\"commit\":\"{commit}\",\"at\":\"2026-01-01T00:00:00.000Z\",\"files\":[{}],\"cases\":[{}]}}", quoted(files), quoted(cases)).into_bytes()
 }
@@ -313,7 +313,7 @@ fn writes_a_record_of_cases_alone_when_no_shard_measured_coverage() {
 }
 
 /// The base part of a run that started from no record.
-fn unbased() -> Column {
+pub(super) fn unbased() -> Column {
     Column::Plain(LAYOUT.coverage.part("base"), b"none".to_vec())
 }
 

@@ -18,7 +18,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { decodeRecordedAttempts, endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
+import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
+import { retriedRows } from './test-selection/attempts-kept.js';
 import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
@@ -86,31 +87,24 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
 /**
  * Every case the record in `record` reports more than one attempt of, with
  * each attempt, read the way `recordedAttempts` reads a record on disk;
- * `undefined` where the record kept no attempts. A record whose attempts name
- * a case it does not hold is refused, not guessed at.
+ * `undefined` where the record kept no attempts — a section of a layout this
+ * build does not read, or one laid over another case index, included.
  */
 export function retriedIn(record: Uint8Array): readonly RetriedCase[] | undefined {
   return retriedAmong(record, decodeExecutionTests(record));
 }
 
-/** `retriedIn`, with the record's cases already decoded by a caller that counts them too. */
+/**
+ * `retriedIn`, with the record's cases already decoded by a caller that counts
+ * them too, in code-unit order of path and then of name. The section keeps the
+ * one end of a case run once, so a case is retried by an attempt past its
+ * first, never by having rows.
+ */
 function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>): readonly RetriedCase[] | undefined {
-  const { attempts } = caseSectionsOf(record);
-  if (attempts === undefined) return undefined;
-  return retriedCases(decodeRecordedAttempts(attempts), new Map(tests.map((test) => [test.id, test])));
-}
-
-/** `rows` as one entry per case, in code-unit order of path and then of name; the section orders a case's attempts. */
-function retriedCases(
-  rows: readonly RecordedAttempt[],
-  cases: ReadonlyMap<string, { readonly file: string; readonly name: string; readonly limit?: number }>,
-): RetriedCase[] {
-  const held = new Map<string, Omit<RecordedAttempt, 'case'>[]>();
-  for (const { case: id, ...attempt } of rows) held.set(id, [...(held.get(id) ?? []), attempt]);
-  return [...held]
-    .map(([id, attempts]) => {
-      const named = cases.get(id);
-      if (named === undefined) throw new Error(`an attempt names a case the record does not hold: ${id}`);
+  const { attempts, index } = caseSectionsOf(record);
+  return retriedRows(attempts, index)
+    ?.map(({ row, attempts }) => {
+      const named = tests[row]!; // the section reads against this index, so it names no other row
       return { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));

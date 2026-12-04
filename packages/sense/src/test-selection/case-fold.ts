@@ -21,7 +21,7 @@ export interface CaseFold {
   readonly cases: number;
   /** The cases that opened Eyes journals and what they handed over; absent when none did. */
   readonly eyes?: EyesSection;
-  /** How each attempt of a retried case ended; absent when the runner's report counted no attempts. */
+  /** How each attempt of each case ended, one row for a case run once; absent when the runner's report counted no attempts. */
   readonly attempts?: readonly RecordedAttempt[];
 }
 
