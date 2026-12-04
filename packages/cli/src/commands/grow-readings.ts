@@ -184,10 +184,14 @@ export interface GrowTest extends AreaTest {
   readonly story: string;
 }
 
-/** Each cited test with the line its case is declared on, when the file says, and the `variance story` command for it. */
+/**
+ * Each cited test with the line its case is declared on, when the file says, and the `variance story` command for it.
+ * A case file that is not read — left out and not held, or an LFS pointer — says no line, as one that declares no body does.
+ */
 export function citedTests(root: string, tests: readonly AreaTest[]): readonly GrowTest[] {
   return tests.map((test) => {
-    const line = caseBody(root, test.file, test.name)?.line;
+    const body = caseBody(root, test.file, test.name);
+    const line = body === null || 'unread' in body ? undefined : body.line;
     return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test, root) };
   });
 }

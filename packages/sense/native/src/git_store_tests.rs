@@ -329,6 +329,26 @@ fn a_file_the_sparse_checkout_leaves_out_is_its_blob_and_one_it_holds_is_the_dis
     assert_eq!(left_out.bytes(&root.join("out/c.ts")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
 }
 
+/// A checkout made without git-lfs holds the pointer itself on disk: the
+/// by-path read refuses it, as the scan fails it, so no reader parses it as
+/// source; a file the disk holds is its bytes, and one neither holds is none.
+#[test]
+fn a_file_checked_out_as_an_lfs_pointer_is_refused_by_the_by_path_read() {
+    const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n";
+    let root = repository("git-store-lfs-on-disk", &[("a.ts", POINTER), ("b.ts", A)]);
+
+    let left_out = super::LeftOutLazily::new(&root);
+    let pointer = left_out.file("a.ts");
+    let held = left_out.file("b.ts");
+    let gone = left_out.file("gone.ts");
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Err(super::Unread::Refused(refused)) = pointer else { panic!("a pointer on disk is refused, never read as the file") };
+    assert_eq!(refused, crate::lfs::checked_out("a.ts"));
+    assert!(matches!(held, Ok(Some(bytes)) if bytes == A));
+    assert!(matches!(gone, Ok(None)), "a file neither the disk nor git holds is none");
+}
+
 #[test]
 fn a_file_left_out_whose_checkout_would_filter_its_blob_is_not_read() {
     let root = repository("git-store-left-out-filtered", &[(".gitattributes", b"out/*.ts filter=upper\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
