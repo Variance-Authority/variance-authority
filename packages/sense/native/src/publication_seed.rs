@@ -11,10 +11,13 @@ use std::path::{Path, PathBuf};
 /// Start every publication `index` lacks from the one beside `from`, the index it was seeded from, for
 /// checkout `root`. What could not be taken is left to be made here, as it would be with no seed at all.
 ///
-/// Every publication is written under its index's writer lock, so the seed holds both: this checkout's, from
-/// the check that a publication is not here until it is in place, so no writer here publishes in between and
-/// is replaced; then the donor's, so what is copied is one generation of each, never one file of a
+/// Every publication but the questions is written under its index's writer lock, so the seed holds both: this
+/// checkout's, from the check that a publication is not here until it is in place, so no writer here publishes
+/// in between; then the donor's, so what is copied is one generation of each, never one file of a
 /// publication from before a republish and another from after. No writer holds two, so the order cannot cross.
+///
+/// The questions' writer takes no lock, so no check made before holds for it: every file lands by a hard
+/// link, which fails where a file is there already, and a writer that published first stands.
 ///
 /// A donor with nothing published beside it is left as it was, its lock not made: an index fetched to stand
 /// on is removed once read, with nothing beside it left behind.
@@ -57,21 +60,21 @@ fn questions(from: &Path, index: &Path, root: &str) {
     let tree = format!(".help-tree.{graph}.bin");
     // The tree first: a store taken without the tree it names is published again, never read half.
     if !taken(&[(named(from, &tree), named(index, &tree))]) { return }
-    let _ = crate::journey_output::replace(&own.to_string_lossy(), &rerooted);
+    let staged = temporary(&own);
+    if fs::write(&staged, rerooted).is_ok() { landed(&staged, &own); }
+    let _ = fs::remove_file(&staged);
 }
 
 /// Copies every one of `files` to where it goes, unless any is there already, and says whether they all
-/// are now. Each lands under its name only once whole, in order, so the last one lands last. A copy that
-/// fails takes back what it placed and nothing else.
+/// are now. Each lands under its name only once whole and only where nothing is ([`landed`]), in order, so
+/// the last one lands last. A copy that fails takes back what it placed and nothing else.
 fn taken(files: &[(PathBuf, PathBuf)]) -> bool {
     if files.iter().any(|(_, to)| to.exists()) { return false }
     let mut placed = Vec::new();
-    static COPIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     for (from, to) in files {
-        let copy = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let temporary = named(to, &format!(".seed-{}-{copy}", std::process::id()));
+        let temporary = temporary(to);
         installing(to);
-        if fs::copy(from, &temporary).is_ok() && fs::rename(&temporary, to).is_ok() {
+        if fs::copy(from, &temporary).is_ok() && landed(&temporary, to) {
             placed.push(to);
             continue;
         }
@@ -80,6 +83,22 @@ fn taken(files: &[(PathBuf, PathBuf)]) -> bool {
         return false;
     }
     true
+}
+
+/// Where a file bound for `to` is written whole first: beside it, so it lands on the same file system.
+fn temporary(to: &Path) -> PathBuf {
+    static COPIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let copy = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    named(to, &format!(".seed-{}-{copy}", std::process::id()))
+}
+
+/// Puts the whole file at `temporary` under the name `to` unless a file is there, in one step, and says
+/// whether it did. A hard link never replaces, where a rename would replace whatever a writer that takes no
+/// lock published since the check that `to` was absent. `temporary` is gone after, either way.
+fn landed(temporary: &Path, to: &Path) -> bool {
+    let linked = fs::hard_link(temporary, to).is_ok();
+    let _ = fs::remove_file(temporary);
+    linked
 }
 
 #[cfg(test)]

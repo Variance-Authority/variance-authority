@@ -198,3 +198,43 @@ fn a_lexicon_another_writer_publishes_here_while_the_seed_runs_is_never_replaced
     assert_eq!((read(&own_sites), read(&own_catalogue)), (Some("own sites".to_owned()), Some("own catalogue".to_owned())),
         "what another writer published stands");
 }
+
+/// A questions store answered for the checkout at `root`, over the tree named `graph`.
+fn questions(root: &Path, graph: &str) -> Vec<u8> {
+    let root = fs::canonicalize(root).unwrap().to_string_lossy().into_owned();
+    let meta = crate::help_store::StoreMeta {
+        root: root.clone(), graph_root: root, graph_digest: graph.to_owned(), generated_at: "then".to_owned(),
+        read_started_at: "then".to_owned(), index_digest: None, packages_digest: None,
+    };
+    let packages: Vec<crate::help_store::PackageRef> = Vec::new();
+    let input = crate::help_store::StoreRef { packages: &packages, deep: [Vec::new(), Vec::new(), Vec::new()], unreadable: &[] };
+    crate::help_store::encode(&input, &[], Some(&meta), None, None, None).0
+}
+
+#[test]
+fn a_questions_store_is_taken_rerooted_with_the_tree_it_names() {
+    let (_directory, donor, here) = layers();
+    fs::write(donor.join("index.help.bin"), questions(&donor, "graph")).unwrap();
+    fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
+
+    seed(&donor, &here);
+
+    assert_eq!(fs::read(here.join("index.help.bin")).unwrap(), questions(&here, "graph"));
+    assert_eq!(read(&here.join("index.help-tree.graph.bin")).as_deref(), Some("donor tree"));
+    assert_eq!(placed(&here), ["index.help-tree.graph.bin", "index.help.bin", "index.lock"], "no temporary left behind");
+}
+
+#[test]
+fn a_questions_store_a_writer_outside_the_lock_publishes_while_the_seed_runs_is_never_replaced() {
+    let (_directory, donor, here) = layers();
+    fs::write(donor.join("index.help.bin"), questions(&donor, "graph")).unwrap();
+    fs::write(donor.join("index.help-tree.graph.bin"), "donor tree").unwrap();
+    let own = here.join("index.help.bin");
+    // The questions' writer takes no index lock: it publishes after the seed found no store here, before the store lands.
+    before("index.help-tree.graph.bin", { let own = own.clone(); move || fs::write(&own, "own store").unwrap() });
+
+    seed(&donor, &here);
+
+    assert_eq!(read(&own).as_deref(), Some("own store"), "what another writer published stands");
+    assert_eq!(placed(&here), ["index.help-tree.graph.bin", "index.help.bin", "index.lock"], "no temporary left behind");
+}
