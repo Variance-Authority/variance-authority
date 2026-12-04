@@ -3317,6 +3317,7 @@
         "CacheLayers": "interface",
         "CargoRun": "interface",
         "Carrier": "type",
+        "CaseEnds": "interface",
         "CaseHeard": "interface",
         "CaseLanding": "type",
         "CaseMotion": "interface",
