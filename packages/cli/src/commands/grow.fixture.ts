@@ -1,12 +1,15 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
+import { oneRun } from './covering-record.fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
+import { layAttempts } from '../../../sense/src/test-selection/attempts-kept.js'; // sense publishes no writer of attempts
+import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
@@ -47,7 +50,7 @@ export const block = (name: string, startLine: number, endLine: number, tests: r
 
 /** What a fixture record holds: its cases, and the regions each module's cases entered. */
 export type GrowIndex = typeof INDEX | {
-  readonly tests: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped: boolean }[];
+  readonly tests: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped?: boolean }[];
   readonly modules: readonly { readonly file: string; readonly blocks: readonly (ReturnType<typeof block> & { readonly loaded?: true })[] }[];
 };
 
@@ -67,6 +70,10 @@ export interface GrowCheckout {
   readonly testEdited?: true;
   /** Every record says it was made at a commit this checkout's git cannot read. */
   readonly unreadCommit?: true;
+  /** Package a's test file, in place of {@link PAY_TEST}. */
+  readonly payTest?: string;
+  /** Every record keeps attempts: those of these whose case its index holds, by the index's id; absent, no record kept any. */
+  readonly attempts?: readonly RecordedAttempt[];
   /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
   readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly suites: Readonly<Record<string, GrowIndex>> };
 }
@@ -110,7 +117,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     await write('packages/a/src/pay.ts', PAY);
     await write('packages/a/src/split.ts', 'export function split(amount: number): number {\n  return amount / 2;\n}\n');
     await write('packages/a/src/rate.ts', 'export function rate(): number {\n  return 2;\n}\n');
-    await write('packages/a/src/pay.test.ts', PAY_TEST);
+    await write('packages/a/src/pay.test.ts', options.payTest ?? PAY_TEST);
     await write('packages/b/src/use.test.ts', USE_TEST);
     await write('packages/a/src/table.ts', 'export const table = [1, 2];\n');
     await write('packages/b/src/other.ts', 'export function other(): number {\n  return 1;\n}\n');
@@ -121,15 +128,21 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     const record = async (suite: string, index: GrowIndex, commit: string | undefined) => {
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
+      // The set spelling records no depth, so a record with one is written in the row spelling.
+      const cases = index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
+        ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
+        : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]);
       await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(commit === undefined ? {} : { commit }) }, {
-        // The set spelling records no depth, so a record with one is written in the row spelling.
-        index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
-          ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
-          : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
+        index: cases,
+        // The addon lays the section against the record's own index, as a run that ran every case of it does.
+        ...(options.attempts === undefined ? {} : { attempts: layAttempts(undefined, undefined, [{ attempts: options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), ran: index.tests.map((test) => test.id) }], cases) }),
       });
+      if (options.ran === true && commit !== undefined) {
+        await writeFile(commitRunsFile(file), JSON.stringify({ commit, ...oneRun(new Date().toISOString(), [...new Set(index.tests.map((test) => test.file))]) }));
+      }
     };
     const head = () => git('rev-parse', 'HEAD').trim();
-    const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined ? undefined : head();
+    const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined && options.ran !== true ? undefined : head();
     for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
     if (options.later !== undefined) {
       await write('packages/a/src/pay.ts', options.later.pay);
@@ -151,6 +164,11 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     if (options.payEdited !== undefined) await write('packages/a/src/pay.ts', options.payEdited);
     if (options.testEdited === true) await write('packages/a/src/pay.test.ts', `${PAY_TEST}// charges once\n`);
     if (options.payEdited !== undefined || options.testEdited === true) git('commit', '--quiet', '-am', 'edit');
+    if (options.edited !== undefined) {
+      for (const [file, text] of Object.entries(options.edited)) await write(file, text);
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'edited');
+    }
     return at;
   };
 
