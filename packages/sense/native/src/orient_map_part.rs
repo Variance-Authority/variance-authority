@@ -256,7 +256,7 @@ fn updated(
     let payloads = Payloads {
         map: (tables || declared || derived.closures).then_some(&stored),
         shipped: shipped.as_ref().map(|read| (read.shipped.as_slice(), read.catalogued.as_slice())),
-        state: (tables || declared || derived.graph).then_some(&state),
+        state: (tables || declared || derived.graph || state.records != held).then_some(&state),
         basis: Some(&basis),
     };
     head.content = crate::index_chain::content_identity(chain.published());

@@ -69,8 +69,9 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   what moved: packages derived again: 1, pages changed: 0, files rewritten:
   map, state, basis, head`. A package added or renamed, a git attributes file
   that changed, git starting or stopping listing a file the index holds, and
-  an index whose working layer was folded into its base fold the map again,
-  and the line says which, as `folded whole, because a package's name or what
+  an index whose working layer was folded into its base, and an added file
+  git did not say whether it marks generated, fold the map again, and the
+  line says which, as `folded whole, because a package's name or what
   it offers moved`. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.

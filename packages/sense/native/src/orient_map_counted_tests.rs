@@ -134,6 +134,20 @@ fn a_file_added_that_git_marks_generated_but_does_not_track_yet_is_counted_as_a_
 }
 
 #[test]
+fn a_file_added_outside_every_package_derives_none_and_keeps_the_count_a_fresh_fold_keeps() {
+    let (fixture, root, index, _) = listed("part-unowned");
+    let base = base(&index);
+    std::fs::create_dir_all(fixture.0.join("scripts")).unwrap();
+    let (scanned, tool) = added(&fixture, &root, "scripts/tool.ts", "t1");
+
+    update(&index, &base, &[tool]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((updated.kept, updated.derived, updated.refused.as_deref()), (false, Some(0), None), "{}", updated.line);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
 fn a_file_added_to_a_package_whose_manifest_offers_a_file_resolves_its_entries_again_and_the_next_run_keeps_the_map() {
     let (fixture, root, index) = indexed("part-offered");
     std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "main": "src/index.ts"}"#).unwrap();

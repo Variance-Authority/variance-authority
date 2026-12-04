@@ -6,9 +6,11 @@
 //! A counted file is one the chain holds a record of, git lists, a package
 //! owns, and git does not mark output (`start` in `orient_map_inputs.rs`,
 //! `finish` in `orient_map_read.rs`). Each moved file is asked the first three
-//! again. Which package owns a path and whether git marks it output stand for
-//! a file counted or marked before, since a manifest or a `.gitattributes`
-//! that moved refuses the update first; only a file new to both is asked git.
+//! again. Which package owns a path stands for a file counted or marked
+//! before, since a manifest that moved refuses the update first. Only a file
+//! new to both is asked git whether it is output; a file whose marks moved
+//! because git began tracking it is not, and the keep before this update
+//! decides it (left open in #2034).
 //! A file whose record imports one that came or went is read again, since
 //! whether its target is counted moved: the index names those
 //! (`chain_lookup::importers`). And where a manifest offers files, the entries
@@ -205,7 +207,7 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let counted: HashMap<&str, usize> = all.iter().enumerate().map(|(at, path)| (*path, at)).collect();
     let directories = directories_of(&state.manifests);
     let found = |path: &str| graph.paths.binary_search_by(|probe| code_unit(probe, path)).ok();
-    let owner: Vec<u32> = all.iter().map(|path| found(path).map_or_else(|| nearest(&directories, path).unwrap_or(0), |at| graph.owner[at])).collect();
+    let owner: Vec<u32> = all.iter().map(|path| found(path).map_or_else(|| nearest(&directories, path).expect("a file git marks output is held only where a package owns it"), |at| graph.owner[at])).collect();
     let kept: Vec<bool> = all.iter().map(|path| found(path).is_some()).collect();
 
     let seen = Arc::new(Seen::default());
