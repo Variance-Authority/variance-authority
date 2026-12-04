@@ -13,7 +13,7 @@
 // compass: variance-authority.report.agent-surface
 
 use std::fs::File;
-use std::io::{self, Cursor, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 
 use crate::index_chain::{manifest_references_of, Reference};
 use crate::log::{self, LogSegment, Over};
@@ -28,21 +28,30 @@ pub(crate) struct StoreFiles {
     directory: String,
 }
 
-/// The rows a reader answers from: the rows file itself, or the rows and the layer over them read as one.
-pub(crate) enum Rows {
-    File(File),
-    Merged(Cursor<Vec<u8>>),
+/// The rows a reader answers from: the rows file, and the layer over them, read whole, when there is one. A
+/// question reads the columns it asks for from the file and looks each key up in the layer first
+/// (`help_layered_rows.rs`).
+pub(crate) struct Rows {
+    file: File,
+    layer: Option<Vec<u8>>,
+}
+
+impl Rows {
+    /// The layer over the rows, when there is one.
+    pub(crate) fn layer(&self) -> Option<&[u8]> {
+        self.layer.as_deref()
+    }
 }
 
 impl Read for Rows {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        match self { Rows::File(file) => file.read(into), Rows::Merged(held) => held.read(into) }
+        self.file.read(into)
     }
 }
 
 impl Seek for Rows {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        match self { Rows::File(file) => file.seek(to), Rows::Merged(held) => held.seek(to) }
+        self.file.seek(to)
     }
 }
 
@@ -64,7 +73,7 @@ impl StoreFiles {
     }
 
     /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
-    /// returns leaves what was opened as it was read. Rows with a layer over them are read whole and merged.
+    /// returns leaves what was opened as it was read. A layer is read whole, and refused when it does not parse.
     pub(crate) fn opened(at: &str) -> io::Result<(Self, File, Rows)> {
         Self::retried(at, |held| {
             // A segment of another length than its manifest names is not the one it names: a cut store is no store.
@@ -74,18 +83,18 @@ impl StoreFiles {
                 Ok(file)
             };
             let head = open(held.head(), held.head.length)?;
-            let mut rows = open(held.rows(), held.rows.length)?;
-            let rows = match &held.layer {
-                None => Rows::File(rows),
+            let file = open(held.rows(), held.rows.length)?;
+            let layer = match &held.layer {
+                None => None,
                 Some(layer) => {
-                    let mut layered = open(held.file(&layer.digest), layer.length)?;
-                    let (mut base, mut over) = (Vec::new(), Vec::new());
-                    rows.read_to_end(&mut base)?;
-                    layered.read_to_end(&mut over)?;
-                    let merged = crate::help_store_merge::merged(&base, &over).map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
-                    Rows::Merged(Cursor::new(merged))
+                    let mut over = Vec::new();
+                    open(held.file(&layer.digest), layer.length)?.read_to_end(&mut over)?;
+                    crate::stored::Stored::open_as(&over, crate::help_store::FORMAT, crate::help_store::VERSION)
+                        .map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+                    Some(over)
                 }
             };
+            let rows = Rows { file, layer };
             Ok((held, head, rows))
         })
     }

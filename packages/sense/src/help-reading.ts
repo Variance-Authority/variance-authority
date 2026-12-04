@@ -277,8 +277,8 @@ export interface NativeHelp {
   declaredLooseOf?(root: string, index: OpenedIndex, groups: string[][], files: string[] | null): DeclaredNames | null;
   classifyNames?(words: string[], cap: number, index: string, within: string): ClassifiedNames;
   classifyAreas?(root: string, query: string, terms: number[][], store: Uint8Array | null, index: string, within: string, scoped: boolean, from: SourceWalk | null, to: SourceWalk | null): ClassifiedAreas;
-  answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked): NameAnswer | null;
-  answerUses?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked): NameAnswer | null;
+  answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
+  answerUses?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
   /** ripgrep's matching lines of `files` under `root`, as columns; throws `ripgrep refused the pattern: …` for an invalid one. */
   ripgrep?(root: string, pattern: string, files: string[]): Grepped;
 }

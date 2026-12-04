@@ -1,6 +1,6 @@
 //! The end of a merge (`help_store_merge.rs`): the names, the terms and the
-//! files counted again off the rows that stand, and the segment written in the
-//! column order `body_of` writes.
+//! files counted again off the rows that stand, and the segment written as
+//! `body_of` writes one (`help_store_body.rs`).
 
 // compass: variance-authority.report.agent-surface
 
@@ -8,6 +8,7 @@ use rustc_hash::FxHashMap;
 
 use crate::help_search::{joined, postings, Runs};
 use crate::help_store::{FORMAT, NONE, VERSION};
+use crate::help_store_body::Body;
 use crate::help_store_merge_rows::{Merged, Side, Uses, PUB_AT};
 use crate::order::code_unit;
 use crate::segment::{u32s, u8s, Column};
@@ -67,39 +68,40 @@ impl Merged<'_, '_> {
             strings_blob.extend_from_slice(added.as_bytes());
             strings_off.push(strings_blob.len() as u32);
         }
-        let (lower_off, lower) = joined(names.iter().map(|&id| self.text(id).to_lowercase()), "\0");
         let lists = |lists: &[Vec<u32>]| postings(&lists.iter().map(Vec::as_slice).collect::<Vec<_>>());
-        let ((names_pub_off, names_pub), (names_exp_off, names_exp)) = (lists(&name_pub), lists(&name_exp));
-        let (doc_off, doc_blob) = doc_lower.done();
-        let (exp_doc_off, exp_doc_blob) = std::mem::replace(&mut self.exp_doc_lower, Runs::new("\0", 0)).done();
         let unreadable = self.layer.stored.u32s("unreadable")?.iter().map(|id| self.layer.id(id)).collect();
 
         let held = |name: &str| self.layer.stored.copied(|column| column == name);
         let mut columns: Vec<Column> = held(crate::publication_inputs::COLUMN).into_iter().chain(held(crate::publication_inputs::SOURCE)).collect();
-        let [spec, kind, doc, at, declared, line, signature, mention_at, mention_line, mention_text] = std::mem::take(&mut self.pub_cols);
-        let [exp_at, exp_by, exp_line, exp_doc, exp_bound, exp_declaration, exp_bound_line, exp_signature] = std::mem::take(&mut self.exp_cols);
-        columns.extend([
-            u32s("strings.off", strings_off), u8s("strings.blob", strings_blob), u32s("files", files),
-            u32s("names.name", names), u32s("names.lowerOff", lower_off), u8s("names.lower", lower),
-            u32s("names.pubOff", names_pub_off), u32s("names.pub", names_pub), u32s("names.expOff", names_exp_off), u32s("names.exp", names_exp),
-            u32s("pub.name", pub_name), u32s("pub.spec", spec), u32s("pub.kind", kind), u32s("pub.doc", doc), u32s("pub.at", at),
-            u32s("pub.sitesOff", sites), u32s("pub.tdOff", defaults), u32s("pub.docLowerOff", doc_off), u8s("pub.docLower", doc_blob),
-            u32s("pub.declared", declared), u32s("pub.line", line), u32s("pub.signature", signature),
-            u32s("pub.mentionAt", mention_at), u32s("pub.mentionLine", mention_line), u32s("pub.mentionText", mention_text),
-            u32s("exp.name", exp_name), u32s("exp.at", exp_at), u32s("exp.by", exp_by), u32s("exp.line", exp_line), u8s("exp.kind", std::mem::take(&mut self.exp_kind)),
-            u32s("exp.doc", exp_doc), u32s("exp.docLowerOff", exp_doc_off), u8s("exp.docLower", exp_doc_blob),
-            u8s("exp.type", std::mem::take(&mut self.exp_type)), u32s("exp.bound", exp_bound), u32s("exp.declaration", exp_declaration),
-            u32s("exp.boundLine", exp_bound_line), u32s("exp.signature", exp_signature),
-        ]);
-        columns.extend(uses.columns());
-        columns.extend([
-            u32s("pkg.name", std::mem::take(&mut self.pkg_name)), u8s("pkg.entry", std::mem::take(&mut self.pkg_entry)), u32s("pkg.openOff", std::mem::take(&mut self.pkg_open_off)),
-            u32s("open.subpath", std::mem::take(&mut self.open_subpath)), u32s("open.source", std::mem::take(&mut self.open_source)),
-            u32s("open.entryOff", std::mem::take(&mut self.open_entry_off)), u32s("open.wholeOff", std::mem::take(&mut self.open_whole_off)),
-        ]);
-        columns.extend(deep);
-        columns.push(u32s("unreadable", unreadable));
-        columns.extend(terms);
+        columns.extend(Body {
+            strings: (strings_off, strings_blob),
+            files,
+            names_lower: joined(names.iter().map(|&id| self.text(id).to_lowercase()), "\0"),
+            names,
+            names_pub: lists(&name_pub),
+            names_exp: lists(&name_exp),
+            pub_name,
+            entries: std::mem::take(&mut self.pub_cols),
+            sites_off: sites,
+            td_off: defaults,
+            doc_lower: doc_lower.done(),
+            exp_name,
+            exports: std::mem::take(&mut self.exp_cols),
+            exp_kind: std::mem::take(&mut self.exp_kind),
+            exp_doc_lower: std::mem::replace(&mut self.exp_doc_lower, Runs::new("\0", 0)).done(),
+            exp_type: std::mem::take(&mut self.exp_type),
+            uses: uses.columns(),
+            pkg_name: std::mem::take(&mut self.pkg_name),
+            pkg_entry: std::mem::take(&mut self.pkg_entry),
+            pkg_open_off: std::mem::take(&mut self.pkg_open_off),
+            openings: [
+                std::mem::take(&mut self.open_subpath), std::mem::take(&mut self.open_source),
+                std::mem::take(&mut self.open_entry_off), std::mem::take(&mut self.open_whole_off),
+            ],
+            deep,
+            unreadable,
+            terms,
+        }.columns());
         Ok(crate::segment::encode_as(FORMAT, VERSION, columns))
     }
 

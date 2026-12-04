@@ -91,6 +91,8 @@ pub(crate) mod help_store;
 pub(crate) mod help_store_files;
 #[path = "help_publication_reuse.rs"]
 pub(crate) mod help_publication_reuse;
+#[path = "help_store_body.rs"]
+pub(crate) mod help_store_body;
 #[path = "help_store_encode.rs"]
 pub(crate) mod help_store_encode;
 #[path = "help_store_layer.rs"]

@@ -7,24 +7,13 @@
 
 use std::collections::HashSet;
 
-use crate::stored::partition;
-
 use super::Rows;
 
 impl Rows {
-    /// The opening entry `row` is published through, and that opening's package.
-    pub(super) fn opening_of(&self, row: usize) -> Option<(usize, usize)> {
-        let opening = self.column("open.entryOff");
-        let parent = partition(opening.len(), |at| opening.at(at) as usize <= row).checked_sub(1)?;
-        let packages = self.column("pkg.openOff");
-        let package = partition(packages.len(), |at| packages.at(at) as usize <= parent).checked_sub(1)?;
-        Some((parent, package))
-    }
-
     /// How many places import entry `row` by its published path: its sites,
     /// those read through the module's `default` apart.
     pub(crate) fn uses(&self, row: usize) -> Option<usize> {
-        Some(self.range("pub.sitesOff", row)?.len())
+        Some(self.uses_of("pub.sitesOff", row)?.len())
     }
 
     /// The other packages whose sites import entry `row`, each once, in the
@@ -36,7 +25,7 @@ impl Rows {
         let owner = self.number("pkg.name", package)?;
         let mut seen = HashSet::new();
         let mut found = Vec::new();
-        for site in self.range("pub.sitesOff", row)? {
+        for site in self.uses_of("pub.sitesOff", row)? {
             let by = self.number("use.by", site)?;
             if by != owner && seen.insert(by) { found.push(self.text(by)?); }
         }

@@ -101,7 +101,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_file
     }
     let mut exported = Vec::new();
     for (name, hits) in groups {
-        let count = if scope.is_none() { rows.range("names.expOff", name)?.len() } else {
+        let count = if scope.is_none() { rows.postings("names.expOff", "names.exp", name)?.len() } else {
             postings(&rows, "names.expOff", "names.exp", name)?.into_iter().filter(|&row| rows.string("exp.at", row).is_some_and(admits)).count()
         };
         let picked = hits.into_iter().min_by(compare_exported)?;
@@ -365,7 +365,7 @@ fn loose_page(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&
     let admits = |at: &str| area.is_none_or(|area| area.contains_key(at));
     let mut exported = Vec::new();
     for (name, choices) in loose.exported {
-        let count = if area.is_none() { rows.range("names.expOff", name)?.len() } else {
+        let count = if area.is_none() { rows.postings("names.expOff", "names.exp", name)?.len() } else {
             postings(rows, "names.expOff", "names.exp", name)?.into_iter().filter(|&row| rows.string("exp.at", row).is_some_and(admits)).count()
         };
         let hit = choices.into_iter().map(|row| export_hit(rows, row, 2)).collect::<Option<Vec<_>>>()?.into_iter().min_by(compare_exported)?;

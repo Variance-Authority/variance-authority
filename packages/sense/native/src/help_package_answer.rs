@@ -125,14 +125,14 @@ pub(crate) fn packages(file: &mut crate::help_store_files::Rows, page: &Page) ->
             listed(page, unfollowed.iter().map(|(owner, imports)| format!("  {owner} — {}", count(*imports, "import"))).collect()),
         );
     }
-    let unread = rows.column("unreadable");
-    if unread.len() > 0 {
-        let paths = (0..unread.len())
+    let unread = rows.count("unreadable")?;
+    if unread > 0 {
+        let paths = (0..unread)
             .map(|row| Some(format!("  {}", rows.string("unreadable", row)?)))
             .collect::<Option<Vec<_>>>()?;
         block(
             &mut answer,
-            format!("{} could not be read, so the usage counts above are floors:", count(unread.len(), "file")),
+            format!("{} could not be read, so the usage counts above are floors:", count(unread, "file")),
             listed(page, paths),
         );
     }
@@ -175,11 +175,11 @@ impl Opening {
 
 impl<'a> Surface<'a> {
     fn packages(&self) -> Range<usize> {
-        0..self.0.column("pkg.name").len()
+        0..self.0.count("pkg.name").unwrap_or(0)
     }
 
     fn declares(&self, package: usize) -> Option<bool> {
-        Some(*self.0.bytes("pkg.entry").get(package)? != 0)
+        Some(self.0.byte("pkg.entry", package)? != 0)
     }
 
     fn openings(&self) -> Option<Vec<Opening>> {
@@ -218,7 +218,7 @@ impl<'a> Surface<'a> {
 
     fn each_name(&self, row: usize, mut visit: impl FnMut(&'a str)) -> Option<bool> {
         let mut named = false;
-        for name in self.0.range("deep.namesOff", row)? {
+        for name in self.0.uses_of("deep.namesOff", row)? {
             if let Some(name) = self.0.optional("use.name", name)? {
                 if !name.is_empty() && name != "*" {
                     named = true;

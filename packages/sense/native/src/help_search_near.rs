@@ -88,7 +88,7 @@ pub(crate) fn described(
         Some(candidates_for_all(root, rows, layers, query, &stems, &terms, already)?)
     } else { None };
     let everywhere = all.as_deref().unwrap_or(&candidates);
-    let widest = rows.column("names.name").len().max(everywhere.len());
+    let widest = rows.count("names.name")?.max(everywhere.len());
     let carried = weights(everywhere, &written, widest);
     let whole: f64 = carried.rare.iter().sum();
     let weight = weights(&candidates, &written, candidates.len());
@@ -187,7 +187,7 @@ fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[S
     let files_set = files.map(|files| files.iter().map(String::as_str).collect::<HashSet<_>>());
     let admits = |kind, row| match (&files_set, kind) {
         (None, _) => true,
-        (Some(files), Kind::Published) => rows.range("pub.sitesOff", row).is_some_and(|mut sites| sites.any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
+        (Some(files), Kind::Published) => rows.uses_of("pub.sitesOff", row).is_some_and(|sites| sites.into_iter().any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
         (Some(files), Kind::Exported) => rows.string("exp.at", row).is_some_and(|file| files.contains(file)),
     };
     let mut names = BTreeMap::<usize, Words>::new();
@@ -230,7 +230,7 @@ fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[S
                 let signed: Words = signatures.remove(&held).unwrap_or_default().difference(&words).copied().collect();
                 words.extend(&signed);
                 let doc_length = if rows.optional(kind.doc(), row)?.is_some() {
-                    Some(rows.range(kind.columns().5, row)?.len().saturating_sub(1))
+                    Some(rows.span(kind.columns().5, row)?.saturating_sub(1))
                 } else { None };
                 picks.push(Pick { row: Row::Indexed(held), words, named: named.clone(), signed, doc_length, phrase: 0 });
             }

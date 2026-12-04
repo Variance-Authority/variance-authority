@@ -72,6 +72,7 @@ it('docs_symbol hands its start points to the addon, which orders by them', asyn
   const root = await fixture.published();
   const asked = vi.spyOn(sense, 'answerSymbol');
   symbol.run(await readWorkspace(root), { name: 'taxOf', from: 'packages/kit/src/tax.ts' }, { root });
-  expect(asked).toHaveBeenCalledWith(root, expect.anything(), expect.objectContaining({ from: ['packages/kit/src/tax.ts'] }));
+  // A store with no layer over its rows lends the rows alone.
+  expect(asked).toHaveBeenCalledWith(root, expect.anything(), expect.objectContaining({ from: ['packages/kit/src/tax.ts'] }), undefined);
   expect(asked).toHaveLastReturnedWith(expect.objectContaining({ found: true }));
 });

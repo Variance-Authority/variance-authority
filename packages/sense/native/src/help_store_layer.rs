@@ -3,8 +3,9 @@
 //! differs from the base's, encoded as a store of its own by the same writer
 //! (`body_of`), and says which of the base's owners it replaces or removes. It
 //! is always taken against the base, never against the layer before it, so a
-//! store is at most a base and one layer, and readers merge the two
-//! (`help_store_merge.rs`).
+//! store is at most a base and one layer. A reader looks each row up in the
+//! layer first, then in the base (`help_layered_rows.rs`); the two are merged
+//! into one segment only for the TypeScript reader (`help_store_merge.rs`).
 //!
 //! An unchanged package an edited file imports appears in the layer as a stub:
 //! its openings and the entries the file's uses land on, flagged so the merge

@@ -337,6 +337,11 @@ pub(crate) fn read_sections<const N: usize>(
     version: u8,
     wanted: [(&str, u8); N],
 ) -> Result<[Vec<u8>; N], String> {
+    read_named(file, format, version, &wanted)?.try_into().map_err(|_| "as many columns as asked".to_owned())
+}
+
+/// [`read_sections`], for a list of columns whose length is known only when it is read.
+pub(crate) fn read_named(file: &mut (impl Read + Seek), format: &str, version: u8, wanted: &[(&str, u8)]) -> Result<Vec<Vec<u8>>, String> {
     let size = usize::try_from(file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?)
         .map_err(|_| "segment too large")?;
     let mut prefix = [0; 4];
@@ -349,8 +354,8 @@ pub(crate) fn read_sections<const N: usize>(
     if padded.and_then(|end| base.checked_add(end)) != Some(size) {
         return Err("the segment length does not match its header".into());
     }
-    let mut columns = std::array::from_fn(|_| Vec::new());
-    for ((name, width), bytes) in wanted.into_iter().zip(&mut columns) {
+    let mut columns = vec![Vec::new(); wanted.len()];
+    for (&(name, width), bytes) in wanted.iter().zip(&mut columns) {
         let &(at, length, _, _) = sections.get(name).filter(|column| column.2 == width)
             .ok_or_else(|| format!("no {width}-byte section {name}"))?;
         file.seek(SeekFrom::Start(at as u64)).map_err(|error| error.to_string())?;

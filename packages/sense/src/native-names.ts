@@ -59,16 +59,17 @@ export interface NameAnswer {
 
 /**
  * `symbol`'s answer about `asked.name` in the checkout at `root`, read from the
- * help store `store`; absent when no source index is published. An index that
- * does not read, or an answer that does not, throws, saying why.
+ * help store `store`, with the layer `layer` over it when one stands, each row
+ * looked up in the layer first; absent when no source index is published. An
+ * index that does not read, or an answer that does not, throws, saying why.
  */
-export function answerSymbol(root: string, store: Uint8Array, asked: NameAsked): NameAnswer | undefined {
-  return answered(root, (opened) => entry('answerSymbol')(root, opened, store, asked));
+export function answerSymbol(root: string, store: Uint8Array, asked: NameAsked, layer?: Uint8Array): NameAnswer | undefined {
+  return answered(root, (opened) => entry('answerSymbol')(root, opened, store, asked, layer ?? null));
 }
 
 /** `uses`'s answer about `asked.name`, as {@link answerSymbol} reads it, cut at `asked.limit`. */
-export function answerUses(root: string, store: Uint8Array, asked: NameAsked): NameAnswer | undefined {
-  return answered(root, (opened) => entry('answerUses')(root, opened, store, asked));
+export function answerUses(root: string, store: Uint8Array, asked: NameAsked, layer?: Uint8Array): NameAnswer | undefined {
+  return answered(root, (opened) => entry('answerUses')(root, opened, store, asked, layer ?? null));
 }
 
 /** `answer` over the index of `root`, opened once for the question. */

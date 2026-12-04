@@ -19,14 +19,14 @@ fn rows() -> Rows {
     let mut blob = Vec::new();
     for string in strings { blob.extend(string.as_bytes()); off.push(blob.len() as u32); }
     let (app, lib, web) = (0, 1, 2);
-    let columns: HashMap<&'static str, Vec<u8>> = [
+    let columns: HashMap<String, Vec<u8>> = [
         ("strings.blob", blob), ("strings.off", u32s(&off)),
         ("pkg.name", u32s(&[3, lib])), ("pkg.openOff", u32s(&[0, 1, 2])),
         ("open.entryOff", u32s(&[0, 0, 5])),
         ("pub.name", u32s(&[0, 1, 2, 3, 4])),
         ("pub.sitesOff", u32s(&[0, 1, 3, 4, 7, 9])),
         ("use.by", u32s(&[app, lib, lib, app, app, web, app, app, app])),
-    ].into_iter().collect();
+    ].into_iter().map(|(key, bytes)| (key.to_owned(), bytes)).collect();
     Rows { columns, ..Rows::default() }
 }
 

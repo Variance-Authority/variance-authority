@@ -52,7 +52,7 @@ pub(super) fn answer(file: &mut crate::help_store_files::Rows, package: &str, su
         Some(row) => !surface.declares(row)?,
         None => false,
     } || by_path.present;
-    let unread = rows.column("unreadable").len();
+    let unread = rows.count("unreadable")?;
     if no_entry {
         let heading = format!("{owner} declares no entry: no `exports`, `main`, `types` or `typings`.");
         let sites = if asked == owner {

@@ -1,4 +1,5 @@
-//! A base and its layer (`help_store_layer.rs`) read as one store: the rows a
+//! A base and its layer (`help_store_layer.rs`) written as one store, for a
+//! reader that opens one segment (the TypeScript reader): the rows a
 //! cold store of the same tree would hold, in the orders it would hold them,
 //! so every reader of the rows answers as it would over that store.
 //!

@@ -2,10 +2,25 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { openQuestionsStore, updateSourceIndex } from '@variance-authority/sense';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { openQuestionsStore, sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishWorkspaceFromIndex } from './refresh-native.js';
 import { readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
+import { nativeAnswer } from './tools/native-answer.js';
+
+/** How many times the rows and a layer were merged into one segment. */
+const merges = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('@variance-authority/sense', async (actual) => {
+  const sense = await actual<typeof import('@variance-authority/sense')>();
+  return {
+    ...sense,
+    mergedQuestionsRows: (...args: Parameters<typeof sense.mergedQuestionsRows>) => {
+      merges.count += 1;
+      return sense.mergedQuestionsRows(...args);
+    },
+  };
+});
 
 /**
  * The questions `variance index` publishes after a small edit: the rows of
@@ -43,9 +58,8 @@ beforeEach(async () => {
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   execFileSync('git', ['add', '.'], { cwd: root });
   execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture'], { cwd: root });
-  const cache = mkdtempSync(join(tmpdir(), 'help-publish-layer-cache-'));
-  temporary.push(cache);
-  index = join(cache, 'source-index.bin');
+  // Where a name question reads the source index of the checkout.
+  index = sourceIndexPath(root);
   await updateSourceIndex(root, { index });
   await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 });
@@ -89,5 +103,25 @@ describe('publishing the questions after a one-file edit', () => {
 
     expect(published().layer).toBeUndefined();
     expect(await readWorkspaceSnapshot(root, { index })).toEqual(layered);
+  });
+
+  it('answers a name question over the layer as over a store published whole, and merges nothing', async () => {
+    await edited();
+    const answers = async () => {
+      const help = await readWorkspaceSnapshot(root, { index });
+      return (['symbol', 'uses'] as const).flatMap((question) =>
+        ['added7', 'widget6', 'widget100'].map((asked) => nativeAnswer(question, help, { root }, { name: asked }, undefined)));
+    };
+    merges.count = 0;
+    const layered = await answers();
+    expect(merges.count).toBe(0);
+    // The name the edit added is declared, read from the layer.
+    expect(layered[0]?.found).toBe(true);
+
+    rmSync(workspaceSnapshotPath(index));
+    await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
+
+    expect(published().layer).toBeUndefined();
+    expect(await answers()).toEqual(layered);
   });
 });

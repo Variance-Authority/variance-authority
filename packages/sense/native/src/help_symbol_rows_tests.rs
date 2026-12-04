@@ -13,12 +13,12 @@ fn u32s(values: &[u32]) -> Vec<u8> {
 
 /// A pool of `start` and `other`, and one path import whose names are `names`.
 fn rows(names: &[u32]) -> Rows {
-    let columns: HashMap<&'static str, Vec<u8>> = [
+    let columns: HashMap<String, Vec<u8>> = [
         ("strings.blob", b"startother".to_vec()),
         ("strings.off", u32s(&[0, 5, 10])),
         ("deep.namesOff", u32s(&[0, names.len() as u32])),
         ("use.name", u32s(names)),
-    ].into_iter().collect();
+    ].into_iter().map(|(key, bytes)| (key.to_owned(), bytes)).collect();
     Rows { columns, ..Rows::default() }
 }
 
@@ -49,7 +49,7 @@ fn exports(files: usize, each: usize) -> Rows {
         ("names.name", u32s(&[0])), ("exp.name", u32s(&vec![0; count])),
         ("exp.at", u32s(&at)), ("exp.by", u32s(&vec![1; count])),
         ("exp.bound", u32s(&vec![0; count])),
-    ].into_iter().collect(), ..Rows::default() }
+    ].into_iter().map(|(key, bytes)| (key.to_owned(), bytes)).collect(), ..Rows::default() }
 }
 
 #[test]

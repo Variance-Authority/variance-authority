@@ -146,7 +146,7 @@ pub(crate) fn published_sites_in(rows: &Rows, row: usize, area: &HashMap<&str, u
     let mut files = HashSet::new();
     let mut imports = 0;
     let mut distance = BTreeMap::new();
-    for site in rows.range("pub.sitesOff", row)? {
+    for site in rows.uses_of("pub.sitesOff", row)? {
         let file = rows.string("use.at", site)?;
         if let Some(&hops) = area.get(file) {
             imports += 1;
@@ -202,7 +202,7 @@ pub(crate) fn export_hit(rows: &Rows, row: usize, field: u8) -> Option<ExportHit
     Some(ExportHit {
         field,
         row,
-        kind: *rows.bytes("exp.kind").get(row)?,
+        kind: rows.byte("exp.kind", row)?,
         at: rows.string("exp.at", row)?,
         line: rows.number("exp.line", row)?,
         doc: rows.optional("exp.doc", row)?,
