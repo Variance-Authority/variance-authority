@@ -7,8 +7,7 @@ import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
-// Sense publishes the reader of attempts and not their writer, which only a recording run calls.
-import { encodeRecordedAttempts, type RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
+import { encodeRecordedAttempts, type RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js'; // sense publishes no writer of attempts
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
