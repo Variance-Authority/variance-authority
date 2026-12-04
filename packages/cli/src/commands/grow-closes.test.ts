@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { block, growFixture, INDEX, PAY_TEST, type GrowIndex } from './grow.fixture.js';
+import { block, growFixture, INDEX, PAY as PAY_TEXT, PAY_TEST, type GrowIndex } from './grow.fixture.js';
 
 /**
  * `variance grow --closes`: whether a test written against a region `grow`
@@ -113,6 +113,29 @@ describe('variance grow --closes', () => {
 
     expect(verdict).toMatchObject({ verdict: 'accepted', region: { name: 'rate', move: 'pin' }, attempts: ['passed'] });
     expect(verdict.after['foreign-only']).toBe(verdict.before['foreign-only']! - 1);
+    expect(code).toBe(0);
+  });
+
+  it('accepts a red test recorded only in a suite cut later, where a branch written above the region moved its address', async () => {
+    // `integration` ran after a branch was written above `fee`'s: the old branch is `if#1` there, and the new one took `if#0`.
+    const fee = ['export function fee(amount: number): number {', '  if (amount < 0) {', '    return 2;', '  }', '  if (amount > 10) {', '    return 1;', '  }', '  return 0;', '}'];
+    const lines = PAY_TEXT.split('\n');
+    const pay = INDEX.modules[0]!;
+    const unit: GrowIndex = { tests: INDEX.tests, modules: [{ ...pay, blocks: pay.blocks.map((one) => (one.path === 'if#0/then' ? { ...one, crossings: [] } : one)) }, ...INDEX.modules.slice(1)] };
+    const later: GrowIndex = {
+      tests: [{ id: 'r', file: OWN, name: 'refunds', stopped: true }],
+      modules: [{ file: PAY, blocks: [block('fee', 5, 13, [0]), block('fee', 6, 8, [], 'branch', 'if#0/then'), block('fee', 9, 11, [0], 'branch', 'if#1/then')] }],
+    };
+    const root = await checkout({
+      suites: { unit, integration: null }, payTest: TESTS, later: { pay: [...lines.slice(0, 4), ...fee, ...lines.slice(10)].join('\n'), suites: { integration: later } },
+    });
+    const area = ['--file', PAY, '--function', 'fee'];
+    // The id `grow` gives the branch on `unit` alone: the later cut's own `if#0` is a second branch on the same lines.
+    const listed = JSON.parse((await grow(await checkout({ suites: { unit }, payTest: TESTS }), ...area, '--format', 'json')).out) as { unguarded: { id: string; region: string; startLine: number }[] };
+    const id = listed.unguarded.find((row) => row.region === 'branch' && row.startLine === 6)!.id;
+    const { code, out } = await grow(root, ...area, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`, '--format', 'json');
+
+    expect(JSON.parse(out)).toMatchObject({ verdict: 'accepted', id, region: { region: 'branch', move: 'red' } });
     expect(code).toBe(0);
   });
 

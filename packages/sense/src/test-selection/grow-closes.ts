@@ -10,8 +10,7 @@
  * carries one reason, the first of the order {@link growCloses} checks.
  */
 
-import { regionKey } from './coverage-count.js';
-import { growArea, growCounts, growId, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { growArea, growCallers, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
 import { declaredCaseKey } from './range-state.js';
 import type { ExecutionTest } from './reverse.js';
 
@@ -90,12 +89,10 @@ function rejection(readings: readonly GrowReading[], ask: GrowAsk, claim: GrowCl
   return failed === 0 ? undefined : failed === held.attempts.length ? 'failing' : 'unstable';
 }
 
-/** Whether the claimed case called into the region with the claimed id, in any suite's reading. */
+/** Whether the claimed case called into the region with the claimed id, read as `growArea` joins every suite's reading of it. */
 function entered(readings: readonly GrowReading[], claim: GrowClaim): boolean {
   const key = declaredCaseKey(claim.test);
-  return readings.some(({ changes }) => changes.some((change) => change.regions.some((region) =>
-    region.address !== undefined && growId(change.file, regionKey(region.address, region.kind)) === claim.id
-    && region.tests.some((test) => test.loaded !== true && declaredCaseKey(test) === key))));
+  return (growCallers(readings, claim.id) ?? []).some((test) => declaredCaseKey(test) === key);
 }
 
 /** A reading as it stood had the case with `key` not run. */

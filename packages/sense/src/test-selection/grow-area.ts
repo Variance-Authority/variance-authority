@@ -140,34 +140,8 @@ const NO_PACKAGE: GrowPackage = { home: '', name: '.' };
 export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowArea {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
-  const rows = new Map<string, Row>();
-  const recorded = new Set<string>();
-  const files: string[] = [];
-  const frame = new Map((readings[0]?.changes ?? []).map((change) => [change.file, change.regions]));
-  for (const [at, { changes, touched, toFrame }] of readings.entries()) {
-    for (const change of changes) {
-      if (!files.includes(change.file)) files.push(change.file);
-      if (change.recorded || change.cases.length > 0) recorded.add(change.file);
-      const lines = touched?.get(change.file) ?? [];
-      const functions = change.regions.filter((region) => region.kind === 'function');
-      const keyOf = at === 0 || toFrame === undefined ? undefined : framedKeys(change.regions, frame.get(change.file) ?? [], toFrame.get(change.file) ?? [], at);
-      for (const region of change.regions) {
-        if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
-        const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
-        let row = rows.get(`${change.file}\0${key}`);
-        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
-        row.records.push(regionRecord(region));
-        if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
-      }
-    }
-  }
-  const all = [...rows.values()];
-  for (const row of all) {
-    const record = joinedRecord(row.records);
-    row.reach = reachOf(record);
-    row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
-    row.kind = kindOf(row, own);
-  }
+  const { all, recorded, files } = joinedRows(readings);
+  for (const row of all) row.kind = kindOf(row, own);
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
   // A part folds into the region around it in its file; a module is the file's top level, never around a function.
@@ -232,6 +206,47 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     unnamed,
   };
+}
+
+/**
+ * The callers of the region with `id`, as {@link growArea} joins every suite's
+ * reading of it: cases the record shows entering it, a loaded one left out.
+ * Absent when no region of the readings has that id.
+ */
+export function growCallers(readings: readonly GrowReading[], id: string): readonly ExecutionTest[] | undefined {
+  return joinedRows(readings).all.find((row) => growId(row.file, row.key) === id)?.callers;
+}
+
+/** Every suite's reading of each region joined into one row: by address in one cut, through the diff (`toFrame`) across two. */
+function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[] } {
+  const rows = new Map<string, Row>();
+  const recorded = new Set<string>();
+  const files: string[] = [];
+  const frame = new Map((readings[0]?.changes ?? []).map((change) => [change.file, change.regions]));
+  for (const [at, { changes, touched, toFrame }] of readings.entries()) {
+    for (const change of changes) {
+      if (!files.includes(change.file)) files.push(change.file);
+      if (change.recorded || change.cases.length > 0) recorded.add(change.file);
+      const lines = touched?.get(change.file) ?? [];
+      const functions = change.regions.filter((region) => region.kind === 'function');
+      const keyOf = at === 0 || toFrame === undefined ? undefined : framedKeys(change.regions, frame.get(change.file) ?? [], toFrame.get(change.file) ?? [], at);
+      for (const region of change.regions) {
+        if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
+        const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
+        let row = rows.get(`${change.file}\0${key}`);
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
+        row.records.push(regionRecord(region));
+        if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
+      }
+    }
+  }
+  const all = [...rows.values()];
+  for (const row of all) {
+    const record = joinedRecord(row.records);
+    row.reach = reachOf(record);
+    row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
+  }
+  return { all, recorded, files };
 }
 
 /** The rows of `area` counted by kind. */
