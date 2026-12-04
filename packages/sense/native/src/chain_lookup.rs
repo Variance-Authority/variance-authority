@@ -152,6 +152,22 @@ pub(crate) fn importers<'l>(layers: &'l [Layer<'l>], path: &str) -> Vec<(&'l str
     found
 }
 
+/// Every file whose newest record imports a path starting with `prefix`,
+/// such as every path under one directory: `importers` over a run of each
+/// layer's dictionary.
+pub(crate) fn importers_under<'l>(layers: &'l [Layer<'l>], prefix: &str) -> Vec<&'l str> {
+    let mut found = Vec::new();
+    for (at, layer) in layers.iter().enumerate() {
+        let (stored, records) = (&layer.stored, &layer.records);
+        for row in records.importing_any(stored.ids_starting(prefix)) {
+            if newest(layers, (at, row)) {
+                found.push(stored.text(records.file.at(row)));
+            }
+        }
+    }
+    found
+}
+
 /// The parse read from `digest` the way `way` names, as the fold keys it.
 pub(crate) fn parse(layers: &[Layer], digest: &str, way: &str) -> Option<At> {
     for (at, layer) in layers.iter().enumerate().rev() {

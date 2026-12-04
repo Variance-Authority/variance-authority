@@ -57,6 +57,19 @@ pub(crate) fn by_name(shown: &[String]) -> Vec<u32> {
     by_name
 }
 
+/// `packages`, in directory order, numbered as the map numbers them: in
+/// `by_name` order, each with the name it is shown by.
+pub(crate) fn numbered(packages: Vec<crate::package_owners::Package>, shown: &[String], by_name: &[u32]) -> (Vec<crate::package_owners::Package>, Vec<crate::orient_map_read::Named>) {
+    let mut taken: Vec<Option<crate::package_owners::Package>> = packages.into_iter().map(Some).collect();
+    let manifests: Vec<crate::package_owners::Package> = by_name.iter().map(|&owner| taken[owner as usize].take().expect("each package once")).collect();
+    let shown = by_name
+        .iter()
+        .zip(&manifests)
+        .map(|(&owner, package)| crate::orient_map_read::Named { name: shown[owner as usize].clone(), directory: package.directory.clone() })
+        .collect();
+    (manifests, shown)
+}
+
 /// The package a file is counted in before output is set apart: git lists
 /// it, the chain holds its record, and a package owns it. `listed` is the
 /// listing's answer for its path: `None` when git does not list it,

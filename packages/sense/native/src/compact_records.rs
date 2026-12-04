@@ -111,9 +111,7 @@ impl<'a> Records<'a> {
     /// ascending: `targets.path` read backwards, from the columns the encoder
     /// writes beside it.
     pub fn importing(&self, stored: &Stored<'a>, path: &str) -> impl Iterator<Item = usize> + use<'a> {
-        let rows = stored.id_of(path).and_then(|id| self.reverse_to.search(id)).map_or(0..0, |at| self.reverse.range(at));
-        let reverse_row = self.reverse_row;
-        rows.map(move |at| reverse_row.at(at) as usize)
+        self.importing_any(stored.id_of(path).map_or(0..0, |id| id..id + 1))
     }
 
     /// The rows of the records here whose imports resolve to a path whose id

@@ -110,3 +110,35 @@ fn a_manifest_that_starts_offering_a_file_updates_the_map_in_part() {
 
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn a_root_manifest_that_starts_naming_a_package_and_stops_updates_the_map_in_part() {
+    let (fixture, root, index, _) = listed("pkg-root");
+    // Every path sits under the root, so every file is asked its package again.
+    let scanned = wrote(&fixture, &root, "package.json", r#"{"name": "@t/root"}"#);
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+
+    let scanned = wrote(&fixture, &root, "package.json", r#"{"private": true}"#);
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_package_deleted_whose_name_a_file_requests_moves_that_files_package_back() {
+    let (fixture, root, index, _) = listed("pkg-named-deleted");
+    let base = base(&index);
+    let asking = || Put { path: "packages/data/data1/src/index.ts".to_owned(), loose: &["@t/late"], ..member(0, "a1", 10) };
+    wrote(&fixture, &root, "packages/late/src/index.ts", "export const make = 1;\n");
+    let scanned = wrote(&fixture, &root, "packages/late/package.json", r#"{"name": "@t/late"}"#);
+    update(&index, &base, &[asking(), Put { path: "packages/late/src/index.ts".to_owned(), ..member(0, "l1", 3) }]);
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    as_fresh(&scanned, &root, &index);
+
+    // The manifest goes and its source stays: the file that names it is read again.
+    std::fs::remove_file(fixture.0.join("packages/late/package.json")).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+}

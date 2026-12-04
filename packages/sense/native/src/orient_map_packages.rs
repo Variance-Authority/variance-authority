@@ -21,7 +21,7 @@ use std::path::Path;
 use super::*;
 use super::part::Refused;
 use crate::order::code_unit;
-use crate::orient_map_read::{ByPath, Named};
+use crate::orient_map_read::ByPath;
 use crate::orient_map_state::State;
 use crate::orient_map_tables::Table;
 use crate::package_owners::{nearest, parent, Package, NO_OWNER};
@@ -108,15 +108,13 @@ fn renumber(state: &mut State, kept: Vec<Option<Package>>, came: Vec<Package>, d
     let (old, packages): (Vec<Option<usize>>, Vec<Package>) = all.into_iter().unzip();
     let (_, shown) = crate::package_owners::shown(&packages);
     let by_name = crate::orient_map_inputs::by_name(&shown);
-    let mut taken: Vec<Option<Package>> = packages.into_iter().map(Some).collect();
     let mut to: Vec<Option<u32>> = vec![None; state.tables.len()];
     for (now, &at) in by_name.iter().enumerate() {
         if let Some(was) = old[at as usize] {
             to[was] = Some(now as u32);
         }
     }
-    state.manifests = by_name.iter().map(|&at| taken[at as usize].take().expect("each package once")).collect();
-    state.shown = by_name.iter().zip(&state.manifests).map(|(&at, package)| Named { name: shown[at as usize].clone(), directory: package.directory.clone() }).collect();
+    (state.manifests, state.shown) = crate::orient_map_inputs::numbered(packages, &shown, &by_name);
 
     let n = state.manifests.len();
     let moved = |b: &u32| to[*b as usize];
@@ -162,14 +160,7 @@ fn renumber(state: &mut State, kept: Vec<Option<Package>>, came: Vec<Package>, d
 
 /// Every file whose record, in any layer, imports a path under one of `directories`.
 fn importing(layers: &[Layer], directories: &[String]) -> Vec<String> {
-    let mut files = Vec::new();
-    for layer in layers {
-        let (stored, records) = (&layer.stored, &layer.records);
-        for directory in directories {
-            files.extend(records.importing_any(stored.ids_starting(&under(directory))).map(|row| stored.text(records.file.at(row)).to_owned()));
-        }
-    }
-    files
+    directories.iter().flat_map(|directory| crate::chain_lookup::importers_under(layers, &under(directory))).map(str::to_owned).collect()
 }
 
 /// Every file whose record, in any layer, has a parse that requests one of
@@ -199,10 +190,11 @@ fn naming(layers: &[Layer], names: &HashSet<String>) -> Vec<String> {
         }
     }
     let mut files = Vec::new();
-    for layer in layers.iter().filter(|_| !digests.is_empty()) {
+    for (at, layer) in layers.iter().enumerate().filter(|_| !digests.is_empty()) {
         let (stored, records) = (&layer.stored, &layer.records);
         let ids: HashSet<u32> = digests.iter().filter_map(|digest| stored.id_of(digest)).collect();
-        files.extend((0..records.file.len()).filter(|&row| ids.contains(&records.digest.at(row))).map(|row| stored.text(records.file.at(row)).to_owned()));
+        let rows = (0..records.file.len()).filter(|&row| ids.contains(&records.digest.at(row)) && crate::chain_lookup::newest(layers, (at, row)));
+        files.extend(rows.map(|row| stored.text(records.file.at(row)).to_owned()));
     }
     files
 }
