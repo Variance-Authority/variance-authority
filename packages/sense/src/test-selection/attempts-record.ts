@@ -158,12 +158,10 @@ export function readableAttempts(bytes: Uint8Array | undefined, cases: readonly 
 /**
  * The attempts section once a run's attempts are laid over the record's.
  *
- * `prior` is what the record's section held, read against the record's own
- * index ({@link readableAttempts}). A case in `ran` has its attempts replaced
- * by the run's, and by none when the run reported none of it; a case `cases`
- * no longer holds loses its own; every other keeps what it had. A fresh
- * attempt whose case is not in `cases` is refused. The section is laid over
- * `cases`, the index written beside it.
+ * A case in `ran` has its attempts in `prior` replaced by the run's, and by
+ * none when the run reported none of it; a case `cases`, the index written
+ * beside the section, no longer holds loses its own. A fresh attempt whose case
+ * is not in `cases` is refused.
  *
  * The section says of every case the record holds that its attempts were
  * kept, so it is written only when they were: the run kept attempts, and the
