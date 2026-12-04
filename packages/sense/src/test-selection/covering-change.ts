@@ -54,20 +54,10 @@ export interface CoveringRegion {
 }
 
 /**
- * What one changed file's rows say, including the two ways there are none.
- *
- * A file the run never loaded and a file every region of which nobody entered
- * read identically from a list of names, and they are opposite facts: the first
- * is the index being silent, the second is the index speaking. So `recorded`
- * carries which one it is rather than leaving a reader to infer it from an empty
- * array.
- *
- * The case index closes the third shape, which is the one a review hits constantly: a
- * changed **test file** has no module row at all, because the run instruments
- * what the tests import rather than the tests themselves. The index still knows
- * every case declared in it, and those cases are the honest answer to *what did
- * you just change* — so they are named here instead of the file being reported
- * as unmeasured.
+ * What one changed file's rows say. `recorded` tells a file the run never
+ * loaded from one whose regions nobody entered: both read as an empty list, and
+ * they are opposite facts. A changed test file has no module row, so `cases`
+ * names the cases it declares, the honest answer to what the change touched.
  */
 export interface CoveringChange {
   readonly file: string;

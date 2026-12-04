@@ -2476,7 +2476,7 @@ neither when the record cannot tell.
 
 `coveringChange(index, changed)` reads the regions a set of changed lines falls
 in, each with its cases, its passengers and the cases that stopped short of it.
-With `addresses: true` each region also carries the address the case index
+With `addresses` set each region also carries the address the case index
 keeps it by, the same in every record of its module, so a reader joins one
 region across several suites' records.
 
