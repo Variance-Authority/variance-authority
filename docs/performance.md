@@ -222,26 +222,24 @@ exactly the same 27,748 `open` calls. The readers are not queueing behind the wo
 They are making each other's work more expensive, and the profile says what
 work. `open-profile.mjs` holds the read pool at one reader and then at eight
 over Material UI for five seconds each, and samples the kernel with `spindump`
-every millisecond, with System Integrity Protection on. In the run below the
-read pool itself ran as root, while the sweep above ran as the user, so the
-profile names the work for a root caller; the same run as the user is not yet
-taken, as [the method](#what-these-were-measured-on) says. Of the samples
-inside `open()`, this is the share spent inside each part of the kernel — the
-parts nest, so the rows do not add up:
+every millisecond, with System Integrity Protection on. The read pool runs as
+the user, as it did in the sweep above; only the sampler is root. It was run
+twice. Of the samples inside `open()`, this is the share spent inside each part
+of the kernel in each run — the parts nest, so the rows do not add up:
 
-| Inside `open()` | 1 reader | 8 readers |
-| --- | ---: | ---: |
-| Samples | 2,432 | 23,744 |
-| MAC policy check, `mac_vnode_check_open` | 86.0% | 92.0% |
-| Sandbox evaluation | 77.8% | 75.9% |
-| Sandbox: app-bundle pattern match | 10.9% | 27.9% |
-| Sandbox: home-directory pattern match | 7.2% | 18.7% |
-| Endpoint Security | 7.9% | 15.9% |
-| Entitlement and code-signing checks | 10.1% | 9.8% |
-| Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.0% | 20.7% |
-| APFS, the filesystem itself | 8.1% | 2.3% |
-| Unnamed kernel frames, where samples end | 27.5% | 31.1% |
-| On a core when sampled, not blocked | 97.7% | 95.0% |
+| Inside `open()` | 1 reader, run A | 1 reader, run B | 8 readers, run A | 8 readers, run B |
+| --- | ---: | ---: | ---: | ---: |
+| Samples | 2,303 | 2,462 | 27,510 | 23,499 |
+| MAC policy check, `mac_vnode_check_open` | 77.1% | 84.0% | 92.5% | 92.2% |
+| Sandbox evaluation | 63.6% | 74.6% | 82.2% | 75.5% |
+| Sandbox: app-bundle pattern match | 11.5% | 11.8% | 19.1% | 29.2% |
+| Sandbox: home-directory pattern match | 6.3% | 7.3% | 39.1% | 19.0% |
+| Endpoint Security | 13.3% | 9.0% | 10.0% | 16.4% |
+| Entitlement and code-signing checks | 7.4% | 6.2% | 5.0% | 8.5% |
+| Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.1% | 6.5% | 14.5% | 21.5% |
+| APFS, the filesystem itself | 5.7% | 6.7% | 1.7% | 2.3% |
+| Unnamed kernel frames, where samples end | 29.4% | 30.1% | 24.8% | 32.5% |
+| On a core when sampled, not blocked | 97.5% | 96.3% | 92.5% | 94.2% |
 
 Almost every sample inside `open()` caught its thread on a core rather than
 blocked, so these shares are processor time, the kernel column above, and
@@ -251,16 +249,18 @@ checks — and almost none of it is APFS. What grows with width is two of the
 Sandbox's pattern matches. The one for an unregistered app bundle walks up
 through the opened file's parent directories, and every sample of that walk is
 inside it; the one for any home directory holds most of the shared-lock
-releases, which are 2.1% of the samples at one reader and 7.2% at eight, and
-nearly all of them at eight. So the old
-explanation, contention over the vnode and name caches, is right only in part:
-the walk to the parent directory does grow from 6.0% to 20.7%, but the policy
-asks for it on every open, and finding the file is not what is slow. Which lock
-the readers wait on the profile does not name. Between a quarter and a third of
-the samples end in kernel frames `spindump` could not name, these are two widths
-and not a sweep, and whether an Endpoint Security client is installed on this
-machine is not established, so the Endpoint Security row is what this machine
-pays and no more.
+releases, which grow from 1–2% of the samples at one reader to 7–15% at eight,
+and nearly all of them at eight. How far each of the two grows varies between
+runs — the home-directory match is 39.1% of one run at eight and 19.0% of the
+other — while the policy check as a whole is about 92% at eight in both. So the
+old explanation, contention over the vnode and name caches, is right only in
+part: the walk to the parent directory does grow, from about 6% to between 14.5%
+and 21.5%, but the policy asks for it on every open, and finding the file is not
+what is slow. Which lock the readers wait on the profile does not name. Between
+a quarter and a third of the samples end in kernel frames `spindump` could not
+name, these are two widths and not a sweep, and whether an Endpoint Security
+client is installed on this machine is not established, so the Endpoint
+Security row is what this machine pays and no more.
 
 Devon Govett [found the same
 thing](https://x.com/devongovett/status/2128553144162611352) profiling a Parcel
@@ -297,8 +297,8 @@ BitLocker and LUKS sit in the same place.
 kernel extension that inspects file access is asked about an `open` before the
 filesystem does its own work, and it is asked inside the contended path. The
 part macOS does itself is measured: the profile above puts Endpoint Security at
-7.9% of an `open` at one reader and 15.9% at eight on the machine these were
-measured on. What an agent such as Falcon adds on top of that is not measured
+9.0% to 13.3% of an `open` at one reader and 10.0% to 16.4% at eight on the
+machine these were measured on, so it does not grow with width in both runs. What an agent such as Falcon adds on top of that is not measured
 here, and whether any client was listening on this machine is not established.
 Where the agent sits is what makes it costly: it multiplies the thing that
 already costs everything, where it could have been a tax on the thing that costs
@@ -422,8 +422,8 @@ files per step wins, at 1,882.8 ms, and 128 loses, at 2,408.0; every step from
 2,048 to 8,192 finishes within 3.0% of the others.
 
 **Both widths belong to the machine, and both are constants that should not
-be.** The read width is the filesystem's answer, and four to six is what APFS
-admitted there — the sweep above bottoms out at six, which is the shipped
+be.** The read width is the machine's answer — on macOS, its security policy's —
+and four to six is what this one admitted — the sweep above bottoms out at six, which is the shipped
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
@@ -596,7 +596,7 @@ process filter other than git-lfs's, a `working-tree-encoding` in any
 attributes file, which can rewrite a file at its length, an object format other
 than SHA-1, or more than fifty packs and no multi-pack index. The untracked
 attributes files below the root are read beside the search rather than before
-it, since on APFS the lookups queue behind each other; one naming
+it, since on macOS the lookups queue behind each other; one naming
 `working-tree-encoding` or `ident` runs the search again from disk.
 
 ## After the first read, you do not read it again
@@ -978,11 +978,10 @@ disk-against-store waves with the store opened once are the median of seven,
 each run a different sample of Kibana's files, under a load near 26; and each
 opening of the store is the median of nine, the scan's under a load of 9 and the
 search's under 14.
-The profile of `open()` is one `spindump` per width, five seconds at one sample
-a millisecond, with System Integrity Protection on. The read pool it sampled ran
-as root; the committed script holds it as the user who runs it and makes only
-the sampler root, because the policy an `open` is checked against depends on who
-makes it, and that run is not yet taken.
+The profile of `open()` is one `spindump` per width in each of two runs, five
+seconds at one sample a millisecond, with System Integrity Protection on. The
+read pool runs as the user who runs the script and only the sampler is root,
+because the policy an `open` is checked against depends on who makes it.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
