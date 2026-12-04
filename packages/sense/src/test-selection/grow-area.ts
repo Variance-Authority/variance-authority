@@ -76,7 +76,7 @@ export interface GrowRegion {
   readonly branches: number;
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
-  /** For a region to read: the refs of the first `limit` of those cases, in {@link GrowArea.tests}. */
+  /** For a region to read: the refs of the first `limit` of those cases, nearest test file first, then the file with the most of them, in {@link GrowArea.tests}. */
   readonly tests?: readonly string[];
 }
 
@@ -172,9 +172,8 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       package: packageOf(row.file).name, role, foreign: { files: new Set(foreign.map((test) => test.file)).size, cases: foreign.length }, branches: into.get(row)?.length ?? 0,
     };
     if (row.kind === 'to-read') {
-      // Cited as `covering` lists them: the nearest first.
-      const mine = row.callers!.filter((test) => own(test, row.file)).sort(nearerTest);
-      return { region: { ...base, own: mine.length }, home: false, cited: mine.slice(0, ask.limit) };
+      const mine = row.callers!.filter((test) => own(test, row.file));
+      return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
     }
     return {
       region: {
@@ -221,6 +220,24 @@ function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): 
   if (row.reach === 'loaded') return 'loaded-only';
   // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.
   return row.reach === 'unwalked' || row.reach === 'hole' ? 'unwalked' : 'unknown';
+}
+
+/**
+ * A region's own cases, nearest test file first: by its nearest case's distance, then
+ * the file more of whose cases entered the region, then by file. A file's cases keep
+ * `covering`'s order, so a file that tests the region at length is cited before one
+ * that passes through it once.
+ */
+function byNearestFile(cases: readonly CoveringTest[]): readonly CoveringTest[] {
+  const files = new Map<string, CoveringTest[]>();
+  for (const test of [...cases].sort(nearerTest)) {
+    const file = files.get(test.file);
+    if (file === undefined) files.set(test.file, [test]);
+    else file.push(test);
+  }
+  return [...files.values()]
+    .sort((left, right) => left[0]!.distance - right[0]!.distance || right.length - left.length || codeUnitOrder(left[0]!.file, right[0]!.file))
+    .flat();
 }
 
 /** Each caller once, at the nearest distance any suite crossed into the region from. */

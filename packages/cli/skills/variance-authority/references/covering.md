@@ -461,8 +461,10 @@ Its own package is the nearest manifest directory, the rule `covering
 --in-package` uses, so a test is own only under the same `package.json`. The
 row counts the cases of its own package that ran it and the test files of other
 packages that did, and cites up to `--limit` of its own cases (three by
-default) as `t1`, `t2`, ..., nearest first as `covering` lists them, saying
-how many more ran it when it cut the list.
+default) as `t1`, `t2`, ..., by test file: the nearest file first, then the
+file more of whose cases ran the region, then by name, each file's cases in
+the order `covering` lists them. It says how many more ran it when it cut the
+list.
 Each test is listed once after the regions, with its `variance story` command.
 The record shows that the test ran the region, not that it checks the result:
 read the test to decide. Every other region is *unguarded*: `foreign-only` when

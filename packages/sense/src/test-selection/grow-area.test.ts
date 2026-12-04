@@ -112,6 +112,14 @@ describe('the regions an area holds, and what guards each', () => {
     expect(read()).toBe(read());
   });
 
+  it('cites first the test file more of whose cases entered the region, at the same distance', () => {
+    const once = { id: 'o', file: 'a/area.test.ts', name: 'once' };
+    const several = Array.from({ length: 3 }, (_, at) => ({ id: `s${at}`, file: 'a/two.test.ts', name: `case ${at}` }));
+    const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [once, ...several])])], ask);
+
+    expect(answer.tests.map((test) => `${test.file} ${test.name}`)).toEqual(['a/two.test.ts case 0', 'a/two.test.ts case 1', 'a/two.test.ts case 2']);
+  });
+
   it('counts every own test of a region to read and cuts the list at the limit', () => {
     const many = Array.from({ length: 5 }, (_, at) => ({ id: `c${at}`, file: 'a/pay.test.ts', name: `case ${at}` }));
     const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [...many, usesFee])])], ask);
