@@ -7,6 +7,7 @@
  * row whole.
  */
 
+import { plural } from '@variance-authority/help/tools';
 import type { GrowKind, GrowRegion } from '@variance-authority/sense/test-selection';
 import type { Grow } from './grow.js';
 
@@ -141,6 +142,3 @@ function countsOf(answer: Grow): { readonly regions: number } & Readonly<Record<
   return { regions: all.length, ...Object.fromEntries(KINDS.map((kind) => [kind, all.filter((region) => region.kind === kind).length])) } as { readonly regions: number } & Record<GrowKind, number>;
 }
 
-function plural(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? '' : 's'}`;
-}
