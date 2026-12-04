@@ -13,7 +13,7 @@ import { growClosesFixture, OWN, PAY, RATE, recorded, SPLIT, TESTS } from './gro
 
 const { checkout, idOf, closes, closesIn } = growClosesFixture();
 
-const RED = (id: string) => ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+const RED = (id: string) => ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
 const PIN = (id: string) => ['--file', `${PAY},${RATE}`, '--function', 'fee', '--closes', id, '--test', `${OWN}:rates`, '--cites', `${OWN}:14`];
 
 describe('variance grow --closes, the run its ends are read from', () => {

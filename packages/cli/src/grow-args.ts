@@ -13,7 +13,7 @@ export interface ParsedGrow {
   readonly root: string;
   /** `--file`, repeated or comma separated, as the record spells each path. Empty under `--since` alone: the diff names the files. */
   readonly files: readonly string[];
-  /** `--function`, repeated: the declarations the change touches. Empty when every region of the area is touched, or the diff says which. */
+  /** `--function`, repeated: the declarations the change touches. Empty when no change is named and nothing is touched, or when the diff from `--since` says which. */
   readonly functions: readonly string[];
   /** `--since <ref>`: the regions the diff from there changed are the touched ones. */
   readonly since?: string;

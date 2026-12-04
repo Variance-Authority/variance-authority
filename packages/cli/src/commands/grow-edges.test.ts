@@ -81,7 +81,7 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(out).not.toContain('\nUnguarded:');
-    expect(out).toMatch(/ unknown function refund, package a, touched, red\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
+    expect(out).toMatch(/ unknown function refund, package a, area, pin\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
   });
 
   it('says a region unknown, naming the suite, when another suite loaded its file without instrumenting it', async () => {
@@ -231,7 +231,7 @@ describe('variance grow, across suites', () => {
     const { code, out } = await grow(root, '--file', 'packages/a/src/pay.ts');
 
     expect(code).toBe(0);
-    expect(out).toContain('\n  ee6c9d5de7 packages/a/src/pay.ts:5-10 unknown function fee, package a, touched, red\n    the record says overwritten\n');
+    expect(out).toContain('\n  ee6c9d5de7 packages/a/src/pay.ts:5-10 unknown function fee, package a, area, pin\n    the record says overwritten\n');
   });
 });
 

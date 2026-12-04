@@ -65,7 +65,7 @@ export interface GrowPackage {
 export interface GrowAsk {
   /** The package of every region's file and every case's file. */
   readonly packages: ReadonlyMap<string, GrowPackage>;
-  /** `--function`: the scopes the change is in, each owning the regions under it. Absent or empty: what the readings' change touched, or every region. */
+  /** `--function`: the scopes the change is in, each owning the regions under it. Absent or empty: what the readings' change touched, or, with no change named, no region. */
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
@@ -161,11 +161,12 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readonly area: GrowArea; readonly regions: ReadonlyMap<string, GrowRegion> } {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
-  // No scope named is no narrowing: the change touched what the readings say, or everything.
+  // No scope named is no narrowing: the change touched what the readings say, and with no change named, nothing.
   const scopes = ask.functions === undefined || ask.functions.length === 0 ? undefined : ask.functions;
+  const changed = scopes !== undefined || readings.some((reading) => reading.touched !== undefined);
   const { all, recorded, files, measured, frames } = joinedRows(readings);
   for (const row of all) Object.assign(row, standingOf(row.record!, row, own));
-  const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), scopes);
+  const unnamed = touch(all, scopes);
 
   // A part folds into the region around it in its file when the record says the same of both: the same kind and
   // the same reach word, so a hole never folds into a region nobody could have reached, nor the reverse. A function
@@ -208,7 +209,8 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     const region: GrowRegion = {
       id: growId(row.file, row.key), ...base, ...unread,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
-      move: role === 'touched' ? 'red' : role === 'neighbour' ? 'pin' : 'none',
+      // With no change named nothing is about to change, so a test written for the region passes now: a pin.
+      move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none',
     };
     regions.set(region.id!, region);
     return { region, home: homes.has(packageOf(row.file).home), cited: [] };
@@ -332,14 +334,10 @@ function byNearestFile(cases: readonly CoveringTest[]): readonly CoveringTest[] 
  * region under it (`regionsUnder`), the functions nested in it among them. A
  * function the diff touched brings its own parts, its branches, loops and the
  * like, which carry its name, and not the functions nested in it: their text
- * did not change. Without either, the whole area is. Returns the asked scopes
- * no function is under.
+ * did not change. Without either, no row is. Returns the asked scopes no
+ * function is under.
  */
-function touch(rows: readonly Row[], bySince: boolean, functions: readonly string[] | undefined): readonly string[] {
-  if (functions === undefined && !bySince) {
-    for (const row of rows) row.touched = true;
-    return [];
-  }
+function touch(rows: readonly Row[], functions: readonly string[] | undefined): readonly string[] {
   const named = rows.map((row) => ({ row, kind: row.region.kind, name: row.region.name, startLine: row.region.startLine, endLine: row.region.endLine, source: true }));
   for (const [, inFile] of groupBy(named, (one) => one.row.file)) {
     if (functions !== undefined) {
