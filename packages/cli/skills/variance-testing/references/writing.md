@@ -62,9 +62,10 @@ per rule is the whole of it.
 An invariant is a fact every run keeps. Find them in order of trust:
 
 1. The contract the code declares: its types, its docs, its error paths.
-2. Relations between two runs, which need no expected answer: a round trip
-   gives the input back, running twice equals running once, the order of
-   independent inputs does not matter, a cached result equals a fresh one.
+2. Relations between two runs, which need no expected answer, where the
+   contract guarantees them: a round trip gives the input back, running twice
+   equals running once, the order of independent inputs does not matter, a
+   cached result equals a fresh one. Appending a record twice keeps two.
 3. What the suite already asserts: that list is the inventory, and a new test
    comes from the gap against it. For a test with an Eyes journal,
    `ask test-claims` lists its recorded assertions, as
@@ -106,11 +107,13 @@ A reader decides from the test alone whether it is right. So:
   needs. Two behaviours are two tests, so a failure names one.
 - **The name is a sentence of the behaviour**: "an expired token is refused",
   not "test validate 3". With the table above, it names the edge.
-- **Arrange, act, assert, in that order**, with one act.
+- **Arrange, act, assert, in that order**, with one act: the call, or the
+  sequence such as a save and a reopen, that is the behaviour.
 - **No logic in the test**: no loop, branch or computation of the expected
   value. A test that computes its answer repeats the code's mistake.
 - **Literal expected values.** The expected total is written as `42`, not
-  derived from the input the way the code derives it.
+  derived from the input the way the code derives it. A relation between two
+  runs asserts the relation instead.
 - **A helper hides noise, never signal.** Signal is what decides the case:
   the input it varies, the act and the expected value. Noise is the rest:
   wiring, defaults, a page object's selectors and steps. A helper pays when
