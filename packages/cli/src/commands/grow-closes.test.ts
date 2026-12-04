@@ -1,4 +1,6 @@
 // compass: variance-authority.reach
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { block, growFixture, INDEX, PAY as PAY_TEXT, PAY_TEST, type GrowIndex } from './grow.fixture.js';
 
@@ -64,6 +66,7 @@ interface Verdict {
   test: { file: string; name: string };
   region: { name: string; move: string };
   attempts?: string[];
+  body?: { unread: string } | { line: number; end: number };
   before: Record<string, number>;
   after: Record<string, number>;
 }
@@ -386,6 +389,20 @@ describe('variance grow --closes, how a kept end counts', () => {
     expect(out).toContain('its body cannot be placed (a data-driven case), so the cited line cannot be checked.');
     expect(code).toBe(1);
     expect((await closesIn(root, ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds 2`, '--cites', `${OWN}:19`])).verdict).toMatchObject({ reason: 'uncited' });
+  });
+
+  it('rejects a test whose file is not read as uncited, and says why the file is not read rather than that the case is data-driven', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }) }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
+    await writeFile(join(root, OWN), 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n');
+    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const { code, out } = await grow(root, ...argv);
+    const { verdict } = await closesIn(root, argv);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'uncited', body: { unread: expect.any(String) } });
+    expect(out).toContain(`its file is not read (${(verdict.body as { unread: string }).unread}), so the cited line cannot be checked.`);
+    expect(out).not.toContain('data-driven');
+    expect(code).toBe(1);
   });
 });
 

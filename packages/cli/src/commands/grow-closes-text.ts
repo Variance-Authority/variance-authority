@@ -44,8 +44,13 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
     case 'uncited':
       return cites === undefined
         ? 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.'
-        : 'its body cannot be placed (a data-driven case), so the cited line cannot be checked.';
-    case 'outside': return `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${body!.line}-${body!.end}.`;
+        : body !== undefined && 'unread' in body
+          ? `its file is not read (${body.unread}), so the cited line cannot be checked.`
+          : 'its body cannot be placed (a data-driven case), so the cited line cannot be checked.';
+    case 'outside': {
+      const placed = body as { readonly line: number; readonly end: number };
+      return `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${placed.line}-${placed.end}.`;
+    }
     case 'missed': return 'the record does not show it entering the region.';
     case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
     case 'unknown':

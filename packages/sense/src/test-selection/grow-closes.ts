@@ -14,6 +14,7 @@
  * {@link growCloses} checks.
  */
 
+import type { CaseBody } from '../journeys.js';
 import { areaOf, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
 import { growId, joinedRows } from './grow-rows.js';
 import { declaredCaseKey } from './range-state.js';
@@ -29,8 +30,8 @@ export interface GrowClaim {
 
 /** What the checkout and each reading's record say of the claimed case. */
 export interface ClaimedCase {
-  /** The lines of the `it` that declares it; absent when no body can be placed, as for a data-driven case. */
-  readonly body?: { readonly line: number; readonly end: number };
+  /** The lines of the `it` that declares it, or why its file is not read; absent when no body can be placed, as for a data-driven case. */
+  readonly body?: CaseBody;
   /** How it ended in the run each reading was read from, by reading; `undefined` where that record does not hold it. */
   readonly ends: readonly (CaseEnds | undefined)[];
 }
@@ -103,8 +104,8 @@ function rejection(
   held: { readonly body: ClaimedCase['body']; readonly ends: readonly (CaseEnds | undefined)[] } | undefined,
 ): GrowRejection | undefined {
   if (held === undefined) return 'unrecorded';
-  // A body that cannot be placed leaves the cited line unchecked, which is no citation the gate can take.
-  if (claim.cites === undefined || held.body === undefined) return 'uncited';
+  // A body that cannot be placed, or a file that is not read, leaves the cited line unchecked, which is no citation the gate can take.
+  if (claim.cites === undefined || held.body === undefined || 'unread' in held.body) return 'uncited';
   const { body } = held;
   if (claim.cites.file !== claim.test.file || claim.cites.line < body.line || claim.cites.line > body.end) return 'outside';
   const key = declaredCaseKey(claim.test);
