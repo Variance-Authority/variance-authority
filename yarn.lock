@@ -5348,6 +5348,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@variance-authority/example-checkout-case@workspace:examples/checkout-case":
+  version: 0.0.0-use.local
+  resolution: "@variance-authority/example-checkout-case@workspace:examples/checkout-case"
+  dependencies:
+    "@variance-authority/cli": "workspace:^"
+    "@variance-authority/sense": "workspace:^"
+    vitest: "npm:^5.1.0"
+  languageName: unknown
+  linkType: soft
+
 "@variance-authority/example-dynamic-route-flake@workspace:examples/dynamic-route-flake":
   version: 0.0.0-use.local
   resolution: "@variance-authority/example-dynamic-route-flake@workspace:examples/dynamic-route-flake"

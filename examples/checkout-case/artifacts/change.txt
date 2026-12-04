@@ -1,0 +1,27 @@
+$ variance covering --since HEAD
+unit (unit):
+  1 changed file since HEAD, 3 changed regions: 0 nothing covered, 0 covered by one case.
+  Read from the record, recorded at 40f68a171ed9c538621d93e0a1e634129727595a.
+
+  src/pricing/apply-discount.ts
+    1-25 module — 6 cases
+      src/checkout/apply-coupon.test.ts > a coupon code is read whatever its case and spacing
+      src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
+      src/checkout/apply-coupon.test.ts > an unknown coupon leaves the total alone
+      src/pricing/policy.test.ts > no coupon takes more than the policy allows
+      src/receipt/receipt.test.ts > a receipt names the coupon and the amount it took off
+      src/receipt/receipt.test.ts > a receipt without a coupon prints no discount line
+    12-25 function applyDiscount — 6 cases
+      src/checkout/apply-coupon.test.ts > a coupon code is read whatever its case and spacing
+      src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
+      src/checkout/apply-coupon.test.ts > an unknown coupon leaves the total alone
+      src/pricing/policy.test.ts > no coupon takes more than the policy allows
+      src/receipt/receipt.test.ts > a receipt names the coupon and the amount it took off
+      src/receipt/receipt.test.ts > a receipt without a coupon prints no discount line
+    21-24 continuation applyDiscount — 4 cases
+      src/checkout/apply-coupon.test.ts > a coupon code is read whatever its case and spacing
+      src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
+      src/pricing/policy.test.ts > no coupon takes more than the policy allows
+      src/receipt/receipt.test.ts > a receipt names the coupon and the amount it took off
+  src/pricing/policy.test.ts and src/receipt/receipt.test.ts ran over another text of src/pricing/apply-discount.ts, in a run that landed under a minute ago.
+  src/checkout/apply-coupon.test.ts ran 'a coupon over its minimum takes its share off the total' over another text of src/pricing/apply-discount.ts, in a run that landed under a minute ago, and its 2 other cases named here over another text of src/pricing/apply-discount.ts, in a run that landed under a minute ago.

@@ -1,0 +1,14 @@
+$ variance story --name 'a coupon over its minimum takes its share off the total' --compare outcome
+compare  src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
+  passed (2 readings) against threw (2 readings, every one threw)
+
+  only when it passed, on every reading:
+    went into  (top level)  src/pricing/coupons.ts, region 1
+    went into  (top level)  src/pricing/coupons.ts, region 2
+    went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the else of the if on 18
+    went into  applyDiscount  src/pricing/apply-discount.ts:12-25, past the if on 21-24
+
+  only when it threw, on every reading:
+    went into  resolveCoupon  src/pricing/coupons.ts:14-16
+    went into  isEligible  src/pricing/coupons.ts:18-20
+    went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the then of the if on 18
