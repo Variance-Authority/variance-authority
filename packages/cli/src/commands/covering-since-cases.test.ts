@@ -264,4 +264,10 @@ describe('a changed range a recorded region holds only part of', () => {
 
     expect(stood.changed?.map((file) => [file.file, file.unknown])).toEqual([['src/total.ts', 1]]);
   });
+
+  it('counts a changed range a region splits in two as one change', () => {
+    const stood = stoodOn(changed, new Map([['src/total.ts', [{ start: 8, end: 22 }]]]));
+
+    expect(stood.changed?.map((file) => [file.file, file.unknown])).toEqual([['src/total.ts', 1]]);
+  });
 });

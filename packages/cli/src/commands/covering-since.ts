@@ -117,7 +117,8 @@ function entered(region: StatedRegion): boolean {
 /** The changes in a recorded file the record cannot say the cases reached: regions with unnamed loaders no case entered, and changed lines outside every recorded region. */
 function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
   const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
-  return loaders + outsideRegions(file.regions, ranges).length;
+  // A change is one changed range, however many pieces of it the regions leave.
+  return loaders + ranges.filter((range) => outsideRegions(file.regions, [range]).length > 0).length;
 }
 
 /**
