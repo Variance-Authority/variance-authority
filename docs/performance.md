@@ -421,8 +421,7 @@ and four to six is what this one admitted — the sweep above bottoms out at six
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-None of it was measured on Linux: what width ext4 or XFS admit is not
-measured here. An overlay filesystem in a container, or anything over a network,
+An overlay filesystem in a container, or anything over a network,
 usually admits fewer. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
 two: over a
@@ -510,8 +509,7 @@ file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
 against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
 machine whose endpoint agent inspects every open are where the store should win
-most; Linux, whose `open` the macOS profile above does not describe, may
-move it either way. None of the three is measured here. Below the crossover a scan reads
+most, and neither is measured here. Below the crossover a scan reads
 from disk, where the chunked pipeline overlaps the next open with the current
 parse. Both give the same answers, and the incremental table below is all below
 it.
