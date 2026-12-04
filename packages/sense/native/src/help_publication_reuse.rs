@@ -15,9 +15,7 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
     let mut file = File::open(&at).ok()?;
     let [Some(owner), Some(graph_owner), Some(graph), Some(generation), Some(_), _, _, Some(previous), Some(package_inputs)] = read_head(&mut file).ok()? else { return None };
     if owner != root || graph_owner != graph_root || package_inputs != packages || graph.len() != 64 || !graph.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
-    let [inputs, held_source] = crate::stored::read_sections(&mut file, help_store::FORMAT, help_store::VERSION, [(publication_inputs::COLUMN, 1), (publication_inputs::SOURCE, 1)]).ok()?;
-    if held_source != source.as_bytes() { return None; }
-    let inputs: Vec<Input> = serde_json::from_slice(&inputs).ok()?;
+    let inputs = built_from(&mut file, source)?;
     if !publication_inputs::all_hold(Path::new(graph_root), &inputs) { return None; }
     let tree = std::fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
     if graph_digest(&tree) != graph { return None; }
@@ -33,6 +31,14 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
         crate::journey_output::replace(&at, &rebound).ok()?;
     }
     Some((generation, tree))
+}
+
+/// The inputs the questions store in `file` was published over, when it was built from the source facts the
+/// identity `source` names, and nothing when it was built from any other.
+pub(crate) fn built_from(file: &mut (impl Read + Seek), source: &str) -> Option<Vec<Input>> {
+    let [inputs, held_source] = crate::stored::read_sections(file, help_store::FORMAT, help_store::VERSION, [(publication_inputs::COLUMN, 1), (publication_inputs::SOURCE, 1)]).ok()?;
+    if held_source != source.as_bytes() { return None; }
+    serde_json::from_slice(&inputs).ok()
 }
 
 /// Keep or rebind a publication only when its source, package and README inputs stand.

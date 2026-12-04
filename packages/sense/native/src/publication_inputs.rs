@@ -215,7 +215,7 @@ impl Seen {
         let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
         // Where a path resolves within the root is spelled under it, as the path is.
         let rooted = |state: &State| match state {
-            State::Canonical(at) => Path::new(at).strip_prefix(&real).map_or_else(|_| state.clone(), |under| State::Canonical(under.to_string_lossy().into_owned())),
+            State::Canonical(at) => State::Canonical(crate::path::checkout_spelling(Path::new(at), &[&real])),
             other => other.clone(),
         };
         let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: rooted(seen.value()) }).collect();

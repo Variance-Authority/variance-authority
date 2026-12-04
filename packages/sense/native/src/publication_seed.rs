@@ -48,11 +48,16 @@ fn publishes(from: &str) -> bool {
         || named(at, ".help.bin").exists()
 }
 
-/// The questions store, whose head names the checkout it answers for, and the tree it names.
+/// The questions store, whose head names the checkout it answers for, and the tree it names: taken only when it
+/// was built from the source facts this checkout's index names. A reader takes a store beside the index as this
+/// checkout's answer, so one built from another's facts, as where this checkout reads an edit, is left for the
+/// questions' publisher to make here. This checkout's lock, held, keeps its index as it is checked.
 fn questions(from: &Path, index: &Path, root: &str) {
     let (store, own) = (named(from, ".help.bin"), named(index, ".help.bin"));
     if own.exists() { return }
     let Ok(bytes) = fs::read(&store) else { return };
+    let Some(source) = crate::index_chain::source_identity(&index.to_string_lossy()) else { return };
+    if crate::help_publication_reuse::built_from(&mut std::io::Cursor::new(&bytes), &source).is_none() { return }
     let Ok(head) = crate::help_store::read_head(&mut std::io::Cursor::new(&bytes)) else { return };
     let (Some(donor), Some(graph)) = (head[crate::help_store::GRAPH_ROOT].as_deref(), head[crate::help_store::GRAPH].as_deref()) else { return };
     let Ok(here) = fs::canonicalize(root) else { return };

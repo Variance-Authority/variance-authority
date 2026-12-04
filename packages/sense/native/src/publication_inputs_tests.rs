@@ -177,3 +177,19 @@ fn what_resolves_inside_the_checkout_holds_in_another_checkout_of_the_same_files
     std::os::unix::fs::symlink(one.join("bin/tool.js"), two.join("tool")).unwrap();
     assert!(!holds(&two, &inputs[2]), "a link that leaves the checkout no longer holds");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_resolves_into_git_keeps_the_path_it_resolves_to() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(directory.path()).unwrap();
+    fs::create_dir_all(root.join(".git")).unwrap();
+    fs::write(root.join(".git/config"), "[core]\n").unwrap();
+    std::os::unix::fs::symlink(".git/config", root.join("config")).unwrap();
+    let seen = super::Seen::default();
+    seen.disk(&root.join("config"), super::Look::Canonical);
+
+    let (inputs, _) = seen.taken(&root);
+
+    assert_eq!(inputs[0].state, State::Canonical(root.join(".git/config").to_string_lossy().into_owned()), "git's own files are the repository's, wherever a path to one is spelled");
+}
