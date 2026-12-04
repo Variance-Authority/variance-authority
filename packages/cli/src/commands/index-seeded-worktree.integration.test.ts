@@ -1,0 +1,95 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sourceIndexPath } from '@variance-authority/sense';
+import { encodeAsSetExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
+import { committedCheckout } from './committed-checkout.fixture.js';
+import { indexOutput } from './index-command.js';
+
+/**
+ * A fresh worktree's first index starts from its primary checkout's, and must
+ * answer every question as an index built cold in that worktree would: the
+ * seed is a shortcut to the same records, never a source of its own.
+ */
+
+const cwd = process.cwd();
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+});
+
+/** The three code questions, asked in `root` under the cache `cache`, each as its whole stdout, with the cache and the snapshot's time named alike, and exit code. */
+async function answers(root: string, cache: string): Promise<readonly { argv: readonly string[]; code: number; out: string }[]> {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
+  process.chdir(root);
+  const asked = [
+    ['ask', 'symbol', '--name', 'unit'],
+    ['ask', 'symbol', '--name', 'half'],
+    ['ask', 'uses', '--name', 'unit'],
+    ['ask', 'uses', '--name', 'half'],
+    ['covering', '--file', 'src/unit.ts'],
+  ];
+  const said = [];
+  for (const argv of asked) {
+    let out = '';
+    const code = await main(argv, { out: (text) => { out += text; }, err: () => {} });
+    // Each index is written at its own time into its own cache, and the answer names both; neither is a record.
+    said.push({ argv, code, out: out.replaceAll(cache, '<cache>').replace(/^Snapshot \S+ /gmu, 'Snapshot <written> ') });
+  }
+  return said;
+}
+
+/** The same recording of `src/unit.test.ts` entering `unit`, in `root`'s layer under the cache in force. */
+async function recorded(root: string): Promise<void> {
+  const tests = [{ id: 'src/unit.test.ts > counts', file: 'src/unit.test.ts', name: 'counts' }];
+  await writeTestCoverage(testCoverageFile(root, { suite: 'unit' }), { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
+    index: encodeAsSetExecutionIndex({
+      tests,
+      modules: [{ file: 'src/unit.ts', blocks: [{ kind: 'function', name: 'unit', path: 'entry', startLine: 1, endLine: 1, source: true, crossings: [{ test: 0, distance: 0 }] }] }],
+    }),
+  });
+}
+
+describe("a fresh worktree's first index, seeded from its primary checkout's", () => {
+  it('answers `ask symbol`, `ask uses` and `covering` exactly as an index built cold in that worktree does', async () => {
+    const primary = await committedCheckout('va-seeded-', {
+      'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
+      'src/unit.ts': 'export const unit = 1;\n',
+      'src/widget.ts': "import { unit } from './unit.js';\nexport const widget = unit;\n",
+      'src/unit.test.ts': "import { unit } from './unit.js';\nexport const counted = unit;\n",
+    });
+    const seededCache = realpathSync(mkdtempSync(join(tmpdir(), 'va-seeded-cache-')));
+    const coldCache = realpathSync(mkdtempSync(join(tmpdir(), 'va-cold-cache-')));
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', seededCache);
+    await indexOutput({ cwd: primary });
+    const donor = sourceIndexPath(primary);
+    const worktree = join(realpathSync(mkdtempSync(join(tmpdir(), 'va-seeded-worktree-'))), 'worktree');
+    execFileSync('git', ['worktree', 'add', '--quiet', '--detach', worktree], { cwd: primary, stdio: 'pipe' });
+    // The worktree differs from the primary's index in one module: a name the seed does not hold, and one more use of `unit`.
+    writeFileSync(join(worktree, 'src/unit.ts'), 'export const unit = 1;\nexport const half = unit / 2;\n');
+    writeFileSync(join(worktree, 'src/half.ts'), "import { half, unit } from './unit.js';\nexport const both = half + unit;\n");
+
+    await recorded(worktree);
+    const seeded = await indexOutput({ cwd: worktree });
+    const fromSeed = await answers(worktree, seededCache);
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', coldCache);
+    await recorded(worktree);
+    const cold = await indexOutput({ cwd: worktree });
+    const fromCold = await answers(worktree, coldCache);
+
+    expect(seeded.split('\n')[0]).toMatch(new RegExp(`^source index built from the one at ${escaped(donor)}: `, 'u'));
+    expect(cold.split('\n')[0]).toMatch(/^source index built: /u);
+    expect(fromSeed).toEqual(fromCold);
+    expect(fromCold.map(({ out }) => out).join('')).toContain('src/half.ts');
+    expect(fromCold.at(-1)?.out).toContain('src/unit.test.ts');
+  });
+});
+
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
