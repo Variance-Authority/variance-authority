@@ -2,6 +2,7 @@ import { digestString } from '@variance-authority/core/format';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import {
+  physical,
   readHelp,
   sourceIndexPath,
   stepped,
@@ -161,7 +162,7 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
 function pathOf(root: string, file: string): string {
   if (!isAbsolute(file)) return file;
   try {
-    return relative(root, realpathSync(file));
+    return relative(root, physical(file));
   } catch {
     return relative(root, file);
   }

@@ -60,18 +60,6 @@
     "count": 1
   },
   {
-    "at": "packages/package/src/manifest.ts namedWithExtension",
-    "count": 1
-  },
-  {
-    "at": "packages/package/src/manifest.ts openedBy",
-    "count": 1
-  },
-  {
-    "at": "packages/package/src/members.ts members",
-    "count": 2
-  },
-  {
     "at": "packages/package/src/read-usage.ts walk",
     "count": 1
   },

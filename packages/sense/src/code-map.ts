@@ -11,6 +11,7 @@
 // compass: variance-authority.reach.relations
 
 import { native, nativeRefusal } from './addon.js';
+import { openWorkspace } from './checkout-texts.js';
 import type { NativeDeclaredRoleCheck, NativeOrientLayers, NativeOrientMapAnswer, NativeOrientMapPrepared, NativeOrientShipped } from './native-orient.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
@@ -49,9 +50,7 @@ export async function prepareCodeMap(
   const carried = scanned?.listing?.prepareOrientMap?.bind(scanned.listing);
   // A manifest's entry lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
-  // Loaded here: this package is imported by every runner's worker, and only `variance index` folds.
-  const { declaresWorkspaces } = await import('@variance-authority/package');
-  const workspaces = declaresWorkspaces(root);
+  const workspaces = openWorkspace(root).declares();
   const prepared = await (carried !== undefined
     ? carried(root, index, workspaces, tsconfig)
     : entry('prepareOrientMap')(root, index, scanned !== undefined && scanned.listing === undefined ? true : null, workspaces, tsconfig));
