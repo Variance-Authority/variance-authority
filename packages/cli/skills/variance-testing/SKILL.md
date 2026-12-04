@@ -298,10 +298,12 @@ Code that ran is read for what it lost:
 
 This is the process [before you edit](#before-you-edit-understand-then-turn-it-red)
 with no task: ask `grow --file <path>`. With no `--function` or `--since` it
-reads the whole file as the change, so it marks each unguarded row `red`. No
-behaviour changes here: write each as a pin, and do not ask `grow --closes`,
-which rejects a passing test on a `red` row as `passing`. Close it the way the
-table's guarded-neighbour row does, by breaking the line it cites.
+names no change, so each unguarded row is a `pin`: write a test that passes on
+the code as it is, and ask `grow --closes` with the row's id. An accepted pin
+says the test ran the region and passed every attempt, not that it checks the
+region: coverage chose where to write, and only the assertion checks. Break
+the line it cites and see the test fail, as the table's guarded-neighbour row
+does.
 `covering` reads one file's ranges closer:
 
 ```bash
@@ -325,8 +327,8 @@ For a long file, `--format json` with `--suite` and
 `jq -c '.ranges[] | select(.state != null and .state != "walked")'` keep the
 ranges to read; without `--suite` the ranges sit under `.suites[]`. A range
 with no state is one the record cannot rank. Write each test as the previous section does, run it, and read the range
-again with `--line <n> --cases last`: it lists the new case. Then break the line
-and see the case fail.
+again with `--line <n> --cases last`: it lists the new case. Then close its row
+with `grow --closes`, and break the line to see the case fail.
 [covering](../variance-authority/references/covering.md)
 
 ## Make a test smaller
