@@ -134,6 +134,33 @@ fn a_file_added_that_git_marks_generated_but_does_not_track_yet_is_counted_as_a_
 }
 
 #[test]
+fn a_state_written_before_the_marked_files_were_kept_is_folded_once_then_updated_in_part() {
+    let (fixture, root, index, _) = listed("part-upgrade");
+    let base = base(&index);
+    // What main's code wrote at format 9: its head names that format, and its
+    // state ends at the tables, without the marked files (here none, one empty list).
+    let head = format!("{index}.map.head");
+    let older = std::fs::read_to_string(&head).unwrap().replacen(&format!("\"format\":{},", crate::orient_map::FORMAT), "\"format\":9,", 1);
+    std::fs::write(&head, older).unwrap();
+    let state = format!("{index}.map.state");
+    let bytes = std::fs::read(&state).unwrap();
+    assert_eq!(bytes[bytes.len() - 4..], [0, 0, 0, 0], "the fixture marks no file");
+    std::fs::write(&state, &bytes[..bytes.len() - 4]).unwrap();
+    let (scanned, more) = added(&fixture, &root, "packages/ui/ui1/src/more.ts", "m1");
+
+    update(&index, &base, &[more]);
+    let upgraded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((upgraded.kept, upgraded.derived, upgraded.refused.as_deref()), (false, None, None), "{}", upgraded.line);
+    as_fresh(&scanned, &root, &index);
+
+    let scanned = removed(&fixture, &root, "packages/ui/ui4/src/index.ts");
+    layer(&index, &base, &[Put { path: "packages/ui/ui1/src/more.ts".to_owned(), ..member(0, "m1", 3) }], Vec::new(), &["packages/ui/ui4/src/index.ts"]);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.derived, updated.refused.as_deref()), (false, Some(1), None), "{}", updated.line);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
 fn a_file_added_outside_every_package_derives_none_and_keeps_the_count_a_fresh_fold_keeps() {
     let (fixture, root, index, _) = listed("part-unowned");
     let base = base(&index);
