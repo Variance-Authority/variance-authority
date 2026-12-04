@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
 import { growArea, type GrowReading } from './grow-area.js';
-import type { CoveringRegion, ExecutionTest } from './reverse.js';
+import type { CoveringRegion } from './covering-change.js';
+import type { ExecutionTest } from './reverse.js';
 
 const charges: ExecutionTest = { id: 'c', file: 'a/pay.test.ts', name: 'charges' };
 const usesFee: ExecutionTest = { id: 'u', file: 'b/use.test.ts', name: 'uses fee' };

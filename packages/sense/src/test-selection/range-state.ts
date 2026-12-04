@@ -1,4 +1,5 @@
-import type { CoveringRegion, ExecutionTest, SourceTestRange } from './reverse.js';
+import type { CoveringRegion } from './covering-change.js';
+import type { ExecutionTest, SourceTestRange } from './reverse.js';
 
 /**
  * The one word every client paints for a range, ranked by the reader: an

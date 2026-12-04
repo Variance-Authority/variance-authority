@@ -5,7 +5,8 @@
  * of counts, so the same record always prints the same bytes.
  */
 
-import type { Grow, GrowKind, GrowRegion } from './grow.js';
+import type { GrowKind, GrowRegion } from '@variance-authority/sense/test-selection';
+import type { Grow } from './grow.js';
 
 const KINDS: readonly GrowKind[] = ['to-read', 'foreign-only', 'loaded-only', 'unknown', 'unreached'];
 

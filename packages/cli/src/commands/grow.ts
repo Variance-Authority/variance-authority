@@ -21,8 +21,6 @@ import { changeSince, listedChange, nothingChanged } from './covering-since.js';
 import { coveringAnswer, type SuiteAnswer } from './covering-suites.js';
 import { DEEP_TESTS, storyCommand } from './evidence-gap.js';
 
-export type { GrowKind, GrowMove, GrowRegion, GrowRole } from '@variance-authority/sense/test-selection';
-
 /** An own test of a region to read, with the command that prints what it ran. */
 export interface GrowTest extends AreaTest {
   readonly story: string;

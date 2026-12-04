@@ -14,15 +14,11 @@ import type { ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, Sel
 export { deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles } from './file-readers.js';
 
 export {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
   stoppedBefore,
-  type CoveringChange,
-  type CoveringChangeOptions,
   type CoveringOptions,
-  type CoveringRegion,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionCrossing,
@@ -31,6 +27,7 @@ export {
   type ExecutionTest,
   type SourceTestRange,
 } from './reverse.js';
+export { coveringChange, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export { type SourceTestTarget } from './source-target.js';
 export { overwrittenIn, overwrittenOn, type OverwrittenOn } from './overwritten.js';
 export { anyStopped } from './stopped.js';

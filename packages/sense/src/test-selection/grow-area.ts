@@ -19,7 +19,8 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseKey, joinedRecord, outermostOf, reachOf, regionRecord, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
-import type { CoveringChange, CoveringRegion, ExecutionTest } from './reverse.js';
+import type { CoveringChange, CoveringRegion } from './covering-change.js';
+import type { ExecutionTest } from './reverse.js';
 
 /** What the record says of a region, for the reader deciding which test to write. */
 export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unreached';
@@ -47,6 +48,7 @@ export interface GrowAsk {
   readonly limit: number;
 }
 
+/** One row of the area: a region, or a region with the parts the record says the same of folded into it. */
 export interface GrowRegion {
   /** For an unguarded region: its file and address, hashed, so it holds between runs on unchanged code. */
   readonly id?: string;
@@ -81,6 +83,7 @@ export interface GrowTest {
   readonly line?: number;
 }
 
+/** The area as `variance grow` says it: the unguarded regions, the regions to read, and the cases they cite. */
 export interface GrowArea {
   /** Ranked: a touched package first, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. */
   readonly unguarded: readonly GrowRegion[];
