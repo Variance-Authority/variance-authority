@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
 
 use crate::digest;
 use crate::git::Oid;
-use crate::git_store::{Objects, Reader, STORE_CROSSOVER};
+use crate::git_store::{Objects, Reader, SCAN_CROSSOVER};
 use crate::read::Read;
 use crate::read_any::read_file;
 
@@ -53,13 +53,12 @@ pub(crate) const LARGEST_FILE: u32 = 1024 * 1024;
 
 /// The object store a tree's scans read from, opened once.
 ///
-/// Opening the store asks git two questions, about 15 ms on Kibana, and a blob
-/// out of an open store saves about 5 us against opening its file on a warm
-/// page cache: the open pays after about `STORE_CROSSOVER` files, the line
-/// `ask grep` opens its store at (`docs/performance.md`). So the store opens
-/// on the read, a wave or a slice of one, that brings the files the tree's
-/// scans have read to it, and every read after comes from it. The tree holds
-/// it, because a scan from the JavaScript side crosses once per wave. It opens
+/// Opening the store asks git two questions, and a blob out of an open store
+/// must earn that back against opening its file: the open pays after
+/// `SCAN_CROSSOVER` files, and on Linux never (`docs/performance.md`). So the
+/// store opens on the read, a wave or a slice of one, that brings the files
+/// the tree's scans have read to it, and every read after comes from it. The
+/// tree holds it, because a scan from the JavaScript side crosses once per wave. It opens
 /// under the root of the read that reaches the crossover, which is the tree's.
 #[derive(Default)]
 pub(crate) struct TreeObjects(Mutex<(usize, Option<Option<Arc<Objects>>>)>);
@@ -76,7 +75,7 @@ impl TreeObjects {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (read, objects) = &mut *held;
         *read += files;
-        if objects.is_none() && *read >= STORE_CROSSOVER {
+        if objects.is_none() && SCAN_CROSSOVER.is_some_and(|crossover| *read >= crossover) {
             *objects = Some(Objects::open(root).map(Arc::new));
         }
         objects.clone()?

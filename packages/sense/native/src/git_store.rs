@@ -60,9 +60,21 @@ pub(crate) const STORE_LARGEST: u64 = 64 * 1024;
 /// Opening asks git its questions, and a search's store loads the index too,
 /// which the files read must earn back at a few microseconds a file: on Kibana
 /// and on Material UI the two paths cost the same at about this many files
-/// (`docs/performance.md`). A search's list under it opens nothing, and a
-/// tree's scans open `Objects` once the files they have read reach it.
+/// (`docs/performance.md`). A search's list under it opens nothing.
 pub(crate) const STORE_CROSSOVER: usize = 3_000;
+
+/// The files a tree's scans must have read for them to open `Objects`, or
+/// `None` where they never do.
+///
+/// On Linux a blob out of the store parses in what the same file off the disk
+/// takes, within 2 us either way, so the 2 to 7 ms of opening it is never
+/// earned back; elsewhere it is earned back at about `STORE_CROSSOVER` files
+/// (`docs/performance.md`). A search keeps its crossover everywhere: its store
+/// also rules files out unread by their blob's signature.
+#[cfg(not(target_os = "linux"))]
+pub(crate) const SCAN_CROSSOVER: Option<usize> = Some(STORE_CROSSOVER);
+#[cfg(target_os = "linux")]
+pub(crate) const SCAN_CROSSOVER: Option<usize> = None;
 /// The packs a lookup walks before a repository without a multi-pack index is
 /// searched from the worktree instead: each miss probes every pack's index.
 const PACK_LIMIT: usize = 50;

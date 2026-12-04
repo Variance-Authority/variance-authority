@@ -15,8 +15,10 @@ import { scanRelations } from './test-support/scan.js';
  * the assertion that no object store was opened would hold for any setting.
  */
 
-/** The files a scan reads before it opens the object store: `STORE_CROSSOVER` in `git_store.rs`. */
+/** The files a scan reads before it opens the object store: `SCAN_CROSSOVER` in `git_store.rs`. */
 const CROSSOVER = 3_000;
+/** Whether a scan ever opens the object store: on Linux it never does (`SCAN_CROSSOVER`). */
+const STORES = process.platform !== 'linux';
 
 describe.runIf(nativeAvailable())('reading from the working tree instead of the object store', () => {
   let root: string;
@@ -71,7 +73,7 @@ describe.runIf(nativeAvailable())('reading from the working tree instead of the 
     const packed = await traced('packed', () => scanRelations({ root, dirs: ['.'] }));
     const disk = await traced('disk', () => scanRelations({ root, dirs: ['.'], packs: false }));
 
-    expect(opensObjects(packed.commands)).toBe(true);
+    expect(opensObjects(packed.commands)).toBe(STORES);
     expect(opensObjects(disk.commands)).toBe(false);
     expect(disk.commands.length).toBeGreaterThan(0);
     expect(disk.result).toEqual(packed.result);

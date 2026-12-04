@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { native, nativeAvailable } from './addon.js';
 
-/** The files a scan reads before it opens the object store: `STORE_CROSSOVER` in `git_store.rs`. */
+/** The files a scan reads before it opens the object store: `SCAN_CROSSOVER` in `git_store.rs`. */
 const CROSSOVER = 3_000;
+/** Whether a scan ever opens the object store: on Linux it never does (`SCAN_CROSSOVER`). */
+const STORES = process.platform !== 'linux';
 /** Writing and committing a crossover's worth of files takes seconds on a loaded machine. */
 const FIXTURE_TIMEOUT = 30_000;
 
@@ -48,9 +50,10 @@ it.runIf(nativeAvailable())('reads local blobs and worktree fallbacks without fe
     const packed = tree.scanBatch(root, files, undefined, true, 1);
     const disk = addon.scanBatch(root, files, undefined, true, 1);
     expect(packed).toEqual(disk);
-    const events = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    // A scan that asks git nothing writes no trace.
+    const events = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
     // The store is read in-process: opening it asks Git where it lies and its object format.
-    expect(events.some((event) => event.event === 'start' && event.argv?.includes('--show-object-format'))).toBe(true);
+    expect(events.some((event) => event.event === 'start' && event.argv?.includes('--show-object-format'))).toBe(STORES);
     const commands = events.filter((event) => event.event === 'child_start').map((event) => event.argv);
     expect(commands.filter((args: string[]) => args.includes('fetch'))).toEqual([]);
     expect(files).toHaveLength(CROSSOVER + 1);
@@ -62,7 +65,7 @@ it.runIf(nativeAvailable())('reads local blobs and worktree fallbacks without fe
   }
 }, FIXTURE_TIMEOUT);
 
-it.runIf(nativeAvailable())('opens the store once two scans of one tree have read the crossover between them', () => {
+it.runIf(nativeAvailable())('opens the store once two scans of one tree have read the crossover between them, and on Linux never', () => {
   const root = mkdtempSync(join(tmpdir(), 'sense-tree-store-'));
   const git = (...args: string[]): void => {
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, stdio: 'pipe' });
@@ -95,7 +98,7 @@ it.runIf(nativeAvailable())('opens the store once two scans of one tree have rea
 
     expect(files).toHaveLength(CROSSOVER);
     expect(opened(first), 'a scan under the crossover reads from disk').toBe(false);
-    expect(opened(second), 'the scan that brings the tree to the crossover opens the store').toBe(true);
+    expect(opened(second), 'the scan that brings the tree to the crossover opens the store, except on Linux').toBe(STORES);
     expect(opened(third), 'a later scan reads from the store already open').toBe(false);
   } finally {
     vi.unstubAllEnvs();

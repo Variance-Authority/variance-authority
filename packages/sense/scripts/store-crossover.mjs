@@ -2,7 +2,7 @@
 
 /**
  * Where reading git's object store beats opening the files, on this machine:
- * the tie `STORE_CROSSOVER` (`native/src/git_store.rs`) stands for. A first
+ * the tie `SCAN_CROSSOVER` (`native/src/git_store.rs`) stands for. A first
  * pass on files no read has touched, a warm pass that carries the opening and
  * the tie, each cell a median with its fastest and slowest.
  *
@@ -26,7 +26,7 @@ for (let at = 2; at < process.argv.length; at += 2) {
 const root = resolve(argued.get('root') ?? '.');
 /** Each cell's repetitions, the two paths interleaved and their order alternated. */
 const repeat = Number(argued.get('repeat') ?? 7);
-/** `STORE_CROSSOVER` in `git_store.rs` for this build and platform; checked below. */
+/** `SCAN_CROSSOVER` in `git_store.rs` for this build and platform; checked below. */
 const crossover = Number(argued.get('crossover') ?? 3_000);
 const seed = Number(argued.get('seed') ?? 1);
 const sizes = (argued.get('sizes') ?? '100,160,300,500,800,1000,2000,3000,5000,10000,20000').split(',');
@@ -172,11 +172,15 @@ const feed = order.slice(0, crossover);
 const checked = fresh();
 const early = opens(() => read(checked, feed.slice(0, crossover - 1)));
 const reached = opens(() => read(checked, feed.slice(crossover - 1)));
+if (!early && !reached && !opens(() => read(checked, order.slice(crossover)))) {
+  console.log(`a scan never opens the store on ${process.platform} in this build: nothing to measure`);
+  process.exit(0);
+}
 if (early || !reached) {
   console.error(
     early
-      ? `the store opened before ${crossover} files: pass this build's \`STORE_CROSSOVER\` as --crossover`
-      : `the store did not open at ${crossover} files: this build does not open it on this platform, or at a larger count — pass it as --crossover`,
+      ? `the store opened before ${crossover} files: pass this build's \`SCAN_CROSSOVER\` as --crossover`
+      : `the store did not open at ${crossover} files: this build opens it at a larger count — pass it as --crossover`,
   );
   process.exit(1);
 }

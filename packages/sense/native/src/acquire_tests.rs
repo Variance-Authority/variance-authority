@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::{declined_for_size, open, read_all, read_git, still_too_large, too_large, Answer, Opened, Outcome, TreeObjects};
-use crate::git_store::{Objects, STORE_CROSSOVER};
+use crate::git_store::{Objects, SCAN_CROSSOVER};
 use crate::git_fixture::{git, repository, write};
 
 /// `files`, committed, as `read_git` answers each out of the repository's
@@ -160,11 +160,13 @@ fn a_checkout_holding_an_lfs_pointer_fails_the_file_and_says_why() {
 }
 
 #[test]
+#[cfg(not(target_os = "linux"))]
 fn a_tree_opens_the_store_once_its_scans_have_read_the_crossover_and_keeps_it() {
     let root = repository("acquire-wave-store", &[("a.ts", b"export const a = 1;\n")]);
     let store = TreeObjects::default();
 
-    let short = store.objects(&root, STORE_CROSSOVER - 1).is_some();
+    let crossover = SCAN_CROSSOVER.expect("off Linux, a tree's scans open the store at a crossover");
+    let short = store.objects(&root, crossover - 1).is_some();
     let reached = store.objects(&root, 1);
     let after = store.objects(&root, 1);
     let alone = TreeObjects::default().objects(&root, 10).is_some();
@@ -174,4 +176,17 @@ fn a_tree_opens_the_store_once_its_scans_have_read_the_crossover_and_keeps_it() 
     let (reached, after) = (reached.expect("the read that reaches the crossover comes from the store"), after.unwrap());
     assert!(std::sync::Arc::ptr_eq(&reached, &after), "every later read comes from the store already open");
     assert!(!alone, "a tree whose scans read a few files reads them off the disk");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn on_linux_a_tree_never_opens_the_store_whatever_its_scans_read() {
+    let root = repository("acquire-wave-linux", &[("a.ts", b"export const a = 1;\n")]);
+    let store = TreeObjects::default();
+
+    let opened = [1, 3_000, 20_000, 1_000_000].map(|files| store.objects(&root, files).is_some());
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(SCAN_CROSSOVER, None, "Linux has no crossover: a blob out of the store saves nothing over a page-cache read");
+    assert_eq!(opened, [false; 4], "every read of a Linux tree comes off the disk, however many its scans have read");
 }

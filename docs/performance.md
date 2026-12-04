@@ -525,8 +525,9 @@ read, not how many one wave holds. The in-process reader has no process to
 start, but opening it asks git two questions, 15.5 to 16.3 ms on Kibana, and a
 walk that opened it once per wave paid that again on every wave of a deep
 import graph. Now a tree opens it once, when the files its scans have read
-reach `STORE_CROSSOVER`, the 3,000 at which `ask grep` opens its store, and
-every later wave of those scans reads from it. A tree lives for one index
+reach `SCAN_CROSSOVER`, and every later wave of those scans reads from it.
+That is 3,000 files, the line at which `ask grep` opens its store, except on
+Linux, where a scan never opens the store. A tree lives for one index
 or one update. With the store already open, a warm page cache reads and parses Kibana's files faster from it than from disk at every size: 160
 files take 2.53 ms against 3.71, 500 take 7.83 against 10.34, 800 take 12.54
 against 15.59, and 2,000 take 28.91 against 38.41. That saving, about 5 µs a
@@ -563,10 +564,12 @@ never tie through 20,000 files; one Material UI runner ties at 19,343, and one
 Kibana runner's opening store crosses the disk at 488 and falls behind it again
 at every larger size. What opening the store at 3,000 costs on Linux is that
 gap: 2.7% of Material UI's read at 3,000 files and 0.8% at 20,000, 1.4% and
-1.3% of Kibana's. `STORE_CROSSOVER` stays one number. The hosted macOS runner
+1.3% of Kibana's. So on Linux `SCAN_CROSSOVER` is none: a scan reads every
+file off the disk, however many it reads. The hosted macOS runner
 is the other extreme: the store saves 3 to 11 µs a file on Material UI, whose
 ties fall between 858 and 3,742, and 72 to 148 µs on Kibana, whose store, its
-opening inside the clock, is ahead by 130 files on every runner.
+opening inside the clock, is ahead by 130 files on every runner; there the
+crossover stays 3,000.
 
 The script marks a row whose one-minute load average was above the core count.
 Two of the four Linux Material UI runners marked none; one of them ties at
