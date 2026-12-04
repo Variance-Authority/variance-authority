@@ -46,8 +46,12 @@ const INDEX = {
   }],
 };
 
+/** The root the last question was asked of, which a story command it prints names: the tests run from elsewhere. */
+let asked = '';
+
 async function ask(...argv: string[]) {
   const dir = await mkdtemp(join(tmpdir(), 'variance-covering-gap-'));
+  asked = dir;
   const execution = join(dir, 'cases.json');
   await writeFile(execution, JSON.stringify(INDEX));
   // Under CI nothing builds the source index implicitly; the fixture publishes it, as the pipeline's `variance index` step does.
@@ -87,9 +91,9 @@ describe('a line the record holds at file grain', () => {
         story: true,
       },
       next: [
-        "variance story --file ledger.test.ts --name 'finds the user'\\''s entry'",
-        "variance story --file ledger.test.ts --name 'records an entry'",
-        "variance story --file book.test.ts --name 'opens a [draft] book (v2+)?'",
+        `variance story --file ledger.test.ts --name 'finds the user'\\''s entry' --root ${asked}`,
+        `variance story --file ledger.test.ts --name 'records an entry' --root ${asked}`,
+        `variance story --file book.test.ts --name 'opens a [draft] book (v2+)?' --root ${asked}`,
       ],
       cost: { tests: 3, files: 2 },
     });
@@ -106,9 +110,9 @@ describe('a line the record holds at file grain', () => {
       "    ledger.test.ts  'finds the user'\\''s entry'",
       "    ledger.test.ts  'records an entry'",
       "    book.test.ts  'opens a \\[draft\\] book \\(v2\\+\\)\\?'",
-      "  variance story --file ledger.test.ts --name 'finds the user'\\''s entry'",
-      "  variance story --file ledger.test.ts --name 'records an entry'",
-      "  variance story --file book.test.ts --name 'opens a [draft] book (v2+)?'",
+      `  variance story --file ledger.test.ts --name 'finds the user'\\''s entry' --root ${asked}`,
+      `  variance story --file ledger.test.ts --name 'records an entry' --root ${asked}`,
+      `  variance story --file book.test.ts --name 'opens a [draft] book (v2+)?' --root ${asked}`,
     ].join('\n'))).toBe(true);
   });
 
