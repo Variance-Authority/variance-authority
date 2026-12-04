@@ -62,7 +62,8 @@ pub(crate) enum Unread {
     /// The checkout leaves the file out, and git's blob is not the file
     /// checkout writes: not held, rewritten, or a git-LFS pointer.
     LeftOut(String),
-    /// The disk holds the file and the system refuses to read it.
+    /// The disk holds the file and it is not read: the system refuses it, or
+    /// it is a git-LFS pointer a checkout made without git-lfs left there.
     Refused(String),
 }
 

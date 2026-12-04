@@ -273,7 +273,7 @@ export interface NativeOrientMapPrepared {
   readonly changed?: number | null;
   /** When the map was updated, the files beside the index written again, joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
   readonly rewritten?: string | null;
-  /** When an update from what moved was refused and the map folded whole, why, as a clause: `a file was added or is no longer counted`. */
+  /** When an update from what moved was refused and the map folded whole, why, as a clause: `a package's name or what it offers moved`. */
   readonly refused?: string | null;
   /** The line `variance index` prints for this map. */
   readonly line: string;

@@ -80,6 +80,47 @@ const STORIES_INSIDE: &str = r"(?i)(^|/)storybook/";
 // fallback until the runner's configuration is read here, and nothing imports
 // a setup file, so without it the file would read as a shipped entry.
 
+/// What a path alone says of a file or a package: the tests' side by its path.
+pub(crate) struct ByPath {
+    by_path: Regex,
+    stories_inside: Regex,
+}
+
+impl ByPath {
+    pub(crate) fn new() -> Self {
+        ByPath { by_path: Regex::new(TEST_BY_PATH).expect("the pattern is fixed"), stories_inside: Regex::new(STORIES_INSIDE).expect("the pattern is fixed") }
+    }
+
+    /// Whether the file at `path`, in the package at `directory`, is a test,
+    /// its fixtures or the harness's config by its path.
+    pub(crate) fn named(&self, path: &str, directory: &str) -> bool {
+        let inside = if directory.is_empty() { Some(path) } else { path.strip_prefix(directory).and_then(|rest| rest.strip_prefix('/')) };
+        self.by_path.is_match(path) || inside.is_some_and(|inside| self.stories_inside.is_match(inside))
+    }
+
+    /// Whether the package at `directory` is a fixture: its manifest says what
+    /// it offers the test that loads it, not what ships.
+    pub(crate) fn fixture(&self, directory: &str) -> bool {
+        !directory.is_empty() && self.by_path.is_match(&format!("{directory}/"))
+    }
+}
+
+/// Each package's entries, as positions among `kept.len()` files, moved to
+/// positions among the files `kept` keeps; and a fixture package's cleared.
+pub(crate) fn kept_entries(mut entries: Vec<Vec<usize>>, kept: &[bool], shown: &[Named], by_path: &ByPath) -> Vec<Vec<usize>> {
+    let mut positions = vec![None; kept.len()];
+    for (next, (at, _)) in kept.iter().enumerate().filter(|(_, keep)| **keep).enumerate() {
+        positions[at] = Some(next);
+    }
+    for (package, entry) in shown.iter().zip(entries.iter_mut()) {
+        entry.retain_mut(|at| positions[*at].map(|next| *at = next).is_some());
+        if by_path.fixture(&package.directory) {
+            entry.clear();
+        }
+    }
+    entries
+}
+
 /// One request of one counted file.
 pub(crate) struct Request<'a> {
     pub(crate) to: Option<&'a str>,
@@ -127,9 +168,8 @@ pub(crate) fn read(
 /// package-entry inputs have been checked by the publisher. Returns the
 /// reading and the state an update starts from (`orient_map_state.rs`).
 pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> (Read, State) {
-    let Start { owners, mut crossings, mut entries, records, shown, by_name, .. } = start;
-    let by_path = Regex::new(TEST_BY_PATH).expect("the pattern is fixed");
-    let stories_inside = Regex::new(STORIES_INSIDE).expect("the pattern is fixed");
+    let Start { owners, mut crossings, entries, records, shown, by_name, .. } = start;
+    let by_path = ByPath::new();
     let mut taken: Vec<Option<Package>> = owners.packages.into_iter().map(Some).collect();
     let manifests: Vec<Package> = by_name.iter().map(|&owner| taken[owner as usize].take().expect("each package once")).collect();
     let shown: Vec<Named> = by_name
@@ -141,43 +181,16 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
     join_parses(layers, &mut crossings);
     let mut files: Vec<File> = crossings.par_iter().map(|crossing| requests(layers, crossing)).collect();
     let made = made();
-    if !made.is_empty() {
-        // Entries use the unfiltered table's positions. Keep the same files
-        // and translate those positions before roots or counts consume them.
-        let mut positions = vec![None; files.len()];
-        let (mut old, mut next) = (0, 0);
-        files.retain(|file| {
-            let keep = !made.contains(file.path);
-            if keep {
-                positions[old] = Some(next);
-                next += 1;
-            }
-            old += 1;
-            keep
-        });
-        for entry in &mut entries {
-            entry.retain_mut(|at| match positions[*at] {
-                Some(next) => { *at = next; true }
-                None => false,
-            });
-        }
-    }
+    // Entries use the unfiltered table's positions: they are moved to the
+    // counted files' before roots or counts consume them. A file git marks
+    // output is kept by path, since an update resolves entries over it too.
+    let kept: Vec<bool> = files.iter().map(|file| !made.contains(file.path)).collect();
+    let made: Vec<String> = files.iter().zip(&kept).filter(|(_, keep)| !**keep).map(|(file, _)| file.path.to_owned()).collect();
+    let entries = kept_entries(entries, &kept, &shown, &by_path);
+    let mut at = 0;
+    files.retain(|_| { at += 1; kept[at - 1] });
 
-    let named_by_path: Vec<bool> = files
-        .par_iter()
-        .map(|file| {
-            let directory = shown[file.owner as usize].directory.as_str();
-            let inside = if directory.is_empty() { Some(file.path) } else { file.path.strip_prefix(directory).and_then(|rest| rest.strip_prefix('/')) };
-            by_path.is_match(file.path) || inside.is_some_and(|inside| stories_inside.is_match(inside))
-        })
-        .collect();
-    // A package whose own directory is the tests' by its path is a fixture: its
-    // manifest says what it offers the test that loads it, not what ships.
-    for (package, entries) in shown.iter().zip(entries.iter_mut()) {
-        if !package.directory.is_empty() && by_path.is_match(&format!("{}/", package.directory)) {
-            entries.clear();
-        }
-    }
+    let named_by_path: Vec<bool> = files.par_iter().map(|file| by_path.named(file.path, &shown[file.owner as usize].directory)).collect();
     let paths: Vec<String> = files.iter().map(|file| file.path.to_owned()).collect();
     let (out, leaves, loads) = {
         let context = context(&paths, &[], &[], &manifests);
@@ -210,7 +223,7 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
         }
         by_owner.par_iter().enumerate().map(|(a, own)| table(a as u32, own.iter().map(|&at| (at, &files[at])), &context)).collect()
     };
-    let state = State { records, shown, manifests, graph, tables };
+    let state = State { records, shown, manifests, graph, tables, made };
     (state.read(), state)
 }
 
