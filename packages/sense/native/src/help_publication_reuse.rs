@@ -36,7 +36,8 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
 }
 
 /// The seeded store `files` published as the store at `at`, its segments linked beside it, when nothing is there.
-/// A store published there first stands, and the links made for this one are taken back.
+/// A store published there first stands, and the links made for this one that it does not name are taken back:
+/// the same segments linked by another adopter that published are that store's.
 fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> {
     let directory = format!("{at}.segments");
     std::fs::create_dir_all(&directory)?;
@@ -45,14 +46,17 @@ fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> 
     for segment in files.segments() {
         let into = crate::log::file_name(&directory, &segment.digest);
         match std::fs::hard_link(crate::log::file_name(&format!("{seeded}.segments"), &segment.digest), &into) {
-            Ok(()) => linked.push(into),
+            Ok(()) => linked.push((segment.digest, into)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => { outcome = Err(error); break }
         }
     }
     if outcome.is_ok() { outcome = crate::log::written(at, crate::log::Over::Nothing, &files.segments(), &[], &[], 0) }
     if !matches!(outcome, Ok(true)) {
-        for link in linked { let _ = std::fs::remove_file(link); }
+        let named = std::fs::read(at).ok().and_then(|bytes| crate::index_chain::manifest_references_of(&bytes)).map(|(references, _)| references).unwrap_or_default();
+        for (digest, link) in linked {
+            if !named.iter().any(|reference| reference.digest == digest) { let _ = std::fs::remove_file(link); }
+        }
         let _ = std::fs::remove_dir(&directory);
     }
     outcome
