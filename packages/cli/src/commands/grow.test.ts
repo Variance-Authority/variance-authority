@@ -1,4 +1,6 @@
 // compass: variance-authority.reach
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { storyCommand } from './evidence-gap.js';
 import { growFixture } from './grow.fixture.js';
@@ -51,6 +53,16 @@ describe('variance grow', () => {
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', tests: ['t1'] })]);
     expect(answer.tests).toEqual([
       { ref: 't1', file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: `variance story --file packages/a/src/pay.test.ts --name 'charges' --root ${root}` },
+    ]);
+  });
+
+  it('cites a test whose case file is an LFS pointer on disk without a line, as one that declares no body', async () => {
+    const root = await checkout();
+    await writeFile(join(root, 'packages/a/src/pay.test.ts'), 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n');
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.tests).toEqual([
+      { ref: 't1', file: 'packages/a/src/pay.test.ts', name: 'charges', story: `variance story --file packages/a/src/pay.test.ts --name 'charges' --root ${root}` },
     ]);
   });
 
