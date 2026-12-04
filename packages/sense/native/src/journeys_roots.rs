@@ -165,7 +165,7 @@ pub struct CaseBody {
 pub fn case_body(root: String, file: String, name: String) -> Option<CaseBody> {
     let bytes = match crate::git_store::LeftOutLazily::new(std::path::Path::new(&root)).file(&file) {
         Ok(bytes) => bytes?,
-        Err(why) => return Some(CaseBody { line: None, end: None, unread: Some(why) }),
+        Err(unread) => return Some(CaseBody { line: None, end: None, unread: Some(unread.why()) }),
     };
     let text = String::from_utf8(bytes).ok()?;
     let parsed = crate::journeys_parse::parse(&file, &text)?;

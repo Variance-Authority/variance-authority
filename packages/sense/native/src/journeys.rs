@@ -33,7 +33,7 @@ pub(crate) const FORMAT: u8 = 2;
 /// The walk that prepared a file: the addon's version, and a revision moved
 /// whenever the walk or the fold changes what it writes within one version.
 /// A file another walk prepared is prepared again, never answered from.
-pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.7");
+pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.8");
 /// The caller of a case's first placed function: the test itself.
 pub(crate) const TEST: u32 = u32::MAX;
 /// The package of a file no named manifest sits above.
@@ -70,6 +70,12 @@ pub(crate) struct Meta {
     pub flows: u32,
     /// Specifiers the index did not answer, which the graph resolved itself.
     pub fell_back: u32,
+    /// Files the checkout leaves out that the walk could not read, and why
+    /// the first of them is not.
+    #[serde(default)]
+    pub unread: u32,
+    #[serde(default)]
+    pub first_unread: Option<String>,
     /// The recording's and the index's size and modification time when they
     /// were digested, so a question finds them unmoved without hashing them.
     pub recording_stat: Option<Stat>,
@@ -125,6 +131,10 @@ pub struct JourneysPrepared {
     pub calls: u32,
     pub flows: u32,
     pub fell_back: u32,
+    /// Files the checkout leaves out that the walk could not read.
+    pub unread: u32,
+    /// Why the first of them, in the walk's order, is not read.
+    pub first_unread: Option<String>,
     /// The commit the recording ran at, when it names one.
     pub commit: Option<String>,
 }
@@ -139,6 +149,8 @@ impl From<(&Meta, bool)> for JourneysPrepared {
             calls: meta.calls,
             flows: meta.flows,
             fell_back: meta.fell_back,
+            unread: meta.unread,
+            first_unread: meta.first_unread.clone(),
             commit: meta.commit.clone(),
         }
     }
@@ -276,6 +288,8 @@ fn prepare(
         calls: folded.calls.len() as u32,
         flows: folded.flows.len() as u32,
         fell_back: graph.fell_back,
+        unread: graph.unread,
+        first_unread: graph.first_unread.clone(),
         recording_stat,
         index_stat,
     };

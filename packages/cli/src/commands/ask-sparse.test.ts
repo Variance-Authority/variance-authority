@@ -163,8 +163,12 @@ describe('a sparse checkout asked about paths outside its cone', () => {
     unwatched();
     const root = clone('partial', ['--filter=blob:none', '--sparse'], []);
     const said = await answers(root);
-    // The walk names the first file in its seeds' order that is not held, the recorded module, however its threads ran.
-    expect(said.journeys).toBe("journeys: not prepared: packages/b/src/total.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it");
+    // The walk skips each file it cannot read, as it skips a file the commit
+    // never held, and names the first in its seeds' order, the recorded module,
+    // however its threads ran.
+    expect(said.journeys).toBe(
+      "journeys: 1 case walked; a caller is placed for 0 of the 1 functions the cases entered, counted once per case that entered each (0%); 0 distinct calls, 1 distinct package flow; 2 left-out files not read (first: packages/b/src/total.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it)",
+    );
     expect(said['ask uses --name computeTotal']).toMatch(/packages\/b\/src\/total\.ts is not held|are not held: .*packages\/b\/src\/total\.ts/);
   });
 });

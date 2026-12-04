@@ -87,7 +87,7 @@ fn walk(
 }
 
 fn line(label: &str, made: JourneysPrepared) -> String {
-    let JourneysPrepared { kept, cases, functions_entered, placed, calls, flows, fell_back, .. } = made;
+    let JourneysPrepared { kept, cases, functions_entered, placed, calls, flows, fell_back, unread, first_unread, .. } = made;
     let count = |n: u32, unit: &str| format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
     let percentage = if functions_entered == 0.0 {
         String::new()
@@ -111,6 +111,10 @@ fn line(label: &str, made: JourneysPrepared) -> String {
             "{} the index did not resolve were resolved by the walk",
             count(fell_back, "import specifier")
         ));
+    }
+    if unread > 0 {
+        let first = first_unread.map_or_else(String::new, |why| format!(" (first: {why})"));
+        notes.push(format!("{} not read{first}", count(unread, "left-out file")));
     }
     notes.join("; ")
 }

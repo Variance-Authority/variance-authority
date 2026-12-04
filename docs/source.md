@@ -487,8 +487,9 @@ scan, `ask grep` or `ask orient`, and each says so in the scan's words.
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
 held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
-`ask uses` finds nothing, it names the files that are not held. Journeys that
-need such a file are not prepared, and `variance index` names it.
+`ask uses` finds nothing, it names the files that are not held. The journeys
+walk goes on without such a file, as without a file the commit never held, and
+`variance index` counts the files it did not read and says why the first is not.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.

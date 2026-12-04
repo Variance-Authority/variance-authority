@@ -48,6 +48,23 @@ impl Committed {
     }
 }
 
+/// Why [`Lazy::file`] did not read a file, with the reason.
+pub(crate) enum Unread {
+    /// The checkout leaves the file out, and git's blob is not the file
+    /// checkout writes: not held, rewritten, or a git-LFS pointer.
+    LeftOut(String),
+    /// The disk holds the file and the system refuses to read it.
+    Refused(String),
+}
+
+impl Unread {
+    pub(crate) fn why(self) -> String {
+        match self {
+            Unread::LeftOut(why) | Unread::Refused(why) => why,
+        }
+    }
+}
+
 /// The one read of files the checkout leaves out, each by the blob id its
 /// caller holds — the listing's, or the index's ([`LeftOut::read_all`]): declined
 /// where checkout would rewrite it, not held where the store lacks it, and
@@ -275,12 +292,12 @@ impl Lazy {
     /// left out; `None` where neither holds it, and why it is not read where the
     /// disk refuses it or git's blob is not the file checkout writes
     /// ([`Committed::bytes`]).
-    pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, String> {
+    pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
         match self.held(&self.root.join(file)) {
             Ok(bytes) => Ok(Some(bytes)),
-            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some),
+            Err((_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(Unread::LeftOut),
             Err((error, None)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err((error, None)) => Err(format!("{file} could not be read: {error}")),
+            Err((error, None)) => Err(Unread::Refused(format!("{file} could not be read: {error}"))),
         }
     }
 

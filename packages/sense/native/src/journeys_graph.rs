@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use crate::chain_lookup::{fold, At};
 use crate::commit_text::{absent, contents, Blob};
 use crate::compact::Layer;
-use crate::git_store::LeftOutLazily;
+use crate::git_store::{LeftOutLazily, Unread};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
@@ -65,6 +65,11 @@ pub(crate) struct Graph {
     pub calls_from: Vec<Vec<Vec<u32>>>,
     /// Specifiers the index did not answer, which the graph resolved itself.
     pub fell_back: u32,
+    /// Files the checkout leaves out whose blob the walk could not read, each
+    /// skipped as a file the commit never held is.
+    pub unread: u32,
+    /// Why the first of them, in the walk's order, is not read.
+    pub first_unread: Option<String>,
 }
 
 pub(crate) fn code(path: &str) -> bool {
@@ -194,21 +199,39 @@ struct Read {
     parsed: Option<Parsed>,
     specs: Vec<(String, Option<String>)>,
     fell_back: u32,
+    /// Why a file the checkout leaves out is not read.
+    unread: Option<String>,
+}
+
+/// What [`on_disk`] holds of a file.
+#[derive(Debug, PartialEq)]
+pub(crate) enum OnDisk {
+    Text(String),
+    /// Neither the disk nor git's objects hold it, or it is not UTF-8.
+    Absent,
+    /// The checkout leaves it out, and git's blob is not read, with why.
+    Unread(String),
 }
 
 /// `file` as the checkout holds it, for a file unchanged since the commit: off
 /// the disk, or, for a file a sparse checkout leaves out of the working tree,
 /// its committed blob, read from git's objects by `left_out` once the disk has
 /// not found it. A file neither holds is no text, and neither is one that is
-/// not UTF-8, which the scan declines too. A git-LFS pointer fails the read, as
-/// the scan fails it ([`crate::lfs::checked_out`]), never parsed as source; so
-/// does a file the system will not read, a left-out blob git's objects do not
-/// hold, or one checkout would rewrite, each with its reason.
-pub(crate) fn on_disk(left_out: &LeftOutLazily, file: &str) -> Result<Option<String>, String> {
-    match left_out.file(file)?.map(String::from_utf8) {
+/// not UTF-8, which the scan declines too. A git-LFS pointer on the disk fails
+/// the read, as the scan fails it ([`crate::lfs::checked_out`]), never parsed
+/// as source; so does a file the system will not read, with its reason. A
+/// left-out file whose blob is not read — not held, rewritten by checkout, or
+/// a pointer — is unread, with its reason, and the walk goes on without it.
+pub(crate) fn on_disk(left_out: &LeftOutLazily, file: &str) -> Result<OnDisk, String> {
+    let bytes = match left_out.file(file) {
+        Ok(bytes) => bytes,
+        Err(Unread::LeftOut(why)) => return Ok(OnDisk::Unread(why)),
+        Err(Unread::Refused(why)) => return Err(why),
+    };
+    match bytes.map(String::from_utf8) {
         Some(Ok(text)) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
-        Some(Ok(text)) => Ok(Some(text)),
-        Some(Err(_)) | None => Ok(None),
+        Some(Ok(text)) => Ok(OnDisk::Text(text)),
+        Some(Err(_)) | None => Ok(OnDisk::Absent),
     }
 }
 
@@ -244,6 +267,8 @@ impl Graph {
             targets: Vec::new(),
             calls_from: Vec::new(),
             fell_back: 0,
+            unread: 0,
+            first_unread: None,
         };
         let then = then?;
         let left_out = LeftOutLazily::new(Path::new(root));
@@ -256,11 +281,17 @@ impl Graph {
                     let file = graph.files[id as usize].as_str();
                     let text = match then.get(file) {
                         Some(then) => then.clone(),
-                        None if code(file) => on_disk(&left_out, file)?,
+                        None if code(file) => match on_disk(&left_out, file)? {
+                            OnDisk::Text(text) => Some(text),
+                            OnDisk::Absent => None,
+                            OnDisk::Unread(why) => {
+                                return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0, unread: Some(why) })
+                            }
+                        },
                         None => None,
                     };
                     let Some(parsed) = text.filter(|_| code(file)).and_then(|text| parse(file, &text)) else {
-                        return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0 });
+                        return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0, unread: None });
                     };
                     let answered = by_file.get(file).and_then(|&at| answers(layers, &index[at]));
                     let mut written: Vec<&str> = parsed.imports.values().map(|import| import.spec.as_str()).collect();
@@ -285,7 +316,7 @@ impl Graph {
                             (spec.to_owned(), to)
                         })
                         .collect();
-                    Ok(Read { parsed: Some(parsed), specs, fell_back })
+                    Ok(Read { parsed: Some(parsed), specs, fell_back, unread: None })
                 })
                 .collect::<Vec<Result<Read, String>>>()
                 // The first file in the frontier's order that does not read,
@@ -295,6 +326,10 @@ impl Graph {
             let mut next = Vec::new();
             for (&id, read) in frontier.iter().zip(read) {
                 graph.fell_back += read.fell_back;
+                if let Some(why) = read.unread {
+                    graph.unread += 1;
+                    graph.first_unread.get_or_insert(why);
+                }
                 let mut specs = HashMap::new();
                 for (spec, to) in read.specs {
                     let to = to.map(|to| {
