@@ -6,6 +6,7 @@
  */
 import type { Relations } from '@variance-authority/core/relate';
 import type { LineRange } from './diff-lines.js';
+import { unheldIn } from './blocks-around.js';
 import { regionAddresses } from './case-motion.js';
 import { ownedBlocks } from './shadowed.js';
 import { stoppedIn } from './stopped.js';
@@ -146,21 +147,10 @@ export function coveringChange(
 
 /**
  * The changed lines no recorded region holds, as ranges: each changed range less every region's lines, so a range
- * a region only partly holds keeps the rest. The record cannot say whether any case runs them.
+ * a region only partly holds keeps the rest. The record cannot say whether any case runs them. The answer is
+ * {@link unheldIn}'s, the one selection skips such a line by, read over these regions.
  */
 export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly LineRange[] {
-  const held = [...regions].sort((a, b) => a.startLine - b.startLine);
-  return ranges.flatMap((range) => {
-    const rest: LineRange[] = [];
-    let from = range.start;
-    for (const region of held) {
-      if (region.endLine < from) continue;
-      if (region.startLine > range.end) break;
-      if (region.startLine > from) rest.push({ start: from, end: region.startLine - 1 });
-      from = region.endLine + 1;
-      if (from > range.end) break;
-    }
-    if (from <= range.end) rest.push({ start: from, end: range.end });
-    return rest;
-  });
+  const rows = { start: (row: number) => regions[row]!.startLine, end: (row: number) => regions[row]!.endLine };
+  return ranges.flatMap((range) => unheldIn(rows, 0, regions.length, range));
 }
