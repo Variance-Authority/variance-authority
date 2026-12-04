@@ -217,7 +217,7 @@ Every range, and the answer about one line, has a `state`:
 | state | meaning |
 |---|---|
 | `walked` | two or more cases called into it |
-| `alone` | one case did, and every case that could have called it finished, so that case is the only one that ran it; it fails when the range breaks only if an assertion reads what the range produces |
+| `alone` | one case did, and every case that could have called it finished, so that case is the only one that ran it; it fails when the range breaks only if the break shows in it: an assertion that reads what the range produces, or a throw it does not catch |
 | `loaded` | it ran only while its module evaluated |
 | `hole` | no case ran it, and a case that could have stopped first, so the record does not show whether it would have |
 | `unwalked` | no case ran it, and every case that could have finished |

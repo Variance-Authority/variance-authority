@@ -387,7 +387,8 @@ Then choose one action and name the exact change:
 - `keep`: it runs what its name says, something no other test runs, and an
   assertion that reads what that region produces.
 - `assert what it runs`: it runs something of its own, but no assertion reads
-  what that region produces. Name the assertion to add.
+  what that region produces. Name the assertion to add, unless its name claims
+  only that the region does not throw: a throw already fails it.
 - `rename`: it runs something of its own, but not what its name says.
 - `exercise the claimed path`: its name claims a region under `Passed by`, or
   it runs the same regions as another test. Name the region and the input that
