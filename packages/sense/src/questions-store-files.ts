@@ -107,3 +107,24 @@ export function restampHelpStore(at: string, rows: string, generatedAt: string):
 export function mergedQuestionsRows(rows: Uint8Array, layer: Uint8Array): Uint8Array {
   return entry('mergedHelpRows')(rows, layer);
 }
+
+/**
+ * What one segment's entries are joined into when it is read, as columns over
+ * its rows: no row holds these, because each is counted across sites other
+ * files own.
+ */
+export interface JoinedQuestionsRows {
+  /** Where each entry's run of `usedBy` starts, one past the last entry's end closing it. */
+  readonly usedByOff: Uint32Array;
+  /** The pooled names of the other packages whose sites import each entry, each once, in the order its sites name them. */
+  readonly usedBy: Uint32Array;
+  /** How many places import each entry by its published path: its sites, those through `default` apart. */
+  readonly uses: Uint32Array;
+  /** Each opening's entries, cut as the opening's entry offsets cut them: by how many other packages import them, then how often, then by name. */
+  readonly ranked: Uint32Array;
+}
+
+/** Who imports each entry of the one segment `rows`, how often, and the order each opening lists its entries in. */
+export function joinedQuestionsRows(rows: Uint8Array): JoinedQuestionsRows {
+  return entry('joinedHelpRows')(rows);
+}

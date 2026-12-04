@@ -23,6 +23,7 @@ import { sourceIndexPath } from './source-index.js';
 import type { NameAnswer, NameAsked } from './native-names.js';
 import type { Mention, WalkedHelp } from './help-walked.js';
 import { mocking, type SourceWalk } from './source-tree.js';
+import type { JoinedQuestionsRows } from './questions-store-files.js';
 
 /** One name the export list holds, as the store's encoder takes it. */
 export type NamedExport = NativeIndexedUsage['exported'][number];
@@ -258,6 +259,7 @@ export interface NativeHelp {
   restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
   layerHelpStore?(at: string, base: string, layer: Uint8Array, head: Uint8Array): boolean;
   mergedHelpRows?(rows: Uint8Array, layer: Uint8Array): Uint8Array;
+  joinedHelpRows?(rows: Uint8Array): JoinedQuestionsRows;
   sourcePublicationIdentity?(manifest: Uint8Array): string | null;
   reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;

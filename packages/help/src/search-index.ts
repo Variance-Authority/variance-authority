@@ -191,7 +191,7 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
   const docLength = (docs: Uint32Array, off: Uint32Array, row: number): number | undefined =>
     (docs[row] ?? NONE) === NONE ? undefined : (off[row + 1] ?? 0) - (off[row] ?? 0) - 1;
   const generation = head === undefined ? undefined : storeHeadOf(head);
-  const decoders = decodersOf(sections);
+  const decoders = decodersOf(store, sections);
   const { joined } = decoders;
   const rows = rowsOf(sections, decoders);
 
