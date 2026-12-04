@@ -399,12 +399,13 @@ Then choose one action and name the exact change:
 
 Cite each judgement with the part and the row it comes from, such as
 `Passed by` → `src/app/http.js:17-19  handler in post  no test takes it`, and
-open the source only to read what a named region does. Before a `keep`, a
-`collapse` or a `delete`, break the line its own input decides, the branch or
-the value that input alone reaches, and run it beside the tests next to it: a
-test that alone
-fails checks something they do not, and a `keep` that does not fail is
-`assert what it runs`.
+open the source only to read what a named region does. Before a `collapse` or
+a `delete`, break the line its own input decides, the branch or the value that
+input alone reaches, and run it beside the tests next to it: a test that alone
+fails checks something they do not. A `keep` is read, not run: its assertion
+reads what the region produces or it does not. Break the region only when the
+reading leaves that open, and a `keep` that does not fail is `assert what it
+runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
 
 ## Rules
