@@ -374,7 +374,7 @@ impl Held {
             (None, None) => return Err(napi::Error::from_reason("a reading that drew no tree is encoded under the digest of the caller's")),
         };
         let names = self.names.as_ref().map_err(|refused| napi::Error::from_reason(refused.clone()))?;
-        let observed = o.observed.map(|seen| crate::publication_inputs::vouched(Path::new(&o.graph_root), seen)).unwrap_or_default();
+        let observed = o.observed.map(|seen| crate::publication_inputs::vouched(&[Path::new(&o.graph_root), Path::new(&o.readme_root)], seen)).unwrap_or_default();
         let meta = StoreMeta {
             root: o.root,
             graph_root: o.graph_root,

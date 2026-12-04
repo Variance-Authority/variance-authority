@@ -131,10 +131,10 @@ pub struct Observed {
     pub answer: Option<String>,
 }
 
-/// Each of `seen` as an observation under `root`, taken now, stamp first, and `Unknown` where the disk no longer
+/// Each of `seen` as an observation under the first of `roots` it lies in, taken now, stamp first, and `Unknown` where the disk no longer
 /// answers what the reading saw: a change racing the reading is a miss, never a keep.
-pub(crate) fn vouched(root: &Path, seen: Vec<Observed>) -> Vec<Input> {
-    let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+pub(crate) fn vouched(roots: &[&Path], seen: Vec<Observed>) -> Vec<Input> {
+    let real = roots.first().map(|root| fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())).unwrap_or_default();
     let mut inputs: Vec<Input> = seen.into_par_iter().map(|seen| {
         let path = Path::new(&seen.path);
         let state = match (seen.look.as_str(), seen.answer.as_deref()) {
@@ -157,7 +157,7 @@ pub(crate) fn vouched(root: &Path, seen: Vec<Observed>) -> Vec<Input> {
             ("read" | "names" | "canonical", None) => Some(probed(path, true)).filter(|state| *state == State::Missing),
             _ => None,
         };
-        Input { path: crate::path::checkout_spelling(path, &[root]), state: state.unwrap_or(State::Unknown) }
+        Input { path: crate::path::checkout_spelling(path, roots), state: state.unwrap_or(State::Unknown) }
     }).collect();
     inputs.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
     inputs

@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::{canonical, env_digest, holds, names, probed, read, Input, Kind, State};
+use super::{canonical, env_digest, holds, names, probed, read, vouched, Input, Kind, Observed, State};
 
 /// Move `path`'s modification time a minute on, its bytes as they were.
 fn touch(path: &Path) {
@@ -192,4 +192,43 @@ fn a_link_that_resolves_into_git_keeps_the_path_it_resolves_to() {
     let (inputs, _) = seen.taken(&root);
 
     assert_eq!(inputs[0].state, State::Canonical(root.join(".git/config").to_string_lossy().into_owned()), "git's own files are the repository's, wherever a path to one is spelled");
+}
+
+fn seen(path: &Path, look: &str, answer: Option<&str>) -> Observed {
+    Observed { path: path.to_string_lossy().into_owned(), look: look.to_owned(), answer: answer.map(str::to_owned) }
+}
+
+#[test]
+fn what_the_reading_saw_and_the_disk_still_answers_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("tsconfig.json");
+    fs::write(&file, "{}").unwrap();
+    let real = fs::canonicalize(root.path()).unwrap();
+    let inputs = vouched(&[&real], vec![
+        seen(&real.join("tsconfig.json"), "read", Some("{}")),
+        seen(&real, "names", Some("tsconfig.json")),
+        seen(&real.join("tsconfig.json"), "kind", Some("file")),
+        seen(&real.join("dist"), "kind", None),
+        seen(&real.join("tsconfig.json"), "canonical", Some(&real.join("tsconfig.json").to_string_lossy())),
+    ]);
+
+    assert!(inputs.iter().all(|input| input.state != State::Unknown), "{inputs:?}");
+    assert!(inputs.iter().all(|input| holds(&real, input)));
+}
+
+#[test]
+fn what_the_disk_no_longer_answers_as_the_reading_saw_never_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let real = fs::canonicalize(root.path()).unwrap();
+    fs::write(real.join("tsconfig.json"), "{\"changed\": true}").unwrap();
+    let inputs = vouched(&[&real], vec![
+        seen(&real.join("tsconfig.json"), "read", Some("{}")),
+        seen(&real, "names", Some("other.json")),
+        seen(&real.join("tsconfig.json"), "kind", Some("directory")),
+        seen(&real.join("tsconfig.json"), "canonical", Some("/elsewhere")),
+        seen(&real.join("src/*/index.ts"), "unknown", None),
+    ]);
+
+    assert_eq!(inputs.len(), 5);
+    assert!(inputs.iter().all(|input| input.state == State::Unknown), "{inputs:?}");
 }

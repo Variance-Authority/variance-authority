@@ -68,12 +68,13 @@ beforeEach(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'help-questions-keep-')));
   temporary.push(root);
   write('package.json', JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }));
-  write('.gitignore', 'gen/\n');
+  write('.gitignore', 'gen/\nmade/\n');
   write('packages/a/package.json', JSON.stringify({ name: 'a', exports: { '.': { 'a-source': './src/index.ts', types: './src/other.ts', default: './dist/index.js' } } }));
   write('packages/a/tsconfig.json', JSON.stringify({ compilerOptions: { customConditions: ['a-source'] } }));
   write('packages/a/src/index.ts', 'export const see = 1;\n');
   write('packages/a/src/other.ts', 'export const other = 1;\n');
-  write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './gen': './gen/index.js' } }));
+  write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './gen': './gen/index.js', './made/*': './made/*.ts' } }));
+  write('packages/b/made/one.ts', 'export const one = 1;\n');
   write('packages/b/src/index.ts', "import { see } from 'a';\nexport const b = see;\n");
   git('init', '--quiet');
   git('add', '.');
@@ -98,6 +99,7 @@ describe('keeping the questions over a listing of the checkout', () => {
     ['the members', () => write('packages/c/package.json', JSON.stringify({ name: 'c', exports: './src/index.ts' }))],
     ['the custom conditions of a tsconfig', () => write('packages/a/tsconfig.json', JSON.stringify({ compilerOptions: {} }))],
     ['an ignored file an entry is probed at', () => write('packages/b/gen/index.d.ts', 'export declare const generated: number;\n')],
+    ['an ignored directory a wildcard export lists', () => write('packages/b/made/more.ts', 'export const more = 1;\n')],
   ])('publishes what a first index does when %s moved', async (_moved, edit) => {
     edit();
 

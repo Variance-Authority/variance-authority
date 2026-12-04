@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 
-// compass: variance-authority.report.agent-surface
+// compass: variance-authority.acquisition.value-subject
 
 /**
  * One look the reading of the manifests took at the disk, with what it saw.
@@ -27,7 +27,8 @@ function note(path: string, look: Observation['look'], answer?: string): void {
 }
 
 /**
- * `work`'s value, and every look it took at the disk through this module: what
+ * `work`'s value, and every look it took at the disk through this module — a
+ * member glob is not one, and the listing of the checkout stands for it: what
  * a publication keeps so that a later keep asks the disk the same again rather
  * than read the manifests.
  */
@@ -42,21 +43,28 @@ export function observing<T>(work: () => T): readonly [T, readonly Observation[]
   }
 }
 
+/** What is at `path` through links, noted: nothing when it is not there, and `other` when the disk would not say. */
 function kindOf(path: string): string | undefined {
-  const found = fs.statSync(path, { throwIfNoEntry: false });
-  return found === undefined ? undefined : found.isFile() ? 'file' : found.isDirectory() ? 'directory' : 'other';
+  let kind: string | undefined;
+  try {
+    const found = fs.statSync(path, { throwIfNoEntry: false });
+    kind = found === undefined ? undefined : found.isFile() ? 'file' : found.isDirectory() ? 'directory' : 'other';
+  } catch {
+    note(path, 'unknown');
+    return 'other';
+  }
+  note(path, 'kind', kind);
+  return kind;
 }
 
+/** Whether something is at `path`, as `fs.existsSync` answers: a path the disk would not stat is not there. */
 export function existsSync(path: string): boolean {
-  const kind = seen === undefined ? undefined : kindOf(path);
-  note(path, 'kind', kind);
-  return seen === undefined ? fs.existsSync(path) : kind !== undefined;
+  const kind = kindOf(path);
+  return kind === 'file' || kind === 'directory' || (kind === 'other' && fs.existsSync(path));
 }
 
 export function isFile(path: string): boolean {
-  const kind = kindOf(path);
-  note(path, 'kind', kind);
-  return kind === 'file';
+  return kindOf(path) === 'file';
 }
 
 export function readFileSync(path: string): string {
