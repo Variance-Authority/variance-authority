@@ -76,7 +76,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     cuts.push(one.at);
-    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }) });
+    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, cuts, request.root);

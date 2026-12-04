@@ -477,9 +477,9 @@ read the test to decide. Every other region is *unguarded*: `foreign-only` when
 only tests of other packages ran it, `loaded-only` when it ran only as its
 module loaded, `unknown` when the record cannot say, and `unwalked` when no
 test ran it. An `unwalked` row whose reach is `hole` is one a case that could
-have reached stopped before. While a suite asked about was not read, its cases
-may run any of these, so each is `unknown`: its `unread` names the suites and
-what the records read say of it. `--suite <name>` asks about that suite
+have reached stopped before. While a suite asked about was not read, or loaded
+the file without instrumenting it, its cases may run any of these, so each is
+`unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
 alone.
 
 ```bash
@@ -510,9 +510,8 @@ function or scope is refused, naming the functions the files have; ask with
 `--file` alone to see every region. Under `--since` every changed file is
 asked, and the record decides: a file it holds through its built output is
 read, and the rest are named on one line after their count, every one of
-them, since the asked files bound the list. A file a run loaded without
-instrumenting it has no line recorded, and is named on a line of its own as
-not instrumented. When no record holds any asked file, `grow` refuses as
+them, since the asked files bound the list. A file no suite instrumented has
+no line recorded, and is named on a line of its own as not instrumented. When no record holds any asked file, `grow` refuses as
 `covering` does, and when every one it holds is not instrumented, it refuses
 naming the file. `grow` reads no run history: it prints no comparison,
 freshness or gap. The last line counts the rows by kind, and the same record

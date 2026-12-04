@@ -81,7 +81,21 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(out).not.toContain('\nUnguarded:');
-    expect(out).toMatch(/ unknown function refund, package a, touched, red\n {4}no case runs it in the records read; integration was not read, and its cases may run it\n/u);
+    expect(out).toMatch(/ unknown function refund, package a, touched, red\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
+  });
+
+  it('says a region unknown, naming the suite, when another suite loaded its file without instrumenting it', async () => {
+    const bare: GrowIndex = { tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }], modules: [{ file: 'packages/a/src/pay.ts', blocks: [] }] };
+    const root = await checkout({ suites: { unit: INDEX, integration: bare } });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts') as Answer & { readonly uninstrumented: readonly string[] };
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration']);
+    expect(answer.toRead.map((row) => row.name)).toEqual(['pay']);
+    expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
+    expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(answer.uninstrumented).toEqual([]);
+    expect(out).toContain('    no case runs it in the records read; no line of it was read from integration, whose cases may run it\n');
   });
 
   it('pairs a region across suites recorded at different commits through the diff, not by its address alone', async () => {

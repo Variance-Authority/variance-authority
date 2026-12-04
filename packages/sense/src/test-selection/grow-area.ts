@@ -53,6 +53,8 @@ export interface GrowReading {
    * region of every other reading cut at this commit, as one cut's are.
    */
   readonly cut?: string;
+  /** The suite this record is of, named where a region it measured no line of is said unknown. */
+  readonly suite?: string;
 }
 
 /** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */
@@ -68,7 +70,10 @@ export interface GrowAsk {
   readonly functions?: readonly string[];
   /** How many own tests a region to read names. */
   readonly limit: number;
-  /** The suites asked about whose records were not read: their cases may run any region the records read leave without an own test. */
+  /**
+   * The suites asked about whose records were not read: their cases may run any region the records read leave
+   * without an own test. A suite that loaded a file without instrumenting it is unread for that file too.
+   */
   readonly unread?: readonly string[];
 }
 
@@ -94,8 +99,9 @@ export interface GrowRegion {
   /** The regions inside it the record says the same of, read as part of it. */
   readonly branches: number;
   /**
-   * For a region the records read leave without an own test, while a suite asked about was not read:
-   * those suites, and what the records read say of it. Its kind is then `unknown`.
+   * For a region the records read leave without an own test, while a suite asked about measured no line of
+   * its file, not read or loading it uninstrumented: those suites, and what the records read say of it. Its
+   * kind is then `unknown`.
    */
   readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
@@ -199,6 +205,10 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   const cases = new Set(all.filter((row) => row.touched).flatMap((row) => row.callers!.map(declaredCaseKey)));
   const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
 
+  const unreadOf = (file: string): readonly string[] => [...new Set([
+    ...ask.unread ?? [],
+    ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && change.recorded && change.regions.length === 0) ? [reading.suite ?? `reading ${at + 1}`] : []),
+  ])];
   const said = kept.map((row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
@@ -210,8 +220,9 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       const mine = row.callers!.filter((test) => own(test, row.file));
       return { region: { ...base, own: mine.length }, home: false, cited: byNearestFile(mine).slice(0, ask.limit) };
     }
-    // A suite not read may run what the records read do not: absent is not empty.
-    const unread = (ask.unread ?? []).length === 0 ? {} : { kind: 'unknown' as const, unread: { suites: ask.unread!, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
+    // A suite that measured no line of the file may run what the records read do not: absent is not empty.
+    const suites = unreadOf(row.file);
+    const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
     return {
       region: {
         id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base, ...unread,
