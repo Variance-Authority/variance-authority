@@ -204,11 +204,8 @@ impl Keep<'_> {
         if let Some((_, setting)) = settings.iter().find(|(same, _)| !same) {
             return Stands::Not(format!("{setting} is not the one the last fold read"));
         }
-        if !publication_inputs::all_hold(self.checkout, &inputs.disk) {
-            let moved = inputs.disk.iter().find(|input| !publication_inputs::holds(self.checkout, input));
-            // Each was checked once already: one that holds now moved back while it was asked.
-            let path = moved.map_or("a file", |input| input.path.as_str());
-            return Stands::Not(format!("{path} moved, which the last fold read outside git's listing"));
+        if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
+            return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
         let answered = inputs.listed.par_iter().all(|asked| {

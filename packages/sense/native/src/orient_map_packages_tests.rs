@@ -179,5 +179,7 @@ fn a_main_deleted_while_its_manifest_stays_updates_the_map_in_part_and_equals_a_
     layer(&index, &base, &[], Vec::new(), &["packages/ui/ui4/src/index.ts"]);
     in_part(&scanned, &root, &index);
 
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(again.kept, "the update noted what the entries ask of git's listing now: {}", again.line);
     as_fresh(&scanned, &root, &index);
 }
