@@ -45,6 +45,7 @@ pub struct RegionEffects {
 
 /// The functions of `source` that write module state or read the clock, a
 /// random source or `fetch` directly; `null` when it does not parse.
+/// bound: the functions of the one file the caller names
 #[napi(js_name = "regionEffects", catch_unwind)]
 pub fn region_effects(source: String, file: String) -> Option<Vec<RegionEffects>> {
     effects_of(&source, &file)

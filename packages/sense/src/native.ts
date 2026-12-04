@@ -15,7 +15,7 @@
 import type { EdgeKind, FileRecord } from '@variance-authority/core/relate';
 import type { Parsed } from './cache.js';
 import type { ConditionDefinitions } from './condition-definitions.js';
-import type { RegionEffects } from './test-selection/grow-area.js';
+import type { NativeRegionEffects } from './test-selection/region-effects.js';
 import type { Digest } from '@variance-authority/core/format';
 import type { NativeInstrumented, NativePlaced } from './instrument/spliced.js';
 import { keyFor, parseWay } from './files.js';
@@ -166,11 +166,9 @@ export interface NativeCheckoutText {
   readonly unread?: string | null;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths, NativeRegionEffects {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
-  /** The functions of a module that write module state or read the clock, a random source or `fetch` directly, or `null` when it does not parse: `native/src/region_effects.rs`. */
-  regionEffects?(source: string, file: string): RegionEffects[] | null;
   /**
    * `instrument()`'s walk and splice, or `null` for a source that does not
    * parse. With a `module`, the header reporting under it is in the text.

@@ -12,6 +12,12 @@ import { native } from '../addon.js';
 import { whyAbsent } from './native-modules.js';
 import type { RegionEffects } from './grow-area.js';
 
+/** The addon's reading of one module, `native/src/region_effects.rs`. */
+export interface NativeRegionEffects {
+  /** The functions of a module that write module state or read the clock, a random source or `fetch` directly, or `null` when it does not parse. */
+  regionEffects?(source: string, file: string): RegionEffects[] | null;
+}
+
 /** Each of `files` under `root` with its functions that write module state or read the clock, a random source or `fetch` directly. */
 export function regionEffects(root: string, files: readonly string[]): ReadonlyMap<string, readonly RegionEffects[]> {
   const read = native()?.regionEffects;
