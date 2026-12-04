@@ -233,7 +233,7 @@ describe('`variance index` on an opted-in checkout whose merge base moved', () =
     expect((await readPublishedSources(path)).records).toEqual(await coldRecords(home, clone));
   });
 
-  it('places nothing, records nothing and says nothing when the download stops part way, and fetches on the next run', async () => {
+  it('places nothing, records nothing and says nothing when the download stops part way, and fetches on the next run what a cold index holds', async () => {
     const { ci, origin, first } = await ciPublished(home, true);
     const clone = await freshClone(origin);
     await updateSourceIndex(clone, { fetch: fetchFromMainline });
@@ -254,6 +254,7 @@ describe('`variance index` on an opted-in checkout whose merge base moved', () =
     expect((await readdir(`${path}.fetched`).catch(() => [])).filter((name) => name.endsWith('.bin'))).toEqual([]);
     asked.stopAfter = undefined;
     expect((await updateSourceIndex(clone, layered)).fetched).toBe(`main's at ${moved.slice(0, 12)}`);
+    expect((await readPublishedSources(path)).records).toEqual(await coldRecords(home, clone));
   });
 
   it('asks the share nothing and writes nothing on a run where the merge base has not moved', async () => {
