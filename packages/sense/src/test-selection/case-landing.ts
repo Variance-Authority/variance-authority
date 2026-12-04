@@ -293,7 +293,8 @@ export function unansweredOver(
 /**
  * The case sections of `record` once a landing lays its shards' cases into it, and what that did. Each shard is laid over the sections
  * the record held but its last run's checks, which a landing never carries, as the run it was, in the order the shards were named; their
- * attempts are laid once, as one run's ({@link layAttempts}). Nothing is written here: the landing writes the sections under the record's lock.
+ * attempts are laid once, as one run's ({@link layAttempts}), over the cases each shard's last-run layer names ({@link casesRanBy}): a shard
+ * whose record names no last run is credited with none, so its attempts are not kept and its cases are not named. Nothing is written here: the landing writes the sections under the record's lock.
  */
 export async function landCases(
   record: string,
@@ -339,7 +340,7 @@ export async function landCases(
         recorded.set(file, text);
       }
       // The landing's last-run layer and its attempts are laid over this one answer.
-      const own = casesRanBy(kept, fresh.tests, run.tests);
+      const own = casesRanBy(kept);
       for (const id of own) ran.add(id);
       tests.push(...run.tests);
       tried.push({ section: kept.attempts, index: fresh.bytes, ran: own });
@@ -363,15 +364,13 @@ export async function landCases(
 /**
  * The cases a shard ran: those its own last-run layer names, never every case
  * of its files, since shards may split one file's cases between them. A shard
- * whose record names no last run, as one that crossed a checkout does, ran the
- * cases its index holds of the files its run names, as `lastRunOf` and
- * `indexRunOf` name its files.
+ * whose record names no last run, as one that crossed a checkout does, ran none
+ * that the landing can name, as the combine reads it: its index may hold cases
+ * it only carried, and crediting them would let a carried attempt beat the
+ * record's and name in the last-run layer a case nobody ran.
  */
-function casesRanBy(kept: CaseSections, tests: readonly ExecutionTest[], files: readonly Pick<CoverageTest, 'file'>[]): readonly string[] {
-  const named = lastCaseRunOf(kept)?.cases;
-  if (named !== undefined) return named;
-  const ran = new Set(files.map((test) => test.file));
-  return tests.flatMap((test) => (ran.has(test.file) ? [test.id] : []));
+function casesRanBy(kept: CaseSections): readonly string[] {
+  return lastCaseRunOf(kept)?.cases ?? [];
 }
 
 /**
