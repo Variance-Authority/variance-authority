@@ -145,7 +145,7 @@ export {
   type TimedTestFile,
 } from './recorded-durations.js';
 export { recordedTrace, type RecordedTrace, type TracedCase, type TracedFile, type TracedPhase } from './recorded-trace.js';
-export { recordedAttempts, retriedIn, type RecordedAttempts, type RetriedCase } from './recorded-attempts.js';
+export { UNREPORTED, failedAttempt, recordedAttempts, recordedEnds, retriedIn, unpassedAttempt, type RecordedAttempts, type RecordedEnds, type RetriedCase } from './recorded-attempts.js';
 export { recordedChecks, type RecordedChecks } from './recorded-checks.js';
 export type { ChecksScope } from './test-selection/checks-record.js';
 export { type DurationScope, type ScopeCounts } from './recorded-scope.js';

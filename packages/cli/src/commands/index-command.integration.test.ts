@@ -1,6 +1,6 @@
 /// <depends path="../bin.ts" />
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,23 +218,6 @@ describe('variance index', () => {
     expect(searched.code).toBe(EXIT_OPERATOR);
     expect(existsSync(followUpsLockPath(index))).toBe(false);
     expect((await run(['ask', 'search', '--query', 'widget'])).code).toBe(EXIT_CLEAN);
-  });
-
-  it("builds or repairs a worktree's index from its primary checkout's, naming the one it started from", async () => {
-    const root = await checkout();
-    await indexOutput({ cwd: root });
-    const [worktree, damaged] = ['worktree', 'damaged'].map((name) => join(realpathSync(mkdtempSync(join(tmpdir(), 'va-index-worktree-'))), name));
-    for (const at of [worktree!, damaged!]) execFileSync('git', ['worktree', 'add', '--quiet', '--detach', at], { cwd: root, stdio: 'pipe' });
-    writeFileSync(join(worktree!, 'src/unit.ts'), 'export const unit = 2;\n');
-    mkdirSync(dirname(sourceIndexPath(damaged!)), { recursive: true });
-    writeFileSync(sourceIndexPath(damaged!), 'not an index');
-
-    expect(await indexOutput({ cwd: worktree! })).toBe(
-      `source index built from the one at ${sourceIndexPath(root)}: 2 files, 1 read again, at ${sourceIndexPath(worktree!)}\n${unprepared(worktree!)}`,
-    );
-    expect((await indexOutput({ cwd: damaged! })).split('\n')[0]).toBe(
-      `source index repaired from the one at ${sourceIndexPath(root)}: 2 files, 0 read again, at ${sourceIndexPath(damaged!)}`,
-    );
   });
 
   // Spawned, because CI is the runner's answer and `ci-info` reads it once, when

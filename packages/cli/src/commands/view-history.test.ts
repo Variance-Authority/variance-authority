@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their
 // writers, which only a recording run calls, so this writes a record the way
 // that run does.
-import { encodeRecordedAttempts } from '../../../sense/src/test-selection/attempts-record.js';
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { frame } from '../share-entries.js';
 import { historyOf, summaryOf } from './view-history.js';
@@ -26,7 +26,7 @@ const MAIN = { kind: 'mainline', name: 'main' } as const;
 const IN_GIT = async (kept: ReadonlySet<string>) => [C0, C1, C2, C3].filter((commit) => kept.has(commit));
 
 /** A record of two test files, the second's cases with one retried once. */
-function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly stray?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean } = {}): Uint8Array {
+function record(durations: readonly [number, number], options: { readonly retried?: boolean; readonly untimed?: boolean; readonly gap?: boolean; readonly refunds?: boolean; readonly attempts?: Uint8Array } = {}): Uint8Array {
   const coverage = encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture',
@@ -50,13 +50,12 @@ function record(durations: readonly [number, number], options: { readonly retrie
       modules: [],
     }),
     ...(options.retried === true
-      ? { attempts: encodeRecordedAttempts([
+      ? { attempts: attemptsSection([
           options.untimed === true ? { case: 'p', attempt: 1, ended: 'failed' } as const : { case: 'p', attempt: 1, ended: 'failed', duration: 31 } as const,
           { case: 'p', attempt: options.gap === true ? 3 : 2, ended: 'passed', duration: 8 },
           ...(options.refunds === true ? [{ case: 'r', attempt: 1, ended: 'failed', duration: 50 } as const, { case: 'r', attempt: 2, ended: 'passed', duration: 9 } as const] : []),
-          ...(options.stray === true ? [{ case: 'gone', attempt: 1, ended: 'failed', duration: 5 } as const, { case: 'gone', attempt: 2, ended: 'passed', duration: 5 } as const] : []),
-        ]) }
-      : {}),
+        ], ['a', 'p', 'r']) }
+      : options.attempts === undefined ? {} : { attempts: options.attempts }),
   });
 }
 
@@ -101,10 +100,6 @@ describe('one record, summarised', () => {
     ]);
   });
 
-  it('refuses a record whose attempts name a case it does not hold, as sense does', () => {
-    expect(() => summaryOf(record([12, 30], { retried: true, stray: true }))).toThrow(/a case the record does not hold: gone/u);
-  });
-
   it('says nothing of the time lost where an earlier attempt kept no time, rather than counting it as none', () => {
     expect(summaryOf(record([12, 30], { retried: true, untimed: true })).retried).toEqual([{ name: 'checkout > pays', file: 'test/pay.test.ts' }]);
   });
@@ -115,6 +110,14 @@ describe('one record, summarised', () => {
 
   it('says nothing of retries where the record kept no attempts', () => {
     expect(summaryOf(record([12, 30]))).not.toHaveProperty('retried');
+  });
+
+  it('summarises a record whose attempts section this build does not read, and says nothing of its retries', () => {
+    const v1 = Buffer.from(`${JSON.stringify({ version: 1, attempts: [{ case: 'p', attempt: 1, ended: 'failed' }, { case: 'p', attempt: 2, ended: 'passed' }] })}\n`);
+    const summary = summaryOf(record([12, 30], { attempts: v1 }));
+
+    expect(summary).toEqual(summaryOf(record([12, 30])));
+    expect(summary).not.toHaveProperty('retried');
   });
 });
 

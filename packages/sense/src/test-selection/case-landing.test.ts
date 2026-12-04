@@ -69,11 +69,13 @@ function commitOf(files: Readonly<Record<string, string>>): string {
 
 const whole = (file: string) => ({ file, complete: true });
 
-/** A shard's record, carrying the cases its seam kept. */
-async function shard(name: string, cases: Uint8Array, eyes?: EyesSection, readings?: ReadingsShape): Promise<string> {
+/** A shard's record, carrying the cases its seam kept and a last-run layer naming `ran`, or none when `ran` is `undefined`. */
+async function shard(name: string, cases: Uint8Array, eyes?: EyesSection, readings?: ReadingsShape, ran?: readonly string[]): Promise<string> {
   const at = join(root, name);
+  const files = [...new Set(ran?.map((id) => id.split(' > ')[0]!))];
   await writeTestCoverage(at, { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
     index: cases,
+    ...(ran === undefined ? {} : { last: Buffer.from(JSON.stringify({ commit: 'c0ffee', at: '2026-12-04T00:00:00.000Z', files, cases: ran })) }),
     ...(eyes === undefined ? {} : { eyes: encodeRecordedEyes(eyes) }),
     ...(readings === undefined ? {} : { readings: sectionOf(readings) }),
   });
@@ -104,8 +106,8 @@ afterEach(async () => {
 describe('landCases', () => {
   it('lays each shard\'s case index over the sections the record held, as the runs they were', async () => {
     // Shard 1 re-recorded `b`, whose case now calls `gamma`; shard 2 recorded `c`, which the index never had.
-    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'] }));
-    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }));
+    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'] }), undefined, undefined, ['b.test.ts > two']);
+    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }), undefined, undefined, ['c.test.ts > three']);
 
     // Both recorded `src/shared.ts` from the text the index was cut from: no edit, so every held case stays where it stood.
     const same = [{ file: 'src/shared.ts', sourceDigest: 'v1:base' }];
@@ -160,8 +162,8 @@ describe('landCases', () => {
 
   it('names no case of the last run that a later shard retired by finishing its file again', async () => {
     // Both shards ran `c`; the second finished it without `c.test.ts > gone`, so the index no longer holds that case.
-    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > gone': ['beta'] }));
-    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }));
+    const first = await shard('shard-1.bin', index({ 'b.test.ts > two': ['gamma'], 'c.test.ts > gone': ['beta'] }), undefined, undefined, ['b.test.ts > two', 'c.test.ts > gone']);
+    const second = await shard('shard-2.bin', index({ 'c.test.ts > three': ['alpha'] }), undefined, undefined, ['c.test.ts > three']);
 
     const { sections } = await landCases(record, previous, root, [
       { path: first, coverage: { commit: 'c0ffee', tests: [whole('b.test.ts'), whole('c.test.ts')] } },

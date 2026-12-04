@@ -6,8 +6,8 @@
 //! A counted file is one the chain holds a record of, git lists, a package
 //! owns, and git does not mark output (`counted_in` in `orient_map_inputs.rs`,
 //! `finish` in `orient_map_read.rs`). Each moved file is asked the first three
-//! again, by the fold's own rule. Which package owns a path stands for a file counted or marked
-//! before, since a manifest that moved refuses the update first. Only a file
+//! again, by the fold's own rule, over the packages as they stand now
+//! (`orient_map_packages.rs` moved them first when a manifest did). Only a file
 //! new to both is asked git whether it is output; a file whose marks moved
 //! because git began tracking it is not, and the keep before this update
 //! decides it (left open in #2034).
@@ -55,8 +55,10 @@ pub(super) struct Resolving<'a> {
 }
 
 /// Count the moved files again and number the graph around those that came
-/// or went; `None` when every moved file stays as counted as it was.
-pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot: &Listed, moved: &[String], resolving: Resolving) -> Result<Option<Recounted>, Refused> {
+/// or went; `None` when every moved file stays as counted as it was, unless
+/// the packages moved (`repackaged`), when the entries are resolved again
+/// and every walk runs whatever the count did.
+pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot: &Listed, moved: &[String], resolving: Resolving, repackaged: bool) -> Result<Option<Recounted>, Refused> {
     let found = |list: &[String], path: &str| list.binary_search_by(|probe| code_unit(probe, path)).ok();
     let (mut removed, mut unmade, mut asked) = (Vec::new(), Vec::new(), Vec::new());
     {
@@ -77,7 +79,7 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
             }
         }
     }
-    if removed.is_empty() && unmade.is_empty() && asked.is_empty() {
+    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged {
         return Ok(None);
     }
     let paths: Vec<&str> = asked.iter().map(|&(path, _)| path).collect();
@@ -109,9 +111,11 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     if let Some((entries, _)) = &resolved {
         entries_moved = *entries != state.graph.entries;
         state.graph.entries.clone_from(entries);
+    } else if repackaged {
+        state.graph.entries = vec![Vec::new(); state.manifests.len()];
     }
     Ok(Some(Recounted {
-        moved: !came_or_went.is_empty() || entries_moved || made_moved,
+        moved: !came_or_went.is_empty() || entries_moved || made_moved || repackaged,
         added,
         emptied,
         listed,
@@ -154,7 +158,7 @@ fn renumber(state: &mut State, removed: &[usize], added: &[(String, u32)], by_pa
     let graph = &mut state.graph;
     let gone: HashSet<usize> = removed.iter().copied().collect();
     let catalogued: HashSet<usize> = graph.catalogued.iter().copied().collect();
-    let emptied: Vec<u32> = removed.iter().map(|&at| graph.owner[at]).collect();
+    let emptied: Vec<u32> = removed.iter().map(|&at| graph.owner[at]).filter(|&owner| owner != NO_OWNER).collect();
     let listed = removed.iter().any(|&at| !graph.test[at] || catalogued.contains(&at));
     let old = graph.paths.len();
     let mut paths: Vec<String> = graph.paths.iter().enumerate().filter(|(at, _)| !gone.contains(at)).map(|(_, path)| path.clone()).chain(added.iter().map(|(path, _)| path.clone())).collect();
@@ -216,6 +220,6 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner, &resolvers);
     drop(resolvers);
     let entries = kept_entries(declared, &kept, &state.shown, by_path);
-    let inputs = resolving.kept.and_then(|kept| notes.inputs(attributes.is_some() && !resolving.unmarked, kept.env.clone(), kept.tsconfig.clone()));
+    let inputs = resolving.kept.and_then(|kept| notes.inputs(attributes.filter(|_| !resolving.unmarked), kept.env.clone(), kept.tsconfig.clone()));
     (entries, inputs)
 }

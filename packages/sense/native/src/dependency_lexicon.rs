@@ -214,10 +214,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
 
     let sites_file = Path::new(&sites_path);
     let wrote = match chain.as_ref() {
-        None => {
-            if let Err(error) = fs::remove_file(sites_file) { if error.kind() != std::io::ErrorKind::NotFound { return Err(failed(error)); } }
-            Wrote::None
-        }
+        None => Wrote::None,
         Some(chain) => match state.as_ref().filter(|state| based(state) && state.internal == digest) {
             Some(state) if seen(state) => Wrote::Held,
             Some(state) => match sites::increment(&index, chain, base, state, &internal_names) {
@@ -244,12 +241,13 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
     // Manifests no reading used leave every row as it was, so only their stamps are taken again.
     let settled = kept.filter(|catalogue| covered && !moved.is_empty() && only_manifests && moved.iter().all(|at| catalogue.read(at) == Some(false)));
-    if let Some(catalogue) = settled {
-        let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
-        let stamped = stamps::held_as(root_path, paths, &compared, &standing);
-        sites::publish(Path::new(&path), &catalogue.restamped(&stamped)).map_err(failed)?;
-    }
     if covered && kept.is_some() && (moved.is_empty() || settled.is_some()) {
+        let _writing = writing(&index)?;
+        if let Some(catalogue) = settled {
+            let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
+            let stamped = stamps::held_as(root_path, paths, &compared, &standing);
+            sites::publish(Path::new(&path), &catalogue.restamped(&stamped)).map_err(failed)?;
+        }
         written(&wrote, sites_file, seen_end, source.as_deref())?;
         let summary = catalogue.as_ref().map(Catalogue::summary).unwrap_or_default();
         return Ok(LexiconRefresh { restamped: settled.map_or(0, |_| moved.len() as u32), ..refreshed(summary, if settled.is_some() { "restamped" } else { "kept" }, appended, rebuilt_whole, summary[2], None) });
@@ -263,6 +261,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
     let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, tsconfig);
+    let _writing = writing(&index)?;
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file, seen_end, source.as_deref())?;
     Ok(refreshed(made.summary, "made", appended, rebuilt_whole, reused, Some(unresolved)))
@@ -274,13 +273,23 @@ fn rebuilt(index: &str, chain: &[crate::index_chain::Reference], base: usize, in
     Ok(Wrote::Rebuilt(bytes, writer))
 }
 
-/// Write what the requests file is to hold, once the catalogue that covers it stands.
+/// The writer lock of the source index at `index`, which every publication beside it is written under: the
+/// catalogue and its requests file are written as one, and a reader holding it sees both of one refresh.
+fn writing(index: &str) -> napi::Result<crate::log::Locked> {
+    if let Some(parent) = Path::new(index).parent() { fs::create_dir_all(parent).map_err(failed)?; }
+    crate::log::Locked::at(index, crate::log::Over::Anything).map_err(failed)?.ok_or_else(|| failed("a lock over anything is always held"))
+}
+
+/// Write what the requests file is to hold, once the catalogue that covers it stands; with no chain, there is none.
 fn written(wrote: &Wrote, file: &Path, seen_end: usize, source: Option<&str>) -> napi::Result<()> {
     let end = match wrote {
         Wrote::Appended(end, writer) => { sites::append(file, *end, writer.bytes()).map_err(failed)?; end + writer.bytes().len() }
         Wrote::Rebuilt(bytes, _) => { sites::publish(file, bytes).map_err(failed)?; bytes.len() }
         Wrote::Held => seen_end,
-        Wrote::None => return Ok(()),
+        Wrote::None => return match fs::remove_file(file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(failed(error)),
+            _ => Ok(()),
+        },
     };
     source.map_or(Ok(()), |source| sites::append(file, end, &sites::source_marker(source)).map_err(failed))
 }

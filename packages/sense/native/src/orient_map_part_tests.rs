@@ -291,7 +291,8 @@ fn a_file_that_moves_between_the_tests_side_and_the_shipped_side_rewrites_the_sh
     };
     update(&index, &base, &[helper(), test()]);
     let added = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert_eq!((added.derived, added.refused.as_deref()), (None, Some("a package's name or what it offers moved")), "the manifest moved, so the map folds");
+    assert_eq!((added.derived, added.refused.as_deref()), (Some(1), None), "a manifest that starts offering its index updates the map in part");
+    as_fresh(&scanned, &root, &index);
     let tests_side = payload(&index);
     let shipped = |index: &str| crate::orient_map_shipped::orient_shipped(index.to_owned()).unwrap().unwrap().files;
     assert!(!shipped(&index).contains(&"packages/ui/ui1/src/helper.ts".to_owned()));
@@ -476,3 +477,6 @@ fn a_file_git_starts_listing_leaves_the_map_a_fresh_fold_makes() {
 
 #[path = "orient_map_counted_tests.rs"]
 mod counted;
+
+#[path = "orient_map_packages_tests.rs"]
+mod packages;

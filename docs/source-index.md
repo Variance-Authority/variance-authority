@@ -57,22 +57,23 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   metadata, such as a compaction or a file touched without a change, keeps the
   map and binds it to the new index. So does an update whose changed files
   hold the same lines and the same imports as before. Any other edit to files
-  the map already counts, a file added to a package or deleted from one, and
-  a `package.json` that keeps its name and what it offers, updates the map
-  from what moved: only those files, and the files that import one that came
-  or went, are read again, only the packages they sit in are derived again, the steps over the
+  the map already counts, a file added to a package or deleted from one, a
+  package added, deleted or renamed, and any other `package.json` change,
+  updates the map from what moved: only those files, the files that import
+  one that came or went, and the files under a package that came or went or
+  that request its name, are read again, only the packages they sit in are
+  derived again, the steps over the
   whole package graph run only when a package's sums or its declared
   dependencies moved, and a `package.json` field the map does not read, or
   a workspace glob, rewrites only the small files that name what the map was
   folded from. The map is one file, so a page that changed, or a package's
   closure, rewrites it whole. The line then says how much, as `updated from
   what moved: packages derived again: 1, pages changed: 0, files rewritten:
-  map, state, basis, head`. A package added or renamed, a git attributes file
+  map, state, basis, head`. A git attributes file
   that changed, git starting or stopping listing a file the index holds, and
   an index whose working layer was folded into its base, and an added file
   git did not say whether it marks generated, fold the map again, and the
-  line says which, as `folded whole, because a package's name or what
-  it offers moved`. With nothing to fold, the line
+  line says which, as `folded whole, because a .gitattributes moved`. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none
@@ -276,7 +277,15 @@ A git worktree keeps its own index under
 `<primary digest>` names the checkout it was cut from. Its first `variance
 index` starts from the index of another checkout of the repository, its primary
 checkout's first, and reads only the files that differ from it, as an update
-would, and says which index it started from. A record that holds a parse stands
+would, and says which index it started from. The code map, the dependency
+lexicon and the questions start from the ones beside that index too, each whole
+or not at all, and never over one the worktree holds already: each is then
+kept, or updated from what differs, as after an edit, and the line of each says
+which. The questions have no partial update, so they are published again
+where the files differ. A worktree whose git reads attributes from other files,
+such as its own `core.attributesFile` set with `git config --worktree`, makes
+its code map as it would with nothing to start from.
+A record that holds a parse stands
 only where the parse store that checkout fills holds the same parse of the
 blob, so a file the other checkout edited without telling git is read again
 here. That store is read where this run would find it, and never written, and a file

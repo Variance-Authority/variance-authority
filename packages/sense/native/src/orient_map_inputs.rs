@@ -29,9 +29,8 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     let folded = fold(layers);
     let records = folded.len() as u32;
     let owners = owners(root, paths);
-    let (order, shown) = shown(&owners);
-    let mut by_name: Vec<u32> = (0..owners.packages.len() as u32).collect();
-    by_name.sort_by(|&a, &b| crate::order::code_unit(&shown[a as usize], &shown[b as usize]));
+    let (order, shown) = shown(&owners.packages);
+    let by_name = by_name(&shown);
     let mut index = vec![0u32; owners.packages.len()];
     for (at, &owner) in by_name.iter().enumerate() { index[owner as usize] = at as u32; }
     // Each file folded holds a record; whether it is output is asked later (`finish`).
@@ -50,6 +49,26 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     Start { owners, crossings, entries, records, order, shown, by_name, index }
 }
 
+/// The packages in code-unit order of the name each is shown by: the order
+/// the map numbers them in.
+pub(crate) fn by_name(shown: &[String]) -> Vec<u32> {
+    let mut by_name: Vec<u32> = (0..shown.len() as u32).collect();
+    by_name.sort_by(|&a, &b| crate::order::code_unit(&shown[a as usize], &shown[b as usize]));
+    by_name
+}
+
+/// `packages`, in directory order, numbered as the map numbers them: in
+/// `by_name` order, each with the name it is shown by.
+pub(crate) fn numbered(packages: Vec<crate::package_owners::Package>, shown: &[String], by_name: &[u32]) -> (Vec<crate::package_owners::Package>, Vec<crate::orient_map_read::Named>) {
+    let mut taken: Vec<Option<crate::package_owners::Package>> = packages.into_iter().map(Some).collect();
+    let manifests: Vec<crate::package_owners::Package> = by_name.iter().map(|&owner| taken[owner as usize].take().expect("each package once")).collect();
+    let shown = by_name
+        .iter()
+        .zip(&manifests)
+        .map(|(&owner, package)| crate::orient_map_read::Named { name: shown[owner as usize].clone(), directory: package.directory.clone() })
+        .collect();
+    (manifests, shown)
+}
 
 /// The package a file is counted in before output is set apart: git lists
 /// it, the chain holds its record, and a package owns it. `listed` is the
@@ -83,18 +102,23 @@ impl<'a> Notes<'a> {
     }
 
     /// Note the files git reads its attributes from, which decide what it
-    /// marks output; `None` when nothing is noted or they could not be named.
-    pub(crate) fn attributes(&self, root: &str) -> Option<()> {
+    /// marks output, and name them as checkouts of one repository compare
+    /// them (`held_listing::attribute_sources`); `None` when nothing is noted
+    /// or they could not be named.
+    pub(crate) fn attributes(&self, root: &str) -> Option<Vec<String>> {
         let seen = self.seen.as_ref()?;
-        crate::held_listing::attribute_inputs(root)?.iter().for_each(|input| seen.disk(input, Look::Whole));
-        Some(())
+        let inputs = crate::held_listing::attribute_inputs(root)?;
+        inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
+        Some(crate::held_listing::attribute_sources(self.checkout, &inputs))
     }
 
-    /// What was noted, as the inputs a keep checks; `None` when nothing was
-    /// noted or the reading is not `vouched` for.
-    pub(crate) fn inputs(&self, vouched: bool, env: String, tsconfig: String) -> Option<Inputs> {
-        let seen = self.seen.as_ref().filter(|_| vouched)?;
+    /// What was noted, as the inputs a keep checks, with the `attributes`
+    /// sources the marks were read from; `None` when nothing was noted or the
+    /// reading is not vouched for, which no `attributes` says.
+    pub(crate) fn inputs(&self, attributes: Option<Vec<String>>, env: String, tsconfig: String) -> Option<Inputs> {
+        let seen = self.seen.as_ref()?;
+        let attributes = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed })
+        Some(Inputs { env, tsconfig, disk, listed, attributes })
     }
 }

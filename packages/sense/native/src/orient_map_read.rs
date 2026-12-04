@@ -170,13 +170,7 @@ pub(crate) fn read(
 pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> (Read, State) {
     let Start { owners, mut crossings, entries, records, shown, by_name, .. } = start;
     let by_path = ByPath::new();
-    let mut taken: Vec<Option<Package>> = owners.packages.into_iter().map(Some).collect();
-    let manifests: Vec<Package> = by_name.iter().map(|&owner| taken[owner as usize].take().expect("each package once")).collect();
-    let shown: Vec<Named> = by_name
-        .iter()
-        .zip(&manifests)
-        .map(|(&owner, package)| Named { name: shown[owner as usize].clone(), directory: package.directory.clone() })
-        .collect();
+    let (manifests, shown) = crate::orient_map_inputs::numbered(owners.packages, &shown, &by_name);
 
     join_parses(layers, &mut crossings);
     let mut files: Vec<File> = crossings.par_iter().map(|crossing| requests(layers, crossing)).collect();

@@ -7,12 +7,13 @@
  * through the record reading `covering` shares (`covering-read.ts`);
  * `growArea` decides what each region licenses, `growRefusal` whether the
  * area licenses nothing, and `citedTests` says where each cited test is
- * declared. This file reads the arguments and calls them. Nothing runs.
+ * declared. This file reads the arguments and calls them, and `grow --closes`
+ * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { growArea, type GrowArea } from '@variance-authority/sense/test-selection';
+import { growArea, type GrowArea, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
-import { citedTests, growReadings, packagesOf, type GrowTest } from './grow-readings.js';
+import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
 export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
@@ -23,13 +24,26 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
 
-/** Read the area from every record the question names, and say what each region licenses. */
-export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { area, readings, read, records, refused } = await growReadings(request);
-  const unread = refused.map((one) => one.suite);
-  const said = growArea(readings, { packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread });
+/** The area as every record the question names reads it, what `growArea` was asked, and what it says. */
+export interface AreaRead extends GrowReadings {
+  readonly ask: GrowAsk;
+  readonly said: GrowArea;
+}
+
+/** Every suite's reading of the area, and what `growArea` says of it, refused as `grow` refuses it. */
+export async function readArea(request: ParsedGrow): Promise<AreaRead> {
+  const read = await growReadings(request);
+  const { area, readings, records, refused } = read;
+  const ask: GrowAsk = { packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite) };
+  const said = growArea(readings, ask);
   const refusal = growRefusal(said, area, readings, records);
   if (refusal !== undefined) throw refusal;
+  return { ...read, ask, said };
+}
+
+/** Read the area from every record the question names, and say what each region licenses. */
+export async function grow(request: ParsedGrow): Promise<Grow> {
+  const { read, refused, said } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
   return { read, ...rest, tests: citedTests(request.root, tests), refused };
 }

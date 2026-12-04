@@ -137,6 +137,21 @@ pub(crate) fn attribute_inputs(root: &str) -> Option<Vec<PathBuf>> {
     Some(inputs)
 }
 
+/// `inputs`, from [`attribute_inputs`], as checkouts of one repository compare them: each where it resolves, spelled
+/// relative to `checkout` where it lies inside it outside `.git`, absolute otherwise, in code-unit order. A file
+/// named relative to the top of the worktree is then the same source in every checkout, and a worktree's own
+/// configuration is no other checkout's.
+pub(crate) fn attribute_sources(checkout: &Path, inputs: &[PathBuf]) -> Vec<String> {
+    let real = std::fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_owned());
+    let mut sources: Vec<String> = inputs.iter().map(|input| {
+        let at = std::fs::canonicalize(input).unwrap_or_else(|_| input.clone());
+        crate::path::checkout_spelling(&at, &[&real, checkout])
+    }).collect();
+    sources.sort_by(|a, b| crate::order::code_unit(a, b));
+    sources.dedup();
+    sources
+}
+
 fn stamped(inputs: &[PathBuf]) -> Vec<(String, Option<Stamp>)> {
     inputs.iter().map(|input| (input.to_string_lossy().into_owned(), stamp(input))).collect()
 }

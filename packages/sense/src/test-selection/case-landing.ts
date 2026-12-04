@@ -12,11 +12,12 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { layCaseRun, layerBefore } from './case-layer.js';
-import { landAttempts, layAttempts, readableAttempts, type RecordedAttempt, type ShardAttempts } from './attempts-record.js';
+import type { RecordedAttempt } from './attempts-record.js';
+import { layAttempts, type AttemptsRun } from './attempts-kept.js';
 import { inputsIn } from './case-readings.js';
 import { caseSectionsAt, withoutChecks, type CaseSections } from './case-record.js';
 import { lastCaseRunOf, type LastCaseRun } from './case-last-run.js';
-import { decodeExecutionIndex, decodeExecutionTests } from './execution-format.js';
+import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetExecutionIndex } from './execution-set-format.js';
 import { layEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { editsBetween, type Edit } from './region-edit.js';
@@ -34,7 +35,7 @@ export interface LaidRun {
   readonly modules?: readonly Pick<CoverageModule, 'file' | 'sourceDigest'>[];
   /** What each test file the run recorded ran over, as `inputsOf` digests it; absent when the run measured nothing. */
   readonly inputs?: ReadonlyMap<string, string>;
-  /** How each attempt of a case the run retried ended, none when it retried none; absent when the run kept no attempts. */
+  /** How each attempt of each case the run ran ended, one row for a case run once; absent when the run kept no attempts. */
   readonly attempts?: readonly RecordedAttempt[];
 }
 
@@ -179,7 +180,10 @@ export async function layCases(
     cases: last,
   };
   const journals = layEyes(previous.eyes, eyes, () => cases, announced);
-  const attempts = layAttempts(previous.attempts, run.attempts, () => cases, announced);
+  // A run that kept no attempts lays none: absent is not "none retried".
+  const attempts = run.attempts === undefined
+    ? undefined
+    : layAttempts(previous.attempts, previous.index, [{ attempts: run.attempts, ran: [...announced] }], merged);
   return {
     index: merged,
     last: spelledLast(named, cases),
@@ -289,7 +293,8 @@ export function unansweredOver(
 /**
  * The case sections of `record` once a landing lays its shards' cases into it, and what that did. Each shard is laid over the sections
  * the record held but its last run's checks, which a landing never carries, as the run it was, in the order the shards were named; their
- * attempts are laid once, as one run's ({@link landAttempts}). Nothing is written here: the landing writes the sections under the record's lock.
+ * attempts are laid once, as one run's ({@link layAttempts}), over the cases each shard's last-run layer names ({@link casesRanBy}): a shard
+ * whose record names no last run is credited with none, so its attempts are not kept and its cases are not named. Nothing is written here: the landing writes the sections under the record's lock.
  */
 export async function landCases(
   record: string,
@@ -313,7 +318,7 @@ export async function landCases(
   let laid = 0;
   const ran = new Set<string>();
   const tests: Pick<CoverageTest, 'file' | 'complete'>[] = [];
-  const tried: ShardAttempts[] = [];
+  const tried: AttemptsRun[] = [];
   for (const shard of shards) {
     // A shard's seam kept its cases in the shard's own record. One whose run
     // instrumented nothing is laid as the run its last-run section names, or
@@ -334,9 +339,11 @@ export async function landCases(
         texts.set(file, text);
         recorded.set(file, text);
       }
-      for (const id of lastCaseRunOf(sections)?.cases ?? []) ran.add(id);
+      // The landing's last-run layer and its attempts are laid over this one answer.
+      const own = casesRanBy(kept);
+      for (const id of own) ran.add(id);
       tests.push(...run.tests);
-      tried.push({ kept: readableAttempts(kept.attempts), cases: fresh.tests, files: run.tests });
+      tried.push({ section: kept.attempts, index: fresh.bytes, ran: own });
       laid += 1;
     } else if (dropsCasesWithoutAny(run)) {
       // It finished a file and kept no cases, as a seam not asked for them does.
@@ -349,15 +356,28 @@ export async function landCases(
   // of `snapshot`, the record's snapshot; otherwise the landing names the rest.
   const unfinished = laid === 0 ? [] : unansweredOver(previous, snapshot, tests, root);
   if (unfinished.length > 0) return { landing: { unlaid: record, shards: laid, unfinished }, sections: previous };
-  const whole = laid > 1 ? lastOfEveryShard(sections, ran) : sections;
-  const attempts = laid === 0 ? undefined : landAttempts(previous.attempts, tried, decodeExecutionTests(whole.index!).map((test) => test.id));
+  const whole = laid === 0 ? sections : lastOfEveryShard(sections, ran);
+  const attempts = laid === 0 ? undefined : layAttempts(previous.attempts, previous.index, tried, whole.index!);
   return { landing: { laid: record, shards: laid }, sections: attempts === undefined ? whole : { ...whole, attempts } };
 }
 
 /**
+ * The cases a shard ran: those its own last-run layer names, never every case
+ * of its files, since shards may split one file's cases between them. A shard
+ * whose record names no last run, as one that crossed a checkout does, ran none
+ * that the landing can name, as the combine reads it: its index may hold cases
+ * it only carried, and crediting them would let a carried attempt beat the
+ * record's and name in the last-run layer a case nobody ran.
+ */
+function casesRanBy(kept: CaseSections): readonly string[] {
+  return lastCaseRunOf(kept)?.cases ?? [];
+}
+
+/**
  * The sections with the last-run layer naming every case the landing's shards
- * recorded, not only the last shard's: the shards are one run, and `covering
- * --cases last` answers from the whole of it. A case a later shard's run
+ * ran ({@link casesRanBy}), not only the last shard's, and not the cases a
+ * shard only carried: the shards are one run, and `covering --cases last`
+ * answers from the whole of it. A case a later shard's run
  * retired is not in the index, and is not named. The sections are what
  * `layCases` wrote, which always holds a last-run layer and an index it opened.
  */

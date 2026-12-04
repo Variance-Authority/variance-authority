@@ -886,6 +886,11 @@ until the worker's heap is close to its limit, with or without the recorder, and
 the flag releases it. Then lower `maxWorkers` or set `workerIdleMemoryLimit` so
 Jest restarts a worker once it passes that size.
 
+The record keeps each case's attempts as Jest reports them: how the last one
+ended, and each earlier one `failed`, the only end a retry follows. Jest cannot
+end a case it is running as skipped, so no Jest attempt reads `skipped`, and a
+case declared with `it.skip` never ran, so the record holds no row for it.
+
 Asking for the skip list yourself is the same call as for Vitest. `narrowByExecution` returns paths
 relative to the checkout, whatever `rootDir` is set to, and each remaining path
 is a pattern Jest accepts on its command line — `jest test/alpha.case.ts
@@ -1747,7 +1752,11 @@ primary checkout's, for later updates and for `variance ask grep`, which skips a
 file its signatures rule out; checkouts sharing a cache that start from
 different checkouts each keep theirs. When that checkout, or the primary
 checkout, was itself started this way, the stores it started from are listed
-after it. With no such index, it reads
+after it. The publications beside that index, the code map, the dependency
+lexicon and the questions, are copied beside the new one where it has none of
+its own, so each one's next update keeps it, or updates it from what differs,
+rather than making it again. The questions, which have no partial update, are
+published again where the files differ. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
 published: it is asked as the update starts when the index is missing or
