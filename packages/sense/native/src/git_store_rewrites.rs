@@ -20,7 +20,10 @@
 //! those can rewrite a checkout with no filter configured and no CRLF default
 //! (`may_rewrite`). On Kibana that call cost a search over every file 124 ms;
 //! the sources' reading costs it a few. What git does not expose is decided
-//! here: the line ending `core.eol=native` means, CRLF on Windows.
+//! here: the line ending `core.eol=native` means, CRLF on Windows. Git's own
+//! conversion, `git cat-file --batch --filters`, would apply the rewrite, but
+//! it carries every blob through a pipe: over Kibana's 115,015 code files it
+//! takes 1,233 ms against `check-attr`'s 289 ms, so it is not asked.
 
 // compass: variance-authority.reach.source-index
 

@@ -278,7 +278,9 @@ fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_declined_so_whatever
 }
 
 /// A symbolic link the checkout leaves out has a blob that holds the path it
-/// points to, not the file's text: it is not parsed, whatever the run read.
+/// points to, not a file's text. The listing git's snapshot makes names no blob
+/// for it, as it names none for any link the disk does not hold as a file, so
+/// no read parses that blob, whatever the run read.
 #[cfg(unix)]
 #[test]
 fn a_symbolic_link_the_checkout_leaves_out_is_not_parsed_whatever_the_run_read() {
@@ -290,7 +292,9 @@ fn a_symbolic_link_the_checkout_leaves_out_is_not_parsed_whatever_the_run_read()
         git(&root, &["config", "core.sparseCheckout", "true"]);
         git(&root, &["update-index", "--skip-worktree", "out.ts"]);
         std::fs::remove_file(root.join("out.ts")).unwrap();
-        let oid = crate::git::parse_oid(git(&root, &["rev-parse", "HEAD:out.ts"]).as_bytes());
+        // The id a tree's scans read `out.ts` by: the one git's snapshot lists.
+        let snapshot = crate::git::snapshot(&root.to_string_lossy()).expect("git lists the checkout");
+        let oid = snapshot.paths.iter().position(|path| path == "out.ts").map(|at| snapshot.oids[at]);
         let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], None, Some(true), None, true);
         std::fs::remove_dir_all(&root).unwrap();
         (serde_json::to_string(&read.0[0].0).unwrap(), read.0[0].2)
@@ -304,5 +308,4 @@ fn a_symbolic_link_the_checkout_leaves_out_is_not_parsed_whatever_the_run_read()
 
     assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
     assert_eq!(below.1, Outcome::Failed, "a link's blob is no text of the file: {}", below.0);
-    assert!(below.0.contains("out.ts is not read: the checkout leaves it out of the working tree, and it is a symbolic link"), "{}", below.0);
 }

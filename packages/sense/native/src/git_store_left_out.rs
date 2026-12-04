@@ -108,6 +108,16 @@ pub(crate) fn not_held(file: &str) -> String {
     format!("{file} is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it")
 }
 
+/// Whether a record's `unknown` says `file` was not held. A record persists a
+/// file it could not read only as its reason, so the state is read back from
+/// the words `not_held` writes, here beside them.
+// TODO: a record carries "not held" only in its reason's words, as it does a
+// decline for size (`acquire::declined_for_size`); a field for it would let the
+// note ask without matching them.
+pub(crate) fn was_not_held(file: &str, unknown: &str) -> bool {
+    unknown == not_held(file)
+}
+
 /// A checkout's index and object store, for the files it leaves out.
 pub(crate) struct LeftOut {
     objects: Objects,

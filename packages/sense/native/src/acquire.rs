@@ -73,14 +73,12 @@ pub(crate) struct TreeObjects {
     /// The store, opened once; one that cannot open is not asked again.
     store: std::sync::OnceLock<Option<Arc<Objects>>>,
     /// What a checkout may rewrite, asked once a store is open.
-    rewrites: std::sync::OnceLock<Rewrites>,    /// The tracked paths the index holds as symbolic links, read once a file
-    /// the disk does not hold is asked of the store.
-    links: std::sync::OnceLock<std::collections::HashSet<String>>,
+    rewrites: std::sync::OnceLock<Rewrites>,
 }
 
 impl Default for TreeObjects {
     fn default() -> Self {
-        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new(), links: std::sync::OnceLock::new() }
+        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
     }
 }
 
@@ -143,9 +141,8 @@ pub(crate) fn read_git(
             || objects.reader(),
             |reader, (file, oid)| {
                 crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                    // A link's blob is the path it points to: the disk follows it.
-                    Some(oid) if !store.link(at, file) => read_blob(at, file, oid, reader, largest, wanted, symbols),
-                    _ => open_and_parse(at, file, None, largest, wanted, symbols),
+                    Some(oid) => read_blob(at, file, oid, reader, largest, wanted, symbols),
+                    None => open_and_parse(at, file, None, largest, wanted, symbols),
                 })
             },
         )

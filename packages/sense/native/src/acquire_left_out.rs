@@ -22,18 +22,6 @@ impl TreeObjects {
         self.held(root)?;
         Some(self.rewrites.get_or_init(|| Rewrites::asked(root)))
     }
-
-    /// Whether the index holds `file`, under `root`, as a symbolic link, whose
-    /// blob is the path it points to and never the text of a file: read once
-    /// for the tree, and only by a reader of a file the disk does not hold.
-    pub(crate) fn link(&self, root: &Path, file: &str) -> bool {
-        self.links.get_or_init(|| crate::git::links(root).unwrap_or_default()).contains(file)
-    }
-}
-
-/// Why a symbolic link the checkout leaves out is not read.
-pub(crate) fn link_left_out(file: &str) -> String {
-    format!("{file} is not read: the checkout leaves it out of the working tree, and it is a symbolic link, whose blob holds the path it points to, not the text of a file")
 }
 
 /// Answer again, out of git's objects, every file of `read` the disk failed
@@ -66,12 +54,8 @@ pub(crate) fn absent(
     // A store this scan cannot read says nothing of what git holds, and the
     // disk's answer stands.
     let (Some(objects), Some(rewrites)) = (store.held(at), store.rewrites(at)) else { return };
-    let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
-    let (links, missing): (Vec<_>, Vec<_>) = missing.into_iter().partition(|(row, _)| store.link(at, &files[*row]));
-    for (row, _) in links {
-        read[row] = ((Read { unknown: Some(link_left_out(&files[row])), ..Read::default() }, String::new(), Outcome::Failed), false);
-    }
     let asked: Vec<(&str, ObjectId)> = missing.iter().map(|(row, oid)| (files[*row].as_str(), ObjectId::from_bytes_or_panic(oid))).collect();
+    let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     for (((row, _), (file, _)), committed) in missing.iter().zip(&asked).zip(committed(&objects, rewrites, at, &asked, largest)) {
         read[*row] = recorded(file, committed, largest, digests.unwrap_or(false), symbols);
     }

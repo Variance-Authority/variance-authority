@@ -313,7 +313,7 @@ pub(crate) fn not_held_line(layers: &[crate::compact::Layer], unread: &[String])
         .map(String::as_str)
         .filter(|file| {
             let unknown = crate::chain_lookup::record(layers, file).and_then(|(_, (layer, row))| layers[layer].records.unknown_of(&layers[layer].stored, row));
-            unknown.is_some_and(|unknown| unknown == crate::git_store::not_held(file))
+            unknown.is_some_and(|unknown| crate::git_store::was_not_held(file, unknown))
         })
         .collect();
     match held_not.as_slice() {
