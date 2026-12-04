@@ -120,7 +120,7 @@ Beside `grow` and `grow --closes`, the process reads:
 | Signal | Move | Gate |
 |---|---|---|
 | A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
-| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses an id an own test already runs, so break the line the pin cites, see it fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
+| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses a guarded id, so break the line the pin cites, see it fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
 | A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test already enters, which the gate refuses, the run fails at the assertion that states the behaviour. The edit then makes it pass |
 | A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
 | No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
@@ -301,7 +301,7 @@ with no task: ask `grow --file <path>`. With no `--function` or `--since` it
 reads the whole file as the change, so it marks each unguarded row `red`. No
 behaviour changes here: write each as a pin, and do not ask `grow --closes`,
 which rejects a passing test on a `red` row as `passing`. Close it the way the
-table's second row does, by breaking the line it cites.
+table's guarded-neighbour row does, by breaking the line it cites.
 `covering` reads one file's ranges closer:
 
 ```bash
