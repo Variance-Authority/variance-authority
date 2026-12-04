@@ -326,8 +326,10 @@ fn combined<'a>(paths: &[String], cut: Option<&[u8]>, load: impl Fn(usize, Optio
             Ok(((*name).to_owned(), record_parts::Ran { cases: cases_ran, files: files_ran }))
         })
         .collect::<Result<HashMap<_, _>, String>>()?;
-    // Attempts are kept by the combined run only when every shard that ran cases kept them: absent is not "none retried".
-    if !attempts.is_empty() && attempts.len() == last.len() {
+    // Attempts are kept by the combined run only when every shard whose last run named cases kept them: absent is not
+    // "none retried". A shard that ran none only carries rows, and neither blocks nor enables keeping.
+    let every_runner_kept = ran.iter().filter(|(_, own)| !own.cases.is_empty()).all(|(name, _)| attempts.iter().any(|(kept, ..)| kept == name));
+    if !attempts.is_empty() && every_runner_kept {
         let unran = HashSet::new();
         let shards: Vec<record_attempts::Run> = attempts
             .iter()
@@ -441,3 +443,7 @@ mod dispute_tests;
 #[cfg(test)]
 #[path = "record_combine_lane_tests.rs"]
 mod lane_tests;
+
+#[cfg(test)]
+#[path = "record_combine_attempts_tests.rs"]
+mod attempts_tests;
