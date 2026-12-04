@@ -1,21 +1,19 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterAll, beforeAll } from 'vitest';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { encodeAsSetExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
+import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 
 /**
- * A two-package checkout whose `unit` record holds `packages/a/src/pay.ts`:
+ * A two-package checkout whose `unit` record holds package a's `pay.ts`:
  * `pay`, entered by its own package's case `charges`; `fee` and its branch,
  * entered only by package b's case `uses fee`; and `refund`, which no case
- * entered. `charges` also enters `split` in `packages/a/src/split.ts`, `uses fee`
- * also enters `rate` in `packages/a/src/rate.ts`, and no case enters `other` in
- * `packages/b/src/other.ts`.
+ * entered. `charges` also enters `split` in a's `split.ts`, `uses fee` also
+ * enters `rate` in a's `rate.ts`, and no case enters `other` in b's `other.ts`.
  */
 
 export const PAY = [
@@ -64,29 +62,10 @@ export const INDEX = {
 
 /** A checkout holding {@link INDEX} as its `unit` record, under a cache the file's tests share and that is removed after them. */
 export function growFixture(): { readonly checkout: () => Promise<string>; readonly grow: (root: string, ...argv: string[]) => Promise<{ readonly code: number; readonly out: string; readonly err: string }> } {
-  let cache: string;
-  let previous: string | undefined;
-  const made: string[] = [];
-
-  beforeAll(async () => {
-    cache = await mkdtemp(join(tmpdir(), 'variance-grow-cache-'));
-    previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
-  });
-
-  afterAll(async () => {
-    if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-    else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
-    await Promise.all([cache, ...made].map((dir) => rm(dir, { recursive: true, force: true })));
-  });
+  const scoped = scopedCheckouts('variance-grow');
 
   const checkout = async (): Promise<string> => {
-    const at = await mkdtemp(join(tmpdir(), 'variance-grow-'));
-    made.push(at);
-    const write = async (file: string, text: string) => {
-      await mkdir(dirname(join(at, file)), { recursive: true });
-      await writeFile(join(at, file), text);
-    };
+    const { at, write } = await scoped();
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: at, encoding: 'utf8' });
     git('init', '--quiet', '--initial-branch', 'main');
     await write('package.json', '{"name":"grow-fixture","private":true,"workspaces":["packages/*"]}\n');
