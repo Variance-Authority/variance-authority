@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
-import { DEEP_TESTS } from './commands/evidence-gap.js';
+import { DEEP_TESTS } from './deep-tests.js';
 import { OperatorError } from './exit.js';
 
 /** `variance grow`: the area asked about, what in it the change touches, and the record it is read from. */
