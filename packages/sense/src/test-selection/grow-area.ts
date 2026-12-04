@@ -150,7 +150,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
         let row = rows.get(`${change.file}\0${key}`);
         if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));
         row.records.push(regionRecord(region));
-        if (lines.some((range) => changedIn(range, region, region.kind === 'module' ? functions : []))) row.touched = true;
+        if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
       }
     }
   }
@@ -288,8 +288,9 @@ function framedKeys(regions: readonly CoveringRegion[], framed: readonly Coverin
 
 /**
  * Whether a changed range lands in a region: on a line of it outside every one
- * of `functions`. A module's own lines are the ones no function of it holds, so
- * an edit inside a function changes that function and not the module around it.
+ * of `functions`, the functions nested in it. A region's own lines are the ones
+ * none of those holds, so an edit inside a function changes that function, and
+ * not the module or the function around it.
  */
 function changedIn(range: LineRange, region: CoveringRegion, functions: readonly CoveringRegion[]): boolean {
   const end = Math.min(range.end, region.endLine);
@@ -300,10 +301,12 @@ function changedIn(range: LineRange, region: CoveringRegion, functions: readonly
 }
 
 /**
- * Mark the rows the change is in. A function the change is in brings every
- * region under it (`regionsUnder`), whether `--function` named it or the diff
- * touched a line of it; without either, the whole area is. Returns the asked
- * scopes no function is under.
+ * Mark the rows the change is in. A scope `--function` names brings every
+ * region under it (`regionsUnder`), the functions nested in it among them. A
+ * function the diff touched brings its own parts, its branches, loops and the
+ * like, which carry its name, and not the functions nested in it: their text
+ * did not change. Without either, the whole area is. Returns the asked scopes
+ * no function is under.
  */
 function touch(rows: readonly Row[], bySince: boolean, functions: readonly string[] | undefined): readonly string[] {
   if (functions === undefined && !bySince) {
@@ -312,10 +315,20 @@ function touch(rows: readonly Row[], bySince: boolean, functions: readonly strin
   }
   const named = rows.map((row) => ({ row, kind: row.region.kind, name: row.region.name, startLine: row.region.startLine, endLine: row.region.endLine, source: true }));
   for (const [, inFile] of groupBy(named, (one) => one.row.file)) {
-    const scopes = functions ?? inFile.filter((one) => one.row.touched && one.kind === 'function').map((one) => one.name);
-    for (const scope of scopes) for (const { row } of regionsUnder(inFile, scope)) row.touched = true;
+    if (functions !== undefined) {
+      for (const scope of functions) for (const { row } of regionsUnder(inFile, scope)) row.touched = true;
+      continue;
+    }
+    const scopes = new Set(inFile.filter((one) => one.row.touched && one.kind === 'function').map((one) => one.name));
+    for (const { row, kind, name } of inFile) if (kind !== 'module' && scopes.has(name)) row.touched = true;
   }
   return (functions ?? []).filter((scope) => functionsUnder(named, scope).length === 0);
+}
+
+/** Whether `inner` is a function written inside `region`: every function is inside its module, and a nested one carries its outer function's name. */
+function nestedIn(inner: CoveringRegion, region: CoveringRegion): boolean {
+  return inner !== region && inner.startLine >= region.startLine && inner.endLine <= region.endLine
+    && (region.kind === 'module' || inner.name.startsWith(`${region.name}/`));
 }
 
 function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): Map<string, Item[]> {

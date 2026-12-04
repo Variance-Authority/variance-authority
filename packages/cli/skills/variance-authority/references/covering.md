@@ -483,8 +483,12 @@ variance grow --since origin/main
 ```
 
 `--function`, or the lines the diff from `--since` changed, mark the touched
-regions, and a touched function brings every part of it. A module row is
-touched only by a changed line outside every function in it. A region that
+regions. A function `--function` names brings every region under it. A
+changed line touches the regions it is in, but not one around a function the
+line is inside: a module row, or a function around a nested one, is touched
+only by a line outside every function in it. A function the diff touched
+brings its branches and other parts, and not the functions nested in it,
+whose text did not change. A region that
 shares a case with a touched one is a `neighbour`. An unguarded touched region
 is marked `red`: write a test that fails before the change. An unguarded
 neighbour is marked `pin`: write a test that passes now and keeps what it
