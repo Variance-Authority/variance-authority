@@ -569,8 +569,7 @@ failure its runner reported, `failed` or `timedOut`.
 
 An accepted test is named with the id it closed, and `grow`'s counts before
 the test and after it. `accepted` says the test ran the region and ended as
-its move requires; it is not proof the region is tested. The record guides
-which test to write and which to read, and only the assertion checks. Whether
-the cited line truly reads the region is your claim. The answer prints it and
+its move requires, and, as with every row, not that it checks the result.
+Whether the cited line truly reads the region is your claim. The answer prints it and
 checks only that it lies inside the test. A rejected test exits `1`. Delete it or change it, run it, and ask again.
 
