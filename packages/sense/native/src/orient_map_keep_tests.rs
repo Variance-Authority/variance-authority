@@ -278,3 +278,38 @@ fn a_config_base_git_ignores_folds_the_map_again_when_it_changes_and_keeps_it_wh
     carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!(payload(&index), folded, "the map folded again is the one a fresh fold makes");
 }
+
+#[test]
+fn a_map_seeded_into_a_worktree_is_kept_only_where_the_worktree_reads_the_attributes_it_was_folded_under() {
+    let (_fixture, root, index) = indexed("seeded-worktree-attributes");
+    let elsewhere = tempfile::tempdir().unwrap();
+    git(&root, &["init", "-q"]);
+    // Set before the donor's map is folded, so the donor's own configuration does not move after it.
+    git(&root, &["config", "extensions.worktreeConfig", "true"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "files"]);
+    let worktree = |name: &str| {
+        let at = elsewhere.path().join(name).to_string_lossy().into_owned();
+        git(&root, &["worktree", "add", "-q", "--detach", &at]);
+        at
+    };
+    let (plain, own) = (worktree("plain"), worktree("own"));
+    let attributes = elsewhere.path().join("own-attributes");
+    std::fs::write(&attributes, "*.ts linguist-generated\n").unwrap();
+    git(&own, &["config", "--worktree", "core.attributesFile", &attributes.to_string_lossy()]);
+    assert!(!carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap().kept);
+    let donor = payload(&index);
+    let seeded = |checkout: &str| {
+        let here = std::path::Path::new(checkout).with_extension("index");
+        std::fs::create_dir_all(&here).unwrap();
+        let at = here.join("source-index.bin").to_string_lossy().into_owned();
+        publish(&at);
+        crate::publication_seed::seeded(&index, &at, checkout);
+        let kept = carried(&crate::git_tree(checkout.to_owned()).unwrap(), checkout, &at).unwrap().unwrap().kept;
+        (kept, payload(&at))
+    };
+    assert_eq!(seeded(&plain), (true, donor.clone()), "a worktree that reads what the donor read keeps the donor's map");
+    let (kept, map) = seeded(&own);
+    assert!(!kept, "this worktree's own configuration names another attributes file");
+    assert_ne!(map.0["placed"], donor.0["placed"], "its generated marks change the files the map counts");
+}

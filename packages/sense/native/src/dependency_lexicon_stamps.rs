@@ -118,7 +118,7 @@ pub(super) fn matching_project(root: &Path, selected: &str, stored: &[u8]) -> Op
     if project != selected || inputs.windows(2).any(|pair| pair[0].0 == pair[1].0) { return None; }
     if inputs.is_empty() { return Some(inputs); }
     let emitted = crate::emitted::Emitted::default();
-    inputs.par_iter().all(|(path, held)| emitted.project_stamp(root, Path::new(path)) == *held).then_some(inputs)
+    inputs.par_iter().all(|(path, held)| emitted.project_holds(root, Path::new(path), held)).then_some(inputs)
 }
 
 /// The held paths where what was seen no longer stands.

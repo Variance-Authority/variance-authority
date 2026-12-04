@@ -79,11 +79,29 @@ fn basis_path(index: &str) -> String {
     format!("{index}.map.basis")
 }
 
+/// Every file the map beside the index at `index` is made of, as `head` names them, the head last.
+pub(crate) fn files(index: &str, head: &Head) -> Vec<String> {
+    let mut files = vec![crate::orient_map::map_path(index), crate::orient_map_shipped::shipped_path(index)];
+    files.extend(head.state.as_ref().map(|_| crate::orient_map_state::state_path(index)));
+    files.extend(head.basis.as_ref().map(|_| basis_path(index)));
+    files.push(head_path(index));
+    files
+}
+
 /// The basis the head names, when it is the one kept beside the index.
 pub(crate) fn basis(index: &str, head: &Head) -> Option<Basis> {
     let stamp = head.basis.as_deref()?;
     let basis: Basis = serde_json::from_slice(&std::fs::read(basis_path(index)).ok()?).ok()?;
     (basis.index == stamp).then_some(basis)
+}
+
+/// Whether git, in the checkout at `root`, reads its marks from the files the map beside `index` was folded
+/// under, as `head` names it. The map's inputs vouch for those files' bytes; only this says another checkout,
+/// a worktree with its own configuration among them, reads the same files.
+pub(crate) fn marked_alike(index: &str, head: &Head, root: &str) -> bool {
+    let Some(inputs) = basis(index, head).and_then(|basis| basis.inputs) else { return false };
+    let checkout = crate::resolve::checkout_root(std::path::Path::new(root));
+    crate::held_listing::attribute_inputs(root).is_some_and(|here| crate::held_listing::attribute_sources(&checkout, &here) == inputs.attributes)
 }
 
 /// Write `basis` stamped `stamp`; the head is written after it to name it.

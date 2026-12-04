@@ -424,6 +424,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             writing.push(&working);
             return match crate::stages::timed("write", || { let done = match (seeded, &published) {
                 (false, Over::Published(expected)) => crate::log::written_same_content(&o.index, expected, &references[..own], &writing, &replaced, layered),
+                // Another checkout's facts, none read again: its identity is this index's.
+                (true, _) => crate::log::written_as(&o.index, published, other.as_ref().map_or(&[][..], |(_, chain)| chain.published()), &references[..own], &writing, &replaced, layered),
                 _ => written(&o.index, published, &references[..own], &writing, &replaced, layered),
             }; storing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)); done }) {
                 Ok(still) => Ok((Updated { files, reread, parsed, published: seeded && still, refused: None, rebuilt, written: version, from }, !still)),

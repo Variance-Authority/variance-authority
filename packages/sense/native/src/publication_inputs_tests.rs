@@ -146,3 +146,50 @@ fn a_listed_directory_does_not_hold_once_an_entry_of_the_same_name_points_elsewh
 
     assert!(!holds(root, &input));
 }
+
+#[cfg(unix)]
+#[test]
+fn what_resolves_inside_the_checkout_holds_in_another_checkout_of_the_same_files_and_git_files_keep_their_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(directory.path()).unwrap();
+    let (one, two) = (base.join("one"), base.join("two"));
+    for root in [&one, &two] {
+        fs::create_dir_all(root.join("bin")).unwrap();
+        fs::write(root.join("bin/tool.js"), "").unwrap();
+        std::os::unix::fs::symlink("bin/tool.js", root.join("tool")).unwrap();
+        std::os::unix::fs::symlink(".", root.join("itself")).unwrap();
+    }
+    fs::create_dir_all(one.join(".git")).unwrap();
+    fs::write(one.join(".git/config"), "[core]\n").unwrap();
+    fs::write(two.join(".git"), "gitdir: elsewhere\n").unwrap();
+    let seen = super::Seen::default();
+    seen.disk(&one.join("tool"), super::Look::Canonical);
+    seen.disk(&one.join("itself"), super::Look::Canonical);
+    seen.disk(&one.join(".git/config"), super::Look::Whole);
+
+    let (inputs, _) = seen.taken(&one);
+
+    assert_eq!(inputs.iter().map(|input| input.path.as_str()).collect::<Vec<_>>(), [one.join(".git/config").to_string_lossy().as_ref(), "itself", "tool"]);
+    assert_eq!(inputs[2].state, State::Canonical("bin/tool.js".to_owned()));
+    assert_eq!(inputs[1].state, State::Canonical(String::new()), "a link to the checkout itself resolves to its root");
+    assert!(inputs.iter().all(|input| holds(&two, input)), "{inputs:?}");
+    fs::remove_file(two.join("tool")).unwrap();
+    std::os::unix::fs::symlink(one.join("bin/tool.js"), two.join("tool")).unwrap();
+    assert!(!holds(&two, &inputs[2]), "a link that leaves the checkout no longer holds");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_resolves_into_git_keeps_the_path_it_resolves_to() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(directory.path()).unwrap();
+    fs::create_dir_all(root.join(".git")).unwrap();
+    fs::write(root.join(".git/config"), "[core]\n").unwrap();
+    std::os::unix::fs::symlink(".git/config", root.join("config")).unwrap();
+    let seen = super::Seen::default();
+    seen.disk(&root.join("config"), super::Look::Canonical);
+
+    let (inputs, _) = seen.taken(&root);
+
+    assert_eq!(inputs[0].state, State::Canonical(root.join(".git/config").to_string_lossy().into_owned()), "git's own files are the repository's, wherever a path to one is spelled");
+}

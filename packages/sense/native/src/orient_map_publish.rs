@@ -85,12 +85,12 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         ((start, marks), attributes)
     });
     let unmarked = !walked && marks.is_none();
-    let vouched = attributes.is_some() && marks.is_some();
+    let attributes = attributes.filter(|_| marks.is_some());
     let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
     let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
-    let inputs = notes.inputs(vouched, env, configured);
+    let inputs = notes.inputs(attributes, env, configured);
     let (made, unmade, pages, placed) = match folded {
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
@@ -131,6 +131,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         state: stated.then_some(&state),
         basis: basis.as_ref(),
     };
+    // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one map.
+    let _writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| fail(format!("{index}.lock: {error}")))?;
     super::written::publish(index, &digest, &mut head, payloads).map_err(fail)?;
     Ok(Some(OrientMapPrepared { map: made.map(Into::into), unmade, walked, unmarked, relisted, kept: false, derived: None, changed: None, rewritten: None, refused, line: String::new() }))
 }

@@ -237,7 +237,8 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     let mut project_inputs = prior_inputs.filter(|_| reused > 0).unwrap_or_default();
     project_inputs.extend(projects.iter().map(|path| (relative(root, path.key()), path.value().clone())));
     project_inputs.sort_unstable_by(|a, b| crate::order::code_unit(&a.0, &b.0).then_with(|| crate::order::code_unit(&a.1, &b.1)));
-    project_inputs.dedup();
+    // Two readings of the same bytes under the same name, stamped in two checkouts, are one reading.
+    project_inputs.dedup_by(|later, kept| later.0 == kept.0 && crate::emitted::Emitted::same_project_reading(&later.1, &kept.1));
     let unresolved = apis.iter().filter(|api| api.entrypoint.is_none()).count() as u32;
     let issues = made_pairs.iter().map(|pair| pair.issues.len()).sum::<usize>() as u32;
     let summary = [made_pairs.len() as u32, entries.len() as u32, apis.iter().filter(|api| api.entrypoint.is_some()).count() as u32,
@@ -299,6 +300,29 @@ mod tests {
         assert!(mixed.project_inputs.contains(&after));
         let bytes = mixed.encode(project);
         assert!(stamps::matching_project(&root, project, Catalogue::open(&bytes).unwrap().project).is_none());
+    }
+
+    #[test]
+    fn a_project_input_of_the_same_bytes_holds_in_another_checkout_and_stamps_there_as_the_same_reading() {
+        use std::{fs, path::Path};
+        use crate::emitted::Emitted;
+
+        let directory = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(directory.path()).unwrap();
+        let (one, two) = (base.join("one"), base.join("two"));
+        for root in [&one, &two] {
+            fs::create_dir_all(root).unwrap();
+            fs::write(root.join("tsconfig.json"), "{}").unwrap();
+        }
+        let (view, path) = (Emitted::default(), Path::new("tsconfig.json"));
+        let (held, there) = (view.project_stamp(&one, path), view.project_stamp(&two, path));
+
+        assert_ne!(held, there, "each file is stamped where it was written");
+        assert!(Emitted::same_project_reading(&held, &there));
+        assert!(view.project_holds(&two, path, &held));
+        fs::write(two.join("tsconfig.json"), r#"{"compilerOptions":{}}"#).unwrap();
+        assert!(!view.project_holds(&two, path, &held));
+        assert!(!Emitted::same_project_reading(&held, &view.project_stamp(&two, path)));
     }
 
     #[test]

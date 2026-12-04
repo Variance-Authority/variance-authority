@@ -30,6 +30,7 @@ pub(crate) enum State {
     Kind(Kind),
     Read { stamp: Stamp, digest: String },
     Names { stamp: Stamp, digest: String },
+    /// Where a path resolves: relative to the root it was taken under when it lies there, absolute otherwise.
     Canonical(String),
     Unknown,
 }
@@ -108,7 +109,15 @@ pub(crate) fn canonical(path: &Path) -> State {
 /// Whether what `input` saw under `root` still stands. A stamp that moved is
 /// settled by the bytes or names it vouched for; `Unknown` never holds.
 pub(crate) fn holds(root: &Path, input: &Input) -> bool {
-    stands(&root.join(&input.path), &input.state)
+    let path = root.join(&input.path);
+    match &input.state {
+        // Spelled under the root it resolved within, so another checkout of the same tree holds it too.
+        // Compared as paths, so the root itself, spelled empty under it, holds too.
+        State::Canonical(under) if Path::new(under).is_relative() => fs::canonicalize(root).is_ok_and(|root| {
+            matches!(canonical(&path), State::Canonical(at) if Path::new(&at) == root.join(under))
+        }),
+        state => stands(&path, state),
+    }
 }
 
 /// Whether `state`, observed at `path`, still stands.
@@ -202,8 +211,14 @@ impl Seen {
 
     /// Everything seen, each path spelled under `root` where it lies there, in code-unit order of path.
     pub(crate) fn taken(&self, root: &Path) -> (Vec<Input>, Vec<Asked>) {
-        let spelled = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
-        let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: seen.value().clone() }).collect();
+        let spelled = |path: &Path| crate::path::checkout_spelling(path, &[root]);
+        let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+        // Where a path resolves within the root is spelled under it, as the path is.
+        let rooted = |state: &State| match state {
+            State::Canonical(at) => State::Canonical(crate::path::checkout_spelling(Path::new(at), &[&real])),
+            other => other.clone(),
+        };
+        let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: rooted(seen.value()) }).collect();
         disk.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
         let mut listed: Vec<Asked> = self.listed.iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
         listed.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));

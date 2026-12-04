@@ -216,6 +216,6 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner, &resolvers);
     drop(resolvers);
     let entries = kept_entries(declared, &kept, &state.shown, by_path);
-    let inputs = resolving.kept.and_then(|kept| notes.inputs(attributes.is_some() && !resolving.unmarked, kept.env.clone(), kept.tsconfig.clone()));
+    let inputs = resolving.kept.and_then(|kept| notes.inputs(attributes.filter(|_| !resolving.unmarked), kept.env.clone(), kept.tsconfig.clone()));
     (entries, inputs)
 }

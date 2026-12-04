@@ -83,18 +83,23 @@ impl<'a> Notes<'a> {
     }
 
     /// Note the files git reads its attributes from, which decide what it
-    /// marks output; `None` when nothing is noted or they could not be named.
-    pub(crate) fn attributes(&self, root: &str) -> Option<()> {
+    /// marks output, and name them as checkouts of one repository compare
+    /// them (`held_listing::attribute_sources`); `None` when nothing is noted
+    /// or they could not be named.
+    pub(crate) fn attributes(&self, root: &str) -> Option<Vec<String>> {
         let seen = self.seen.as_ref()?;
-        crate::held_listing::attribute_inputs(root)?.iter().for_each(|input| seen.disk(input, Look::Whole));
-        Some(())
+        let inputs = crate::held_listing::attribute_inputs(root)?;
+        inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
+        Some(crate::held_listing::attribute_sources(self.checkout, &inputs))
     }
 
-    /// What was noted, as the inputs a keep checks; `None` when nothing was
-    /// noted or the reading is not `vouched` for.
-    pub(crate) fn inputs(&self, vouched: bool, env: String, tsconfig: String) -> Option<Inputs> {
-        let seen = self.seen.as_ref().filter(|_| vouched)?;
+    /// What was noted, as the inputs a keep checks, with the `attributes`
+    /// sources the marks were read from; `None` when nothing was noted or the
+    /// reading is not vouched for, which no `attributes` says.
+    pub(crate) fn inputs(&self, attributes: Option<Vec<String>>, env: String, tsconfig: String) -> Option<Inputs> {
+        let seen = self.seen.as_ref()?;
+        let attributes = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed })
+        Some(Inputs { env, tsconfig, disk, listed, attributes })
     }
 }

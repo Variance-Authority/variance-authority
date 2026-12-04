@@ -338,8 +338,8 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
 
 fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
     let layer = Path::new(index).parent().expect("source index has a layer");
-    let catalogue = layer.join("dependency-lexicon.bin").to_string_lossy().into_owned();
-    let sites = layer.join("dependency-lexicon.sites.bin").to_string_lossy().into_owned();
+    let (catalogue, sites) = crate::dependency_lexicon::query::files(layer);
+    let (catalogue, sites) = (catalogue.to_string_lossy().into_owned(), sites.to_string_lossy().into_owned());
     match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
         Ok(one) => one.line,
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
@@ -390,8 +390,11 @@ fn publish(
     .ok_or_else(missing)?;
     let tree = encoded.tree.ok_or("the reading drew no tree, and none was handed to it")?;
     let path = format!("{index}.help-tree.{}.bin", encoded.graph_digest);
+    // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one store.
+    let writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| format!("{index}.lock: {error}"))?;
     replace(&path, &tree)?;
     replace(&at, &encoded.store)?;
+    drop(writing);
     let head = read_head(&mut File::open(&at).map_err(|error| format!("{at}: {error}"))?)?;
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
