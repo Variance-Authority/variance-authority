@@ -61,6 +61,8 @@ export interface GrowCheckout {
   readonly refundEdited?: true;
   /** A second commit that writes a constant on line 11, outside every function, after the record. */
   readonly moduleEdited?: true;
+  /** A second commit that writes `pay.ts` as this text, after the record. */
+  readonly payEdited?: string;
   /** Every record says it was made at a commit this checkout's git cannot read. */
   readonly unreadCommit?: true;
   /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
@@ -143,6 +145,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     if (options.moduleEdited === true) {
       await write('packages/a/src/pay.ts', PAY.split('\n').map((line, at) => (at === 10 ? 'export const VAT = 2;' : line)).join('\n'));
       git('commit', '--quiet', '-am', 'vat');
+    }
+    if (options.payEdited !== undefined) {
+      await write('packages/a/src/pay.ts', options.payEdited);
+      git('commit', '--quiet', '-am', 'edit');
     }
     return at;
   };

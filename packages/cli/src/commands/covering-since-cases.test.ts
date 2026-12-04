@@ -248,3 +248,20 @@ describe('a changed region the cases ran only in the text an edit replaced', () 
     expect(refs).toMatch(/^ {2}1-10 function fee overwritten:/mu);
   });
 });
+
+/**
+ * Text inserted right after a region is charged to the gap, the region's last
+ * line and the one after it: the region holds the first, and no region the second.
+ */
+describe('a changed range a recorded region holds only part of', () => {
+  const near = { id: 'near', file: 'total.test.ts', name: 'discounts' };
+  const changed: readonly StatedChange[] = [
+    { file: 'src/total.ts', recorded: true, cases: [], regions: [{ kind: 'function', name: 'applyDiscount', startLine: 10, endLine: 20, tests: [{ ...near, distance: 1 }], passengers: [] }] },
+  ];
+
+  it('counts the lines past the region as a change the record cannot say the cases reached', () => {
+    const stood = stoodOn(changed, new Map([['src/total.ts', [{ start: 20, end: 21 }]]]));
+
+    expect(stood.changed?.map((file) => [file.file, file.unknown])).toEqual([['src/total.ts', 1]]);
+  });
+});

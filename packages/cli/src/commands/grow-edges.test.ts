@@ -289,6 +289,14 @@ describe('variance grow, over a diff and an area', () => {
     expect(out).toContain('\n  packages/a/src/pay.ts: changed since the record; no region of the record holds line 11\n');
   });
 
+  it('says the part of a changed range past the last region that holds it', async () => {
+    // A constant inserted after `fee`'s closing line 10 is charged to the gap, lines 10–11: `fee` holds 10, no region holds 11.
+    const root = await checkout({ payEdited: PAY.replace('  return 0;\n}\n', '  return 0;\n}\nexport const VAT = 2;\n') });
+    const answer = await json(root, '--since', 'HEAD~1') as Answer & { readonly unplaced: unknown };
+
+    expect(answer.unplaced).toEqual([{ file: 'packages/a/src/pay.ts', lines: [{ start: 11, end: 11 }] }]);
+  });
+
   it('refuses when no record holds any asked file, saying why', async () => {
     const root = await checkout();
     const { code, err } = await grow(root, '--file', 'packages/a/src/table.ts');
