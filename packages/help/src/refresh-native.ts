@@ -90,7 +90,8 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   const { digest: indexDigest, source: sourceIdentity } = manifest;
   // A member list reaching beside the root reads an index only that list says, so the listing does not stand for it.
   const byListing = listed !== undefined && coversWhole(scope.dirs);
-  const kept = sourceIdentity === undefined || byListing ? undefined : await reusableHelpPublication(
+  // A store the standalone binary published is stamped with the offerings it read, and holds over them too.
+  const kept = sourceIdentity === undefined ? undefined : await reusableHelpPublication(
     realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
   );
   if (kept !== undefined) return { generation: kept, kept: true };
