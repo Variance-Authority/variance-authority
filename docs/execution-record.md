@@ -659,7 +659,8 @@ repeat that passed at once is no attempt, and a case whose count cannot be one
 run of retries, because two of its failures carry one retry number, has no
 rows. The section lays a case's rows at its row in the case index, as the
 last-run layer names a case, so no row repeats the case's id, and stores the
-text compressed. A section read against an index of another length, or one an
+text compressed. A run whose attempts take more than 64 KiB a case of the
+index keeps none of them, and says so on stderr rather than failing. A section read against an index of another length, or one an
 older build laid by id, reads as not kept. If two shards of one run both hand
 over a row for one attempt of one case, the record keeps the row whose JSON
 text sorts first. A Vitest older than 4.1 reports no
@@ -668,9 +669,9 @@ attempts, and its record has no section. A case you pass to
 duration and limit are what they are without the section.
 
 Every case the runner reported an attempt of has a row, so a case run once
-pays one. Laid by row and compressed, that costs about 1.4 bytes a case in this
+pays one. Laid by row and compressed, that costs about 1.3 bytes a case in this
 repository: its unit suite of about 15,000 cases records about 20 KB more with a
-row for each, 0.4% of its 4.7 MB record. A case was retried when it has an attempt past its
+row for each, 0.4% of its 4.5 MB record. A case was retried when it has an attempt past its
 first, never because it has rows. A record without the
 section says that attempts were not kept, never that no case was retried: a
 build older than attempts wrote it, or its runner reports none, or a shard of

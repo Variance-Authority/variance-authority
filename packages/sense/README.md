@@ -886,6 +886,11 @@ until the worker's heap is close to its limit, with or without the recorder, and
 the flag releases it. Then lower `maxWorkers` or set `workerIdleMemoryLimit` so
 Jest restarts a worker once it passes that size.
 
+The record keeps each case's attempts as Jest reports them: how the last one
+ended, and each earlier one `failed`, the only end a retry follows. Jest cannot
+end a case it is running as skipped, so no Jest attempt reads `skipped`, and a
+case declared with `it.skip` never ran, so the record holds no row for it.
+
 Asking for the skip list yourself is the same call as for Vitest. `narrowByExecution` returns paths
 relative to the checkout, whatever `rootDir` is set to, and each remaining path
 is a pattern Jest accepts on its command line — `jest test/alpha.case.ts

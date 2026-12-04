@@ -58,21 +58,54 @@ export function keptAttemptsOf(section: Uint8Array | undefined, index: Uint8Arra
   return attemptsAddon('attemptsOf')(section, index, [...cases])?.flatMap((named) => named.attempts.map((one) => ({ case: named.case, ...attempt(one) })));
 }
 
-/** One run of a lay: its section over its own index, and the cases it ran — those `ran` names, and those of its index whose test file `files` names. */
-export type AttemptsRun = NativeAttemptsRun;
+/**
+ * One run of a lay: the attempts it kept — the rows its writer handed over,
+ * or its section over its own index — and the cases it ran: those `ran`
+ * names, and those of its index whose test file `files` names.
+ */
+export interface AttemptsRun {
+  /** The rows the run named, from its realm. */
+  readonly attempts?: readonly RecordedAttempt[];
+  /** A section the run wrote, read against `index`; absent when it kept none. */
+  readonly section?: Uint8Array | undefined;
+  /** The run's own case index, which `section` and `files` are read against. */
+  readonly index?: Uint8Array;
+  readonly ran?: readonly string[];
+  readonly files?: readonly string[];
+}
+
+/** `rows` by case, in the order each case first appears. */
+function byCase(rows: readonly RecordedAttempt[]): NonNullable<NativeAttemptsRun['attempts']> {
+  const cases = new Map<string, NativeCaseAttempt[]>();
+  for (const { case: id, ...one } of rows) {
+    const held = cases.get(id) ?? [];
+    if (held.length === 0) cases.set(id, held);
+    held.push(one);
+  }
+  return [...cases].map(([id, attempts]) => ({ case: id, attempts }));
+}
 
 /**
- * The attempts section once `runs` are laid over the record's, `prior` over
- * `priorIndex`, as one run, beside `index`, the index written with it.
+ * The attempts section once `runs` are laid as one run over the record's,
+ * `prior` over `priorIndex`, beside `index`, the index written with it.
  *
- * A case a run ran has the attempts it kept, a later run's over an earlier's,
- * and none when it kept none of the case; every other case keeps the
- * record's, and a case `index` no longer holds loses its own. A run that ran
- * no case is skipped. The section says of every case that its attempts were
- * kept, so it is written only when they were: every run that ran a case kept
- * attempts, and the cases none ran come from a record that kept them.
- * `undefined` otherwise, which reads as not kept.
+ * A case a run ran has the attempts the runs that ran it kept, two rows for
+ * one attempt kept as one, and none when they kept none of it; every other
+ * case keeps the record's, and a case `index` does not hold is left out. The
+ * section says of every case that its attempts were kept, so it is written
+ * only when they were: every run that ran a case kept attempts, and the cases
+ * none ran come from a record that kept them. `undefined` otherwise, which
+ * reads as not kept — and when the attempts take more than the record keeps
+ * of its cases, which the run says on stderr rather than failing.
  */
 export function layAttempts(prior: Uint8Array | undefined, priorIndex: Uint8Array | undefined, runs: readonly AttemptsRun[], index: Uint8Array): Uint8Array | undefined {
-  return attemptsAddon('layAttempts')(prior, priorIndex, [...runs], index) ?? undefined;
+  const laid = attemptsAddon('layAttempts')(prior, priorIndex, runs.map((run) => ({
+    ...(run.attempts === undefined ? {} : { attempts: byCase(run.attempts) }),
+    ...(run.section === undefined ? {} : { section: run.section }),
+    ...(run.index === undefined ? {} : { index: run.index }),
+    ...(run.ran === undefined ? {} : { ran: [...run.ran] }),
+    ...(run.files === undefined ? {} : { files: [...run.files] }),
+  })), index);
+  if (laid.past != null) process.stderr.write(`variance-authority: ${laid.past}\n`);
+  return laid.section ?? undefined;
 }

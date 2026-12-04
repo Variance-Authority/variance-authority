@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their
 // writers, which only a recording run calls, so this writes a record the way
 // that run does.
-import { encodeRecordedAttempts } from '../../../sense/src/test-selection/attempts-record.js';
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { frame } from '../share-entries.js';
 import { historyOf, summaryOf } from './view-history.js';
@@ -50,7 +50,7 @@ function record(durations: readonly [number, number], options: { readonly retrie
       modules: [],
     }),
     ...(options.retried === true
-      ? { attempts: encodeRecordedAttempts([
+      ? { attempts: attemptsSection([
           options.untimed === true ? { case: 'p', attempt: 1, ended: 'failed' } as const : { case: 'p', attempt: 1, ended: 'failed', duration: 31 } as const,
           { case: 'p', attempt: options.gap === true ? 3 : 2, ended: 'passed', duration: 8 },
           ...(options.refunds === true ? [{ case: 'r', attempt: 1, ended: 'failed', duration: 50 } as const, { case: 'r', attempt: 2, ended: 'passed', duration: 9 } as const] : []),

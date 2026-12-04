@@ -1,10 +1,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keptAttemptsOf } from './attempts-kept.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
-import { landCases } from './case-landing.js';
+import type { RecordedAttempt } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
+import { landCases, layCases } from './case-landing.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import { writeTestCoverage } from './index.js';
@@ -43,14 +44,14 @@ async function shard(file: string, attempts: readonly RecordedAttempt[] | undefi
   const path = join(root, `${file}.bin`);
   await writeTestCoverage(path, { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
     index: index([...carried, file]),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts, ids(index([...carried, file]))) }),
+    ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, ids(index([...carried, file]))) }),
   });
   return { path, coverage: { commit: 'c0ffee', tests: [{ file, complete: true }], modules: [{ file: 'src/greet.ts', sourceDigest: 'v1:base' }] } };
 }
 
 /** The attempts a landing of `shards` leaves over a record of both files that held `held`. */
 async function landed(shards: Awaited<ReturnType<typeof shard>>[], held?: readonly RecordedAttempt[]) {
-  const previous = { index: index(files), ...(held === undefined ? {} : { attempts: encodeRecordedAttempts(held, ids(index(files))) }) };
+  const previous = { index: index(files), ...(held === undefined ? {} : { attempts: attemptsSection(held, ids(index(files))) }) };
   const { sections } = await landCases(join(root, 'coverage.bin'), previous, root, shards, new Map([['src/greet.ts', 'v1:base']]));
   return sections.attempts === undefined ? undefined : keptAttemptsOf(sections.attempts, sections.index, ids(sections.index!));
 }
@@ -83,5 +84,19 @@ describe('the attempts a landing leaves when a shard that ran cases kept none', 
 describe('the attempts a landing leaves over a record that kept them', () => {
   it('are the record\'s for a case no shard ran, and the shard\'s for one it ran', async () => {
     expect(await landed([await shard('b.test.ts', [])], [...retried('a.test.ts'), ...retried('b.test.ts')])).toEqual(retried('a.test.ts'));
+  });
+});
+
+describe('the attempts of one run laid over the record', () => {
+  it('are not kept when they take more than the record keeps of its cases, and the run says so rather than failing', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const many = Array.from({ length: 400 }, (_, n): RecordedAttempt => ({ case: id('a.test.ts'), attempt: n + 1, ended: 'failed', message: 'x'.repeat(500) }));
+      const sections = await layCases({ index: index(files), attempts: attemptsSection([], ids(index(files))) }, index(files), root, { tests: [{ file: 'a.test.ts', complete: true }], attempts: many });
+      expect(sections.attempts).toBeUndefined();
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('past what the record keeps'));
+    } finally {
+      said.mockRestore();
+    }
   });
 });

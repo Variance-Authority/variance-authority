@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keptAttemptsOf } from './attempts-kept.js';
-import { encodeRecordedAttempts } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { collectedRecord } from './collected-record.js';
 import { CrossingSets } from './crossing-sets.js';
@@ -79,7 +79,7 @@ describe('collectedRecord', () => {
 
   it('retires the attempts of a case it retires and keeps the others, and leaves a record that kept none without any', () => {
     const tried = (id: string) => [{ case: id, attempt: 1, ended: 'failed' }, { case: id, attempt: 2, ended: 'passed' }];
-    const attempts = encodeRecordedAttempts([...tried(`${FOREIGN} > opens`), ...tried(`${KEPT} > counts`)], decodeExecutionIndex(cases()).tests.map((test) => test.id));
+    const attempts = attemptsSection([...tried(`${FOREIGN} > opens`), ...tried(`${KEPT} > counts`)], decodeExecutionIndex(cases()).tests.map((test) => test.id));
     const kept = collectedRecord(withCaseSections(encodeTestCoverage(coverage), { index: cases(), attempts }), new Set([KEPT]));
     const none = collectedRecord(withCaseSections(encodeTestCoverage(coverage), { index: cases() }), new Set([KEPT]));
 

@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { layCaseRun, layerBefore } from './case-layer.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
+import type { RecordedAttempt } from './attempts-record.js';
 import { layAttempts, type AttemptsRun } from './attempts-kept.js';
 import { inputsIn } from './case-readings.js';
 import { caseSectionsAt, withoutChecks, type CaseSections } from './case-record.js';
@@ -183,7 +183,7 @@ export async function layCases(
   // A run that kept no attempts lays none: absent is not "none retried".
   const attempts = run.attempts === undefined
     ? undefined
-    : layAttempts(previous.attempts, previous.index, [{ section: encodeRecordedAttempts(run.attempts, cases), index: merged, ran: [...announced] }], merged);
+    : layAttempts(previous.attempts, previous.index, [{ attempts: run.attempts, ran: [...announced] }], merged);
   return {
     index: merged,
     last: spelledLast(named, cases),

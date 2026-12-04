@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { encodeRecordedAttempts } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
 import { caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage } from './case-record.js';
 import { decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
 import { decodeRecordedEyes, encodeRecordedEyes } from './eyes-record.js';
@@ -89,7 +89,7 @@ describe('a record that carries its cases', () => {
       { case: 'test/total.test.ts > discounts', attempt: 2, ended: 'passed', duration: 3 },
     ];
     const ids = decodeExecutionIndex(caseSectionsOf(record).index!).tests.map((test) => test.id);
-    const attempts = Buffer.from(encodeRecordedAttempts(rows, ids));
+    const attempts = Buffer.from(attemptsSection(rows, ids));
     const retried = withCaseSections(record, { ...caseSectionsOf(record), attempts });
 
     it('reads them back in order', () => {

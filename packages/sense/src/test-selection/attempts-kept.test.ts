@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attemptsKept, keptAttemptsOf, layAttempts, retriedRows } from './attempts-kept.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './attempts-record.js';
+import type { RecordedAttempt } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
 import { compress, TEXT } from './column-codec.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 
@@ -10,7 +11,7 @@ const passed = (id: string, attempt: number): RecordedAttempt => ({ case: id, at
 /** A case index of `cases` in row order, each of its own file `<id>.test.ts`. */
 const indexOf = (cases: readonly string[]): Uint8Array =>
   encodeAsSetExecutionIndex({ tests: cases.map((id) => ({ id, file: `${id}.test.ts`, name: id, stopped: false })), modules: [] });
-const section = (rows: readonly RecordedAttempt[], cases: readonly string[]) => encodeRecordedAttempts(rows, cases);
+const section = (rows: readonly RecordedAttempt[], cases: readonly string[]) => attemptsSection(rows, cases);
 /** What `bytes`, laid beside `cases`, holds of every case. */
 const laid = (bytes: Uint8Array | undefined, cases: readonly string[]) => (bytes === undefined ? undefined : keptAttemptsOf(bytes, indexOf(cases), cases));
 const written = (body: object) => compress(Buffer.from(`${JSON.stringify(body)}\n`), TEXT);
@@ -76,8 +77,11 @@ describe('the attempts a run lays', () => {
     expect(laid(layAttempts(section([], cases), indexOf(cases), [shard], indexOf(cases)), cases)).toEqual([failed('a', 1), passed('a', 2)]);
   });
 
-  it('lays a later run\'s attempts of a case over an earlier one\'s', () => {
-    expect(laid(layAttempts(undefined, undefined, [run([failed('a', 1)], cases), run([passed('a', 1)], ['a'])], indexOf(cases)), cases)).toEqual([passed('a', 1)]);
+  it('lays two runs\' attempts of one case as one, an attempt both report kept once, whichever run came first', () => {
+    const twice = (first: readonly RecordedAttempt[], then: readonly RecordedAttempt[]) =>
+      laid(layAttempts(undefined, undefined, [run(first, cases), run(then, ['a'])], indexOf(cases)), cases);
+    expect(twice([failed('a', 1)], [passed('a', 1), passed('a', 2)])).toEqual([failed('a', 1), passed('a', 2)]);
+    expect(twice([passed('a', 1), passed('a', 2)], [failed('a', 1)])).toEqual([failed('a', 1), passed('a', 2)]);
   });
 });
 

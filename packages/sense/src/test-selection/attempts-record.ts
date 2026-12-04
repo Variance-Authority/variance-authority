@@ -2,16 +2,14 @@
  * How each attempt of a case ended, as its runner said: what the case index's
  * fold of them — `stopped`, `duration`, `limit` — loses. One row per attempt,
  * a case run once included; a case was retried when it has an attempt past
- * its first. This module writes the section in realm; everything after
- * recording reads and lays it in the addon (`attempts-kept.ts`). No selection
- * reads it; the digest of the whole record file covers it.
+ * its first. This module names the rows in realm; the addon lays them into
+ * the section and reads it back (`attempts-kept.ts`). No selection reads it;
+ * the digest of the whole record file covers it.
  */
 
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
-import { compress, TEXT } from './column-codec.js';
-import { LAYOUT } from './record-layout.js';
 import { orderedByAttempt } from './eyes-record.js';
 
 /** How one attempt of one case ended. */
@@ -76,39 +74,8 @@ export function endedDifferently(attempts: readonly Pick<RecordedAttempt, 'attem
   return new Set(attempts.map((one) => one.ended)).size > 1 || attempts.length < (attempts.at(-1)?.attempt ?? 0);
 }
 
-/** One attempt as the section lays it, at its case's row. */
-type Laid = Omit<RecordedAttempt, 'case'>;
-
-interface Section {
-  readonly version: 2;
-  /** Each case of the index, in its row order: its attempts, or `null` when the runner reported none. */
-  readonly cases: readonly (readonly Laid[] | null)[];
-}
-
 /** Enough to name a failure without carrying the diff of two large values. */
 const MESSAGE = 500;
-
-/**
- * The section bytes for `attempts`, each laid at its case's row among `cases`,
- * the ids of the record's case index in row order, as the last-run layer names
- * a case by its row, and compressed as a column run is. An attempt of a case
- * the index does not hold is refused, and so is text past what the layout
- * bounds the section's decompression at.
- */
-export function encodeRecordedAttempts(attempts: readonly RecordedAttempt[], cases: readonly string[]): Uint8Array {
-  const rows = new Map(cases.map((id, row) => [id, row]));
-  const laid: (Laid[] | null)[] = cases.map(() => null);
-  for (const { case: id, ...attempt } of orderedAttempts(attempts)) {
-    const row = rows.get(id);
-    if (row === undefined) throw new Error(`an attempt names a case the index does not hold: ${id}`);
-    (laid[row] ??= []).push(attempt);
-  }
-  const section: Section = { version: 2, cases: laid };
-  const text = Buffer.from(`${JSON.stringify(section)}\n`);
-  // The reader refuses a section past the layout's bound as damage; one that large was never attempts.
-  if (text.length > (cases.length + 1) * LAYOUT.cases.attemptText) throw new Error(`the attempts of ${cases.length} cases take ${text.length} bytes, past what the record keeps`);
-  return compress(text, TEXT);
-}
 
 /**
  * The first frame of `stack` inside the checkout at `root` that is neither a

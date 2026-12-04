@@ -1,4 +1,44 @@
 use super::*;
+use crate::record_parts::Ran;
+
+/// The shards' sections folded as `record_combine` folds them: each read against its own ids, `rows[name]`.
+fn fold_attempts(shards: &[(&str, &[u8], &HashMap<String, String>)], rows: &HashMap<String, Vec<String>>, cases: Option<&[String]>, ran: &HashMap<String, Ran>) -> Result<Vec<u8>, String> {
+    let unran = HashSet::new();
+    let runs: Vec<Run> = shards
+        .iter()
+        .map(|(name, bytes, renames)| Run {
+            name,
+            held: Held::Section { bytes, ids: rows.get(*name).map(Vec::as_slice) },
+            ran: ran.get(*name).map_or(&unran, |own| &own.cases).iter().map(String::as_str).collect(),
+            renames: Some(renames),
+        })
+        .collect();
+    match lay(Base::Carried, &runs, cases.unwrap_or_default(), Unreadable::Refused)? {
+        Lay::Kept(bytes) => Ok(bytes),
+        Lay::NotKept => Err("not kept".to_owned()),
+        Lay::Past(why) => Err(why),
+    }
+}
+
+/// `runs`, each a section over its own index and the cases it ran, laid over `prior` beside `index`; `None` when not kept.
+fn lay_attempts(prior: Option<(&[u8], &[u8])>, runs: &[(Option<&[u8]>, &[u8], &[String])], index: &[u8]) -> Option<Vec<u8>> {
+    let own: Vec<Vec<String>> = runs.iter().map(|(_, index, _)| cases_of(index, false).unwrap().ids).collect();
+    let runs: Vec<Run> = runs
+        .iter()
+        .zip(&own)
+        .map(|((section, _, ran), ids)| Run {
+            name: "run",
+            held: section.map_or(Held::None, |bytes| Held::Section { bytes, ids: Some(ids) }),
+            ran: ran.iter().map(String::as_str).collect(),
+            renames: None,
+        })
+        .collect();
+    match lay(Base::Record(prior), &runs, &cases_of(index, false).unwrap().ids, Unreadable::NotKept).unwrap() {
+        Lay::Kept(bytes) => Some(bytes),
+        Lay::NotKept => None,
+        Lay::Past(why) => panic!("{why}"),
+    }
+}
 
 fn none() -> HashMap<String, String> {
     HashMap::new()
@@ -93,7 +133,7 @@ fn index(cases: &[&str]) -> Vec<u8> {
 #[test]
 fn reads_a_section_only_against_an_index_of_its_length_and_its_layout_as_kept() {
     let two = section(r#"{"version":2,"cases":[null,[{"attempt":1,"ended":"failed"},{"attempt":2,"ended":"passed"}]]}"#);
-    assert_eq!(case_ids(&index(&["a", "b"])).unwrap(), ids(&["a", "b"]));
+    assert_eq!(cases_of(&index(&["a", "b"]), false).unwrap().ids, ids(&["a", "b"]));
     assert!(kept(&two, Some(&index(&["a", "b"]))).is_some());
     assert!(kept(&two, Some(&index(&["a"]))).is_none());
     assert!(kept(&two, None).is_none());
@@ -115,7 +155,7 @@ fn lays_a_run_over_the_record_keeping_the_cases_it_did_not_run_and_dropping_thos
     let fresh = section(r#"{"version":2,"cases":[null,[{"attempt":2,"ended":"passed"},{"attempt":1,"ended":"failed"}]]}"#);
     let fresh_index = index(&["b", "c"]);
     let ran = ids(&["b", "c"]);
-    let laid = lay_attempts(Some((&prior, &prior_index)), &[Run { section: Some(&fresh), index: &fresh_index, ran: &ran }], &index(&["a", "b", "c"])).unwrap().unwrap();
+    let laid = lay_attempts(Some((&prior, &prior_index)), &[(Some(&fresh), &fresh_index, &ran)], &index(&["a", "b", "c"])).unwrap();
     assert_eq!(
         text(&laid),
         "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"failed\"},{\"attempt\":2,\"ended\":\"passed\"}],null,[{\"attempt\":1,\"ended\":\"failed\"},{\"attempt\":2,\"ended\":\"passed\"}]]}\n"
@@ -127,10 +167,23 @@ fn lays_nothing_when_a_run_kept_no_attempts_or_the_record_it_leans_on_did_not() 
     let ran = ids(&["a"]);
     let one = index(&["a"]);
     let none = section(r#"{"version":2,"cases":[null]}"#);
-    assert!(lay_attempts(None, &[Run { section: None, index: &one, ran: &ran }], &one).unwrap().is_none());
-    assert!(lay_attempts(None, &[Run { section: Some(&none), index: &one, ran: &ran }], &index(&["a", "b"])).unwrap().is_none());
+    assert!(lay_attempts(None, &[(None, &one, &ran)], &one).is_none());
+    assert!(lay_attempts(None, &[(Some(&none), &one, &ran)], &index(&["a", "b"])).is_none());
     let unread = section(r#"{"version":1,"attempts":[]}"#);
-    assert!(lay_attempts(Some((&unread, &one)), &[], &one).unwrap().is_none());
-    assert_eq!(text(&lay_attempts(None, &[Run { section: Some(&none), index: &one, ran: &ran }], &one).unwrap().unwrap()), "{\"version\":2,\"cases\":[null]}\n");
-    assert_eq!(text(&lay_attempts(Some((&none, &one)), &[Run { section: None, index: &one, ran: &[] }], &one).unwrap().unwrap()), "{\"version\":2,\"cases\":[null]}\n");
+    assert!(lay_attempts(Some((&unread, &one)), &[], &one).is_none());
+    assert!(lay_attempts(None, &[(Some(&unread), &one, &ran)], &one).is_none());
+    assert_eq!(text(&lay_attempts(None, &[(Some(&none), &one, &ran)], &one).unwrap()), "{\"version\":2,\"cases\":[null]}\n");
+    assert_eq!(text(&lay_attempts(Some((&none, &one)), &[(None, &one, &[])], &one).unwrap()), "{\"version\":2,\"cases\":[null]}\n");
+}
+
+#[test]
+fn lays_a_runs_named_rows_over_the_index_and_none_past_what_the_record_keeps() {
+    let row = |attempt: u64, message: &str| Laid { attempt, ended: "failed".to_owned(), duration: None, message: Some(message.to_owned()), frame: None };
+    let ran = ids(&["a", "b"]);
+    let run = |rows: Vec<Laid>| Run { name: "run", held: Held::Named(vec![("a".to_owned(), rows), ("gone".to_owned(), vec![row(1, "no")])]), ran: ran.iter().map(String::as_str).collect(), renames: None };
+    let Lay::Kept(bytes) = lay(Base::Record(None), &[run(vec![row(2, "no"), row(1, "no")])], &ran, Unreadable::NotKept).unwrap() else { panic!("not kept") };
+    assert_eq!(text(&bytes), "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"failed\",\"message\":\"no\"},{\"attempt\":2,\"ended\":\"failed\",\"message\":\"no\"}],null]}\n");
+    let long = "x".repeat(bound(2));
+    let Lay::Past(why) = lay(Base::Record(None), &[run(vec![row(1, &long)])], &ran, Unreadable::NotKept).unwrap() else { panic!("laid") };
+    assert!(why.contains("past what the record keeps"), "{why}");
 }

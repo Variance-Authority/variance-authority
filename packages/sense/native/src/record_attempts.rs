@@ -1,20 +1,20 @@
-//! The attempts part beside the index: how each attempt of a case ended, as
-//! `attempts-record.ts` writes it, one entry at each case's row of the index,
-//! compressed as a column run is. Everything after recording reads and lays it
-//! here: whether a section reads, the retried cases of one, a run laid over a
-//! record's, and the fold of a landing's shards. A section that does not read
-//! against its index — another layout, another length, damage — is not kept,
-//! never an error a reader meets; only the fold refuses it, since it says what
-//! the shards said or nothing.
+//! The attempts part beside the index: how each attempt of a case ended, one
+//! entry at each case's row of the index, compressed as a column run is.
+//! Everything after recording reads and lays it here: whether a section reads,
+//! the retried cases of one, and one lay for a run over a record's and for the
+//! fold of a landing's shards. A section that does not read against its index
+//! — another layout, another length, damage — is not kept, never an error a
+//! reader meets; only the fold refuses it, since it says what the shards said
+//! or nothing.
 
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::journey_columns::{self, compress, decompress, Decoded};
+use crate::case_shard;
+use crate::journey_columns::{self, compress, decompress};
 use crate::order;
 use crate::record_layout::LAYOUT;
-use crate::record_parts::Ran;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,32 +66,40 @@ pub(crate) fn read_section(bytes: &[u8], cases: usize) -> Result<Rows, &'static 
     Ok(section.cases)
 }
 
-/// The section bytes of `rows`, one entry a case of the index in row order.
-pub(crate) fn encode(rows: &[Option<Vec<Laid>>]) -> Result<Vec<u8>, String> {
+/// The section bytes of `rows`, one entry a case of the index in row order,
+/// or why it is not written: text past what the layout bounds a section over
+/// that many cases at, which a reader would take for damage.
+pub(crate) fn encode(rows: &[Option<Vec<Laid>>]) -> Result<Result<Vec<u8>, String>, String> {
     let mut bytes = serde_json::to_vec(&SectionOut { version: 2, cases: rows }).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
-    compress(&bytes, LAYOUT.levels.text)
+    if bytes.len() > bound(rows.len()) {
+        return Ok(Err(format!("the attempts of {} cases take {} bytes, past what the record keeps; it keeps none of this run's", rows.len(), bytes.len())));
+    }
+    compress(&bytes, LAYOUT.levels.text).map(Ok)
 }
 
-/// The ids of the cases `index` holds, in row order.
-pub(crate) fn case_ids(index: &[u8]) -> Result<Vec<String>, String> {
-    let (_, decoded): (u8, Decoded) = journey_columns::decode_wanted(index, &["strings.blob", "strings.off", "tests.id"])?;
-    let (blob, offsets) = (decoded.held("strings.blob")?, decoded.words("strings.off")?);
-    decoded
-        .words("tests.id")?
-        .into_iter()
-        .map(|id| {
-            let at = id as usize;
-            let (Some(&from), Some(&to)) = (offsets.get(at), offsets.get(at + 1)) else { return Err("string bounds are invalid".to_owned()) };
-            let bytes = blob.get(from as usize..to as usize).ok_or_else(|| "string bounds are invalid".to_owned())?;
-            std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| "journey string is not UTF-8".to_owned())
-        })
-        .collect()
+/// The cases a case index holds, read off it once.
+pub(crate) struct Cases {
+    /// Their ids, in row order.
+    pub(crate) ids: Vec<String>,
+    /// Each one's test file, in row order; empty unless asked for.
+    pub(crate) files: Vec<String>,
+}
+
+/// The cases `index` holds, with their test files when `files` is set.
+pub(crate) fn cases_of(index: &[u8], files: bool) -> Result<Cases, String> {
+    let wanted: &[&str] = if files { &["strings.blob", "strings.off", "tests.id", "tests.file"] } else { &["strings.blob", "strings.off", "tests.id"] };
+    let (_, decoded) = journey_columns::decode_wanted(index, wanted)?;
+    let strings = case_shard::strings(&decoded)?;
+    let read = |column: &str| -> Result<Vec<String>, String> {
+        decoded.words(column)?.into_iter().map(|id| case_shard::string(&strings, id).map(str::to_owned)).collect()
+    };
+    Ok(Cases { ids: read("tests.id")?, files: if files { read("tests.file")? } else { Vec::new() } })
 }
 
 /// How many cases `index` holds, read off its id column alone.
 pub(crate) fn case_count(index: &[u8]) -> Result<usize, String> {
-    let (_, decoded): (u8, Decoded) = journey_columns::decode_wanted(index, &["tests.id"])?;
+    let (_, decoded) = journey_columns::decode_wanted(index, &["tests.id"])?;
     Ok(decoded.words("tests.id")?.len())
 }
 
@@ -102,7 +110,7 @@ pub(crate) fn kept(section: &[u8], index: Option<&[u8]>) -> Option<Rows> {
 }
 
 /// A case's attempts in attempt order, two rows for one attempt kept as the
-/// one whose JSON sorts first, as `attempts-record.ts` keeps it.
+/// one whose JSON sorts first by code unit.
 fn settled(mut attempts: Vec<Laid>) -> Vec<Laid> {
     attempts.sort_by_key(|attempt| attempt.attempt);
     let text = |attempt: &Laid| serde_json::to_string(attempt).unwrap_or_default();
@@ -120,103 +128,122 @@ fn settled(mut attempts: Vec<Laid>) -> Vec<Laid> {
     out
 }
 
-/// One run's attempts as a lay takes them.
+/// What a lay makes of a section that does not read against its index.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unreadable {
+    /// An error: a fold says what its shards said, or nothing.
+    Refused,
+    /// Attempts not kept: what a run or a record laid says no more than was observed.
+    NotKept,
+}
+
+/// The attempts one run hands a lay.
+pub(crate) enum Held<'a> {
+    /// None: the run kept no attempts.
+    None,
+    /// A section, laid over the run's own index, whose case ids are `ids`; `None` when it has no index.
+    Section { bytes: &'a [u8], ids: Option<&'a [String]> },
+    /// Rows by case id, as the run's writer handed them.
+    Named(Vec<(String, Vec<Laid>)>),
+}
+
+/// One run of a lay.
 pub(crate) struct Run<'a> {
-    /// Its section, laid over `index`; absent, it kept none.
-    pub(crate) section: Option<&'a [u8]>,
-    pub(crate) index: &'a [u8],
-    /// The cases it ran: theirs are the attempts it replaces.
-    pub(crate) ran: &'a [String],
+    /// What a refusal names it by.
+    pub(crate) name: &'a str,
+    pub(crate) held: Held<'a>,
+    /// The cases it ran, by the id the laid index gives them: theirs are the attempts it replaces.
+    pub(crate) ran: HashSet<&'a str>,
+    /// The ids its index gives cases the laid index renamed.
+    pub(crate) renames: Option<&'a HashMap<String, String>>,
 }
 
-/// Each case of `index` with rows in `section`, by id; `None` when the section does not read against it.
-fn by_id(section: Option<&[u8]>, index: &[u8]) -> Option<HashMap<String, Vec<Laid>>> {
-    let ids = case_ids(index).ok()?;
-    let rows = read_section(section?, ids.len()).ok()?;
-    Some(ids.into_iter().zip(rows).filter_map(|(id, rows)| rows.map(|rows| (id, rows))).collect())
+/// Where a lay takes the attempts of the cases no run ran.
+pub(crate) enum Base<'a> {
+    /// The record's section and the index it was laid over; `None` when it kept none.
+    Record(Option<(&'a [u8], &'a [u8])>),
+    /// The rows the runs carried of them, as a shard's seed carries the record it started from.
+    Carried,
 }
 
-/// The section once `runs` are laid over `prior`, the record's section and
-/// the index it was laid over: a case a run ran has the attempts it kept, a
-/// later run's over an earlier's, and none when it kept none of the case;
-/// every other case of `index`, the index written beside the section, keeps
-/// the record's, and a case `index` no longer holds loses its own. A run that
-/// ran no case is skipped.
+/// What a lay leaves.
+pub(crate) enum Lay {
+    /// The section, beside the laid index.
+    Kept(Vec<u8>),
+    /// No section: attempts were not kept.
+    NotKept,
+    /// No section, and why: the attempts were past what the record keeps.
+    Past(String),
+}
+
+/// The section once `runs` are laid as one run over `base`, beside the index
+/// whose case ids are `ids`. A case a run ran has the attempts the runs that
+/// ran it kept, two rows for one attempt kept as one; every other case of
+/// `ids` takes `base`'s, and a case `ids` does not hold is left out — or,
+/// when `unreadable` refuses, refused. A run's rows of a case it did not run
+/// lay only as carried, when no run ran the case. A run that ran no case
+/// lays nothing but what it carried.
 ///
 /// The section says of every case that its attempts were kept, so it is
 /// written only when they were: every run that ran a case kept attempts, and
-/// the cases none ran come from a record that kept them. `None` otherwise,
-/// which reads as not kept.
-pub(crate) fn lay_attempts(prior: Option<(&[u8], &[u8])>, runs: &[Run], index: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    let ids = case_ids(index)?;
-    let held: HashSet<&str> = ids.iter().map(String::as_str).collect();
-    let mut ran: HashSet<&str> = HashSet::new();
-    let mut fresh = Some(HashMap::new());
+/// the cases none ran come from a record that kept them. Otherwise, and on a
+/// section that does not read when `unreadable` does not refuse it, attempts
+/// were not kept.
+pub(crate) fn lay(base: Base, runs: &[Run], ids: &[String], unreadable: Unreadable) -> Result<Lay, String> {
+    let at: HashMap<&str, usize> = ids.iter().enumerate().map(|(row, id)| (id.as_str(), row)).collect();
+    let anyone: HashSet<&str> = runs.iter().flat_map(|run| run.ran.iter().copied()).collect();
+    let carried = matches!(base, Base::Carried);
+    let mut fresh: Rows = vec![None; ids.len()];
+    let mut seed: Rows = vec![None; ids.len()];
     for run in runs {
-        if run.ran.is_empty() {
+        if run.ran.is_empty() && !carried {
             continue;
         }
-        let own: HashSet<&str> = run.ran.iter().map(String::as_str).collect();
-        ran.extend(&own);
-        fresh = match (fresh, by_id(run.section, run.index)) {
-            (Some(mut rows), Some(kept)) => {
-                rows.retain(|id: &String, _| !own.contains(id.as_str()));
-                rows.extend(kept.into_iter().filter(|(id, _)| own.contains(id.as_str()) && held.contains(id.as_str())));
-                Some(rows)
+        let refused = |why: &str| format!("{}: its attempts section {why}", run.name);
+        let rows: Vec<(String, Vec<Laid>)> = match &run.held {
+            Held::None if run.ran.is_empty() => continue,
+            Held::None => return Ok(Lay::NotKept),
+            Held::Named(rows) => rows.clone(),
+            Held::Section { bytes, ids: own } => {
+                let read = own.ok_or("has no case index to read it against").and_then(|own| read_section(bytes, own.len()).map(|rows| (own, rows)));
+                match (read, unreadable) {
+                    (Ok((own, rows)), _) => own.iter().zip(rows).filter_map(|(id, rows)| rows.map(|rows| (id.clone(), rows))).collect(),
+                    (Err(why), Unreadable::Refused) => return Err(refused(why)),
+                    (Err(_), Unreadable::NotKept) => return Ok(Lay::NotKept),
+                }
             }
-            _ => None,
         };
-    }
-    let Some(fresh) = fresh else { return Ok(None) };
-    let prior = prior.and_then(|(section, index)| by_id(Some(section), index));
-    if prior.is_none() && ids.iter().any(|id| !ran.contains(id.as_str())) {
-        return Ok(None);
-    }
-    let rows: Rows = ids
-        .iter()
-        .map(|id| if ran.contains(id.as_str()) { fresh.get(id) } else { prior.as_ref().and_then(|prior| prior.get(id)) }.cloned().map(settled))
-        .collect();
-    encode(&rows).map(Some)
-}
-
-/// The shards' attempts (`attempts-record.ts`) as the one run they were: each
-/// case's rows from the shard that ran it. A shard's section is read against
-/// its own index, `rows[name]`, and one laid over an index of another length
-/// is refused. A row a shard carried from its seed, of a case its last-run
-/// layer does not name, yields to the shard that ran the case — which
-/// reported none of it when it holds no row — and stands when no shard ran it.
-/// Two rows left for one attempt are one, the one that sorts first as JSON. A
-/// row of a case the folded index, `cases`, does not hold is refused as a lay
-/// leaves it out. The section is written with no row when no shard reported an
-/// attempt: the shards kept attempts.
-pub(crate) fn fold_attempts(
-    shards: &[(&str, &[u8], &HashMap<String, String>)],
-    rows: &HashMap<String, Vec<String>>,
-    cases: Option<&[String]>,
-    ran: &HashMap<String, Ran>,
-) -> Result<Vec<u8>, String> {
-    let anyone: HashSet<&str> = ran.values().flat_map(|own| own.cases.iter().map(String::as_str)).collect();
-    let at: HashMap<&str, usize> = cases.unwrap_or_default().iter().enumerate().map(|(row, id)| (id.as_str(), row)).collect();
-    let mut laid: Rows = cases.unwrap_or_default().iter().map(|_| None).collect();
-    for (name, bytes, renames) in shards {
-        let refused = |why: &str| format!("{name}: its attempts section {why}");
-        let ids = rows.get(*name).ok_or_else(|| refused("has no case index to read it against"))?;
-        let section = read_section(bytes, ids.len()).map_err(refused)?;
-        let own = ran.get(*name);
-        for (id, attempts) in ids.iter().zip(section) {
-            let Some(attempts) = attempts else { continue };
-            let case = renames.get(id).unwrap_or(id);
-            let Some(row) = cases.and(at.get(case.as_str()).copied()) else {
-                return Err(refused(&format!("holds an attempt of `{case}`, a case the combined index does not record")));
-            };
-            if anyone.contains(case.as_str()) && !own.is_some_and(|own| own.cases.contains(case)) {
+        for (id, attempts) in rows {
+            let case = run.renames.and_then(|renames| renames.get(&id)).map_or(id.as_str(), String::as_str);
+            let Some(&row) = at.get(case) else {
+                if unreadable == Unreadable::Refused {
+                    return Err(refused(&format!("holds an attempt of `{case}`, a case the combined index does not record")));
+                }
                 continue;
-            }
-            laid[row].get_or_insert_with(Vec::new).extend(attempts);
+            };
+            let into = if run.ran.contains(case) { &mut fresh } else if !anyone.contains(case) { &mut seed } else { continue };
+            into[row].get_or_insert_with(Vec::new).extend(attempts);
         }
     }
-    let laid: Rows = laid.into_iter().map(|attempts| attempts.map(settled)).collect();
-    encode(&laid)
+    let prior = match base {
+        Base::Carried => Some(seed),
+        Base::Record(record) => record.and_then(|(section, index)| {
+            let prior = cases_of(index, false).ok()?.ids;
+            let rows = read_section(section, prior.len()).ok()?;
+            let by_id: HashMap<String, Vec<Laid>> = prior.into_iter().zip(rows).filter_map(|(id, rows)| rows.map(|rows| (id, rows))).collect();
+            Some(ids.iter().map(|id| by_id.get(id).cloned()).collect())
+        }),
+    };
+    let rows: Rows = match prior {
+        Some(prior) => ids.iter().zip(fresh).zip(prior).map(|((id, fresh), prior)| if anyone.contains(id.as_str()) { fresh } else { prior }).collect(),
+        None if ids.iter().all(|id| anyone.contains(id.as_str())) => fresh,
+        None => return Ok(Lay::NotKept),
+    };
+    let rows: Rows = rows.into_iter().map(|attempts| attempts.map(settled)).collect();
+    Ok(match encode(&rows)? {
+        Ok(bytes) => Lay::Kept(bytes),
+        Err(past) => Lay::Past(past),
+    })
 }
 
 #[cfg(test)]

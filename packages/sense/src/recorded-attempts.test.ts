@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedAttempts, retriedIn } from './recorded-attempts.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './test-selection/attempts-record.js';
+import type { RecordedAttempt } from './test-selection/attempts-record.js';
+import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
@@ -51,7 +52,7 @@ function record(attempts?: readonly RecordedAttempt[] | Uint8Array, cases: Execu
   const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
   writeFileSync(at, cases === null ? bytes : withCaseSections(bytes, {
     index: encodeExecutionIndex(cases),
-    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : encodeRecordedAttempts(attempts, cases.tests.map((test) => test.id)) }),
+    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : attemptsSection(attempts, cases.tests.map((test) => test.id)) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 1, landings: [] }));
   return at;
@@ -131,7 +132,7 @@ describe('the recorded cases whose attempts ended differently', () => {
   });
 
   it('reads attempts laid over another case index as not kept, never as another case\'s', () => {
-    record(encodeRecordedAttempts([failed('z', 1), passed('z', 2)], ['z']));
+    record(attemptsSection([failed('z', 1), passed('z', 2)], ['z']));
 
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ unkept: true });
   });

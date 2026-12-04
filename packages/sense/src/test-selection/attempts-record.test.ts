@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keptAttemptsOf } from './attempts-kept.js';
-import { attemptsOfCases, encodeRecordedAttempts, endedDifferently, frameIn, type RecordedAttempt } from './attempts-record.js';
+import { attemptsOfCases, endedDifferently, frameIn, type RecordedAttempt } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 
 const failed = (id: string, attempt: number): RecordedAttempt =>
@@ -10,33 +11,24 @@ const index = ['a', 'b', 'c', 'gone'];
 /** A case index of `cases`, in row order. */
 const indexOf = (cases: readonly string[]): Uint8Array =>
   encodeAsSetExecutionIndex({ tests: cases.map((id) => ({ id, file: 'a.test.ts', name: id, stopped: false })), modules: [] });
-/** What the section `encodeRecordedAttempts` writes of `rows` reads back as, by case in row order. */
+/** What the section the addon writes of `rows` reads back as, by case in row order. */
 const kept = (rows: readonly RecordedAttempt[], cases: readonly string[] = index) =>
-  keptAttemptsOf(encodeRecordedAttempts(rows, cases), indexOf(cases), cases);
+  keptAttemptsOf(attemptsSection(rows, cases), indexOf(cases), cases);
 
 describe('the attempts section', () => {
   it('reads back what it was written with, by case and then by attempt, whatever order the rows came in', () => {
     const rows = [passed('b', 2), failed('a', 1), failed('b', 1), passed('a', 2)];
     expect(kept(rows)).toEqual([failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2)]);
-    expect(Buffer.from(encodeRecordedAttempts(rows, index))).toEqual(Buffer.from(encodeRecordedAttempts([...rows].reverse(), index)));
+    expect(Buffer.from(attemptsSection(rows, index))).toEqual(Buffer.from(attemptsSection([...rows].reverse(), index)));
   });
 
   it('lays each case at its row of the index, compressed, so no row repeats the case\'s id', () => {
     const cases = Array.from({ length: 1000 }, (_, row) => `packages/a/src/deep/folder/file-${row % 40}.test.ts > the payment form > charges case ${row}`);
     const rows = cases.map((id, row) => ({ case: id, attempt: 1, ended: 'passed', duration: row % 90 }));
-    const bytes = Buffer.from(encodeRecordedAttempts(rows, cases));
+    const bytes = Buffer.from(attemptsSection(rows, cases));
     expect(bytes.includes(cases[0]!)).toBe(false);
     expect(bytes.length).toBeLessThan(cases.length * 4);
     expect(keptAttemptsOf(bytes, indexOf(cases), cases)).toEqual(rows);
-  });
-
-  it('refuses an attempt of a case the index does not hold', () => {
-    expect(() => encodeRecordedAttempts([failed('z', 1)], index)).toThrow('an attempt names a case the index does not hold: z');
-  });
-
-  it('refuses attempts past what the record keeps of its cases, which a reader would take for damage', () => {
-    const rows = Array.from({ length: 400 }, (_, at) => ({ case: 'a', attempt: at + 1, ended: 'failed', message: 'x'.repeat(500) }));
-    expect(() => encodeRecordedAttempts(rows, ['a'])).toThrow('past what the record keeps');
   });
 });
 
