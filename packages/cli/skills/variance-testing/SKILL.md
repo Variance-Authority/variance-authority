@@ -31,8 +31,18 @@ they are reminders, not a checklist or a ranking of test kinds.
 - **Use temporary scaffolding.** A test can help develop a feature, explore an
   invariant or compare implementations while one replaces another. Give it a
   development question and an end condition, then remove it when that work is
-  done. Keep enduring regression protection where it still serves a contract;
+  done. A pin written only to make one change safe is such a test: it names
+  the task it dissolves with, and goes when that task lands. Keep enduring
+  regression protection where it still serves a contract a consumer relies on;
   a temporary probe need not become a permanent constraint on the code.
+- **Test what the task can break, not the area.** Before a change, pin the
+  neighbours it could break that no test guards, highest traffic and most
+  branches first, never the whole file. For the change, one red test per
+  behaviour it changes, at the boundary whose signal establishes it. After it,
+  a test for each region it wrote that no case ran, or the region goes. A bug
+  starts from a red test that reproduces it. A region no task touches and no
+  caller reaches needs no test, and a second test on a region one own test
+  already checks earns its place only as the second case on code that matters.
 - **Choose the degree of access.** White box tests use internal structure to
   target branches and invariants, with coupling to that structure. Grey box
   tests use selected internal knowledge, controls or signals while checking
@@ -56,7 +66,7 @@ for that decision or operation to finish, then check the absence. An explicit
 "not shown" decision can make completed work observable without requiring every
 process to adopt a new tracking lifecycle.
 
-## Before you edit: choose a test and turn it red
+## Before you edit: understand, then turn it red
 
 ```bash
 variance covering --file src/cart.ts --function removeItem
@@ -96,10 +106,53 @@ These tests are candidates. Choose the case whose assertion states the required
 behaviour, which may be a more distant integration test: proximity orders the
 list, it does not decide.
 
-Behaviour the change does not touch and no case covers is pinned as it is first,
-green on the old code, so a test that turns red shows what the edit broke. An
-assertion on the behaviour you are changing is amended or replaced, never
-pinned.
+Each move below is licensed by what an answer says, and counts only once its
+gate passes. Read `grow` again after every gate: its last line counts the rows
+by kind, so progress is read, not claimed.
+
+The answers it reads:
+
+- `grow`: the area's regions, touched or neighbour, the own tests to read, and
+  each unguarded row, `red` or `pin`, with its id.
+- `story --name <name>`: what one test handed each function, which branches it
+  took and missed, and what the code printed.
+- `grow --closes <id>`: whether one test closes one row, or the one reason it
+  does not.
+- `covering --file <path> --line <n> --cases last`: whether the run you just made
+  ran a line.
+- `covering --since <ref>`: what the change wrote that no case ran.
+
+| Signal | Move | Gate |
+|---|---|---|
+| A `pin` row, or a neighbour whose own tests, read with their stories, assert nothing it produces | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: it entered the region, cites its assertion, and every attempt passed |
+| A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is, and the edit then makes it pass |
+| A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
+| No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
+
+Whether a test checks a region is your judgement, read from the test and its
+story (`variance story --name <name>`, printed beside each test `grow` lists):
+follow what the region produces, its returned value, what it hands on or what it
+prints, to the assertion that reads it. Write the judgement down as that line,
+`<test file>:<line>`, which is the `--cites` the gate takes, or as *none*. An
+own test that asserts nothing the region produces leaves it unchecked though
+`grow` counts it guarded, and the gate refuses that id: pin it the same way, and
+check the pin lands by breaking the line, as [after the
+change](#after-the-change-what-it-left-unpinned) says.
+
+The process holds these rules:
+
+- **A test cites a hole.** It is written against a row `grow` named, or a region
+  you judged unchecked, and names it. A test that closes nothing is not kept.
+- **A rejected test does not stay.** Rejected for what it is, `uncited`,
+  `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
+  again. Rejected for the record, `unrecorded`, `stale` or `unknown`: run it and
+  ask again.
+- **A pin asserts what the code does**, not what it should. A quirk it pins is
+  named as one, so the change that fixes it amends the pin on purpose. An
+  assertion on the behaviour you are changing is amended or replaced, never
+  pinned.
+- **The stop is set by risk, never by a ratio.** A coverage percentage is
+  reported; no decision reads it.
 
 A change of behaviour then starts from the case you chose, before the code:
 
@@ -252,6 +305,11 @@ Code that ran is read for what it lost:
   claims; each removed one is named in the pull request with why.
 
 ## Improve a file's coverage
+
+This is the process [before you edit](#before-you-edit-understand-then-turn-it-red)
+with no task: ask `grow --file <path>` with no `--function` or `--since`. Nothing
+is touched, so no row is `red`, and every unguarded row is closed by a pin.
+`covering` reads one file's ranges closer:
 
 ```bash
 variance covering --file src/cart.ts --suite unit
