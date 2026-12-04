@@ -14,15 +14,11 @@ import type { ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, Sel
 export { deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles } from './file-readers.js';
 
 export {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
   stoppedBefore,
-  type CoveringChange,
-  type CoveringChangeOptions,
   type CoveringOptions,
-  type CoveringRegion,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionCrossing,
@@ -31,16 +27,18 @@ export {
   type ExecutionTest,
   type SourceTestRange,
 } from './reverse.js';
+export { coveringChange, unheldLines, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export { type SourceTestTarget } from './source-target.js';
 export { overwrittenIn, overwrittenOn, type OverwrittenOn } from './overwritten.js';
 export { anyStopped } from './stopped.js';
 export { unenteredSaid, whyUnentered, type Unentered, type UnenteredSaid } from './unentered.js';
-export { blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime } from './source-target.js';
+export { blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime, regionsUnder } from './source-target.js';
 export { NAME_BOUNDARY, NameGrammarError, nameIndex, parseNameGrammar, structuralParent } from './name-grammar.js';
 export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, StructuralLink, StructuralName } from './name-grammar.js';
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
-export { reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord } from './range-state.js';
+export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
+export { framesOf, growArea, regionCaseFiles, type GrowArea, type GrowAsk, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest } from './grow-area.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
