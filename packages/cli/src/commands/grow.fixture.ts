@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { encodeAsSetExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -115,7 +115,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
       await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, {
-        index: encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
+        // The set spelling records no depth, so a record with one is written in the row spelling.
+        index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
+          ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
+          : encodeAsSetExecutionIndex(index as Parameters<typeof encodeAsSetExecutionIndex>[0]),
       });
     }
     if (options.refundEdited === true) {

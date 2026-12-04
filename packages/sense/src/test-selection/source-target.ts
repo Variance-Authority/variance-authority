@@ -53,9 +53,7 @@ export function lineGrain(blocks: readonly RegionLines[], line: number): 'region
 
 /** The recorded functions a scope owns: the one of its name, and every one written inside it. */
 export function functionsUnder<Block extends NamedRegion>(blocks: readonly Block[], scope: string): readonly Block[] {
-  return blocks.filter((block) =>
-    block.source && block.kind === 'function' && (block.name === scope || block.name.startsWith(`${scope}/`)),
-  );
+  return regionsUnder(blocks, scope).filter((block) => block.source && block.kind === 'function');
 }
 
 /**

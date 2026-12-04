@@ -38,8 +38,6 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   /** The suites whose records were read, nearest first. */
   readonly read: readonly string[];
   readonly tests: readonly GrowTest[];
-  /** How many own tests a region to read names, and how many asked files no record holds the text names. */
-  readonly limit: number;
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
@@ -95,15 +93,14 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
       const line = caseBody(request.root, test.file, test.name)?.line;
       return { ...test, ...(line === undefined ? {} : { line }), story: storyCommand(test) };
     }),
-    limit,
     refused,
   };
 }
 
 /**
  * Every region's file and every case's file, each with its package: own is the
- * same manifest directory, the rule `covering --in-package` reads (`inPackage`);
- * the name is only what a reader is shown.
+ * same manifest directory (`packageOf`), the rule `covering --in-package`
+ * narrows by; the name is only what a reader is shown.
  */
 function packagesOf(root: string, readings: readonly GrowReading[]): ReadonlyMap<string, GrowPackage> {
   const named = new Map<string, string>();

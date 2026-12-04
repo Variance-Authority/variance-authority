@@ -334,12 +334,15 @@ function withLoaders(
 }
 
 function sortTests(tests: CoveringTest[]): readonly CoveringTest[] {
-  return tests.sort((left, right) =>
-    left.distance - right.distance ||
+  return tests.sort(nearerTest);
+}
+
+/** The order `covering` lists the cases of a region in: the nearest crossing first, then by file, name and id. */
+export function nearerTest(left: CoveringTest, right: CoveringTest): number {
+  return left.distance - right.distance ||
     codeUnitOrder(left.file, right.file) ||
     codeUnitOrder(left.name, right.name) ||
-    codeUnitOrder(left.id, right.id),
-  );
+    codeUnitOrder(left.id, right.id);
 }
 
 function invalidDistance(): Error {

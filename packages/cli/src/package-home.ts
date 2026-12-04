@@ -38,15 +38,6 @@ export function packageOf(root: string, file: string): string | undefined {
 }
 
 /**
- * Whether a test file is in the package at `home`: by the rule of
- * {@link packageOf}, so a test under its own manifest is in that package, not
- * in the one around it.
- */
-export function inPackage(root: string, home: string | undefined): (test: string) => boolean {
-  return (test) => packageOf(root, test) === home;
-}
-
-/**
  * What a reader calls the package at `home`: the manifest's `name`, or, for a
  * manifest that declares none, its directory inside the root.
  */

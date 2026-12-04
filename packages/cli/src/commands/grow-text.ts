@@ -59,7 +59,7 @@ function growText(answer: Grow): readonly string[] {
   if (neighbours.length > 0) {
     lines.push('', 'Neighbours with own tests:');
     for (const region of neighbours) {
-      lines.push(`  ${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.own ?? 0} own, ${region.foreign.cases} foreign`);
+      lines.push(`  ${place(region)} ${region.region}${region.name === '' ? '' : ` ${region.name}`}, ${region.own ?? 0} own, ${plural(region.foreign.files, 'foreign file')}`);
     }
   }
   const tests = answer.tests.filter((test) => cited.has(test.ref));
@@ -68,9 +68,8 @@ function growText(answer: Grow): readonly string[] {
     for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
   if (answer.unrecorded.length > 0) {
-    const more = answer.unrecorded.length - answer.limit;
-    lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.slice(0, answer.limit).join(', ')}` +
-      (more > 0 ? ` and ${more} more; --limit widens it` : ''));
+    // Bounded by the files asked, so every one is named.
+    lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
   }
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   const counts = countsOf(answer);
@@ -117,7 +116,7 @@ function said(region: GrowRegion): string {
     case 'unknown':
       return `the record says ${String(region.reach)}${branches}`;
     default:
-      return `no case runs it${branches}`;
+      return `no case runs it${region.reach === 'hole' ? '; a case that could have reached it stopped before it' : ''}${branches}`;
   }
 }
 

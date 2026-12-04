@@ -346,6 +346,8 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     const listed = listedIn(answer);
     where = whereOver(where, listed, reached ?? listed);
   }
+  // Whole files read for `grow`, which prints no comparison, freshness, probes or gap: none of them is read.
+  if ('over' in request) return { ...answer, ...(found?.source === undefined ? {} : { source: found.source }) };
   // The comparison and the freshness stand on one read of where each test last ran.
   const runs = runsOnce(answer.from, request.root);
   const motion = await motionFor(request, answer.from, scope, full, runs);

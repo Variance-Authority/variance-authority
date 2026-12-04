@@ -21,7 +21,7 @@ import { declaredCaseKey, joinedRecord, outermostOf, reachOf, regionRecord, type
 import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
 import type { CoveringChange, CoveringRegion } from './covering-change.js';
-import type { ExecutionTest } from './reverse.js';
+import { nearerTest, type CoveringTest, type ExecutionTest } from './reverse.js';
 
 /** What the record says of a region, for the reader deciding which test to write; the unguarded kinds keep the word {@link Reach} has. */
 export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unwalked';
@@ -58,7 +58,7 @@ export interface GrowRegion {
   /** For an unguarded region: its file and address, hashed, so it holds between runs on unchanged code. */
   readonly id?: string;
   readonly kind: GrowKind;
-  /** For an unguarded region the record has more than one word for: `loaded`, `overwritten`, `hole`, `unknown`. */
+  /** For an unguarded region the record says more of than its kind: `loaded`, `hole` (a case stopped before it), `overwritten`, `unknown`. */
   readonly reach?: Reach;
   readonly file: string;
   readonly name: string;
@@ -90,7 +90,7 @@ export interface GrowTest {
 
 /** The area as `variance grow` says it: the unguarded regions, the regions to read, and the cases they cite. */
 export interface GrowArea {
-  /** Ranked: a touched package first, then touched before neighbour before the rest, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. */
+  /** Ranked: a touched package first, then touched before neighbour before the rest, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. A hole is unwalked, its reach kept. */
   readonly unguarded: readonly GrowRegion[];
   readonly toRead: readonly GrowRegion[];
   /** Every case a region to read cites, once, in the order the regions first cite them, a neighbour's after every other row's. */
@@ -111,7 +111,8 @@ interface Row {
   readonly records: ReachRecord[];
   touched: boolean;
   reach?: Reach;
-  callers?: readonly ExecutionTest[];
+  /** The cases that called in, each at its nearest crossing in any suite. */
+  callers?: readonly CoveringTest[];
   kind?: GrowKind;
 }
 
@@ -145,7 +146,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   for (const row of all) {
     const record = joinedRecord(row.records);
     row.reach = reachOf(record);
-    row.callers = record.tests.filter((test) => test.loaded !== true);
+    row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
     row.kind = kindOf(row, own);
   }
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
@@ -171,14 +172,14 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       package: packageOf(row.file).name, role, foreign: { files: new Set(foreign.map((test) => test.file)).size, cases: foreign.length }, branches: into.get(row)?.length ?? 0,
     };
     if (row.kind === 'to-read') {
-      const mine = row.callers!.filter((test) => own(test, row.file))
-        .sort((a, b) => codeUnitOrder(a.file, b.file) || codeUnitOrder(a.name, b.name));
+      // Cited as `covering` lists them: the nearest first.
+      const mine = row.callers!.filter((test) => own(test, row.file)).sort(nearerTest);
       return { region: { ...base, own: mine.length }, home: false, cited: mine.slice(0, ask.limit) };
     }
     return {
       region: {
         id: digestString(`${row.file}\0${row.key}`).replace(/^[^:]*:/u, '').slice(0, 10), ...base,
-        ...(row.kind === 'unknown' || row.kind === 'loaded-only' ? { reach: row.reach! } : {}),
+        ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
         move: role === 'touched' ? 'red' as const : role === 'neighbour' ? 'pin' as const : 'none' as const,
       },
       home: homes.has(packageOf(row.file).home),
@@ -218,7 +219,20 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 function kindOf(row: Row, own: (test: ExecutionTest, file: string) => boolean): GrowKind {
   if (row.reach === 'entered') return row.callers!.some((test) => own(test, row.file)) ? 'to-read' : 'foreign-only';
   if (row.reach === 'loaded') return 'loaded-only';
-  return row.reach === 'unwalked' ? 'unwalked' : 'unknown';
+  // A hole is a region nobody entered, where a case that could have reached it stopped: known, and unwalked.
+  return row.reach === 'unwalked' || row.reach === 'hole' ? 'unwalked' : 'unknown';
+}
+
+/** Each caller once, at the nearest distance any suite crossed into the region from. */
+function nearestCallers(records: readonly ReachRecord[], callers: readonly ExecutionTest[]): readonly CoveringTest[] {
+  const nearest = new Map<string, number>();
+  for (const record of records) {
+    for (const test of record.tests) {
+      const at = nearest.get(declaredCaseKey(test));
+      if (test.loaded !== true && (at === undefined || test.distance < at)) nearest.set(declaredCaseKey(test), test.distance);
+    }
+  }
+  return callers.map((test) => ({ ...test, distance: nearest.get(declaredCaseKey(test)) ?? 0 }));
 }
 
 /**

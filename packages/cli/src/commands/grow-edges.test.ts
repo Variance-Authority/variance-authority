@@ -1,6 +1,12 @@
 // compass: variance-authority.reach
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { INDEX, block, growFixture, type GrowIndex } from './grow.fixture.js';
+import { runsOnce } from './record-runs.js';
+
+vi.mock('./record-runs.js', async (actual) => {
+  const real = await actual<typeof import('./record-runs.js')>();
+  return { ...real, runsOnce: vi.fn(real.runsOnce) };
+});
 
 const { checkout, grow } = growFixture();
 
@@ -52,15 +58,16 @@ describe('variance grow, across suites', () => {
     const cut = await grow(root, ...area, '--limit', '1');
     expect(cut.out).toMatch(/^ {2}packages\/a\/src\/pay\.ts:1-3 pay, package a, touched, 2 own cases: t1 and 1 more; --limit widens it$/mu);
     expect(answer.unguarded).toEqual([
+      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unwalked', reach: 'hole', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'fee', kind: 'foreign-only', role: 'area' }),
       expect.objectContaining({ name: 'table', kind: 'loaded-only', reach: 'loaded' }),
-      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unknown', reach: 'hole', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'other', kind: 'unknown', reach: 'unknown' }),
     ]);
     const { out } = await grow(root, ...area);
     expect(out).toContain('    run only while its module loaded, never called by a case\n');
     expect(out).toContain('\nUnknown: the record cannot say whether any test runs it.');
-    expect(out).toContain('    the record says hole\n');
+    expect(out).toContain('    no case runs it; a case that could have reached it stopped before it\n');
+    expect(out).not.toContain('the record says hole');
     expect(out).toContain('\nNot read: e2e: nothing is recorded');
   });
 
@@ -119,11 +126,33 @@ describe('variance grow, over a diff and an area', () => {
     expect(out).toContain('\n1 asked file no record holds: packages/a/README.md\n');
   });
 
-  it('cuts the files no record holds at the limit, and says how many more', async () => {
+  it('names every asked file no record holds, whatever the limit, after one count', async () => {
     const root = await checkout();
     const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/gone.ts,packages/b/src/use.test.ts', '--limit', '1');
 
-    expect(out).toContain('\n2 asked files no record holds: packages/a/src/gone.ts and 1 more; --limit widens it\n');
+    expect(out).toContain('\n2 asked files no record holds: packages/a/src/gone.ts, packages/a/src/table.ts\n');
+    expect(out).not.toContain('more; --limit widens it\n\n');
+  });
+
+  it('cites the nearest own tests, not the first by file name', async () => {
+    const near: GrowIndex = {
+      tests: [
+        { id: 'f', file: 'packages/a/src/aa.test.ts', name: 'far', stopped: false },
+        { id: 'c', file: 'packages/a/src/pay.test.ts', name: 'charges', stopped: false },
+      ],
+      modules: [{ file: 'packages/a/src/pay.ts', blocks: [{ ...block('pay', 1, 3, []), crossings: [{ test: 0, distance: 3 }, { test: 1, distance: 0 }] }] }],
+    };
+    const answer = await json(await checkout({ suites: { unit: near } }), '--file', 'packages/a/src/pay.ts', '--limit', '1');
+
+    expect(answer.tests.map((test) => test.name)).toEqual(['charges']);
+  });
+
+  it('reads no run history: it prints none', async () => {
+    const root = await checkout();
+    vi.mocked(runsOnce).mockClear();
+    await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(runsOnce).not.toHaveBeenCalled();
   });
 
   it('touches the module under a diff only by a line outside every function in it', async () => {

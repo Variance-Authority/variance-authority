@@ -64,6 +64,23 @@ describe('the regions an area holds, and what guards each', () => {
     expect(answer.unguarded.map((row) => row.name)).toEqual(['pay', 'other', 'other']);
   });
 
+  it('files a hole with the regions no case ran, keeping the word that a case stopped there', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('lost', 1, 3, [], { stopped: undefined }),
+      region('pay', 5, 7, [], { stopped: [charges] }),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.kind, row.reach])).toEqual([['pay', 'unwalked', 'hole'], ['lost', 'unknown', 'unknown']]);
+  });
+
+  it('cites the nearest own cases first, then by file and name', () => {
+    const far = { id: 'f', file: 'a/area.test.ts', name: 'far', distance: 3 };
+    const near = { id: 't', file: 'a/two.test.ts', name: 'near', distance: 0 };
+    const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [], { tests: [far, near] })])], { ...ask, limit: 1 });
+
+    expect(answer.tests).toEqual([{ ref: 't1', file: 'a/two.test.ts', name: 'near' }]);
+  });
+
   it('ranks a region whose reach the record cannot say after every known hole, and says so', () => {
     const answer = growArea([reading('a/pay.ts', [
       region('lost', 1, 3, [], { stopped: undefined }),

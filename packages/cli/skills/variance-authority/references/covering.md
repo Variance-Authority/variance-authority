@@ -461,13 +461,15 @@ Its own package is the nearest manifest directory, the rule `covering
 --in-package` uses, so a test is own only under the same `package.json`. The
 row counts the cases of its own package that ran it and the test files of other
 packages that did, and cites up to `--limit` of its own cases (three by
-default) as `t1`, `t2`, ..., saying how many more ran it when it cut the list.
+default) as `t1`, `t2`, ..., nearest first as `covering` lists them, saying
+how many more ran it when it cut the list.
 Each test is listed once after the regions, with its `variance story` command.
 The record shows that the test ran the region, not that it checks the result:
 read the test to decide. Every other region is *unguarded*: `foreign-only` when
 only tests of other packages ran it, `loaded-only` when it ran only as its
 module loaded, `unknown` when the record cannot say, and `unwalked` when no
-test ran it.
+test ran it. An `unwalked` row whose reach is `hole` is one a case that could
+have reached stopped before.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount
@@ -487,13 +489,14 @@ the answer says `unguarded: none`. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
 it, which is not the same as no test running it. A neighbour its own tests run
 licenses no move: after the rows to read, one line each under "Neighbours with
-own tests" gives its place, kind, name and how many own and foreign cases ran
-it, and `--format json` keeps its tests. A `--function` that names no recorded
+own tests" gives its place, kind, name, how many own cases ran it and how many
+test files of other packages did, and `--format json` keeps its tests. A `--function` that names no recorded
 function or scope is refused, naming the functions the files have; ask with
 `--file` alone to see every region. Under `--since` every changed file is
 asked, and the record decides: a file it holds through its built output is
-read, and the rest are named on one line, up to `--limit` of them, with the
-full list in the JSON. When no record holds any asked file, `grow` refuses as
-`covering` does. The last line counts the rows by kind, and the same record
+read, and the rest are named on one line after their count, every one of
+them, since the asked files bound the list. When no record holds any asked file, `grow` refuses as
+`covering` does. `grow` reads no run history: it prints no comparison,
+freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

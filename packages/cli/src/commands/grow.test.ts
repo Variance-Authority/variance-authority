@@ -53,12 +53,11 @@ describe('variance grow', () => {
     ]);
   });
 
-  it('marks what shares a case with the asked function as its neighbour, and ranks its own package first', async () => {
+  it('marks what shares a case with the asked function as its neighbour', async () => {
     const root = await checkout();
-    const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts,packages/b/src/other.ts', '--function', 'pay');
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts', '--function', 'pay');
 
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour', branches: 1 })]);
-    expect(answer.unguarded.map((row) => row.name)).toEqual(['pay', 'fee', 'refund', 'other']);
   });
 
   it('names each test once, and the regions it ran cite it', async () => {
@@ -78,7 +77,7 @@ describe('variance grow', () => {
     const { out } = await grow(root, ...area);
 
     expect((await json(root, ...area)).toRead.map((row) => row.role)).toEqual(['touched', 'neighbour']);
-    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n\nNeighbours with own tests:\n  packages/a/src/split.ts:1-3 function split, 1 own, 0 foreign\n');
+    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n\nNeighbours with own tests:\n  packages/a/src/split.ts:1-3 function split, 1 own, 0 foreign files\n');
     expect(out).not.toContain('already read');
   });
 
