@@ -258,9 +258,9 @@ part: the walk to the parent directory does grow, from about 6% to between 14.5%
 and 21.5%, but the policy asks for it on every open, and finding the file is not
 what is slow. Which lock the readers wait on the profile does not name. Between
 a quarter and a third of the samples end in kernel frames `spindump` could not
-name, these are two widths and not a sweep, and whether an Endpoint Security
-client is installed on this machine is not established, so the Endpoint
-Security row is what this machine pays and no more.
+name, and these are two widths, not a sweep. No Endpoint Security client is
+installed on this machine, so its row is macOS's own share with nobody
+listening.
 
 The kernel's own source says why every open pays it. Opening an existing file
 [calls `mac_vnode_check_open`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_subr.c#L8386),
@@ -292,8 +292,10 @@ kernel extension that inspects file access is asked about an `open` before the
 filesystem does its own work, and it is asked inside the contended path. The
 part macOS does itself is measured: the profile above puts Endpoint Security at
 9.0% to 13.3% of an `open` at one reader and 10.0% to 16.4% at eight on the
-machine these were measured on, so it does not grow with width in both runs. What an agent such as Falcon adds on top of that is not measured
-here, and whether any client was listening on this machine is not established.
+machine these were measured on, so it does not grow with width in both runs. That machine has no system extension
+installed (`systemextensionsctl list` reports none), so that share is what
+macOS pays with no third-party client listening; an agent adds its own work on
+top of it.
 Where the agent sits is what makes it costly: it multiplies the thing that
 already costs everything, where it could have been a tax on the thing that costs
 nothing. **A managed machine, or a CI image with an agent installed, should have
