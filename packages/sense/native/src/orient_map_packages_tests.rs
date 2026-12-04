@@ -142,3 +142,42 @@ fn a_package_deleted_whose_name_a_file_requests_moves_that_files_package_back() 
     in_part(&scanned, &root, &index);
     as_fresh(&scanned, &root, &index);
 }
+
+/// A checkout whose map was folded with `ui4`'s manifest naming its entry, so
+/// the fold asked git's listing about that entry and the directories on its way.
+fn listed_with_a_main(name: &str) -> (Fixture, String, String) {
+    let (fixture, root, index, _) = listed(name);
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "src/index.ts"}"#);
+    fresh(&scanned, &root, &index);
+    (fixture, root, index)
+}
+
+#[test]
+fn a_package_naming_a_main_deleted_updates_the_map_in_part_and_equals_a_fresh_fold() {
+    let (fixture, root, index) = listed_with_a_main("pkg-main-deleted");
+    let base = base(&index);
+    std::fs::remove_dir_all(fixture.0.join("packages/ui/ui4")).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    layer(&index, &base, &[], Vec::new(), &["packages/ui/ui4/src/index.ts"]);
+    in_part(&scanned, &root, &index);
+
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(again.kept, "the update noted what the entries ask of git's listing now: {}", again.line);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_main_deleted_while_its_manifest_stays_updates_the_map_in_part_and_equals_a_fresh_fold() {
+    let (fixture, root, index) = listed_with_a_main("pkg-main-file-deleted");
+    let base = base(&index);
+    std::fs::remove_file(fixture.0.join("packages/ui/ui4/src/index.ts")).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+
+    layer(&index, &base, &[], Vec::new(), &["packages/ui/ui4/src/index.ts"]);
+    in_part(&scanned, &root, &index);
+
+    as_fresh(&scanned, &root, &index);
+}

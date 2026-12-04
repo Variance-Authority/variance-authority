@@ -52,6 +52,9 @@ pub(super) struct Resolving<'a> {
     pub(super) tsconfig: &'a Tsconfig,
     pub(super) unmarked: bool,
     pub(super) kept: Option<&'a Inputs>,
+    /// Whether git's listing answers a question the kept inputs asked other
+    /// than it did: the entries are resolved again, and the inputs noted anew.
+    pub(super) stale: bool,
 }
 
 /// Count the moved files again and number the graph around those that came
@@ -79,7 +82,7 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
             }
         }
     }
-    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged {
+    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged && !resolving.stale {
         return Ok(None);
     }
     let paths: Vec<&str> = asked.iter().map(|&(path, _)| path).collect();
@@ -106,7 +109,8 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     importers.dedup();
     let added: Vec<usize> = added.iter().filter_map(|(path, _)| found(&graph.paths, path)).collect();
 
-    let resolved = state.manifests.iter().any(|package| !package.offers.is_empty()).then(|| resolve(state, root, snapshot, &resolving, &by_path));
+    // Resolved when a package offers an entry, or the inputs a resolve noted moved: none offering asks nothing, as the fold does.
+    let resolved = (resolving.stale || state.manifests.iter().any(|package| !package.offers.is_empty())).then(|| resolve(state, root, snapshot, &resolving, &by_path));
     let mut entries_moved = false;
     if let Some((entries, _)) = &resolved {
         entries_moved = *entries != state.graph.entries;

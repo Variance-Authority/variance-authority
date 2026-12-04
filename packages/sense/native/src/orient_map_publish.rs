@@ -20,7 +20,9 @@ use crate::publication_inputs;
 /// before. A kept map whose source facts, manifests and every other input its
 /// fold read still stand is kept as it is, so an index with nothing changed
 /// costs no fold and reads no segment. One whose source facts or manifests
-/// moved is updated from what moved, which writes only what that moved.
+/// moved, or whose entries git's listing answers other than it did, is updated
+/// from what moved, which writes only what that moved. One that reads is folded
+/// whole only for a reason the line names.
 pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
     // The reason alone: the caller says what was not prepared.
     let fail = napi::Error::from_reason;
@@ -40,17 +42,22 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
         let keep = Keep { index, path: &path, checkout: &checkout, snapshot, workspaces, configured: &configured, env: &env };
-        if let Some((head, basis)) = keep.head().map_err(fail)? {
+        if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
             let tracked = Some(super::part::tracked(snapshot));
-            if content.is_some() && head.content == content && basis.manifests == listed && basis.tracked == tracked {
-                if let Some(kept) = super::written::rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
-                    return Ok(Some(kept));
+            match stands {
+                Stands::All if content.is_some() && head.content == content && basis.manifests == listed && basis.tracked == tracked => {
+                    if let Some(kept) = super::written::rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
+                        return Ok(Some(kept));
+                    }
                 }
-            } else if head.made.is_some() {
-                standing = Some((head, basis));
+                // A map that was not made holds nothing to update: it is folded, and no refusal is named.
+                _ if head.made.is_none() => {}
+                // What moved is something no update carries: the fold says what it was.
+                Stands::Not(why) => refused = Some(why),
+                // Only what git's listing answers moved, which the update asks again.
+                stands => standing = Some((head, basis, stands == Stands::Listing)),
             }
-            // A map that was not made holds nothing to update: it is folded, and no refusal is named.
         }
     }
     let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
@@ -59,8 +66,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
-    if let (Some((head, basis)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
+    if let (Some((head, basis, stale)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        match super::part::update(index, root, head, basis, stale, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }
@@ -158,30 +165,57 @@ struct Keep<'a> {
     env: &'a str,
 }
 
+/// How much of what a kept map's fold read stands now.
+#[derive(PartialEq, Eq)]
+enum Stands {
+    /// Every input: the map may be kept as it is.
+    All,
+    /// All but answers git's listing gave, which an update asks again.
+    Listing,
+    /// Something no update carries moved, said as a clause.
+    Not(String),
+}
+
 impl Keep<'_> {
     /// The head of the kept map and the basis it names, when its pages and its
-    /// shipped list are the ones it names and every input its fold read
+    /// shipped list are the ones it names: a map an update can start from.
+    /// Whether it is kept as it is also asks what of the inputs its fold read
     /// outside the source facts and the manifests stands.
-    fn head(&self) -> Result<Option<(Head, Basis)>, String> {
+    fn head(&self) -> Result<Option<(Head, Basis, Stands)>, String> {
         let Some(head) = crate::orient_map_head::read(self.index)? else { return Ok(None) };
         let Some(basis) = crate::orient_map_head::basis(self.index, &head) else { return Ok(None) };
-        let Some(inputs) = &basis.inputs else { return Ok(None) };
-        let same = head.workspaces == self.workspaces && inputs.tsconfig == self.configured && inputs.env == self.env;
         let pages = crate::orient_map_head::opens(self.path, Some(FORMAT), &head.folded);
-        if !same || !pages || !crate::orient_map_shipped::kept(self.index, &head.shipped) || !self.stands(inputs) {
+        if !pages || !crate::orient_map_shipped::kept(self.index, &head.shipped) {
             return Ok(None);
         }
-        Ok(Some((head, basis)))
+        let stands = self.stands(&head, basis.inputs.as_ref());
+        Ok(Some((head, basis, stands)))
     }
 
-    /// Whether git's listing answers each question as it did, and the disk holds what was read.
-    fn stands(&self, inputs: &Inputs) -> bool {
+    /// Whether the settings and the disk hold what the fold read, and git's
+    /// listing answers each question as it did.
+    fn stands(&self, head: &Head, inputs: Option<&Inputs>) -> Stands {
+        let Some(inputs) = inputs else { return Stands::Not("the last fold could not say what it read".to_owned()) };
+        let settings = [
+            (head.workspaces == self.workspaces, "the workspaces setting"),
+            (inputs.tsconfig == self.configured, "the tsconfig setting"),
+            (inputs.env == self.env, "the variables that say which repository git reads"),
+        ];
+        if let Some((_, setting)) = settings.iter().find(|(same, _)| !same) {
+            return Stands::Not(format!("{setting} is not the one the last fold read"));
+        }
+        if !publication_inputs::all_hold(self.checkout, &inputs.disk) {
+            let moved = inputs.disk.iter().find(|input| !publication_inputs::holds(self.checkout, input));
+            // Each was checked once already: one that holds now moved back while it was asked.
+            let path = moved.map_or("a file", |input| input.path.as_str());
+            return Stands::Not(format!("{path} moved, which the last fold read outside git's listing"));
+        }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
         let answered = inputs.listed.par_iter().all(|asked| {
             // A spelling is already the listing's own, from its root.
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
             view.answer(&at, asked.question).as_deref() == Some(asked.answer.as_str())
         });
-        answered && publication_inputs::all_hold(self.checkout, &inputs.disk)
+        if answered { Stands::All } else { Stands::Listing }
     }
 }
