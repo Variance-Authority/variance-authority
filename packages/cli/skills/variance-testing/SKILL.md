@@ -385,8 +385,9 @@ recorded, beside what it ran, what it adds to the suite and what it passed by. J
 Then choose one action and name the exact change:
 
 - `keep`: it runs what its name says, something no other test runs, and an
-  assertion that reads what that region produces: break the region and it
-  fails.
+  assertion that reads what that region produces.
+- `assert what it runs`: it runs something of its own, but no assertion reads
+  what that region produces. Name the assertion to add.
 - `rename`: it runs something of its own, but not what its name says.
 - `exercise the claimed path`: its name claims a region under `Passed by`, or
   it runs the same regions as another test. Name the region and the input that
@@ -398,10 +399,12 @@ Then choose one action and name the exact change:
 
 Cite each judgement with the part and the row it comes from, such as
 `Passed by` → `src/app/http.js:17-19  handler in post  no test takes it`, and
-open the source only to read what a named region does. Before a `collapse` or a
-`delete`, break the line its own input decides, the branch or the value that
-input alone reaches, and run it beside the tests next to it: a test that alone
-fails checks something they do not.
+open the source only to read what a named region does. Before a `keep`, a
+`collapse` or a `delete`, break the line its own input decides, the branch or
+the value that input alone reaches, and run it beside the tests next to it: a
+test that alone
+fails checks something they do not, and a `keep` that does not fail is
+`assert what it runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
 
 ## Rules
