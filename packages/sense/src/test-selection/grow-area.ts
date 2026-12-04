@@ -213,12 +213,13 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 }
 
 /**
- * The callers of the region with `id`, as {@link growArea} joins every suite's
- * reading of it: cases the record shows entering it, a loaded one left out.
- * Absent when no region of the readings has that id.
+ * The region with `id` among every row {@link growArea} joins, guarded or
+ * not: its file, and the cases the record shows entering it, a loaded one left
+ * out. Absent when no region of the readings has that id.
  */
-export function growCallers(readings: readonly GrowReading[], id: string): readonly ExecutionTest[] | undefined {
-  return joinedRows(readings).all.find((row) => growId(row.file, row.key) === id)?.callers;
+export function growCallers(readings: readonly GrowReading[], id: string): { readonly file: string; readonly callers: readonly ExecutionTest[] } | undefined {
+  const row = joinedRows(readings).all.find((one) => growId(one.file, one.key) === id);
+  return row === undefined ? undefined : { file: row.file, callers: row.callers! };
 }
 
 /** Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in one cut, through the diff (`toFrame`) across two. */

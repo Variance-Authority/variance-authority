@@ -20,7 +20,7 @@ export interface GrowClosed extends GrowVerdict {
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
 }
 
-/** The verdict on the claim `request.closes` makes, refused when no unguarded region of the area has its id. */
+/** The verdict on the claim `request.closes` makes, refused when no region of the area has its id. */
 export async function growClosed(request: ParsedGrow & { readonly closes: GrowClaim }): Promise<GrowClosed> {
   const { readings, ask, read, from, refused, said } = await readArea(request);
   const { closes } = request;
@@ -29,7 +29,7 @@ export async function growClosed(request: ParsedGrow & { readonly closes: GrowCl
   const held: ClaimedCase | undefined = ends === undefined ? undefined : { ...ends, ...(body === null ? {} : { body }) };
   const verdict = growCloses(readings, ask, said, closes, held);
   if (verdict === undefined) {
-    throw new OperatorError(`No unguarded region of this area has the id \`${closes.id}\`, read without \`${closes.test.name}\`. Ask \`variance grow\` with the same area for the ids it gives.`);
+    throw new OperatorError(`No region of this area has the id \`${closes.id}\`. Ask \`variance grow\` with the same area for the ids it gives.`);
   }
   return { read, ...verdict, refused };
 }

@@ -47,11 +47,9 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
         : `${cites!.file}:${cites!.line} is outside the test, which is ${test.file}:${body.line}-${body.end}.`;
     case 'missed': return 'the record does not show it entering the region.';
     case 'foreign': return 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.';
-    case 'unlicensed': return '`grow` licenses no test here: the change neither touches the region nor shares a case with it.';
     case 'unknown':
-      return answer.region.move === 'red' ? 'the record does not say how it ended.' : 'the record kept no attempts, so whether it passes every time is not known.';
-    case 'failing': return `a pin passes on the code as it is, and every attempt failed: ${ran(answer)}.`;
-    case 'unstable': return `unstable: ${failed} of the attempts failed. ${ran(answer)}, the runner's retries; another run is not read.`;
+      return answer.region.move === 'red' ? 'the record does not say it failed.' : 'the record kept no attempts, so whether it passes every time is not known.';
+    case 'unstable': return `unstable: ${failed} of the attempts did not pass. ${ran(answer)}, the runner's retries; another run is not read.`;
     case 'passing': return 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.';
   }
 }

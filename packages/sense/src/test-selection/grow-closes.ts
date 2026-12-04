@@ -3,11 +3,12 @@
  * Whether a test closes an unguarded region `growArea` named (`variance grow
  * --closes`), read from the record alone: nothing runs and nothing is broken.
  *
- * The region is found by its id on the area read without the claimed case,
- * since a recorded own case that entered it leaves it unguarded no more; that
- * reading is the count before, the whole record the count after. The move the
- * region licenses there, red or pin, says how the case had to end. A verdict
- * carries one reason, the first of the order {@link growCloses} checks.
+ * The region is found by its id among every region the record joins, and is
+ * read as `grow` named it: without the claimed case and every other own case
+ * entering it. Its move there says how the case had to end: a red test failed,
+ * any other passed every attempt. The count before leaves out the claimed case
+ * alone, the count after reads the whole record. A verdict carries one reason,
+ * the first of the order {@link growCloses} checks.
  */
 
 import { growArea, growCallers, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
@@ -33,7 +34,7 @@ export interface ClaimedCase {
 }
 
 /** Why a claim is rejected: one word per rule, in the order they are checked. */
-export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'unlicensed' | 'unknown' | 'failing' | 'unstable' | 'passing';
+export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'unknown' | 'unstable' | 'passing';
 
 /** Accepted or rejected with one reason, the region the id names, and `grow`'s counts before the case and after it. */
 export interface GrowVerdict {
@@ -58,46 +59,46 @@ export interface GrowVerdict {
  * `held` is absent when the record holds no such case.
  */
 export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after: GrowArea, claim: GrowClaim, held: ClaimedCase | undefined): GrowVerdict | undefined {
+  const joined = growCallers(readings, claim.id);
+  if (joined === undefined) return undefined;
+  // The region as `grow` named it: no own case entered it then, or it would have had no id. The claimed case
+  // and every other own case that enters it now are left out; the counts before leave out the claimed case alone.
+  const home = ask.packages.get(joined.file)?.home;
   const key = declaredCaseKey(claim.test);
-  const before = growArea(readings.map((reading) => withoutCase(reading, key)), ask);
-  const region = before.unguarded.find((row) => row.id === claim.id);
+  const own = new Set([key, ...joined.callers.filter((test) => ask.packages.get(test.file)?.home === home).map(declaredCaseKey)]);
+  const named = growArea(readings.map((reading) => withoutCases(reading, own)), ask);
+  const region = named.unguarded.find((row) => row.id === claim.id);
   if (region === undefined) return undefined;
+  const before = own.size === 1 ? named : growArea(readings.map((reading) => withoutCases(reading, new Set([key]))), ask);
   const said = {
     id: claim.id, test: claim.test, ...(claim.cites === undefined ? {} : { cites: claim.cites }), region,
     ...(held?.body === undefined ? {} : { body: held.body }), ...(held?.attempts === undefined ? {} : { attempts: held.attempts }),
     before: growCounts(before), after: growCounts(after),
   };
-  const reason = rejection(readings, ask, claim, region, held);
+  const reason = rejection(ask, claim, region, joined.callers, held);
   return reason === undefined ? { verdict: 'accepted', ...said } : { verdict: 'rejected', reason, ...said };
 }
 
-function rejection(readings: readonly GrowReading[], ask: GrowAsk, claim: GrowClaim, region: GrowRegion, held: ClaimedCase | undefined): GrowRejection | undefined {
+function rejection(ask: GrowAsk, claim: GrowClaim, region: GrowRegion, callers: readonly ExecutionTest[], held: ClaimedCase | undefined): GrowRejection | undefined {
   if (held === undefined) return 'unrecorded';
   if (claim.cites === undefined) return 'uncited';
   const { body } = held;
   if (body === undefined || claim.cites.file !== claim.test.file || claim.cites.line < body.line || claim.cites.line > body.end) return 'outside';
-  if (!entered(readings, claim)) return 'missed';
+  const key = declaredCaseKey(claim.test);
+  if (!callers.some((test) => declaredCaseKey(test) === key)) return 'missed';
   if (ask.packages.get(claim.test.file)?.home !== ask.packages.get(region.file)?.home) return 'foreign';
   if (region.move === 'red') {
     if (held.attempts?.includes('passed') ?? held.failed === false) return 'passing';
-    return held.failed === undefined && held.attempts === undefined ? 'unknown' : undefined;
+    return held.failed === true || held.attempts?.includes('failed') === true ? undefined : 'unknown';
   }
-  if (region.move !== 'pin') return 'unlicensed';
-  // A pin's stability is every attempt's; a record that kept none cannot say a case was never retried.
+  // A pin, or a test of a region the change licenses no move for, holds every attempt; a record that kept none cannot say a case was never retried.
   if (held.attempts === undefined) return 'unknown';
-  const failed = held.attempts.filter((ended) => ended !== 'passed').length;
-  return failed === 0 ? undefined : failed === held.attempts.length ? 'failing' : 'unstable';
+  return held.attempts.every((ended) => ended === 'passed') ? undefined : 'unstable';
 }
 
-/** Whether the claimed case called into the region with the claimed id, read as `growArea` joins every suite's reading of it. */
-function entered(readings: readonly GrowReading[], claim: GrowClaim): boolean {
-  const key = declaredCaseKey(claim.test);
-  return (growCallers(readings, claim.id) ?? []).some((test) => declaredCaseKey(test) === key);
-}
-
-/** A reading as it stood had the case with `key` not run. */
-function withoutCase(reading: GrowReading, key: string): GrowReading {
-  const other = <Case extends ExecutionTest>(cases: readonly Case[]): readonly Case[] => cases.filter((test) => declaredCaseKey(test) !== key);
+/** A reading as it stood had the cases with `keys` not run. */
+function withoutCases(reading: GrowReading, keys: ReadonlySet<string>): GrowReading {
+  const other = <Case extends ExecutionTest>(cases: readonly Case[]): readonly Case[] => cases.filter((test) => !keys.has(declaredCaseKey(test)));
   return {
     ...reading,
     changes: reading.changes.map((change) => ({
