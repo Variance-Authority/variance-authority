@@ -33,7 +33,7 @@ they are reminders, not a checklist or a ranking of test kinds.
   development question and an end condition, then remove it when that work is
   done. A pin written only to make one change safe is such a test: it names
   the task it dissolves with, and goes when that task lands. Keep enduring
-  regression protection where it still serves a contract a consumer relies on;
+  regression protection where it still serves a contract;
   a temporary probe need not become a permanent constraint on the code.
 - **Test what the task can break, not the area.** Before a change, pin the
   neighbours it could break that no test guards, highest traffic and most
@@ -41,8 +41,7 @@ they are reminders, not a checklist or a ranking of test kinds.
   behaviour it changes, at the boundary whose signal establishes it. After it,
   a test for each region it wrote that no case ran, or the region goes. A bug
   starts from a red test that reproduces it. A region no task touches and no
-  caller reaches needs no test, and a second test on a region one own test
-  already checks earns its place only as the second case on code that matters.
+  caller reaches needs no test.
 - **Choose the degree of access.** White box tests use internal structure to
   target branches and invariants, with coupling to that structure. Grey box
   tests use selected internal knowledge, controls or signals while checking
@@ -142,10 +141,6 @@ The process holds these rules:
   `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
   again. Rejected for the record, `unrecorded`, `stale` or `unknown`: run it and
   ask again.
-- **A pin asserts what the code does**, not what it should. A quirk it pins is
-  named as one, so the change that fixes it amends the pin on purpose. An
-  assertion on the behaviour you are changing is amended or replaced, never
-  pinned.
 - **The stop is set by risk, never by a ratio.** A coverage percentage is
   reported; no decision reads it.
 

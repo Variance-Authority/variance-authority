@@ -21,7 +21,3 @@ A seam changes no behaviour. Its gate: every existing test ends as it did,
 enters what it entered outside the seam, and the region's effect now shows to a
 test or its story. Then the region goes back to the process as a `pin` or a
 `red` row.
-
-A seam is not a test. A `console.log` added to read one run is a probe, removed
-before you fix anything, as the skill's "See a value the story does not show"
-says; a seam stays, because a test now reads through it.
