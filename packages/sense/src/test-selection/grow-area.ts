@@ -144,12 +144,14 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   for (const row of all) row.kind = kindOf(row, own);
   const unnamed = touch(all, readings.some((reading) => reading.touched !== undefined), ask.functions);
 
-  // A part folds into the region around it in its file; a module is the file's top level, never around a function.
+  // A part folds into the region around it in its file when the record says the same of both. A function is
+  // always a row: its reach is read with its own name, which its branches and loops carry and a nested function
+  // does not, so nothing folds across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
   const kept = [...groupBy(all, (row) => row.file).values()].flatMap((inFile) => [
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
-      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: row.kind! })),
+      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: `${row.kind!}\0${row.region.name}` })),
       (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
     ).map(({ row }) => row),
   ]);

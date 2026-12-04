@@ -20,7 +20,7 @@ const ask = { packages, limit: 3 };
 const reading = (file: string, regions: readonly CoveringRegion[]): GrowReading => ({ changes: [{ file, recorded: true, regions, cases: [] }] });
 
 describe('the regions an area holds, and what guards each', () => {
-  it('folds a part the record says the same of into the region around it, and counts it there once', () => {
+  it('folds a part of a function the record says the same of into it, and counts it there once; a nested function stays a row', () => {
     const answer = growArea([reading('a/pay.ts', [
       region('fee', 5, 10, [usesFee]),
       region('fee', 6, 8, [usesFee], { kind: 'branch', path: 'if#0/then' }),
@@ -29,7 +29,8 @@ describe('the regions an area holds, and what guards each', () => {
     ])], ask);
 
     expect(answer.unguarded.map((row) => [row.name, row.region, row.kind, row.branches])).toEqual([
-      ['fee', 'function', 'foreign-only', 2],
+      ['fee', 'function', 'foreign-only', 1],
+      ['fee/inner', 'function', 'foreign-only', 0],
       ['fee', 'branch', 'unwalked', 0],
     ]);
   });
@@ -97,6 +98,21 @@ describe('the regions an area holds, and what guards each', () => {
 
     expect(roles(at(4))).toEqual([['f/g', 'function', 'touched'], ['f/h', 'function', 'area'], ['f', 'function', 'area']]);
     expect(roles(at(2))).toEqual([['f/g', 'function', 'area'], ['f/h', 'function', 'area'], ['f', 'function', 'touched']]);
+  });
+
+  it('keeps a nested function its own row, so a change in it never makes the function around it touched', () => {
+    const regions = [region('f', 1, 12, [charges]), region('f/g', 3, 5, [charges])];
+    const answer = growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: 4, end: 4 }]]]) }], ask);
+
+    expect(answer.toRead.map((row) => [row.name, row.role])).toEqual([['f/g', 'touched'], ['f', 'neighbour']]);
+  });
+
+  it('keeps a nested function its own row, so the own tests that reach only it are cited', () => {
+    const inner = { id: 'i', file: 'a/two.test.ts', name: 'inner' };
+    const answer = growArea([reading('a/pay.ts', [region('f', 1, 12, [charges]), region('f/g', 3, 5, [inner])])], ask);
+
+    expect(answer.toRead.map((row) => [row.name, row.own])).toEqual([['f', 1], ['f/g', 1]]);
+    expect(answer.tests.map((test) => test.name)).toEqual(['charges', 'inner']);
   });
 
   it('spreads a change to every part of the function it touched, as `--function` does', () => {
