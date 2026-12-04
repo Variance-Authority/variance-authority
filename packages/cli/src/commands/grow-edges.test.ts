@@ -117,6 +117,36 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.filter((row) => row.name === 'refund').map((row) => row.kind)).toEqual(['unwalked']);
   });
 
+  it('joins a region the frame lacks across later suites cut at one commit', async () => {
+    // `tip` was written after `unit` ran; `integration` and `e2e` both ran at that later commit, and only `integration`'s own case entered it.
+    const tip = ['export function tip(amount: number): number {', '  return amount;', '}', ''];
+    const at = (id: string, name: string, entered: readonly number[]): GrowIndex => ({
+      tests: [{ id, file: 'packages/a/src/pay.test.ts', name, stopped: false }],
+      modules: [{ file: 'packages/a/src/pay.ts', blocks: [block('pay', 1, 3, []), block('tip', 16, 18, entered)] }],
+    });
+    const later = { pay: `${PAY}${tip.join('\n')}`, suites: { integration: at('r', 'tips', [0]), e2e: at('e', 'checks out', []) } };
+    const root = await checkout({ suites: { unit: INDEX, integration: null, e2e: null }, later });
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.read).toEqual(['unit', 'integration', 'e2e']);
+    expect(answer.toRead.filter((row) => row.name === 'tip').map((row) => [row.name, row.own])).toEqual([['tip', 1]]);
+    expect(answer.unguarded.filter((row) => row.name === 'tip')).toEqual([]);
+  });
+
+  it('names a file the run loaded without instrumenting, and refuses an area of only such files', async () => {
+    const bare: GrowIndex = { tests: INDEX.tests, modules: [{ file: 'packages/a/src/table.ts', blocks: [] }, INDEX.modules[2]!] };
+    const root = await checkout({ suites: { unit: bare } });
+    const answer = await json(root, '--file', 'packages/a/src/table.ts,packages/a/src/split.ts') as Answer & { readonly uninstrumented: readonly string[] };
+    const { out } = await grow(root, '--file', 'packages/a/src/table.ts,packages/a/src/split.ts');
+
+    expect(answer.uninstrumented).toEqual(['packages/a/src/table.ts']);
+    expect(answer.unrecorded).toEqual([]);
+    expect(out).toContain('\n1 asked file the run loaded but did not instrument: packages/a/src/table.ts\n');
+    const alone = await grow(root, '--file', 'packages/a/src/table.ts');
+    expect(alone.code).not.toBe(0);
+    expect(alone.err).toContain('`packages/a/src/table.ts` is not instrumented');
+  });
+
   it('reads only the suite asked for, and refuses it when it has no record', async () => {
     const root = await checkout({ suites: { unit: INDEX, integration: null } });
 

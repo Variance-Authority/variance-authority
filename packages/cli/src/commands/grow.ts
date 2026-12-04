@@ -76,7 +76,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     records.push({ from: one.from, ...(one.changed === undefined ? {} : { changed: one.changed }) });
     const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
     cuts.push(one.at);
-    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }) });
+    readings.push({ changes: one.changed ?? [], ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }) });
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, cuts, request.root);
@@ -85,6 +85,7 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
   const functions = request.functions.length === 0 ? {} : { functions: request.functions };
   const said = growArea(readings, { packages: packagesOf(request.root, readings), ...functions, limit, unread: refused.map((one) => one.suite) });
   if (said.unrecorded.length === area.length) throw unheld(said.unrecorded[0]!, records[0]!);
+  if (said.unrecorded.length + said.uninstrumented.length === area.length) throw uninstrumented(said.uninstrumented[0]!);
   if (said.unnamed.length > 0) {
     const names = new Set(readings.flatMap((reading) => reading.changes.flatMap((change) => change.regions))
       .filter((region) => region.kind === 'function').map((region) => region.name));
@@ -154,6 +155,13 @@ function packagesOf(root: string, readings: readonly GrowReading[]): ReadonlyMap
     }
   }
   return packages;
+}
+
+/** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
+function uninstrumented(file: string): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is not instrumented: the run loaded it, and no line of it is recorded, so no region of it can be said.`,
+  );
 }
 
 /** No record read holds any asked file: refuse as `covering` does, by whether the record predates the file. */

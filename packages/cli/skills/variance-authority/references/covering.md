@@ -510,8 +510,11 @@ function or scope is refused, naming the functions the files have; ask with
 `--file` alone to see every region. Under `--since` every changed file is
 asked, and the record decides: a file it holds through its built output is
 read, and the rest are named on one line after their count, every one of
-them, since the asked files bound the list. When no record holds any asked file, `grow` refuses as
-`covering` does. `grow` reads no run history: it prints no comparison,
+them, since the asked files bound the list. A file a run loaded without
+instrumenting it has no line recorded, and is named on a line of its own as
+not instrumented. When no record holds any asked file, `grow` refuses as
+`covering` does, and when every one it holds is not instrumented, it refuses
+naming the file. `grow` reads no run history: it prints no comparison,
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.
