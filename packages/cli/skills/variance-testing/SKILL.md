@@ -95,7 +95,7 @@ fails an attempt as a pin, passes as a red test, or whose record does not say
 how it ended is rejected with that one reason. A data-driven
 case is rejected as citing no line: its body cannot be placed, so the line
 cannot be checked. An id another test of the package already enters is refused:
-no test closes a region that is already guarded.
+no test closes a region another test of its package already runs.
 
 ```bash
 variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:removes the last item" --cites <test file>:<line>
@@ -323,7 +323,7 @@ record tells them apart:
 |---|---|
 | `unwalked` | no case ran it, and every case that could have finished: write one, once `ask uses` shows the code is called |
 | `loaded` | it ran only while the module was imported, and line coverage counts it: assert on what it set up, or leave it |
-| `alone` | one case is the only one that fails for it: a second case, if the line matters |
+| `alone` | one case is the only one that ran it: find its assertion on what the line produces, and write one if there is none and the line matters |
 | `hole` | a case stopped before it could; run the file again before you read it |
 
 Each declared suite answers on its own, so a range one suite never walked may
@@ -393,7 +393,11 @@ recorded, beside what it ran, what it adds to the suite and what it passed by. J
 
 Then choose one action and name the exact change:
 
-- `keep`: it runs what its name says, and something no other test runs.
+- `keep`: it runs what its name says, something no other test runs, and an
+  assertion that reads what that region produces.
+- `assert what it runs`: it runs something of its own, but no assertion reads
+  what that region produces. Name the assertion to add, unless its name claims
+  only that the region does not throw: a throw already fails it.
 - `rename`: it runs something of its own, but not what its name says.
 - `exercise the claimed path`: its name claims a region under `Passed by`, or
   it runs the same regions as another test. Name the region and the input that
@@ -405,10 +409,13 @@ Then choose one action and name the exact change:
 
 Cite each judgement with the part and the row it comes from, such as
 `Passed by` → `src/app/http.js:17-19  handler in post  no test takes it`, and
-open the source only to read what a named region does. Before a `collapse` or a
-`delete`, break the line its own input decides, the branch or the value that
+open the source only to read what a named region does. Before a `collapse` or
+a `delete`, break the line its own input decides, the branch or the value that
 input alone reaches, and run it beside the tests next to it: a test that alone
-fails checks something they do not.
+fails checks something they do not. A `keep` is read, not run: its assertion
+reads what the region produces or it does not. Break the region only when the
+reading leaves that open, and a `keep` that does not fail is `assert what it
+runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
 
 ## Rules
