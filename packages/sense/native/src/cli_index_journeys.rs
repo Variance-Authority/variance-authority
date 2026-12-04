@@ -33,7 +33,7 @@ pub(super) fn prepare(
         let absent = format!("nothing is recorded at {shown}");
         let result = walk(root, index, tree, &record.file, &out, tsconfig, &absent);
         lines.push(match result {
-            Ok(Some(made)) => line(&label, made),
+            Ok(Some(made)) => format!("{label}: {}", made.line),
             Ok(None) => format!("{label}: not prepared: {absent}"),
             Err(Why::Unprepared(why)) => format!("{label}: not prepared: {why}"),
             Err(Why::Failed(why)) => {
@@ -84,37 +84,4 @@ fn walk(
         .map_err(|error| Why::Failed(error.reason))?
         .map(Some)
         .ok_or_else(|| Why::Unprepared("there is no source index".to_owned()))
-}
-
-fn line(label: &str, made: JourneysPrepared) -> String {
-    let JourneysPrepared { kept, cases, functions_entered, placed, calls, flows, fell_back, unread, first_unread, .. } = made;
-    let count = |n: u32, unit: &str| format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
-    let percentage = if functions_entered == 0.0 {
-        String::new()
-    } else {
-        let share = placed / functions_entered * 100.0;
-        if share > 0.0 && share < 0.5 {
-            " (<1%)".to_owned()
-        } else {
-            format!(" ({}%)", share.round())
-        }
-    };
-    let mut notes = vec![format!(
-        "{label}: {} walked; a caller is placed for {placed} of the {functions_entered} functions the cases entered, counted once per case that entered each{percentage}; {}, {}",
-        count(cases, "case"), count(calls, "distinct call"), count(flows, "distinct package flow")
-    )];
-    if kept {
-        notes.push("kept, because the recording, the index and the walk are the ones they were made from".to_owned());
-    }
-    if fell_back > 0 {
-        notes.push(format!(
-            "{} the index did not resolve were resolved by the walk",
-            count(fell_back, "import specifier")
-        ));
-    }
-    if unread > 0 {
-        let first = first_unread.map_or_else(String::new, |why| format!(" (first: {why})"));
-        notes.push(format!("{} not read{first}", count(unread, "left-out file")));
-    }
-    notes.join("; ")
 }

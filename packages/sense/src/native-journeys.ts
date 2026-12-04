@@ -27,6 +27,8 @@ export interface NativeJourneysPrepared {
   readonly firstUnread?: string | null;
   /** The commit the recording ran at, when it names one. */
   readonly commit?: string | null;
+  /** What `variance index` says of the walk after the suite's label, worded by the addon. */
+  readonly line: string;
 }
 
 /** Where lines of a file stood at a commit, or why git could not say. */
