@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFile as readFileAt, readFileSync, realpathSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import {
-  decodeManifest, openImmutableLog, publishHelpStore, readSourceRecords, restampHelpStore, segmentPath, sourceIndexPath, sourcePublicationIdentity,
+  openQuestionsStore, publishHelpStore, readSourceRecords, restampHelpStore, sourceIndexPath, sourcePublicationIdentity,
 } from '@variance-authority/sense';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, type SearchIndex } from './search-index.js';
@@ -73,13 +74,13 @@ export async function readWorkspaceSnapshot(
   let rows: string;
   let opened: ReturnType<typeof openHelpStore>;
   try {
-    const log = await openImmutableLog(at);
-    const [held, head] = log.segments;
-    if (!log.committed) throw new Error('nothing is published there');
-    if (log.dropped !== 0 || log.segments.length !== 2 || held === undefined || head === undefined) throw new Error('not a questions store of this version');
-    bytes = held;
-    rows = log.digests[0]!;
-    opened = openHelpStore(bytes, head);
+    const files = openQuestionsStore(at);
+    try {
+      [bytes, rows] = [await readOpen(files.rows.fd), files.rows.digest];
+      opened = openHelpStore(bytes, readFileSync(files.head.fd));
+    } finally {
+      files.close();
+    }
   } catch (error) {
     throw new Error(
       `no readable workspace snapshot at ${at}: ${error instanceof Error ? error.message : String(error)}`,
@@ -119,20 +120,18 @@ export async function readWorkspaceSnapshot(
  * reader opens.
  */
 export function publishedHead(root: string, index: string): StoreHead | undefined {
-  const at = workspaceSnapshotPath(index);
   try {
-    const [rows, head, ...more] = decodeManifest(readFileSync(at));
-    if (rows === undefined || head === undefined || more.length !== 0) return undefined;
-    // The rows' length is read off the file, not off its bytes.
-    if (statSync(segmentPath(at, rows.digest)).size !== rows.length) return undefined;
-    const bytes = readFileSync(segmentPath(at, head.digest));
-    if (bytes.length !== head.length) return undefined;
-    const held = storeHeadOf(bytes);
+    const files = openQuestionsStore(workspaceSnapshotPath(index));
+    let held: StoreHead | undefined;
+    try { held = storeHeadOf(readFileSync(files.head.fd)); } finally { files.close(); }
     return held !== undefined && held.root === realpathSync(resolve(root)) ? held : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** The whole of the open file `fd`, read off the event loop. */
+const readOpen = promisify((fd: number, done: (error: NodeJS.ErrnoException | null, bytes: Buffer) => void) => readFileAt(fd, done));
 
 /** When the value at `index` was published, as {@link publishedHead} reads it for the checkout at `root`. */
 export async function publishedGeneration(root: string, index: string): Promise<string | undefined> {

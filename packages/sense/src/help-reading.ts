@@ -105,9 +105,7 @@ export interface StoreMeta {
 
 /** A store's rows and its head, and the digest of the export list it was encoded from. */
 export interface EncodedStore {
-  /** The rows: what every question but whether the store is current reads. */
   readonly bytes: Uint8Array;
-  /** The head: which generation the rows belong to. */
   readonly head: Uint8Array;
   readonly exported: string;
 }
@@ -156,9 +154,7 @@ export interface HelpPublish {
 
 /** The store's rows and head, and the tree's bytes when the reading drew it, under its digest. */
 export interface HelpEncoded {
-  /** The store's rows. */
   readonly store: Uint8Array;
-  /** The store's head: which generation the rows belong to. */
   readonly head: Uint8Array;
   readonly tree?: Uint8Array | null;
   readonly graphDigest: string;

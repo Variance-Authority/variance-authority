@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import { type Help } from '@variance-authority/package/help';
 import { readHelp } from './walk.js';
-import { decodeManifest, restampHelpStore } from '@variance-authority/sense';
+import { openQuestionsStore, restampHelpStore } from '@variance-authority/sense';
 import { taintTable } from '@variance-authority/sense/taint';
 import { publishedHead, readWorkspaceSnapshot, workspaceGeneration, workspaceReadStarted, workspaceSnapshotPath } from './snapshot.js';
 import { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';
@@ -371,6 +371,7 @@ describe('reading a workspace through the source index', () => {
 
 /** Stamp the store published at `at` as generated in 2000, its rows as they were. */
 async function backdate(at: string): Promise<void> {
-  const [rows] = decodeManifest(await readFile(at));
-  if (rows === undefined || restampHelpStore(at, rows.digest, '2000-01-01T00:00:00.000Z') === undefined) throw new Error(`no store at ${at} to backdate`);
+  const files = openQuestionsStore(at);
+  files.close();
+  if (restampHelpStore(at, files.rows.digest, '2000-01-01T00:00:00.000Z') === undefined) throw new Error(`no store at ${at} to backdate`);
 }

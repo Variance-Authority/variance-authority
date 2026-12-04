@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import * as help from '@variance-authority/package/help';
 import * as sense from '@variance-authority/sense';
-import { decodeManifest, segmentPath, updateSourceIndex } from '@variance-authority/sense';
+import { openQuestionsStore, updateSourceIndex } from '@variance-authority/sense';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
@@ -139,10 +139,9 @@ describe('publishing the questions from the index', () => {
 
   /** The file the published store's rows are in. */
   function rowsFile(): string {
-    const at = workspaceSnapshotPath(index);
-    const [rows] = decodeManifest(readFileSync(at));
-    if (rows === undefined) throw new Error(`no store at ${at}`);
-    return segmentPath(at, rows.digest);
+    const files = openQuestionsStore(workspaceSnapshotPath(index));
+    files.close();
+    return files.rows.path;
   }
 
   /** Take the published store's rows away, and leave its head: all a keep check reads of its generation. */

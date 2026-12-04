@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 /// in between; then the donor's, so what is copied is one generation of each, never one file of a
 /// publication from before a republish and another from after. No writer holds two, so the order cannot cross.
 ///
-/// The questions' writer takes no lock, so no check made before holds for it: every file lands by a hard
-/// link, which fails where a file is there already, and a writer that published first stands.
+/// The questions are written through their own log's lock, which the seed does not hold: their seeded store
+/// is published only where nothing stands, so a writer that published first stands.
 ///
 /// A donor with nothing published beside it is left as it was, its lock not made: an index fetched to stand
 /// on is removed once read, with nothing beside it left behind.
@@ -74,7 +74,11 @@ fn questions(from: &Path, index: &Path, root: &str) {
     let [taken_rows, _] = files.segments();
     let linked = crate::log::file_name(&format!("{seeded}.segments"), &taken_rows.digest);
     let placed = fs::create_dir_all(format!("{seeded}.segments")).is_ok()
-        && (fs::hard_link(files.rows(), &linked).is_ok() || fs::copy(files.rows(), &linked).is_ok());
+        && match fs::hard_link(files.rows(), &linked) {
+            // A file under the rows' digest is those rows: one copied over it could be the donor's own, emptied.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => true,
+            linked_or_not => linked_or_not.is_ok() || fs::copy(files.rows(), &linked).is_ok(),
+        };
     let wrote = placed && matches!(crate::log::written(&seeded, crate::log::Over::Nothing, &[taken_rows], &[&rerooted], &[], 0), Ok(true));
     // Nothing seeded names what was placed for it, so nothing is left for the publisher to clear.
     if !wrote && !Path::new(&seeded).exists() {

@@ -140,29 +140,36 @@ pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[
     written(path, Over::Anything, kept, segments, replaced, 0).map(drop)
 }
 
+/// [`publish`], saying what each of `segments` was named: the digest it was
+/// read for once, which a caller naming a segment again takes from here.
+pub(crate) fn published_as(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<Vec<LogSegment>> {
+    Ok(write(path, Over::Anything, kept, segments, replaced, 0, None)?.unwrap_or_default())
+}
+
 /// [`publish`] under the writer lock, when `path` still holds what `over`
 /// says, and `working` of the segments named the working layer. `false`, with
 /// nothing written, when another writer moved the chain after it was read.
 pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
-    write(path, over, kept, segments, replaced, working, None)
+    write(path, over, kept, segments, replaced, working, None).map(|added| added.is_some())
 }
 
 /// [`written`] of the same source facts as the index published as `other`, another checkout's this one
 /// stood on and read nothing past: the publications made from that one's facts are this one's too.
 pub(crate) fn written_as(path: &str, over: Over, other: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
-    write(path, over, kept, segments, replaced, working, crate::index_chain::content_identity(other))
+    write(path, over, kept, segments, replaced, working, crate::index_chain::content_identity(other)).map(|added| added.is_some())
 }
 
 /// A proven metadata-only rewrite or compaction. The exact expected manifest
 /// still guards the write; only derived publications retain their identity.
 pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
-    write(path, Over::Published(expected), kept, segments, replaced, working, crate::index_chain::content_identity(expected))
+    write(path, Over::Published(expected), kept, segments, replaced, working, crate::index_chain::content_identity(expected)).map(|added| added.is_some())
 }
 
-fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<bool> {
+/// The segments written, named; `None`, with nothing written, when `over` no longer holds.
+fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<Option<Vec<LogSegment>>> {
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
-    let Some(held) = Locked::at(path, over)? else { return Ok(false) };
+    let Some(held) = Locked::at(path, over)? else { return Ok(None) };
     let added: Vec<LogSegment> = segments
         .iter()
         .map(|bytes| LogSegment {
@@ -202,7 +209,7 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
         // Published already: a segment left behind costs disk, never an answer.
         let _ = fs::remove_file(file_name(&directory, &reference.digest));
     }
-    Ok(true)
+    Ok(Some(added))
 }
 
 /// Past this many segments an append writes a store as one.

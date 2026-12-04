@@ -10,6 +10,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+use std::fs::File;
 use std::io;
 
 use crate::index_chain::{manifest_references_of, Reference};
@@ -28,17 +29,38 @@ impl StoreFiles {
     /// The store whose manifest is at `at`. An error when there is none, it is not a manifest naming the rows and
     /// a head, or either is missing or of another length: a single-file store of an earlier version is not read,
     /// and is published again.
+    ///
+    /// A segment gone from under a manifest that moved since it was read was replaced by the writer that moved
+    /// it, and the manifest is read again.
     pub(crate) fn read(at: &str) -> io::Result<Self> {
-        let published = std::fs::read(at)?;
+        Self::opened(at).map(|(held, _, _)| held)
+    }
+
+    /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
+    /// returns leaves what was opened as it was read.
+    pub(crate) fn opened(at: &str) -> io::Result<(Self, File, File)> {
+        let mut tries = 0;
+        loop {
+            let published = std::fs::read(at)?;
+            match Self::opened_from(at, published.clone()) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound && tries < 3 && std::fs::read(at)? != published => tries += 1,
+                opened => return opened,
+            }
+        }
+    }
+
+    fn opened_from(at: &str, published: Vec<u8>) -> io::Result<(Self, File, File)> {
         let not = || io::Error::new(io::ErrorKind::InvalidData, "not a questions store of this version");
         let (references, _) = manifest_references_of(&published).ok_or_else(not)?;
         let [rows, head]: [Reference; 2] = references.try_into().map_err(|_| not())?;
         let held = Self { published, rows, head, directory: format!("{at}.segments") };
         // A segment of another length than its manifest names is not the one it names: a cut store is no store.
-        for (file, reference) in [(held.rows(), &held.rows), (held.head(), &held.head)] {
-            if std::fs::metadata(file)?.len() != reference.length { return Err(not()) }
-        }
-        Ok(held)
+        let [head, rows] = [(held.head(), held.head.length), (held.rows(), held.rows.length)].map(|(file, length)| {
+            let file = File::open(file)?;
+            if file.metadata()?.len() != length { return Err(not()) }
+            Ok(file)
+        });
+        Ok((held, head?, rows?))
     }
 
     /// The file the rows are in.
@@ -72,8 +94,7 @@ impl StoreFiles {
 /// Publish `rows` and `head` as the store at `at`, over whatever was there, and remove the segments it named.
 /// The digest the rows are named by, which a later restamp names to say which rows it stamps.
 pub(crate) fn published(at: &str, rows: &[u8], head: &[u8]) -> io::Result<String> {
-    use sha2::{Digest, Sha256};
     let replaced = StoreFiles::read(at).map(|held| held.segments().to_vec()).unwrap_or_default();
-    log::publish(at, &[], &[rows, head], &replaced)?;
-    Ok(crate::digest::of_sha256(Sha256::digest(rows).as_slice()))
+    let added = log::published_as(at, &[], &[rows, head], &replaced)?;
+    added.into_iter().next().map(|rows| rows.digest).ok_or_else(|| io::Error::other("the rows were not published"))
 }
