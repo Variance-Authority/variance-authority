@@ -97,6 +97,16 @@ describe('variance grow, across suites', () => {
     expect(err).toContain('none of the suites it declares, "integration", "unit", has a per-case index');
   });
 
+  it('refuses when every suite refuses, not all for want of a record, naming each suite and its reason', async () => {
+    const root = await checkout({ suites: { unit: INDEX, integration: null }, unreadCommit: true });
+    const { code, err } = await grow(root, '--file', 'packages/a/src/table.ts');
+
+    expect(code).toBe(2);
+    const [unit, integration] = err.split('\n');
+    expect(unit).toMatch(/^unit: `packages\/a\/src\/table\.ts` is not in the record at `.+`, and git could not read ffffffffffff, the commit that record was made at/u);
+    expect(integration).toMatch(/^integration: nothing is recorded in `.+`: no run left a per-case index in `.+`, so no case can be named\.$/u);
+  });
+
   it('reads the one record of a repository that declares no suites', async () => {
     const root = await checkout({ undeclared: true });
 

@@ -61,6 +61,8 @@ export interface GrowCheckout {
   readonly refundEdited?: true;
   /** A second commit that writes a constant on line 11, outside every function, after the record. */
   readonly moduleEdited?: true;
+  /** Every record says it was made at a commit this checkout's git cannot read. */
+  readonly unreadCommit?: true;
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -114,7 +116,7 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       if (index === null) continue;
       const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
-      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, {
+      await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [], ...(options.unreadCommit === true ? { commit: 'f'.repeat(40) } : {}) }, {
         // The set spelling records no depth, so a record with one is written in the row spelling.
         index: index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
           ? encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0])
