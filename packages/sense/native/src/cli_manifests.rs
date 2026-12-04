@@ -12,9 +12,7 @@ use crate::conditions::{normalize, Configs};
 use crate::help_names::HelpEntry;
 use crate::help_publish::{PublishOpening, PublishPackage};
 use crate::help_usage::requested;
-
-#[path = "cli_workspace_members.rs"]
-mod workspace;
+use crate::workspace_members::{members, Tracked};
 
 const OFFERED: [&str; 8] = ["type", "main", "types", "exports", "files", "bin", "engines", "sideEffects"];
 
@@ -42,14 +40,20 @@ struct Opening<'a> {
 }
 
 pub(super) fn read(root: &Path) -> Option<Manifests> {
-    let (workspaces, members) = workspace::members(root)?;
+    let checkout = Tracked::new(root);
+    let listed = members(&checkout).ok()?;
+    // Workspace roots outside the source index need a scoped index of their own.
+    if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| super::physical(dir).starts_with(root))) {
+        return None;
+    }
+    let workspaces = listed.workspaces;
     let mut packages = Vec::new();
     let mut declarations = Vec::new();
     let mut entries = Vec::new();
     let [mut published, mut unentered, mut declared] = std::array::from_fn(|_| HashSet::new());
     let mut unreadable = Vec::new();
     let configs = Configs::default();
-    for (path, manifest) in members {
+    for (path, manifest) in listed.manifests {
         let Some(name) = manifest.get("name").and_then(Value::as_str) else { continue };
         let entry = ["exports", "main", "types", "typings"]
             .into_iter()
@@ -75,17 +79,17 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                     if !subpath.contains('*') {
                         declared.insert(requested(&spec).1);
                     }
-                    let Some(condition) = followed(directory, value, &custom, &configs) else { continue };
+                    let Some(condition) = followed(&checkout, directory, value, &custom, &configs) else { continue };
                     if rest.contains('*') || condition.as_str().is_some_and(|value| value.contains('*')) {
                         return None;
                     }
-                    let source = if let Some(authored) = beside(directory, condition, &configs) {
+                    let source = if let Some(authored) = beside(&checkout, directory, condition, &configs) {
                         authored
                     } else if let Some(types) = declarations_of(condition) {
                         if types.contains('*') {
                             return None;
                         }
-                        match source_of(directory, types, &configs) {
+                        match source_of(&checkout, directory, types, &configs) {
                             Ok(source) => source,
                             Err(why) => {
                                 unreadable.push(format!("{name} {subpath} — {why}"));
@@ -160,19 +164,25 @@ fn subpaths(manifest: &Value) -> Result<Vec<(&str, &Value)>, Vec<&str>> {
     }
 }
 
-fn followed<'a>(dir: &Path, condition: &'a Value, custom: &[String], configs: &Configs) -> Option<&'a Value> {
+fn followed<'a>(
+    checkout: &Tracked,
+    dir: &Path,
+    condition: &'a Value,
+    custom: &[String],
+    configs: &Configs,
+) -> Option<&'a Value> {
     match condition {
         Value::Array(entries) => entries
             .iter()
-            .filter_map(|entry| followed(dir, entry, custom, configs))
-            .find(|entry| beside(dir, entry, configs).is_some() || declarations_of(entry).is_some()),
+            .filter_map(|entry| followed(checkout, dir, entry, custom, configs))
+            .find(|entry| beside(checkout, dir, entry, configs).is_some() || declarations_of(entry).is_some()),
         Value::Object(map) => {
             for (key, value) in map {
                 if key == "types" {
                     break;
                 }
                 if custom.contains(key) {
-                    return followed(dir, value, custom, configs);
+                    return followed(checkout, dir, value, custom, configs);
                 }
             }
             Some(condition)
@@ -202,7 +212,7 @@ fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
     target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
 }
 
-fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Option<PathBuf> {
+fn beside(checkout: &Tracked, dir: &Path, condition: &Value, configs: &Configs) -> Option<PathBuf> {
     let target = condition.as_str()?;
     let (stem, suffix) = target.rsplit_once('.')?;
     let extensions: &[&str] = match suffix {
@@ -216,12 +226,12 @@ fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Option<PathBuf> {
     {
         return None;
     }
-    extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| path.exists())
+    extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| checkout.is_file(path))
 }
 
-fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
+fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
     let emitted = dir.join(types);
-    if !types.ends_with(".d.ts") && emitted.exists() {
+    if !types.ends_with(".d.ts") && checkout.is_file(&emitted) {
         return Ok(emitted);
     }
     let config = dir.join("tsconfig.json");
@@ -231,7 +241,7 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
             config.display()
         ));
     }
-    let over_emitted = |why| if emitted.exists() { Ok(emitted.clone()) } else { Err(why) };
+    let over_emitted = |why| if checkout.is_file(&emitted) { Ok(emitted.clone()) } else { Err(why) };
     let (Some(out), Some(source)) = (own_setting(configs, &config, "outDir"), own_setting(configs, &config, "rootDir"))
     else {
         return over_emitted(format!(
@@ -247,7 +257,7 @@ fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, Stri
     let stem = dir.join(source).join(relative.strip_suffix(".d.ts").unwrap_or(&relative));
     let typed = PathBuf::from(format!("{}.ts", stem.display()));
     for path in [typed.clone(), PathBuf::from(format!("{}.tsx", stem.display()))] {
-        if path.exists() {
+        if checkout.is_file(&path) {
             return Ok(path);
         }
     }

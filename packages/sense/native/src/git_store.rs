@@ -271,6 +271,21 @@ impl Reader {
             .map(|entry| (entry.oid.to_owned(), entry.mode))
     }
 
+    /// Each entry of the tree `id` names, its name and mode, or `None` where
+    /// the store holds no tree by it.
+    pub(crate) fn tree_entries(&mut self, id: &ObjectId) -> Option<Vec<(Vec<u8>, gix_object::tree::EntryMode)>> {
+        let data = self.objects.try_find(id, &mut self.buffer).ok()??;
+        if data.kind != Kind::Tree {
+            return None;
+        }
+        Some(
+            gix_object::TreeRefIter::from_bytes(data.data, gix_hash::Kind::Sha1)
+                .filter_map(Result::ok)
+                .map(|entry| (AsRef::<[u8]>::as_ref(entry.filename).to_vec(), entry.mode))
+                .collect(),
+        )
+    }
+
     /// The bytes `fresh` was checked out from, or `None` to read the worktree:
     /// a blob whose size is not the file's is not its bytes.
     pub(crate) fn checkout_bytes(&mut self, fresh: &Fresh) -> Option<&[u8]> {

@@ -389,8 +389,11 @@ pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> 
 }
 
 /// The files the index holds, and every `package.json` in a directory above
-/// one of them, in code-unit order: what git would have listed of them.
+/// one of them, in code-unit order: what git would have listed of them. A
+/// manifest a sparse checkout leaves out of the disk is listed as a full
+/// checkout lists it.
 pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let left_out = crate::git_store::LeftOutLazily::new(std::path::Path::new(root));
     let mut paths: Vec<String> = Vec::new();
     let mut directories: HashSet<&str> = HashSet::new();
     for path in indexed {
@@ -406,7 +409,7 @@ pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> 
     let manifests: Vec<String> = directories
         .par_iter()
         .map(|directory| if directory.is_empty() { "package.json".to_owned() } else { format!("{directory}/package.json") })
-        .filter(|manifest| std::path::Path::new(root).join(manifest).is_file())
+        .filter(|manifest| std::path::Path::new(root).join(manifest).is_file() || left_out.holds(manifest))
         .collect();
     paths.extend(manifests);
     paths.sort_unstable_by(|left, right| crate::order::code_unit(left, right));

@@ -341,5 +341,5 @@ export { auditTaints, type TaintAuditOptions, type TaintDeviation, type TaintDev
 export { rarityNative, saturationNative } from './rarity.js';
 
 export { asOneQuestion, questionIdentity } from './help-question.js';
-export { readTexts, type CheckoutText } from './checkout-texts.js';
+export { openWorkspace, readTexts, type CheckoutText, type WorkspaceCheckout, type WorkspaceMember } from './checkout-texts.js';
 export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from './condition-definitions.js';

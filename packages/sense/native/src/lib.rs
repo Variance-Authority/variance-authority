@@ -232,6 +232,8 @@ mod tree;
 #[cfg(unix)]
 mod watchman;
 mod witness;
+mod workspace_members;
+mod workspace_members_napi;
 mod world;
 
 pub use seed::seed_files;

@@ -176,6 +176,62 @@ impl LeftOut {
         }
     }
 
+    /// Whether the checkout leaves `file`, relative to the root, out of the
+    /// working tree as a regular file whose blob the index names.
+    pub(crate) fn holds(&self, file: &str) -> bool {
+        self.id(&mut self.objects.reader(), &index_spelling(file)).is_some()
+    }
+
+    /// What the checkout leaves out of the working tree directly in `dir`,
+    /// relative to the root, `""` for the root: each name, and whether it is a
+    /// directory. The index's skip-worktree entries name them, and under a
+    /// sparse index, the tree of a directory it holds as one entry.
+    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, bool)> {
+        let dir = index_spelling(dir);
+        let base = if dir.is_empty() { self.prefix.clone() } else { format!("{}{dir}/", self.prefix) };
+        let mut found = std::collections::BTreeMap::new();
+        for entry in self.index.prefixed_entries(base.as_bytes().into()).unwrap_or_default() {
+            let sparse = entry.mode.is_sparse();
+            if !entry.flags.contains(Flags::SKIP_WORKTREE) || !(sparse || entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) {
+                continue;
+            }
+            let Some(rest) = std::str::from_utf8(entry.path(&self.index)).ok().and_then(|path| path.strip_prefix(base.as_str())) else { continue };
+            match rest.split_once('/') {
+                Some((name, _)) => found.insert(name.to_owned(), true),
+                None => found.insert(rest.to_owned(), false),
+            };
+        }
+        if self.index.is_sparse() && !dir.is_empty() {
+            let mut reader = self.objects.reader();
+            let tree = self.sparse_tree(&mut reader, &base);
+            for (name, mode) in tree.and_then(|id| reader.tree_entries(&id)).unwrap_or_default() {
+                let Ok(name) = String::from_utf8(name) else { continue };
+                if mode.is_tree() || mode.is_blob() {
+                    found.insert(name, mode.is_tree());
+                }
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    /// The tree of `directory`, spelled as the index spells it with a closing
+    /// `/`, where a sparse index holds it or a directory above it as one entry.
+    fn sparse_tree(&self, reader: &mut super::Reader, directory: &str) -> Option<gix_hash::ObjectId> {
+        let (at, entry) = directory.match_indices('/').find_map(|(at, _)| {
+            let entry = self.index.entry_by_path(directory.as_bytes()[..=at].into())?;
+            entry.mode.is_sparse().then_some((at, entry))
+        })?;
+        let mut id = entry.id;
+        for name in directory[at + 1..].split('/').filter(|name| !name.is_empty()) {
+            let (next, mode) = reader.tree_entry(&id, name.as_bytes())?;
+            if !mode.is_tree() {
+                return None;
+            }
+            id = next;
+        }
+        Some(id)
+    }
+
     /// The files under the root the index marks skip-worktree, relative to it.
     fn skipped(&self) -> Vec<&str> {
         self.index
@@ -227,11 +283,13 @@ impl LeftOut {
 pub(crate) struct Lazy {
     root: PathBuf,
     opened: OnceLock<Option<LeftOut>>,
+    /// Whether the checkout is sparse, asked before a listing opens it.
+    sparse: OnceLock<bool>,
 }
 
 impl Lazy {
     pub(crate) fn new(root: &Path) -> Lazy {
-        Lazy { root: root.to_owned(), opened: OnceLock::new() }
+        Lazy { root: root.to_owned(), opened: OnceLock::new(), sparse: OnceLock::new() }
     }
 
     /// As [`LeftOut::read_all`], opening the checkout on the first ask.
@@ -248,6 +306,25 @@ impl Lazy {
             Some(left_out) => left_out.read_each(files, largest, batch, each),
             None => each(files.iter().enumerate().map(|(at, _)| (at, None)).collect()),
         }
+    }
+
+    /// As [`LeftOut::holds`]. A listing has no miss on disk to open the
+    /// checkout on, so only a sparse checkout is opened, on the first ask.
+    pub(crate) fn holds(&self, file: &str) -> bool {
+        self.listing().is_some_and(|left_out| left_out.holds(file))
+    }
+
+    /// As [`LeftOut::listed`], opened as [`Lazy::holds`] opens it.
+    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, bool)> {
+        self.listing().map(|left_out| left_out.listed(dir)).unwrap_or_default()
+    }
+
+    /// The checkout, where `core.sparseCheckout` says it leaves files out.
+    fn listing(&self) -> Option<&LeftOut> {
+        if !*self.sparse.get_or_init(|| super::rewrites::sparse_checkout(&self.root)) {
+            return None;
+        }
+        self.opened.get_or_init(|| LeftOut::open(&self.root)).as_ref()
     }
 
     /// How many times the opened checkout asked `git check-attr`.

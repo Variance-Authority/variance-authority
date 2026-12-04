@@ -23,7 +23,7 @@ import {
   publishStore,
   workspaceGeneration,
 } from './snapshot.js';
-import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
+import { coversWhole, physical, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
 
 // compass: variance-authority.report.agent-surface
@@ -161,7 +161,7 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
 function pathOf(root: string, file: string): string {
   if (!isAbsolute(file)) return file;
   try {
-    return relative(root, realpathSync(file));
+    return relative(root, physical(file));
   } catch {
     return relative(root, file);
   }

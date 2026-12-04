@@ -148,6 +148,24 @@ export interface NativeCheckoutText {
   readonly unread?: string | null;
 }
 
+/** A workspace's members, as `workspace_members_napi.rs` reads them, or why its list is refused. */
+export interface NativeWorkspaceMembers {
+  /** Each member's manifest path and text, the root first. */
+  readonly members: readonly { readonly path: string; readonly text: string }[];
+  /** Why the list is refused, naming the file. */
+  readonly refused?: string | null;
+}
+
+/** One workspace's checkout, as `workspace_members_napi.rs` holds it. */
+export interface NativeWorkspaceCheckout {
+  /** The members, listed and read as the checkout holds them, a sparse checkout's left-out files included. */
+  members(): NativeWorkspaceMembers;
+  /** Whether the root lists any entry `members` would read; `true` where it refuses the list. */
+  declares(): boolean;
+  /** Whether a file is at `path`, absolute under the root, on the disk or left out of it by a sparse checkout. */
+  holds(path: string): boolean;
+}
+
 export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
@@ -253,6 +271,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * the reason where git holds no blob for it or the disk refuses it, and `null` where neither the disk nor git holds it.
    */
   readTexts(paths: string[], root: string): (NativeCheckoutText | null)[];
+  /** The checkout of the workspace at `root`, a sparse checkout's left-out files included; git's index is read once per handle. */
+  openWorkspace(root: string): NativeWorkspaceCheckout;
   /** One module's parse, as JSON, for source text already in hand. */
   readSource(file: string, source: string): string;
   /**

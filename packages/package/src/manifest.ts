@@ -1,8 +1,8 @@
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
+import { type WorkspaceCheckout, openWorkspace } from '@variance-authority/sense';
 import { parse as parseYaml } from 'yaml';
 import { type ImportTargets, declaresEntry, entrySubpaths, importTargets, isPublished } from './entry.js';
-import { declares, members } from './members.js';
 
 /**
  * What a workspace publishes, read from the manifests rather than from a build.
@@ -71,7 +71,11 @@ export interface OfferingOptions {
  * chain reaches — Kibana's `tsconfig.base.json` — is read as `tsconfig: true`.
  */
 function read(path: string, tsconfig = path.endsWith('tsconfig.json')): Record<string, unknown> {
-  const source = readFileSync(path, 'utf8');
+  return parsed(path, readFileSync(path, 'utf8'), tsconfig);
+}
+
+/** What `source`, the text of the manifest or tsconfig at `path`, holds, read as {@link read} reads it. */
+function parsed(path: string, source: string, tsconfig = path.endsWith('tsconfig.json')): Record<string, unknown> {
   const yaml = path.endsWith('.yaml');
   try {
     const held: unknown = yaml ? parseYaml(source) : JSON.parse(tsconfig ? jsonc(source) : source);
@@ -179,9 +183,9 @@ export function ownership(root: string): (at: string) => string {
  * `.tsx`, because a component entrypoint is a normal thing to publish. Anything
  * else is an error naming what was tried, never a silently skipped entrypoint.
  */
-function sourceOf(dir: string, types: string): string {
+function sourceOf(dir: string, types: string, holds: Holds): string {
   const emitted = join(dir, types);
-  if (!types.endsWith('.d.ts') && existsSync(emitted)) return emitted;
+  if (!types.endsWith('.d.ts') && holds(emitted)) return emitted;
 
   const config = join(dir, 'tsconfig.json');
   if (!existsSync(config)) {
@@ -194,22 +198,22 @@ function sourceOf(dir: string, types: string): string {
   const outDir = compilerOptions?.outDir;
   const rootDir = compilerOptions?.rootDir;
   if (outDir === undefined || rootDir === undefined) {
-    if (existsSync(emitted)) return emitted;
+    if (holds(emitted)) return emitted;
     throw new Error(`\`${config}\` declares no \`rootDir\`/\`outDir\` pair, so \`${types}\` cannot be mapped back`);
   }
 
   const out = posix.normalize(`${outDir}/`);
   const target = posix.normalize(types);
   if (!target.startsWith(out)) {
-    if (existsSync(emitted)) return emitted;
+    if (holds(emitted)) return emitted;
     throw new Error(`\`${types}\` is not under this package's outDir \`${outDir}\``);
   }
 
   const stem = join(dir, posix.normalize(`${rootDir}/`), target.slice(out.length).replace(/\.d\.ts$/, ''));
   for (const extension of ['.ts', '.tsx']) {
-    if (existsSync(`${stem}${extension}`)) return `${stem}${extension}`;
+    if (holds(`${stem}${extension}`)) return `${stem}${extension}`;
   }
-  if (existsSync(emitted)) return emitted;
+  if (holds(emitted)) return emitted;
   throw new Error(`\`${types}\` maps to \`${stem}.ts\`, which is not there`);
 }
 
@@ -268,7 +272,7 @@ function declarationsOf(condition: unknown): string | undefined {
 // build has run, so the answer changes with whether somebody built. Open the
 // sibling only when the repository tracks it; a condition object with no
 // `types` is not read this way at all.
-function besideOf(dir: string, condition: unknown): string | undefined {
+function besideOf(dir: string, condition: unknown, holds: Holds): string | undefined {
   if (typeof condition !== 'string') return undefined;
   const found = /\.(m|c)?js$/.exec(condition);
   if (found === null || emittedInto(dir, condition)) return undefined;
@@ -276,7 +280,7 @@ function besideOf(dir: string, condition: unknown): string | undefined {
   const declaration = `${stem}.d.${found[1] ?? ''}ts`;
   if (declaration.includes('*')) return declaration;
   const sources = found[1] === undefined ? [`${stem}.ts`, `${stem}.tsx`] : [`${stem}.${found[1]}ts`];
-  return [declaration, ...sources].find((candidate) => existsSync(join(dir, candidate)));
+  return [declaration, ...sources].find((candidate) => holds(join(dir, candidate)));
 }
 
 /** Whether `target` sits under the `outDir` the package's own tsconfig declares. */
@@ -313,8 +317,8 @@ function namedWithExtension(dir: string, subpath: string, condition: unknown): r
     });
 }
 
-function openedBy(dir: string, subpath: string, types: string): readonly Entrypoint[] {
-  if (!types.includes('*')) return [{ subpath, source: sourceOf(dir, types) }];
+function openedBy(dir: string, subpath: string, types: string, holds: Holds): readonly Entrypoint[] {
+  if (!types.includes('*')) return [{ subpath, source: sourceOf(dir, types, holds) }];
   if ((types.match(/\*/g)?.length ?? 0) !== 1 || (subpath.match(/\*/g)?.length ?? 0) !== 1) {
     throw new Error(`export pattern \`${subpath}\` -> \`${types}\` must contain one wildcard on each side`);
   }
@@ -385,27 +389,27 @@ function extendedFile(directory: string, specifier: string): string | undefined 
  * With no custom condition the condition is returned as written, and
  * {@link declarationsOf} finds its declarations.
  */
-function followed(dir: string, condition: unknown, custom: ReadonlySet<string>): unknown {
+function followed(dir: string, condition: unknown, custom: ReadonlySet<string>, holds: Holds): unknown {
   if (Array.isArray(condition)) {
     return condition
-      .map((entry) => followed(dir, entry, custom))
-      .find((entry) => besideOf(dir, entry) !== undefined || declarationsOf(entry) !== undefined);
+      .map((entry) => followed(dir, entry, custom, holds))
+      .find((entry) => besideOf(dir, entry, holds) !== undefined || declarationsOf(entry) !== undefined);
   }
   if (typeof condition !== 'object' || condition === null) return condition;
   for (const [key, value] of Object.entries(condition)) {
     if (key === 'types') return condition;
-    if (custom.has(key)) return followed(dir, value, custom);
+    if (custom.has(key)) return followed(dir, value, custom, holds);
   }
   return condition;
 }
 
 /** The workspace packages an import between packages is followed into, as {@link importTargets} reads them. */
 export function readImportTargets(root: string): ImportTargets {
-  return importTargets(members(resolve(root), read).map((path) => read(path)));
+  return importTargets(manifestsOf(openWorkspace(resolve(root))).map(([, manifest]) => manifest));
 }
 
 /** Whether the root at `root` declares workspaces: {@link declares}, which never throws. */
-export const declaresWorkspaces = (root: string): boolean => declares(resolve(root), read);
+export const declaresWorkspaces = (root: string): boolean => openWorkspace(resolve(root)).declares();
 
 /** What the manifests of a workspace say, from one read of each. */
 export interface WorkspaceManifests {
@@ -421,8 +425,9 @@ export interface WorkspaceManifests {
  * manifest for itself.
  */
 export function readWorkspaceManifests(root: string, options: OfferingOptions = {}): WorkspaceManifests {
-  const manifests = members(resolve(root), read).map((path) => [path, read(path)] as const);
-  return { offerings: offeringsOf(manifests, options), targets: importTargets(manifests.map(([, manifest]) => manifest)) };
+  const checkout = openWorkspace(resolve(root));
+  const manifests = manifestsOf(checkout);
+  return { offerings: offeringsOf(manifests, options, checkout.holds), targets: importTargets(manifests.map(([, manifest]) => manifest)) };
 }
 
 /**
@@ -435,12 +440,22 @@ export function readWorkspaceManifests(root: string, options: OfferingOptions = 
  * either invent a source or drop the subpath.
  */
 export function readOfferings(root: string, options: OfferingOptions = {}): readonly Offering[] {
-  return offeringsOf(members(resolve(root), read).map((path) => [path, read(path)] as const), options);
+  const checkout = openWorkspace(resolve(root));
+  return offeringsOf(manifestsOf(checkout), options, checkout.holds);
+}
+
+/** Whether a file is at a path, as the checkout holds it: on the disk, or left out of it by a sparse checkout. */
+type Holds = (path: string) => boolean;
+
+/** Each member's manifest path and what it holds, the root first, as {@link WorkspaceCheckout.members} lists them. */
+function manifestsOf(checkout: WorkspaceCheckout): readonly (readonly [path: string, manifest: Record<string, unknown>])[] {
+  return checkout.members().map(({ path, text }) => [path, parsed(path, text)] as const);
 }
 
 function offeringsOf(
   manifests: readonly (readonly [path: string, manifest: Record<string, unknown>])[],
   options: OfferingOptions,
+  holds: Holds,
 ): readonly Offering[] {
   const offered = options.offered ?? OFFERED;
   const found: Offering[] = [];
@@ -463,8 +478,8 @@ function offeringsOf(
     }
     const custom = customConditionsOf(dir);
     for (const [subpath, written] of subpaths) {
-      const condition = followed(dir, written, custom);
-      const authored = besideOf(dir, condition);
+      const condition = followed(dir, written, custom, holds);
+      const authored = besideOf(dir, condition, holds);
       if (authored !== undefined && !authored.includes('*')) {
         entrypoints.push({ subpath, source: join(dir, authored) });
         continue;
@@ -475,7 +490,7 @@ function offeringsOf(
         continue;
       }
       try {
-        entrypoints.push(...openedBy(dir, subpath, types));
+        entrypoints.push(...openedBy(dir, subpath, types, holds));
       } catch (error) {
         if (options.tolerant !== true) throw error;
         unreadable.push(`${manifest['name']} ${subpath} — ${error instanceof Error ? error.message : String(error)}`);
