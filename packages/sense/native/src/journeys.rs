@@ -195,11 +195,15 @@ impl JourneysPrepared {
 }
 
 /// The journeys kept at `out`, when this walk prepared them from this
-/// recording and this index; `None` otherwise.
+/// recording and this index and read every file it reached; `None` otherwise.
+/// A walk that skipped a left-out file is never kept: the blob arriving, or the
+/// checkout's configuration changing so the file reads, moves neither stamp.
 #[napi(catch_unwind)]
 pub fn journeys_kept(index: String, recording: String, out: String) -> Option<JourneysPrepared> {
     let meta = kept_meta(&out)?;
-    let fresh = same(&index, meta.index_stat.as_ref(), &meta.index) && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
+    let fresh = meta.unread == 0
+        && same(&index, meta.index_stat.as_ref(), &meta.index)
+        && same(&recording, meta.recording_stat.as_ref(), &meta.recording);
     fresh.then(|| (&meta, true).into())
 }
 
@@ -375,6 +379,55 @@ mod tests {
             one.described(),
             "1 case walked; a caller is placed for 1 of the 1 functions the cases entered, counted once per case that entered each (100%); 1 distinct call, 1 distinct package flow; 2 import specifiers the index did not resolve were resolved by the walk"
         );
+    }
+
+    /// A walk stamped over a recording and an index, `unread` left-out files
+    /// skipped, kept at `out` in `directory`.
+    fn kept(directory: &std::path::Path, unread: u32) -> (String, String, String) {
+        use super::{digest_of, Meta, Stat, FORMAT, WALK};
+        let path = |name: &str| directory.join(name).to_str().unwrap().to_owned();
+        let (recording, index, out) = (path("recording"), path("index"), path("journeys"));
+        std::fs::write(&recording, b"recorded").unwrap();
+        std::fs::write(&index, b"indexed").unwrap();
+        let meta = Meta {
+            format: FORMAT,
+            walk: WALK.to_owned(),
+            recording: digest_of(&recording).unwrap(),
+            index: digest_of(&index).unwrap(),
+            commit: None,
+            cases: 1,
+            functions_entered: 1,
+            placed: 0,
+            unstarted: 0,
+            starts: Default::default(),
+            steps: Default::default(),
+            calls: 0,
+            flows: 0,
+            fell_back: 0,
+            unread,
+            first_unread: (unread > 0).then(|| "b.ts is not held: no blob".to_owned()),
+            recording_stat: Stat::of(&recording),
+            index_stat: Stat::of(&index),
+        };
+        let columns = vec![crate::journey_columns::Column::Bytes("meta.json", serde_json::to_vec(&meta).unwrap())];
+        std::fs::write(&out, crate::journey_columns::encode(columns, FORMAT).unwrap()).unwrap();
+        (index, recording, out)
+    }
+
+    #[test]
+    fn a_walk_that_read_every_file_is_kept_while_the_recording_and_the_index_are_unmoved() {
+        let directory = tempfile::tempdir().unwrap();
+        let (index, recording, out) = kept(directory.path(), 0);
+        assert!(super::journeys_kept(index, recording, out).is_some_and(|kept| kept.kept));
+    }
+
+    #[test]
+    fn a_walk_that_skipped_unread_files_is_walked_again_though_nothing_stamped_moved() {
+        // A blob that arrives, or a checkout that now writes the file, moves
+        // neither stamp: only a walk again finds the callers it left out.
+        let directory = tempfile::tempdir().unwrap();
+        let (index, recording, out) = kept(directory.path(), 2);
+        assert!(super::journeys_kept(index, recording, out).is_none(), "a walk that skipped files is not kept");
     }
 
     #[test]

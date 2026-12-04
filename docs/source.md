@@ -490,6 +490,9 @@ held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of i
 `ask uses` finds nothing, it names the files that are not held. The journeys
 walk goes on without such a file, as without a file the commit never held, and
 `variance index` counts the files it did not read and says why the first is not.
+A walk that skipped such a file is not kept: the next `variance index` walks
+again, so a blob fetched since, or a checkout that now writes the file, places
+its callers.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
