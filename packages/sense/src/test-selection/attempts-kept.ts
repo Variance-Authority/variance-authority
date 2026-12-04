@@ -60,8 +60,7 @@ export function keptAttemptsOf(section: Uint8Array | undefined, index: Uint8Arra
 
 /**
  * One run of a lay: the attempts it kept — the rows its writer handed over,
- * or its section over its own index — and the cases it ran: those `ran`
- * names, and those of its index whose test file `files` names.
+ * or its section over its own index — and the cases it ran, which `ran` names.
  */
 export interface AttemptsRun {
   /** The rows the run named, from its realm. */

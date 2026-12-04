@@ -338,11 +338,11 @@ export async function landCases(
         texts.set(file, text);
         recorded.set(file, text);
       }
-      for (const id of lastCaseRunOf(sections)?.cases ?? []) ran.add(id);
+      // The landing's last-run layer and its attempts are laid over this one answer.
+      const own = casesRanBy(kept, fresh.tests, run.tests);
+      for (const id of own) ran.add(id);
       tests.push(...run.tests);
-      // A shard ran the cases its own last-run layer names, not every case of its
-      // files: shards may split one file's cases between them.
-      tried.push({ section: kept.attempts, index: fresh.bytes, ran: lastCaseRunOf(kept)?.cases ?? [] });
+      tried.push({ section: kept.attempts, index: fresh.bytes, ran: own });
       laid += 1;
     } else if (dropsCasesWithoutAny(run)) {
       // It finished a file and kept no cases, as a seam not asked for them does.
@@ -355,15 +355,30 @@ export async function landCases(
   // of `snapshot`, the record's snapshot; otherwise the landing names the rest.
   const unfinished = laid === 0 ? [] : unansweredOver(previous, snapshot, tests, root);
   if (unfinished.length > 0) return { landing: { unlaid: record, shards: laid, unfinished }, sections: previous };
-  const whole = laid > 1 ? lastOfEveryShard(sections, ran) : sections;
+  const whole = laid === 0 ? sections : lastOfEveryShard(sections, ran);
   const attempts = laid === 0 ? undefined : layAttempts(previous.attempts, previous.index, tried, whole.index!);
   return { landing: { laid: record, shards: laid }, sections: attempts === undefined ? whole : { ...whole, attempts } };
 }
 
 /**
+ * The cases a shard ran: those its own last-run layer names, never every case
+ * of its files, since shards may split one file's cases between them. A shard
+ * whose record names no last run, as one that crossed a checkout does, ran the
+ * cases its index holds of the files its run names, as `lastRunOf` and
+ * `indexRunOf` name its files.
+ */
+function casesRanBy(kept: CaseSections, tests: readonly ExecutionTest[], files: readonly Pick<CoverageTest, 'file'>[]): readonly string[] {
+  const named = lastCaseRunOf(kept)?.cases;
+  if (named !== undefined) return named;
+  const ran = new Set(files.map((test) => test.file));
+  return tests.flatMap((test) => (ran.has(test.file) ? [test.id] : []));
+}
+
+/**
  * The sections with the last-run layer naming every case the landing's shards
- * recorded, not only the last shard's: the shards are one run, and `covering
- * --cases last` answers from the whole of it. A case a later shard's run
+ * ran ({@link casesRanBy}), not only the last shard's, and not the cases a
+ * shard only carried: the shards are one run, and `covering --cases last`
+ * answers from the whole of it. A case a later shard's run
  * retired is not in the index, and is not named. The sections are what
  * `layCases` wrote, which always holds a last-run layer and an index it opened.
  */
