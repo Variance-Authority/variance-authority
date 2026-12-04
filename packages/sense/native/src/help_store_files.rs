@@ -48,56 +48,73 @@ impl Seek for Rows {
 
 impl StoreFiles {
     /// The store whose manifest is at `at`. An error when there is none, it is not a manifest naming the rows and
-    /// a head, or either is missing or of another length: a single-file store of an earlier version is not read,
-    /// and is published again.
+    /// a head, or any segment it names is missing or of another length: a single-file store of an earlier version
+    /// is not read, and is published again. Nothing is opened or merged: a writer and a check of the head read the
+    /// manifest alone.
     ///
     /// A segment gone from under a manifest that moved since it was read was replaced by the writer that moved
     /// it, and the manifest is read again.
     pub(crate) fn read(at: &str) -> io::Result<Self> {
-        Self::opened(at).map(|(held, _, _)| held)
+        Self::retried(at, |held| {
+            for (file, length) in held.named() {
+                if std::fs::metadata(file)?.len() != length { return Err(not_this_version()) }
+            }
+            Ok(held)
+        })
     }
 
     /// [`Self::read`], with the head and the rows open, in that order: a writer that replaces either after this
     /// returns leaves what was opened as it was read. Rows with a layer over them are read whole and merged.
     pub(crate) fn opened(at: &str) -> io::Result<(Self, File, Rows)> {
+        Self::retried(at, |held| {
+            // A segment of another length than its manifest names is not the one it names: a cut store is no store.
+            let open = |file: String, length: u64| {
+                let file = File::open(file)?;
+                if file.metadata()?.len() != length { return Err(not_this_version()) }
+                Ok(file)
+            };
+            let head = open(held.head(), held.head.length)?;
+            let mut rows = open(held.rows(), held.rows.length)?;
+            let rows = match &held.layer {
+                None => Rows::File(rows),
+                Some(layer) => {
+                    let mut layered = open(held.file(&layer.digest), layer.length)?;
+                    let (mut base, mut over) = (Vec::new(), Vec::new());
+                    rows.read_to_end(&mut base)?;
+                    layered.read_to_end(&mut over)?;
+                    let merged = crate::help_store_merge::merged(&base, &over).map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+                    Rows::Merged(Cursor::new(merged))
+                }
+            };
+            Ok((held, head, rows))
+        })
+    }
+
+    /// `then` over the store the manifest at `at` names, read again when a segment it named is gone and the
+    /// manifest moved meanwhile.
+    fn retried<T>(at: &str, then: impl Fn(Self) -> io::Result<T>) -> io::Result<T> {
         let mut tries = 0;
         loop {
             let published = std::fs::read(at)?;
-            match Self::opened_from(at, published.clone()) {
+            match Self::named_by(at, published.clone()).and_then(&then) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound && tries < 3 && std::fs::read(at)? != published => tries += 1,
-                opened => return opened,
+                done => return done,
             }
         }
     }
 
-    fn opened_from(at: &str, published: Vec<u8>) -> io::Result<(Self, File, Rows)> {
-        let not = || io::Error::new(io::ErrorKind::InvalidData, "not a questions store of this version");
-        let (mut references, _) = manifest_references_of(&published).ok_or_else(not)?;
-        if !(2..=3).contains(&references.len()) { return Err(not()) }
-        let head = references.pop().ok_or_else(not)?;
+    fn named_by(at: &str, published: Vec<u8>) -> io::Result<Self> {
+        let (mut references, _) = manifest_references_of(&published).ok_or_else(not_this_version)?;
+        if !(2..=3).contains(&references.len()) { return Err(not_this_version()) }
+        let head = references.pop().ok_or_else(not_this_version)?;
         let layer = (references.len() == 2).then(|| references.pop()).flatten();
-        let rows = references.pop().ok_or_else(not)?;
-        let held = Self { published, rows, layer, head, directory: format!("{at}.segments") };
-        // A segment of another length than its manifest names is not the one it names: a cut store is no store.
-        let open = |file: String, length: u64| {
-            let file = File::open(file)?;
-            if file.metadata()?.len() != length { return Err(not()) }
-            Ok(file)
-        };
-        let head = open(held.head(), held.head.length)?;
-        let mut rows = open(held.rows(), held.rows.length)?;
-        let rows = match &held.layer {
-            None => Rows::File(rows),
-            Some(layer) => {
-                let mut layered = open(held.file(&layer.digest), layer.length)?;
-                let (mut base, mut over) = (Vec::new(), Vec::new());
-                rows.read_to_end(&mut base)?;
-                layered.read_to_end(&mut over)?;
-                let merged = crate::help_store_merge::merged(&base, &over).map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
-                Rows::Merged(Cursor::new(merged))
-            }
-        };
-        Ok((held, head, rows))
+        let rows = references.pop().ok_or_else(not_this_version)?;
+        Ok(Self { published, rows, layer, head, directory: format!("{at}.segments") })
+    }
+
+    /// Every segment the manifest names, as its file and the length it names.
+    fn named(&self) -> Vec<(String, u64)> {
+        std::iter::once(&self.rows).chain(&self.layer).chain([&self.head]).map(|held| (self.file(&held.digest), held.length)).collect()
     }
 
     fn file(&self, digest: &str) -> String {
@@ -149,6 +166,10 @@ impl StoreFiles {
     pub(crate) fn reheaded(&self, at: &str, head: &[u8]) -> io::Result<bool> {
         log::written(at, Over::Published(&self.published), &self.answered(), &[head], &[segment(&self.head)], 0)
     }
+}
+
+fn not_this_version() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "not a questions store of this version")
 }
 
 fn segment(held: &Reference) -> LogSegment {

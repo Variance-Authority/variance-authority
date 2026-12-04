@@ -335,3 +335,20 @@ fn a_layer_past_its_share_folds_into_cold_rows_and_an_unchanged_tree_keeps_it() 
     let names = ["again5", "again10", "widget10", "shared", "widget50"];
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
 }
+
+#[test]
+fn a_store_whose_layer_cannot_be_read_still_names_its_segments_to_a_writer() {
+    let fixture = workspace(PACKAGES);
+    fs::write(Path::new(&fixture.root).join("packages/p5/src/index.ts"), "export const five = 5;\n").unwrap();
+    fixture.refresh();
+    fixture.publish();
+    let at = format!("{}.help.bin", fixture.index);
+    let layer = crate::help_store_files::StoreFiles::read(&at).unwrap().layer().expect("the edit is a layer");
+    let length = fs::metadata(&layer).unwrap().len() as usize;
+    fs::write(&layer, vec![0u8; length]).unwrap();
+
+    let files = crate::help_store_files::StoreFiles::read(&at).expect("a writer reads the manifest without merging the rows");
+
+    assert_eq!(files.layer(), Some(layer));
+    assert!(crate::help_store_files::StoreFiles::opened(&at).is_err(), "a reader answered from a layer it could not read");
+}

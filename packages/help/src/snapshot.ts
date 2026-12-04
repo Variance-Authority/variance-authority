@@ -226,14 +226,19 @@ export async function publishStore(index: string, store: Uint8Array, head: Uint8
  * whose digest is `base`, with the tree `tree` beside them under
  * `graphDigest`, as {@link publishStore} publishes rows. The generation the
  * head states, or absent when other rows were published there since, so the
- * layer lies over none.
+ * layer lies over none, or when the cache could not be written, which costs
+ * reuse, as it does {@link publishStore}.
  */
 export async function publishLayer(
   index: string, base: string, layer: Uint8Array, head: Uint8Array, tree: Uint8Array, graphDigest: string,
 ): Promise<string | undefined> {
-  const graph = workspaceTreePath(index, graphDigest);
-  if ((await stat(graph).catch(() => undefined))?.size !== tree.length) await writeReplacing(graph, tree);
-  return layerHelpStore(workspaceSnapshotPath(index), base, layer, head) ? storeHeadOf(head)?.generatedAt : undefined;
+  try {
+    const graph = workspaceTreePath(index, graphDigest);
+    if ((await stat(graph).catch(() => undefined))?.size !== tree.length) await writeReplacing(graph, tree);
+    return layerHelpStore(workspaceSnapshotPath(index), base, layer, head) ? storeHeadOf(head)?.generatedAt : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The help store's rows `help` was read from, for a question the addon answers over the store itself; absent for a value read from no store. */
