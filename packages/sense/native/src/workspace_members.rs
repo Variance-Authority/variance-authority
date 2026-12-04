@@ -103,7 +103,7 @@ pub(crate) fn members(checkout: &Tracked) -> Result<Members, String> {
     for entry in entries.iter().filter(|entry| !entry.starts_with('!')) {
         for manifest in checkout.matched(&file, entry, names, false)? {
             let Some(directory) = manifest.parent() else { continue };
-            if !excluded.contains(&manifest) && seen.insert(physical(directory)) {
+            if !excluded.contains(&manifest) && seen.insert(checkout.physical(directory)) {
                 let value = checkout.manifest(&manifest)?;
                 manifests.push((manifest, value));
             }

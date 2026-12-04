@@ -323,7 +323,7 @@ mod committed;
 pub(crate) use committed::{committed, not_held, Committed, Declined, Unread};
 #[path = "git_store_left_out.rs"]
 mod left_out;
-pub(crate) use left_out::{checkout_texts, missing, Lazy as LeftOutLazily};
+pub(crate) use left_out::{checkout_texts, missing, Entry as LeftOutEntry, Lazy as LeftOutLazily};
 #[path = "git_store_rewrites.rs"]
 mod rewrites;
 pub(crate) use rewrites::Rewrites;

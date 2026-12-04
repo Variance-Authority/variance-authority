@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use super::{disk, index_spelling, refused, Disk, LeftOut};
+use super::{disk, index_spelling, refused, Disk, Entry, LeftOut};
 use crate::git_store::{Committed, Rewrites, Unread};
 
 /// A [`LeftOut`] opened the first time a file is missing from the disk.
@@ -56,8 +56,13 @@ impl Lazy {
     }
 
     /// As [`LeftOut::listed`], opened as [`Lazy::holds`] opens it.
-    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, bool)> {
+    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, Entry)> {
         self.listing().map(|left_out| left_out.listed(dir)).unwrap_or_default()
+    }
+
+    /// As [`LeftOut::link`], opened as [`Lazy::holds`] opens it.
+    pub(crate) fn link(&self, file: &str) -> Option<String> {
+        self.listing().and_then(|left_out| left_out.link(file))
     }
 
     /// The checkout, where `core.sparseCheckout` says it leaves files out, as

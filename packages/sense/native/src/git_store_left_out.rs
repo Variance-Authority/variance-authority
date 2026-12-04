@@ -99,6 +99,15 @@ fn refused(file: &str, error: &std::io::Error) -> String {
 }
 
 
+/// What a name the checkout leaves out is, as [`LeftOut::listed`] lists it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    File,
+    Directory,
+    /// A symbolic link, whose target [`LeftOut::link`] reads.
+    Link,
+}
+
 /// A checkout's index and object store, for the files it leaves out.
 pub(crate) struct LeftOut {
     objects: Objects,
@@ -165,22 +174,23 @@ impl LeftOut {
     }
 
     /// What the checkout leaves out of the working tree directly in `dir`,
-    /// relative to the root, `""` for the root: each name, and whether it is a
-    /// directory. The index's skip-worktree entries name them, and under a
-    /// sparse index, the tree of a directory it holds as one entry.
-    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, bool)> {
+    /// relative to the root, `""` for the root: each name, and what it is. The
+    /// index's skip-worktree entries name them, and under a sparse index, the
+    /// tree of a directory it holds as one entry.
+    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, Entry)> {
         let dir = index_spelling(dir);
         let base = if dir.is_empty() { self.prefix.clone() } else { format!("{}{dir}/", self.prefix) };
         let mut found = std::collections::BTreeMap::new();
         for entry in self.index.prefixed_entries(base.as_bytes().into()).unwrap_or_default() {
             let sparse = entry.mode.is_sparse();
-            if !entry.flags.contains(Flags::SKIP_WORKTREE) || !(sparse || entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) {
+            let link = entry.mode == Mode::SYMLINK;
+            if !entry.flags.contains(Flags::SKIP_WORKTREE) || !(sparse || link || entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) {
                 continue;
             }
             let Some(rest) = std::str::from_utf8(entry.path(&self.index)).ok().and_then(|path| path.strip_prefix(base.as_str())) else { continue };
             match rest.split_once('/') {
-                Some((name, _)) => found.insert(name.to_owned(), true),
-                None => found.insert(rest.to_owned(), false),
+                Some((name, _)) => found.insert(name.to_owned(), Entry::Directory),
+                None => found.insert(rest.to_owned(), if link { Entry::Link } else { Entry::File }),
             };
         }
         if self.index.is_sparse() && !dir.is_empty() {
@@ -188,9 +198,16 @@ impl LeftOut {
             let tree = self.sparse_tree(&mut reader, &base);
             for (name, mode) in tree.and_then(|id| reader.tree_entries(&id)).unwrap_or_default() {
                 let Ok(name) = String::from_utf8(name) else { continue };
-                if mode.is_tree() || mode.is_blob() {
-                    found.insert(name, mode.is_tree());
-                }
+                let entry = if mode.is_tree() {
+                    Entry::Directory
+                } else if mode.is_link() {
+                    Entry::Link
+                } else if mode.is_blob() {
+                    Entry::File
+                } else {
+                    continue;
+                };
+                found.insert(name, entry);
             }
         }
         found.into_iter().collect()
@@ -227,19 +244,36 @@ impl LeftOut {
     /// The blob id the index names for `file`, where it leaves it out of the
     /// working tree as a regular file.
     fn id(&self, reader: &mut super::Reader, file: &str) -> Option<gix_hash::ObjectId> {
+        self.left_out_as(reader, file, false)
+    }
+
+    /// The blob id the index names for `file`, where it leaves it out of the
+    /// working tree as a symbolic link (`link`) or as a regular file.
+    fn left_out_as(&self, reader: &mut super::Reader, file: &str, link: bool) -> Option<gix_hash::ObjectId> {
         let path = format!("{}{file}", self.prefix);
+        let kind = |mode: Mode| if link { mode == Mode::SYMLINK } else { mode == Mode::FILE || mode == Mode::FILE_EXECUTABLE };
         match self.index.entry_by_path_and_stage(path.as_bytes().into(), Stage::Unconflicted) {
-            Some(entry) if entry.flags.contains(Flags::SKIP_WORKTREE) && (entry.mode == Mode::FILE || entry.mode == Mode::FILE_EXECUTABLE) => Some(entry.id),
+            Some(entry) if entry.flags.contains(Flags::SKIP_WORKTREE) && kind(entry.mode) => Some(entry.id),
             Some(_) => None,
-            None => self.below_sparse_directory(reader, &path),
+            None => self.below_sparse_directory(reader, &path, link),
         }
     }
 
-    /// The blob id of `path` where a sparse index holds a directory above it
-    /// as one entry, its tree's: the tree is walked down to the file, as a
-    /// full index would have listed it. A partial clone that leaves out blobs
-    /// still holds the trees.
-    fn below_sparse_directory(&self, reader: &mut super::Reader, path: &str) -> Option<gix_hash::ObjectId> {
+    /// The target of the symbolic link the checkout leaves out at `file`,
+    /// relative to the root: its blob's text, as checkout writes the link.
+    /// `None` where no link is left out there, or the store holds no blob for it.
+    pub(crate) fn link(&self, file: &str) -> Option<String> {
+        let mut reader = self.objects.reader();
+        let id = self.left_out_as(&mut reader, &index_spelling(file), true)?;
+        reader.blob(&id).and_then(|bytes| String::from_utf8(bytes.to_vec()).ok())
+    }
+
+    /// The blob id of `path` — a symbolic link where `link`, a regular file
+    /// otherwise — where a sparse index holds a directory above it as one
+    /// entry, its tree's: the tree is walked down to the file, as a full index
+    /// would have listed it. A partial clone that leaves out blobs still holds
+    /// the trees.
+    fn below_sparse_directory(&self, reader: &mut super::Reader, path: &str, link: bool) -> Option<gix_hash::ObjectId> {
         if !self.index.is_sparse() {
             return None;
         }
@@ -252,7 +286,8 @@ impl LeftOut {
         while let Some(name) = names.next() {
             let (next, mode) = reader.tree_entry(&id, name.as_bytes())?;
             let last = names.peek().is_none();
-            if last != mode.is_blob() || (!last && !mode.is_tree()) {
+            let kind = if link { mode.is_link() } else { mode.is_blob() };
+            if (last && !kind) || (!last && !mode.is_tree()) {
                 return None;
             }
             id = next;

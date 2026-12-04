@@ -11,7 +11,10 @@ use serde_json::Value;
 use super::{braces, kind, never, yaml};
 use crate::checkout_layers::physical;
 use crate::conditions::normalize;
-use crate::git_store::LeftOutLazily;
+use crate::git_store::{LeftOutEntry, LeftOutLazily};
+
+/// How many links a path follows before it is a loop, as Linux's `MAXSYMLINKS`.
+const HOPS: usize = 40;
 
 /// The checkout a member list reads: the disk, and the files a sparse
 /// checkout leaves out of it, which git's index lists and its objects hold.
@@ -38,18 +41,70 @@ impl Tracked {
         Some(rest.replace(std::path::MAIN_SEPARATOR, "/"))
     }
 
-    /// Whether a file is at `path`, on the disk or left out of it.
-    pub(crate) fn is_file(&self, path: &Path) -> bool {
-        path.is_file() || self.relative(path).is_some_and(|file| self.left_out.holds(&file))
+    /// `path` with every symbolic link the checkout leaves out on its way
+    /// followed, as the disk follows the links a full checkout writes: the
+    /// link's text, resolved from its directory. `None` where a link climbs out
+    /// of the root, or links follow links more than [`HOPS`] times, as a loop
+    /// does: a full checkout finds nothing there either. A name the disk holds
+    /// is the disk's to follow, and a path outside the root is itself.
+    fn resolved(&self, path: &Path) -> Option<PathBuf> {
+        let Some(rest) = self.relative(path) else { return Some(path.to_owned()) };
+        let mut pending: Vec<String> = rest.split('/').filter(|name| !name.is_empty()).rev().map(str::to_owned).collect();
+        let mut at = self.root.clone();
+        let mut hops = 0;
+        while let Some(name) = pending.pop() {
+            let next = at.join(&name);
+            let target = match fs::symlink_metadata(&next) {
+                Ok(_) => None,
+                Err(_) => self.relative(&next).and_then(|file| self.left_out.link(&file)),
+            };
+            let Some(target) = target else {
+                at = next;
+                continue;
+            };
+            hops += 1;
+            if hops > HOPS {
+                return None;
+            }
+            let rest = self.relative(&normalize(&at.join(target)))?;
+            pending.extend(rest.split('/').filter(|name| !name.is_empty()).rev().map(str::to_owned));
+            at = self.root.clone();
+        }
+        Some(at)
     }
 
+    /// The one spelling of the directory at `path`, the links the disk holds
+    /// and those the checkout leaves out followed alike.
+    pub(super) fn physical(&self, path: &Path) -> PathBuf {
+        physical(&self.resolved(path).unwrap_or_else(|| path.to_owned()))
+    }
+
+    /// Whether a file is at `path`, on the disk or left out of it.
+    pub(crate) fn is_file(&self, path: &Path) -> bool {
+        self.resolved(path).is_some_and(|path| path.is_file() || self.relative(&path).is_some_and(|file| self.left_out.holds(&file)))
+    }
+
+    /// What the checkout leaves out directly in `directory`, each name and
+    /// whether it is a directory: a link is one where its target is.
     fn left_out_in(&self, directory: &Path) -> Vec<(String, bool)> {
-        self.relative(directory).map(|dir| self.left_out.listed(&dir)).unwrap_or_default()
+        let Some(resolved) = self.resolved(directory) else { return Vec::new() };
+        let listed = self.relative(&resolved).map(|dir| self.left_out.listed(&dir)).unwrap_or_default();
+        listed
+            .into_iter()
+            .map(|(name, entry)| {
+                let directory = match entry {
+                    LeftOutEntry::Directory => true,
+                    LeftOutEntry::File => false,
+                    LeftOutEntry::Link => self.is_dir(&resolved.join(&name)),
+                };
+                (name, directory)
+            })
+            .collect()
     }
 
     /// Whether a directory is at `path`, on the disk or left out of it.
     pub(crate) fn is_dir(&self, path: &Path) -> bool {
-        path.is_dir() || !self.left_out_in(path).is_empty()
+        self.resolved(path).is_some_and(|resolved| resolved.is_dir() || self.relative(&resolved).is_some_and(|dir| !self.left_out.listed(&dir).is_empty()))
     }
 
     /// The bytes of the file at `path`, or why they are not read: the disk
@@ -61,6 +116,7 @@ impl Tracked {
 
     /// As [`Tracked::read`], with nothing there answered as `None`.
     pub(crate) fn held(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
+        let Some(path) = self.resolved(path) else { return Ok(None) };
         self.left_out.file(&path.to_string_lossy()).map_err(|unread| unread.why())
     }
 
@@ -168,6 +224,7 @@ impl Tracked {
     /// The name of the manifest in `directory` that `names` prefers, as the
     /// directory spells it: a manifest at another casing is not one.
     fn manifest_in(&self, directory: &Path, names: &[&'static str]) -> Option<&'static str> {
+        let directory = &self.resolved(directory)?;
         let mut held: HashSet<String> = HashSet::new();
         if names.iter().any(|name| directory.join(name).is_file()) {
             if let Ok(listing) = fs::read_dir(directory) {
@@ -187,7 +244,8 @@ impl Tracked {
     /// each with whether it is a directory.
     fn entries(&self, at: &Path, name: &str, dot: bool) -> Result<Vec<(PathBuf, bool)>, String> {
         let mut candidates: Vec<(String, bool)> = Vec::new();
-        match fs::read_dir(at) {
+        let Some(listed) = self.resolved(at) else { return Ok(Vec::new()) };
+        match fs::read_dir(&listed) {
             Ok(listing) => {
                 for entry in listing {
                     let entry = entry.map_err(|why| format!("{} could not be listed: {why}", at.display()))?;
@@ -221,7 +279,7 @@ impl Tracked {
             if !self.is_dir(&at) {
                 continue;
             }
-            let real = physical(&at);
+            let real = self.physical(&at);
             if ancestors.contains(&real) || !within.iter().any(|inside| real.starts_with(inside)) {
                 continue;
             }

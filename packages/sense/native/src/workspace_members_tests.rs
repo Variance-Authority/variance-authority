@@ -40,3 +40,36 @@ fn a_member_list_that_is_not_one_of_globs_is_refused_naming_the_file() {
     let why = members(&Tracked::new(&root)).err().unwrap();
     assert!(why.contains("package.json lists 7 in `workspaces`, which is a number"), "{why}");
 }
+
+/// A full checkout follows a member directory that is a link, and a sparse
+/// checkout that leaves the link out follows its blob's target the same way:
+/// within the checkout, once per directory, and a link that loops, dangles or
+/// climbs out of the checkout is no member, whether the target is on disk or
+/// left out too.
+#[cfg(unix)]
+#[test]
+fn a_sparse_checkout_follows_a_left_out_member_link_as_a_full_checkout_does() {
+    let root = repository(
+        "members-sparse-link",
+        &[
+            ("package.json", br#"{"name":"root","private":true,"workspaces":["packages/*"]}"#),
+            ("actual/a/package.json", br#"{"name":"a"}"#),
+            ("packages/b/package.json", br#"{"name":"b"}"#),
+            ("tools/t/package.json", br#"{"name":"t"}"#),
+        ],
+    );
+    for (link, target) in [("a", "../actual/a"), ("chain", "a"), ("loop", "loop"), ("gone", "../nothing"), ("out", "../../outside")] {
+        std::os::unix::fs::symlink(target, root.join("packages").join(link)).unwrap();
+    }
+    crate::git_fixture::commit(&root);
+    let full = named(&root);
+    assert_eq!(full, ["root", "a", "b"]);
+    for cone in ["actual", "tools"] {
+        git(&root, &["sparse-checkout", "set", "--cone", cone]);
+        assert!(std::fs::symlink_metadata(root.join("packages/a")).is_err(), "the cone leaves the link out");
+        assert_eq!(named(&root), full, "cone {cone}");
+        git(&root, &["sparse-checkout", "set", "--cone", "--sparse-index", cone]);
+        assert_eq!(named(&root), full, "cone {cone}, sparse index");
+        git(&root, &["sparse-checkout", "disable"]);
+    }
+}
