@@ -428,18 +428,18 @@ less than a tenth from two readers to sixteen. A kernel profile of one reader ag
 9.9% to 15.4% of Kibana's samples at one reader and 10.6% to 15.7% at eight,
 `openat` at 0.9% to 2.2% at both, and no lock function above 1.7% of the
 samples at either width. The hosted macOS runner, a three-core virtual M1, pays
-about 90 µs of kernel time for each of Kibana's files at every width. More
+66 to 91 µs of kernel time for each of Kibana's files at every width. More
 readers do not lower that cost, but they run it on more cores at once, so
-Kibana's wall clock falls from one reader to eight:
+Kibana's wall clock falls from one reader to six:
 
 | Readers | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 674.9 ms, 13.6 µs | 6,377.8 ms, 19.6 µs | 1,287.8 ms, 20.5 µs | 30,987.3 ms, 92.6 µs |
-| 2 | 604.2 ms, 14.1 µs | 6,374.9 ms, 19.6 µs | 1,306.0 ms, 24.6 µs | 18,947.4 ms, 88.2 µs |
-| 4 | 588.8 ms, 14.2 µs | 6,455.6 ms, 19.6 µs | 1,414.4 ms, 20.6 µs | 14,253.9 ms, 93.0 µs |
-| 6 | 595.6 ms, 14.0 µs | 6,456.6 ms, 19.9 µs | 1,524.0 ms, 30.5 µs | 14,355.6 ms, 94.3 µs |
-| 8 | 596.6 ms, 14.4 µs | 6,465.4 ms, 20.0 µs | 1,595.3 ms, 31.6 µs | 12,224.5 ms, 86.2 µs |
-| 16 | 604.3 ms, 15.2 µs | 6,499.3 ms, 20.1 µs | 1,049.1 ms, 35.0 µs | 15,076.6 ms, 94.5 µs |
+| 1 | 674.9 ms, 13.6 µs | 6,377.8 ms, 19.6 µs | 1,287.8 ms, 20.5 µs | 19,778.2 ms, 66.0 µs |
+| 2 | 604.2 ms, 14.1 µs | 6,374.9 ms, 19.6 µs | 1,306.0 ms, 24.6 µs | 15,929.6 ms, 83.6 µs |
+| 4 | 588.8 ms, 14.2 µs | 6,455.6 ms, 19.6 µs | 1,414.4 ms, 20.6 µs | 13,576.0 ms, 88.1 µs |
+| 6 | 595.6 ms, 14.0 µs | 6,456.6 ms, 19.9 µs | 1,524.0 ms, 30.5 µs | 11,582.0 ms, 75.7 µs |
+| 8 | 596.6 ms, 14.4 µs | 6,465.4 ms, 20.0 µs | 1,595.3 ms, 31.6 µs | 12,493.6 ms, 79.1 µs |
+| 16 | 604.3 ms, 15.2 µs | 6,499.3 ms, 20.1 µs | 1,049.1 ms, 35.0 µs | 12,698.9 ms, 80.8 µs |
 
 Each cell is the wall clock over every module file and the kernel's time per
 file, each the median over its runners. The runners differ more than the widths
@@ -447,7 +447,7 @@ do: one Linux Kibana runner of four, an AMD EPYC 7763, ran the whole sweep about
 half again slower than the others, and a hosted macOS cell's runners span up to
 nearly threefold. So the shipped six costs nothing on Linux. On hosted macOS
 Material UI's medians cross each other from width to width inside that spread,
-and Kibana's best width is eight, 15% ahead of six. The parse width is the
+and Kibana's best width is six, the shipped one, 8% ahead of eight. The parse width is the
 performance core count's, and on a large machine it is the larger lever of the
 two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
@@ -547,15 +547,15 @@ Linux runners the store never pays for its opening:
 
 | Files, warm, disk against the store with its opening | Linux, Material UI | Linux, Kibana | hosted macOS, Material UI | hosted macOS, Kibana |
 | ---: | ---: | ---: | ---: | ---: |
-| 160 | 20.64 / 24.82 ms | 31.64 / 36.60 ms | 31.36 / 50.72 ms | 121.37 / 84.55 ms |
-| 500 | 30.86 / 35.12 ms | 71.98 / 77.22 ms | 60.31 / 70.07 ms | 265.39 / 170.95 ms |
-| 800 | 39.54 / 43.69 ms | 104.75 / 110.52 ms | 66.02 / 84.04 ms | 320.44 / 239.07 ms |
-| 2,000 | 71.99 / 75.33 ms | 230.22 / 234.58 ms | 99.47 / 105.24 ms | 790.46 / 664.34 ms |
+| 160 | 20.64 / 24.82 ms | 31.64 / 36.60 ms | 31.36 / 50.72 ms | 123.58 / 86.85 ms |
+| 500 | 30.86 / 35.12 ms | 71.98 / 77.22 ms | 60.31 / 70.07 ms | 271.63 / 195.64 ms |
+| 800 | 39.54 / 43.69 ms | 104.75 / 110.52 ms | 66.02 / 84.04 ms | 334.53 / 248.57 ms |
+| 2,000 | 71.99 / 75.33 ms | 230.22 / 234.58 ms | 99.47 / 105.24 ms | 801.38 / 582.57 ms |
 | 3,000 | 110.69 / 113.68 ms | 333.71 / 338.30 ms | 155.28 / 152.31 ms | 1,007.21 / 842.45 ms |
-| 5,000 | 169.99 / 173.66 ms | 551.33 / 563.48 ms | 263.08 / 260.67 ms | 1,816.19 / 1,323.95 ms |
-| 20,000 | 723.00 / 728.64 ms | 2,171.23 / 2,198.87 ms | 1,052.13 / 918.19 ms | 6,562.54 / 4,446.83 ms |
-| saved per file by the store, one per runner | −1.1 to 0.5 µs | −2.0 to −0.4 µs | 3.1 to 10.9 µs | 129 to 147 µs |
-| opening the store | 1.9 to 4.2 ms | 4.2 to 6.7 ms | 16.5 to 21.5 ms | 32.5 to 33.8 ms |
+| 5,000 | 169.99 / 173.66 ms | 551.33 / 563.48 ms | 263.08 / 260.67 ms | 1,922.72 / 1,376.42 ms |
+| 20,000 | 723.00 / 728.64 ms | 2,171.23 / 2,198.87 ms | 1,052.13 / 918.19 ms | 6,562.54 / 4,579.66 ms |
+| saved per file by the store, one per runner | −1.1 to 0.5 µs | −2.0 to −0.4 µs | 3.1 to 10.9 µs | 72 to 148 µs |
+| opening the store | 1.9 to 4.2 ms | 4.2 to 6.7 ms | 16.5 to 21.5 ms | 32.5 to 39.8 ms |
 
 On Linux the store reads a file in what the disk takes, within 2 µs either way,
 so nothing pays back the 2 to 7 ms of opening it. Six of the eight Linux runners
@@ -565,8 +565,8 @@ at every larger size. What opening the store at 3,000 costs on Linux is that
 gap: 2.7% of Material UI's read at 3,000 files and 0.8% at 20,000, 1.4% and
 1.3% of Kibana's. `STORE_CROSSOVER` stays one number. The hosted macOS runner
 is the other extreme: the store saves 3 to 11 µs a file on Material UI, whose
-ties fall between 858 and 3,742, and 129 to 147 µs on Kibana, whose store wins
-from the first hundred files with the opening inside the clock.
+ties fall between 858 and 3,742, and 72 to 148 µs on Kibana, whose store, its
+opening inside the clock, is ahead by 130 files on every runner.
 
 The script marks a row whose one-minute load average was above the core count.
 Two of the four Linux Material UI runners marked none; one of them ties at
@@ -1038,14 +1038,9 @@ read pool runs as the user who runs the script and only the sampler is root,
 because the policy an `open` is checked against depends on who makes it.
 Each hosted cell is the median over runners of each runner's own figure: its
 best of three for the width sweep, its median of seven for the store; a range
-is the runners' fastest and slowest. Every cell but hosted macOS Kibana's is
-four runners of [one run](https://github.com/Variance-Authority/variance-authority/actions/runs/47245426993).
-Hosted macOS Kibana's store cells are that run's two runners that finished, its
-first and fourth; its width cells add three runners of the same sweep from
-[an earlier run](https://github.com/Variance-Authority/variance-authority/actions/runs/47223111793)
-and [its re-run](https://github.com/Variance-Authority/variance-authority/actions/runs/47234825072),
-whose store harness read the disk and the store in different batches and is
-not used. The Linux kernel profile is `perf record -g` over the whole width
+is the runners' fastest and slowest. Every cell is four runners of
+[one run](https://github.com/Variance-Authority/variance-authority/actions/runs/47245426993).
+The Linux kernel profile is `perf record -g` over the whole width
 sweep held at one reader and again at eight, warmed at that width, folded per
 runner.
 **Every other row of the incremental table is one timing of one run**: read
