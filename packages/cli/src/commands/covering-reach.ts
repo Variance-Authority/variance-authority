@@ -42,7 +42,7 @@ import {
   type SourceTestRange,
 } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { packageOf } from '../package-home.js';
+import { inPackage, packageOf } from '../package-home.js';
 import { snapshotFor } from './covering-frame.js';
 import { parseAtDistance } from './select-leg.js';
 import { relationsFor } from './source-graph.js';
@@ -84,7 +84,8 @@ export async function nearbyWitnesses(request: CoveringAt): Promise<Narrowing> {
       );
     }
     notes.push(`scoped to the package at ${home === request.root ? '.' : relativeTo(request.root, home)}`);
-    filters.push((test) => packageOf(request.root, test.file) === home);
+    const own = inPackage(request.root, home);
+    filters.push((test) => own(test.file));
   }
 
   const band = parseAtDistance(request.atDistance);

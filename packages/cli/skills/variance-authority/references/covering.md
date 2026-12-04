@@ -450,3 +450,28 @@ file is refused the same way, so commit before you compare:
 ```bash
 variance covering --file src/checkout/total.ts --cases last --format refs
 ```
+
+## Before a change: what to read and what is unguarded
+
+`variance grow` reads the same record for the files a change is in and sorts
+each recorded function in them. A function a test of its own package ran is
+*to read*, with up to `--limit` of those tests (three by default), each with its
+`variance story` command. The record shows that the test ran the function, not
+that it checks the result: read the test to decide. Every other function is
+*unguarded*: `foreign-only` when only tests of other packages ran it,
+`loaded-only` when it ran only as its module loaded, `unknown` when the record
+cannot say, and `unreached` when no test ran it.
+
+```bash
+variance grow --file src/checkout/total.ts --function applyDiscount
+variance grow --since origin/main
+```
+
+`--function`, or the lines the diff from `--since` changed, mark the touched
+functions. A function that shares a case with a touched one is a `neighbour`.
+An unguarded touched function is marked `red`: write a test that fails before
+the change. An unguarded neighbour is marked `pin`: write a test that passes now
+and keeps what it does. Unguarded rows come first, the touched package first,
+and each has an id that stays the same while the file and the function do. The
+last line counts the rows by kind, and the same record prints the same bytes.
+`grow` runs no test: run `covering` or the suite after you write one.

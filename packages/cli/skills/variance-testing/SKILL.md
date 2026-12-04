@@ -69,6 +69,15 @@ when the order of the candidates is useful: it puts the nearest test files first
 and costs a scan of the tree.
 [covering](../variance-authority/references/covering.md)
 
+To see the whole area at once, ask `grow`. It names the tests of each
+function's own package to read, and the functions no test of their package runs,
+with `red` on those the change touches and `pin` on those that share a case with
+them. Write those tests before the edit.
+
+```bash
+variance grow --file src/cart.ts --function removeItem
+```
+
 These tests are candidates. Choose the case whose assertion states the required
 behaviour, which may be a more distant integration test: proximity orders the
 list, it does not decide.

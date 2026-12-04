@@ -1,0 +1,93 @@
+// compass: variance-authority.reach
+import { describe, expect, it, vi } from 'vitest';
+import { growFixture } from './grow.fixture.js';
+
+const spawned = vi.hoisted(() => [] as string[]);
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const watched = <F extends (...args: never[]) => unknown>(fn: F): F =>
+    ((...args: Parameters<F>) => {
+      spawned.push(String(args[0]));
+      return fn(...args);
+    }) as F;
+  return {
+    ...actual,
+    spawn: watched(actual.spawn),
+    spawnSync: watched(actual.spawnSync),
+    execFile: watched(actual.execFile),
+    execFileSync: watched(actual.execFileSync),
+    exec: watched(actual.exec),
+    execSync: watched(actual.execSync),
+    fork: watched(actual.fork),
+  };
+});
+
+const { checkout, grow } = growFixture();
+
+const json = async (root: string, ...argv: string[]) => {
+  const { code, out, err } = await grow(root, ...argv, '--format', 'json');
+  expect(err).toBe('');
+  expect(code).toBe(0);
+  return JSON.parse(out) as {
+    unguarded: { id: string; kind: string; file: string; name: string; role: string; move: string; foreign: { files: number; cases: number } }[];
+    toRead: { name: string; role: string; tests: { file: string; line?: number; story: string }[] }[];
+  };
+};
+
+describe('variance grow', () => {
+  it('names the own tests of what its package covers, and what nothing in its package guards', async () => {
+    const root = await checkout();
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(answer.unguarded).toEqual([
+      expect.objectContaining({ kind: 'foreign-only', name: 'fee', role: 'touched', move: 'red', foreign: { files: 1, cases: 1 } }),
+      expect.objectContaining({ kind: 'unreached', name: 'refund', role: 'touched', move: 'red' }),
+    ]);
+    expect(answer.unguarded.map((row) => row.id)).toEqual([expect.stringMatching(/^[0-9a-f]{10}$/), expect.stringMatching(/^[0-9a-f]{10}$/)]);
+    expect(answer.toRead).toEqual([
+      expect.objectContaining({
+        name: 'pay',
+        tests: [{ file: 'packages/a/src/pay.test.ts', name: 'charges', line: 5, story: "variance story --file packages/a/src/pay.test.ts --name 'charges'" }],
+      }),
+    ]);
+  });
+
+  it('marks what shares a case with the asked function as its neighbour, and ranks its own package first', async () => {
+    const root = await checkout();
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts,packages/b/src/other.ts', '--function', 'pay');
+
+    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour' })]);
+    expect(answer.unguarded.map((row) => row.name)).toEqual(['fee', 'refund', 'other']);
+  });
+
+  it('licenses a pin on a neighbour nothing in its package guards, and a red test on the asked function', async () => {
+    const root = await checkout();
+    const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/rate.ts', '--function', 'fee');
+
+    expect(answer.unguarded).toEqual([
+      expect.objectContaining({ name: 'fee', role: 'touched', move: 'red' }),
+      expect.objectContaining({ name: 'rate', kind: 'foreign-only', role: 'neighbour', move: 'pin' }),
+      expect.objectContaining({ name: 'refund', kind: 'unreached', role: 'area', move: 'none' }),
+    ]);
+  });
+
+  it('prints the same bytes from the same record, ending on the counts', async () => {
+    const root = await checkout();
+    const first = await grow(root, '--file', 'packages/a/src/pay.ts');
+    const second = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(first.code).toBe(0);
+    expect(second.out).toBe(first.out);
+    expect(first.out.trimEnd().split('\n').at(-1)).toBe('regions 3: to read 1, foreign-only 1, unreached 1');
+  });
+
+  it('runs no command but git', async () => {
+    const root = await checkout();
+    spawned.length = 0;
+    const { code } = await grow(root, '--file', 'packages/a/src/pay.ts');
+
+    expect(code).toBe(0);
+    expect(spawned.filter((command) => command !== 'git')).toEqual([]);
+  });
+});

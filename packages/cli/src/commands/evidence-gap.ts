@@ -245,9 +245,14 @@ function deep(scope: string, known: string, tests: readonly CoveringTest[], fewe
     reason: 'coarse',
     remedy: 'deep',
     run: { cases: tests.map((test) => ({ file: test.file, name: test.name, pattern: escaped(test.name) })), story: true },
-    next: tests.map((test) => `variance story --file ${quoted(test.file, false)} --name ${quoted(test.name, true)}`),
+    next: tests.map(storyCommand),
     cost: { tests: tests.length, files: new Set(tests.map((test) => test.file)).size },
   };
+}
+
+/** The command that tells one case's story: what it ran, in the order it ran it. */
+export function storyCommand(test: { readonly file: string; readonly name: string }): string {
+  return `variance story --file ${quoted(test.file, false)} --name ${quoted(test.name, true)}`;
 }
 
 /** The cases in the order the answer lists them: by its file rows, then any file they leave out. */
