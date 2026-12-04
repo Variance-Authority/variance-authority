@@ -101,8 +101,9 @@ writeFileSync(
 );
 
 const node = process.execPath;
-await tee('read-width.txt', node, [join(scripts, 'read-width.mjs'), '--root', root]);
+// The crossover first: its first pass wants files no read in this job has touched, and the width sweep reads them all.
 await tee('store-crossover.txt', node, ['--expose-gc', join(scripts, 'store-crossover.mjs'), '--root', root, '--json', join(out, 'store-crossover.json')]);
+await tee('read-width.txt', node, [join(scripts, 'read-width.mjs'), '--root', root]);
 
 if (profile) {
   for (const width of PROFILED) {

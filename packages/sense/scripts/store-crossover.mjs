@@ -224,7 +224,8 @@ const warm = [];
 console.log(`\nwarm: each sample read once both ways first, median of ${repeat} (fastest–slowest), ms\n`);
 console.log(row(['files', 'disk', 'store', 'store, opening']));
 for (const asked of sizes) {
-  const size = asked === 'all' ? all.length : Math.min(Number(asked), all.length);
+  // A size leaves the crossover's worth of files to feed the opening, or its first batch reads from disk.
+  const size = Math.min(asked === 'all' ? Infinity : Number(asked), all.length - crossover);
   const measured = { size, disk: [], store: [], opening: [], load: [] };
   for (let attempt = 0; attempt < repeat; attempt += 1) {
     await settle();
