@@ -263,16 +263,44 @@ fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
         said.push(format!("{:?}", crate::help_package_answer::names(&mut rows, &format!("@fixture/p{at}"), None)));
     }
     let surface = crate::help_surface::Surface(Some(crate::help_surface::CLI));
-    let symbol = crate::help_symbol_answer::Asking { root: &fixture.root, lexicon: index.parent().unwrap(), layers: chain.layers(), wanted: None, from: &[], limit: None, surface };
+    let owners = crate::package_owners::Ownership::indexed(&fixture.root, &fixture.index, chain.layers());
+    let symbol = crate::help_symbol_answer::Asking { root: &fixture.root, owners: &owners, lexicon: index.parent().unwrap(), layers: chain.layers(), wanted: None, from: &[], limit: None, surface };
     for answer in crate::help_symbol_answer::exact_symbols(&symbol, &mut rows, names).unwrap() { said.push(answer.text) }
     for name in names {
         let asking = crate::help_uses_answer::Asking {
-            root: &fixture.root, layers: chain.layers(), name, wanted: None, from: None, file: None, consumer: None, limit: None, surface, listed: Default::default(),
+            root: &fixture.root, owners: &owners, layers: chain.layers(), name, wanted: None, from: None, file: None, consumer: None, limit: None, surface, listed: Default::default(),
         };
         said.push(format!("{:?}", crate::help_uses_answer::uses(&asking, &mut rows)));
         said.push(format!("{:?}", crate::help_search_answer::search(&fixture.root, index, &mut rows, name, None, None)));
     }
     said
+}
+
+#[test]
+fn a_name_question_over_a_folded_map_reads_no_manifest_and_looks_for_none() {
+    let fixture = workspace(3);
+    orient_map::carried(&disk_tree(fixture.root.clone(), vec![".".to_owned()]), &fixture.root, &fixture.index).unwrap().unwrap();
+    let index = Path::new(&fixture.index);
+    let (_, _, mut rows) = crate::help_store_files::StoreFiles::opened(&format!("{}.help.bin", fixture.index)).unwrap();
+    let before = crate::package_owners::looked::at(&fixture.root);
+
+    let chain = crate::cli::name_chain(index).unwrap();
+    let owners = crate::package_owners::Ownership::indexed(&fixture.root, &fixture.index, chain.layers());
+    let asking = crate::help_uses_answer::Asking {
+        root: &fixture.root, owners: &owners, layers: chain.layers(), name: "shared", wanted: Some("@fixture/p0"), from: None, file: None, consumer: None, limit: None,
+        surface: crate::help_surface::Surface(Some(crate::help_surface::CLI)), listed: Default::default(),
+    };
+    let said = crate::help_uses_answer::uses(&asking, &mut rows).unwrap().unwrap();
+
+    assert_eq!(crate::package_owners::looked::at(&fixture.root) - before, 0, "manifests read or looked for during one `uses` question");
+    assert!(said.contains("@fixture/p1") && said.contains("@fixture/p2"), "{said}");
+
+    let symbol = crate::help_symbol_answer::Asking {
+        root: &fixture.root, owners: &owners, lexicon: index.parent().unwrap(), layers: chain.layers(), wanted: None, from: &[], limit: None, surface: asking.surface,
+    };
+    let said = crate::help_symbol_answer::exact_symbols(&symbol, &mut rows, &["widget1"]).unwrap().pop().unwrap().text;
+    assert_eq!(crate::package_owners::looked::at(&fixture.root) - before, 0, "manifests read or looked for during a `symbol` question");
+    assert!(said.contains("@fixture/p1"), "{said}");
 }
 
 /// The same checkout, its index and questions published cold beside another index.

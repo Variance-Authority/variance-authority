@@ -36,7 +36,7 @@ fn chain(files: &[(&str, &str, &str)]) -> (Vec<u8>, Vec<u8>) {
 fn a_doc_is_matched_by_the_words_the_index_cut_from_it_with_no_file_to_read() {
     let (records, parses) = chain(&[("src/mount.ts", "git:a", MOUNT), ("src/plain.ts", "git:b", PLAIN)]);
     let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
-    let found = declared("/nonexistent-root", &layers, "mounts", Matching::Containing, None);
+    let found = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "mounts", Matching::Containing, None);
     let names: Vec<(&str, &str)> = found.names.iter().map(|name| (name.name.as_str(), name.at.as_str())).collect();
     assert_eq!(names, vec![("start", "src/mount.ts"), ("place", "src/mount.ts")]);
     assert!(found.unread.is_empty());
@@ -50,7 +50,7 @@ fn exact_declarations_keep_live_shared_paths_in_order_and_report_unread_files() 
     let changes = Delta::of(vec![r#"{"deletedRecords":["src/gone.ts"]}"#.to_owned()]).unwrap();
     let removed = merged(&[], &changes);
     let layers = [&records, &parses, &shared, &removed].map(|bytes| Layer::open(bytes).unwrap());
-    let found = declared("/nonexistent-root", &layers, "start", Matching::Exact, None);
+    let found = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "start", Matching::Exact, None);
     let sites: Vec<_> = found.names.iter().map(|name| (name.at.as_str(), name.line)).collect();
     assert_eq!(sites, [("src/a.ts", 1), ("src/a.ts", 3), ("src/z.ts", 1), ("src/z.ts", 3)]);
     assert_eq!(found.unread, ["src/unread-a.ts", "src/unread-z.ts"]);
@@ -74,7 +74,7 @@ fn a_declaration_a_newer_layer_replaced_deleted_or_unparsed_is_not_found_and_wha
         format!(r#"{{"deletedRecords": ["src/gone.ts"], "deletedParses": ["{dropped}"]}}"#),
     ]).unwrap());
     let layers = [&records, &parses, &swapped, &plain, &half_records, &half, &deletes].map(|bytes| Layer::open(bytes).unwrap());
-    let found = declared("/nonexistent-root", &layers, "start", Matching::Exact, None);
+    let found = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "start", Matching::Exact, None);
     let sites: Vec<_> = found.names.iter().map(|name| name.at.as_str()).collect();
     assert_eq!(sites, ["src/keep.ts"]);
     assert_eq!(found.unread, ["src/dropped.ts", "src/half.ts"]);
@@ -85,7 +85,7 @@ fn a_record_put_again_in_a_newer_layer_finds_its_parse_in_an_older_one() {
     let (old, older_parses) = chain(&[("src/move.ts", "git:o", PLAIN), ("src/other.ts", "git:n", MOUNT)]);
     let (moved, _) = chain(&[("src/move.ts", "git:n", MOUNT)]);
     let layers = [&old, &older_parses, &moved].map(|bytes| Layer::open(bytes).unwrap());
-    let found = declared("/nonexistent-root", &layers, "start", Matching::Exact, None);
+    let found = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "start", Matching::Exact, None);
     let sites: Vec<_> = found.names.iter().map(|name| name.at.as_str()).collect();
     assert_eq!(sites, ["src/move.ts", "src/other.ts"]);
     assert!(found.unread.is_empty());
@@ -97,7 +97,7 @@ fn a_file_described_by_its_name_alone_still_counts_the_words_of_its_module_doc()
     let (records, parses) = chain(&[("src/mount.ts", "git:a", source)]);
     let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
     let asked = Matching::Described { stems: vec!["mount".to_owned()], query: "mount".to_owned() };
-    let found = declared("/nonexistent-root", &layers, "mount", asked, None);
+    let found = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "mount", asked, None);
     let files: Vec<(&str, Option<u32>)> = found.files.iter().map(|file| (file.at.as_str(), file.doc_length)).collect();
     assert_eq!(files, vec![("src/mount.ts", Some("starts the app.".len() as u32))]);
 }
@@ -125,7 +125,7 @@ fn private_words_include_unasked_names_once_and_exclude_exported_locals() {
     assert_eq!(rows, vec![("src/private.ts", true), ("src/public.ts", false)]);
     assert_eq!(found[0].named, vec![0, 1]);
     assert!(found[1].named.is_empty());
-    let unmatched = declared("/nonexistent-root", &layers, "notDeclaredAnywhere", Matching::Exact, None);
+    let unmatched = declared(&crate::package_owners::Ownership::read("/nonexistent-root", &layers), &layers, "notDeclaredAnywhere", Matching::Exact, None);
     assert!(unmatched.names.is_empty());
 }
 

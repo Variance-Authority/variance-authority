@@ -137,6 +137,44 @@ pub(crate) fn read(index: &str, stamp: &str) -> Option<State> {
     decode(&mut from)
 }
 
+/// The packages the state beside the index at `index` holds, when the map's
+/// head names that state and answers for the index there now: what a question
+/// takes a file's package from. They open the state, so only the bytes up to
+/// their end are read, not the graph after them.
+pub(crate) fn packages(index: &str) -> Option<Vec<Package>> {
+    use std::io::Read as _;
+    let head = crate::orient_map_head::read(index).ok()??;
+    let stamp = head.state.as_deref()?;
+    (crate::orient_map::manifest_digest(index)? == head.index).then_some(())?;
+    let mut file = std::fs::File::open(state_path(index)).ok()?;
+    let (mut bytes, mut wanted) = (Vec::new(), 1u64 << 16);
+    loop {
+        let asked = wanted - bytes.len() as u64;
+        let ended = ((&mut file).take(asked).read_to_end(&mut bytes).ok()? as u64) < asked;
+        let mut from = In::new(&bytes);
+        if from.str().is_some_and(|written| written != stamp) {
+            return None;
+        }
+        if let Some((_, packages)) = from.u32().and_then(|_| opening(&mut from)) {
+            return Some(packages);
+        }
+        if ended {
+            return None;
+        }
+        wanted *= 4;
+    }
+}
+
+/// The packages that open a state, after its record count: each as shown and as its manifest declares it.
+fn opening(from: &mut In) -> Option<(Vec<Named>, Vec<Package>)> {
+    let packages = from.list(|from| {
+        let (name, directory, declared) = (from.string()?, from.string()?, from.string()?);
+        let (depends, develops, offers) = (read_texts(from)?, read_texts(from)?, read_texts(from)?);
+        Some((Named { name, directory: directory.clone() }, Package { directory, name: declared, depends, develops, offers }))
+    })?;
+    Some(packages.into_iter().unzip())
+}
+
 pub(crate) fn write(index: &str, stamp: &str, state: &State) -> Result<(), String> {
     let mut to = Out::default();
     to.str(stamp);
@@ -212,12 +250,7 @@ fn encode(to: &mut Out, state: &State) {
 
 fn decode(from: &mut In) -> Option<State> {
     let records = from.u32()?;
-    let packages = from.list(|from| {
-        let (name, directory, declared) = (from.string()?, from.string()?, from.string()?);
-        let (depends, develops, offers) = (read_texts(from)?, read_texts(from)?, read_texts(from)?);
-        Some((Named { name, directory: directory.clone() }, Package { directory, name: declared, depends, develops, offers }))
-    })?;
-    let (shown, manifests): (Vec<Named>, Vec<Package>) = packages.into_iter().unzip();
+    let (shown, manifests) = opening(from)?;
     let paths = read_texts(from)?;
     let owner = read_numbers(from)?;
     let lines = from.list(|from| from.u32().map(|lines| (lines != UNSIZED).then_some(lines)))?;

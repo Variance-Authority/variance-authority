@@ -171,7 +171,7 @@ pub(super) fn private_uses(asking: &Asking<'_>, declarations: &[DeclaredName], u
 
 /// What each kept row is and who can reach it, the imports that reach their files, and the lines of those files that use the name.
 fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
-    let &Asking { root, layers, name, surface, .. } = asking;
+    let &Asking { owners, layers, name, surface, .. } = asking;
     let mut selected = kept.to_vec();
     selected.sort_by_key(|held| declaration_kind_order(held));
     let first = selected.first()?;
@@ -181,7 +181,7 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let (opening, mut rest) = if declaring.is_empty() { (kept_lines(name, &bound, surface), Vec::new()) } else { (kept_lines(name, &declaring, surface), kept_lines(name, &bound, surface)) };
     let declaring = files_of(&declaring);
     let asked = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
-    let read = importers(root, layers, &[asked]);
+    let read = importers(owners, layers, &[asked]);
     let group = read.groups.first()?;
     if !group.uses.is_empty() {
         let home = (!first.by.is_empty()).then_some(first.by.as_str());

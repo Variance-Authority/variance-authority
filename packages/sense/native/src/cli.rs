@@ -106,8 +106,9 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Symbol(request) => 'symbol: {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_symbol_answer::Asking {
-                root: root_text, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
+                root: root_text, owners: &owners, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
             };
             let asked = SymbolAsked { names: &request.names, package: request.package, from: &request.from, line: request.line, limit: request.limit };
             let refused = |why: String| symbol_not_answered(Surface(Some(CLI)), &asked, &why);
@@ -122,8 +123,9 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Uses(request) => {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
-                root: root_text, layers: chain.layers(), name: request.name, wanted: request.package,
+                root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
                 from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))

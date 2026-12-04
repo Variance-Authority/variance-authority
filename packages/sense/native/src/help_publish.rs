@@ -31,6 +31,7 @@ use crate::help_names_filter::{names_filter, ImportAsked, NamesFound};
 use crate::help_origin::{declaration_exported, export_line, ExportedDeclaration};
 use crate::help_usage::{importers, usage, Asked, DeepRequest, Importers, NameUse, NamedExport};
 use crate::index_chain::OpenedChain;
+use crate::package_owners::Ownership;
 use crate::source_tree::{tree, Mocking};
 
 /// What the chain says for a Help value, held on this side until it is published.
@@ -171,7 +172,7 @@ pub(crate) fn publish_index(index: &str, options: HelpPublish, entries: &[HelpEn
 /// would be alone.
 #[napi(catch_unwind)]
 pub fn importers_of(root: String, index: &OpenedIndex, asked: Vec<Vec<Asked>>) -> napi::Result<Option<Importers>> {
-    opened_chain(index, |layers| importers(&root, layers, &asked))
+    opened_chain(index, |layers| importers(&Ownership::indexed(&root, index.path(), layers), layers, &asked))
 }
 
 /// Every import on the chain at `index` that binds `local` to an export of
@@ -179,7 +180,7 @@ pub fn importers_of(root: String, index: &OpenedIndex, asked: Vec<Vec<Asked>>) -
 /// `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Result<Option<Vec<Alias>>> {
-    opened_chain(index, |layers| aliases(&root, layers, &local))
+    opened_chain(index, |layers| aliases(&Ownership::indexed(&root, index.path(), layers), layers, &local))
 }
 
 /// Every declaration of a member named `name` the chain at `index` records,
@@ -187,7 +188,7 @@ pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Res
 /// files the chain holds; `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn member_declarations_of(root: String, index: &OpenedIndex, name: String) -> napi::Result<Option<MemberDeclarations>> {
-    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&root, layers, &name), extensions: indexed_extensions(layers) })
+    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&Ownership::indexed(&root, index.path(), layers), layers, &name), extensions: indexed_extensions(layers) })
 }
 
 /// Every member the interface, type alias or class named `on` declares in
@@ -226,7 +227,7 @@ pub fn export_line_of(index: &OpenedIndex, file: String, line: u32) -> napi::Res
 #[napi(catch_unwind)]
 pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing: bool, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = if containing { Matching::Containing } else { Matching::Exact };
-    opened_chain(index, |layers| declared(&root, layers, &query, matching, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, &query, matching, files.as_deref()))
 }
 
 /// The declarations no export binds whose name and doc hold any of `stems` —
@@ -237,7 +238,7 @@ pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing:
 #[napi(catch_unwind)]
 pub fn declared_described_of(root: String, index: &OpenedIndex, query: String, stems: Vec<String>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = Matching::Described { stems, query };
-    opened_chain(index, |layers| declared(&root, layers, "", matching, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", matching, files.as_deref()))
 }
 
 /// The lines of every file the chain at `index` holds that answer each of
@@ -263,7 +264,7 @@ pub fn declared_terms_of(index: &OpenedIndex, files: Option<Vec<String>>) -> nap
 /// reaches among them. `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn declared_loose_of(root: String, index: &OpenedIndex, groups: Vec<Vec<String>>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
-    opened_chain(index, |layers| declared(&root, layers, "", Matching::Terms { groups }, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", Matching::Terms { groups }, files.as_deref()))
 }
 
 /// The source index at a path, opened once for one question: every segment the
