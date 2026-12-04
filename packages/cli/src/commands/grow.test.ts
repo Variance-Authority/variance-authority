@@ -69,6 +69,7 @@ describe('variance grow', () => {
     expect(answer.toRead.map((row) => row.tests)).toEqual([['t1'], ['t1']]);
     expect(answer.tests.map((test) => test.ref)).toEqual(['t1']);
     expect(out.split("variance story --file packages/a/src/pay.test.ts --name 'charges'")).toHaveLength(2);
+    expect(out).toContain('\n  packages/a/src/pay.ts:1-3 pay, package a, touched, 1 own case: t1\n');
   });
 
   it('says it looked for unguarded regions when it found none', async () => {

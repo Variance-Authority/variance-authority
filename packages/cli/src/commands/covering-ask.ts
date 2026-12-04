@@ -50,16 +50,20 @@ export async function ask(
 ): Promise<Covering> {
   const { from, at } = record;
 
-  if (request.since !== undefined) {
+  if (request.since !== undefined || request.file === undefined) {
     // The snapshot's commit is the coordinate of what was recorded beside it,
     // and of nothing else: a journey file handed in by path names no commit, and
     // diffing it from the snapshot's would land its hunks on another text.
-    const changed = await changeSince(request.listed, request.since, request.root, at);
+    // Whole files are read as a change over every line of them, each region with its address.
+    const changed = request.since === undefined
+      ? new Map(request.over.map((file) => [file, WHOLE]))
+      : await changeSince(request.listed, request.since, request.root, at);
     const { index, before } = await readIndex(from, changed);
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
     const relations = await graph();
-    const answer = coveringChange(index, changed, { relations });
+    const addresses = request.since === undefined ? { addresses: true as const } : {};
+    const answer = coveringChange(index, changed, { relations, ...addresses });
     // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
     const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
     if (before !== undefined) reach?.(listedIn({ changed: reached }));
@@ -74,11 +78,11 @@ export async function ask(
       regions: file.regions.map((region, of) => stated(region, reached[place]!.regions[of]!)),
     }));
     // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
-    const stood = request.cases === undefined ? { changed: every } : stoodOn(every, changed);
+    const stood = request.cases === undefined || request.since === undefined ? { changed: every } : stoodOn(every, changed);
     return {
-      since: request.since,
+      ...(request.since === undefined ? {} : { since: request.since }),
       ...stood,
-      ...(request.cases === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
+      ...(request.cases === undefined || request.since === undefined ? {} : { changed: await withCommits(request.listed, request.root, stood.changed!) }),
       ...(at === undefined ? {} : { at }),
       from,
     };
@@ -146,6 +150,9 @@ export async function ask(
     ...countOf(near, identities(listing(narrowed)), identities(listing(found))),
   };
 }
+
+/** Every line of a file, as a change over the whole of it. */
+const WHOLE: readonly LineRange[] = [{ start: 1, end: Number.MAX_SAFE_INTEGER }];
 
 /** The asked text of a question about one file, read once: absent when none is held. */
 export interface AskedText {

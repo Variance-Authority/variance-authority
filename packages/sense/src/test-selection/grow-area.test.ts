@@ -1,0 +1,101 @@
+// compass: variance-authority.reach
+import { describe, expect, it } from 'vitest';
+import { growArea, type GrowReading } from './grow-area.js';
+import type { CoveringRegion, ExecutionTest } from './reverse.js';
+
+const charges: ExecutionTest = { id: 'c', file: 'a/pay.test.ts', name: 'charges' };
+const usesFee: ExecutionTest = { id: 'u', file: 'b/use.test.ts', name: 'uses fee' };
+const called = (test: ExecutionTest) => ({ ...test, distance: 0 });
+
+const region = (name: string, startLine: number, endLine: number, tests: readonly ExecutionTest[], more: Partial<CoveringRegion> & { readonly path?: string } = {}): CoveringRegion => {
+  const { path = 'entry', ...rest } = more;
+  return { kind: 'function', name, startLine, endLine, tests: tests.map(called), stopped: [], address: `${name}\0${path}\0${1}`, ...rest };
+};
+
+const ownerOf = (file: string) => file.split('/')[0]!;
+const ask = { ownerOf, lineOf: () => 5, limit: 3 };
+const reading = (file: string, regions: readonly CoveringRegion[]): GrowReading => ({ changes: [{ file, recorded: true, regions, cases: [] }] });
+
+describe('the regions an area holds, and what guards each', () => {
+  it('folds a part the record says the same of into the region around it, and counts it there once', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('fee', 5, 10, [usesFee]),
+      region('fee', 6, 8, [usesFee], { kind: 'branch', path: 'if#0/then' }),
+      region('fee/inner', 7, 7, [usesFee]),
+      region('fee', 9, 9, [], { kind: 'branch', path: 'if#0/else' }),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.region, row.kind, row.branches])).toEqual([
+      ['fee', 'function', 'foreign-only', 2],
+      ['fee', 'branch', 'unreached', 0],
+    ]);
+  });
+
+  it('reads a region once across suites, so a case of either suite stands in it', () => {
+    const answer = growArea([
+      reading('a/pay.ts', [region('pay', 1, 3, [])]),
+      reading('a/pay.ts', [region('pay', 1, 3, [charges])]),
+    ], ask);
+
+    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', own: 1, tests: ['t1'] })]);
+    expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges', line: 5 }]);
+  });
+
+  it('joins a region by its address, not its order among same-named ones', () => {
+    const answer = growArea([
+      reading('a/pay.ts', [region('pay', 1, 3, [charges], { path: 'one' }), region('pay', 5, 7, [], { path: 'two', address: 'pay\0two\0' + '1' })]),
+      reading('a/pay.ts', [region('pay', 5, 7, [], { path: 'two', address: 'pay\0two\0' + '1' })]),
+    ], ask);
+
+    expect(answer.toRead.map((row) => row.startLine)).toEqual([1]);
+    expect(answer.unguarded.map((row) => row.startLine)).toEqual([5]);
+  });
+
+  it('ranks a hole in a touched package above one in another package that more traffic reaches', () => {
+    const answer = growArea([
+      reading('a/pay.ts', [region('pay', 1, 3, [])]),
+      reading('b/other.ts', [region('other', 1, 9, [charges, { ...charges, id: 'd', file: 'a/two.test.ts' }]),
+        region('other', 2, 2, [], { kind: 'branch', path: 'if#0/then' })]),
+    ], { ...ask, functions: ['pay'] });
+
+    expect(answer.unguarded.map((row) => row.name)).toEqual(['pay', 'other', 'other']);
+  });
+
+  it('ranks a region whose reach the record cannot say after every known hole, and says so', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('lost', 1, 3, [], { stopped: undefined }),
+      region('pay', 5, 7, []),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.kind])).toEqual([['pay', 'unreached'], ['lost', 'unknown']]);
+  });
+
+  it('spreads a change to every part of the function it touched, as `--function` does', () => {
+    const regions = [region('fee', 5, 10, [usesFee]), region('fee', 9, 9, [], { kind: 'branch', path: 'if#0/else' })];
+    const bySince = growArea([{ ...reading('a/pay.ts', regions), touched: new Map([['a/pay.ts', [{ start: 6, end: 6 }]]]) }], ask);
+    const byName = growArea([reading('a/pay.ts', regions)], { ...ask, functions: ['fee'] });
+
+    expect(bySince.unguarded.map((row) => row.role)).toEqual(['touched', 'touched']);
+    expect(byName.unguarded.map((row) => row.role)).toEqual(['touched', 'touched']);
+  });
+
+  it('names the functions it was asked for that no region holds', () => {
+    const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [])])], { ...ask, functions: ['pay', 'nope'] });
+
+    expect(answer.unnamed).toEqual(['nope']);
+  });
+
+  it('keeps an id between two readings of the same record', () => {
+    const read = () => growArea([reading('a/pay.ts', [region('pay', 1, 3, [])])], ask).unguarded[0]!.id;
+
+    expect(read()).toMatch(/^[0-9a-f]{10}$/u);
+    expect(read()).toBe(read());
+  });
+
+  it('counts every own test of a region to read and cuts the list at the limit', () => {
+    const many = Array.from({ length: 5 }, (_, at) => ({ id: `c${at}`, file: 'a/pay.test.ts', name: `case ${at}` }));
+    const answer = growArea([reading('a/pay.ts', [region('pay', 1, 3, [...many, usesFee])])], ask);
+
+    expect(answer.toRead).toEqual([expect.objectContaining({ own: 5, tests: ['t1', 't2', 't3'], foreign: { files: 1, cases: 1 } })]);
+  });
+});

@@ -1,4 +1,4 @@
-import type { CoveringRegion, SourceTestRange } from './reverse.js';
+import type { CoveringRegion, ExecutionTest, SourceTestRange } from './reverse.js';
 
 /**
  * The one word every client paints for a range, ranked by the reader: an
@@ -52,4 +52,85 @@ export function regionRecord(region: CoveringRegion): ReachRecord {
     ...region,
     tests: [...region.tests, ...(region.passengers ?? []).map((test) => ({ ...test, loaded: true as const }))],
   };
+}
+
+/**
+ * The records of several suites over one range, read as one: a stop nobody
+ * recorded stays unknown, and a case two suites both ran is one case, since
+ * deleting it leaves both without it. A case one suite ran in another text is
+ * not known to have run the range unless another suite says it called in. The
+ * one join every reading across suites makes before its reach (spec 0063).
+ */
+export function joinedRecord(ranges: readonly ReachRecord[]): ReachRecord {
+  const stopped: ExecutionTest[] | undefined = ranges.every((range) => range.stopped !== undefined)
+    ? once(ranges.flatMap((range) => range.stopped!))
+    : undefined;
+  const tests = once(ranges.flatMap((range) => range.tests));
+  const called = new Set(tests.filter((test) => test.loaded !== true).map(caseKey));
+  const overwritten = once(ranges.flatMap((range) => range.overwritten ?? [])).filter((test) => !called.has(caseKey(test)));
+  return {
+    tests,
+    ...(ranges.some((range) => range.loaded === true) ? { loaded: true as const } : {}),
+    ...(stopped === undefined ? {} : { stopped }),
+    ...(overwritten.length === 0 ? {} : { overwritten }),
+  };
+}
+
+/** A declared case by where it is declared, since each record numbers its own cases. */
+export function caseKey(test: Pick<ExecutionTest, 'file' | 'name'>): string {
+  return `${test.file}\0${test.name}`;
+}
+
+/**
+ * Each declared case once, named by where it is declared, since each record numbers its own
+ * cases; one that walked the range outranks one that was there only while its module loaded.
+ */
+function once<Case extends ExecutionTest & { readonly loaded?: true }>(cases: readonly Case[]): Case[] {
+  const kept = new Map<string, Case>();
+  for (const one of cases) {
+    const held = kept.get(caseKey(one));
+    if (held === undefined || (held.loaded === true && one.loaded !== true)) kept.set(caseKey(one), one);
+  }
+  return [...kept.values()];
+}
+
+/** A region as {@link outermostOf} reads it: its lines, its code kind and the word its reach is said in. */
+export interface ReachedRegion {
+  readonly kind: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly reach: string;
+}
+
+/**
+ * The regions a reader counts: each one whose reach differs from the region
+ * around it. A function no case covered is one finding, not one per branch
+ * inside it. A region is around another only where it holds every line of it:
+ * an `else` that opens on the line its `then` closes on is beside it, and so
+ * is a branch with the same lines as another branch, a one-line ternary's arm.
+ *
+ * @param folded Handed each region left out, with the counted region it is read as part of.
+ */
+export function outermostOf<Region extends ReachedRegion>(
+  regions: readonly Region[],
+  folded?: (part: Region, into: Region) => void,
+): readonly Region[] {
+  const sorted = [...regions].sort((left, right) => left.startLine - right.startLine || right.endLine - left.endLine);
+  const kept: Region[] = [];
+  const open: { readonly region: Region; readonly into: Region }[] = [];
+  const around = (outer: Region, inner: Region): boolean =>
+    outer.startLine <= inner.startLine && inner.endLine <= outer.endLine
+    && !(outer.kind === 'branch' && inner.kind === 'branch' && outer.startLine === inner.startLine && outer.endLine === inner.endLine);
+  for (const region of sorted) {
+    while (open.length > 0 && !around(open.at(-1)!.region, region)) open.pop();
+    const parent = open.at(-1);
+    if (parent?.region.reach === region.reach) {
+      folded?.(region, parent.into);
+      open.push({ region, into: parent.into });
+      continue;
+    }
+    kept.push(region);
+    open.push({ region, into: region });
+  }
+  return kept;
 }

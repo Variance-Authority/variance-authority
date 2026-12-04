@@ -61,7 +61,7 @@ import type { UnrunPart } from './covering-at.js';
 import { lineStatus, type AskedLines } from './covering-lines.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
-import type { CoveringAt, CoveringQuestion, ParsedCovering } from '../covering-args.js';
+import type { CoveringAt, CoveringOver, CoveringQuestion, ParsedCovering } from '../covering-args.js';
 
 /**
  * How the answer is written. `text` reads; `refs` names every case once, for an
@@ -294,7 +294,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   if (request.since !== undefined && request.listed.lines.size === 0) throw nothingChanged(request.since);
   // `--execution` names its record, so nothing is asked of the share. Every other question reads the record every
   // base reader reads, and a handed text, an editor's repaint, reads it without waiting for the wire.
-  const handed = request.since === undefined && (request.text !== undefined || request.held !== undefined);
+  const handed = request.file !== undefined && request.since === undefined && (request.text !== undefined || request.held !== undefined);
   let found: FoundRecord | undefined;
   let from = request.execution;
   try {
@@ -304,7 +304,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       request = { ...request, record: found.at };
     }
     record = await recordOf(request, from);
-    text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
+    text = request.file !== undefined && request.since === undefined ? await heldText(request) : undefined;
     const held = {
       text,
       placing: () => (placed ??= placementFor(request as CoveringAt, record?.snapshot, text)),
@@ -349,7 +349,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   // The comparison and the freshness stand on one read of where each test last ran.
   const runs = runsOnce(answer.from, request.root);
   const motion = await motionFor(request, answer.from, scope, full, runs);
-  const hops = answer.tests !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
+  const hops = answer.tests !== undefined && request.file !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
   // A whole file ranks its test files as a line does, over every case that called into one of its ranges.
   const called = answer.tests ?? (answer.ranges === undefined ? undefined : calledInto(answer.ranges));
   const files = called === undefined || whole === undefined ? undefined : coveringFiles(called, whole, hops?.byFile);
@@ -400,7 +400,7 @@ const RECORD_SHAPED: ReadonlySet<string> = new Set(['older', 'unloaded']);
  * The probes gap of the record `from`, with, for one asked file the record
  * holds, how its regions there stand against this build's cut.
  */
-async function gapOf(request: ParsedCovering, from: string, index: ExecutionIndex | undefined): Promise<Covering['probes']> {
+async function gapOf(request: ParsedCovering | CoveringOver, from: string, index: ExecutionIndex | undefined): Promise<Covering['probes']> {
   const gap = await probesGap(from, request.root, request.suite);
   if (gap === undefined) return undefined;
   // `covering --file` is where a note sends a reader for one file's cut, so when it compared none it says why, not where to ask.

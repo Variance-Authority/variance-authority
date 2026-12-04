@@ -455,8 +455,10 @@ variance covering --file src/checkout/total.ts --cases last --format refs
 
 `variance grow` reads the same record for the files a change is in and sorts
 each recorded function in them. A function a test of its own package ran is
-*to read*, and cites up to `--limit` of those tests (three by default) as `t1`,
-`t2`, ...; each test is listed once after the regions, with its `variance story`
+*to read*. Its row counts the cases of its own package that ran it and the test
+files of other packages that did, and cites up to `--limit` of its own cases
+(three by default) as `t1`, `t2`, ..., saying how many more ran it when it cut
+the list. Each test is listed once after the regions, with its `variance story`
 command. The record shows that the test ran the function, not
 that it checks the result: read the test to decide. Every other function is
 *unguarded*: `foreign-only` when only tests of other packages ran it,
@@ -469,13 +471,16 @@ variance grow --since origin/main
 ```
 
 `--function`, or the lines the diff from `--since` changed, mark the touched
-functions. A function that shares a case with a touched one is a `neighbour`.
+functions, and a touched function brings every part of it. A function that shares a case with a touched one is a `neighbour`.
 An unguarded touched function is marked `red`: write a test that fails before
 the change. An unguarded neighbour is marked `pin`: write a test that passes now
 and keeps what it does. Unguarded rows come first, the touched package first,
-and each has an id that stays the same while the file and the function do.
-When there are none, the answer says `unguarded: none`. A branch, loop, callback
-or other part of a function is counted on the function's row, and gets a row of its own
-only when the record says something else of it, such as a branch no test ran. The
+and each has an id that is stable between runs on unchanged code. When there
+are none, the answer says `unguarded: none`. An `unknown` row follows every
+other unguarded row, under its own heading: the record cannot say whether a test
+ran it, which is not the same as no test running it. A branch, loop, callback,
+nested function or other part of a function is counted on the function's row,
+and gets a row of its own when the record says something else of it, such as a
+branch no test ran. The
 last line counts the rows by kind, and the same record prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

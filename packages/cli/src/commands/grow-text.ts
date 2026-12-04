@@ -17,17 +17,20 @@ export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
 
 function growText(answer: Grow): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
-  if (answer.unguarded.length === 0) lines.push('', 'unguarded: none');
+  const known = answer.unguarded.filter((region) => region.kind !== 'unknown');
+  const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
+  if (known.length === 0) lines.push('', 'unguarded: none');
   else {
     lines.push(
       '',
       'Unguarded: no test in the region\'s own package runs it.',
       'red: write a test that fails before the change. pin: write a test that passes now and keeps what the region does.',
     );
-    for (const region of answer.unguarded) {
-      const named = `${region.kind} ${region.region}${region.name === '' ? '' : ` ${region.name}`}`;
-      lines.push(`  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${said(region)}`);
-    }
+    for (const region of known) lines.push(...row(region));
+  }
+  if (unknown.length > 0) {
+    lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
+    for (const region of unknown) lines.push(...row(region));
   }
   if (answer.toRead.length > 0) {
     lines.push(
@@ -35,7 +38,14 @@ function growText(answer: Grow): readonly string[] {
       'To read: a test in the region\'s own package runs it.',
       'The record shows that the test ran the region, not that it checks what the region does. Read the test to decide.',
     );
-    for (const region of answer.toRead) lines.push(`  ${where(region)}${branchesOf(region)}: ${(region.tests ?? []).join(' ')}`);
+    for (const region of answer.toRead) {
+      const cited = region.tests ?? [];
+      const more = (region.own ?? 0) - cited.length;
+      lines.push(
+        `  ${where(region)}${branchesOf(region)}, ${plural(region.own ?? 0, 'own case')}${foreignOf(region)}: ${cited.join(' ')}` +
+          (more > 0 ? ` and ${more} more; --limit widens it` : ''),
+      );
+    }
   }
   if (answer.tests.length > 0) {
     lines.push('', 'Tests:');
@@ -49,6 +59,16 @@ function growText(answer: Grow): readonly string[] {
   const named = KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
   lines.push('', `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`);
   return lines;
+}
+
+/** An unguarded region: its id, place and kind, and what the record says of it. */
+function row(region: GrowRegion): readonly string[] {
+  const named = `${region.kind} ${region.region}${region.name === '' ? '' : ` ${region.name}`}`;
+  return [`  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${said(region)}`];
+}
+
+function foreignOf(region: GrowRegion): string {
+  return region.foreign.files === 0 ? '' : `, ${plural(region.foreign.files, 'test file')} of other packages`;
 }
 
 function where(region: GrowRegion): string {
@@ -77,7 +97,7 @@ function said(region: GrowRegion): string {
     case 'loaded-only':
       return `run only while its module loaded, never called by a case${branches}`;
     case 'unknown':
-      return `the record cannot say whether a case ran it: ${String(region.reach)}${branches}`;
+      return `the record says ${String(region.reach)}${branches}`;
     default:
       return `no case runs it${branches}`;
   }

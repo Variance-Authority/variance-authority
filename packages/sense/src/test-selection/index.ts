@@ -40,7 +40,8 @@ export { NAME_BOUNDARY, NameGrammarError, nameIndex, parseNameGrammar, structura
 export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, StructuralLink, StructuralName } from './name-grammar.js';
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
-export { reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord } from './range-state.js';
+export { caseKey, joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
+export { growArea, type GrowArea, type GrowAsk, type GrowKind, type GrowMove, type GrowReading, type GrowRegion, type GrowRole, type GrowTest } from './grow-area.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';

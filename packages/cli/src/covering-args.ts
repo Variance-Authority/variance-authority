@@ -117,8 +117,19 @@ export interface CoveringListed extends CoveringSince {
   readonly listed: ListedChange;
 }
 
+/**
+ * Every region of whole files, read as a change is: each with its address, so
+ * a caller joins one region across suites (`variance grow`). Never parsed; no
+ * diff is read, and what a change touched is the caller's to read beside it.
+ */
+export interface CoveringOver extends CoveringSource {
+  readonly over: readonly string[];
+  readonly since?: undefined;
+  readonly file?: undefined;
+}
+
 /** A question as a record is asked it. */
-export type CoveringQuestion = (CoveringAt | CoveringListed) & {
+export type CoveringQuestion = (CoveringAt | CoveringListed | CoveringOver) & {
   /** The record the answer reads, resolved once, so every reader of its snapshot reads that one. */
   readonly record?: string;
 };

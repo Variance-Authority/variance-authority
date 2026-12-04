@@ -24,6 +24,7 @@ import {
   functionsUnder,
   lineGrain,
   marksLoadTime,
+  outermostOf,
   overwrittenOn,
   ranWhileLoading,
   stateOf,
@@ -41,7 +42,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';
 import type { Narrowing } from './covering-reach.js';
-import { outermostOf, unrunOf } from './covering-frame.js';
+import { unrunOf } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
@@ -291,9 +292,13 @@ function functionLines(module: ExecutionModule, named: string, placement: Placem
 }
 
 /** A name no recorded function has, and no recorded function is under. The ones it ends are first: a method asked for by its bare name. */
-export function noFunction(file: string, named: string, module: ExecutionModule): OperatorError {
+export function noFunction(
+  file: string,
+  named: string,
+  module: { readonly blocks: readonly { readonly source?: boolean; readonly kind: string; readonly name: string }[] },
+): OperatorError {
   const functions = module.blocks
-    .filter((block) => block.source && block.kind === 'function')
+    .filter((block) => block.source !== false && block.kind === 'function')
     .map((block) => block.name);
   const ends = (name: string) => name.endsWith(`/${named}`);
   const listed = [...functions.filter(ends), ...functions.filter((name) => !ends(name))];

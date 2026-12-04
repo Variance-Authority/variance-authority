@@ -3,6 +3,7 @@ import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/c
 import { blocksChargedAt } from './blocks-around.js';
 import { blocksOfTarget, type SourceTestTarget } from './source-target.js';
 import { ownedBlocks } from './shadowed.js';
+import { regionAddresses } from './case-motion.js';
 import { overwrittenIn } from './overwritten.js';
 import { outside, sameCases, stoppedIn } from './stopped.js';
 import { sameUnentered, unenteredOn, type Unentered } from './unentered.js';
@@ -388,6 +389,8 @@ export interface CoveringRegion {
   readonly stopped?: readonly ExecutionTest[];
   /** Cases whose run of the region is not known, none of them named; see `overwritten.ts`. */
   readonly overwritten?: readonly ExecutionTest[];
+  /** Under {@link CoveringChangeOptions.addresses}: the address the case index carries the region by, one region's in every record of its module (`regionAddresses`). */
+  readonly address?: string;
 }
 
 /**
@@ -427,6 +430,8 @@ export interface CoveringChangeOptions {
    * crossing stands, which is the record as written.
    */
   readonly relations?: Relations;
+  /** Give each region its address, for a reader that joins one region across several records. */
+  readonly addresses?: true;
 }
 
 /**
@@ -465,16 +470,19 @@ export function coveringChange(
     }
 
     const stopped = stoppedIn(index, module, options.relations);
+    // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
+    const addresses = options.addresses === true ? regionAddresses(module.blocks).map(([address]) => address) : undefined;
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
-      .filter((block) =>
+      .map((block, at) => ({ block, address: addresses?.[at] }))
+      .filter(({ block }) =>
         block.source && ranges.some((range) => block.startLine <= range.end && range.start <= block.endLine),
       )
-      .map((block): CoveringRegion => {
+      .map(({ block, address }): CoveringRegion => {
         const record = blockRecord(index, stopped, block);
         const tests = record.tests.filter((test) => test.loaded !== true);
         const carried = record.tests.filter((test) => test.loaded === true);
-        const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests };
+        const region = { kind: block.kind, name: block.name, startLine: block.startLine, endLine: block.endLine, ...record, tests, ...(address === undefined ? {} : { address }) };
         if (block.loaded !== true) return { ...region, passengers: carried };
         loaders ??= loadersOf(index, file, options.relations);
         if (loaders === undefined) return region;

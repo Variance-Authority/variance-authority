@@ -24,7 +24,7 @@ import {
   type SuiteKind,
 } from '@variance-authority/sense/test-selection';
 import type { Page } from '@variance-authority/mcp/tools';
-import { FIRST_PAGE, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
+import { FIRST_PAGE, type CoveringOver, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { heldText } from './covering-frame.js';
 import { listedChange } from './covering-since.js';
@@ -65,7 +65,7 @@ export interface CoveringSuites {
  * a repository that declares suites and a question that names none is read
  * suite by suite.
  */
-export async function coveringAnswer(question: ParsedCovering): Promise<Covering | CoveringSuites> {
+export async function coveringAnswer(question: ParsedCovering | CoveringOver): Promise<Covering | CoveringSuites> {
   // Read once: every suite's answer starts from the same change.
   const request: CoveringQuestion = question.since === undefined ? question : { ...question, listed: await listedChange(question.since, question.root) };
   if (request.execution !== undefined) return covering(request);
@@ -78,7 +78,7 @@ export async function coveringAnswer(question: ParsedCovering): Promise<Covering
   }
 
   // Standard input is read once, and every suite places its ranges in that text.
-  const asked: CoveringQuestion = request.since === undefined && request.text !== undefined
+  const asked: CoveringQuestion = request.file !== undefined && request.since === undefined && request.text !== undefined
     ? { ...request, held: (await heldText(request)) ?? '' }
     : request;
   const suites: SuiteAnswer[] = [];

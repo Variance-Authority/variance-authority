@@ -25,7 +25,7 @@ const INTEGRATION: GrowIndex = {
 interface Answer {
   readonly read: readonly string[];
   readonly unguarded: readonly { readonly kind: string; readonly name: string; readonly region: string; readonly reach?: string; readonly role: string; readonly move: string }[];
-  readonly toRead: readonly { readonly name: string; readonly region: string; readonly tests: readonly string[] }[];
+  readonly toRead: readonly { readonly name: string; readonly region: string; readonly own: number; readonly tests: readonly string[] }[];
   readonly tests: readonly { readonly name: string }[];
   readonly unrecorded: readonly string[];
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
@@ -48,15 +48,19 @@ describe('variance grow, across suites', () => {
     expect(answer.refused).toEqual([{ suite: 'e2e', reason: expect.stringContaining('nothing is recorded') }]);
     expect(answer.toRead.map((row) => [row.name, row.region, row.tests])).toEqual([['pay', 'function', ['t1']], ['', 'module', ['t2']], ['refund', 'function', ['t2']]]);
     expect(answer.tests.map((test) => test.name)).toEqual(['charges', 'refunds']);
+    expect(answer.toRead[0]).toEqual(expect.objectContaining({ name: 'pay', own: 2, foreign: { files: 0, cases: 0 } }));
+    const cut = await grow(root, ...area, '--limit', '1');
+    expect(cut.out).toMatch(/^ {2}packages\/a\/src\/pay\.ts:1-3 pay, package a, touched, 2 own cases: t1 and 1 more; --limit widens it$/mu);
     expect(answer.unguarded).toEqual([
       expect.objectContaining({ name: 'fee', kind: 'foreign-only', role: 'area' }),
-      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unknown', reach: 'hole', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'table', kind: 'loaded-only', reach: 'loaded' }),
+      expect.objectContaining({ name: 'pay', region: 'branch', kind: 'unknown', reach: 'hole', role: 'touched', move: 'red' }),
       expect.objectContaining({ name: 'other', kind: 'unknown', reach: 'unknown' }),
     ]);
     const { out } = await grow(root, ...area);
     expect(out).toContain('    run only while its module loaded, never called by a case\n');
-    expect(out).toContain('    the record cannot say whether a case ran it: hole\n');
+    expect(out).toContain('\nUnknown: the record cannot say whether any test runs it.');
+    expect(out).toContain('    the record says hole\n');
     expect(out).toContain('\nNot read: e2e: nothing is recorded');
   });
 
@@ -74,7 +78,7 @@ describe('variance grow, across suites', () => {
     const { code, err } = await grow(root, '--file', 'packages/a/src/pay.ts');
 
     expect(code).not.toBe(0);
-    expect(err).toContain('none of the suites it declares, "unit", "integration", has a per-case index');
+    expect(err).toContain('none of the suites it declares, "integration", "unit", has a per-case index');
   });
 
   it('reads the one record of a repository that declares no suites', async () => {
@@ -118,7 +122,7 @@ describe('variance grow, over a diff and an area', () => {
     [[], 'grow needs `--file <path>` or `--since <ref>`'],
     [['--since', 'HEAD', '--function', 'pay'], '`--since` and `--function` are alternatives'],
     [['--file', 'packages/a/src/pay.ts', '--format', 'xml'], '--format must be text or json, not `xml`'],
-    [['--file', 'packages/a/src/pay.ts', '--function', 'nope'], '`--function nope` names no region the record holds in `packages/a/src/pay.ts`'],
+    [['--file', 'packages/a/src/pay.ts', '--function', 'nope'], '`nope` is not a recorded function or scope of `packages/a/src/pay.ts`. It has '],
   ])('refuses %j', async (argv, said) => {
     const root = await checkout();
     const { code, err } = await grow(root, ...argv);
