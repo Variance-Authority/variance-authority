@@ -128,11 +128,13 @@ pub(crate) fn parent(path: &str) -> &str {
 }
 
 /// Read each eligible tracked manifest once, in parallel. Each projection receives its results in
-/// package-directory order, including the root directory first.
+/// package-directory order, including the root directory first. A manifest a
+/// sparse checkout leaves out of the disk is its committed blob.
 pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], project: impl Fn(&str, &[u8]) -> Option<T> + Sync) -> Vec<T> {
     let manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path)).collect();
+    let left_out = crate::git_store::LeftOutLazily::new(root);
     let mut rows: Vec<_> = manifests.into_par_iter().filter_map(|path| {
-        let bytes = std::fs::read(root.join(path)).ok()?;
+        let bytes = left_out.bytes(&root.join(path)).ok()?;
         let row = project(path, &bytes)?;
         Some((parent(path), row))
     }).collect();
