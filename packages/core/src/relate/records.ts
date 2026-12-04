@@ -110,9 +110,12 @@ export interface FileRecord {
    * recorded run, which sees the module load whatever named it.
    */
   readonly unknown?: string;
+
+  /** A `blob:none` partial clone holds no blob for the file the cone leaves out: it is not held, which `unknown` says in words. */
+  readonly notHeld?: true;
 }
 
-const file = (name: string): Node => ({ kind: 'file', name });
+const file =(name: string): Node => ({ kind: 'file', name });
 const component = (name: string): Node => ({ kind: 'component', name });
 const pkg = (name: string): Node => ({ kind: 'package', name });
 
