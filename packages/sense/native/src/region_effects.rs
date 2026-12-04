@@ -19,7 +19,8 @@
 //! a module value (`events.push`), it shows nowhere.
 //!
 //! A write to a module binding, or to a member of one, is seen when the
-//! binding is exported, or when a read of it sits in a function, at any depth
+//! binding is exported, when it is handed to a call a story can record, as a
+//! kept read is, or when a read of it sits in a function, at any depth
 //! around the read, that returns a value, or that is exported and writes it
 //! nowhere within. Reads are oxc's resolved references, so a local of the same
 //! name is not one. A member of an imported binding is another module's state.
@@ -50,7 +51,7 @@ pub struct RegionEffects {
     /// It returns a value: `return <expression>`, or an arrow's expression body.
     pub returns: bool,
     /// It assigns, updates or deletes a module-level binding, or a member of one, that the module does not
-    /// export and no function that returns a value, or is exported and writes it nowhere, reads.
+    /// export or hand to a call a story records, and no function that returns a value, or is exported and writes it nowhere, reads.
     pub writes: bool,
     /// `Date.now()`, `Date()`, `new Date()` or `performance.now()`, on the globals, handed to no call a story records.
     pub clock: bool,
@@ -102,6 +103,8 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
 
     let seen = |symbol: SymbolId| -> bool {
         exported.contains(&symbol)
+            // Handed to a call a story records, its value shows there, as a kept direct read does.
+            || visit.handed_on(symbol)
             || scoping.get_resolved_references(symbol).filter(|reference| reference.is_read() && !reference.is_write()).any(|reference| {
                 nodes.ancestors(reference.node_id()).any(|node| {
                     let Some(span) = function_span(node.kind()) else { return false };
@@ -305,7 +308,7 @@ impl Sites<'_, '_> {
         }
     }
 
-    /// Whether `local` is handed, as a call's argument, to a call a story records.
+    /// Whether `local`, or a module binding, is handed, as a call's argument, to a call a story records.
     fn handed_on(&self, local: SymbolId) -> bool {
         self.scoping.get_resolved_references(local).any(|reference| {
             let read = reference.node_id();

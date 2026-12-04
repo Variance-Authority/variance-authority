@@ -141,6 +141,14 @@ fn a_write_only_a_function_that_returns_nothing_and_is_not_exported_reads_is_uns
 }
 
 #[test]
+fn a_written_binding_handed_to_a_call_a_story_records_is_seen_and_one_handed_to_a_package_is_not() {
+    let handed = "let total = 0;\nexport function add(n: number, report: (t: number) => void) { total += n; report(total); }\n";
+    assert_eq!(effects(handed), []);
+    let packaged = "import { log } from 'pino';\nlet total = 0;\nexport function add(n: number) { total += n; log(total); }\n";
+    assert_eq!(effects(packaged), [("add".to_owned(), [false, true, false, false, false])]);
+}
+
+#[test]
 fn a_returning_function_reading_a_local_of_the_same_name_does_not_show_the_write() {
     let source = "let total = 0;\nexport function add(n: number) { total += n; }\nexport function local() { const total = 1; return total; }\n";
     assert_eq!(effects(source), [("add".to_owned(), [false, true, false, false, false])]);

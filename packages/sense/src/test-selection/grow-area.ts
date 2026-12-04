@@ -90,7 +90,7 @@ export interface RegionEffects {
   readonly address: string;
   /** It returns a value. */
   readonly returns: boolean;
-  /** It assigns, updates or deletes a module-level binding, or a member of one, that no export or returning or exported function shows. */
+  /** It assigns, updates or deletes a module-level binding, or a member of one, that no export, call it is handed to, or returning or exported function shows. */
   readonly writes: boolean;
   /** It reads the global clock, random source or `fetch`, and hands what it read to no call. */
   readonly clock: boolean;
