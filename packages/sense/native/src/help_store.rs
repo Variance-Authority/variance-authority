@@ -13,7 +13,7 @@
 //! import the file that writes it, an export the file that exports it. No row
 //! holds a figure counted across owners: who uses an entry, how often, and the
 //! order an opening lists its entries in are counted off the sites when read
-//! (`help_joined_rows.rs`, `store-joined.ts`). The sites themselves are still
+//! (`help_joined_rows.rs`). The sites themselves are still
 //! laid out grouped by the entry they reach, not by the file that writes them.
 //!
 //! A question reads the columns it prints. The export list, 249,214 rows on
