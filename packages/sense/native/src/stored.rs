@@ -284,6 +284,15 @@ impl<'a> Stored<'a> {
         let at = partition(strings.len(), |index| crate::order::code_unit(strings[index], value).is_lt());
         (strings.get(at) == Some(&value)).then_some(at as u32)
     }
+
+    /// The ids of every string the dictionary holds that starts with
+    /// `prefix`: one run, since the dictionary is in code-unit order.
+    pub fn ids_starting(&self, prefix: &str) -> Range<u32> {
+        let strings = &self.strings;
+        let low = partition(strings.len(), |index| crate::order::code_unit(strings[index], prefix).is_lt());
+        let high = low + partition(strings.len() - low, |index| strings[low + index].starts_with(prefix));
+        low as u32..high as u32
+    }
 }
 
 type Sections = HashMap<String, (usize, usize, u8, usize)>;

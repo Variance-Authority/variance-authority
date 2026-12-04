@@ -111,7 +111,16 @@ impl<'a> Records<'a> {
     /// ascending: `targets.path` read backwards, from the columns the encoder
     /// writes beside it.
     pub fn importing(&self, stored: &Stored<'a>, path: &str) -> impl Iterator<Item = usize> + use<'a> {
-        let rows = stored.id_of(path).and_then(|id| self.reverse_to.search(id)).map_or(0..0, |at| self.reverse.range(at));
+        self.importing_any(stored.id_of(path).map_or(0..0, |id| id..id + 1))
+    }
+
+    /// The rows of the records here whose imports resolve to a path whose id
+    /// is in `ids`, the rows of each path ascending: `importing` over a run of
+    /// the dictionary, such as every path under one directory.
+    pub fn importing_any(&self, ids: std::ops::Range<u32>) -> impl Iterator<Item = usize> + use<'a> {
+        let to = self.reverse_to;
+        let (low, high) = (crate::stored::partition(to.len(), |at| to.at(at) < ids.start), crate::stored::partition(to.len(), |at| to.at(at) < ids.end));
+        let rows = if low < high { self.reverse.at(low) as usize..self.reverse.at(high) as usize } else { 0..0 };
         let reverse_row = self.reverse_row;
         rows.map(move |at| reverse_row.at(at) as usize)
     }
