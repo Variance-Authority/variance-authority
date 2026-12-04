@@ -13,102 +13,12 @@
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once, OnceLock};
+use std::sync::{Arc, Once};
 
 use gix_index::entry::{Flags, Mode, Stage};
 
-use super::{git, replaced, Objects, Rewrites};
+use super::{committed, git, replaced, Committed, Declined, Objects, Rewrites};
 
-/// What git holds of a file the checkout leaves out of the working tree.
-pub(crate) enum Committed {
-    /// The blob's bytes, as committed.
-    Blob(Vec<u8>),
-    /// No blob: the store does not hold it, as a `blob:none` clone leaves it.
-    NotHeld,
-    /// A blob checkout would not write as committed, and why.
-    Rewritten(String),
-    /// A git-LFS pointer, whose bytes checkout would have smudged.
-    Pointer,
-    /// A blob larger than the caller reads, and its size.
-    Large(u64),
-}
-
-impl Committed {
-    /// The blob's bytes, or why `file` is not read, in the scan's words; a blob
-    /// over `largest` is declined as the scan declines it. The one mapping from
-    /// what git holds to its reason: every reader of a left-out file goes
-    /// through it.
-    pub(crate) fn bytes(self, file: &str, largest: u64) -> Result<Vec<u8>, Declined> {
-        match self {
-            Committed::Blob(bytes) => Ok(bytes),
-            Committed::NotHeld => Err(Declined::NotHeld(not_held(file))),
-            Committed::Rewritten(why) => Err(Declined::Rewritten(why)),
-            // Checkout would have smudged the pointer, as the scan says.
-            Committed::Pointer => Err(Declined::Rewritten(crate::lfs::checked_out(file))),
-            Committed::Large(size) => Err(Declined::Large(crate::acquire::too_large(file, size, largest))),
-        }
-    }
-}
-
-/// Why a left-out file's blob is not read, by what the record makes of it.
-pub(crate) enum Declined {
-    /// The store holds no blob for it, which the record carries as `notHeld`.
-    NotHeld(String),
-    /// Checkout would write it other than as committed, a git-LFS pointer
-    /// among them.
-    Rewritten(String),
-    /// Its blob is over the size the caller reads.
-    Large(String),
-}
-
-impl Declined {
-    pub(crate) fn why(self) -> String {
-        match self {
-            Declined::NotHeld(why) | Declined::Rewritten(why) | Declined::Large(why) => why,
-        }
-    }
-}
-
-/// Why [`Lazy::file`] did not read a file, with the reason.
-pub(crate) enum Unread {
-    /// The checkout leaves the file out, and git's blob is not the file
-    /// checkout writes: not held, rewritten, or a git-LFS pointer.
-    LeftOut(String),
-    /// The disk holds the file and the system refuses to read it.
-    Refused(String),
-}
-
-impl Unread {
-    pub(crate) fn why(self) -> String {
-        match self {
-            Unread::LeftOut(why) | Unread::Refused(why) => why,
-        }
-    }
-}
-
-/// The one read of files the checkout leaves out, each by the blob id its
-/// caller holds — the listing's, or the index's ([`LeftOut::read_all`]): declined
-/// where checkout would rewrite it, not held where the store lacks it, and
-/// otherwise its bytes, up to `largest`.
-pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, asked: &[(&str, gix_hash::ObjectId)], largest: u64) -> Vec<Committed> {
-    let files: Vec<&str> = asked.iter().map(|(file, _)| *file).collect();
-    let mut reader = objects.reader();
-    asked
-        .iter()
-        .zip(rewrites.of(root, &files))
-        .map(|((_, id), why)| {
-            if let Some(why) = why {
-                return Committed::Rewritten(why);
-            }
-            match reader.size(id) {
-                None => Committed::NotHeld,
-                Some(size) if size > largest => Committed::Large(size),
-                // `blob` refuses an LFS pointer.
-                Some(_) => reader.blob(id).map_or(Committed::Pointer, |bytes| Committed::Blob(bytes.to_vec())),
-            }
-        })
-        .collect()
-}
 
 /// `file` as the index spells it, with `/`. Only where `\` is the platform's
 /// path separator is it one; elsewhere it is a character of the file's name,
@@ -188,10 +98,6 @@ fn refused(file: &str, error: &std::io::Error) -> String {
     format!("{file} could not be read: {error}")
 }
 
-/// Why a file the checkout leaves out is not read: git holds no blob for it.
-pub(crate) fn not_held(file: &str) -> String {
-    format!("{file} is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it")
-}
 
 /// A checkout's index and object store, for the files it leaves out.
 pub(crate) struct LeftOut {
@@ -355,125 +261,6 @@ impl LeftOut {
     }
 }
 
-/// A [`LeftOut`] opened the first time a file is missing from the disk.
-pub(crate) struct Lazy {
-    root: PathBuf,
-    opened: OnceLock<Option<LeftOut>>,
-    /// The checkout's configuration, read once: a listing asks it whether the
-    /// checkout is sparse before opening the checkout, which reads under it.
-    rewrites: OnceLock<Arc<Rewrites>>,
-}
-
-impl Lazy {
-    pub(crate) fn new(root: &Path) -> Lazy {
-        Lazy { root: root.to_owned(), opened: OnceLock::new(), rewrites: OnceLock::new() }
-    }
-
-    /// The checkout's configuration, read on the first ask.
-    fn rewrites(&self) -> &Arc<Rewrites> {
-        self.rewrites.get_or_init(|| Arc::new(Rewrites::asked(&self.root)))
-    }
-
-    /// The checkout, opened on the first ask under its configuration.
-    fn opened(&self) -> Option<&LeftOut> {
-        self.opened.get_or_init(|| LeftOut::open(&self.root, Arc::clone(self.rewrites()))).as_ref()
-    }
-
-    /// As [`LeftOut::read_all`], opening the checkout on the first ask.
-    pub(crate) fn read_all(&self, files: &[&str], largest: u64) -> Vec<Option<Committed>> {
-        match self.opened() {
-            Some(left_out) => left_out.read_all(files, largest),
-            None => files.iter().map(|_| None).collect(),
-        }
-    }
-
-    /// As [`LeftOut::read_each`], opening the checkout on the first ask.
-    pub(crate) fn read_each(&self, files: &[&str], largest: u64, batch: usize, mut each: impl FnMut(Vec<(usize, Option<Committed>)>)) {
-        match self.opened() {
-            Some(left_out) => left_out.read_each(files, largest, batch, each),
-            None => each(files.iter().enumerate().map(|(at, _)| (at, None)).collect()),
-        }
-    }
-
-    /// As [`LeftOut::holds`]. A listing has no miss on disk to open the
-    /// checkout on, so only a sparse checkout is opened, on the first ask.
-    pub(crate) fn holds(&self, file: &str) -> bool {
-        self.listing().is_some_and(|left_out| left_out.holds(file))
-    }
-
-    /// As [`LeftOut::listed`], opened as [`Lazy::holds`] opens it.
-    pub(crate) fn listed(&self, dir: &str) -> Vec<(String, bool)> {
-        self.listing().map(|left_out| left_out.listed(dir)).unwrap_or_default()
-    }
-
-    /// The checkout, where `core.sparseCheckout` says it leaves files out, as
-    /// the configuration [`Rewrites`] reads says it. A configuration git could
-    /// not read counts as sparse, as [`Rewrites::unread`] counts it: what the
-    /// index holds and the disk does not is then listed, and its read declined
-    /// with the reason, rather than left silently absent.
-    fn listing(&self) -> Option<&LeftOut> {
-        if !self.rewrites().sparse() {
-            return None;
-        }
-        self.opened()
-    }
-
-    /// How many times the opened checkout asked `git check-attr`.
-    #[cfg(test)]
-    pub(crate) fn asks(&self) -> usize {
-        self.opened.get().and_then(Option::as_ref).map_or(0, |left_out| left_out.rewrites.asks())
-    }
-
-    /// As [`Lazy::read_all`] for one file, whole: a by-path reader holds one
-    /// blob at a time, and reads a file the disk holds at any size.
-    pub(crate) fn read(&self, file: &str) -> Option<Committed> {
-        self.read_all(&[file], u64::MAX).pop().flatten()
-    }
-
-    /// The bytes of `file`, relative to the root or absolute under it, whole:
-    /// off the disk, or, where the disk does not hold it, the blob the checkout
-    /// left out; `None` where neither holds it, and why it is not read where the
-    /// disk refuses it or git's blob is not the file checkout writes
-    /// ([`Committed::bytes`]).
-    pub(crate) fn file(&self, file: &str) -> Result<Option<Vec<u8>>, Unread> {
-        match self.held(&self.root.join(file)) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(Miss::Missing(_, Some(committed))) => committed.bytes(file, u64::MAX).map(Some).map_err(|declined| Unread::LeftOut(declined.why())),
-            Err(Miss::Missing(_, None)) => Ok(None),
-            Err(Miss::Refused(error)) => Err(Unread::Refused(refused(file, &error))),
-        }
-    }
-
-    /// The bytes of the file at `path` under the root: off the disk, or, where
-    /// the disk does not hold it, the blob the checkout left out; the disk's
-    /// error where git holds no blob checkout writes as committed.
-    pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        self.held(path).map_err(|(Miss::Missing(error, _) | Miss::Refused(error))| error)
-    }
-
-    /// The one disk-first read by path: the bytes at `path` off the disk, or,
-    /// where the disk does not find them, the blob the checkout left out;
-    /// otherwise the disk's error, with what git holds of a file the checkout
-    /// leaves out that is not a blob it writes as committed.
-    fn held(&self, path: &Path) -> Result<Vec<u8>, Miss> {
-        match disk(path) {
-            Disk::Held(bytes) => Ok(bytes),
-            Disk::Missing(error) => {
-                let file = path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling);
-                match file.and_then(|file| self.read(&file)) {
-                    Some(Committed::Blob(bytes)) => Ok(bytes),
-                    committed => Err(Miss::Missing(error, committed)),
-                }
-            }
-            Disk::Refused(error) => Err(Miss::Refused(error)),
-        }
-    }
-}
-
-/// Why [`Lazy::held`] has no bytes: the disk holds nothing at the path, with
-/// what git holds of it when that is not a blob checkout writes as
-/// committed, or the disk refuses it.
-enum Miss {
-    Missing(std::io::Error, Option<Committed>),
-    Refused(std::io::Error),
-}
+#[path = "git_store_left_out_lazy.rs"]
+mod lazy;
+pub(crate) use lazy::Lazy;

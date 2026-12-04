@@ -318,9 +318,12 @@ fn few_packs(objects: &Path) -> bool {
     entries.flatten().filter(|entry| entry.path().extension().is_some_and(|extension| extension == "pack")).count() <= PACK_LIMIT
 }
 
+#[path = "git_store_committed.rs"]
+mod committed;
+pub(crate) use committed::{committed, not_held, Committed, Declined, Unread};
 #[path = "git_store_left_out.rs"]
 mod left_out;
-pub(crate) use left_out::{checkout_texts, committed, missing, not_held, Committed, Declined, Lazy as LeftOutLazily, Unread};
+pub(crate) use left_out::{checkout_texts, missing, Lazy as LeftOutLazily};
 #[path = "git_store_rewrites.rs"]
 mod rewrites;
 pub(crate) use rewrites::Rewrites;
