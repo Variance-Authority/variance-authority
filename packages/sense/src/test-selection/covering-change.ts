@@ -49,7 +49,7 @@ export interface CoveringRegion {
   readonly stopped?: readonly ExecutionTest[];
   /** Cases whose run of the region is not known, none of them named; see `overwritten.ts`. */
   readonly overwritten?: readonly ExecutionTest[];
-  /** Under {@link CoveringChangeOptions.addresses}: the address the case index carries the region by, one region's in every record of its module (`regionAddresses`). */
+  /** The address the case index carries the region by, one region's in every record of its module (`regionAddresses`): a reader joins one region across several records by it. */
   readonly address?: string;
 }
 
@@ -80,8 +80,6 @@ export interface CoveringChangeOptions {
    * crossing stands, which is the record as written.
    */
   readonly relations?: Relations;
-  /** Give each region its address, for a reader that joins one region across several records. */
-  readonly addresses?: true;
 }
 
 /**
@@ -121,10 +119,10 @@ export function coveringChange(
 
     const stopped = stoppedIn(index, module, options.relations);
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
-    const addresses = options.addresses === true ? regionAddresses(module.blocks).map(([address]) => address) : undefined;
+    const addresses = regionAddresses(module.blocks).map(([address]) => address);
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
-      .map((block, at) => ({ block, address: addresses?.[at] }))
+      .map((block, at) => ({ block, address: addresses[at] }))
       .filter(({ block }) =>
         block.source && ranges.some((range) => block.startLine <= range.end && range.start <= block.endLine),
       )

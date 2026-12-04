@@ -34,7 +34,7 @@ export type GrowMove = 'red' | 'pin' | 'none';
 
 /** One suite's reading of the area. */
 export interface GrowReading {
-  /** Every region of the asked files, each with its address (`coveringChange` with `addresses`). */
+  /** Every region of the asked files, each with its address, as `coveringChange` reads it. */
   readonly changes: readonly CoveringChange[];
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
@@ -173,7 +173,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
       const hunks = framed === undefined || framed === at ? undefined : toFrame?.get(change.file);
       const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, readings[framed!]!.changes.find((one) => one.file === change.file)!.regions, hunks, cut ?? `${at}`);
       for (const region of change.regions) {
-        if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
+        if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\``);
         const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
         if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], touched: false }));

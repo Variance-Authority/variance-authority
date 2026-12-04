@@ -54,7 +54,7 @@ export async function ask(
     // The snapshot's commit is the coordinate of what was recorded beside it,
     // and of nothing else: a journey file handed in by path names no commit, and
     // diffing it from the snapshot's would land its hunks on another text.
-    // Whole files are read as a change over every line of them, each region with its address.
+    // Whole files are read as a change over every line of them.
     const changed = request.since === undefined
       ? new Map(request.over.map((file) => [file, WHOLE]))
       : await changeSince(request.listed, request.since, request.root, at);
@@ -62,8 +62,7 @@ export async function ask(
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
     const relations = await graph();
-    const addresses = request.since === undefined ? { addresses: true as const } : {};
-    const answer = coveringChange(index, changed, { relations, ...addresses });
+    const answer = coveringChange(index, changed, { relations });
     // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
     const reached = before === undefined ? answer : coveringChange(before, changed, { relations });
     if (before !== undefined) reach?.(listedIn({ changed: reached }));
