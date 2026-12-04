@@ -153,11 +153,15 @@ pub struct CaseBody {
 }
 
 /// The lines of the `it` that declares the case `name` in the test file
-/// `file` under `root`, as the checkout has it; absent when the file does not
-/// read or declares no body for it, as a shared or data-driven suite does not.
+/// `file` under `root`, as the checkout has it: off the disk, or, where a
+/// sparse checkout leaves it out of the working tree, from its committed blob;
+/// absent when the file does not read or declares no body for it, as a shared
+/// or data-driven suite does not.
 #[napi(catch_unwind)]
 pub fn case_body(root: String, file: String, name: String) -> Option<CaseBody> {
-    let text = std::fs::read_to_string(std::path::Path::new(&root).join(&file)).ok()?;
+    let root = std::path::Path::new(&root);
+    let bytes = crate::git_store::LeftOutLazily::new(root).bytes(&root.join(&file)).ok()?;
+    let text = String::from_utf8(bytes).ok()?;
     let parsed = crate::journeys_parse::parse(&file, &text)?;
     let found = test_roots(&parsed, &name, None)?;
     let body = &parsed.fns[found.body as usize];

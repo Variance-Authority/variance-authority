@@ -21,6 +21,7 @@ use rayon::prelude::*;
 use crate::chain_lookup::{fold, At};
 use crate::commit_text::{absent, contents, Blob};
 use crate::compact::Layer;
+use crate::git_store::{not_held, Committed, LeftOutLazily};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
@@ -195,17 +196,31 @@ struct Read {
     fell_back: u32,
 }
 
-/// `file` as the checkout holds it, for a file unchanged since the commit. A
-/// file the checkout does not hold is no text, and neither is one that is not
-/// UTF-8, which the scan declines too. A git-LFS pointer fails the read, as the
-/// scan fails it ([`crate::lfs::checked_out`]), never parsed as source; so does
-/// a file the system will not read, with its reason.
-pub(crate) fn on_disk(root: &str, file: &str) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(Path::new(root).join(file)) {
+/// `file` as the checkout holds it, for a file unchanged since the commit: off
+/// the disk, or, for a file a sparse checkout leaves out of the working tree,
+/// its committed blob, read from git's objects by `left_out` once the disk has
+/// not found it. A file neither holds is no text, and neither is one that is
+/// not UTF-8, which the scan declines too. A git-LFS pointer fails the read, as
+/// the scan fails it ([`crate::lfs::checked_out`]), never parsed as source; so
+/// does a file the system will not read, a left-out blob git's objects do not
+/// hold, or one checkout would rewrite, each with its reason.
+pub(crate) fn on_disk(left_out: &LeftOutLazily, root: &str, file: &str) -> Result<Option<String>, String> {
+    let bytes = match std::fs::read(Path::new(root).join(file)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => match left_out.read(file) {
+            // `read` takes a blob at any size, as the disk does: none is large.
+            None | Some(Committed::Large(_)) => return Ok(None),
+            Some(Committed::Blob(bytes)) => bytes,
+            Some(Committed::NotHeld) => return Err(not_held(file)),
+            Some(Committed::Rewritten(why)) => return Err(why),
+            Some(Committed::Pointer) => return Err(crate::lfs::checked_out(file)),
+        },
+        Err(error) => return Err(format!("{file} does not read: {error}")),
+    };
+    match String::from_utf8(bytes) {
         Ok(text) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
         Ok(text) => Ok(Some(text)),
-        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => Ok(None),
-        Err(error) => Err(format!("{file} does not read: {error}")),
+        Err(_) => Ok(None),
     }
 }
 
@@ -243,6 +258,7 @@ impl Graph {
             fell_back: 0,
         };
         let then = then?;
+        let left_out = LeftOutLazily::new(Path::new(root));
         let mut frontier: Vec<u32> = seeds.iter().map(|seed| graph.intern(seed)).collect();
         frontier.dedup();
         while !frontier.is_empty() {
@@ -252,7 +268,7 @@ impl Graph {
                     let file = graph.files[id as usize].as_str();
                     let text = match then.get(file) {
                         Some(then) => then.clone(),
-                        None if code(file) => on_disk(root, file)?,
+                        None if code(file) => on_disk(&left_out, root, file)?,
                         None => None,
                     };
                     let Some(parsed) = text.filter(|_| code(file)).and_then(|text| parse(file, &text)) else {

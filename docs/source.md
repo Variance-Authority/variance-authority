@@ -462,7 +462,7 @@ or, under a sparse index, from the tree of the directory a sparse index lists
 as one entry. The source scan reads it the same way, and its record is the
 same whatever number of files a run reads. The package manifests that say which
 package owns a file, the resolver, the use lines of `ask uses --consumer`,
-`ask grep` and `ask orient` read it the same way too. The workspace's member list is read from the
+`ask grep` and `ask orient`, with the case body it packs, and the journeys `variance index` walks from a recording read it the same way too. The workspace's member list is read from the
 disk, so a member the cone leaves out is not a package of its own.
 
 Checkout writes some blobs other than as committed: through a smudge filter,
@@ -487,7 +487,8 @@ scan, `ask grep` or `ask orient`, and each says so in the scan's words.
 A partial clone made with `--filter=blob:none` may hold no blob for a file
 outside its cone, and nothing is fetched. The file's record says it is not
 held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
-`ask uses` finds nothing, it names the files that are not held.
+`ask uses` finds nothing, it names the files that are not held. Journeys that
+need such a file are not prepared, and `variance index` names it.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
