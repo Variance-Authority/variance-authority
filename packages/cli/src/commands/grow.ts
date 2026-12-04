@@ -76,7 +76,7 @@ export interface GrowRegion {
   readonly move?: GrowMove;
   /** The cases of other packages that ran it, and their test files. */
   readonly foreign: { readonly files: number; readonly cases: number };
-  /** The regions inside it that open no declaration — branches, continuations, loops, cases, handlers, resumes — folded into it. */
+  /** The regions inside it that open no declaration — branches, continuations, loops, cases, handlers, resumes, callbacks — folded into it. */
   readonly branches: number;
   /** For a region to read: the refs of up to `--limit` of its own tests, in {@link Grow.tests}. */
   readonly tests?: readonly string[];
@@ -194,8 +194,13 @@ function kindOf(row: Joined, own: (test: string) => boolean): GrowKind {
 /** A row before its tests are cited: whether it is in a touched package, and the own tests it will cite. */
 type Said = GrowRegion & { readonly home: boolean; readonly owned?: readonly ExecutionTest[] };
 
-/** A module or a function opens a declaration; every other kind of region is a part of the one around it. */
-const declares = (region: CoveringRegion): boolean => region.kind === 'module' || region.kind === 'function';
+/**
+ * A module or a named function opens a declaration. Every other kind of region,
+ * and a callback passed as an argument (the record names it `<callee>.arg<n>`),
+ * is a part of the one around it.
+ */
+const declares = (region: CoveringRegion): boolean =>
+  region.kind === 'module' || (region.kind === 'function' && !/\.arg\d+$/u.test(region.name.split('/').at(-1) ?? ''));
 const inside = (part: CoveringRegion, scope: CoveringRegion): boolean => scope.startLine <= part.startLine && part.endLine <= scope.endLine;
 
 /** Fold each part into the declaration around it when the record says the same of both, then give each row its role, move and rank. */

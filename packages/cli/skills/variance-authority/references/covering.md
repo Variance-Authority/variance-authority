@@ -474,8 +474,8 @@ An unguarded touched function is marked `red`: write a test that fails before
 the change. An unguarded neighbour is marked `pin`: write a test that passes now
 and keeps what it does. Unguarded rows come first, the touched package first,
 and each has an id that stays the same while the file and the function do.
-When there are none, the answer says `unguarded: none`. A branch, loop or other
-part of a function is counted on the function's row, and gets a row of its own
+When there are none, the answer says `unguarded: none`. A branch, loop, callback
+or other part of a function is counted on the function's row, and gets a row of its own
 only when the record says something else of it, such as a branch no test ran. The
 last line counts the rows by kind, and the same record prints the same bytes.
 `grow` runs no test: run `covering` or the suite after you write one.

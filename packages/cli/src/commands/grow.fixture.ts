@@ -12,9 +12,10 @@ import { scopedCheckouts } from './scoped-checkouts.fixture.js';
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
  * `pay`, entered by its own package's case `charges`, with a branch no case
  * entered; `fee`, its branch and the continuation after it, entered only by
- * package b's case `uses fee`; and `refund`, which no case
- * entered. `charges` also enters `split` in a's `split.ts`, `uses fee` also
- * enters `rate` in a's `rate.ts`, and no case enters `other` in b's `other.ts`.
+ * package b's case `uses fee`; and `refund`, which no case entered. `charges`
+ * also enters `split` in a's `split.ts` and the callback it passes to `map`,
+ * `uses fee` also enters `rate` in a's `rate.ts`, and no case enters `other` in
+ * b's `other.ts`.
  */
 
 export const PAY = [
@@ -60,7 +61,7 @@ export const INDEX = {
       ],
     },
     { file: 'packages/a/src/rate.ts', blocks: [block('rate', 1, 3, [1])] },
-    { file: 'packages/a/src/split.ts', blocks: [block('split', 1, 3, [0])] },
+    { file: 'packages/a/src/split.ts', blocks: [block('split', 1, 3, [0]), block('split/map.arg0', 2, 2, [0])] },
     { file: 'packages/b/src/other.ts', blocks: [block('other', 1, 3, [])] },
   ],
 };

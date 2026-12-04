@@ -31,7 +31,7 @@ const json = async (root: string, ...argv: string[]) => {
   expect(code).toBe(0);
   return JSON.parse(out) as {
     unguarded: { id: string; kind: string; file: string; name: string; region: string; role: string; move: string; branches: number; foreign: { files: number; cases: number } }[];
-    toRead: { name: string; role: string; tests: string[] }[];
+    toRead: { name: string; role: string; branches: number; tests: string[] }[];
     tests: { ref: string; file: string; name: string; line?: number; story: string }[];
   };
 };
@@ -57,7 +57,7 @@ describe('variance grow', () => {
     const root = await checkout();
     const answer = await json(root, '--file', 'packages/a/src/pay.ts,packages/a/src/split.ts,packages/b/src/other.ts', '--function', 'pay');
 
-    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour' })]);
+    expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', role: 'touched' }), expect.objectContaining({ name: 'split', role: 'neighbour', branches: 1 })]);
     expect(answer.unguarded.map((row) => row.name)).toEqual(['fee', 'pay', 'refund', 'other']);
   });
 
