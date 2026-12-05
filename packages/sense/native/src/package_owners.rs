@@ -179,15 +179,17 @@ impl Ownership {
         Self { packages, directories }
     }
 
-    /// The packages the code map beside the index at `index` read, when it
-    /// answers for that index. Failing that, the manifests above every file
-    /// `layers` hold, read once from the checkout at `root`.
-    pub(crate) fn indexed(root: &str, index: &str, layers: &[crate::compact::Layer]) -> Self {
-        crate::orient_map_state::packages(index).map_or_else(|| Self::read(root, layers), Self::of)
+    /// The packages the code map beside the index at `index` read; `None`
+    /// when no map answers for that index, and the question is refused with
+    /// [`unmapped`]: a question reads no manifest.
+    pub(crate) fn indexed(index: &str) -> Option<Self> {
+        crate::orient_map_state::packages(index).map(Self::of)
     }
 
-    /// The manifests above every file `layers` hold, read once from the
-    /// checkout at `root`: what a question falls back on with no code map.
+    /// Under test, the manifests above every file `layers` hold, read from
+    /// the checkout at `root` as the map's fold reads them: a reader's own
+    /// test owns its fixture without folding a map.
+    #[cfg(test)]
     pub(crate) fn read(root: &str, layers: &[crate::compact::Layer]) -> Self {
         let paths = crate::orient_map_read::beside(root, crate::chain_lookup::fold(layers).keys().copied());
         Self::of(owners(root, &paths).packages)
@@ -197,6 +199,12 @@ impl Ownership {
     pub(crate) fn package_of(&self, path: &str) -> &str {
         nearest(&self.directories, path).map_or("", |owner| self.packages[owner as usize].name.as_str())
     }
+}
+
+/// Why a name question over the index at `index` is refused when no code map
+/// answers for it: the packages it names come from the map alone.
+pub(crate) fn unmapped(index: &str) -> String {
+    format!("the code map beside the source index at {index} does not answer for it, so no file here has a package yet; run `variance index` and ask again once it has finished\n")
 }
 
 /// Under test, how many manifests each checkout has had read or looked for

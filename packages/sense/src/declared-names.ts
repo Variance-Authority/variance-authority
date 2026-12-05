@@ -95,7 +95,7 @@ export function declaredOf(
 ): DeclaredNames | undefined {
   const containing = options.containing === true;
   const files = options.files === undefined ? null : [...options.files];
-  return onIndex(index, (opened) => entry('declaredOf')(root, opened, containing ? query.toLowerCase() : query, containing, files)) ?? undefined;
+  return onIndex(index, (opened) => entry('declaredOf')(opened, containing ? query.toLowerCase() : query, containing, files)) ?? undefined;
 }
 
 /**
@@ -115,7 +115,7 @@ export function declaredDescribedOf(
   files?: Iterable<string>,
   index: string = sourceIndexPath(root),
 ): DeclaredNames | undefined {
-  return onIndex(index, (opened) => entry('declaredDescribedOf')(root, opened, query, [...stems], files === undefined ? null : [...files])) ?? undefined;
+  return onIndex(index, (opened) => entry('declaredDescribedOf')(opened, query, [...stems], files === undefined ? null : [...files])) ?? undefined;
 }
 
 /** Names cut into terms: the distinct terms, sorted by their UTF-8 bytes, and per name the positions of those it holds. */
@@ -151,5 +151,5 @@ export function declaredLooseOf(
   files?: Iterable<string>,
   index: string = sourceIndexPath(root),
 ): DeclaredNames | undefined {
-  return onIndex(index, (opened) => entry('declaredLooseOf')(root, opened, groups.map((group) => [...group]), files === undefined ? null : [...files])) ?? undefined;
+  return onIndex(index, (opened) => entry('declaredLooseOf')(opened, groups.map((group) => [...group]), files === undefined ? null : [...files])) ?? undefined;
 }

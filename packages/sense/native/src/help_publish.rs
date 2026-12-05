@@ -171,24 +171,24 @@ pub(crate) fn publish_index(index: &str, options: HelpPublish, entries: &[HelpEn
 /// the name it takes. Each group is one question, answered in `groups` as it
 /// would be alone.
 #[napi(catch_unwind)]
-pub fn importers_of(root: String, index: &OpenedIndex, asked: Vec<Vec<Asked>>) -> napi::Result<Option<Importers>> {
-    opened_chain(index, |layers| importers(&Ownership::indexed(&root, index.path(), layers), layers, &asked))
+pub fn importers_of(index: &OpenedIndex, asked: Vec<Vec<Asked>>) -> napi::Result<Option<Importers>> {
+    owned_chain(index, |owners, layers| importers(owners, layers, &asked))
 }
 
 /// Every import on the chain at `index` that binds `local` to an export of
 /// another name, ordered by the importing file in code units, then by line;
 /// `None` when there is no index.
 #[napi(catch_unwind)]
-pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Result<Option<Vec<Alias>>> {
-    opened_chain(index, |layers| aliases(&Ownership::indexed(&root, index.path(), layers), layers, &local))
+pub fn aliases_of(index: &OpenedIndex, local: String) -> napi::Result<Option<Vec<Alias>>> {
+    owned_chain(index, |owners, layers| aliases(owners, layers, &local))
 }
 
 /// Every declaration of a member named `name` the chain at `index` records,
 /// ordered by file in code units, then by line, beside the extensions of the
 /// files the chain holds; `None` when there is no index.
 #[napi(catch_unwind)]
-pub fn member_declarations_of(root: String, index: &OpenedIndex, name: String) -> napi::Result<Option<MemberDeclarations>> {
-    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&Ownership::indexed(&root, index.path(), layers), layers, &name), extensions: indexed_extensions(layers) })
+pub fn member_declarations_of(index: &OpenedIndex, name: String) -> napi::Result<Option<MemberDeclarations>> {
+    owned_chain(index, |owners, layers| MemberDeclarations { sites: member_declarations(owners, layers, &name), extensions: indexed_extensions(layers) })
 }
 
 /// Every member the interface, type alias or class named `on` declares in
@@ -225,9 +225,9 @@ pub fn export_line_of(index: &OpenedIndex, file: String, line: u32) -> napi::Res
 /// are named.
 /// `None` when there is no index.
 #[napi(catch_unwind)]
-pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing: bool, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
+pub fn declared_of(index: &OpenedIndex, query: String, containing: bool, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = if containing { Matching::Containing } else { Matching::Exact };
-    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, &query, matching, files.as_deref()))
+    owned_chain(index, |owners, layers| declared(owners, layers, &query, matching, files.as_deref()))
 }
 
 /// The declarations no export binds whose name and doc hold any of `stems` —
@@ -236,9 +236,9 @@ pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing:
 /// `query`; and the files whose name and module doc hold any, the same way.
 /// `None` when there is no index.
 #[napi(catch_unwind)]
-pub fn declared_described_of(root: String, index: &OpenedIndex, query: String, stems: Vec<String>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
+pub fn declared_described_of(index: &OpenedIndex, query: String, stems: Vec<String>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = Matching::Described { stems, query };
-    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", matching, files.as_deref()))
+    owned_chain(index, |owners, layers| declared(owners, layers, "", matching, files.as_deref()))
 }
 
 /// The lines of every file the chain at `index` holds that answer each of
@@ -263,8 +263,8 @@ pub fn declared_terms_of(index: &OpenedIndex, files: Option<Vec<String>>) -> nap
 /// group of `groups`, in `files` when they are named: the names the loose pass
 /// reaches among them. `None` when there is no index.
 #[napi(catch_unwind)]
-pub fn declared_loose_of(root: String, index: &OpenedIndex, groups: Vec<Vec<String>>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
-    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", Matching::Terms { groups }, files.as_deref()))
+pub fn declared_loose_of(index: &OpenedIndex, groups: Vec<Vec<String>>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
+    owned_chain(index, |owners, layers| declared(owners, layers, "", Matching::Terms { groups }, files.as_deref()))
 }
 
 /// The source index at a path, opened once for one question: every segment the
@@ -307,6 +307,16 @@ impl OpenedIndex {
     pub(crate) fn path(&self) -> &str {
         &self.index
     }
+}
+
+/// The packages the code map beside `opened` read and the layers it holds,
+/// handed to `read`; `None` when there is no index, and refused when no map
+/// answers for it ([`crate::package_owners::unmapped`]).
+fn owned_chain<T>(opened: &OpenedIndex, read: impl FnOnce(&Ownership, &[Layer]) -> T) -> napi::Result<Option<T>> {
+    opened_chain(opened, |layers| {
+        let owners = Ownership::indexed(opened.path()).ok_or_else(|| napi::Error::from_reason(crate::package_owners::unmapped(opened.path())))?;
+        Ok(read(&owners, layers))
+    })?.transpose()
 }
 
 /// The layers `opened` holds, handed to `read`; `None` when there is no index.
