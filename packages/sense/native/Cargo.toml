@@ -106,7 +106,7 @@ regex = "1"
 # A discover path pattern uses JavaScript RegExp syntax, including lookaround.
 regress = { version = "0.11.1", features = ["utf16"], optional = true }
 rustc-hash = "2"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
 # Git's name for a blob, to tell bytes read off the disk from the blob the listing named.
 sha1 = "0.11"
