@@ -206,11 +206,12 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     // the update itself never folds one while somebody waits on it.
     await stepped(progress, 'readying the index for the follow-ups', () => readySourceIndex(update.path));
     readied?.();
-    // The map, the journeys, the lexicon and the published value each read the index
-    // the update wrote and nothing another writes, so they are made at once.
-    const [map, walks, names, questions] = await Promise.all([
-      stepped(progress, 'writing the code map', () => codeMap(cwd, update)),
-      stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed)),
+    // Each reads the index the update wrote and nothing another writes. The code map
+    // is the largest, so it and the journeys finish first and the lexicon and the
+    // published value then run side by side: their peaks no longer add to the map's.
+    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update));
+    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
+    const [names, questions] = await Promise.all([
       stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd)),
       stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress)),
     ]);
