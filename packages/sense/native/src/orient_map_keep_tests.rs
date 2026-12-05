@@ -271,7 +271,10 @@ fn a_config_base_git_ignores_folds_the_map_again_when_it_changes_and_keeps_it_wh
     std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src"}}"#).unwrap();
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base's bytes did not change");
     std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src", "outDir": "dist"}}"#).unwrap();
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base now maps the output to the source");
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(!refolded.kept, "the base now maps the output to the source");
+    // The update carries no file read outside git's listing: the fold says which one moved.
+    assert!(refolded.line.contains("folded whole, because packages/ui/ui0/tsconfig.base.json"), "{}", refolded.line);
     assert!(!undeclared(&index));
     let folded = payload(&index);
     std::fs::remove_file(map_path(&index)).unwrap();

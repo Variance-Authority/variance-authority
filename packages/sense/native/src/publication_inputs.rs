@@ -134,7 +134,13 @@ pub(crate) fn stands(path: &Path, state: &State) -> bool {
 
 /// Whether every one of `inputs` holds, checked on every core at once.
 pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
-    let check = || inputs.par_iter().all(|input| holds(root, input));
+    moved(root, inputs).is_none()
+}
+
+/// The first of `inputs`, in their order, that no longer holds, checked on
+/// every core at once; `None` when every one holds.
+pub(crate) fn moved<'a>(root: &Path, inputs: &'a [Input]) -> Option<&'a Input> {
+    let check = || inputs.par_iter().find_first(|input| !holds(root, input));
     match crate::acquire::opening_pool(None, inputs.len()) {
         Ok(pool) => pool.install(check),
         Err(_) => check(),

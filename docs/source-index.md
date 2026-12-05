@@ -73,7 +73,9 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   that changed, git starting or stopping listing a file the index holds, and
   an index whose working layer was folded into its base, and an added file
   git did not say whether it marks generated, fold the map again, and the
-  line says which, as `folded whole, because a .gitattributes moved`. With nothing to fold, the line
+  line says which, as `folded whole, because a .gitattributes moved`. So does
+  a file the last fold read that git does not list, such as a config git
+  ignores, and the line names it. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none

@@ -52,6 +52,10 @@ pub(super) struct Resolving<'a> {
     pub(super) tsconfig: &'a Tsconfig,
     pub(super) unmarked: bool,
     pub(super) kept: Option<&'a Inputs>,
+    /// The questions the kept inputs asked of git's listing that it answers
+    /// otherwise now: when there are any, the entries are resolved again and
+    /// the inputs noted anew.
+    pub(super) answered: &'a [crate::publication_inputs::Asked],
 }
 
 /// Count the moved files again and number the graph around those that came
@@ -79,7 +83,7 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
             }
         }
     }
-    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged {
+    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged && resolving.answered.is_empty() {
         return Ok(None);
     }
     let paths: Vec<&str> = asked.iter().map(|&(path, _)| path).collect();
@@ -106,7 +110,8 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     importers.dedup();
     let added: Vec<usize> = added.iter().filter_map(|(path, _)| found(&graph.paths, path)).collect();
 
-    let resolved = state.manifests.iter().any(|package| !package.offers.is_empty()).then(|| resolve(state, root, snapshot, &resolving, &by_path));
+    // Resolved when a package offers an entry, or git's listing answers a question the last resolve asked otherwise: none offering asks nothing, as the fold does.
+    let resolved = (!resolving.answered.is_empty() || state.manifests.iter().any(|package| !package.offers.is_empty())).then(|| resolve(state, root, snapshot, &resolving, &by_path));
     let mut entries_moved = false;
     if let Some((entries, _)) = &resolved {
         entries_moved = *entries != state.graph.entries;
