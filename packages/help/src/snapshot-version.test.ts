@@ -59,9 +59,11 @@ describe('the workspace store version', () => {
     const [field, written] = /"version":(\d+)/.exec(bytes.toString('latin1')) ?? [];
     if (field === undefined || written === undefined) throw new Error('the store names no version');
     const current = Number(written);
-    bytes.write(`"version":${current - 1}`, bytes.indexOf(field));
+    // Written over in place, so the other version takes as many digits.
+    const other = String(current - 1).length === written.length ? current - 1 : current + 1;
+    bytes.write(`"version":${other}`, bytes.indexOf(field));
     publish(store, bytes);
-    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow(`written in format version ${current - 1}, and this reader reads version ${current}`);
+    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow(`written in format version ${other}, and this reader reads version ${current}`);
   });
 
   it('refuses a store encoded in memory, which names no generation', async () => {

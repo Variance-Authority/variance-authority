@@ -40,8 +40,6 @@ fn entry(seed: usize) -> StoreEntry {
         line: seed as u32 % 400,
         signature: (seed % 3 != 1).then(|| text(seed + 1, 1 + seed % 4)),
         doc: (seed % 5 != 2).then(|| text(seed, 1 + seed % 9)),
-        used_by: (0..seed % 3).map(|by| format!("pkg-{by}")).collect(),
-        uses: seed as u32 % 13,
         sites: (0..seed % 3).map(|at| site(seed + at)).collect(),
         through_default: (0..seed % 2).map(|at| site(seed * 3 + at)).collect(),
         mention: (seed % 6 == 0).then(|| StoreMention { at: "README.md".to_owned(), line: seed as u32, text: text(seed, 3) }),
@@ -113,7 +111,7 @@ fn written(packages: impl FnOnce(Vec<PackageRef>) -> Box<dyn Packages + '_>, hel
     (bytes.len(), Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-const PINNED: (usize, &str) = (10_350_512, "5762414862050a3c0bf829c1c4a6c1a23e422be6c5e78443891fec310b231891");
+const PINNED: (usize, &str) = (9_944_328, "d238418159f1a36ce454c18357246ba5cc0818019393abff30fa4997f145cec6");
 
 #[test]
 fn the_store_is_written_byte_for_byte_as_before() {

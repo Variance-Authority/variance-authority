@@ -2,8 +2,9 @@ import type { Help, UseKind } from '@variance-authority/package/help';
 import { PARAGRAPH_BREAK } from '@variance-authority/package/help';
 import { helpOf } from './store-value.js';
 import { rowsOf, type StoreRows } from './store-rows.js';
+import { decodersOf } from './store-decoders.js';
 import { NONE } from '@variance-authority/core/segment';
-import { USE_KINDS, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
+import { USE_KINDS, rowAt, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
 
 /**
  * The questions' store: the Help value and the search over it, in one file a
@@ -161,8 +162,7 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
   const namesExp = u32('names.exp');
   const pub = {
     name: u32('pub.name'), spec: u32('pub.spec'), kind: u32('pub.kind'), doc: u32('pub.doc'), at: u32('pub.at'),
-    usedByOff: u32('pub.usedByOff'), usedByList: u32('pub.usedByList'), uses: u32('pub.uses'),
-    sitesOff: u32('pub.sitesOff'), tdOff: u32('pub.tdOff'),
+    sitesOff: u32('pub.sitesOff'),
   };
   const docLowerOff = u32('pub.docLowerOff');
   const docLower = bytesOf('pub.docLower');
@@ -191,7 +191,9 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
   const docLength = (docs: Uint32Array, off: Uint32Array, row: number): number | undefined =>
     (docs[row] ?? NONE) === NONE ? undefined : (off[row + 1] ?? 0) - (off[row] ?? 0) - 1;
   const generation = head === undefined ? undefined : storeHeadOf(head);
-  const rows = rowsOf(sections);
+  const decoders = decodersOf(sections);
+  const { joined } = decoders;
+  const rows = rowsOf(sections, decoders);
 
   const search: SearchIndex = {
     ...(generation === undefined ? {} : { generation }),
@@ -212,14 +214,14 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
         kind: string(pub.kind[row] ?? NONE),
         ...(doc === undefined ? {} : { doc }),
         at: string(pub.at[row] ?? NONE),
-        usedBy: { length: usedByCount(row) },
-        uses: pub.uses[row] ?? 0,
+        usedBy: { length: joined.usedByCount(row) },
+        uses: joined.uses(row),
       };
     },
     publishedName: (row) => pub.name[row] ?? NONE,
     publishedDocLength: (row) => docLength(pub.doc, docLowerOff, row),
-    usedBy: (row) => usedByCount(row),
-    uses: (row) => pub.uses[row] ?? 0,
+    usedBy: (row) => joined.usedByCount(row),
+    uses: (row) => joined.uses(row),
     sites: (row) => [...slice(pub.sitesOff, useAt, row)].map(string),
     siteFiles: (row) => slice(pub.sitesOff, useAt, row),
     fileIds(paths) {
@@ -261,11 +263,7 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
     termPublishedSignature: (term) => slice(termPubSigOff, termPubSig, term),
     termExportedSignature: (term) => slice(termExpSigOff, termExpSig, term),
   };
-  function usedByCount(row: number): number {
-    return (pub.usedByOff[row + 1] ?? 0) - (pub.usedByOff[row] ?? 0);
-  }
-
-  return { help: helpOf(sections), search, ...(generation === undefined ? {} : { generation }) };
+  return { help: helpOf(sections, decoders), search, ...(generation === undefined ? {} : { generation }) };
 }
 
 /**
@@ -307,16 +305,4 @@ function containing(
     at = blob.indexOf(needle, off[row + 1] ?? blob.length);
   }
   return found;
-}
-
-/** The row whose bytes start at or before `at`. */
-function rowAt(off: Uint32Array, at: number): number {
-  let low = 0;
-  let high = off.length - 2;
-  while (low < high) {
-    const middle = (low + high + 1) >>> 1;
-    if ((off[middle] ?? 0) <= at) low = middle;
-    else high = middle - 1;
-  }
-  return low;
 }

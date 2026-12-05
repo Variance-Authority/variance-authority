@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 /**
  * `variance grow` as text or JSON. The text lists unguarded regions first,
- * ranked, then the regions to read with their own tests, and ends on one line
+ * ranked, then the observability holes with the move that would expose each,
+ * then the regions to read with their own tests, and ends on one line
  * of counts, so the same record always prints the same bytes. A neighbour an
  * own test runs is one compact line, with no test named; the JSON keeps every
  * row whole.
@@ -9,7 +10,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
-import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion } from '@variance-authority/sense/test-selection';
+import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion, type Unobserved } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
@@ -23,10 +24,11 @@ export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
 
 function growText(answer: Grow): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
-  const known = answer.unguarded.filter((region) => region.kind !== 'unknown');
+  const known = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move !== 'expose');
+  const holes = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move === 'expose');
   const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
   if (known.length === 0) {
-    if (growCounts(answer).regions > 0) lines.push('', 'unguarded: none');
+    if (growCounts(answer).regions > holes.length) lines.push('', 'unguarded: none');
   }
   else {
     lines.push(
@@ -35,6 +37,10 @@ function growText(answer: Grow): readonly string[] {
       'red: write a test that fails before the change. pin: write a test that passes now and keeps what the region does.',
     );
     for (const region of known) lines.push(...row(region));
+  }
+  if (holes.length > 0) {
+    lines.push('', 'Observability holes: no test can see what the region does. Expose it first, and a test can.');
+    for (const region of holes) lines.push(...row(region));
   }
   if (unknown.length > 0 || answer.unplaced.length > 0) {
     lines.push('', 'Unknown: the record cannot say whether any test runs it. A run recorded over this text would.');
@@ -85,21 +91,50 @@ function growText(answer: Grow): readonly string[] {
   if (answer.uninstrumented.length > 0) {
     lines.push('', `${plural(answer.uninstrumented.length, 'asked file')} the run loaded but did not instrument: ${answer.uninstrumented.join(', ')}`);
   }
+  for (const { file, reason } of answer.effectsUnread) {
+    lines.push('', `Effects not read: ${file}: ${reason}, so a row of it may be an observability hole offered as a test.`);
+  }
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   lines.push('', countLine(growCounts(answer)));
   return lines;
 }
 
-/** The line `grow` ends on: how many regions, and how many of each kind. */
+/** The line `grow` ends on: how many regions, how many of each kind, and how many of them are observability holes. */
 export function countLine(counts: GrowCounts): string {
   const named = GROW_KINDS.filter((kind) => counts[kind] > 0).map((kind) => `${kind === 'to-read' ? 'to read' : kind} ${counts[kind]}`);
+  if (counts.holes > 0) named.push(`observability holes ${counts.holes}`);
   return `regions ${counts.regions}${named.length === 0 ? '' : `: ${named.join(', ')}`}`;
 }
 
-/** An unguarded region: its id, place and kind, and what the record says of it. */
+/** What an observability hole does that no test sees. */
+const DOES: Readonly<Record<Unobserved['effect'], string>> = {
+  'module-state': 'writes module state and returns nothing',
+  clock: 'reads the clock directly',
+  random: 'reads a random source directly',
+  fetch: 'calls `fetch` directly',
+};
+
+/** What an effect's argument stands in for, when the move is to take it as one. */
+const SOURCE: Readonly<Record<Unobserved['effect'], string>> = {
+  'module-state': 'the module state',
+  clock: 'the clock',
+  random: 'the random source',
+  fetch: '`fetch`',
+};
+
+/** The move that would let a test see one effect of an observability hole, by the `expose` the area names. */
+export function exposing(one: Unobserved): string {
+  return one.expose === 'return' ? 'return the value it writes' : `take ${SOURCE[one.effect]} as a function argument`;
+}
+
+/** An unguarded region: its id, place and kind, what the record says of it, and for a hole, what would expose each effect. */
 function row(region: GrowRegion): readonly string[] {
   const named = `${region.kind} ${region.region}${region.name === '' ? '' : ` ${region.name}`}`;
-  return [`  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === 'none' ? '' : `, ${region.move}`}`, `    ${said(region)}`];
+  return [
+    `  ${region.id} ${place(region)} ${named}${standing(region)}${region.move === undefined || region.move === 'none' ? '' : `, ${region.move}`}`,
+    `    ${said(region)}`,
+    ...(region.unobserved ?? []).map((one) => `    ${DOES[one.effect]}: ${exposing(one)}`),
+  ];
 }
 
 function foreignOf(region: GrowRegion): string {

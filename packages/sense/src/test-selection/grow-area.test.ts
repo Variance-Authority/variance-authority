@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { growArea, type GrowReading } from './grow-area.js';
+import { growArea, growCounts, type GrowReading } from './grow-area.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { ExecutionTest } from './reverse.js';
 
@@ -182,6 +182,37 @@ describe('the regions an area holds, and what guards each', () => {
     const answer = growArea([{ ...reading('a/pay.ts', [region('pay', 1, 3, [charges]), region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])]), touched: new Map() }], ask);
 
     expect(answer.unguarded.map((row) => [row.name, row.role, row.move])).toEqual([['fee', 'area', 'none'], ['refund', 'area', 'none']]);
+  });
+
+  it('gives an unguarded region whose effect no test can see the move `expose`, keeps it in the one ranked list, and counts it apart', () => {
+    const effects = new Map([['a/pay.ts', [
+      { address: 'fee\0entry\0' + '1', returns: true, writes: false, clock: false, random: false, fetch: false },
+      { address: 'refund\0entry\0' + '1', returns: false, writes: true, clock: true, random: false, fetch: false },
+    ]]]);
+    const answer = growArea([reading('a/pay.ts', [region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])])], { ...ask, effects });
+
+    expect(answer.unguarded.map((row) => [row.name, row.move, row.unobserved])).toEqual([
+      ['fee', 'pin', undefined],
+      ['refund', 'expose', [{ effect: 'module-state', expose: 'return' }, { effect: 'clock', expose: 'argument' }]],
+    ]);
+    expect(answer).not.toHaveProperty('holes');
+    expect(growCounts(answer)).toMatchObject({ regions: 2, holes: 1 });
+    expect(answer.effectsUnread).toEqual([]);
+  });
+
+  it('says a function region the text read does not hold was not read, rather than that it is no hole', () => {
+    const effects = new Map([['a/pay.ts', [{ address: 'fee\0entry\0' + '1', returns: true, writes: false, clock: false, random: false, fetch: false }]]]);
+    const answer = growArea([reading('a/pay.ts', [region('fee', 5, 10, [usesFee]), region('refund', 12, 14, [])])], { ...ask, effects });
+
+    expect(answer.unguarded.map((row) => [row.name, row.move])).toEqual([['fee', 'pin'], ['refund', 'pin']]);
+    expect(answer.effectsUnread).toEqual([{ file: 'a/pay.ts', reason: 'the text read holds no function `refund` where the record does' }]);
+  });
+
+  it('says which asked files\' effects were not read, and offers their regions as tests', () => {
+    const answer = growArea([reading('a/pay.ts', [region('refund', 12, 14, [])])], { ...ask, effects: new Map([['a/pay.ts', { unread: 'it does not parse' }]]) });
+
+    expect(answer.unguarded.map((row) => [row.name, row.move])).toEqual([['refund', 'pin']]);
+    expect(answer.effectsUnread).toEqual([{ file: 'a/pay.ts', reason: 'it does not parse' }]);
   });
 
   it('names the functions it was asked for that no region holds', () => {

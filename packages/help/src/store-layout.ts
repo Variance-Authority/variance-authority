@@ -13,7 +13,7 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /** `FORMAT` and `VERSION` in `help_store.rs`. */
 const FORMAT = 'variance-authority-help-store';
-const VERSION = 9;
+const VERSION = 10;
 const WHAT = 'help store';
 
 export const USE_KINDS: readonly UseKind[] = ['source', 'test', 'story'];
@@ -133,7 +133,6 @@ function checkOffsets(segment: OpenSegment): void {
   separated('names.lowerOff', 'names.lower', names);
   into('names.pubOff', rows('names.pub'), names);
   into('names.expOff', rows('names.exp'), names);
-  into('pub.usedByOff', rows('pub.usedByList'), pub);
   separated('pub.docLowerOff', 'pub.docLower', pub);
   separated('exp.docLowerOff', 'exp.docLower', exp);
   into('pkg.openOff', openings, rows('pkg.name'));
@@ -153,4 +152,19 @@ function checkOffsets(segment: OpenSegment): void {
     start = end;
   }
   if (start !== rows('use.by')) throw reject();
+}
+
+/**
+ * The row of the ascending offsets `off` that starts at or before `at`: the
+ * last such, so a row that owns nothing is passed over.
+ */
+export function rowAt(off: Uint32Array, at: number): number {
+  let low = 0;
+  let high = off.length - 2;
+  while (low < high) {
+    const middle = (low + high + 1) >>> 1;
+    if ((off[middle] ?? 0) <= at) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
