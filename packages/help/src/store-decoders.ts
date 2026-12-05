@@ -1,6 +1,6 @@
 import type { Deep, Documented, Entry, Named, Opening, Taken, Use } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
-import { joinedOf, type Joined } from './store-joined.js';
+import type { JoinedQuestionsRows } from '@variance-authority/sense';
 import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface
@@ -8,8 +8,37 @@ import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 /** The decoders of one store's rows, which the whole lists and a single row share, and the figures joined over them. */
 export type Decoders = ReturnType<typeof decodersOf>;
 
-/** {@link Decoders} over `sections`. */
-export function decodersOf(sections: Sections): {
+/**
+ * What one store's entries are joined into at read time: who imports each, how
+ * often, and the order an opening lists them in. No row stores these, because
+ * each is counted across the sites other files own; the addon counts them, as
+ * it does for every question.
+ */
+export interface Joined {
+  /** The other packages whose sites import entry `row`, each once, in the order its sites name them. */
+  usedBy(row: number): readonly string[];
+  /** How many other packages import entry `row`, short of naming them. */
+  usedByCount(row: number): number;
+  /** How many places import entry `row` by its published path: its sites, those through `default` apart. */
+  uses(row: number): number;
+  /** The entry rows of opening `row`: by how many other packages import them, then how often, then by name. */
+  entriesOf(opening: number): readonly number[];
+}
+
+/** The figures `columns` answers over the rows `sections` cut, which the opener asks the addon for the first time one is read. */
+function joinedOf(columns: () => JoinedQuestionsRows, { u32, string }: Sections): Joined {
+  const entryOff = u32('open.entryOff');
+  const runOf = (off: Uint32Array, values: Uint32Array, row: number): Uint32Array => values.subarray(off[row] ?? 0, off[row + 1] ?? 0);
+  return {
+    usedBy: (row) => [...runOf(columns().usedByOff, columns().usedBy, row)].map(string),
+    usedByCount: (row) => runOf(columns().usedByOff, columns().usedBy, row).length,
+    uses: (row) => columns().uses[row] ?? 0,
+    entriesOf: (opening) => [...runOf(entryOff, columns().ranked, opening)],
+  };
+}
+
+/** {@link Decoders} over `sections`, and the figures `columns` answers over the same rows. */
+export function decodersOf(sections: Sections, columns: () => JoinedQuestionsRows): {
   readonly use: (row: number) => Use;
   readonly entry: (row: number) => Entry;
   readonly opening: (row: number) => Opening;
@@ -19,7 +48,7 @@ export function decodersOf(sections: Sections): {
   readonly joined: Joined;
 } {
   const { bytesOf, u32, string, maybe } = sections;
-  const joined = joinedOf(sections);
+  const joined = joinedOf(columns, sections);
   const nameString = u32('names.name');
   const use = {
     by: u32('use.by'), at: u32('use.at'), line: u32('use.line'), flags: bytesOf('use.flags'),

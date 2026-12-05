@@ -93,11 +93,13 @@ export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
 export type { SourceIndexState } from './source-index-file.js';
 export {
+  joinedQuestionsRows,
   layerHelpStore,
   mergedQuestionsRows,
   openQuestionsStore,
   publishHelpStore,
   restampHelpStore,
+  type JoinedQuestionsRows,
   type QuestionsStoreFile,
   type QuestionsStoreFiles,
 } from './questions-store-files.js';

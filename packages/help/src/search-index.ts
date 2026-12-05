@@ -4,6 +4,7 @@ import { helpOf } from './store-value.js';
 import { rowsOf, type StoreRows } from './store-rows.js';
 import { decodersOf } from './store-decoders.js';
 import { NONE } from '@variance-authority/core/segment';
+import { joinedQuestionsRows, type JoinedQuestionsRows } from '@variance-authority/sense';
 import { USE_KINDS, rowAt, sectionsOf, storeHeadOf, type StoreHead } from './store-layout.js';
 
 /**
@@ -191,7 +192,9 @@ export function openHelpStore(store: Uint8Array, head?: Uint8Array): OpenedStore
   const docLength = (docs: Uint32Array, off: Uint32Array, row: number): number | undefined =>
     (docs[row] ?? NONE) === NONE ? undefined : (off[row + 1] ?? 0) - (off[row] ?? 0) - 1;
   const generation = head === undefined ? undefined : storeHeadOf(head);
-  const decoders = decodersOf(sections);
+  let figures: JoinedQuestionsRows | undefined;
+  // The addon joins the figures over the whole segment, once, the first time one is read.
+  const decoders = decodersOf(sections, () => (figures ??= joinedQuestionsRows(store)));
   const { joined } = decoders;
   const rows = rowsOf(sections, decoders);
 

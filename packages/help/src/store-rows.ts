@@ -1,6 +1,6 @@
 import type { Deep, Documented, Entry, Named, Opening } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
-import type { Sections } from './store-layout.js';
+import { rowAt, type Sections } from './store-layout.js';
 import type { Decoders } from './store-decoders.js';
 
 /**
@@ -148,7 +148,12 @@ export function rowsOf(sections: Sections, decoders: Decoders): StoreRows {
   const paths = new Map<number, readonly [Deep, PathGroup]>();
   const firstUse = deepNamesOff[0] ?? 0;
   const lastUse = deepNamesOff[deepNamesOff.length - 1] ?? firstUse;
-  const { openingOf, packageOf } = decoders.joined;
+  const entryOff = u32('open.entryOff');
+  const openOff = u32('pkg.openOff');
+  /** The opening entry `row` is published through. */
+  const openingOf = (row: number): number => rowAt(entryOff, row);
+  /** The package opening `row` belongs to. */
+  const packageOf = (opening: number): number => rowAt(openOff, opening);
   return {
     publishedCandidates(name, declared) {
       const id = nameId(name);

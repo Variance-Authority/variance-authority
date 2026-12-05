@@ -49,3 +49,13 @@ fn an_opening_lists_its_entries_by_audience_then_imports_then_name() {
     assert_eq!(rows().entries_of(1), Some(vec![3, 4, 0, 2, 1]));
     assert_eq!(rows().entries_of(0), Some(vec![]));
 }
+
+#[test]
+fn the_figures_a_reader_of_one_segment_takes_are_the_joins_each_entry_and_opening_answers() {
+    assert_eq!(super::figures(&rows()), Some(super::Figures {
+        used_by_off: vec![0, 1, 1, 2, 4, 5],
+        used_by: vec![0, 0, 0, 2, 0],
+        uses: vec![1, 2, 1, 3, 2],
+        ranked: vec![3, 4, 0, 2, 1],
+    }));
+}
