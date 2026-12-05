@@ -419,6 +419,8 @@ describe('variance index', () => {
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.out).toBe('');
     expect(refused.err).toMatch(new RegExp(`(^|\\n)source index not written: .+, at ${escaped(sourceIndexPath(root))}\\n`, 'u'));
+    // The walk's parse runs are the first thing it writes there, so they are what is refused.
+    expect(refused.err).toContain("the walk's parse runs: ");
     expect(refused.err).not.toContain('defect in the tool');
   });
 
