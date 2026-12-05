@@ -323,8 +323,9 @@ impl Seen {
 /// The spellings a fresh path asked git's listing for and found nothing
 /// listed at, each kept as a 64-bit digest ([`Unlisted::of`]), ascending. It is
 /// the answer most questions get, so a keep asks whether the listing lists any
-/// of them now rather than asking each again. Two spellings that share a
-/// digest cost an update, never a kept map that should have moved. Written as
+/// of them now rather than asking each again. A listed path that shares a
+/// spelling's digest costs an update on each keep after git's paths move,
+/// never a kept map that should have moved. Written as
 /// one string of sixteen hex digits per spelling.
 #[derive(Default, Debug, PartialEq)]
 pub(crate) struct Unlisted(Vec<u64>);
