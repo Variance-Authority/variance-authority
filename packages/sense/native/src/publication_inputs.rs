@@ -76,7 +76,7 @@ fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
 }
 
 /// [`listing`] of the names in directory `path` that `keep` accepts.
-pub(crate) fn listing_where(path: &Path, keep: impl Fn(&std::ffi::OsStr) -> bool) -> io::Result<(Vec<String>, String)> {
+fn listing_where(path: &Path, keep: impl Fn(&std::ffi::OsStr) -> bool) -> io::Result<(Vec<String>, String)> {
     let mut entries = fs::read_dir(path)?.filter(|entry| entry.as_ref().map_or(true, |entry| keep(&entry.file_name()))).map(|entry| {
         let entry = entry?;
         let kind = entry.file_type()?;
