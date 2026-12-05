@@ -133,8 +133,10 @@ impl Locked {
 
 /// Write `segments`, then a manifest at `path` naming `kept` and them, in
 /// that order; then remove every one of `replaced` the manifest no longer
-/// names. A segment already under its digest is the same bytes, and is
-/// written again rather than trusted. A cold build's: whatever was at `path`
+/// names. A segment already under its digest that holds the same bytes is
+/// kept: a reader may have it mapped, and Windows refuses a rename onto a
+/// mapped file; one that holds others, or whose time cannot be set as of now,
+/// is written again. A cold build's: whatever was at `path`
 /// is replaced. What each of `segments` was named: the digest it was read for
 /// once, which a caller naming a segment again takes from here.
 pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<Vec<LogSegment>> {
@@ -185,6 +187,13 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
     let mut scratch_files = Scratch(Vec::new());
     for (reference, bytes) in added.iter().zip(segments) {
         let name = file_name(&directory, &reference.digest);
+        let reference_of = Reference { digest: reference.digest.clone(), length: bytes.len() as u64 };
+        // Kept only when it holds these bytes: one of the same length may be damaged, and the update publishing it again heals it.
+        // And only when it is written as of now, as a renamed one is: a store prunes a segment by that time.
+        let held = crate::index_chain::segment::<crate::index_chain::Bytes>(&directory, &reference_of).is_some_and(|held| *held == **bytes);
+        if held && File::options().write(true).open(&name).and_then(|file| file.set_modified(SystemTime::now())).is_ok() {
+            continue;
+        }
         let temporary = scratch_files.name(&name);
         durable(&temporary, bytes)?;
         fs::rename(&temporary, &name)?;

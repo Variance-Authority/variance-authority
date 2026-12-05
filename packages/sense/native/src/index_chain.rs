@@ -53,10 +53,35 @@ pub(crate) trait Segment: Sized + Send {
     fn legacy(bytes: Vec<u8>) -> Option<Self>;
 }
 
-impl Segment for Vec<u8> {
-    fn open(file: &str) -> std::io::Result<Self> { std::fs::read(file) }
+/// A segment's bytes: the published file mapped read-only, so the system can
+/// drop its pages and read them again rather than the reader holding a copy,
+/// or held, for a legacy file already read whole.
+/// A published segment is never written again: it is renamed onto its digest
+/// once (`log.rs`), so the mapping holds the bytes the manifest names.
+pub(crate) enum Bytes {
+    Mapped(memmap2::Mmap),
+    Held(Vec<u8>),
+}
+
+impl std::ops::Deref for Bytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            Bytes::Mapped(map) => map,
+            Bytes::Held(bytes) => bytes,
+        }
+    }
+}
+
+impl Segment for Bytes {
+    fn open(file: &str) -> std::io::Result<Self> {
+        let file = std::fs::File::open(file)?;
+        // SAFETY: a published segment is renamed into place once and never
+        // written again, so the mapped bytes do not change under the reader.
+        Ok(Bytes::Mapped(unsafe { memmap2::Mmap::map(&file) }?))
+    }
     fn length(&self) -> std::io::Result<u64> { Ok(self.len() as u64) }
-    fn legacy(bytes: Vec<u8>) -> Option<Self> { Some(bytes) }
+    fn legacy(bytes: Vec<u8>) -> Option<Self> { Some(Bytes::Held(bytes)) }
 }
 
 impl Segment for std::fs::File {
@@ -73,7 +98,7 @@ impl Segment for std::fs::Metadata {
 }
 
 /// The valid prefix of a committed chain, oldest segment first.
-pub(crate) struct Chain<S = Vec<u8>> {
+pub(crate) struct Chain<S = Bytes> {
     pub segments: Vec<S>,
     /// Segments the manifest names past the first one that could not be used.
     pub dropped: u32,
@@ -96,7 +121,7 @@ impl Chain {
     /// The bytes published at the chain's path, read once with the segments
     /// they name, so a digest of them describes exactly this chain.
     pub(crate) fn published(&self) -> &[u8] {
-        self.manifest.as_deref().or_else(|| self.segments.first().map(Vec::as_slice)).unwrap_or(&[])
+        self.manifest.as_deref().or_else(|| self.segments.first().map(|segment| &segment[..])).unwrap_or(&[])
     }
 }
 
@@ -150,7 +175,7 @@ type Layers<'a> = Vec<Layer<'a>>;
 self_cell::self_cell!(
     /// The published segments and the layers that borrow their bytes.
     pub(crate) struct OpenedChain {
-        owner: Vec<Vec<u8>>,
+        owner: Vec<Bytes>,
         #[covariant]
         dependent: Layers,
     }
@@ -266,7 +291,7 @@ pub(crate) fn sourced_references_of(bytes: &[u8]) -> Option<(Vec<Reference>, usi
 /// The segments of `chain` past its first `known`, for a reader that already holds the first `known`, each
 /// checked against the length it is named with, as [`read_chain_once`] checks them. `None` says one was
 /// missing or of another length, so the caller reads it all.
-pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option<Vec<Bytes>> {
     let directory = format!("{path}.segments");
     chain.get(known..)?.par_iter().map(|reference| segment(&directory, reference)).collect()
 }
@@ -274,7 +299,7 @@ pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option
 /// The segment `reference` names in `directory`, if it is there at the length the manifest gives. Reading
 /// is what is left of an open once nothing is hashed, half of it on Kibana, so the readers above read
 /// every segment at once.
-fn segment<S: Segment>(directory: &str, reference: &Reference) -> Option<S> {
+pub(crate) fn segment<S: Segment>(directory: &str, reference: &Reference) -> Option<S> {
     let segment = S::open(&crate::log::file_name(directory, &reference.digest)).ok()?;
     (segment.length().ok()? == reference.length).then_some(segment)
 }
@@ -284,8 +309,13 @@ mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
 
+    /// The segments' bytes, to compare with what a test wrote.
+    fn bytes_of(segments: &[Bytes]) -> Vec<Vec<u8>> {
+        segments.iter().map(|segment| segment.to_vec()).collect()
+    }
+
     fn chain(manifest: &[u8], dropped: u32) -> Chain {
-        Chain { segments: vec![Vec::new()], dropped, moved: false, manifest: Some(manifest.to_vec()), references: Vec::new(), working: 0 }
+        Chain { segments: vec![Bytes::Held(Vec::new())], dropped, moved: false, manifest: Some(manifest.to_vec()), references: Vec::new(), working: 0 }
     }
 
     #[test]
@@ -340,7 +370,7 @@ mod tests {
             || if std::mem::take(&mut first) { Ok(Some(Chain { segments: Vec::new(), ..chain(&held, 1) })) } else { read_chain_once(path) },
             || Ok(std::fs::read(path).ok()),
         ).unwrap().unwrap();
-        assert_eq!((read.damaged(), read.segments), (0, vec![b"a".to_vec()]));
+        assert_eq!((read.damaged(), bytes_of(&read.segments)), (0, vec![b"a".to_vec()]));
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -383,9 +413,9 @@ mod tests {
         *changed.last_mut().unwrap() ^= 1;
         std::fs::write(segment_file(&path), &changed).unwrap();
         let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
-        let read = read_chain_once::<Vec<u8>>(&path).unwrap().unwrap();
-        assert_eq!((read.dropped, read.segments), (0, vec![changed.clone()]));
-        assert_eq!(read_tail(&path, &references, 0), Some(vec![changed]));
+        let read = read_chain_once::<Bytes>(&path).unwrap().unwrap();
+        assert_eq!((read.dropped, bytes_of(&read.segments)), (0, vec![changed.clone()]));
+        assert_eq!(read_tail(&path, &references, 0).as_deref().map(bytes_of), Some(vec![changed]));
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -394,8 +424,8 @@ mod tests {
         let (directory, path, segment) = published("short");
         std::fs::write(segment_file(&path), &segment[1..]).unwrap();
         let (references, _) = manifest_references_of(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read_chain_once::<Vec<u8>>(&path).unwrap().unwrap().dropped, 1);
-        assert_eq!(read_tail(&path, &references, 0), None);
+        assert_eq!(read_chain_once::<Bytes>(&path).unwrap().unwrap().dropped, 1);
+        assert!(read_tail(&path, &references, 0).is_none());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -406,7 +436,7 @@ mod tests {
             *byte = 0xff;
         }
         std::fs::write(segment_file(&path), &segment).unwrap();
-        let read = read_chain_once::<Vec<u8>>(&path).unwrap().unwrap();
+        let read = read_chain_once::<Bytes>(&path).unwrap().unwrap();
         assert!(crate::compact::Layer::open(&read.segments[0]).is_err());
         std::fs::remove_dir_all(directory).unwrap();
     }

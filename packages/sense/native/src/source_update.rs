@@ -127,7 +127,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let chain = if opened.is_some() { read.as_ref() } else { None };
     let seeded = other.is_some();
     // `base`: how many of `segments` are the base, the rest the working layer.
-    let (layers, segments, base): (Vec<Layer>, &[Vec<u8>], usize) = match (opened, chain, &other) {
+    let (layers, segments, base): (Vec<Layer>, &[crate::index_chain::Bytes], usize) = match (opened, chain, &other) {
         (Some(layers), Some(chain), _) => (layers, &chain.segments, chain.segments.len() - chain.working),
         // `seed::other` opened every one of its segments: the same bytes open again.
         (_, _, Some((_, other))) => (seed::opened(other).ok_or_else(|| fail("another checkout's index it had opened did not open again".into()))?, &other.segments, other.segments.len() - other.working),
@@ -408,7 +408,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         // rewrites what changed since the index was readied, and never the base.
         // Over another checkout's layers, its base is copied, and none of the references is this one's.
         let own = if seeded { 0 } else { base };
-        let beneath: Vec<&[u8]> = segments[..base].iter().map(Vec::as_slice).collect();
+        let beneath: Vec<&[u8]> = segments[..base].iter().map(|segment| &segment[..]).collect();
         let mut writing: Vec<&[u8]> = if seeded { beneath.clone() } else { Vec::new() };
         // A first update has no base to carry a working layer over: what it writes
         // is the base, and readying finds nothing to fold.
@@ -427,7 +427,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             // Nothing to publish, and a listing to carry: the working layer is written
             // again with it, so the next update can ask Watchman from here. Over
             // another checkout's layers, its segments are this index, and no record is encoded.
-            let working: Vec<&[u8]> = segments[base..].iter().map(Vec::as_slice).collect();
+            let working: Vec<&[u8]> = segments[base..].iter().map(|segment| &segment[..]).collect();
             let working = match working.as_slice() {
                 [] => encode_generation_carrying::<Read>(&Generation { config: Some(&o.config), directories: &[], parses: &[], records: &[], deleted: Deleted::default() }, listing),
                 [only] => carried(only.to_vec(), Some(listing)).map_err(fail)?,
@@ -469,7 +469,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             encode_generation_carrying(&generation, listing.unwrap_or_default())
         } else {
             let delta = encode_generation(&generation);
-            let mut working: Vec<&[u8]> = segments[base..].iter().map(Vec::as_slice).collect();
+            let mut working: Vec<&[u8]> = segments[base..].iter().map(|segment| &segment[..]).collect();
             working.push(&delta);
             carried(merged(&beneath, &working).map_err(fail)?, listing).map_err(fail)?
         };
