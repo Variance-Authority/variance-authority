@@ -30,6 +30,7 @@ On macOS use Instruments Time Profiler, Allocations and supported CPU counter in
 - Sample the footprint while a stage runs and keep the maximum; a reading at stage boundaries misses the transient peak of work in flight.
 - A heap profiler sees only what goes through its allocator. Large allocations sent straight to `mmap`, memory a library maps itself, and the page cache are invisible to it; reconcile the profile's total against the footprint before ranking owners.
 - Attribute the heap by owner (the call chain's first frame in your code), not by allocation site: `Vec::push` and `String::from` are never the answer.
+- Read the allocator beside the footprint. With jemalloc, refresh `epoch`, then read `stats.allocated` (live bytes) and `stats.resident`. Resident above allocated, with dirty decay at zero, is fragmentation: half-empty slabs held by a few live blocks. That is a layout or lifetime problem, and freeing sooner does not fix it.
 - Count retained capacity, not just length: a `Vec` grown by doubling can hold up to twice what it uses until it is shrunk or rebuilt exactly sized.
 
 ## Equivalence and noise
