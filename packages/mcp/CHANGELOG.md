@@ -1,5 +1,15 @@
 # @variance-authority/mcp
 
+## 0.39.0
+
+### Minor Changes
+
+- 3df9114: `variance ask grep` and the `docs_grep` tool match a name no line holds as written again folded: a line's ASCII letters and digits alone, case aside, so `loaduser` reaches `LoadUser`, `load_user_by_id` and `LOAD-USER`, and a word of five letters or more one letter off — a letter changed, dropped or added, or two neighbours swapped — so it reaches `loadUsr` too. The name is read as written in the start point and every folder around it before any of them is read folded, under a page or several start points too, so an answer with a line written exactly anywhere on that walk is unchanged. A loose answer says how many lines match folded, how many only one letter off, and that none matches as written; a pattern is answered as before. `variance index` keeps, beside its parses and pruned with them, a signature of the three-letter runs of each file it parses, by git blob, and over a few thousand files `ask grep` leaves unread each file git's index records unchanged whose signature cannot hold a name, asked as written or folded. On Unix, where a Watchman server already watches the checkout and has caught up, `variance index` also signs every file in the index that Watchman lists and prints a `grep index:` line, and a query skips a file the watch reports unchanged whose signature cannot hold the name. The source index's format version moves, so the first `variance index` after upgrading rebuilds it once, reading and signing every file it reaches; after that, a parse a cache keeps with no signature beside it is read again rather than taken, and signed when the checkout reads the blob's own bytes; a parse another checkout keeps unsigned, where this one's bytes differ from the blob's, is read again on each update until a checkout that reads the blob as it is signs it. A `docs_intersection` operand that is a `docs_grep` question holds the lines its answer prints from the area asked, folded ones too, read by `scopedGrepLines`, which the addon's `SourceTree` and the MCP `Tree` now have.
+
+### Patch Changes
+
+- 5e021c3: The `from` and `to` descriptions every start-point tool sends are shorter: the rules a refusal already states — case, globs, a path not in the repository, a bare folder name — are left to the refusal and the schema's docblock.
+
 ## 0.38.0
 
 ### Minor Changes
