@@ -11,6 +11,10 @@
 
 // compass: variance-authority.reach.source-index
 
+use std::sync::Arc;
+
+use rustc_hash::FxHashMap;
+
 use crate::harvest::TextSpan;
 
 /// A source as the spans and lines of its read address it.
@@ -20,13 +24,15 @@ pub(crate) struct Source<'a> {
     utf16: Option<Vec<u16>>,
     /// The byte each line starts at, the first line first.
     starts: &'a [usize],
+    /// Each line cut so far, so the declarations written on one line share one copy.
+    cut: FxHashMap<u32, Arc<str>>,
 }
 
 impl<'a> Source<'a> {
     /// `starts` are the bytes `source`'s lines start at, as [`crate::read::Lines`] holds them.
     pub(crate) fn new(source: &'a str, starts: &'a [usize]) -> Self {
         let utf16 = (!source.is_ascii()).then(|| source.encode_utf16().collect());
-        Source { source, utf16, starts }
+        Source { source, utf16, starts, cut: FxHashMap::default() }
     }
 
     /// What `start..end` spans, clamped as `String.prototype.slice` clamps it.
@@ -51,18 +57,24 @@ impl<'a> Source<'a> {
         span.text = Some(self.slice(span.start, span.end));
     }
 
-    /// The text of the 1-based `line`; nothing for a line the source does not hold.
-    pub(crate) fn line(&self, line: u32) -> Option<String> {
+    /// The text of the 1-based `line`, the same copy each time it is asked;
+    /// nothing for a line the source does not hold.
+    pub(crate) fn line(&mut self, line: u32) -> Option<Arc<str>> {
+        if let Some(text) = self.cut.get(&line) {
+            return Some(Arc::clone(text));
+        }
         let start = *self.starts.get((line as usize).checked_sub(1)?)?;
         let rest = self.source.get(start..)?;
-        let line = rest.split_once('\n').map_or(rest, |(line, _)| line);
-        Some(line.strip_suffix('\r').unwrap_or(line).to_owned())
+        let text = rest.split_once('\n').map_or(rest, |(text, _)| text);
+        let text: Arc<str> = Arc::from(text.strip_suffix('\r').unwrap_or(text));
+        self.cut.insert(line, Arc::clone(&text));
+        Some(text)
     }
 }
 
 impl crate::read::Read {
     /// The read with the text of every span and the line of every export and member declaration.
-    pub(crate) fn texted(mut self, source: &Source) -> Self {
+    pub(crate) fn texted(mut self, source: &mut Source) -> Self {
         source.text(&mut self.doc);
         for symbol in &mut self.symbols {
             source.text(&mut symbol.signature);
@@ -95,7 +107,7 @@ impl crate::read::Read {
 
 impl crate::languages::shape::Read {
     /// [`crate::read::Read::texted`], for a read another grammar made.
-    pub(crate) fn texted(mut self, source: &Source) -> Self {
+    pub(crate) fn texted(mut self, source: &mut Source) -> Self {
         for symbol in &mut self.symbols {
             source.text(&mut symbol.signature);
             source.text(&mut symbol.doc);
@@ -145,7 +157,25 @@ mod tests {
     fn a_line_loses_its_line_end() {
         let source = "one\r\n  two;\nthree";
         let lines = Lines::new(source);
-        let source = Source::new(source, lines.starts());
+        let mut source = Source::new(source, lines.starts());
         assert_eq!([0, 1, 2, 3, 4].map(|line| source.line(line)), [None, Some("one".into()), Some("  two;".into()), Some("three".into()), None]);
+    }
+
+    /// The declarations written on one line hold one copy of it, however many
+    /// there are: a generated source exports hundreds of names from a line.
+    #[test]
+    fn the_declarations_of_one_line_share_its_text() {
+        let source = "export const a = 1, b = 2;\nexport { a as c, b as d };\ninterface I { x: 1; y: 2 }\n";
+        let read = crate::read::read_module("src/a.ts", source, &oxc_allocator::Allocator::default(), true);
+        let on = |line: u32| -> Vec<std::sync::Arc<str>> {
+            let exports = read.exports.iter().filter(|export| export.line == line).filter_map(|export| export.line_text.clone());
+            let members = read.member_declarations.iter().filter(|member| member.line == line).filter_map(|member| member.line_text.clone());
+            exports.chain(members).collect()
+        };
+        for line in 1..=3 {
+            let texts = on(line);
+            assert!(texts.len() >= 2, "line {line} declares two or more: {texts:?}");
+            assert!(texts.iter().all(|text| std::sync::Arc::ptr_eq(text, &texts[0])), "line {line} is held once");
+        }
     }
 }
