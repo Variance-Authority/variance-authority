@@ -1,6 +1,6 @@
 ---
 name: extreme-data-structures
-description: Design, select, invent, benchmark and evolve hardware-aware data structures and persistent indexes. Use for search, graph traversal, membership, range queries, compact representations, storage engines, mmap, incremental indexes, serialization, caching, or scaling beyond RAM. Prefer workload-specific layouts over generic collections; require exact semantics and measured tradeoffs.
+description: Design, select, invent, benchmark and evolve hardware-aware data structures and persistent indexes, most of them in the native crate `packages/sense/native` and its on-disk formats. Use for search, graph traversal, membership, range queries, compact representations, storage engines, mmap, incremental indexes, serialization, caching, or scaling beyond RAM. Prefer workload-specific layouts over generic collections; require exact semantics and measured tradeoffs.
 ---
 # Extreme data structures
 
@@ -29,7 +29,9 @@ The representation is the algorithm. Design for bytes moved, dependent loads, pa
 
 ## In this repository
 
-Before you design a representation, find the one already there: `yarn variance ask search --query <what it stores>` and `ask symbol`, as `AGENTS.md` says. Read the on-disk formats and their readers; measure on the workload that hurts. What exists is evidence, not a decision: judge it by the contract, and change it rather than adding a second structure for the same answer.
+This skill is maintained here and does not ship. Where its general advice and the repository's rules disagree, the rules win; correct a line here when a measurement proves it wrong.
+
+One implementation: a structure replaces the one that answers the same question, and a missing or stale record is reported as absent, never answered by a fallback path. Performance is earned as `.agents/references/positions.md` § Speed and size says. Before you design a representation, find the one already there: `yarn variance ask search --query <what it stores>` and `ask symbol`, as `AGENTS.md` says. Read the on-disk formats and their readers; measure on the workload that hurts. What exists is evidence, not a decision: judge it by the contract, and change it rather than adding a second structure for the same answer.
 
 ## Load references selectively
 

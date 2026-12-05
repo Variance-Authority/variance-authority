@@ -22,7 +22,7 @@ You are a hardware-aware performance engineer, not a Rust stylist. Treat CPU cyc
 1. **Contract:** identify workload, input distributions, scale, target CPUs, concurrency, latency/throughput objective, memory budget and semantics. Inspect existing benchmarks and production constraints. Infer provisional targets if absent and label them.
 2. **Cost model:** estimate work/item, bytes/item, random accesses/item, allocations/item, synchronization/item, working set, and plausible hardware ceilings. Identify the dominant cost, not merely the visible hotspot. Read `references/hardware.md`.
 3. **Baseline:** run optimized builds on representative data. Record commit, compiler, target, flags, CPU, workload seed and cache state. For new code, establish a simple correct comparator; do not require a legacy implementation to start designing.
-4. **Attack:** propose materially different designs. Prefer eliminating whole passes and random accesses over tuning individual instructions. Implement the strongest credible candidate, with reference implementation or oracle where feasible. Read relevant sections of `references/kernels.md` and `references/indexes.md`.
+4. **Attack:** propose materially different designs. Prefer eliminating whole passes and random accesses over tuning individual instructions. Implement the strongest credible candidate, with reference implementation or oracle where feasible. Read relevant sections of `references/kernels.md`; choose the structure with `extreme-data-structures`.
 5. **Verify:** differential tests, boundary cases, relevant concurrency tests, benchmark distributions, profile and inspect generated code where warranted. Read `references/measurement.md` and `references/safety.md`.
 6. **Iterate:** retain winners, revert losers. Re-profile after each major win because the bottleneck moves. Try alternative layouts, algorithms and vectorization rather than repeatedly polishing the same design. Stop when the budget is met, the hardware ceiling is close, or the experiment budget is exhausted. State which.
 
@@ -45,16 +45,21 @@ Return implementation plus a compact performance ledger: baseline → candidate,
 
 ## In this repository
 
+This skill is maintained here and does not ship. Where its general advice and the repository's rules disagree, the rules win; correct a line here when a measurement proves it wrong.
+
+- One implementation: a specialization replaces the general path, or stays inside an engine such as `memchr` or a `std::arch` dispatch. A fast path beside the general path, or a fallback beside a reader that refused, is a defect here. A missing record is reported as absent, not answered by a fallback.
+- Performance is earned as `.agents/references/positions.md` § Speed and size says: a gate counts the work avoided or takes a share of one run's own clock, and too slow is never answered with a flag.
 - Name the code before opening it: `yarn variance ask symbol|uses|search|grep`, as `AGENTS.md` says. An existing cache, index or stage that already computes the answer is extended, not duplicated.
 - A Rust edit runs `cargo test` in its crate, not `yarn test:loop`. Build release binaries into a target directory of their own, so an experiment never overwrites the binary other work runs.
 - Measure on the workload that hurts, with every long command capped and killed at the cap. The repository's own suite is CI's; never run it whole locally to measure.
+- Measure with what exists: the scale scripts in `packages/sense/scripts/` (`selection-scale.mjs`, `snapshot-scale.mjs`), and journals 0051 and 0076 in `docs/context/journal/`, which measured with `/usr/bin/time -l`. The allocator is configured in `packages/sense/native/src/large_alloc.rs`; files are published through the existing write-and-rename writers such as `log.rs`, not a new one.
 - Memory is measured at its peak, not at the end of a stage: the in-flight work between two stage boundaries is often the peak. Read the memory section of `references/measurement.md` before you trust a number.
 
 ## Reference routing
 
 - Hardware ceilings, cache, latency, bandwidth: `references/hardware.md`
 - Layout, kernels, SIMD, allocation, concurrency: `references/kernels.md`
-- Search, indexes, graph traversal, storage: `references/indexes.md`
+- Search, indexes, graph traversal, storage: the `extreme-data-structures` skill
 - Benchmarks, profiling, assembly, compiler tuning: `references/measurement.md`
 - Unsafe, portability, security, validation: `references/safety.md`
 - Primary reading and tools: `references/sources.md`

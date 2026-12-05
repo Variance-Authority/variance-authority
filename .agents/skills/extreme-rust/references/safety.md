@@ -8,4 +8,4 @@ Differential tests: compare optimized against simple reference across random and
 
 Security: non-cryptographic hashing is not appropriate for attacker-controlled collision-sensitive maps without a defensible threat model. Do not remove validation, auth, cryptographic checks, constant-time guarantees or durability to inflate numbers. Bounded resource consumption and adversarial cases matter. Treat approximate search, lossy compression and relaxed consistency as explicit product decisions, never hidden optimizations.
 
-Keep a scalar fallback if shipping across heterogeneous CPUs. Check feature support before dispatch and preserve fallback in CI. Record which target paths were actually tested. Do not claim portability based solely on compilation.
+Keep the scalar backend inside the same dispatch if shipping across heterogeneous CPUs: one engine, several backends, one answer. Check feature support before dispatch and preserve fallback in CI. Record which target paths were actually tested. Do not claim portability based solely on compilation.
