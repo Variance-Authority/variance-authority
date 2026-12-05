@@ -159,3 +159,18 @@ fn a_segment_already_under_its_digest_is_kept_where_a_reader_may_have_it_mapped(
     assert!(std::fs::metadata(&file).unwrap().modified().unwrap() > old, "the kept file is written as of now");
     assert_eq!(segments_named(path), [named(b"one").digest, named(b"two").digest]);
 }
+
+/// A segment under its digest that holds other bytes of its length is damaged,
+/// and a publish of that digest writes it again: an update that found it
+/// damaged heals it so.
+#[test]
+fn a_segment_under_its_digest_with_other_bytes_is_written_again() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("index.bin");
+    let path = path.to_str().unwrap();
+    let file = format!("{path}.segments/{}.bin", named(b"one").digest.replacen(':', "-", 1));
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    std::fs::write(&file, b"two").unwrap();
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"one");
+}
