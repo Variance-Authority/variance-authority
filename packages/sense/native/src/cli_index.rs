@@ -194,9 +194,9 @@ fn run(
     let _turn = turn(turn_path, root, &mut alone, waiting);
     crate::stages::timed("index/ready", || crate::ready_index::readied(index)).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
     reservation.readied()?;
-    // The code map is the largest of the follow-ups and the questions the longest, so the map and
-    // its journeys finish first and the other two then run at once: their peaks no longer add to the
-    // map's, and the questions still bound the wall time.
+    // The code map is the largest of the follow-ups, so the map and its journeys finish first and
+    // the other two then run side by side: their peaks no longer add to the map's, and the map's
+    // time adds to the wall time instead.
     let result = crate::stages::timed("index/map", || if listed {
         orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
     } else {
