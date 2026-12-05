@@ -374,7 +374,11 @@ impl<'de> Deserialize<'de> for Unlisted {
                     return Err(E::custom("the unlisted spellings are not sixteen hex digits each"));
                 }
                 // Every byte is a hex digit, so each chunk is one digest.
-                let digests = text.as_bytes().chunks(16).map(|chunk| u64::from_str_radix(std::str::from_utf8(chunk).expect("ascii"), 16).expect("hex")).collect();
+                let digests: Vec<u64> = text.as_bytes().chunks(16).map(|chunk| u64::from_str_radix(std::str::from_utf8(chunk).expect("ascii"), 16).expect("hex")).collect();
+                // `holds` searches by halves, so a set out of order would miss a digest it holds.
+                if digests.windows(2).any(|pair| pair[0] >= pair[1]) {
+                    return Err(E::custom("the unlisted spellings are not in ascending order"));
+                }
                 Ok(Unlisted(digests))
             }
         }

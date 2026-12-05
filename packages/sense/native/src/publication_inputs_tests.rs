@@ -245,4 +245,6 @@ fn the_spellings_found_unlisted_are_written_as_digests_and_read_back_alike() {
     assert_eq!(serde_json::from_str::<super::Unlisted>(&written).unwrap(), unlisted);
     assert!(unlisted.holds("packages/ui/src/index") && !unlisted.holds("packages/ui/src/index.ts"));
     assert!(serde_json::from_str::<super::Unlisted>("\"0123\"").is_err(), "a digest cut short is not read as one");
+    let swapped = format!("\"{}{}\"", &written[17..33], &written[1..17]);
+    assert!(serde_json::from_str::<super::Unlisted>(&swapped).is_err(), "digests out of order would miss a lookup, so they are not read: {swapped}");
 }
