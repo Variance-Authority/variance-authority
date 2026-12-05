@@ -8,9 +8,9 @@
 //! names, and a path with nothing there as missing, each with the stamp taken before it was read. A stamp that
 //! moved is settled by the bytes or the names, so a file touched with its bytes unchanged keeps the catalogue.
 //! The `node_modules` directories an owner resolves through are held too, because a package added, removed or
-//! relinked changes what a specifier means without touching a file the catalogue read. They are held by their
-//! [`packages`], so a tool's cache or a package manager's state file there moves nothing, and a `node_modules`
-//! holding no package is held as none at all.
+//! relinked changes what a specifier means without touching a file the catalogue read. They are held by the names
+//! a package can have, [`NO_PACKAGE`] left out, so a tool's cache or a package manager's state file there moves
+//! nothing, and a `node_modules` holding no package stands for none at all.
 
 // compass: variance-authority.reach.relations
 
@@ -21,7 +21,11 @@ use std::path::Path;
 use rayon::prelude::*;
 
 use super::{Api, Owner};
-use crate::publication_inputs::{observed, packages, stands, State};
+use crate::publication_inputs::{names_without, observed, stands, State};
+
+/// The start of a name in a `node_modules` or a scope directory that no package has: npm refuses a package or a
+/// scope name beginning with `.`, so such a name is a tool's cache or a package manager's state file.
+const NO_PACKAGE: &str = ".";
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
@@ -97,14 +101,14 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
 }
 
 /// Each of `paths` with what was seen there: what the refresh's own read saw, or else what `held` says still
-/// stands, or else what is there now, by its [`packages`] for one of the `modules` directories, which is always
+/// stands, or else what is there now, by its package names for one of the `modules` directories, which is always
 /// the [`directories`] of the catalogue's owners.
 pub(super) fn held_as(root: &Path, paths: Vec<String>, read: &HashMap<String, State>, held: &HashMap<&str, &str>, modules: &BTreeSet<String>) -> Vec<(String, String)> {
     paths.into_par_iter().map(|at| {
         let seen = match (read.get(&at), held.get(at.as_str())) {
             (Some(state), _) => encoded(state),
             (None, Some(held)) => (*held).to_owned(),
-            (None, None) if modules.contains(&at) => encoded(&packages(&root.join(&at))),
+            (None, None) if modules.contains(&at) => encoded(&names_without(&root.join(&at), NO_PACKAGE)),
             (None, None) => encoded(&observed(&root.join(&at))),
         };
         (at, seen)
