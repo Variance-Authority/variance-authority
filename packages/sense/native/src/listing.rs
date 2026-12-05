@@ -17,7 +17,6 @@ use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 
 use crate::emitted::is_config;
-use crate::publication_inputs::Unlisted;
 
 /// What git lists under the root the tree was read from: every file, which of
 /// them it vouches are regular files, and in every directory it descended, the
@@ -126,16 +125,13 @@ impl Listing {
         self.regular.get(at as usize).copied().unwrap_or(false)
     }
 
-    /// Whether git lists a file or a directory at any spelling `unlisted`
-    /// holds, where each was found unlisted, or did not answer for the tree.
-    pub(crate) fn lists_any(&self, unlisted: &Unlisted) -> bool {
-        if unlisted.is_empty() {
-            return false;
-        }
+    /// Whether git lists a file or a directory at a spelling `asked` holds,
+    /// or did not answer for the tree.
+    pub(crate) fn lists_any(&self, asked: impl Fn(&str) -> bool + Sync + Send) -> bool {
         if !self.real.contains("") {
             return true;
         }
-        self.files.par_iter().map(|(path, _)| path.as_str()).chain(self.real.par_iter().map(String::as_str)).any(|path| unlisted.holds(path))
+        self.files.par_iter().map(|(path, _)| path.as_str()).chain(self.real.par_iter().map(String::as_str)).any(asked)
     }
 
     /// What git lists at a path spelled from the root, `/` between its

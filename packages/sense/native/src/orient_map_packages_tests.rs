@@ -195,3 +195,18 @@ fn a_file_the_entries_asked_git_for_and_git_lists_later_updates_the_map() {
     let updated = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked for: {}", updated.line);
 }
+
+#[test]
+fn a_basis_written_before_unlisted_spellings_were_digests_is_folded_once() {
+    let (fixture, root, index, _) = listed("pkg-probe-format");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+    // Format 10 kept every spelling git listed nothing at as a row: this build would read it as asking nothing.
+    let head = format!("{index}.map.head");
+    let older = std::fs::read_to_string(&head).unwrap().replacen(&format!("\"format\":{},", crate::orient_map::FORMAT), "\"format\":10,", 1);
+    std::fs::write(&head, older).unwrap();
+
+    let upgraded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((upgraded.kept, upgraded.derived, upgraded.refused.as_deref()), (false, None, None), "{}", upgraded.line);
+    as_fresh(&scanned, &root, &index);
+}

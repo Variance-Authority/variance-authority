@@ -33,6 +33,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let checkout = crate::resolve::checkout_root(Path::new(root));
     let configured = format!("{tsconfig:?}");
     let env = publication_inputs::env();
+    let tracked = snapshot.as_ref().map(super::part::tracked);
     let mut standing = None;
     let mut refused = None;
     if let (Some(snapshot), Some(_)) = (snapshot.as_ref(), listed.as_ref()) {
@@ -41,10 +42,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
         if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
-            let tracked = Some(super::part::tracked(snapshot));
             match stands {
                 Stands::All if content.is_some() && head.content == content && basis.manifests == listed && basis.tracked == tracked => {
                     if let Some(kept) = super::written::rebound(index, head, &manifest, None, walked, relisted).map_err(fail)? {
@@ -116,7 +116,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         index: String::new(),
         inputs,
         manifests: listed,
-        tracked: Some(super::part::tracked(snapshot)),
+        tracked,
         unlisted: super::part::unlisted(&layers_read, snapshot),
         base,
         rows,
@@ -162,6 +162,8 @@ struct Keep<'a> {
     path: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
+    /// The digest of the paths git lists now (`part::tracked`).
+    tracked: Option<&'a str>,
     workspaces: bool,
     configured: &'a str,
     env: &'a str,
@@ -190,14 +192,14 @@ impl Keep<'_> {
         if !pages || !crate::orient_map_shipped::kept(self.index, &head.shipped) {
             return Ok(None);
         }
-        let stands = self.stands(&head, basis.inputs.as_ref());
+        let stands = self.stands(&head, &basis);
         Ok(Some((head, basis, stands)))
     }
 
     /// Whether the settings and the disk hold what the fold read, and git's
     /// listing answers each question as it did.
-    fn stands(&self, head: &Head, inputs: Option<&Inputs>) -> Stands {
-        let Some(inputs) = inputs else { return Stands::Not("the last fold could not say what it read".to_owned()) };
+    fn stands(&self, head: &Head, basis: &Basis) -> Stands {
+        let Some(inputs) = basis.inputs.as_ref() else { return Stands::Not("the last fold could not say what it read".to_owned()) };
         let settings = [
             (head.workspaces == self.workspaces, "the workspaces setting"),
             (inputs.tsconfig == self.configured, "the tsconfig setting"),
@@ -210,7 +212,10 @@ impl Keep<'_> {
             return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
-        let answered = self.snapshot.files.lists_any(&inputs.unlisted) || inputs.listed.par_iter().any(|asked| {
+        // The paths git lists are the ones the fold asked of, so a spelling it found unlisted still is.
+        let unlisted = &inputs.unlisted_spellings;
+        let relisted = basis.tracked.as_deref() != self.tracked && !unlisted.is_empty();
+        let answered = relisted && self.snapshot.files.lists_any(|path| unlisted.holds(path)) || inputs.listed.par_iter().any(|asked| {
             // A spelling is already the listing's own, from its root.
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
             view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
