@@ -78,6 +78,7 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   }
   const [{ offerings, targets }, observed] = await stepped(options.progress, `reading the package manifests of ${where}`, () => {
     const checkout = openWorkspace(where, { observing: true });
+    // bound: one look per path the manifests and the member globs named, never per file of the checkout.
     return [readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true }, checkout), checkout.observed()] as const;
   });
   const scope = scanScope(where, offerings);

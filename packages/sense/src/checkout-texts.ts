@@ -82,8 +82,6 @@ export interface WorkspaceCheckout {
   observed(): readonly CheckoutLook[];
 }
 
-export type { CheckoutLook };
-
 /**
  * The checkout of the workspace at `root`. Nothing is read until it is asked;
  * `observing` notes every look it takes at the disk, for
