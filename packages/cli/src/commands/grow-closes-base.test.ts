@@ -1,6 +1,7 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { updateSourceIndex } from '@variance-authority/sense';
 import { describe, expect, it } from 'vitest';
 import { block, INDEX, PAY as PAY_TEXT, type GrowIndex } from './grow.fixture.js';
 import { growClosesFixture, OWN, PAY, recorded, SPLIT, TESTS } from './grow-closes.fixture.js';
@@ -194,6 +195,8 @@ describe('variance grow --closes, the base the change was laid on', () => {
     const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }) }, payTest: TESTS, attempts: FAILED });
     const linked = join(root, '.linked');
     execFileSync('git', ['worktree', 'add', '--quiet', '--detach', linked], { cwd: root });
+    // Under CI nothing builds the source index implicitly; the worktree's is published as the pipeline's `variance index` step does.
+    await updateSourceIndex(linked);
     const { code, verdict, err } = await closesIn(linked, ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
 
     expect(verdict).toBeNull();
