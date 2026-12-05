@@ -47,12 +47,12 @@ Return implementation plus a compact performance ledger: baseline → candidate,
 
 This skill is maintained here and does not ship. Where its general advice and the repository's rules disagree, the rules win; correct a line here when a measurement proves it wrong.
 
-- One implementation: a specialization replaces the general path, or stays inside an engine such as `memchr` or a `std::arch` dispatch. A fast path beside the general path, or a fallback beside a reader that refused, is a defect here. A missing record is reported as absent, not answered by a fallback.
-- Performance is earned as `.agents/references/positions.md` § Speed and size says: a gate counts the work avoided or takes a share of one run's own clock, and too slow is never answered with a flag.
+- One implementation: a specialization replaces the general path for every input, or is borrowed from an engine such as `memchr`; an engine here is code we call, never code we write. A fast path beside the general path, or a fallback beside a reader that refused, is a defect here. A hand-written `std::arch` dispatch with several backends is a decision of its own, taken in an ADR before it is built. A missing record is reported as absent, not answered by a fallback.
+- Performance is earned as `.agents/references/positions.md` § Speed and size says, and that section owns how a benchmark gates.
 - Name the code before opening it: `yarn variance ask symbol|uses|search|grep`, as `AGENTS.md` says. An existing cache, index or stage that already computes the answer is extended, not duplicated.
 - A Rust edit runs `cargo test` in its crate, not `yarn test:loop`. Build release binaries into a target directory of their own, so an experiment never overwrites the binary other work runs.
 - Measure on the workload that hurts, with every long command capped and killed at the cap. The repository's own suite is CI's; never run it whole locally to measure.
-- Measure with what exists: the scale scripts in `packages/sense/scripts/` (`selection-scale.mjs`, `snapshot-scale.mjs`), and journals 0051 and 0076 in `docs/context/journal/`, which measured with `/usr/bin/time -l`. The allocator is configured in `packages/sense/native/src/large_alloc.rs`; files are published through the existing write-and-rename writers such as `log.rs`, not a new one.
+- Measure with what exists: the scale scripts in `packages/sense/scripts/` (`selection-scale.mjs`, `snapshot-scale.mjs`), and journals 0051 and 0076 in `docs/context/journal/`, which measured with `/usr/bin/time -l`. The allocator is configured in `packages/sense/native/src/large_alloc.rs`; files are published through the existing write-and-rename writers such as `log.rs`, not a new one. A measured attempt is written up as a journal entry, a format decision as an ADR, and the ledger goes in the pull request's body.
 - Memory is measured at its peak, not at the end of a stage: the in-flight work between two stage boundaries is often the peak. Read the memory section of `references/measurement.md` before you trust a number.
 
 ## Reference routing

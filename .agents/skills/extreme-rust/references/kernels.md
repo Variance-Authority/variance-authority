@@ -15,15 +15,15 @@
 
 Fuse passes if it reduces traffic without destroying vectorization or locality. Split loops if it enables simple kernels or keeps working sets smaller. Use slices, zip, chunks_exact and split_at to make bounds explicit. Establish length and alignment invariants outside loops. Prefer safe code that produces equivalent machine code. Do not replace iterator chains with manual indexing on stylistic grounds.
 
-Try algorithmic specialization: tiny input paths, sorted input, highly selective filters, sparse versus dense input, fixed-width records, common value distributions. Dispatch once per batch and calibrate crossover sizes, inside one engine: the specialization replaces the general path for the inputs it covers, and both are tested against one oracle.
+Try algorithmic specialization: sorted input, highly selective filters, sparse versus dense input, fixed-width records, common value distributions. A specialization that wins replaces the general path for every input the workload holds; one that wins only for some inputs is a second path, and is borrowed from an engine or not built.
 
 ## SIMD escalation
 
 1. Start with scalar oracle and vectorizable safe loop. Inspect optimized assembly for the actual target.
 2. Use established libraries for byte search, vectorized parsing or bit operations when they fit semantics. Compare against auto-vectorized code.
-3. If still limited, implement explicit SIMD using stable `std::arch` intrinsics for appropriate targets. For x86_64 consider baseline SSE2, AVX2, and AVX-512 only when supported and beneficial. For aarch64 consider NEON and other extensions according to target support. Avoid assuming portable SIMD is stable; check toolchain.
+3. If still limited, and an ADR has taken the decision (see the skill's "In this repository"), implement explicit SIMD using stable `std::arch` intrinsics for appropriate targets. For x86_64 consider baseline SSE2, AVX2, and AVX-512 only when supported and beneficial. For aarch64 consider NEON and other extensions according to target support. Avoid assuming portable SIMD is stable; check toolchain.
 4. Dispatch by compile-time guarantee or runtime feature detection. Resolve once at operation/batch level. No unsupported instruction may execute. Handle tails, zero length, unaligned slices, and lane boundaries. Never read beyond valid initialized memory merely because the result is masked.
-5. Differential test each available backend against scalar; test lengths around vector widths, offsets, adversarial data and fallback. Report per-target results separately.
+5. Differential test each available backend against scalar; test lengths around vector widths, offsets, adversarial data and the scalar backend. Report per-target results separately.
 
 Useful primitives: compare + mask extraction, population count, trailing zeros, vectorized byte classification, gather only when competitive with contiguous alternatives, reductions, bitset intersection and delta decoding. Prefer removing work before accelerating it.
 

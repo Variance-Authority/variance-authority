@@ -14,7 +14,7 @@ The representation is the algorithm. Design for bytes moved, dependent loads, pa
 4. **Generate competing representations.** At minimum compare a simple packed representation, a specialized structure, and a hybrid if meaningful. Consider sorted arrays, adaptive containers, succinct encodings, probabilistic gates, immutable segments and mutable overlays. Reject candidates based on workload evidence, not fashion.
 5. **Model the crossover.** Express costs as functions of N, density, selectivity, mutation rate, residency and budget. Account for conversion, rebuilds, metadata and temporary allocations. Identify where each contender loses. Compression is a compute/I/O tradeoff, not a goal by itself.
 6. **Prototype the highest-leverage alternatives.** Use realistic sizes across cache, RAM and disk boundaries; include adversarial cases. Reuse trustworthy implementations when appropriate. Invent only when composition or existing libraries cannot meet the contract.
-7. **Choose and ship.** Record why it wins, its limits, fallback and migration plan. Preserve observable behavior; validate against an independent reference. For durable data, test interrupted publication, corruption, compatibility and recovery. No unmeasured speed claims.
+7. **Choose and ship.** Record why it wins, its limits and its migration plan; the structure it replaces is removed, not kept as a fallback. Preserve observable behavior; validate against an independent reference. For durable data, test interrupted publication, corruption, compatibility and recovery. No unmeasured speed claims.
 
 ## Representation doctrine
 
@@ -31,7 +31,7 @@ The representation is the algorithm. Design for bytes moved, dependent loads, pa
 
 This skill is maintained here and does not ship. Where its general advice and the repository's rules disagree, the rules win; correct a line here when a measurement proves it wrong.
 
-One implementation: a structure replaces the one that answers the same question, and a missing or stale record is reported as absent, never answered by a fallback path. Performance is earned as `.agents/references/positions.md` § Speed and size says. Before you design a representation, find the one already there: `yarn variance ask search --query <what it stores>` and `ask symbol`, as `AGENTS.md` says. Read the on-disk formats and their readers; measure on the workload that hurts. What exists is evidence, not a decision: judge it by the contract, and change it rather than adding a second structure for the same answer.
+One implementation: a structure replaces the one that answers the same question, and a missing or stale record is reported as absent, never answered by a fallback path. Files are published through the existing write-and-rename writers such as `packages/sense/native/src/log.rs`, not a new one. Performance is earned as `.agents/references/positions.md` § Speed and size says. Before you design a representation, find the one already there: `yarn variance ask search --query <what it stores>` and `ask symbol`, as `AGENTS.md` says. Read the on-disk formats and their readers; measure on the workload that hurts. What exists is evidence, not a decision: judge it by the contract, and change it rather than adding a second structure for the same answer.
 
 ## Load references selectively
 

@@ -14,7 +14,7 @@ Design a format, not a memory dump. Example: fixed header (magic, version, featu
 
 ## I/O and locality
 
-Compare mmap, pread/buffered I/O, explicit caching and asynchronous batched reads where supported. mmap avoids explicit copying in many cases, but page faults, page tables, eviction and random I/O remain. A warm page cache is not a cold disk benchmark. Measure major/minor faults, bytes read, RSS/PSS where available, latency under memory pressure, and OS differences. Group frequently co-accessed blocks; use sparse directories to avoid loading huge indexes. Choose page/block size from access and compression granularity, not just hardware page size. Prefetch only when predictability and bandwidth justify it.
+Compare mmap, pread/buffered I/O, explicit caching and asynchronous batched reads where supported. mmap avoids explicit copying in many cases, but page faults, page tables, eviction and random I/O remain. A warm page cache is not a cold disk benchmark. Measure major/minor faults, bytes read, footprint as `extreme-rust`'s `references/measurement.md` reads it, latency under memory pressure, and OS differences. Group frequently co-accessed blocks; use sparse directories to avoid loading huge indexes. Choose page/block size from access and compression granularity, not just hardware page size. Prefetch only when predictability and bandwidth justify it.
 
 ## Publication and recovery
 

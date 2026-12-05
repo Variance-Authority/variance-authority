@@ -6,7 +6,7 @@ For a corpus of files, compare full SIMD scan, per-file gram filter, transposed 
 
 Bloom filter with m bits, n insertions and k hashes has approximate false-positive rate (1-exp(-kn/m))^k under ideal independent uniform hashing; k≈(m/n)ln2. At 1% false positives the ideal budget is about 9.6 bits/key. Actual query false positives can be correlated, especially with overlapping grams. Blocked Bloom trades some statistical efficiency for locality. XOR/binary fuse filters are static and can have construction retries; Cuckoo/quotient filters support certain updates but have capacity and deletion constraints. Never clear bits in a standard Bloom filter to delete an item.
 
-Normalize index and query identically, including case, Unicode and path rules. Split literal substrings into mandatory grams, deduplicate and intersect rarest first. Queries shorter than gram size, regex alternation, optional terms, fuzzy matches and normalization expansions require a conservative planner or scan fallback. No false negatives. Verify exact matching on authoritative content at the correct snapshot. Dirty overlays must shadow stale base entries and include new content even before indexing finishes.
+Normalize content in index and query identically, as the product's contract says; compare paths byte for byte. Split literal substrings into mandatory grams, deduplicate and intersect rarest first. Queries shorter than gram size, regex alternation, optional terms, fuzzy matches and normalization expansions prune nothing: the gate only removes candidates, and the exact check of what survives is the one answer, whether it pruned or not. No false negatives. Verify exact matching on authoritative content at the correct snapshot. Dirty overlays must shadow stale base entries and include new content even before indexing finishes.
 
 ## Dictionaries and postings
 
@@ -20,6 +20,6 @@ Estimate candidate cardinality, block/page touches, decompression and verificati
 
 ## Experiment template
 
-This repository already keeps a grep index with a signature per file, and source questions read a published index; find their code and measure them first, so a candidate replaces or extends what exists.
+This repository already keeps a grep index with a signature per file, and source questions read a published index; find their code (`packages/sense/native/src/grep_file_index.rs`) and measure them first, so a candidate replaces or extends what exists.
 
 Compare existing search with per-file blocked Bloom, transposed dense gram bitsets and adaptive inverted postings. Include short terms, rare identifiers, common substrings, case variants, dirty files, deleted files, and untracked files according to the product contract. Record indexed bytes/file, build/update time, candidate count, files opened, verified bytes, cold/warm p99 and exact recall. Choose a hybrid only if its incremental maintenance and query crossover justify it.
