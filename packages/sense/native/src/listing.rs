@@ -13,6 +13,7 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 
 use crate::emitted::is_config;
@@ -122,6 +123,15 @@ impl Listing {
 
     fn regular(&self, at: u32) -> bool {
         self.regular.get(at as usize).copied().unwrap_or(false)
+    }
+
+    /// Whether git lists a file or a directory at a spelling `asked` holds,
+    /// or did not answer for the tree.
+    pub(crate) fn lists_any(&self, asked: impl Fn(&str) -> bool + Sync + Send) -> bool {
+        if !self.real.contains("") {
+            return true;
+        }
+        self.files.par_iter().map(|(path, _)| path.as_str()).chain(self.real.par_iter().map(String::as_str)).any(asked)
     }
 
     /// What git lists at a path spelled from the root, `/` between its

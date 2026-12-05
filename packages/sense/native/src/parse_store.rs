@@ -106,27 +106,28 @@ impl Stores {
     /// Add to the first store each of `read`, as `(digest, way, parse)`, that
     /// none of the stores holds. A store not written costs the next root a
     /// parse, never an answer, so a failed write is dropped.
-    pub(crate) fn add_unheld<'r>(&self, opened: &Opened, read: impl Iterator<Item = (&'r str, String, &'r Read)>) {
-        let mut rows: Vec<(String, &Read)> =
+    pub(crate) fn add_unheld<'r, P: ParseRow>(&self, opened: &Opened, read: impl Iterator<Item = (&'r str, String, P)>) {
+        let mut rows: Vec<(String, P)> =
             read.filter(|(digest, way, _)| !opened.holds(digest, way)).map(|(digest, way, read)| (key(digest, &way), read)).collect();
         rows.sort_by(|left, right| code_unit(&left.0, &right.0));
         rows.dedup_by(|left, right| left.0 == right.0);
-        let rows: Vec<(&str, &Read)> = rows.iter().map(|(key, read)| (key.as_str(), *read)).collect();
+        let rows: Vec<(&str, &P)> = rows.iter().map(|(key, read)| (key.as_str(), read)).collect();
         let _ = self.append(&rows);
     }
 }
 
-/// A parse an update writes into the index: read now, or copied from a store as it lies there.
+/// A parse an index is written with: read now, or copied as it lies in an
+/// encoded segment — a store's, or a run an update encoded as it read.
 pub(crate) enum Parse<'r, 's, 'a> {
     Read(&'r Read),
-    Kept(ParseView<'s, 'a>),
+    View(ParseView<'s, 'a>),
 }
 
 macro_rules! either {
     ($self:ident, $row:ident => $body:expr) => {
         match $self {
             Parse::Read($row) => $body,
-            Parse::Kept($row) => $body,
+            Parse::View($row) => $body,
         }
     };
 }
@@ -188,11 +189,11 @@ fn opened(chain: &Chain) -> Vec<Layer<'_>> {
 
 impl<'r, 's, 'c> Parse<'r, 's, 'c> {
     /// The keyed parse a walk's row of `file` puts in the index it publishes:
-    /// the store's, whole, when the store answered it (`kept`), else the one
-    /// read now. `None` when the store no longer holds a kept row.
-    pub(crate) fn of(store: Option<&'s Opened<'c>>, digest: &str, file: &str, kept: bool, read: &'r Read) -> Option<(String, Self)> {
+    /// the store's, whole, when the store answered it (`kept`), else `fresh`,
+    /// the one parsed now. `None` when the store no longer holds a kept row.
+    pub(crate) fn of(store: Option<&'s Opened<'c>>, digest: &str, file: &str, kept: bool, fresh: Option<Self>) -> Option<(String, Self)> {
         let way = crate::index::way(file);
-        let parse = if kept { Parse::Kept(store?.view(digest, &way)?) } else { Parse::Read(read) };
+        let parse = if kept { Parse::View(store?.view(digest, &way)?) } else { fresh? };
         Some((key(digest, &way), parse))
     }
 }

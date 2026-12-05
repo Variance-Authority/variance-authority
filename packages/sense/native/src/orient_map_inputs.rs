@@ -119,6 +119,6 @@ impl<'a> Notes<'a> {
         let seen = self.seen.as_ref()?;
         let attributes = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed, attributes })
+        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes })
     }
 }

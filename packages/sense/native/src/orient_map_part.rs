@@ -12,8 +12,9 @@
 //! a manifest's declared names moved; when none did, the pages stand and only
 //! the closures each package's place carries, and whether its manifest offers
 //! any of its files, are written again. The map is one file, so any page that
-//! moved rewrites it; the state is rewritten only when what it holds moved. The basis (`orient_map_head.rs`) takes the new
-//! working rows and blobs, and the head is written last.
+//! moved rewrites it; the state is rewritten only when what it holds moved.
+//! The basis (`orient_map_head.rs`) takes the new working rows and blobs, and
+//! the head is written last.
 //!
 //! A file added to a package or deleted from one moves the counted files: the
 //! graph is numbered again around it, and the files whose records import it
@@ -161,15 +162,15 @@ impl From<String> for Stop {
 
 /// The map updated from the head's fold to the chain, when everything that
 /// moved is something an update carries; otherwise why not, and the map is
-/// folded whole. `answered` holds the questions the fold's resolve asked of
-/// git's listing that it answers otherwise now: the entries are resolved again.
+/// folded whole. `answered` says git's listing answers a question the fold's
+/// resolve asked of it otherwise now: the entries are resolved again.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     index: &str,
     root: &str,
     head: Head,
     basis: Basis,
-    answered: &[crate::publication_inputs::Asked],
+    answered: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -193,7 +194,7 @@ fn updated(
     root: &str,
     mut head: Head,
     mut basis: Basis,
-    answered: &[crate::publication_inputs::Asked],
+    answered: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -212,7 +213,7 @@ fn updated(
     }
     let digest = crate::help_store::graph_digest(chain.published());
     (basis.rows, basis.manifests, basis.tracked) = (now, Some(manifests.to_vec()), Some(tracked));
-    if moved.is_empty() && manifested.is_empty() && answered.is_empty() {
+    if moved.is_empty() && manifested.is_empty() && !answered {
         head.content = crate::index_chain::content_identity(chain.published());
         return Ok(super::written::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }

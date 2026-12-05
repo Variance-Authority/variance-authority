@@ -22,6 +22,10 @@ use crate::world::World;
 
 use super::neighbours::Neighbours;
 
+#[path = "batch_walk_slices.rs"]
+mod slices;
+use slices::read_resolved;
+
 /// Threads resolving a slice: every core. Resolving waits on the filesystem
 /// as much as it computes, and on Kibana six threads left 0.5 s of a cold
 /// index on the table that ten, twelve and sixteen all took back.
@@ -67,18 +71,11 @@ impl Reached {
 /// A parse the caller keeps for a file, by Git's name for its content and its path.
 pub(crate) type Kept<'k> = &'k (dyn Fn(&str, &str) -> Option<crate::read::Read> + Sync);
 
-/// The walk itself, shared by the batch that crosses as columns, the graph
-/// that stays on this side (`graph_index.rs`) and a warm update, so none can
-/// reach a different closure. It does not enter a target `held` names: the
-/// seeds are read whatever they are, and the files the caller already holds a
-/// record for are the boundary of what a warm update has to open
-/// (`source_update.rs`). A file whose content `kept` answers reuses its parse
-/// after validating the working bytes for a Git identity. `world` is the caller's, built once per run
-/// over the same tree ([`neighbours`](super::neighbours)), so a warm update
-/// that walks round after round builds Rust's module tree, and parses every
-/// `.rs` file for it, once rather than every round. The tree is built before
-/// the wave that needs it is read, and the wave takes the files it read from
-/// `read`, so a cold walk parses each `.rs` file once.
+/// [`walk_settled`], keeping every read: the batch that crosses as columns
+/// (`batch.rs`) and the graph that stays on this side (`graph_index.rs`).
+// FIXME: both hold every wave's answers, declarations included, until the
+// parse segment is encoded after the walk; settling each slice as it is
+// resolved, as a warm update does (`source_update_runs.rs`), would bound it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_beyond(
     options: GraphOptions,
@@ -92,6 +89,67 @@ pub(crate) fn walk_beyond(
     from_blob: &FromBlob,
     store: &TreeObjects,
 ) -> Walked {
+    let every = |slice: Slice| -> Vec<(String, Answer, bool, Reached)> {
+        let Slice { identities, read, kept, targets, .. } = slice;
+        identities.into_iter().zip(read).zip(kept).zip(targets).map(|(((identity, read), kept), targets)| (identity, read, *kept, targets)).collect()
+    };
+    let WalkedRows { files, rows } = walk_settled(options, at, tree_oids, listing, world, read_by_world, held, kept, from_blob, store, every);
+    let mut walked = Walked { files, identities: Vec::new(), read: Vec::new(), targets: Vec::new(), kept: Vec::new() };
+    for (identity, answer, kept, targets) in rows {
+        walked.identities.push(identity);
+        walked.read.push(answer);
+        walked.kept.push(kept);
+        walked.targets.push(targets);
+    }
+    walked
+}
+
+/// One slice of a wave, read and resolved, handed to the caller of
+/// [`walk_settled`] before the next slice is: its files, the digest each row is
+/// named by, what was read, whether `kept` answered it, and its targets.
+pub(crate) struct Slice<'s> {
+    pub files: &'s [String],
+    pub identities: Vec<String>,
+    pub read: Vec<Answer>,
+    pub kept: &'s [bool],
+    pub targets: Vec<Reached>,
+}
+
+/// What [`walk_settled`] walked: one row per file as the caller settled it.
+pub(crate) struct WalkedRows<S> {
+    pub files: Vec<String>,
+    pub rows: Vec<S>,
+}
+
+/// The walk itself, shared by the batch that crosses as columns, the graph
+/// that stays on this side (`graph_index.rs`) and a warm update, so none can
+/// reach a different closure. Each slice's answers are handed to `settle` as
+/// soon as they are resolved, and only what it returns is kept, one row per
+/// file, so a caller that keeps less than the reads holds a slice of them at a
+/// time rather than the closure's. It does not enter a target `held` names: the
+/// seeds are read whatever they are, and the files the caller already holds a
+/// record for are the boundary of what a warm update has to open
+/// (`source_update.rs`). A file whose content `kept` answers reuses its parse
+/// after validating the working bytes for a Git identity. `world` is the caller's, built once per run
+/// over the same tree ([`neighbours`](super::neighbours)), so a warm update
+/// that walks round after round builds Rust's module tree, and parses every
+/// `.rs` file for it, once rather than every round. The tree is built before
+/// the wave that needs it is read, and the wave takes the files it read from
+/// `read`, so a cold walk parses each `.rs` file once.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walk_settled<S: Send>(
+    options: GraphOptions,
+    at: &HashMap<String, u32>,
+    tree_oids: &[Oid],
+    listing: Arc<Listing>,
+    world: &World,
+    read_by_world: &Neighbours,
+    held: &dyn Fn(&str) -> bool,
+    kept: Kept,
+    from_blob: &FromBlob,
+    store: &TreeObjects,
+    settle: impl Fn(Slice) -> Vec<S> + Sync,
+) -> WalkedRows<S> {
     let GraphOptions {
         root,
         seeds,
@@ -105,10 +163,7 @@ pub(crate) fn walk_beyond(
     let root_path = root_path.as_path();
     let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, Some(listing)));
     let mut files = Vec::new();
-    let mut read = Vec::new();
-    let mut targets = Vec::new();
-    let mut identities = Vec::new();
-    let mut answered = Vec::new();
+    let mut rows = Vec::new();
     let mut queue = Vec::new();
     let mut seen = HashSet::with_capacity(seeds.len() * 2);
     for file in seeds {
@@ -137,10 +192,6 @@ pub(crate) fn walk_beyond(
         // come out of the same parse: `ask symbol` reads them from the rows this
         // walk publishes, and a walk that left them out answered a checkout of
         // ten thousand modules as if it declared nothing.
-        // FIXME: every wave's answers, declarations included, are held until the
-        // parse segment is encoded after the walk, so a cold index of 288k paths
-        // peaks near 3.3 GB against a 600 MB read ceiling; encoding each wave as
-        // it is read would bound it.
         crate::stages::summed(crate::stages::Sum::Index, || world.prewarm(wave.iter().filter_map(|file| language_of(file))));
         let reading = |slice: &[String], oids| {
             read_by_world.first(slice, oids, |unread, oids| {
@@ -148,61 +199,29 @@ pub(crate) fn walk_beyond(
             })
         };
         let resolving = |slice: &[String], read: &[Answer]| resolve_all(root_path, slice, read, &resolvers, world, Some(at));
-        let (opened, wave_kept, resolved) = read_resolved(&wave, SLICE, oids, reading, resolving);
-        answered.extend(wave_kept);
-        for target in resolved.iter().flat_map(Reached::all) {
-            if language_of(target).is_some() && !held(target) && seen.insert(target.clone()) {
-                queue.push(target.clone());
+        // The targets go to `settle` with the slice; the walk keeps only the readable files they reach.
+        let settling = |start: usize, files: &[String], read: Vec<Answer>, kept: &[bool], targets: Vec<Reached>| {
+            let reaches: Vec<String> = targets.iter().flat_map(Reached::all).filter(|target| language_of(target).is_some()).cloned().collect();
+            let identities = wave_identities[start..start + files.len()]
+                .iter()
+                .zip(&read)
+                .map(|(identity, (_, digest, _))| identity.clone().unwrap_or_else(|| digest.clone()))
+                .collect();
+            let rows = settle(Slice { files, identities, read, kept, targets });
+            debug_assert_eq!(rows.len(), files.len(), "settle keeps one row per file");
+            (rows, reaches)
+        };
+        for (settled, reaches) in read_resolved(&wave, SLICE, oids, reading, resolving, settling) {
+            for target in reaches {
+                if !held(&target) && seen.insert(target.clone()) {
+                    queue.push(target);
+                }
             }
+            rows.extend(settled);
         }
         files.extend(wave);
-        identities.extend(
-            wave_identities
-                .into_iter()
-                .zip(&opened)
-                .map(|(identity, (_, digest, _))| identity.unwrap_or_else(|| digest.clone())),
-        );
-        read.extend(opened);
-        targets.extend(resolved);
     }
-    Walked { files, identities, read, targets, kept: answered }
-}
-
-/// Reads `wave` `slice` files at a time and resolves each slice while the next is read.
-/// Reads parse on the cores and resolves wait on the file system's path lookups, so
-/// neither waits for the other's whole wave; the rows keep the wave's order.
-fn read_resolved<'w, R, T>(
-    wave: &'w [String],
-    slice: usize,
-    oids: Vec<Option<Oid>>,
-    reading: impl Fn(&'w [String], Vec<Option<Oid>>) -> (Vec<R>, Vec<bool>),
-    resolving: impl Fn(&'w [String], &[R]) -> Vec<T> + Sync,
-) -> (Vec<R>, Vec<bool>, Vec<T>)
-where
-    R: Send + Sync,
-    T: Send,
-{
-    let (mut read, mut answered, mut targets) =
-        (Vec::with_capacity(wave.len()), Vec::with_capacity(wave.len()), Vec::with_capacity(wave.len()));
-    let (mut slices, mut oids) = (wave.chunks(slice.max(1)), oids.into_iter());
-    let mut previous: Option<(&'w [String], Vec<R>)> = None;
-    loop {
-        let next = slices.next();
-        if next.is_none() && previous.is_none() {
-            return (read, answered, targets);
-        }
-        let (fresh, resolved) = std::thread::scope(|scope| {
-            let resolving = previous.as_ref().map(|(files, rows)| scope.spawn(|| resolving(files, rows)));
-            let fresh = next.map(|files| (files, reading(files, oids.by_ref().take(files.len()).collect())));
-            (fresh, resolving.map(|thread| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
-        });
-        read.extend(previous.take().map(|(_, rows)| rows).into_iter().flatten());
-        targets.extend(resolved.into_iter().flatten());
-        if let Some((files, (rows, kept))) = fresh {
-            answered.extend(kept);
-            previous = Some((files, rows));
-        }
-    }
+    WalkedRows { files, rows }
 }
 
 /// Read `files` from Git, answering from `kept` every tracked one whose

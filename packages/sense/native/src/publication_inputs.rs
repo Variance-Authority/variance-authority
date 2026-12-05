@@ -7,7 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dashmap::DashMap;
+use dashmap::{DashMap, DashSet};
 use rustc_hash::FxBuildHasher;
 
 use rayon::prelude::*;
@@ -261,6 +261,7 @@ pub(crate) struct Asked { pub path: String, pub question: char, pub answer: Stri
 pub(crate) struct Seen {
     disk: DashMap<(PathBuf, Look), State, FxBuildHasher>,
     listed: DashMap<(PathBuf, char), String, FxBuildHasher>,
+    unlisted: DashSet<u64, FxBuildHasher>,
 }
 
 impl Seen {
@@ -285,6 +286,18 @@ impl Seen {
         self.listed.entry(key).or_insert_with(answer);
     }
 
+    /// The listing listed nothing at `spelled`, spelled from its root.
+    pub(crate) fn unlisted(&self, spelled: &str) {
+        self.unlisted.insert(Unlisted::of(spelled));
+    }
+
+    /// Every spelling the listing listed nothing at, as a keep compares them.
+    pub(crate) fn taken_unlisted(&self) -> Unlisted {
+        let mut digests: Vec<u64> = self.unlisted.iter().map(|digest| *digest).collect();
+        digests.sort_unstable();
+        Unlisted(digests)
+    }
+
     /// The paths read or listed whole, as they were asked for.
     pub(crate) fn read_whole(&self) -> Vec<PathBuf> {
         self.disk.iter().filter(|seen| seen.key().1 == Look::Whole).map(|seen| seen.key().0.clone()).collect()
@@ -304,6 +317,73 @@ impl Seen {
         let mut listed: Vec<Asked> = self.listed.iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
         listed.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));
         (disk, listed)
+    }
+}
+
+/// The spellings a fresh path asked git's listing for and found nothing
+/// listed at, each kept as a 64-bit digest ([`Unlisted::of`]), ascending. It is
+/// the answer most questions get, so a keep asks whether the listing lists any
+/// of them now rather than asking each again. A listed path that shares a
+/// spelling's digest costs an update on each keep after git's paths move,
+/// never a kept map that should have moved. Written as
+/// one string of sixteen hex digits per spelling.
+#[derive(Default, Debug, PartialEq)]
+pub(crate) struct Unlisted(Vec<u64>);
+
+impl Unlisted {
+    /// The digest of `spelled`: the first eight bytes of its SHA-256, so a set
+    /// one build wrote is read alike by the next.
+    pub(crate) fn of(spelled: &str) -> u64 {
+        use sha2::Digest;
+        let digest = sha2::Sha256::digest(spelled.as_bytes());
+        u64::from_be_bytes(digest[..8].try_into().expect("a SHA-256 holds eight bytes"))
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether `spelled` is one the set was asked for, or shares its digest.
+    pub(crate) fn holds(&self, spelled: &str) -> bool {
+        self.0.binary_search(&Self::of(spelled)).is_ok()
+    }
+}
+
+impl Serialize for Unlisted {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        struct Hex<'a>(&'a [u64]);
+        impl std::fmt::Display for Hex<'_> {
+            fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.iter().try_for_each(|digest| write!(out, "{digest:016x}"))
+            }
+        }
+        serializer.collect_str(&Hex(&self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Unlisted {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Digests;
+        impl serde::de::Visitor<'_> for Digests {
+            type Value = Unlisted;
+            fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                out.write_str("sixteen hex digits per digest")
+            }
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Unlisted, E> {
+                let digit = |byte: &u8| byte.is_ascii_hexdigit();
+                if text.len() % 16 != 0 || !text.as_bytes().iter().all(digit) {
+                    return Err(E::custom("the unlisted spellings are not sixteen hex digits each"));
+                }
+                // Every byte is a hex digit, so each chunk is one digest.
+                let digests: Vec<u64> = text.as_bytes().chunks(16).map(|chunk| u64::from_str_radix(std::str::from_utf8(chunk).expect("ascii"), 16).expect("hex")).collect();
+                // `holds` searches by halves, so a set out of order would miss a digest it holds.
+                if digests.windows(2).any(|pair| pair[0] >= pair[1]) {
+                    return Err(E::custom("the unlisted spellings are not in ascending order"));
+                }
+                Ok(Unlisted(digests))
+            }
+        }
+        deserializer.deserialize_str(Digests)
     }
 }
 
