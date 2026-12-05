@@ -145,6 +145,11 @@ export function recordedEnds(record: Uint8Array, file: string, name: string): Re
   return { id: held.id, attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? UNREPORTED), ...files };
 }
 
+/** The names of the cases declared in `file` that `record` holds, in code-unit order: how the record spells each, `<describe> > <title>` for a case inside a `describe`. */
+export function recordedNames(record: Uint8Array, file: string): readonly string[] {
+  return [...new Set(decodeExecutionTests(record).filter((test) => test.file === file).map((test) => test.name))].sort(codeUnitOrder);
+}
+
 /**
  * `retriedIn`, with the record's cases already decoded by a caller that counts
  * them too, in code-unit order of path and then of name. The section keeps the

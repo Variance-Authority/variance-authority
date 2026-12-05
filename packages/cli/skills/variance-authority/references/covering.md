@@ -572,7 +572,7 @@ line of the assertion that reads what the region produces:
 
 ```bash
 variance grow --file src/checkout/total.ts --closes 4ff790cad4 \
-  --test src/checkout/total.test.ts:'refunds a voided line' \
+  --test 'src/checkout/total.test.ts:total > refunds a voided line' \
   --cites src/checkout/total.test.ts:42
 ```
 
@@ -580,11 +580,15 @@ The answer is `accepted` or `rejected` with one reason, read from the record
 and the test file. Nothing runs. The id is looked up in the area as `grow`
 named it, before this test and any other test of its package entered the
 region, so take the same `--file`, `--since` or `--function` you asked `grow`
-with. The reasons, in the order they are checked:
+with. `--test` names the case as the record does, `<describe> > <title>` for
+a case inside a `describe`. The reasons, in the order they are checked:
 
+- the record holds no case by that name: the answer names the recorded cases
+  of the test file whose names end in `> ` and the name asked, or else one a
+  typo away. With none, run the case first. This is checked before the refusal
+  of a region another own test enters, below;
 - the region is an observability hole: no test can see what it does until it
   is exposed, so expose it first and then write the test;
-- the record holds no such case: run it first;
 - no `--cites`, or a cited line outside the test's own `it`;
 - the record does not show the test entering the region;
 - the test belongs to another package, and `grow` counts only the region's own;
@@ -612,5 +616,7 @@ the test and after it. `accepted` says the test ran the region and ended as
 its move requires, and, as with every row, not that it checks the result.
 Whether the cited line truly reads the region is your claim. The answer prints it and
 checks only that it lies inside the test. A rejected test exits `1`. Delete it
-or change it, run it, and ask again.
+or change it, run it, and ask again. Two claims are refused before any verdict,
+at exit `2` with nothing on stdout: an id no region of the area has, and a
+region another own test of its package already enters.
 

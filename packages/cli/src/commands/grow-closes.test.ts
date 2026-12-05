@@ -232,6 +232,28 @@ describe('variance grow --closes, the rules', () => {
     expect(code).toBe(1);
   });
 
+  it('rejects a name the record does not hold as unrecorded, not as guarded, on a region an own test already enters', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const { code, verdict, err } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:no such case at all`, '--cites', `${OWN}:10`]);
+
+    expect(err).toBe('');
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unrecorded', test: { name: 'no such case at all' } });
+    expect(code).toBe(1);
+  });
+
+  it('names the recorded case of the file whose last segment is the bare title asked, for a case recorded inside a describe', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const index = recorded({ refunds: 'refund' });
+    const described: GrowIndex = { ...index, tests: index.tests.map((test) => (test.id === 'r' ? { ...test, name: 'refund > refunds' } : test)) };
+    const root = await checkout({ suites: { unit: described }, payTest: TESTS });
+    const argv = ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const { code, out } = await grow(root, ...argv);
+
+    expect((await closesIn(root, argv)).verdict).toMatchObject({ verdict: 'rejected', reason: 'unrecorded', near: ['refund > refunds'] });
+    expect(out).toContain(`the record holds no case \`refunds\` in ${OWN}. It holds \`refund > refunds\`: a case inside a \`describe\` is named \`<describe> > <title>\`.`);
+    expect(code).toBe(1);
+  });
+
   it('rejects another package\'s test as foreign, which leaves the region unguarded on the next grow', async () => {
     const id = await idOf('refund', '--file', PAY);
     const index = recorded({});
@@ -414,7 +436,7 @@ describe('variance grow --closes, each reason as text and exit code', () => {
   const cases: readonly { reason: string; region: string; index: () => GrowIndex; argv: readonly string[]; attempts?: GrowCheckout['attempts']; options?: GrowCheckout; said: string; code: number }[] = [
     { reason: 'uncited', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: ['--file', PAY, '--test', `${OWN}:refunds`], said: 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.', code: 1 },
     { reason: 'outside', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: ['--file', PAY, '--test', `${OWN}:refunds`, '--cites', `${OWN}:6`], said: `${OWN}:6 is outside the test, which is ${OWN}:9-11.`, code: 1 },
-    { reason: 'unrecorded', region: 'refund', index: () => recorded({}), argv: ['--file', PAY, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`], said: `the record holds no case \`refunds later\` in ${OWN}. Run it so the record holds it.`, code: 1 },
+    { reason: 'unrecorded', region: 'refund', index: () => recorded({}), argv: ['--file', PAY, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`], said: `the record holds no case \`refunds later\` in ${OWN}, nor one named close to it. Run it so the record holds it, named as the record names a case inside a \`describe\`: \`<describe> > <title>\`.`, code: 1 },
     { reason: 'foreign', region: 'refund', index: foreign, argv: ['--file', PAY, '--test', 'packages/b/src/use.test.ts:uses fee', '--cites', 'packages/b/src/use.test.ts:5'], said: 'it is a test of another package, and `grow` counts only the region\'s own package\'s tests.', code: 1 },
     { reason: 'unknown, red', region: 'refund', index: () => recorded({ refunds: 'refund' }, { refunds: null }), argv: RED, said: 'the record does not say it failed.', code: 1 },
     { reason: 'unknown, pin', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, said: 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.', code: 1 },

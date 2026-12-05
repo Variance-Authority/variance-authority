@@ -40,7 +40,12 @@ function accepted(answer: GrowClosed): string {
 function because(reason: GrowRejection, answer: GrowClosed): string {
   const { body, cites, test } = answer;
   switch (reason) {
-    case 'unrecorded': return `the record holds no case \`${test.name}\` in ${test.file}. Run it so the record holds it.`;
+    case 'unrecorded': {
+      const near = answer.near ?? [];
+      return near.length === 0
+        ? `the record holds no case \`${test.name}\` in ${test.file}, nor one named close to it. Run it so the record holds it, named as the record names a case inside a \`describe\`: \`<describe> > <title>\`.`
+        : `the record holds no case \`${test.name}\` in ${test.file}. It holds ${near.map((name) => `\`${name}\``).join(', ')}: a case inside a \`describe\` is named \`<describe> > <title>\`.`;
+    }
     case 'uncited':
       return cites === undefined
         ? 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.'
