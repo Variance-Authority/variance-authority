@@ -120,10 +120,13 @@ runs:
           echo "current=true" >> "$GITHUB_OUTPUT"
         fi
 
+    # Read on every run, written by a push to `main` alone (the last step):
+    # a pull request, a merge group or a dispatch restores what `main` built
+    # and leaves nothing for another run to restore.
     - name: restore the native scanner
       id: cache
       if: steps.download.outcome != 'success' && steps.current.outputs.current != 'true'
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: |
           packages/sense/npm/*/scan.node
@@ -137,7 +140,8 @@ runs:
     # compiler, manifests, lockfiles and build flags; libc separates the host
     # from containers with a different linker floor. Native-test jobs keep
     # their debug dependencies separately, so a release-only producer cannot
-    # win a save race and discard them. Cargo owns freshness.
+    # win a save race and discard them. Cargo owns freshness. Only a push to
+    # `main` saves, so a pull request restores `main`'s and writes nothing.
     - name: restore Cargo compilation
       if: (steps.cache.outputs.cache-hit != 'true' && steps.download.outcome != 'success' && steps.current.outputs.current != 'true') || inputs.native-tests == 'true'
       uses: Swatinem/rust-cache@v2
@@ -146,6 +150,7 @@ runs:
         shared-key: sense-${{ runner.os }}-${{ runner.arch }}-libc-${{ steps.native.outputs.libc }}-tests-${{ inputs.native-tests }}
         cache-on-failure: 'true'
         cache-bin: 'false'
+        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
     # The linker for a target's glibc floor, which build.mjs refuses to build
     # without in CI. Only when build.mjs says it will compile: it owns the
@@ -171,3 +176,18 @@ runs:
     - name: build
       shell: bash
       run: yarn build
+
+    # The binary `yarn build` compiled, saved under the key restored above.
+    # Only a push to `main` writes it, and only when nothing was restored or
+    # downloaded: the key names the compiled inputs, so an entry is never
+    # replaced, and a pull request's binary never reaches another ref.
+    - name: save the native scanner
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          packages/sense/npm/*/scan.node
+          packages/sense/npm/*/scan.node.tree
+          packages/sense/npm/*/variance.exe
+          packages/sense/npm/*/variance.exe.tree
+        key: ${{ steps.native.outputs.key }}
