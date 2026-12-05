@@ -27,7 +27,7 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::acquire::{declined_for_size, still_too_large, LARGEST_FILE};
-use crate::batch::{neighbours, texting, walk_beyond, GraphOptions, Neighbours, Walked};
+use crate::batch::{neighbours, texting, walk_settled, GraphOptions, Neighbours, WalkedRows};
 use crate::chain_lookup::{fold, held_parses, At};
 use crate::compact::{merged, Layer};
 use crate::emitted::Listing;
@@ -40,7 +40,7 @@ use crate::order::code_unit;
 use crate::package_graph::names_object;
 use crate::parse_store::{self, Parse, Stores};
 use crate::read::Read;
-use crate::record::{built, Indexed, Settling};
+use crate::record::{Indexed, Settling};
 use crate::world::World;
 
 #[path = "source_update_reach.rs"]
@@ -49,6 +49,9 @@ use reach::Reached;
 #[path = "source_update_seed.rs"]
 mod seed;
 
+#[path = "source_update_runs.rs"]
+mod runs;
+use runs::{Place, Runs};
 #[path = "source_update_types.rs"]
 mod types;
 pub use types::{OtherIndex, UpdateOptions, Updated};
@@ -78,7 +81,10 @@ pub(crate) struct Tree<'t> {
 struct Row {
     indexed: Indexed,
     identity: String,
-    read: Read,
+    /// Where its parse lies among the runs, when it was parsed here.
+    parse: Option<Place>,
+    /// What `ask grep` rules the file out by, kept apart from the parse the run holds.
+    signature: Option<Vec<u32>>,
     parsed: bool,
     /// Answered by a store rather than read.
     kept: bool,
@@ -190,6 +196,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
 
     let readable: FxHashSet<String> = o.readable.into_iter().collect();
     let mut walked: FxHashMap<String, Row> = FxHashMap::default();
+    let runs = Runs::default();
     let mut reached = Reached::from(tree.seeds, valid.len());
     let mut settled: Option<(HashSet<String>, HashSet<String>, HashSet<String>)> = None;
     // One world for every round: what it builds over the tree (Rust's module
@@ -213,7 +220,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
                 directories.keys().cloned().collect(),
             )
         });
-        let Walked { files, identities, read, targets, kept: answered } = walk_beyond(
+        let settling = Settling { builtins, code, remembering: true, directories: dirs };
+        let WalkedRows { files, rows } = walk_settled(
             GraphOptions {
                 root: o.root.clone(),
                 seeds: need.clone(),
@@ -232,20 +240,9 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             &kept,
             tree.from_blob,
             tree.store,
+            |slice| runs::settled(slice, &settling, &runs),
         );
-        let settling = Settling { builtins, code, remembering: true, directories: dirs };
         let before = walked.len();
-        let rows: Vec<Row> = files
-            .par_iter()
-            .zip(identities.into_par_iter())
-            .zip(read.into_par_iter())
-            .zip(targets.par_iter())
-            .zip(answered.into_par_iter())
-            .map(|((((file, identity), (read, _, outcome)), targets), kept)| {
-                let indexed = built(file, &identity, &read, outcome, targets, &settling);
-                Row { indexed, identity, read, parsed: outcome.parsed(), kept }
-            })
-            .collect();
         walked.extend(files.into_iter().zip(rows));
         // What was needed is walked on from: a file the walk did not build would be walked for again, forever.
         if let Some(file) = need.iter().find(|file| !walked.contains_key(file.as_str())).or(need.first().filter(|_| walked.len() == before)) {
@@ -255,6 +252,9 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     }
 
     walking.end();
+    // The runs, opened in place: every parse this update writes is copied from them.
+    let runs = runs.into_inner();
+    let opened: Vec<Layer> = runs.iter().map(|bytes| Layer::open(bytes)).collect::<Result<_, _>>().map_err(fail)?;
     let recording = crate::stages::start("records", &crate::stages::NONE);
     let files = (reached.old.len() + reached.new.len()) as u32;
     let reread = reached.new.len() as u32;
@@ -291,21 +291,27 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
 
     // Parses: a key is kept while some reached record names it. Only the digests
     // that moved can have lost their last user, so those are the ones looked at.
+    // A row with a place was parsed anew here (`runs::settled` decides which);
+    // one without is the store's, when the store answered it.
     let fresh: Vec<(String, Parse)> = reached
         .new
         .iter()
         .map(|file| (file, &walked[file.as_str()]))
-        .filter(|(_, row)| row.parsed && !row.identity.is_empty())
-        .filter_map(|(file, row)| Parse::of(Some(&store), &row.identity, file, row.kept, &row.read))
+        .filter_map(|(file, row)| match row.parse {
+            Some(place) => Parse::of(Some(&store), &row.identity, file, false, Some(Parse::View(runs::view(&opened, place)))),
+            None if row.kept && row.parsed && !row.identity.is_empty() => Parse::of(Some(&store), &row.identity, file, true, None),
+            None => None,
+        })
         .collect();
     // What this update parsed of the blob it is named by that no store holds, for every root after it.
     let parsed_here = reached.new.iter().map(|file| (file, &walked[file.as_str()]));
-    let parsed_here = parsed_here.filter(|(file, row)| row.parsed && !row.kept && !row.identity.is_empty() && tree.from_blob.shares(&row.identity, &way(file)));
+    // A row with a place was parsed anew here (`runs::settled`).
+    let parsed_here = parsed_here.filter(|(file, row)| row.parse.is_some() && tree.from_blob.shares(&row.identity, &way(file)));
     // The store serves the next root and the index this one: neither reads the other, so they are written side by side, and write waits for both.
     let updated = std::thread::scope(|scope| {
         let storing = scope.spawn(|| {
-            stores.add_unheld(&store, parsed_here.clone().map(|(file, row)| (row.identity.as_str(), way(file), &row.read)));
-            crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.read.signature.as_deref())));
+            stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
+            crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
         });
         let mut interest: HashSet<&str> = retired.iter().filter_map(|(_, digest)| *digest).collect();
         interest.extend(reached.new.iter().map(|file| walked[file.as_str()].identity.as_str()).filter(|digest| !digest.is_empty()));
