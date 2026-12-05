@@ -110,8 +110,7 @@ function unknownOpening(unknown: readonly GrowRegion[]): string {
   const unread = unknown.filter((region) => region.unread !== undefined);
   if (unread.length === 0) return opening;
   const suites = [...new Set(unread.flatMap((region) => region.unread!.suites))].sort(codeUnitOrder);
-  const them = unread.length === unknown.length ? 'them' : `${unread.length} of them`;
-  return `${opening} No line of ${them} was read from ${suites.join(', ')}: ask again with --suite <the suite the test is written in> to place ${unread.length === 1 ? 'it' : 'them'}.`;
+  return `${opening} No line of ${unread.length} of them was read from ${suites.join(', ')}: ask again with --suite <the suite the test is written in> to place each.`;
 }
 
 /** The line `grow` ends on: how many regions, how many of each kind, and how many of them are observability holes. */
