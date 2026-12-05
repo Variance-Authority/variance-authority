@@ -193,7 +193,7 @@ pub(super) fn source_marker(source: &str) -> Vec<u8> {
     writer.bytes().to_vec()
 }
 
-fn open_layers(segments: &[Vec<u8>]) -> Option<Vec<Layer<'_>>> {
+fn open_layers(segments: &[crate::index_chain::Bytes]) -> Option<Vec<Layer<'_>>> {
     segments.iter().map(|bytes| Layer::open(bytes)).collect::<Result<Vec<_>, _>>().ok()
 }
 

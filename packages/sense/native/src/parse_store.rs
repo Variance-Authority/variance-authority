@@ -98,7 +98,7 @@ impl Stores {
         if chain.damaged() == 0 && readable == chain.segments.len() && (chain.references.len() < SEGMENTS || chain.dropped > 0) {
             return store.appended(&segment);
         }
-        let mut layers: Vec<&[u8]> = chain.segments.iter().take(readable).map(Vec::as_slice).collect();
+        let mut layers: Vec<&[u8]> = chain.segments.iter().take(readable).map(|segment| &segment[..]).collect();
         layers.push(&segment);
         store.rewritten(&compacted(&layers).map_err(std::io::Error::other)?)
     }
