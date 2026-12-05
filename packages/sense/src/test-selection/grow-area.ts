@@ -149,7 +149,7 @@ export interface GrowTest {
 
 /** The area as `variance grow` says it: the unguarded regions, the regions to read, and the cases they cite. */
 export interface GrowArea {
-  /** Ranked: a touched package first, then touched before neighbour before the rest, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. A hole is unwalked, its reach kept. */
+  /** Ranked: a touched package first, then touched before neighbour before the rest, then a touched region's module (its file) before another module, then the most foreign traffic, then the most parts; a region whose reach is not known after every known one. A hole is unwalked, its reach kept. */
   readonly unguarded: readonly GrowRegion[];
   readonly toRead: readonly GrowRegion[];
   /** Every case a region to read cites, once, in the order the regions first cite them, a neighbour's after every other row's. */
@@ -214,7 +214,10 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
   const cases = new Set(all.filter((row) => row.touched).flatMap((row) => row.callers!.map(declaredCaseKey)));
+  // The boundaries a hole sits inside: a touched region's package, and its module, the file. Role ranks between the
+  // two, so a hole that licenses no test under a change never outranks a neighbour of the package that licenses a pin.
   const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
+  const modules = new Set(kept.filter(touchedRow).map((row) => row.file));
 
   const unreadOf = (file: string): readonly string[] => [...new Set([
     ...ask.unread ?? [],
@@ -234,7 +237,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     if (row.kind === 'to-read') {
       const mine = row.callers!.filter((test) => own(test, row.file));
       regions.set(growId(row.file, row.key), { ...base, own: mine.length });
-      return { region: { ...base, own: mine.length }, home: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
+      return { region: { ...base, own: mine.length }, home: false, module: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
     const suites = unreadOf(row.file);
@@ -254,12 +257,12 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
       ...(unobserved === undefined ? { move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none' } : { move: 'expose', unobserved }),
     };
     regions.set(region.id!, region);
-    return { region, home: homes.has(packageOf(row.file).home), cited: [] };
+    return { region, home: homes.has(packageOf(row.file).home), module: modules.has(row.file), cited: [] };
   });
 
   const unguarded = said.filter((one) => one.region.kind !== 'to-read').sort((a, b) =>
     Number(a.region.kind === 'unknown') - Number(b.region.kind === 'unknown') || Number(b.home) - Number(a.home)
-    || ROLES.indexOf(a.region.role) - ROLES.indexOf(b.region.role)
+    || ROLES.indexOf(a.region.role) - ROLES.indexOf(b.region.role) || Number(b.module) - Number(a.module)
     || b.region.foreign.files - a.region.foreign.files || b.region.foreign.cases - a.region.foreign.cases
     || b.region.branches - a.region.branches || codeUnitOrder(a.region.file, b.region.file) || a.region.startLine - b.region.startLine);
   const toRead = said.filter((one) => one.region.kind === 'to-read').sort((a, b) =>

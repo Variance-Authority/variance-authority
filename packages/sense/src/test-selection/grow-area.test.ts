@@ -13,7 +13,7 @@ const region = (name: string, startLine: number, endLine: number, tests: readonl
   return { kind: 'function', name, startLine, endLine, tests: tests.map(called), stopped: [], address: `${name}\0${path}\0${1}`, ...rest };
 };
 
-const FILES = ['a/pay.ts', 'a/pay.test.ts', 'a/area.test.ts', 'a/split.test.ts', 'a/two.test.ts', 'b/use.test.ts', 'b/other.ts'];
+const FILES = ['a/pay.ts', 'a/fee.ts', 'a/pay.test.ts', 'a/area.test.ts', 'a/split.test.ts', 'a/two.test.ts', 'b/use.test.ts', 'b/other.ts', 'c/far.test.ts'];
 /** Each file's package: its manifest directory, and the name a reader is shown. */
 const packages = new Map(FILES.map((file) => [file, { home: file.split('/')[0]!, name: file.split('/')[0]! }]));
 const ask = { packages, limit: 3 };
@@ -252,6 +252,61 @@ describe('the regions an area holds, and what guards each', () => {
     ])], { ...ask, functions: ['pay'] });
 
     expect(answer.toRead.map((row) => [row.name, row.role, row.tests])).toEqual([['pay', 'touched', ['t1']], ['split', 'neighbour', ['t1', 't3']], ['table', 'area', ['t2']]]);
+  });
+
+  it('ranks a hole in a touched package above one across it that more traffic reaches, neither sharing a case with the change', () => {
+    const far = (id: string): ExecutionTest => ({ id, file: 'c/far.test.ts', name: id });
+    const answer = growArea([
+      reading('a/pay.ts', [region('pay', 1, 3, [charges])]),
+      reading('a/fee.ts', [region('fee', 1, 3, [])]),
+      reading('b/other.ts', [region('other', 1, 9, [far('x'), far('y')])]),
+    ], { ...ask, functions: ['pay'] });
+
+    expect(answer.unguarded.map((row) => [row.name, row.role])).toEqual([['fee', 'area'], ['other', 'area']]);
+  });
+
+  it('ranks a hole in a touched region\'s module above one in another module of its package that more traffic reaches', () => {
+    const answer = growArea([
+      reading('a/pay.ts', [region('pay', 1, 3, [charges]), region('total', 5, 9, [])]),
+      reading('a/fee.ts', [region('fee', 1, 3, [usesFee, { ...usesFee, id: 'w', file: 'b/two.test.ts', name: 'two' }])]),
+    ], { ...ask, functions: ['pay'] });
+
+    expect(answer.unguarded.map((row) => [row.file, row.name, row.role])).toEqual([['a/pay.ts', 'total', 'area'], ['a/fee.ts', 'fee', 'area']]);
+  });
+
+  it('ranks, all else equal, the hole more foreign files reach first', () => {
+    const far: ExecutionTest = { id: 'f', file: 'c/far.test.ts', name: 'far' };
+    const answer = growArea([reading('a/pay.ts', [
+      region('one', 1, 3, [usesFee, { ...usesFee, id: 'w', name: 'again' }]),
+      region('two', 5, 9, [usesFee, far]),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.foreign])).toEqual([['two', { files: 2, cases: 2 }], ['one', { files: 1, cases: 2 }]]);
+  });
+
+  it('ranks, all else equal, the hole more foreign cases reach first', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('one', 1, 3, [usesFee]),
+      region('two', 5, 9, [usesFee, { ...usesFee, id: 'w', name: 'again' }]),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.foreign])).toEqual([['two', { files: 1, cases: 2 }], ['one', { files: 1, cases: 1 }]]);
+  });
+
+  it('ranks, all else equal, the hole with more parts folded into it first', () => {
+    const answer = growArea([reading('a/pay.ts', [
+      region('one', 1, 3, []),
+      region('two', 5, 9, []),
+      region('two', 6, 7, [], { kind: 'branch', path: 'if#0/then' }),
+    ])], ask);
+
+    expect(answer.unguarded.map((row) => [row.name, row.branches])).toEqual([['two', 1], ['one', 0]]);
+  });
+
+  it('orders holes equal on every key by their file in code-unit order, whatever order the readings came in', () => {
+    const answer = growArea([reading('a/a.ts', [region('lower', 1, 3, [])]), reading('a/B.ts', [region('upper', 1, 3, [])])], ask);
+
+    expect(answer.unguarded.map((row) => row.file)).toEqual(['a/B.ts', 'a/a.ts']);
   });
 
   it('ranks a touched hole above a neighbour of its package that more traffic reaches', () => {
