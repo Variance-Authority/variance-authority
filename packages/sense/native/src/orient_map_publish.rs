@@ -55,8 +55,10 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 _ if head.made.is_none() => {}
                 // What moved is something no update carries: the fold says what it was.
                 Stands::Not(why) => refused = Some(why),
-                // Only what git's listing answers moved, which the update asks again.
-                stands => standing = Some((head, basis, stands == Stands::Listing)),
+                // The source facts or the manifests moved: the update carries them.
+                Stands::All => standing = Some((head, basis, Vec::new())),
+                // Git's listing answers some of the fold's questions otherwise: the update asks them again.
+                Stands::Listing(answered) => standing = Some((head, basis, answered)),
             }
         }
     }
@@ -66,8 +68,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
-    if let (Some((head, basis, stale)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, stale, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
+    if let (Some((head, basis, answered)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        match super::part::update(index, root, head, basis, &answered, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }
@@ -166,12 +168,12 @@ struct Keep<'a> {
 }
 
 /// How much of what a kept map's fold read stands now.
-#[derive(PartialEq, Eq)]
 enum Stands {
     /// Every input: the map may be kept as it is.
     All,
-    /// All but answers git's listing gave, which an update asks again.
-    Listing,
+    /// All but these questions, which git's listing answers otherwise now
+    /// and an update asks again.
+    Listing(Vec<publication_inputs::Asked>),
     /// Something no update carries moved, said as a clause.
     Not(String),
 }
@@ -208,11 +210,11 @@ impl Keep<'_> {
             return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
-        let answered = inputs.listed.par_iter().all(|asked| {
+        let answered: Vec<publication_inputs::Asked> = inputs.listed.par_iter().filter(|asked| {
             // A spelling is already the listing's own, from its root.
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
-            view.answer(&at, asked.question).as_deref() == Some(asked.answer.as_str())
-        });
-        if answered { Stands::All } else { Stands::Listing }
+            view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
+        }).cloned().collect();
+        if answered.is_empty() { Stands::All } else { Stands::Listing(answered) }
     }
 }
