@@ -62,7 +62,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LINKER, TARGETS, hostTarget, linkedAt } from './targets.mjs';
+import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt } from './targets.mjs';
 import { nativeBuildInputs } from './build-inputs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +77,8 @@ const HOST_ARTIFACT = {
 const at = process.argv.indexOf('--target');
 const asked = at === -1 ? undefined : process.argv[at + 1];
 const cli = process.argv.includes('--cli');
+/** `--published` compiles as the release does, with `PUBLISHED`'s profile, and keeps no binary already on disk. */
+const asPublished = process.argv.includes('--published');
 
 if (at !== -1 && (asked === undefined || !(asked in TARGETS))) {
   console.error(`sense: no such target \`${asked}\` — one of ${Object.keys(TARGETS).join(', ')}`);
@@ -110,6 +112,7 @@ const tree = builtFrom();
 const identity = tree === undefined || wanted === undefined ? tree : `${tree} ${linkedAt(wanted)}`;
 const plain =
   asked === undefined &&
+  !asPublished &&
   (process.env['SENSE_TARGET_CPU'] ?? '') === '' &&
   (process.env['RUSTFLAGS'] ?? '') === '' &&
   (process.env['CARGO_ENCODED_RUSTFLAGS'] ?? '') === '';
@@ -241,7 +244,7 @@ function build(cpu, extra = []) {
   const run = spawnSync(
     cargo,
     [subcommand, '--release', ...(triple === undefined ? [] : ['--target', triple]), ...extra],
-    { cwd: here, stdio: 'inherit', env: { ...process.env, ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
+    { cwd: here, stdio: 'inherit', env: { ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
   );
 
   return run.status ?? 1;

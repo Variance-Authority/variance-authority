@@ -49,6 +49,7 @@ import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PUBLISHED } from '../native/targets.mjs';
 
 const MODULES = /\.(m|c)?[jt]sx?$/u;
 /** No cap, so every variant reads the same bytes. */
@@ -96,6 +97,9 @@ for (const cpu of wanted) {
     stdio: ['ignore', 'ignore', 'inherit'],
     env: {
       ...process.env,
+      // Compiled as the published binary is, so a generation is weighed
+      // against what ships rather than against a thin-LTO build.
+      ...PUBLISHED,
       CARGO_TARGET_DIR: join(into, `target-${cpu}`),
       ...(cpu === 'default' ? {} : { RUSTFLAGS: `${process.env.RUSTFLAGS ?? ''} -C target-cpu=${cpu}`.trim() }),
     },
