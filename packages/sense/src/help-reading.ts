@@ -12,6 +12,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+import type { CheckoutLook } from './native-checkout.js';
 import { native, nativeRefusal } from './addon.js';
 import { onQuestionIndex, type OpenedIndex } from './help-question.js';
 import type { NativeAsked, NativeImporters, NativeIndexedUsage } from './native-orient.js';
@@ -152,6 +153,11 @@ export interface HelpPublish {
   readonly packages: readonly PublishPackage[];
   /** The digest of the tree the caller publishes, when the reading drew none. */
   readonly graphDigest?: string;
+  /**
+   * What reading the manifests saw on disk — a text read, what is at a path, a directory's names, where a path
+   * resolves — kept beside the READMEs, so a keep asks the disk the same rather than read the manifests.
+   */
+  readonly observed?: readonly CheckoutLook[];
   /** Where the store will be published: a small change since the rows standing there is encoded as a layer over them. */
   readonly over?: string;
 }

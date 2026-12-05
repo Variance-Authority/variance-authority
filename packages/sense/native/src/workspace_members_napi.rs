@@ -7,6 +7,7 @@ use std::path::Path;
 
 use napi_derive::napi;
 
+use crate::publication_inputs::Observed;
 use crate::read_napi::CheckoutText;
 use crate::workspace_members::{declares, members, Tracked};
 
@@ -101,10 +102,20 @@ impl WorkspaceCheckout {
     pub fn files(&self, dir: String, pattern: String) -> napi::Result<Vec<String>> {
         self.checkout.files(Path::new(&dir), &pattern).map_err(napi::Error::from_reason)
     }
+
+    /// Every look this handle took at the disk since it was opened observing, or since the last call, with what it
+    /// answered: what a publication keeps to ask the disk again. None where it was not opened observing.
+    ///
+    /// bound: one row per path the manifests and the member globs named, never per file of the checkout.
+    #[napi(catch_unwind)]
+    pub fn observed(&self) -> Vec<Observed> {
+        self.checkout.take_observed()
+    }
 }
 
-/// The checkout of the workspace at `root`. Nothing is read until it is asked.
+/// The checkout of the workspace at `root`. Nothing is read until it is asked; `observing` notes every look it takes.
 #[napi(catch_unwind)]
-pub fn open_workspace(root: String) -> WorkspaceCheckout {
-    WorkspaceCheckout { checkout: Tracked::new(Path::new(&root)) }
+pub fn open_workspace(root: String, observing: Option<bool>) -> WorkspaceCheckout {
+    let root = Path::new(&root);
+    WorkspaceCheckout { checkout: if observing == Some(true) { Tracked::observed(root) } else { Tracked::new(root) } }
 }

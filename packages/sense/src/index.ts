@@ -353,4 +353,5 @@ export { rarityNative, saturationNative } from './rarity.js';
 export { asOneQuestion, questionIdentity } from './help-question.js';
 export { physical } from './physical.js';
 export { openWorkspace, readTexts, type CheckoutText, type WorkspaceCheckout, type WorkspaceMember } from './checkout-texts.js';
+export type { CheckoutLook } from './native-checkout.js';
 export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from './condition-definitions.js';

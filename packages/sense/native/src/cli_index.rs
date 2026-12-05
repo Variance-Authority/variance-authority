@@ -377,6 +377,7 @@ fn publish(
         unreadable: manifests.unreadable.clone(),
         packages: manifests.packages.clone(),
         graph_digest: None,
+        observed: None,
         over: Some(at.clone()),
     };
     let mocking = Mocking::at(root, tsconfig, source::code_extensions());

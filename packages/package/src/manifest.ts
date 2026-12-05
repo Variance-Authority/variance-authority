@@ -362,10 +362,14 @@ export interface WorkspaceManifests {
 /**
  * {@link readOfferings} and {@link readImportTargets} at once. A workspace can
  * list thousands of members, and each of the two lists them and reads every
- * manifest for itself.
+ * manifest for itself. Every read goes through `checkout`, which a caller
+ * opens itself to ask afterwards what it looked at.
  */
-export function readWorkspaceManifests(root: string, options: OfferingOptions = {}): WorkspaceManifests {
-  const checkout = openWorkspace(resolve(root));
+export function readWorkspaceManifests(
+  root: string,
+  options: OfferingOptions = {},
+  checkout: WorkspaceCheckout = openWorkspace(resolve(root)),
+): WorkspaceManifests {
   const manifests = manifestsOf(checkout);
   return { offerings: offeringsOf(manifests, options, checkout), targets: importTargets(manifests.map(([, manifest]) => manifest)) };
 }

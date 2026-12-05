@@ -2883,6 +2883,7 @@
         "CasesEntered": "interface",
         "ChainViolation": "interface",
         "CheckoutListing": "type",
+        "CheckoutLook": "interface",
         "CheckoutPath": "type",
         "CheckoutText": "type",
         "ChecksScope": "interface",

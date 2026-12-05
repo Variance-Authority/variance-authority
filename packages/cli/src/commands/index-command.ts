@@ -228,7 +228,7 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
  * cache it could not write is a line in the log rather than a later refusal; a
  * value the publisher kept wrote nothing, and is printed as it says.
  */
-async function answerable(root: string, { path: index, readStartedAt }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
+async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
   // Loaded here, by the follow-ups alone: the index a command waits on reads no help.
   const { publishedGeneration, publishWorkspaceFromIndex, workspaceSnapshotPath } = await import('@variance-authority/help');
   const at = workspaceSnapshotPath(index);
@@ -239,6 +239,7 @@ async function answerable(root: string, { path: index, readStartedAt }: SourceUp
       index,
       readStartedAt,
       ...(noGit ? { packs: false } : {}),
+      ...(listing === undefined ? {} : { listing }),
       ...(progress === undefined ? {} : { progress }),
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;

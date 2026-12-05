@@ -2,7 +2,7 @@
 
 import { native, nativeRefusal } from './addon.js';
 import type { NativeScanner } from './native.js';
-import type { NativeWorkspaceCheckout } from './native-checkout.js';
+import type { CheckoutLook, NativeWorkspaceCheckout } from './native-checkout.js';
 
 /** One file's text, or why it is not read. */
 export type CheckoutText = { readonly text: string } | { readonly unread: string };
@@ -71,11 +71,24 @@ export interface WorkspaceCheckout {
    * them: a wildcard matches within one name, as `globSync` reads it.
    */
   files(dir: string, pattern: string): readonly string[];
+  /**
+   * Every look this checkout took at the disk since it was opened with
+   * `observing`, or since the last call, each with what it answered: a
+   * publication keeps them, so that a later keep asks the disk the same again
+   * rather than read the manifests. A look answered from what a sparse
+   * checkout leaves out is `unknown`, which no keep holds over. None where it
+   * was not opened observing.
+   */
+  observed(): readonly CheckoutLook[];
 }
 
-/** The checkout of the workspace at `root`. Nothing is read until it is asked. */
-export function openWorkspace(root: string): WorkspaceCheckout {
-  const checkout: NativeWorkspaceCheckout = scanner('reading a workspace').openWorkspace(root);
+/**
+ * The checkout of the workspace at `root`. Nothing is read until it is asked;
+ * `observing` notes every look it takes at the disk, for
+ * {@link WorkspaceCheckout.observed}.
+ */
+export function openWorkspace(root: string, options: { readonly observing?: boolean } = {}): WorkspaceCheckout {
+  const checkout: NativeWorkspaceCheckout = scanner('reading a workspace').openWorkspace(root, options.observing === true);
   return {
     members: () => {
       // bound: one row per workspace member the root lists, never per file.
@@ -93,6 +106,8 @@ export function openWorkspace(root: string): WorkspaceCheckout {
     },
     // bound: the files one published wildcard subpath matches.
     files: (dir, pattern) => checkout.files(dir, pattern),
+    // bound: one row per path the manifests and the member globs named, never per file of the checkout.
+    observed: () => checkout.observed(),
   };
 }
 

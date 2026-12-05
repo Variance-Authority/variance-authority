@@ -74,3 +74,29 @@ fn a_sparse_checkout_follows_a_left_out_member_link_as_a_full_checkout_does() {
         git(&root, &["sparse-checkout", "disable"]);
     }
 }
+
+/// An observed checkout notes what it read and listed, for the publish to ask
+/// again; a look answered from what a sparse checkout leaves out is unknown.
+#[test]
+fn an_observed_checkout_notes_its_looks_and_a_left_out_answer_is_unknown() {
+    let root = repository("members-observed", WORKSPACE);
+    let looked = |checkout: &Tracked| {
+        members(checkout).unwrap();
+        let seen = checkout.take_observed();
+        let at = |path: &str, look: &str| {
+            seen.iter().find(|seen| seen.path == root.join(path).to_string_lossy() && seen.look == look).map(|seen| seen.answer.clone())
+        };
+        (at("packages/a/package.json", "read"), at("packages", "names"), at("packages/b/package.json", "unknown"))
+    };
+    let (read, names, unknown) = looked(&Tracked::observed(&root));
+    assert_eq!(read.flatten().as_deref(), Some(r#"{"name":"a"}"#));
+    let names = names.flatten().unwrap();
+    let mut listed: Vec<&str> = names.split('\0').collect();
+    listed.sort_unstable();
+    assert_eq!(listed, ["a", "b", "c"]);
+    assert!(unknown.is_none());
+    assert!(Tracked::new(&root).take_observed().is_empty(), "a checkout not observed notes nothing");
+    git(&root, &["sparse-checkout", "set", "--cone", "packages/a"]);
+    let (_, _, unknown) = looked(&Tracked::observed(&root));
+    assert!(unknown.is_some(), "a member read from git's blob cannot be asked of the disk again");
+}

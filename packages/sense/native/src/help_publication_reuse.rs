@@ -10,6 +10,7 @@ use crate::help_store::{self, graph_digest, read_head};
 use crate::help_store_files::StoreFiles;
 use crate::off_thread::{off_thread, OffThread};
 use crate::publication_inputs::{self, Input};
+use crate::GitTree;
 
 /// The questions store beside `index`, kept for checkout `root` when it holds there, and rebound to the index
 /// whose manifest is `manifest` when it was published over another: a rebind writes a head, and the rows stay
@@ -95,4 +96,16 @@ pub(crate) fn built_from(file: &mut (impl Read + Seek), source: &str) -> Option<
 #[napi(ts_return_type = "Promise<string | null>")]
 pub fn reusable_help_publication(root: String, graph_root: String, index: String, source_index: String, manifest: String, source: String, packages: String) -> AsyncTask<OffThread<Option<String>>> {
     off_thread(move || Ok(kept(&root, &graph_root, &index, &source_index, &manifest, &source, &packages).map(|(generation, _)| generation)))
+}
+
+#[napi]
+impl GitTree {
+    /// Every manifest that may name a package and every `.gitattributes` as git listed them, each with its blob
+    /// id — what the code map is folded from — as one digest: the members and their manifests, for a keep that
+    /// reads none of them. `null` when git gave no blob id for one of them.
+    #[napi]
+    pub fn manifests_digest(&self) -> Option<String> {
+        let listed = crate::orient_map::manifests(&self.paths, &self.oids, &self.unhashed)?;
+        Some(graph_digest(&serde_json::to_vec(&listed).ok()?))
+    }
 }

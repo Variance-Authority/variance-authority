@@ -30,6 +30,17 @@ export interface NativeWorkspaceCheckout {
   text(path: string): NativeCheckoutText | null;
   /** The files under `dir` that the glob `pattern` matches, relative to `dir`; throws why a directory cannot be listed. */
   files(dir: string, pattern: string): string[];
+  /** Every look taken at the disk since the handle opened observing, or since the last call; none where it was not. */
+  observed(): CheckoutLook[];
+}
+
+/** One look a checkout took at the disk, and what it answered, as `publication_inputs.rs` asks it again. */
+export interface CheckoutLook {
+  readonly path: string;
+  /** `read`, `kind`, `names`, or `unknown` for an answer the disk cannot be asked again. */
+  readonly look: string;
+  /** What the look answered; absent where nothing was there. */
+  readonly answer?: string | null;
 }
 
 /** The addon's reads of a checkout. */
@@ -41,5 +52,5 @@ export interface NativeCheckouts {
    */
   readTexts(paths: string[], root: string): (NativeCheckoutText | null)[];
   /** The checkout of the workspace at `root`, a sparse checkout's left-out files included; git's index is read once per handle. */
-  openWorkspace(root: string): NativeWorkspaceCheckout;
+  openWorkspace(root: string, observing?: boolean): NativeWorkspaceCheckout;
 }
