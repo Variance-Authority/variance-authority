@@ -462,11 +462,14 @@ mod tests {
         }
     }
 
+    // Windows refuses to remove a file that is mapped, so a compaction leaves it there (`log.rs`).
+    #[cfg(unix)]
     #[test]
-    fn a_segment_damaged_after_the_open_is_read_as_it_was() {
+    fn a_segment_removed_after_the_open_is_read_as_it_was() {
         let (directory, path, second) = published("after");
         let opened = open_index(path).unwrap();
-        std::fs::write(&second, b"").unwrap();
+        // A published segment is never written again; a compaction removes it (`log.rs`).
+        std::fs::remove_file(&second).unwrap();
         assert_eq!(configs(&opened), Some(vec!["v1:a".to_owned(), "v1:b".to_owned()]));
         std::fs::remove_dir_all(directory).unwrap();
     }
