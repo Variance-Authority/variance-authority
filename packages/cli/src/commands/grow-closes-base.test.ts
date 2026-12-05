@@ -98,6 +98,18 @@ describe('variance grow --closes, the base the change was laid on', () => {
     expect(code).toBe(2);
   });
 
+  it('refuses a region one suite\'s base holds unguarded while another suite\'s partial base did not run its file', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const { code, verdict, err } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], FAILED, {
+      suites: { unit: recorded({ refunds: 'refund' }), integration: recorded({ refunds: 'refund' }) },
+      bases: { integration: { ...INDEX, modules: INDEX.modules.slice(1) } }, laid: { partial: ['integration'] },
+    });
+
+    expect(verdict).toBeNull();
+    expect(err).toContain(`integration: the base ran part of the suite, and not ${PAY}`);
+    expect(code).toBe(2);
+  });
+
   it('accepts a region of a file a whole base run never loaded: no case entered it before the change', async () => {
     const id = await idOf('refund', '--file', PAY);
     const base: GrowIndex = { ...INDEX, modules: INDEX.modules.slice(1) };

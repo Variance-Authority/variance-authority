@@ -139,7 +139,9 @@ export function growCloses(
     return { verdict: 'rejected', reason: 'unrecorded', ...say(named), near: nearNames(claim.test.name, held.named?.() ?? []) };
   }
   if (base === undefined || then === undefined) return { unbased: true };
-  const stood = then.regions.get(claim.id) ?? then.parts.get(claim.id) ?? written(readings, base, ask, joined, claim.id);
+  const found = then.regions.get(claim.id) ?? then.parts.get(claim.id);
+  // One suite's row does not speak for another's base: a suite whose base did not run the file is not known to have left it unguarded.
+  const stood = found === undefined ? written(readings, base, ask, joined, claim.id) : found.kind === 'to-read' ? found : unrun(base, joined.file) ?? found;
   if ('unplaced' in stood) return stood;
   // An own case entered it before the change: it was guarded, and no case the change adds closes it.
   if (stood.kind === 'to-read') return { verdict: 'rejected', reason: 'guarded', ...say(stood) };
@@ -172,8 +174,8 @@ function written(readings: readonly GrowReading[], base: GrowBase, ask: GrowAsk,
       }
       continue;
     }
-    if (change?.recorded === true) return { unplaced: `${suite}: the base loaded ${file} without instrumenting it` };
-    if (base.partial.has(suite)) return { unplaced: `${suite}: the base ran part of the suite, and not ${file}` };
+    const gap = unread(base, suite, file, change);
+    if (gap !== undefined) return gap;
   }
   // Read as a region no case entered on the base, in the lines and with the change the frame says it in.
   const frame = readings[framesOf(readings).get(file)!]!;
@@ -187,6 +189,24 @@ function written(readings: readonly GrowReading[], base: GrowBase, ask: GrowAsk,
   const held = base.readings.map((reading) => ({ ...reading, changes: reading.changes.filter((one) => one.file !== file || one.absentAt === undefined) }));
   const then = areaOf([...held, unwalked], ask, readings);
   return then.regions.get(id) ?? then.parts.get(id) ?? { unplaced: `the base's record joins no region of ${file} to \`${region.name}\` as the change's record cuts it` };
+}
+
+/** The first suite whose base holds no row of `file` and does not say that no case entered it. */
+function unrun(base: GrowBase, file: string): GrowUnplaced | undefined {
+  for (const [at, reading] of base.readings.entries()) {
+    const change = reading.changes.find((one) => one.file === file);
+    if (change?.absentAt !== undefined || (change !== undefined && change.regions.length > 0)) continue;
+    const gap = unread(base, reading.suite ?? `base ${at + 1}`, file, change);
+    if (gap !== undefined) return gap;
+  }
+  return undefined;
+}
+
+/** Why a suite's base, holding no row of `file`, does not say that no case of it entered the file. */
+function unread(base: GrowBase, suite: string, file: string, change: GrowReading['changes'][number] | undefined): GrowUnplaced | undefined {
+  if (change?.recorded === true) return { unplaced: `${suite}: the base loaded ${file} without instrumenting it` };
+  if (base.partial.has(suite)) return { unplaced: `${suite}: the base ran part of the suite, and not ${file}` };
+  return undefined;
 }
 
 /** The recorded names `asked` is the last `describe > title` segment of, or else the one a typo away from it. */

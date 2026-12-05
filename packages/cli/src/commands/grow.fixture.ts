@@ -94,8 +94,13 @@ export interface GrowCheckout {
    * in a ledger beside each record; absent or `null`, no record names one.
    */
   readonly base?: GrowIndex | null;
-  /** How {@link base} is laid: pinned as a partial run's, named and not kept, or not named beside the suites in `bare`. */
-  readonly laid?: { readonly partial?: true; readonly unkept?: true; readonly bare?: readonly string[] };
+  /** The mainline's record the suites named here were laid on, in place of {@link base}. */
+  readonly bases?: Readonly<Record<string, GrowIndex>>;
+  /**
+   * How {@link base} is laid: pinned as a partial run's, for every suite or those named, named and not kept, or not
+   * named beside the suites in `bare`.
+   */
+  readonly laid?: { readonly partial?: true | readonly string[]; readonly unkept?: true; readonly bare?: readonly string[] };
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -171,14 +176,16 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
     const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined && options.ran !== true ? undefined : head();
     const milestone = head();
     const laidOn = async (suite: string): Promise<void> => {
-      if (options.base === undefined || options.base === null || options.laid?.bare?.includes(suite) === true) return;
+      const base = options.bases?.[suite] ?? options.base;
+      if (base === undefined || base === null || options.laid?.bare?.includes(suite) === true) return;
       const cache = cacheRootFor(at);
-      const partial = options.laid?.partial === true ? { partial: true as const } : {};
+      const named = options.laid?.partial;
+      const partial = named === true || named?.includes(suite) === true ? { partial: true as const } : {};
       if (options.laid?.unkept === true) {
         // Checkouts made in the same second share their commit, and with it the cache another one kept the record in.
         await rm(join(mainlineReadRoot(cache, suite), milestone), { recursive: true, force: true });
       } else {
-        await record(suite, options.base, milestone, join(mainlineReadRoot(cache, suite), milestone, 'coverage.bin'));
+        await record(suite, base, milestone, join(mainlineReadRoot(cache, suite), milestone, 'coverage.bin'));
         await writeFetchedMainline(cache, suite, { mainline: 'main', commit: milestone, fetched: new Date().toISOString(), ...partial });
       }
       await writeOwnLayer(testCoverageFile(at, { suite }), { pinned: { mainline: 'main', commit: milestone, ...partial }, ran: [] });
