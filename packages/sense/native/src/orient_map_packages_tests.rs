@@ -183,3 +183,43 @@ fn a_main_deleted_while_its_manifest_stays_updates_the_map_in_part_and_equals_a_
     assert!(again.kept, "the update noted what the entries ask of git's listing now: {}", again.line);
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn a_file_the_entries_asked_git_for_and_git_lists_later_updates_the_map() {
+    let (fixture, root, index, _) = listed("pkg-probe-listed");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+    // The main is asked for as written before with an extension, and git did not list `src/index`.
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/src/index", "\n");
+
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked for: {}", updated.line);
+}
+
+#[test]
+fn a_basis_written_before_unlisted_spellings_were_digests_is_folded_once() {
+    let (fixture, root, index, _) = listed("pkg-probe-format");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+    // Format 10 has no digests: the map is folded once, and a build of format 10 likewise folds what this one writes.
+    let head = format!("{index}.map.head");
+    let older = std::fs::read_to_string(&head).unwrap().replacen(&format!("\"format\":{},", crate::orient_map::FORMAT), "\"format\":10,", 1);
+    std::fs::write(&head, older).unwrap();
+
+    let upgraded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((upgraded.kept, upgraded.derived, upgraded.refused.as_deref()), (false, None, None), "{}", upgraded.line);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_spelling_git_lists_nothing_at_is_kept_as_a_digest_and_not_as_a_row() {
+    let (fixture, root, index, _) = listed("pkg-probe-digest");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+
+    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
+    let inputs = crate::orient_map_head::basis(&index, &head).unwrap().inputs.unwrap();
+    assert!(inputs.unlisted_spellings.holds("packages/ui/ui4/src/index"), "the main as written, which git does not list");
+    let rows: Vec<_> = inputs.listed.iter().filter(|asked| asked.question == 's' && asked.answer == "Some(Unlisted)").map(|asked| &asked.path).collect();
+    assert_eq!(rows, Vec::<&String>::new());
+}

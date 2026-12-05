@@ -29,7 +29,7 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 10;
+pub(crate) const FORMAT: u32 = 11;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -75,6 +75,8 @@ pub(crate) struct Inputs {
     pub(crate) tsconfig: String,
     pub(crate) disk: Vec<crate::publication_inputs::Input>,
     pub(crate) listed: Vec<crate::publication_inputs::Asked>,
+    /// The spellings the listing listed nothing at, which `listed` leaves out.
+    pub(crate) unlisted_spellings: crate::publication_inputs::Unlisted,
     /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
