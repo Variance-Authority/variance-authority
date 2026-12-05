@@ -2,4 +2,4 @@
 "@variance-authority/sense": patch
 ---
 
-`variance ask search` reads the dependency lexicon faster: it counts each package and owner it reads once, rather than once for every entry they offer, and keys its lookups by a faster hash. Its answers are unchanged.
+A question to the dependency lexicon, such as `variance ask search`, is answered faster: it notes each package it reads once, rather than once for every entry the package offers, and keys its lookups with a faster hash. Its answers are unchanged.

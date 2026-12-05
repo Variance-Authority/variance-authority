@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use napi_derive::napi;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 
 use super::describing::{described, wanted, Described};
@@ -167,7 +168,7 @@ fn query_matches(path: String, sites: String, query: String, files: Option<Vec<S
     });
     let mut looked = (BTreeSet::<&str>::new(), BTreeSet::<&str>::new());
     // Rows repeat a package and a specifier across owners, so each is lowered and matched once.
-    let mut holds = rustc_hash::FxHashMap::<&str, bool>::default();
+    let mut holds = FxHashMap::<&str, bool>::default();
     // A pair's offers come one after another, so its owner and package are counted once, not once per offer.
     let mut counted: Option<(&str, &str)> = None;
     let (rows, _) = lexicon.rows(allowed.as_ref(), &mut |owner, row_package, specifier, entry| {
