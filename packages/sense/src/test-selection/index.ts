@@ -38,10 +38,13 @@ export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, Structur
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
-export { GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
+export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
 export { regionEffects } from './region-effects.js';
 export { framesOf } from './grow-rows.js';
-export { enteredBy, growCallers, growCloses, type CaseEnds, type CaseOver, type ClaimedCase, type GrowCallers, type GrowClaim, type GrowGuarded, type GrowRejection, type GrowVerdict } from './grow-closes.js';
+export {
+  enteredBy, growCallers, growCloses,
+  type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
+} from './grow-closes.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
 export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
@@ -129,6 +132,7 @@ export {
   fetchStores,
   keptBehind,
   pinnedMainlines,
+  pinnedRecord,
   lastFetchedMainline,
   layFetchedMainline,
   mainlineHanded, mainlineReadRoot,

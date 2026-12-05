@@ -121,31 +121,16 @@ describe('variance grow --closes', () => {
 
   it('says in text each suite it could not read, beside the verdict', async () => {
     const id = await idOf('refund', '--file', PAY);
+    // A suite not read leaves the region unknown on the base, so only a verdict given before that is read, as on a case no record holds.
     const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }), integration: null }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
-    const { out } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+    const { out } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`);
 
-    expect(out).toContain(`accepted: ${OWN} refunds closes ${id}`);
+    expect(out).toContain(`rejected: ${OWN} refunds later does not close ${id}`);
     expect(out).toContain('\nNot read: integration: nothing is recorded');
   });
 });
 
 describe('variance grow --closes, the rules', () => {
-  it('refuses a region another own test already guards without the claimed one, as one no test closes', async () => {
-    const id = await idOf('refund', '--file', PAY);
-    const index = recorded({ refunds: 'refund' });
-    // `refunds again` enters `refund` too: without `refunds`, `grow` reads the region as one to read.
-    const twice: GrowIndex = {
-      tests: [...index.tests, { id: 'g', file: OWN, name: 'refunds again', stopped: true }],
-      modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name === 'refund' ? block('refund', 12, 14, [2, 4]) : one)) }, ...index.modules.slice(1)],
-    };
-    const root = await checkout({ suites: { unit: twice }, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'failed' }], payTest: `${TESTS}\nit('refunds again', () => {\n  expect(refund(3)).toBe(-3);\n});\n` });
-    const { code, out, err } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`, '--format', 'json');
-
-    expect(out).toBe('');
-    expect(err).toContain(`\`${id}\` names a region to read without this test: an own test of its package already enters it, so no test closes it.`);
-    expect(code).toBe(2);
-  });
-
   it('rejects a pin every attempt of which failed as unstable, the one rule a pin has', async () => {
     const id = await idOf('rate', '--file', `${PAY},${RATE}`);
     const { verdict } = await closes(
@@ -329,21 +314,21 @@ describe('variance grow --closes, refused', () => {
     expect(code).toBe(2);
   });
 
-  it('refuses the id of a region that, without the claimed test, folds into the function around it', async () => {
-    // `grow` named `pay`'s else branch while `charges` entered `pay`; since then `charges` stopped entering it, so
-    // without `refunds`, which enters the branch alone, the branch reads as `pay` does and folds into it.
+  it('judges the id `grow` gave a branch by the base it was named on, though on the change\'s record it folds into the function around it', async () => {
+    // `grow` named `pay`'s else branch while `charges` entered `pay` alone; since then `refunds` enters both, so the
+    // change's record says the same of the branch as of `pay`, and the branch folds into it. The base still holds it.
     const { out } = await grow(await checkout(), '--file', PAY, '--format', 'json');
     const id = (JSON.parse(out) as { unguarded: { id: string; name: string; region: string }[] }).unguarded.find((one) => one.name === 'pay' && one.region === 'branch')!.id;
     const index = recorded({});
     const moved: GrowIndex = {
       ...index,
-      modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name !== 'pay' ? one : one.startLine === 1 ? block('pay', 1, 3, []) : block('pay', 2, 2, [2], 'branch', 'if#0/else'))) }, ...index.modules.slice(1)],
+      modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name !== 'pay' ? one : one.startLine === 1 ? block('pay', 1, 3, [2]) : block('pay', 2, 2, [2], 'branch', 'if#0/else'))) }, ...index.modules.slice(1)],
     };
     const root = await checkout({ suites: { unit: moved }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
-    const { code, err } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+    const { code, verdict } = await closesIn(root, ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
 
-    expect(err).toContain(`No region of this area has the id \`${id}\``);
-    expect(code).toBe(2);
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unstable', id, region: { name: 'pay', region: 'branch', kind: 'unwalked', move: 'pin' } });
+    expect(code).toBe(1);
   });
 
   it.each([
@@ -455,6 +440,7 @@ describe('variance grow --closes, each reason as text and exit code', () => {
     { reason: 'unknown, red', region: 'refund', index: () => recorded({ refunds: 'refund' }, { refunds: null }), argv: RED, said: 'the record does not say it failed.', code: 1 },
     { reason: 'unknown, pin', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, said: 'the record kept no end of it: no section was kept, or the runner reported nothing for the case, so whether it passes every time is not known.', code: 1 },
     { reason: 'unstable', region: 'rate', index: () => recorded({ rates: 'rate' }), argv: PIN, attempts: twice('q', 'failed', 'passed'), said: '1 of the attempts did not pass. Read 1 run that showed it entering, 2 attempts, the runner\'s retries; no other run is read.', code: 1 },
+    { reason: 'guarded', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'failed'), options: { base: recorded({ refunds: 'refund' }) }, said: 'an own test of its package already entered it on the record this change was laid on, so it was guarded before the change and no test closes it.', code: 1 },
     { reason: 'passing', region: 'refund', index: () => recorded({ refunds: 'refund' }, { refunds: false }), argv: RED, attempts: twice('r', 'passed', 'passed'), said: 'a red test fails on the code as it is, and this one passed, so it pins nothing the change does.', code: 1 },
     { reason: 'unknown, red, skipped', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'skipped'), said: 'the record does not say it failed: its last attempt ended `skipped`.', code: 1 },
     { reason: 'unknown, unplaced', region: 'refund', index: () => recorded({ refunds: 'refund' }), argv: RED, attempts: twice('r', 'failed', 'failed'), options: { ran: undefined }, said: 'whether its run ran over the text the checkout holds is not known: the record names no commit. Run it again so the record says.', code: 1 },

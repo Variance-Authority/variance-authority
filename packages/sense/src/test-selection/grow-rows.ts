@@ -34,14 +34,21 @@ export interface Row {
   kind?: GrowKind;
 }
 
-/** Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in one cut, through the diff (`toFrame`) across two. */
-export function joinedRows(readings: readonly GrowReading[]): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number> } {
+/**
+ * Every suite's reading of each region joined into one row in the reading {@link framesOf} gives its file: by address in
+ * one cut, through the diff (`toFrame`) across two. Rows are made of `readings` alone; `framing`, read first, only frames
+ * them, so another record's regions are said in its lines and named by its ids. A row's {@link Row.readings} count
+ * from the first of `readings`, and `frames` from the first of `framing`.
+ */
+export function joinedRows(readings: readonly GrowReading[], framing: readonly GrowReading[] = []): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number> } {
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
   const files: string[] = [];
-  const frames = framesOf(readings);
+  const every = [...framing, ...readings];
+  const frames = framesOf(every);
   const measured = new Set<string>();
   for (const [at, { changes, touched, toFrame, cut }] of readings.entries()) {
+    const placed = framing.length + at;
     for (const change of changes) {
       if (!files.includes(change.file)) files.push(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
@@ -49,13 +56,16 @@ export function joinedRows(readings: readonly GrowReading[]): { readonly all: re
       const lines = touched?.get(change.file) ?? [];
       const functions = change.regions.filter((region) => region.kind === 'function');
       const framed = frames.get(change.file);
-      const hunks = framed === undefined || framed === at ? undefined : toFrame?.get(change.file);
-      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, readings[framed!]!.changes.find((one) => one.file === change.file)!.regions, hunks, cut ?? `${at}`);
+      const frame = framed === undefined ? undefined : every[framed]!.changes.find((one) => one.file === change.file)!.regions;
+      const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
+      const keyOf = hunks === undefined ? undefined : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
+      // A framing record's region a row is keyed to says the row: its lines and name are the ones its ids are read in.
+      const said = framing.length === 0 || frame === undefined ? undefined : new Map(frame.map((one) => [regionKey(one.address!, one.kind), one]));
       for (const region of change.regions) {
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
         const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
-        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region, records: [], readings: [], touched: false }));
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, records: [], readings: [], touched: false }));
         row.records.push(regionRecord(region));
         row.readings.push(at);
         if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;

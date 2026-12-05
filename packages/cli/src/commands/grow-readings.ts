@@ -20,13 +20,15 @@ import {
   type GrowTest as AreaTest,
   type Hunk,
   type LineRange,
+  type OwnLayer,
+  type RecordOrigin,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
 import { readIndex, recordedChange } from './covering-ask.js';
 import { askEach, missedSaid, recordAt, suitesToRead } from './covering-read.js';
-import { changeSince, listedChange, nothingChanged } from './covering-since.js';
+import { changeSince, listedChange, nothingChanged, type ListedChange } from './covering-since.js';
 import type { StatedChange } from './covering.js';
 import { unreadDiff } from './base-diff.js';
 import { storyCommand } from './evidence-gap.js';
@@ -42,6 +44,10 @@ export interface GrowRecord {
   /** The snapshot beside the record, whose digests name the text each file's rows were cut from; absent where none is. */
   readonly snapshot?: string;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
+  /** Whose record it is, as `recordedOrMainline` found it; absent for one `--execution` named. */
+  readonly origin?: RecordOrigin;
+  /** The mainline record it was laid on, as `recordedOrMainline` found it; absent when nothing names one. */
+  readonly pinned?: NonNullable<OwnLayer['pinned']>;
 }
 
 export interface GrowReadings {
@@ -54,13 +60,12 @@ export interface GrowReadings {
   readonly records: readonly GrowRecord[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  /** `--since`'s change, read once for every record asked of it; absent when none was named. */
+  readonly listed?: ListedChange;
 }
 
 /** What one suite's record says of every line of the asked files. */
-interface WholeFiles {
-  readonly from: string;
-  readonly at?: string;
-  readonly snapshot?: string;
+interface WholeFiles extends GrowRecord {
   readonly changed: readonly StatedChange[];
 }
 
@@ -92,21 +97,49 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   const read: string[] = [];
   const records: GrowRecord[] = [];
   const refused: { suite: string; reason: string }[] = [];
-  const cuts: (string | undefined)[] = [];
   for (const one of answers) {
     if ('reason' in one) {
       refused.push({ suite: one.suite, reason: one.reason });
       continue;
     }
     read.push(one.suite);
-    records.push({ from: one.from, ...(one.at === undefined ? {} : { at: one.at }), ...(one.snapshot === undefined ? {} : { snapshot: one.snapshot }), changed: one.changed });
-    const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
-    cuts.push(one.at);
-    readings.push({ changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite });
+    const { suite: _, ...record } = one;
+    records.push(record);
+    readings.push(await readingOf(one, request, listed));
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
-  await joinCuts(readings, cuts, request.root);
-  return { area, readings, read, records, refused };
+  await joinCuts(readings, request.root);
+  return { area, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
+}
+
+/**
+ * A reading of each base record in `records`, by suite, each over every line of the area `read` asked, carrying
+ * `--since`'s change in its numbers and its cut's diff to the checkout's text: the change is every edit since the
+ * base's commit, committed or not, so an agent claims before it commits. A claim is accepted only over a run that
+ * read the checkout's text of the region's file, so that text is the frame a base is read in.
+ */
+export async function readingsOf(request: ParsedGrow, read: GrowReadings, records: readonly { readonly suite: string; readonly from: string }[]): Promise<readonly GrowReading[]> {
+  const graph = graphOnce(request.root);
+  const diffs = new Map<string, Promise<ReadonlyMap<string, readonly Hunk[]>>>();
+  const readings: GrowReading[] = [];
+  for (const { suite, from } of records) {
+    const one = await wholeFiles({ command: 'covering', root: request.root, format: 'json', suite, execution: from }, read.area, graph);
+    const reading = await readingOf({ ...one, suite }, request, read.listed);
+    const { cut } = reading;
+    if (cut === undefined) {
+      readings.push(reading);
+      continue;
+    }
+    const diff = await (diffs.get(cut) ?? diffs.set(cut, diffBetween(cut, undefined, request.root)).get(cut)!);
+    readings.push({ ...reading, toFrame: new Map(reading.changes.map(({ file }) => [file, diff.get(file) ?? []])) });
+  }
+  return readings;
+}
+
+/** One suite's record as a reading: `--since`'s change in the record's numbers, and the commit it was cut at. */
+async function readingOf(one: WholeFiles & { readonly suite: string }, request: ParsedGrow, listed: ListedChange | undefined): Promise<GrowReading> {
+  const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
+  return { changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite };
 }
 
 /**
@@ -124,7 +157,11 @@ async function wholeFiles(
     const changed = new Map(area.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
-    return { from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }) };
+    const laid = { ...(found?.origin === undefined ? {} : { origin: found.origin }), ...(found?.pinned === undefined ? {} : { pinned: found.pinned }) };
+    return {
+      from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
+      changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
+    };
   } catch (error) {
     const missed = missedSaid(found);
     if (!(error instanceof OperatorError) || missed === undefined) throw error;
@@ -137,14 +174,14 @@ async function wholeFiles(
  * later reading of the file cut at another known commit is given its diff to that
  * reading's text, read once per pair of commits.
  */
-async function joinCuts(readings: GrowReading[], cuts: readonly (string | undefined)[], root: string): Promise<void> {
+async function joinCuts(readings: GrowReading[], root: string): Promise<void> {
   const frames = framesOf(readings);
   const diffs = new Map<string, Promise<ReadonlyMap<string, readonly Hunk[]>>>();
   for (const [at, reading] of readings.entries()) {
     const toFrame = new Map<string, readonly Hunk[]>();
     for (const { file } of reading.changes) {
-      const from = cuts[at];
-      const to = cuts[frames.get(file) ?? at];
+      const from = reading.cut;
+      const to = readings[frames.get(file) ?? at]!.cut;
       if (from === undefined || to === undefined || from === to) continue;
       const diff = diffs.get(`${from}\0${to}`) ?? diffs.set(`${from}\0${to}`, diffBetween(from, to, root)).get(`${from}\0${to}`)!;
       toFrame.set(file, (await diff).get(file) ?? []);
@@ -153,10 +190,10 @@ async function joinCuts(readings: GrowReading[], cuts: readonly (string | undefi
   }
 }
 
-/** Each file's diff from the text at `from` to the text at `to`. */
-async function diffBetween(from: string, to: string, root: string): Promise<ReadonlyMap<string, readonly Hunk[]>> {
-  const diff = await diffSince(from, [], from, { cwd: root, unified: 0, to });
-  if (diff === undefined) throw new OperatorError(unreadDiff('The record', from), { kind: 'undiffed' });
+/** Each file's diff from the text at `from` to the text at `to`, or to the checkout's, uncommitted and untracked edits included. */
+async function diffBetween(from: string, to: string | undefined, root: string): Promise<ReadonlyMap<string, readonly Hunk[]>> {
+  const diff = await diffSince(from, [], from, { cwd: root, unified: 0, ...(to === undefined ? {} : { to }) });
+  if (diff === undefined) throw new OperatorError(unreadDiff(to === undefined ? 'The base\'s record' : 'The record', from), { kind: 'undiffed' });
   return hunksByFile(diff);
 }
 

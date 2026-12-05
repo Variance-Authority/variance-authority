@@ -65,8 +65,11 @@ export interface Verdict {
 export function growClosesFixture() {
   const fixture = growFixture();
   const { grow } = fixture;
-  /** A checkout whose records name their commit with a runs record beside each, so a recorded end can be placed over the text the checkout holds, unless `ran` is turned off. */
-  const checkout = (options: GrowCheckout = {}): Promise<string> => fixture.checkout({ ran: true, ...options });
+  /**
+   * A checkout whose records name their commit with a runs record beside each, so a recorded end can be placed over the
+   * text the checkout holds, unless `ran` is turned off, each laid on {@link INDEX} as the mainline's record unless `base` says otherwise.
+   */
+  const checkout = (options: GrowCheckout = {}): Promise<string> => fixture.checkout({ ran: true, base: INDEX, ...options });
 
   /** The id `grow` gives a region before any test closes it. */
   const idOf = async (name: string, ...area: string[]): Promise<string> => {
