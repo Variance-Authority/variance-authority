@@ -35,7 +35,7 @@ pub(crate) fn matches(root: &str, rows: &Rows, layers: &[Layer], query: &str, fi
     let mut by_name = HashSet::new();
     let mut term_groups = vec![HashSet::new(); wanted.len()];
     let mut via_doc = BTreeMap::<usize, BTreeSet<usize>>::new();
-    for id in 0..rows.column("terms.off").len().checked_sub(1)? {
+    for id in 0..rows.count("terms.off")? {
         let term = term(rows, id)?;
         let units: Vec<_> = term.encode_utf16().collect();
         for (at, (word, sought)) in wanted.iter().enumerate() {
@@ -97,7 +97,7 @@ pub(crate) fn matches(root: &str, rows: &Rows, layers: &[Layer], query: &str, fi
 pub(crate) fn row_in(rows: &Rows, files: Option<&HashSet<&str>>, row: IndexedRow) -> bool {
     let Some(files) = files else { return true };
     match row.kind {
-        Kind::Published => rows.range("pub.sitesOff", row.row).is_some_and(|mut sites| sites.any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
+        Kind::Published => rows.uses_of("pub.sitesOff", row.row).is_some_and(|sites| sites.into_iter().any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
         Kind::Exported => rows.string("exp.at", row.row).is_some_and(|file| files.contains(file)),
     }
 }

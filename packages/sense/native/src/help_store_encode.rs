@@ -10,6 +10,7 @@ use rustc_hash::FxHashMap;
 
 use crate::help_store::{flags, DeepRef, EntryRef, StoreRef, UseRef, NONE, USE_KINDS};
 use crate::help_search::{doc_terms, headed, joined, postings, terms_of, Pool, Runs, SPLIT};
+use crate::help_store_body::Body;
 use crate::help_usage::NamedExport;
 use crate::order::code_unit;
 use crate::segment::{u32s, u8s, Column};
@@ -310,47 +311,55 @@ pub(crate) fn body_of<'a>(input: &'a StoreRef<'a>, exported: &'a [NamedExport]) 
     let mut files: Vec<u32> = pub_cols[4].iter().chain(site_files).chain(&exp[1]).copied().collect::<HashSet<u32>>().into_iter().collect();
     files.par_sort_unstable_by(|&a, &b| strings.values[a as usize].as_bytes().cmp(strings.values[b as usize].as_bytes()));
 
-    let (strings_off, strings_blob) = joined(&strings.values, "");
-    let (lower_off, lower_blob) = joined(batched(&names.values, |name| name.to_lowercase()), "\0");
-    let (doc_off, doc_blob) = doc_lower.done();
-    let (exp_doc_off, exp_doc_blob) = joined(batched(exported, |named| named.doc.as_deref().unwrap_or("").to_lowercase()), "\0");
-    let (terms_off, terms_blob) = joined(&terms, "");
     let lists = |lists: &[Vec<u32>]| postings(&lists.iter().map(Vec::as_slice).collect::<Vec<_>>());
-    let (names_pub_off, names_pub) = lists(&name_pub);
-    let (names_exp_off, names_exp) = lists(&name_exp);
-    let posted: Vec<(Vec<u32>, Vec<u32>)> = held.into_iter().map(|pairs| posted(terms.len(), pairs, &place)).collect();
-    let [(term_name_off, term_name), (term_pub_off, term_pub), (term_exp_off, term_exp), (term_pub_sig_off, term_pub_sig), (term_exp_sig_off, term_exp_sig)]: [_; 5] =
-        posted.try_into().unwrap_or_else(|_| unreachable!("five kinds"));
+    let (terms_off, terms_blob) = joined(&terms, "");
+    let mut term_columns = vec![u32s("terms.off", terms_off), u8s("terms.blob", terms_blob)];
+    for ((off, rows), pairs) in TERM_POSTINGS.into_iter().zip(held) {
+        let (offsets, posted) = posted(terms.len(), pairs, &place);
+        term_columns.extend([u32s(off, offsets), u32s(rows, posted)]);
+    }
 
     let [pub_name, pub_spec, pub_kind, pub_doc, pub_at] = pub_cols;
     let [pub_declared, pub_line, pub_signature, mention_at, mention_line, mention_text] = pub_more;
     let [exp_name, exp_at, exp_by, exp_line, exp_doc, exp_bound, exp_declaration, exp_bound_line, exp_signature] = exp;
     let [deep_specifier, deep_by, deep_at, deep_line, deep_to] = deep;
-    vec![
-        u32s("strings.off", strings_off), u8s("strings.blob", strings_blob), u32s("files", files),
-        u32s("names.name", name_string), u32s("names.lowerOff", lower_off), u8s("names.lower", lower_blob),
-        u32s("names.pubOff", names_pub_off), u32s("names.pub", names_pub), u32s("names.expOff", names_exp_off), u32s("names.exp", names_exp),
-        u32s("pub.name", pub_name), u32s("pub.spec", pub_spec), u32s("pub.kind", pub_kind), u32s("pub.doc", pub_doc), u32s("pub.at", pub_at),
-        u32s("pub.sitesOff", sites_off), u32s("pub.tdOff", td_off),
-        u32s("pub.docLowerOff", doc_off), u8s("pub.docLower", doc_blob),
-        u32s("pub.declared", pub_declared), u32s("pub.line", pub_line), u32s("pub.signature", pub_signature),
-        u32s("pub.mentionAt", mention_at), u32s("pub.mentionLine", mention_line), u32s("pub.mentionText", mention_text),
-        u32s("exp.name", exp_name), u32s("exp.at", exp_at), u32s("exp.by", exp_by), u32s("exp.line", exp_line), u8s("exp.kind", exp_kind), u32s("exp.doc", exp_doc),
-        u32s("exp.docLowerOff", exp_doc_off), u8s("exp.docLower", exp_doc_blob),
-        u8s("exp.type", exp_type), u32s("exp.bound", exp_bound), u32s("exp.declaration", exp_declaration), u32s("exp.boundLine", exp_bound_line), u32s("exp.signature", exp_signature),
-        u32s("use.by", uses.by), u32s("use.at", uses.at), u32s("use.line", uses.line), u8s("use.flags", uses.flags),
-        u32s("use.throughLine", uses.through_line), u32s("use.local", uses.local), u32s("use.name", uses.name),
-        u32s("pkg.name", pkg_name), u8s("pkg.entry", pkg_entry), u32s("pkg.openOff", pkg_open_off),
-        u32s("open.subpath", open_subpath), u32s("open.source", open_source), u32s("open.entryOff", open_entry_off), u32s("open.wholeOff", open_whole_off),
-        u32s("deep.specifier", deep_specifier), u32s("deep.by", deep_by), u32s("deep.at", deep_at), u32s("deep.line", deep_line), u32s("deep.to", deep_to),
-        u32s("deep.namesOff", deep_names_off), u32s("deep.groups", groups),
-        u32s("unreadable", unreadable),
-        u32s("terms.off", terms_off), u8s("terms.blob", terms_blob),
-        u32s("terms.nameOff", term_name_off), u32s("terms.name", term_name), u32s("terms.pubOff", term_pub_off), u32s("terms.pub", term_pub),
-        u32s("terms.expOff", term_exp_off), u32s("terms.exp", term_exp), u32s("terms.pubSigOff", term_pub_sig_off), u32s("terms.pubSig", term_pub_sig),
-        u32s("terms.expSigOff", term_exp_sig_off), u32s("terms.expSig", term_exp_sig),
-    ]
+    Body {
+        strings: joined(&strings.values, ""),
+        files,
+        names: name_string,
+        names_lower: joined(batched(&names.values, |name| name.to_lowercase()), "\0"),
+        names_pub: lists(&name_pub),
+        names_exp: lists(&name_exp),
+        pub_name,
+        entries: [pub_spec, pub_kind, pub_doc, pub_at, pub_declared, pub_line, pub_signature, mention_at, mention_line, mention_text],
+        sites_off, td_off,
+        doc_lower: doc_lower.done(),
+        exp_name,
+        exports: [exp_at, exp_by, exp_line, exp_doc, exp_bound, exp_declaration, exp_bound_line, exp_signature],
+        exp_kind,
+        exp_doc_lower: joined(batched(exported, |named| named.doc.as_deref().unwrap_or("").to_lowercase()), "\0"),
+        exp_type,
+        uses: vec![
+            u32s("use.by", uses.by), u32s("use.at", uses.at), u32s("use.line", uses.line), u8s("use.flags", uses.flags),
+            u32s("use.throughLine", uses.through_line), u32s("use.local", uses.local), u32s("use.name", uses.name),
+        ],
+        pkg_name, pkg_entry, pkg_open_off,
+        openings: [open_subpath, open_source, open_entry_off, open_whole_off],
+        deep: vec![
+            u32s("deep.specifier", deep_specifier), u32s("deep.by", deep_by), u32s("deep.at", deep_at), u32s("deep.line", deep_line), u32s("deep.to", deep_to),
+            u32s("deep.namesOff", deep_names_off), u32s("deep.groups", groups),
+        ],
+        unreadable,
+        terms: term_columns,
+    }.columns()
 }
+
+/// The five postings a term holds, in the order they are written: by name, entry, export, entry signature and
+/// export signature.
+pub(crate) const TERM_POSTINGS: [(&str, &str); 5] = [
+    ("terms.nameOff", "terms.name"), ("terms.pubOff", "terms.pub"), ("terms.expOff", "terms.exp"),
+    ("terms.pubSigOff", "terms.pubSig"), ("terms.expSigOff", "terms.expSig"),
+];
 
 #[cfg(test)]
 #[path = "help_store_encode_tests.rs"]

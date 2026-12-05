@@ -75,7 +75,7 @@ pub(crate) const SEEDED: &str = ".help.seeded.bin";
 fn held(files: &StoreFiles, root: &str, graph_root: &str, index: &str, source: &str, packages: &str) -> Option<(String, String, crate::source_query::SourceTree)> {
     let [Some(owner), Some(graph_owner), Some(graph), Some(generation), Some(_), _, _, Some(previous), Some(package_inputs)] = read_head(&mut File::open(files.head()).ok()?).ok()? else { return None };
     if owner != root || graph_owner != graph_root || package_inputs != packages || graph.len() != 64 || !graph.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
-    let inputs = built_from(&mut File::open(files.rows()).ok()?, source)?;
+    let inputs = built_from(&mut File::open(files.newest()).ok()?, source)?;
     if !publication_inputs::all_hold(Path::new(graph_root), &inputs) { return None; }
     let tree = std::fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
     if graph_digest(&tree) != graph { return None; }

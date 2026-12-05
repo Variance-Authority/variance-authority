@@ -60,7 +60,7 @@ fn questions(from: &Path, index: &Path, root: &str) {
     if own.exists() { return }
     let Ok(files) = crate::help_store_files::StoreFiles::read(&store.to_string_lossy()) else { return };
     let Some(source) = crate::index_chain::source_identity(&index.to_string_lossy()) else { return };
-    let Ok(mut rows) = fs::File::open(files.rows()) else { return };
+    let Ok(mut rows) = fs::File::open(files.newest()) else { return };
     if crate::help_publication_reuse::built_from(&mut rows, &source).is_none() { return }
     let Ok(bytes) = fs::read(files.head()) else { return };
     let Ok(head) = crate::help_store::read_head(&mut std::io::Cursor::new(&bytes)) else { return };
@@ -71,15 +71,17 @@ fn questions(from: &Path, index: &Path, root: &str) {
     // The tree first: a store taken without the tree it names is published again, never read half.
     if !taken(&[(named(from, &tree), named(index, &tree))]) { return }
     let seeded = named(index, crate::help_publication_reuse::SEEDED).to_string_lossy().into_owned();
-    let [taken_rows, _] = files.segments();
-    let linked = crate::log::file_name(&format!("{seeded}.segments"), &taken_rows.digest);
-    let placed = fs::create_dir_all(format!("{seeded}.segments")).is_ok()
-        && match fs::hard_link(files.rows(), &linked) {
+    // The rows, and the layer over them when there is one.
+    let taken_rows = files.answered();
+    let placed = fs::create_dir_all(format!("{seeded}.segments")).is_ok() && taken_rows.iter().all(|segment| {
+        let [from, linked] = [store.to_string_lossy().into_owned(), seeded.clone()].map(|at| crate::log::file_name(&format!("{at}.segments"), &segment.digest));
+        match fs::hard_link(&from, &linked) {
             // A file under the rows' digest is those rows: one copied over it could be the donor's own, emptied.
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => true,
-            linked_or_not => linked_or_not.is_ok() || fs::copy(files.rows(), &linked).is_ok(),
-        };
-    let wrote = placed && matches!(crate::log::written(&seeded, crate::log::Over::Nothing, &[taken_rows], &[&rerooted], &[], 0), Ok(true));
+            linked_or_not => linked_or_not.is_ok() || fs::copy(&from, &linked).is_ok(),
+        }
+    });
+    let wrote = placed && matches!(crate::log::written(&seeded, crate::log::Over::Nothing, &taken_rows, &[&rerooted], &[], 0), Ok(true));
     // Nothing seeded names what was placed for it, so nothing is left for the publisher to clear.
     if !wrote && !Path::new(&seeded).exists() {
         let _ = fs::remove_dir_all(format!("{seeded}.segments"));

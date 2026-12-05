@@ -111,7 +111,7 @@ fn written(packages: impl FnOnce(Vec<PackageRef>) -> Box<dyn Packages + '_>, hel
     (bytes.len(), Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-const PINNED: (usize, &str) = (9_944_328, "d238418159f1a36ce454c18357246ba5cc0818019393abff30fa4997f145cec6");
+const PINNED: (usize, &str) = (9_957_160, "9de15fd95b64c0e45e8d01a27242f3c53401aa6cbfa4535a1356353151c888b3");
 
 #[test]
 fn the_store_is_written_byte_for_byte_as_before() {

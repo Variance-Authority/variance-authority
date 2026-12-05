@@ -25,12 +25,12 @@ impl ByFile {
 
 /// `files` holds pooled ids in the byte order of the paths, not in id order.
 fn file_id(store: &Rows, at: &str) -> Option<Option<usize>> {
-    let files = store.column("files");
+    let files = store.raw_column("files");
     let (mut first, mut last) = (0, files.len());
     while first < last {
         let middle = first + (last - first) / 2;
         let id = files.at(middle);
-        match store.text(id)?.as_bytes().cmp(at.as_bytes()) {
+        match store.raw_text(id)?.as_bytes().cmp(at.as_bytes()) {
             std::cmp::Ordering::Less => first = middle + 1,
             std::cmp::Ordering::Greater => last = middle,
             std::cmp::Ordering::Equal => return Some(Some(id as usize)),
@@ -40,8 +40,8 @@ fn file_id(store: &Rows, at: &str) -> Option<Option<usize>> {
 }
 
 fn group(store: &Rows) -> Option<Grouped> {
-    let pooled = store.column("strings.off").len().checked_sub(1)?;
-    let files = store.column("exp.at");
+    let pooled = store.raw_column("strings.off").len().checked_sub(1)?;
+    let files = store.raw_column("exp.at");
     let mut off = vec![0u32; pooled + 1];
     for row in 0..files.len() {
         #[cfg(test)]
@@ -49,7 +49,7 @@ fn group(store: &Rows) -> Option<Grouped> {
         let id = files.at(row);
         let count = off.get_mut(id as usize + 1)?;
         // The old whole-column lookup refused any invalid path, even when unasked.
-        if *count == 0 { store.text(id)?; }
+        if *count == 0 { store.raw_text(id)?; }
         *count = count.checked_add(1)?;
     }
     for id in 1..off.len() { off[id] = off[id].checked_add(off[id - 1])?; }

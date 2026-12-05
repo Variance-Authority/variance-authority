@@ -8,6 +8,7 @@ import {
   stepped,
   updateSourceIndex,
   reusableHelpPublication,
+  type HelpEncoded,
   type Progress,
 } from '@variance-authority/sense';
 
@@ -21,8 +22,10 @@ import {
 import {
   hexDigestOf,
   indexManifest,
+  publishLayer,
   publishStore,
   workspaceGeneration,
+  workspaceSnapshotPath,
 } from './snapshot.js';
 import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
@@ -79,7 +82,8 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
   );
   if (kept !== undefined) return { generation: kept, kept: true };
-  const help = await publishHelp({
+  // Nothing here reads the value back, so a small change is published as a layer over the rows standing.
+  const encoded = await encodedHelp({
     workspace: where,
     root: scope.root,
     offerings,
@@ -88,8 +92,12 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     own,
     readStartedAt: options.readStartedAt,
     ...(options.progress === undefined ? {} : { progress: options.progress }),
-  });
-  const generation = help === undefined ? undefined : workspaceGeneration(help.help);
+  }, workspaceSnapshotPath(own));
+  if (encoded === undefined) return undefined;
+  const { store, head, base, graphDigest } = encoded.encoded;
+  const generation = base === undefined || base === null
+    ? workspaceGeneration(await publishStore(own, store, head, encoded.tree, graphDigest))
+    : await publishLayer(own, base, store, head, encoded.tree, graphDigest);
   return generation === undefined ? undefined : { generation, kept: false };
 }
 
@@ -123,6 +131,18 @@ export interface HelpPublication {
  * declaration the chain cannot say.
  */
 export async function publishHelp(publication: HelpPublication): Promise<{ readonly help: Help; readonly tree: Uint8Array } | undefined> {
+  const encoded = await encodedHelp(publication);
+  if (encoded === undefined) return undefined;
+  const { store, head, graphDigest } = encoded.encoded;
+  return { help: await publishStore(publication.own, store, head, encoded.tree, graphDigest), tree: encoded.tree };
+}
+
+/**
+ * {@link publishHelp}'s value encoded and not yet published: rows of its own,
+ * or, `over` the store published at that path, a layer over its rows when
+ * what changed is small beside them.
+ */
+async function encodedHelp(publication: HelpPublication, over?: string): Promise<{ readonly encoded: HelpEncoded; readonly tree: Uint8Array } | undefined> {
   const { workspace, root, offerings, targets, index, progress } = publication;
   // The manifest the value is read from names it, so the next index over the same manifest writes nothing; a tree handed
   // in, such as one a caller's taints joined, holds what no manifest says.
@@ -151,10 +171,11 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
       // In the order of `entries`: the addon pairs each opening with the names the reading read for it.
       packages: publishedPackages(where, offerings),
       ...(graphDigest === undefined ? {} : { graphDigest }),
+      ...(over === undefined ? {} : { over }),
     });
     const tree = publication.tree ?? encoded.tree;
     if (tree === undefined || tree === null) throw new Error('the reading drew no tree, and none was handed to it');
-    return { help: await publishStore(publication.own, encoded.store, encoded.head, tree, encoded.graphDigest), tree };
+    return { encoded, tree };
   });
 }
 

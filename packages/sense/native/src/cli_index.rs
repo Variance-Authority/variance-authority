@@ -377,6 +377,7 @@ fn publish(
         unreadable: manifests.unreadable.clone(),
         packages: manifests.packages.clone(),
         graph_digest: None,
+        over: Some(at.clone()),
     };
     let mocking = Mocking::at(root, tsconfig, source::code_extensions());
     let encoded = help_publish::publish_index(
@@ -393,7 +394,12 @@ fn publish(
     // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one store.
     let writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| format!("{index}.lock: {error}"))?;
     replace(&path, &tree)?;
-    crate::help_store_files::published(&at, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))?;
+    match &encoded.base {
+        Some(base) => if !crate::help_store_files::layered(&at, base, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))? {
+            return Err(format!("{at}: another writer published other rows while this run read them"));
+        },
+        None => { crate::help_store_files::published(&at, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))?; }
+    }
     drop(writing);
     let files = crate::help_store_files::StoreFiles::read(&at).map_err(|error| format!("{at}: {error}"))?;
     let head = read_head(&mut File::open(files.head()).map_err(|error| format!("{at}: {error}"))?)?;

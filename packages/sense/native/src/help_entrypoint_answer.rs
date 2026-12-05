@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 static WRAPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\n[ \t]*").expect("a fixed line break"));
 
-pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
+pub(super) fn answer(file: &mut crate::help_store_files::Rows, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
     let rows = Rows::columns(
         file,
         [
@@ -52,7 +52,7 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
         Some(row) => !surface.declares(row)?,
         None => false,
     } || by_path.present;
-    let unread = rows.column("unreadable").len();
+    let unread = rows.count("unreadable")?;
     if no_entry {
         let heading = format!("{owner} declares no entry: no `exports`, `main`, `types` or `typings`.");
         let sites = if asked == owner {
@@ -200,14 +200,14 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
 fn entry_line(rows: &Rows, row: usize) -> Option<String> {
     let name = rows.string("names.name", rows.number("pub.name", row)? as usize)?;
     let kind = rows.string("pub.kind", row)?;
-    let uses = rows.uses(row)?;
+    let (used_by, uses) = rows.used_by(row)?;
     let read = if uses == 0 {
         "no other package imports it by its published path".to_owned()
     } else {
         format!(
             "{} by published path from {}",
             count(uses, "import"),
-            count(rows.used_by(row)?.len(), "other package")
+            count(used_by.len(), "other package")
         )
     };
     let doc = rows.optional("pub.doc", row)?.map_or_else(

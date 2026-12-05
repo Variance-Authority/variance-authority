@@ -33,7 +33,7 @@ use crate::stored::{read_sections, U32s};
 
 /// `FORMAT` and `VERSION` in `packages/help/src/store-layout.ts`.
 pub(crate) const FORMAT: &str = "variance-authority-help-store";
-pub(crate) const VERSION: u8 = 10;
+pub(crate) const VERSION: u8 = 11;
 pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
@@ -244,6 +244,7 @@ fn head_columns(meta: &[Option<&str>]) -> [Column; 3] {
 }
 
 /// A use, borrowed from whichever side holds it.
+#[derive(Clone)]
 pub(crate) struct UseRef<'a> {
     pub(crate) by: &'a str,
     pub(crate) at: &'a str,
@@ -294,6 +295,7 @@ impl<'a> UseRef<'a> {
 }
 
 /// `Mention`, borrowed.
+#[derive(Clone)]
 pub(crate) struct MentionRef<'a> {
     pub(crate) at: &'a str,
     pub(crate) line: u32,
@@ -301,6 +303,7 @@ pub(crate) struct MentionRef<'a> {
 }
 
 /// `Entry`, borrowed from whichever side joined it.
+#[derive(Clone)]
 pub(crate) struct EntryRef<'a> {
     pub(crate) name: &'a str,
     pub(crate) kind: &'a str,
@@ -315,6 +318,7 @@ pub(crate) struct EntryRef<'a> {
 }
 
 /// `Opening`, borrowed, with the specifier a search line prints for it.
+#[derive(Clone)]
 pub(crate) struct OpeningRef<'a> {
     pub(crate) subpath: &'a str,
     pub(crate) source: &'a str,
@@ -324,6 +328,7 @@ pub(crate) struct OpeningRef<'a> {
 }
 
 /// `Documented`, borrowed.
+#[derive(Clone)]
 pub(crate) struct PackageRef<'a> {
     pub(crate) name: &'a str,
     pub(crate) entry: bool,
@@ -358,6 +363,7 @@ impl<'a> From<&'a StorePackage> for PackageRef<'a> {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct DeepRef<'a> {
     pub(crate) specifier: &'a str,
     pub(crate) by: &'a str,
@@ -409,27 +415,62 @@ impl Packages for Vec<PackageRef<'_>> {
 }
 
 use crate::help_store_encode::body_of;
+use crate::help_store_owners::owners_of;
 
 /// The rows and the head of `input` and `exported`, and the digest of the
 /// export list the head states: `digest` when the caller holds it, computed
-/// beside the rows when not.
+/// beside the rows when not. The rows are cold: they carry their owners' digests
+/// (`help_store_owners.rs`), so a later publish can write a layer over them.
 pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>) -> (Vec<u8>, Vec<u8>, String) {
-    let (body, digest) = rayon::join(|| body_of(input, exported),|| digest.map_or_else(|| exported_digest(exported), str::to_owned));
-    let meta: [Option<&str>; META] = match meta {
-        Some(held) => [
-            Some(&held.root), Some(&held.graph_root), Some(&held.graph_digest), Some(&held.generated_at), Some(&held.read_started_at),
-            // The seventh slot held a digest of the `export … from` rows, which no reader compares any more.
-            Some(&digest), None, held.index_digest.as_deref(), held.packages_digest.as_deref(),
-        ],
-        None => [None, None, None, None, None, Some(&digest), None, None, None],
-    };
+    let ((body, owners), digest) = rayon::join(
+        || rayon::join(|| body_of(input, exported), || owners_of(input, exported).columns()),
+        || digest.map_or_else(|| exported_digest(exported), str::to_owned),
+    );
+    let rows = rows_of(body.into_iter().chain(owners).collect(), inputs, source);
+    (rows, head_of(meta, &digest), digest)
+}
+
+/// What a publish over the cold rows `base` writes: a layer over them when what moved is small beside them, as
+/// the source index's own fold rule (`ready_index::worth_folding`) weighs it, and cold rows when it is not or
+/// `base` is no cold store of this version. The head, and whether the rows are a layer.
+pub(crate) fn encode_over(input: &StoreRef, exported: &[NamedExport], meta: &StoreMeta, inputs: &[crate::publication_inputs::Input], source: Option<&str>, base: &[u8]) -> (Vec<u8>, Vec<u8>, bool) {
+    let (owners, digest) = rayon::join(|| owners_of(input, exported), || exported_digest(exported));
+    let head = head_of(Some(meta), &digest);
+    let under = crate::stored::Stored::open_as(base, FORMAT, VERSION).and_then(|stored| crate::help_store_owners::owners_in(&stored).map(|under| (stored, under)));
+    if let Ok((stored, under)) = under {
+        // The inputs and the source are the generation's whole, carried by whichever segment is newest: the fold
+        // weighs only the rows, which a reader merges.
+        let carried = |stored: &crate::stored::Stored| [crate::publication_inputs::COLUMN, crate::publication_inputs::SOURCE].iter().map(|name| stored.u8s(name).map_or(0, <[u8]>::len)).sum::<usize>();
+        let layer = rows_of(crate::help_store_layer::layer_over(input, exported, &owners, &stored, &under), Some(inputs), source);
+        let over = crate::stored::Stored::open_as(&layer, FORMAT, VERSION).map_or(layer.len(), |held| layer.len() - carried(&held));
+        if !crate::ready_index::worth_folding(over, base.len() - carried(&stored)) { return (layer, head, true) }
+    }
+    let rows = rows_of(body_of(input, exported).into_iter().chain(owners.columns()).collect(), Some(inputs), source);
+    (rows, head, false)
+}
+
+/// The rows segment of `body`, after the inputs it was published over.
+fn rows_of(body: Vec<Column>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>) -> Vec<u8> {
     let mut columns = Vec::new();
     if let Some(inputs) = inputs {
         columns.push(segment::u8s(crate::publication_inputs::COLUMN, serde_json::to_vec(inputs).expect("file input stamps serialize")));
     }
     if let Some(source) = source { columns.push(segment::u8s(crate::publication_inputs::SOURCE, source.as_bytes().to_vec())); }
     columns.extend(body);
-    (segment::encode_as(FORMAT, VERSION, columns), head_segment(&meta), digest)
+    segment::encode_as(FORMAT, VERSION, columns)
+}
+
+/// The head of the generation `meta`, whose export list has the digest `digest`.
+fn head_of(meta: Option<&StoreMeta>, digest: &str) -> Vec<u8> {
+    let meta: [Option<&str>; META] = match meta {
+        Some(held) => [
+            Some(&held.root), Some(&held.graph_root), Some(&held.graph_digest), Some(&held.generated_at), Some(&held.read_started_at),
+            // The seventh slot held a digest of the `export … from` rows, which no reader compares any more.
+            Some(digest), None, held.index_digest.as_deref(), held.packages_digest.as_deref(),
+        ],
+        None => [None, None, None, None, None, Some(digest), None, None, None],
+    };
+    head_segment(&meta)
 }
 
 /// The flags of one use: type, kind, how it is read through, and whether
