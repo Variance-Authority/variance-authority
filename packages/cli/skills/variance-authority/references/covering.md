@@ -500,8 +500,12 @@ is marked `red`: write a test that fails before the change. An unguarded
 neighbour is marked `pin`: write a test that passes now and keeps what it
 does. Asked with no `--function` and no `--since`, `grow` names no change, so
 nothing is touched and every unguarded row is a `pin`. Unguarded rows come
-first, ranked by the touched package, then touched before neighbour before
-the rest, then by foreign traffic and parts, and each
+first, ranked by boundary: a row in a touched region's package before one
+across it, then touched before neighbour before the rest, then a row in a
+touched region's module, its file, before one in another module of the
+package, then by foreign traffic and parts. Role sits between the two
+boundaries because under a change a row that is neither touched nor a
+neighbour licenses no test. Each
 has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran

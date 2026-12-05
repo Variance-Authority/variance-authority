@@ -82,7 +82,8 @@ To see the whole area at once, ask `grow`. Its rows are each file's module,
 its functions, and the parts of a function the record says something else of.
 It names the tests of each region's own package to read, and the regions no test
 of their package runs, with `red` on those the change touches and `pin` on those
-that share a case with them. Write those tests before the edit.
+that share a case with them, the change's own package and module first. Write
+those tests before the edit.
 
 ```bash
 variance grow --file src/cart.ts --function removeItem
