@@ -1,7 +1,9 @@
 /**
  * The repository `variance ask concurrent` is asked about in the tests: a
  * mainline that is a remote-tracking ref, sibling worktrees, and the pull
- * requests a stub `gh` lists. Each case starts in a new home, with a `gh` that fails.
+ * requests a stub `gh` lists, or the merge requests a stub `glab` lists. Each
+ * case starts in a new home, with a `gh` logged in to github.com that fails to list,
+ * and a `glab` that owns no host.
  */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -17,7 +19,8 @@ export let home: string;
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'va-concurrent-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
-  gh('exit 1');
+  gh('case "$*" in "auth token --hostname github.com") echo gho_stub ;; *) exit 1 ;; esac');
+  glab('exit 1');
 });
 
 afterEach(() => {
@@ -29,20 +32,69 @@ export function git(args: readonly string[], root: string): string {
   return execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@acme.test', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
 }
 
-/** `gh` on the path, as a shell script whose body is `body`. */
-export function gh(body: string): void {
+/** `name` on the path, as a shell script whose body is `body`. */
+function stub(name: string, body: string): void {
   const bin = join(home, 'bin');
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n${body}\n`);
-  chmodSync(join(bin, 'gh'), 0o755);
-  vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
+  writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(bin, name), 0o755);
+  if (!(process.env['PATH'] ?? '').startsWith(`${bin}${delimiter}`)) vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH'] ?? ''}`);
 }
 
-/** A `gh pr list` that names `rows`, whatever it is asked. */
-export function pullRequests(rows: readonly object[]): void {
+/** `gh` on the path, as a shell script whose body is `body`. */
+export const gh = (body: string): void => stub('gh', body);
+
+/** `glab` on the path, as a shell script whose body is `body`. */
+export const glab = (body: string): void => stub('glab', body);
+
+/**
+ * A `glab` storing a token for `host` alone, refusing `auth status`, whose GraphQL API lists `requests` as the
+ * project's open merge requests, each with its `paths` as its diff stats and
+ * `fileCount` (as many as its paths unless given) as the files it changes, from
+ * this project unless `sourceProjectId` names a fork. Every call's arguments are
+ * appended to `glab-asked` in the home.
+ */
+export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[]; readonly fileCount?: number; readonly sourceProjectId?: number }[]): void {
+  const nodes = requests.map((request) => ({
+    iid: String(request.iid),
+    diffHeadSha: request.sha,
+    sourceBranch: request.source_branch,
+    targetBranch: request.target_branch,
+    sourceProjectId: request.sourceProjectId ?? 1,
+    targetProjectId: 1,
+    diffStats: request.paths.map((path) => ({ path })),
+    diffStatsSummary: { fileCount: request.fileCount ?? request.paths.length },
+  }));
+  writeFileSync(join(home, 'mrs.json'), JSON.stringify({ data: { project: { mergeRequests: { nodes } } } }));
+  glab([
+    `echo "$*" >> '${join(home, 'glab-asked')}'`,
+    'case "$*" in',
+    `  "config get token --host ${host}") echo glpat_stub ;;`,
+    '  "config get token "*) ;;',
+    '  "auth "*) exit 1 ;;',
+    '  "config get host") echo "${GITLAB_HOST:-gitlab.com}" ;;',
+    `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
+    '  *) exit 1 ;;',
+    'esac',
+  ].join('\n'));
+}
+
+/**
+ * A `gh` storing a token for `host` alone, refusing `auth status`, whose `gh pr list` names `rows` whatever
+ * repository it is asked for. Every call's arguments are appended to
+ * `gh-asked` in the home.
+ */
+export function pullRequests(rows: readonly object[], host = 'github.com'): void {
   const file = join(home, 'prs.json');
   writeFileSync(file, JSON.stringify(rows));
-  gh(`cat '${file}'`);
+  gh([
+    `echo "$*" >> '${join(home, 'gh-asked')}'`,
+    'case "$*" in',
+    `  "auth token --hostname ${host}") echo gho_stub ;;`,
+    '  "auth "*) exit 1 ;;',
+    `  *) cat '${file}' ;;`,
+    'esac',
+  ].join('\n'));
 }
 
 export const lines = (count: number, from = 1): string => Array.from({ length: count }, (_, at) => `export const line${String(from + at)} = ${String(from + at)};`).join('\n') + '\n';
@@ -70,12 +122,16 @@ export function publish(root: string): void {
   git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
 }
 
-/** A primary checkout on `main`, cloned from `origin`, with three files of twenty lines, published as the mainline. */
-export function primary(): string {
+/**
+ * A primary checkout on `main`, cloned from `origin` at `url`, with three files
+ * of twenty lines, published as the mainline. The origin is on GitHub unless
+ * `url` says otherwise, so the stub `gh` is asked.
+ */
+export function primary(url = 'https://github.com/acme/app.git'): string {
   const root = join(home, 'repo');
   mkdirSync(root);
   git(['init', '--quiet', '--initial-branch', 'main'], root);
-  git(['remote', 'add', 'origin', join(home, 'origin.git')], root);
+  git(['remote', 'add', 'origin', url], root);
   write(root, 'src/a.ts', lines(20));
   write(root, 'src/b.ts', lines(20));
   write(root, 'src/c.ts', lines(20));

@@ -1102,6 +1102,7 @@
         "refreshDependencyLexicon": "function",
         "refreshWorkspace": "function",
         "refusalFooter": "function",
+        "remoteOf": "function",
         "serveWorkspace": "function",
         "snapshotLine": "function",
         "unopenedLine": "function",
