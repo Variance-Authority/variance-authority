@@ -194,6 +194,8 @@ fn a_file_the_entries_asked_git_for_and_git_lists_later_updates_the_map() {
 
     let updated = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked for: {}", updated.line);
+    // The entry resolves to `src/index` now, which is not counted: the package's manifest offers none of its files.
+    as_fresh(&scanned, &root, &index);
 }
 
 #[test]

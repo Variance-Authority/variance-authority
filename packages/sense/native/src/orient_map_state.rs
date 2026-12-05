@@ -85,6 +85,11 @@ impl Graph {
         let nodes = Nodes { lines: self.lines.clone(), owner: self.owner.clone(), roots: marked, outgoing: self.loads.clone(), leaves: self.leaves.len() as u32 };
         self.closures = closures(&nodes, self.entries.len());
     }
+
+    /// Whether each package's manifest offers none of its files (`Read::undeclared`).
+    pub(crate) fn undeclared(&self) -> Vec<bool> {
+        self.entries.iter().map(Vec::is_empty).collect()
+    }
 }
 
 /// Everything an update reads of the last fold.
@@ -120,7 +125,7 @@ impl State {
             closures: graph.closures.clone(),
             shipped: graph.paths.iter().zip(&graph.test).filter(|(_, &test)| !test).map(|(path, _)| path.clone()).collect(),
             catalogued: graph.catalogued.iter().map(|&at| graph.paths[at].clone()).collect(),
-            undeclared: graph.entries.iter().map(Vec::is_empty).collect(),
+            undeclared: graph.undeclared(),
         }
     }
 }
