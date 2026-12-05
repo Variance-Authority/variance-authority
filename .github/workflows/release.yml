@@ -215,6 +215,12 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
+    # What is published is built in one codegen unit under fat LTO: the
+    # smallest and fastest binary this crate makes. `Cargo.toml`'s release
+    # profile keeps every other build thin, which links in parallel.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
     steps:
       - uses: actions/checkout@v7
 

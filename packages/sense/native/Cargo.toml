@@ -149,10 +149,21 @@ napi-build = "2"
 tempfile = "3"
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 
+# What every optimised build compiles: CI's, `yarn build`'s and the release's.
+# Thin LTO over the default sixteen codegen units links on every core. One unit
+# under fat LTO linked on one, and a pull request that changed the crate waited
+# twelve minutes for it. The release workflow asks for that one unit and fat LTO
+# through `CARGO_PROFILE_RELEASE_*`, so what it publishes is built as before.
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
 opt-level = 3
+
+# No debug info in a debug build, so none in the tests, which inherit it. On
+# macOS rustc leaves a build's debug info in its object files, and cargo deletes
+# none of them when the crate is built again: one checkout's `target/` grew past
+# 50 GB. A failing assertion and a panic still print their file and line.
+[profile.dev]
+debug = false
 
 # The addon's allocator on macOS and Linux (`large_alloc.rs`): jemalloc for the
 # small blocks, whose pages the system allocators keep resident once freed, and
