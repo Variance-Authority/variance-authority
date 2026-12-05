@@ -576,17 +576,47 @@ variance grow --file src/checkout/total.ts --closes 4ff790cad4 \
   --cites src/checkout/total.test.ts:42
 ```
 
-The answer is `accepted` or `rejected` with one reason, read from the record
-and the test file. Nothing runs. The id is looked up in the area as `grow`
-named it, before this test and any other test of its package entered the
-region, so take the same `--file`, `--since` or `--function` you asked `grow`
-with. `--test` names the case as the record does, `<describe> > <title>` for
-a case inside a `describe`. The reasons, in the order they are checked:
+The answer is `accepted` or `rejected` with one reason, read from the records
+and the test file. Nothing runs. Two records answer it: the mainline record
+your checkout's record was laid on, which the ledger beside it names, is the
+base, and your checkout's own record is the change. The region, its move and
+the counts before are read from the base alone, so every test you added to one
+region is judged alike, whatever order you wrote, ran or ask about them in.
+The base must say the region stood unguarded: a region it holds no row of
+counts only where its commit held no file by that name, your change wrote the
+region since, committed or not, or a whole run of the suite loaded none of its
+file. Take the
+same `--file`, `--since` or `--function` you asked `grow` with, and the id it
+gave. `--test` names the case as the record does,
+`<describe> > <title>` for a case inside a `describe`.
+
+Three answers are refusals, exit `2`, with nothing on stdout, since the claim
+is not judged:
+
+- no region of the area has the id: ask `grow` again with the same area;
+- a suite's record names no mainline record it was laid on, the one it names
+  is not kept on this machine, or the record read is the primary checkout's:
+  each such suite is named, and whether the region was unguarded before the
+  change is not known, so nothing is accepted. Only a suite declared with
+  `"carry": "share"` lays a checkout's first record on the mainline's, so a
+  claim read from any other suite is refused;
+- the base does not say how the region stood: it holds no row of it while its
+  commit held the file and your change did not write the region, it ran part
+  of the suite and not the file, it loaded the file uninstrumented, it says an
+  own test ran the region over a text an edit wrote over, or git says your
+  change moved the file from another path. A suite whose record could not be
+  read for the area is not read on the base either, so a claim on a region it
+  holds is refused: ask with `--suite` to leave it out.
+
+A claim the gate judges is `rejected` with the first of these reasons, in the
+order they are checked, or `accepted`:
 
 - the record holds no case by that name: the answer names the recorded cases
   of the test file whose names end in `> ` and the name asked, or else one a
-  typo away. With none, run the case first. This is checked before the refusal
-  of a region another own test enters, below;
+  typo away. With none, run the case first. This is checked before the
+  refusals about the base;
+- a test of the region's package entered it on the base: it was guarded before
+  the change, and no test closes it;
 - the region is an observability hole: no test can see what it does until it
   is exposed, so expose it first and then write the test;
 - no `--cites`, or a cited line outside the test's own `it`;
@@ -611,10 +641,10 @@ suite's run of it, and only from a run over the text the checkout holds. Those
 are the runner's attempts; no other run is read. A `red` test is accepted on a
 failure its runner reported, `failed` or `timedOut`.
 
-An accepted test is named with the id it closed, and `grow`'s counts before
-the test and after it. `accepted` says the test ran the region and ended as
+An accepted test is named with the id it closed, and `grow`'s counts on the
+base and on your record. `accepted` says the test ran the region and ended as
 its move requires, and, as with every row, not that it checks the result.
 Whether the cited line truly reads the region is your claim. The answer prints it and
-checks only that it lies inside the test. A rejected test exits `1`. Delete it
-or change it, run it, and ask again.
+checks only that it lies inside the test. An accepted test exits `0`, a
+rejected one `1`. Delete it or change it, run it, and ask again.
 
