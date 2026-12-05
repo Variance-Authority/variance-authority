@@ -14,7 +14,7 @@
  * The count before leaves out the claimed case alone, the count after reads
  * the whole record. A verdict carries one reason, the first of the order
  * {@link growCloses} checks: a case no record holds is refused before the
- * region is read, since a name that leaves no case out reads every own case in.
+ * region is judged, since a name that leaves no case out reads every own case in.
  */
 
 import { nearest } from '@variance-authority/core/nearest';

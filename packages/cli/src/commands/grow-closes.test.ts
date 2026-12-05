@@ -254,6 +254,16 @@ describe('variance grow --closes, the rules', () => {
     expect(code).toBe(1);
   });
 
+  it('names the recorded case a typo away from the name asked, when no recorded name ends in it', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const index = recorded({ refunds: 'refund' });
+    const described: GrowIndex = { ...index, tests: index.tests.map((test) => (test.id === 'r' ? { ...test, name: 'refund > refunds' } : test)) };
+    const root = await checkout({ suites: { unit: described }, payTest: TESTS });
+    const argv = ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refund > refuns`, '--cites', `${OWN}:10`];
+
+    expect((await closesIn(root, argv)).verdict).toMatchObject({ verdict: 'rejected', reason: 'unrecorded', near: ['refund > refunds'] });
+  });
+
   it('rejects another package\'s test as foreign, which leaves the region unguarded on the next grow', async () => {
     const id = await idOf('refund', '--file', PAY);
     const index = recorded({});

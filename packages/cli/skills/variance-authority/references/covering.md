@@ -616,7 +616,5 @@ the test and after it. `accepted` says the test ran the region and ended as
 its move requires, and, as with every row, not that it checks the result.
 Whether the cited line truly reads the region is your claim. The answer prints it and
 checks only that it lies inside the test. A rejected test exits `1`. Delete it
-or change it, run it, and ask again. Two claims are refused before any verdict,
-at exit `2` with nothing on stdout: an id no region of the area has, and a
-region another own test of its package already enters.
+or change it, run it, and ask again.
 
