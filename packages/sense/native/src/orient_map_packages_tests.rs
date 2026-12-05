@@ -183,3 +183,16 @@ fn a_main_deleted_while_its_manifest_stays_updates_the_map_in_part_and_equals_a_
     assert!(again.kept, "the update noted what the entries ask of git's listing now: {}", again.line);
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn a_main_that_comes_to_resolve_to_a_file_not_counted_updates_the_map_in_part_and_equals_a_fresh_fold() {
+    let (fixture, root, index, _) = listed("pkg-main-uncounted");
+    // The entry resolves to the counted `src/index.ts` until a file of its exact name is listed.
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/src/index", "");
+
+    in_part(&scanned, &root, &index);
+
+    as_fresh(&scanned, &root, &index);
+}

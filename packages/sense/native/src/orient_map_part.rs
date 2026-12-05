@@ -10,9 +10,9 @@
 //! whose side flipped, are derived again (`orient_map_tables.rs`). The steps
 //! over the whole package graph run over the tables, and only when a table or
 //! a manifest's declared names moved; when none did, the pages stand and only
-//! the closures each package's place carries are written again. The map is
-//! one file, so any page that moved rewrites it; the state is rewritten only
-//! when what it holds moved. The basis (`orient_map_head.rs`) takes the new
+//! the closures each package's place carries, and whether its manifest offers
+//! any of its files, are written again. The map is one file, so any page that
+//! moved rewrites it; the state is rewritten only when what it holds moved. The basis (`orient_map_head.rs`) takes the new
 //! working rows and blobs, and the head is written last.
 //!
 //! A file added to a package or deleted from one moves the counted files: the
@@ -244,7 +244,7 @@ fn updated(
     let path = map_path(index);
     let bytes = kept_bytes(&path)?.ok_or(Refused::Map)?;
     let mut stored: Stored = serde_json::from_slice(&bytes).map_err(|error| format!("the code map at {path} did not read: {error}"))?;
-    let mut changed = 0;
+    let (mut changed, mut undeclared) = (0, false);
     if tables || declared {
         let (made, unmade, pages, placed) = match fold(&state.read(), head.workspaces) {
             Ok((made, pages, placed)) => (Some(made), None, pages, placed),
@@ -253,15 +253,17 @@ fn updated(
         changed = pages_changed(&stored.pages, &pages);
         (stored.made, stored.unmade, stored.pages, stored.placed) = (made, unmade, pages, placed);
     } else {
-        for (placed, closure) in stored.placed.iter_mut().zip(&state.graph.closures) {
-            (placed.lines, placed.own, placed.files, placed.unsized_files) = (closure.lines, closure.own, closure.files, closure.unsized_files);
+        // An entry can move with no manifest: the row says again whether its manifest offers any file.
+        for ((placed, closure), now) in stored.placed.iter_mut().zip(&state.graph.closures).zip(state.graph.undeclared()) {
+            undeclared |= placed.undeclared != now;
+            (placed.lines, placed.own, placed.files, placed.unsized_files, placed.undeclared) = (closure.lines, closure.own, closure.files, closure.unsized_files, now);
         }
     }
     let shipped = derived.shipped.then(|| state.read());
     // A state nothing moved in stands under the stamp it was written with; the
     // working rows or a manifest's blob moved, or nothing would have been updated.
     let payloads = Payloads {
-        map: (tables || declared || derived.closures).then_some(&stored),
+        map: (tables || declared || derived.closures || undeclared).then_some(&stored),
         shipped: shipped.as_ref().map(|read| (read.shipped.as_slice(), read.catalogued.as_slice())),
         state: (tables || declared || derived.graph || state.records != held).then_some(&state),
         basis: Some(&basis),
