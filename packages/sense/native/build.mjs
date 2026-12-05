@@ -19,8 +19,7 @@
  * existing for them.
  *
  * `--target <triple>` cross-compiles, which is how the release matrix fills one
- * package per runner. `--published` compiles with `PUBLISHED`'s profile, as the
- * release does, and never keeps a binary already on disk.
+ * package per runner.
  *
  * One binary per platform, built for the floor of it: `rustc` builds
  * `aarch64-apple-darwin` for `apple-m1`, which every Apple Silicon Mac runs.
@@ -78,6 +77,7 @@ const HOST_ARTIFACT = {
 const at = process.argv.indexOf('--target');
 const asked = at === -1 ? undefined : process.argv[at + 1];
 const cli = process.argv.includes('--cli');
+/** `--published` compiles as the release does, with `PUBLISHED`'s profile, and keeps no binary already on disk. */
 const asPublished = process.argv.includes('--published');
 
 if (at !== -1 && (asked === undefined || !(asked in TARGETS))) {
