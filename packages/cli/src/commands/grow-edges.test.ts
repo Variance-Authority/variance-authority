@@ -83,7 +83,7 @@ describe('variance grow, across suites', () => {
     expect(out).not.toContain('\nUnguarded:');
     expect(out).not.toContain('unguarded: none');
     expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below.');
-    expect(out).toContain('\nUnknown: the record cannot say whether any test runs it. A run recorded over this text would.\nNo line of 3 of them was read from integration: ask again with --suite <the suite the test is written in>, which reads that suite alone, to place each.\n');
+    expect(out).toContain('\nUnknown: the record cannot say whether any test runs it. A run recorded over this text would.\nNo line of 3 of them was read from integration: ask again with --suite <the suite the test is written in>, which reads that suite alone, to place each. If that suite is one named here, run it first so its record measures the file.\n');
     expect(out).toMatch(/ unknown function refund, package a, area, pin\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
   });
 

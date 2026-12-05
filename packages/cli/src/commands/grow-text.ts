@@ -106,13 +106,14 @@ function growText(answer: Grow): readonly string[] {
  * The `--suite` to ask with, when rows are unknown because a suite measured no line
  * of them: it had no record here, loaded the file without instrumenting it, or was
  * recorded before the file. Asking with the suite the test is written in reads that
- * suite alone, so none of these leaves its rows unknown. It never guesses the suite.
+ * suite alone, so none of these leaves its rows unknown, unless that suite is the
+ * unmeasured one: then it is run first. It never guesses the suite.
  */
 function unreadHint(unknown: readonly GrowRegion[]): string | undefined {
   const unread = unknown.filter((region) => region.unread !== undefined);
   if (unread.length === 0) return undefined;
   const suites = [...new Set(unread.flatMap((region) => region.unread?.suites ?? []))].sort(codeUnitOrder);
-  return `No line of ${unread.length} of them was read from ${suites.join(', ')}: ask again with --suite <the suite the test is written in>, which reads that suite alone, to place each.`;
+  return `No line of ${unread.length} of them was read from ${suites.join(', ')}: ask again with --suite <the suite the test is written in>, which reads that suite alone, to place each. If that suite is one named here, run it first so its record measures the file.`;
 }
 
 /** The line `grow` ends on: how many regions, how many of each kind, and how many of them are observability holes. */

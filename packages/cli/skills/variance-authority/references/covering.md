@@ -510,7 +510,8 @@ has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`; when every one is `unknown`, it opens with
 their count instead. Under `Unknown:`, a suite that measured no line of those
 rows is named, with `--suite` to ask again: it reads the suite the test is
-written in alone, which places them. An `unknown` row follows every other
+written in alone, which places them; when that
+suite is the one named, run it first so its record measures the file. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
 it, which is not the same as no test running it. An unguarded function that
 returns no value and assigns, updates or deletes a module-scope binding or a
