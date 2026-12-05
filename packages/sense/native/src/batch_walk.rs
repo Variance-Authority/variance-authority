@@ -32,8 +32,11 @@ use slices::read_resolved;
 fn resolving_width() -> usize {
     std::thread::available_parallelism().map_or(6, usize::from)
 }
-/// Files a wave reads before it resolves them while reading the next.
-const SLICE: usize = 16_384;
+/// Files a wave reads before it resolves them while reading the next. Two
+/// slices of reads are held at once, so for a walk that settles each slice the
+/// size bounds what the reads hold: on a checkout of 555k files, 2,048 held
+/// about 0.25 GB less than 16,384, for about 2 s more of walk.
+const SLICE: usize = 2_048;
 
 /// What a walk of the module closure read: one row per file, in the order the
 /// waves reached them, with the digest each row is named by and the target of
