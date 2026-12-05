@@ -42,8 +42,7 @@ export async function growClosed(request: ParsedGrow & { readonly closes: GrowCl
   }
   const body = caseBody(request.root, closes.test.file, closes.test.name);
   // A case no record holds is refused naming the cases its file does hold, so a name spelled otherwise is read beside them.
-  const named = recorded.some((one) => one !== undefined) ? undefined : [...new Set(bytes.flatMap((record) => recordedNames(record, closes.test.file)))].sort(codeUnitOrder);
-  const held: ClaimedCase = { ends, ...(body === null ? {} : { body }), ...(named === undefined ? {} : { named }) };
+  const held: ClaimedCase = { ends, ...(body === null ? {} : { body }), named: () => recordedNames(bytes, closes.test.file) };
   const verdict = growCloses(readings, ask, said, closes, held, joined);
   if (verdict === undefined) throw unnamed(closes.id);
   if ('guarded' in verdict) {

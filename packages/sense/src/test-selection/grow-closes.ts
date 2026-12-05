@@ -39,8 +39,8 @@ export interface ClaimedCase {
   readonly body?: CaseBody;
   /** How it ended in the run each reading was read from, by reading; `undefined` where that record does not hold it. */
   readonly ends: readonly (CaseEnds | undefined)[];
-  /** The names the records hold for cases of the claimed file, read only where no record holds the claimed case. */
-  readonly named?: readonly string[];
+  /** The names the records hold for cases of the claimed file; called only where no record holds the claimed case. */
+  readonly named?: () => readonly string[];
 }
 
 /** How one recorded run of a case ended, as its runner said, and over which text. */
@@ -115,7 +115,7 @@ export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after
     ...(over === undefined || ends.length === 0 ? {} : { over }),
     before: growCounts(before), after: growCounts(after),
   };
-  if (!recorded) return { verdict: 'rejected', reason: 'unrecorded', ...said, near: nearNames(claim.test.name, held.named ?? []) };
+  if (!recorded) return { verdict: 'rejected', reason: 'unrecorded', ...said, near: nearNames(claim.test.name, held.named?.() ?? []) };
   const reason = rejection(ask, claim, region, joined.callers, { body: held.body, ends });
   return reason === undefined ? { verdict: 'accepted', ...said } : { verdict: 'rejected', reason, ...said };
 }

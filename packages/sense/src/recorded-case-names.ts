@@ -31,9 +31,9 @@ export function recordedCaseNames(root: string): readonly RecordedCaseNames[] {
   }));
 }
 
-/** The names of the cases declared in `file` that `record` holds, in code-unit order: how the record spells each, `<describe> > <title>` for a case inside a `describe`. */
-export function recordedNames(record: Uint8Array, file: string): readonly string[] {
-  return [...new Set(casesOf(record).filter((one) => one.file === file).map((one) => one.name))].sort(codeUnitOrder);
+/** The names of the cases declared in `file` that any of `records` holds, once each in code-unit order: how the record spells each, `<describe> > <title>` for a case inside a `describe`. */
+export function recordedNames(records: readonly Uint8Array[], file: string): readonly string[] {
+  return [...new Set(records.flatMap((record) => casesOf(record).filter((one) => one.file === file).map((one) => one.name)))].sort(codeUnitOrder);
 }
 
 function casesOf(record: Uint8Array): readonly RecordedCaseName[] {
