@@ -22,14 +22,22 @@ pub(crate) enum Kind { File, Directory, Symlink }
 
 /// One observation, as narrow as what the fresh path used: a probe keeps only
 /// the kind, a read the bytes and a listing the names, each with its kind and,
-/// for a link, where it points. A stamp is taken before the read it vouches
-/// for, so a change racing the read is a miss, never a keep.
+/// for a link, where it points, or only the names its caller counts. A stamp is
+/// taken before the read it vouches for, so a change racing the read is a miss,
+/// never a keep.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum State {
     Missing,
     Kind(Kind),
     Read { stamp: Stamp, digest: String },
-    Names { stamp: Stamp, digest: String },
+    /// A listing, of every name or of those not beginning with `without`, as [`names_without`] takes it. Only a
+    /// listing that counts no directory there as one holding no such name has no stamp.
+    Names {
+        stamp: Option<Stamp>,
+        digest: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        without: Option<String>,
+    },
     /// Where a path resolves: relative to the root it was taken under when it lies there, absolute otherwise.
     Canonical(String),
     Unknown,
@@ -64,12 +72,17 @@ pub(crate) fn read(path: &Path) -> io::Result<(Vec<u8>, State)> {
 pub(crate) fn names(path: &Path) -> io::Result<(Vec<String>, State)> {
     let stamp = file_stamp::stamp(path);
     let (listed, digest) = listing(path)?;
-    let state = stamp.map_or(State::Unknown, |stamp| State::Names { stamp, digest });
+    let state = stamp.map_or(State::Unknown, |stamp| State::Names { stamp: Some(stamp), digest, without: None });
     Ok((listed, state))
 }
 
 fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
-    let mut entries = fs::read_dir(path)?.map(|entry| {
+    listing_where(path, |_| true)
+}
+
+/// [`listing`] of the names in directory `path` that `keep` accepts.
+fn listing_where(path: &Path, keep: impl Fn(&std::ffi::OsStr) -> bool) -> io::Result<(Vec<String>, String)> {
+    let mut entries = fs::read_dir(path)?.filter(|entry| entry.as_ref().map_or(true, |entry| keep(&entry.file_name()))).map(|entry| {
         let entry = entry?;
         let kind = entry.file_type()?;
         // A link renamed over another of the same name moves where a name resolves, and nothing else in the listing.
@@ -85,6 +98,22 @@ fn listing(path: &Path) -> io::Result<(Vec<String>, String)> {
         joined.push(0);
     }
     Ok((entries.iter().map(|(name, ..)| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
+}
+
+/// The names in directory `path` that do not begin with `without`, the caller's rule for which names count, and
+/// the observation that holds while the same such names are there as the same kinds. It lists only the names that
+/// count, so a directory holding none of them and no directory there at all list the same nothing, and each stands
+/// for the other.
+pub(crate) fn names_without(path: &Path, without: &str) -> State {
+    let stamp = file_stamp::stamp(path);
+    listing_without(path, without).map_or(State::Unknown, |digest| State::Names { stamp, digest, without: Some(without.to_owned()) })
+}
+
+fn listing_without(path: &Path, without: &str) -> io::Result<String> {
+    match listing_where(path, |name| !name.as_encoded_bytes().starts_with(without.as_bytes())) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(graph_digest(&[])),
+        listed => listed.map(|(_, digest)| digest),
+    }
 }
 
 /// What is at `path` as a read or a listing of it vouches for: a file's bytes, a directory's names, or that
@@ -126,7 +155,10 @@ pub(crate) fn stands(path: &Path, state: &State) -> bool {
         State::Missing | State::Kind(Kind::File | Kind::Directory) => probed(path, true) == *state,
         State::Kind(Kind::Symlink) => probed(path, false) == *state,
         State::Read { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || fs::read(path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
-        State::Names { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || listing(path).is_ok_and(|(_, listed)| listed == *digest),
+        State::Names { stamp, digest, without } => stamp.is_some() && file_stamp::stamp(path) == *stamp || match without {
+            None => listing(path).is_ok_and(|(_, listed)| listed == *digest),
+            Some(without) => listing_without(path, without).is_ok_and(|listed| listed == *digest),
+        },
         State::Canonical(_) => canonical(path) == *state,
         State::Unknown => false,
     }

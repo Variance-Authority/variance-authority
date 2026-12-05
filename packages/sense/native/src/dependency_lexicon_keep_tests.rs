@@ -148,6 +148,35 @@ fn files_touched_with_their_bytes_unchanged_and_a_directory_whose_entry_came_and
 }
 
 #[test]
+fn a_tool_cache_written_into_node_modules_keeps_the_lexicon() {
+    let fixture = Fixture::new("tool-cache");
+    assert_eq!(fixture.kept(), Ok(false));
+    fixture.write("node_modules/.cache/some-tool/entry", "");
+
+    assert_eq!(fixture.kept(), Ok(true));
+}
+
+#[test]
+fn a_node_modules_holding_no_package_is_held_as_none_at_all() {
+    let fixture = Fixture::new("no-package");
+    fs::remove_dir_all(fixture.root.join("node_modules")).unwrap();
+    fixture.write("node_modules/.cache/some-tool/entry", "");
+    assert_eq!(fixture.kept(), Ok(false));
+    fs::remove_dir_all(fixture.root.join("node_modules")).unwrap();
+
+    assert_eq!(fixture.kept(), Ok(true));
+}
+
+#[test]
+fn a_package_installed_beside_the_ones_read_makes_the_lexicon_again() {
+    let fixture = Fixture::new("package-added");
+    assert_eq!(fixture.kept(), Ok(false));
+    fixture.write("node_modules/other/package.json", r#"{"name":"other","version":"1.0.0"}"#);
+
+    assert_eq!(fixture.kept(), Ok(false));
+}
+
+#[test]
 fn a_manifest_edit_no_owner_reads_resolves_nothing_again_and_answers_as_cold() {
     let fixture = Fixture::new("described");
     assert_eq!(fixture.kept(), Ok(false));

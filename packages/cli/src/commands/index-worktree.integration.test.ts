@@ -1,6 +1,6 @@
 /// <depends path="../bin.ts" />
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { sourceIndexPath } from '@variance-authority/sense';
@@ -103,5 +103,25 @@ describe('variance index in a worktree', () => {
       cold[name] = await asked(at);
     }
     expect(cold).toEqual(seeded);
+  });
+
+  it("keeps the primary's dependency lexicon when the primary's node_modules holds only a tool's cache and the worktree has none", async () => {
+    const root = await committedCheckout('va-index-dot-', {
+      'package.json': JSON.stringify({ private: true, workspaces: ['packages/*'] }),
+      'packages/cart/package.json': JSON.stringify({ name: '@t/cart', exports: { '.': './src/index.ts' } }),
+      'packages/cart/src/index.ts': 'export const currency = 1;\n',
+      'packages/checkout/package.json': JSON.stringify({ name: '@t/checkout', dependencies: { '@t/cart': '*', lodash: '*' } }),
+      'packages/checkout/src/total.ts': "import { currency } from '@t/cart';\nimport lodash from 'lodash';\nexport const total = [currency, lodash];\n",
+    });
+    // No package is installed: only a tool keeps its cache there.
+    rmSync(join(root, 'node_modules'));
+    mkdirSync(join(root, 'node_modules/.cache/some-tool'), { recursive: true });
+    await indexOutput({ cwd: root });
+    const worktree = join(realpathSync(mkdtempSync(join(tmpdir(), 'va-index-dot-worktree-'))), 'worktree');
+    execFileSync('git', ['worktree', 'add', '--quiet', '--detach', worktree], { cwd: root, stdio: 'pipe' });
+
+    const lines = (await indexOutput({ cwd: worktree })).split('\n');
+
+    expect(lines.find((at) => at.startsWith('dependency lexicon: '))).toMatch(/^dependency lexicon: (unchanged, nothing read|kept): /u);
   });
 });

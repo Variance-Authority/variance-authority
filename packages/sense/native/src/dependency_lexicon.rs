@@ -245,7 +245,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         let _writing = writing(&index)?;
         if let Some(catalogue) = settled {
             let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
-            let stamped = stamps::held_as(root_path, paths, &compared, &standing);
+            let stamped = stamps::held_as(root_path, paths, &compared, &standing, &stamps::directories(root_path, &owners));
             sites::publish(Path::new(&path), &catalogue.restamped(&stamped)).map_err(failed)?;
         }
         written(&wrote, sites_file, seen_end, source.as_deref())?;
