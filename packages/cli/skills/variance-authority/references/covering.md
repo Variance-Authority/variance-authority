@@ -508,8 +508,9 @@ boundaries because under a change a row that is neither touched nor a
 neighbour licenses no test. Each
 has an id that is stable between runs on unchanged code. When there are none,
 the answer says `unguarded: none`; when every one is `unknown`, it opens with
-their count instead, and when a suite was not read for them, it names that
-suite and asks again with `--suite`. An `unknown` row follows every other
+their count instead. Under the `unknown` heading, a declared suite with no
+record on this machine is named, with `--suite` to ask again: only that cause
+is answered by asking again. An `unknown` row follows every other
 unguarded row, under its own heading: the record cannot say whether a test ran
 it, which is not the same as no test running it. An unguarded function that
 returns no value and assigns, updates or deletes a module-scope binding or a

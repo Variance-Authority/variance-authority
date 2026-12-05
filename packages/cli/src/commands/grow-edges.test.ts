@@ -82,7 +82,8 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(out).not.toContain('\nUnguarded:');
     expect(out).not.toContain('unguarded: none');
-    expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below. No line of 3 of them was read from integration: ask again with --suite <the suite the test is written in> to place each.');
+    expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below.');
+    expect(out).toContain('\nUnknown: the record cannot say whether any test runs it. A run recorded over this text would.\nNo record of integration is on this machine: ask again with --suite <the suite the test is written in> to place the rows it leaves unknown.\n');
     expect(out).toMatch(/ unknown function refund, package a, area, pin\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
   });
 
@@ -106,6 +107,9 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(answer.uninstrumented).toEqual([]);
     expect(out).toContain('    no case runs it in the records read; no line of it was read from integration, whose cases may run it\n');
+    expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below.');
+    // integration has a record: asking with --suite would leave these rows unknown, so nothing says to.
+    expect(out).not.toContain('--suite');
   });
 
   it('says a region unknown, naming the suite, when that suite\'s record predates its file', async () => {

@@ -126,7 +126,7 @@ describe('variance grow, observability holes', () => {
     const root = await tallied(['let total = 0;', 'export function add(n: number): void {', '  total += n;', '}'], [['add', 2, 4]], { unreadSuite: 'integration' });
     const { out } = await grow(root, '--file', TALLY);
 
-    expect(out).toMatch(/^Unknown: .*\n {2}[0-9a-f]{10} packages\/a\/src\/tally\.ts:2-4 unknown function add, package a, area, expose\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n {4}writes module state and returns nothing: return the value it writes$/mu);
+    expect(out).toMatch(/^Unknown: .*\nNo record of integration is on this machine: .*\n {2}[0-9a-f]{10} packages\/a\/src\/tally\.ts:2-4 unknown function add, package a, area, expose\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n {4}writes module state and returns nothing: return the value it writes$/mu);
     expect(out).not.toContain('Observability holes:');
   });
 
