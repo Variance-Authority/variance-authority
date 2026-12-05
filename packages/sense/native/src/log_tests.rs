@@ -174,3 +174,22 @@ fn a_segment_under_its_digest_with_other_bytes_is_written_again() {
     publish(path, &[], &[b"one"], &[]).unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), b"one");
 }
+
+/// A kept segment is written as of now or not kept: one whose time cannot be
+/// set, as a read-only file's cannot through a handle to write, is written
+/// again as it was before, so a store does not prune it as old.
+#[test]
+fn a_segment_whose_time_cannot_be_set_is_written_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("index.bin");
+    let path = path.to_str().unwrap();
+    let file = format!("{path}.segments/{}.bin", named(b"one").digest.replacen(':', "-", 1));
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    assert!(std::fs::metadata(&file).unwrap().modified().unwrap() > old, "the segment is written as of now");
+    assert_eq!(std::fs::read(&file).unwrap(), b"one");
+}

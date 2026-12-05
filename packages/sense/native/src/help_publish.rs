@@ -462,6 +462,8 @@ mod tests {
         }
     }
 
+    // Windows refuses to remove a file that is mapped, so a compaction leaves it there (`log.rs`).
+    #[cfg(unix)]
     #[test]
     fn a_segment_removed_after_the_open_is_read_as_it_was() {
         let (directory, path, second) = published("after");
