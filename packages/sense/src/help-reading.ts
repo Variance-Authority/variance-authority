@@ -264,19 +264,19 @@ export interface NativeHelp {
   reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
-  importersOf?(index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
+  importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
   namesFilterOf?(index: OpenedIndex, imports: ImportAsked[], declares: string[], readable: string[]): NamesFound | null;
-  memberDeclarationsOf?(index: OpenedIndex, name: string): MemberDeclarations | null;
+  memberDeclarationsOf?(root: string, index: OpenedIndex, name: string): MemberDeclarations | null;
   membersOnOf?(index: OpenedIndex, file: string, on: string): ContainerMember[] | null;
   fileDeclarationsOf?(index: OpenedIndex, files: string[], budget: number): FileDeclarations[] | null;
   declarationExportedOf?(index: OpenedIndex, file: string, name: string): { readonly declaration?: ExportedDeclaration | null } | null;
   exportLineOf?(index: OpenedIndex, file: string, line: number): string | null;
-  aliasesOf?(index: OpenedIndex, local: string): Alias[] | null;
-  declaredOf?(index: OpenedIndex, query: string, containing: boolean, files: string[] | null): DeclaredNames | null;
-  declaredDescribedOf?(index: OpenedIndex, query: string, stems: string[], files: string[] | null): DeclaredNames | null;
+  aliasesOf?(root: string, index: OpenedIndex, local: string): Alias[] | null;
+  declaredOf?(root: string, index: OpenedIndex, query: string, containing: boolean, files: string[] | null): DeclaredNames | null;
+  declaredDescribedOf?(root: string, index: OpenedIndex, query: string, stems: string[], files: string[] | null): DeclaredNames | null;
   declaredTermsOf?(index: OpenedIndex, files: string[] | null): string[] | null;
   nameTerms?(names: string[]): NameTerms;
-  declaredLooseOf?(index: OpenedIndex, groups: string[][], files: string[] | null): DeclaredNames | null;
+  declaredLooseOf?(root: string, index: OpenedIndex, groups: string[][], files: string[] | null): DeclaredNames | null;
   classifyNames?(words: string[], cap: number, index: string, within: string): ClassifiedNames;
   classifyAreas?(root: string, query: string, terms: number[][], store: Uint8Array | null, index: string, within: string, scoped: boolean, from: SourceWalk | null, to: SourceWalk | null): ClassifiedAreas;
   answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
@@ -366,7 +366,7 @@ export function importersOf(
   asked: readonly (readonly NativeAsked[])[],
   index: string = sourceIndexPath(root),
 ): NativeImporters | undefined {
-  return onIndex(index, (opened) => entry('importersOf')(opened, asked.map((group) => [...group]))) ?? undefined;
+  return onIndex(index, (opened) => entry('importersOf')(root, opened, asked.map((group) => [...group]))) ?? undefined;
 }
 
 /** One `imports` set `discover` asks of the names: a module, and the name imported from it when one is asked. */
@@ -419,7 +419,7 @@ export function namesFilterOf(
  * index was published. Throws when the index does not read.
  */
 export function memberDeclarationsOf(root: string, name: string, index: string = sourceIndexPath(root)): MemberDeclarations | undefined {
-  return onIndex(index, (opened) => entry('memberDeclarationsOf')(opened, name)) ?? undefined;
+  return onIndex(index, (opened) => entry('memberDeclarationsOf')(root, opened, name)) ?? undefined;
 }
 
 /**
@@ -485,5 +485,5 @@ export function exportLine(root: string, file: string, line: number, index: stri
  * out. Throws when the index does not read.
  */
 export function aliasesOf(root: string, local: string, index: string = sourceIndexPath(root)): readonly Alias[] | undefined {
-  return onIndex(index, (opened) => entry('aliasesOf')(opened, local)) ?? undefined;
+  return onIndex(index, (opened) => entry('aliasesOf')(root, opened, local)) ?? undefined;
 }

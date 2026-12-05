@@ -47,7 +47,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_file
 
     let chain = OpenedChain::read(index.to_str()?).ok()??;
     let layers = chain.layers();
-    let owners = crate::package_owners::Ownership::indexed(index.to_str()?)?;
+    let owners = crate::package_owners::Ownership::indexed(root, index.to_str()?, layers);
     let distance = scope.map(|scope| scope.files.iter().map(|(at, hops)| (at.as_str(), *hops)).collect::<HashMap<_, _>>());
     let files = scope.map(|scope| scope.files.iter().map(|(at, _)| at.clone()).collect::<Vec<_>>());
     let cap = limit.unwrap_or(OTHER_CAP);

@@ -263,8 +263,7 @@ fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
         said.push(format!("{:?}", crate::help_package_answer::names(&mut rows, &format!("@fixture/p{at}"), None)));
     }
     let surface = crate::help_surface::Surface(Some(crate::help_surface::CLI));
-    orient_map::carried(&disk_tree(fixture.root.clone(), vec![".".to_owned()]), &fixture.root, &fixture.index).unwrap().unwrap();
-    let owners = crate::package_owners::Ownership::indexed(&fixture.index).expect("the map folded for this index answers");
+    let owners = crate::package_owners::Ownership::indexed(&fixture.root, &fixture.index, chain.layers());
     let symbol = crate::help_symbol_answer::Asking { root: &fixture.root, owners: &owners, lexicon: index.parent().unwrap(), layers: chain.layers(), wanted: None, from: &[], limit: None, surface };
     for answer in crate::help_symbol_answer::exact_symbols(&symbol, &mut rows, names).unwrap() { said.push(answer.text) }
     for name in names {
@@ -280,14 +279,13 @@ fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
 #[test]
 fn a_name_question_over_a_folded_map_reads_no_manifest_and_looks_for_none() {
     let fixture = workspace(3);
-    assert!(crate::package_owners::Ownership::indexed(&fixture.index).is_none(), "an index with no map folded for it gives no package ownership");
     orient_map::carried(&disk_tree(fixture.root.clone(), vec![".".to_owned()]), &fixture.root, &fixture.index).unwrap().unwrap();
     let index = Path::new(&fixture.index);
     let (_, _, mut rows) = crate::help_store_files::StoreFiles::opened(&format!("{}.help.bin", fixture.index)).unwrap();
     let before = crate::package_owners::looked::at(&fixture.root);
 
     let chain = crate::cli::name_chain(index).unwrap();
-    let owners = crate::package_owners::Ownership::indexed(&fixture.index).unwrap();
+    let owners = crate::package_owners::Ownership::indexed(&fixture.root, &fixture.index, chain.layers());
     let asking = crate::help_uses_answer::Asking {
         root: &fixture.root, owners: &owners, layers: chain.layers(), name: "shared", wanted: Some("@fixture/p0"), from: None, file: None, consumer: None, limit: None,
         surface: crate::help_surface::Surface(Some(crate::help_surface::CLI)), listed: Default::default(),

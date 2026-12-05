@@ -106,7 +106,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Symbol(request) => 'symbol: {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
-            let Some(owners) = crate::package_owners::Ownership::indexed(index.to_str()?) else { return Some((2, crate::package_owners::unmapped(index.to_str()?))) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_symbol_answer::Asking {
                 root: root_text, owners: &owners, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
             };
@@ -123,7 +123,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Uses(request) => {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
-            let Some(owners) = crate::package_owners::Ownership::indexed(index.to_str()?) else { return Some((2, crate::package_owners::unmapped(index.to_str()?))) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
                 root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
                 from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),

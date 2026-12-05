@@ -16,7 +16,7 @@ use crate::help_unread::{symbol_not_answered, uses_not_answered, Said, SymbolAsk
 use crate::help_symbol_answer::{self, exact_symbols, Declared, SymbolAnswer};
 use crate::help_symbol_line::at_line;
 use crate::help_uses_answer::{self, uses, Listed};
-use crate::package_owners::{unmapped, Ownership};
+use crate::package_owners::Ownership;
 
 /// One name as `symbol` or `uses` is asked about it.
 #[napi(object)]
@@ -110,7 +110,7 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
     let lexicon = Path::new(index.path()).parent().map(Path::to_path_buf);
     let surface = Surface(asked.shell.as_deref());
     let Some(answer) = opened_chain(index, |layers| {
-        let owners = Ownership::indexed(index.path()).ok_or_else(|| unmapped(index.path()))?;
+        let owners = Ownership::indexed(&root, index.path(), layers);
         let asking = help_symbol_answer::Asking {
             root: &root,
             owners: &owners,
@@ -145,7 +145,7 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
 pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let surface = Surface(asked.shell.as_deref());
     let Some(answer) = opened_chain(index, |layers| {
-        let owners = Ownership::indexed(index.path()).ok_or_else(|| unmapped(index.path()))?;
+        let owners = Ownership::indexed(&root, index.path(), layers);
         let asking = help_uses_answer::Asking {
             root: &root,
             owners: &owners,
