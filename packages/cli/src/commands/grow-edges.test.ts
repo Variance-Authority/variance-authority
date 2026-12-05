@@ -86,6 +86,14 @@ describe('variance grow, across suites', () => {
     expect(out).toMatch(/ unknown function refund, package a, area, pin\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
   });
 
+  it('opens with the count of unknown rows, and names no suite, when every suite was read and the record still cannot place them', async () => {
+    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX } });
+    const { out } = await grow(root, '--file', 'packages/b/src/other.ts');
+
+    expect(out.split('\n')[2]).toBe('unguarded: 1 unknown, listed below.');
+    expect(out).toContain(' unknown function other, ');
+  });
+
   it('says a region unknown, naming the suite, when another suite loaded its file without instrumenting it', async () => {
     const bare: GrowIndex = { tests: [{ id: 'r', file: 'packages/a/src/pay.test.ts', name: 'refunds', stopped: false }], modules: [{ file: 'packages/a/src/pay.ts', blocks: [] }] };
     const root = await checkout({ suites: { unit: INDEX, integration: bare } });
