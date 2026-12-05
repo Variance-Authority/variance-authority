@@ -303,7 +303,10 @@ Code that ran is read for what it lost:
 ## Improve a file's coverage
 
 This is the process [before you edit](#before-you-edit-understand-then-turn-it-red)
-with no task: ask `grow --file <path>`. With no `--function` or `--since` it
+with no task: ask `grow --file <path> --suite <the suite the test is written
+in>`. Without `--suite` it reads every declared suite, and one with no record
+on this machine leaves each row its cases could run `unknown`.
+With no `--function` or `--since` it
 names no change, so each unguarded row is a `pin`: write a test that passes on
 the code as it is, run it, and ask `grow --closes` with the row's id, the test
 and the line it cites. An accepted pin says the test ran the region and passed

@@ -81,7 +81,18 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.find((row) => row.name === 'refund')).toEqual(expect.objectContaining({ kind: 'unknown', unread: { suites: ['integration'], kind: 'unwalked' } }));
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(out).not.toContain('\nUnguarded:');
+    expect(out).not.toContain('unguarded: none');
+    expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below.');
+    expect(out).toContain('\nUnknown: the record cannot say whether any test runs it. A run recorded over this text would.\nNo line of 3 of them was read from integration: ask again with --suite <the suite the test is written in>, which reads that suite alone, to place each. If that suite is one named here, run it first so its record measures the file.\n');
     expect(out).toMatch(/ unknown function refund, package a, area, pin\n {4}no case runs it in the records read; no line of it was read from integration, whose cases may run it\n/u);
+  });
+
+  it('opens with the count of unknown rows, and names no suite, when every suite was read and the record still cannot place them', async () => {
+    const root = await checkout({ suites: { integration: INTEGRATION, unit: INDEX } });
+    const { out } = await grow(root, '--file', 'packages/b/src/other.ts');
+
+    expect(out.split('\n')[2]).toBe('unguarded: 1 unknown, listed below.');
+    expect(out).toContain(' unknown function other, ');
   });
 
   it('says a region unknown, naming the suite, when another suite loaded its file without instrumenting it', async () => {
@@ -96,6 +107,11 @@ describe('variance grow, across suites', () => {
     expect(answer.unguarded.map((row) => row.kind)).toEqual(['unknown', 'unknown', 'unknown']);
     expect(answer.uninstrumented).toEqual([]);
     expect(out).toContain('    no case runs it in the records read; no line of it was read from integration, whose cases may run it\n');
+    expect(out.split('\n')[2]).toBe('unguarded: 3 unknown, listed below.');
+    const narrowed = await json(root, '--file', 'packages/a/src/pay.ts', '--suite', 'unit');
+    expect(narrowed.unguarded.map((row) => row.kind)).not.toContain('unknown');
+    // integration has a record that measured no line of the file; asking with --suite reads unit alone, which places every row.
+    expect(out).toContain('ask again with --suite');
   });
 
   it('says a region unknown, naming the suite, when that suite\'s record predates its file', async () => {
