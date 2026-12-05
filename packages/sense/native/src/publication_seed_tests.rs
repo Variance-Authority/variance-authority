@@ -23,7 +23,7 @@ fn basis(checkout: &Path, alike: bool) -> Vec<u8> {
         true => crate::held_listing::attribute_sources(checkout, &crate::held_listing::attribute_inputs(&checkout.to_string_lossy()).unwrap()),
         false => vec!["elsewhere".to_owned()],
     };
-    let inputs = crate::orient_map::Inputs { env: String::new(), tsconfig: String::new(), disk: Vec::new(), listed: Vec::new(), attributes };
+    let inputs = crate::orient_map::Inputs { env: String::new(), tsconfig: String::new(), disk: Vec::new(), listed: Vec::new(), unlisted: Default::default(), attributes };
     let basis = crate::orient_map_head::Basis {
         index: String::new(), inputs: Some(inputs), manifests: None, tracked: None, unlisted: Vec::new(), base: None, rows: Vec::new(),
     };

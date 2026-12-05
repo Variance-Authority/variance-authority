@@ -183,3 +183,15 @@ fn a_main_deleted_while_its_manifest_stays_updates_the_map_in_part_and_equals_a_
     assert!(again.kept, "the update noted what the entries ask of git's listing now: {}", again.line);
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn a_file_the_entries_asked_git_for_and_git_lists_later_updates_the_map() {
+    let (fixture, root, index, _) = listed("pkg-probe-listed");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
+    fresh(&scanned, &root, &index);
+    // The main is asked for as written before with an extension, and git did not list `src/index`.
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/src/index", "\n");
+
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked for: {}", updated.line);
+}

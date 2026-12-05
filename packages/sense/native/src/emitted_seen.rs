@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::{Emitted, Listing};
+use crate::listing::Entry;
 use crate::publication_inputs::{Look, Seen};
 
 impl Emitted {
@@ -36,6 +37,13 @@ impl Emitted {
 
     pub(super) fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
         if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
+    }
+
+    /// Note what the listing answered at `spelled`: nothing listed joins the
+    /// spellings found unlisted, any other answer is noted as it is spelled.
+    pub(super) fn saw_spelled(&self, spelled: &str, entry: Option<Entry>) {
+        let Some(seen) = &self.configs.seen else { return };
+        if entry == Some(Entry::Unlisted) { seen.unlisted(spelled) } else { seen.listed(Path::new(spelled), 's', || format!("{entry:?}")) }
     }
 }
 

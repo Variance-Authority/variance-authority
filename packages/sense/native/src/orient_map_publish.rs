@@ -56,9 +56,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 // What moved is something no update carries: the fold says what it was.
                 Stands::Not(why) => refused = Some(why),
                 // The source facts or the manifests moved: the update carries them.
-                Stands::All => standing = Some((head, basis, Vec::new())),
+                Stands::All => standing = Some((head, basis, false)),
                 // Git's listing answers some of the fold's questions otherwise: the update asks them again.
-                Stands::Listing(answered) => standing = Some((head, basis, answered)),
+                Stands::Listing => standing = Some((head, basis, true)),
             }
         }
     }
@@ -69,7 +69,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
     if let (Some((head, basis, answered)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, &answered, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
+        match super::part::update(index, root, head, basis, answered, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }
@@ -171,9 +171,9 @@ struct Keep<'a> {
 enum Stands {
     /// Every input: the map may be kept as it is.
     All,
-    /// All but these questions, which git's listing answers otherwise now
-    /// and an update asks again.
-    Listing(Vec<publication_inputs::Asked>),
+    /// All but some questions, which git's listing answers otherwise now and
+    /// an update asks again.
+    Listing,
     /// Something no update carries moved, said as a clause.
     Not(String),
 }
@@ -210,11 +210,11 @@ impl Keep<'_> {
             return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
-        let answered: Vec<publication_inputs::Asked> = inputs.listed.par_iter().filter(|asked| {
+        let answered = self.snapshot.files.lists_any(&inputs.unlisted) || inputs.listed.par_iter().any(|asked| {
             // A spelling is already the listing's own, from its root.
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
             view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
-        }).cloned().collect();
-        if answered.is_empty() { Stands::All } else { Stands::Listing(answered) }
+        });
+        if answered { Stands::Listing } else { Stands::All }
     }
 }

@@ -161,15 +161,15 @@ impl From<String> for Stop {
 
 /// The map updated from the head's fold to the chain, when everything that
 /// moved is something an update carries; otherwise why not, and the map is
-/// folded whole. `answered` holds the questions the fold's resolve asked of
-/// git's listing that it answers otherwise now: the entries are resolved again.
+/// folded whole. `answered` says git's listing answers a question the fold's
+/// resolve asked of it otherwise now: the entries are resolved again.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     index: &str,
     root: &str,
     head: Head,
     basis: Basis,
-    answered: &[crate::publication_inputs::Asked],
+    answered: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -193,7 +193,7 @@ fn updated(
     root: &str,
     mut head: Head,
     mut basis: Basis,
-    answered: &[crate::publication_inputs::Asked],
+    answered: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -212,7 +212,7 @@ fn updated(
     }
     let digest = crate::help_store::graph_digest(chain.published());
     (basis.rows, basis.manifests, basis.tracked) = (now, Some(manifests.to_vec()), Some(tracked));
-    if moved.is_empty() && manifested.is_empty() && answered.is_empty() {
+    if moved.is_empty() && manifested.is_empty() && !answered {
         head.content = crate::index_chain::content_identity(chain.published());
         return Ok(super::written::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }

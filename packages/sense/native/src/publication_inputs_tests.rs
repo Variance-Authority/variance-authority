@@ -232,3 +232,17 @@ fn what_the_disk_no_longer_answers_as_the_reading_saw_never_holds() {
     assert_eq!(inputs.len(), 5);
     assert!(inputs.iter().all(|input| input.state == State::Unknown), "{inputs:?}");
 }
+
+#[test]
+fn the_spellings_found_unlisted_are_written_as_digests_and_read_back_alike() {
+    let seen = super::Seen::default();
+    ["packages/ui/src/index", "packages/ui/src/index", "packages/ui/index"].into_iter().for_each(|spelled| seen.unlisted(spelled));
+    let unlisted = seen.taken_unlisted();
+
+    let written = serde_json::to_string(&unlisted).unwrap();
+
+    assert_eq!(written.len(), 2 + 2 * 16, "one digest per spelling, each sixteen hex digits: {written}");
+    assert_eq!(serde_json::from_str::<super::Unlisted>(&written).unwrap(), unlisted);
+    assert!(unlisted.holds("packages/ui/src/index") && !unlisted.holds("packages/ui/src/index.ts"));
+    assert!(serde_json::from_str::<super::Unlisted>("\"0123\"").is_err(), "a digest cut short is not read as one");
+}

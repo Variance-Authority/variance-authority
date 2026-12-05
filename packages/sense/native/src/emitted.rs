@@ -209,7 +209,7 @@ impl Emitted {
     /// no listing, or one git did not answer.
     pub(crate) fn spelled(&self, spelled: &str) -> Option<Entry> {
         let entry = self.listed.as_ref().and_then(|(_, listing)| listing.spelled(spelled));
-        self.saw(Path::new(spelled), 's', || format!("{entry:?}"));
+        self.saw_spelled(spelled, entry);
         entry
     }
 
