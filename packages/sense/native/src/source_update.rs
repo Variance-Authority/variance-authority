@@ -308,8 +308,13 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     // A row with a place was parsed anew here (`runs::settled`).
     let parsed_here = parsed_here.filter(|(file, row)| row.parse.is_some() && tree.from_blob.shares(&row.identity, &way(file)));
     // The store serves the next root and the index this one. Neither reads the other, but each encodes all it holds at once: written side by side, their peaks add, so the store is written first.
-    stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
-    crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
+    recording.end();
+    crate::stages::timed("store", || {
+        stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
+        crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
+    });
+    let recording = crate::stages::start("records", &crate::stages::NONE);
+    // A closure, so its early returns and `?` land here and the walk is still dropped below.
     let updated = (|| {
         let mut interest: HashSet<&str> = retired.iter().filter_map(|(_, digest)| *digest).collect();
         interest.extend(reached.new.iter().map(|file| walked[file.as_str()].identity.as_str()).filter(|digest| !digest.is_empty()));
