@@ -377,7 +377,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         size: Some(size),
         doc: harvest.module_doc,
         signature: None,
-    }.texted(&crate::span_text::Source::new(source, lines.starts()));
+    }.texted(&mut crate::span_text::Source::new(source, lines.starts()));
     drop(built);
     (read, parsed.program)
 }

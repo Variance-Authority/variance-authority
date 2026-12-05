@@ -278,7 +278,7 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
     };
     let lines = crate::read::Lines::new(source);
     let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, ..read };
-    Some(read.texted(&crate::span_text::Source::new(source, lines.starts())))
+    Some(read.texted(&mut crate::span_text::Source::new(source, lines.starts())))
 }
 
 /// The targets a `Package.swift` declares, or nothing when it does not parse.
