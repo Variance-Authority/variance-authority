@@ -94,11 +94,12 @@ fn a_row_not_fresh_has_no_place_and_a_slice_without_one_no_run() {
     assert_eq!(runs.into_inner().unwrap().runs().len(), 1);
 }
 
-/// The runs are written to a file as the walk encodes them, not held: the file
-/// has no name in the directory from the moment it is made, so a walk that
-/// finishes or stops leaves nothing there, and the runs come back mapped.
+/// The runs are written to a file as the walk encodes them, not held: a walk
+/// that finishes or stops leaves nothing in the directory, and the runs come
+/// back mapped. Outside Windows the file has no name from the moment it is
+/// made; on Windows it keeps one until its handle and mapping close.
 #[test]
-fn the_runs_are_a_file_the_directory_never_lists() {
+fn the_runs_are_a_file_that_leaves_nothing_in_the_directory() {
     let reads = reads();
     let files: Vec<String> = reads.iter().map(|(file, _, _)| file.clone()).collect();
     let identities: Vec<String> = reads.iter().map(|(_, identity, _)| identity.clone()).collect();
@@ -107,14 +108,19 @@ fn the_runs_are_a_file_the_directory_never_lists() {
     let listed = || std::fs::read_dir(directory.path()).unwrap().count();
     let stopped = Runs::beside(&directory.path().join("source-index.bin"));
     stopped.add(&files, &identities, &read, |_| true);
+    #[cfg(not(windows))]
     assert_eq!(listed(), 0, "a run is written to no name the directory lists");
     drop(stopped);
+    assert_eq!(listed(), 0, "a walk that stops leaves nothing in the directory");
     let runs = Runs::beside(&directory.path().join("source-index.bin"));
     let (held, _) = crate::index::placed_segment(&files, &identities, |row| read[row], |_| true);
     runs.add(&files, &identities, &read, |_| true);
     runs.add(&files, &identities, &read, |_| true);
     let runs = runs.into_inner().unwrap();
     assert_eq!(runs.runs(), vec![held.as_slice(), held.as_slice()], "each run, as it was encoded");
+    #[cfg(not(windows))]
+    assert_eq!(listed(), 0, "a mapped run has no name the directory lists");
+    drop(runs);
     assert_eq!(listed(), 0, "the walk leaves nothing in the directory");
 }
 
