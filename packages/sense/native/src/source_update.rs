@@ -307,12 +307,15 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let parsed_here = reached.new.iter().map(|file| (file, &walked[file.as_str()]));
     // A row with a place was parsed anew here (`runs::settled`).
     let parsed_here = parsed_here.filter(|(file, row)| row.parse.is_some() && tree.from_blob.shares(&row.identity, &way(file)));
-    // The store serves the next root and the index this one: neither reads the other, so they are written side by side, and write waits for both.
-    let updated = std::thread::scope(|scope| {
-        let storing = scope.spawn(|| {
-            stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
-            crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
-        });
+    // The store serves the next root and the index this one. Neither reads the other, but each encodes all it holds at once: written side by side, their peaks add, so the store is written first.
+    recording.end();
+    crate::stages::timed("store", || {
+        stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
+        crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
+    });
+    let recording = crate::stages::start("records", &crate::stages::NONE);
+    // A closure, so its early returns and `?` land here and the walk is still dropped below.
+    let updated = (|| {
         let mut interest: HashSet<&str> = retired.iter().filter_map(|(_, digest)| *digest).collect();
         interest.extend(reached.new.iter().map(|file| walked[file.as_str()].identity.as_str()).filter(|digest| !digest.is_empty()));
         let held = if interest.is_empty() { HashSet::new() } else { held_parses(&layers, &interest) };
@@ -428,12 +431,12 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             };
             encoding.end();
             writing.push(&working);
-            return match crate::stages::timed("write", || { let done = match (seeded, &published) {
+            return match crate::stages::timed("write", || match (seeded, &published) {
                 (false, Over::Published(expected)) => crate::log::written_same_content(&o.index, expected, &references[..own], &writing, &replaced, layered),
                 // Another checkout's facts, none read again: its identity is this index's.
                 (true, _) => crate::log::written_as(&o.index, published, other.as_ref().map_or(&[][..], |(_, chain)| chain.published()), &references[..own], &writing, &replaced, layered),
                 _ => written(&o.index, published, &references[..own], &writing, &replaced, layered),
-            }; storing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)); done }) {
+            }) {
                 Ok(still) => Ok((Updated { files, reread, parsed, published: seeded && still, refused: None, rebuilt, written: version, from }, !still)),
                 Err(error) => Ok((Updated { files, reread, parsed, published: false, refused: Some(format!("{}: {error}", o.index)), rebuilt, written: version, from }, false)),
             };
@@ -469,7 +472,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         encoding.end();
         writing.push(&working);
         // Another writer between the read and here: its chain is not the one this delta is against.
-        let outcome = crate::stages::timed("write", || { let done = written(&o.index, published, &references[..own], &writing, &replaced, layered); storing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)); done });
+        let outcome = crate::stages::timed("write", || written(&o.index, published, &references[..own], &writing, &replaced, layered));
         let refused = match &outcome {
             Ok(false) => Some(format!("{}: another writer published it after this update read it", o.index)),
             Ok(true) => None,
@@ -477,7 +480,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         };
         let lost = matches!(outcome, Ok(false));
         Ok((Updated { files, reread, parsed, published: refused.is_none(), refused, rebuilt, written: version, from }, lost))
-    });
+    })();
     // Freeing every row the walk read takes a third of a second on a large tree, and nothing waits for it.
     std::thread::spawn(move || drop(walked));
     updated
