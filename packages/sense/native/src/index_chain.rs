@@ -55,7 +55,7 @@ pub(crate) trait Segment: Sized + Send {
 
 /// A segment's bytes: the published file mapped read-only, so the system can
 /// drop its pages and read them again rather than the reader holding a copy,
-/// or held, for a legacy file read whole and an empty one, which maps nothing.
+/// or held, for a legacy file already read whole.
 /// A published segment is never written again: it is renamed onto its digest
 /// once (`log.rs`), so the mapping holds the bytes the manifest names.
 pub(crate) enum Bytes {
@@ -76,9 +76,6 @@ impl std::ops::Deref for Bytes {
 impl Segment for Bytes {
     fn open(file: &str) -> std::io::Result<Self> {
         let file = std::fs::File::open(file)?;
-        if file.metadata()?.len() == 0 {
-            return Ok(Bytes::Held(Vec::new()));
-        }
         // SAFETY: a published segment is renamed into place once and never
         // written again, so the mapped bytes do not change under the reader.
         Ok(Bytes::Mapped(unsafe { memmap2::Mmap::map(&file) }?))
@@ -302,7 +299,7 @@ pub(crate) fn read_tail(path: &str, chain: &[Reference], known: usize) -> Option
 /// The segment `reference` names in `directory`, if it is there at the length the manifest gives. Reading
 /// is what is left of an open once nothing is hashed, half of it on Kibana, so the readers above read
 /// every segment at once.
-fn segment<S: Segment>(directory: &str, reference: &Reference) -> Option<S> {
+pub(crate) fn segment<S: Segment>(directory: &str, reference: &Reference) -> Option<S> {
     let segment = S::open(&crate::log::file_name(directory, &reference.digest)).ok()?;
     (segment.length().ok()? == reference.length).then_some(segment)
 }
