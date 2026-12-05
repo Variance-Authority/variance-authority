@@ -25,7 +25,7 @@ use crate::publication_inputs::{observed, packages, stands, State};
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
-fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
+pub(super) fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for owner in owners {
         let mut directory = Path::new(&owner.directory);
@@ -97,7 +97,8 @@ pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[Stri
 }
 
 /// Each of `paths` with what was seen there: what the refresh's own read saw, or else what `held` says still
-/// stands, or else what is there now, by its [`packages`] for one of the `modules` directories.
+/// stands, or else what is there now, by its [`packages`] for one of the `modules` directories, which is always
+/// the [`directories`] of the catalogue's owners.
 pub(super) fn held_as(root: &Path, paths: Vec<String>, read: &HashMap<String, State>, held: &HashMap<&str, &str>, modules: &BTreeSet<String>) -> Vec<(String, String)> {
     paths.into_par_iter().map(|at| {
         let seen = match (read.get(&at), held.get(at.as_str())) {
