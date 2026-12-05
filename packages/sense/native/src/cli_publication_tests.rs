@@ -44,25 +44,34 @@ impl Fixture {
     }
 
     fn mention(&self) -> String {
-        let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
+        let bytes = fs::read(self.rows_file()).unwrap();
         let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
         let mentions = store.u32s("pub.mentionText").unwrap();
         (0..mentions.len()).filter_map(|row| store.optional(mentions.at(row))).collect::<Vec<_>>().join("\n")
     }
 
-    /// The columns that answer questions: not the head, which names the
-    /// generation and the manifest it describes, nor the `publication.`
-    /// columns a keep is checked by.
+    /// The columns that answer questions: not the `publication.` columns a
+    /// keep is checked by.
     fn body(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
-        let bytes = fs::read(format!("{}.help.bin", self.index)).unwrap();
+        let bytes = fs::read(self.rows_file()).unwrap();
         let store = crate::stored::Stored::open_as(&bytes, crate::help_store::FORMAT, crate::help_store::VERSION).unwrap();
-        let answers = |name: &str| name != "head" && !name.starts_with("head.") && !name.starts_with("publication.");
+        let answers = |name: &str| !name.starts_with("publication.");
         store.columns().into_iter().filter(|(name, _, _)| answers(name)).map(|(name, _, bytes)| (name.to_owned(), bytes.to_vec())).collect()
+    }
+
+    /// The file the questions' rows are read from.
+    fn rows_file(&self) -> String {
+        crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", self.index)).unwrap().rows()
+    }
+
+    /// The file the questions' head is read from.
+    fn head_file(&self) -> String {
+        crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", self.index)).unwrap().head()
     }
 
     /// The source tree the questions' head names.
     fn tree(&self) -> Vec<u8> {
-        let head = read_head(&mut File::open(format!("{}.help.bin", self.index)).unwrap()).unwrap();
+        let head = read_head(&mut File::open(self.head_file()).unwrap()).unwrap();
         fs::read(format!("{}.help-tree.{}.bin", self.index, head[2].as_deref().unwrap())).unwrap()
     }
 }
@@ -81,6 +90,20 @@ fn questions_kept_over_a_metadata_refresh_answer_what_a_fresh_publish_answers() 
 }
 
 #[test]
+fn a_rebind_writes_the_head_and_leaves_the_rows_file_as_it_was() {
+    use std::os::unix::fs::MetadataExt;
+    let fixture = Fixture::new();
+    let rows = fixture.rows_file();
+    let before = (fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap());
+    fixture.carry();
+    assert!(fixture.publish().starts_with("questions: kept"));
+    let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
+    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
+    assert_eq!(fixture.rows_file(), rows);
+    assert_eq!((fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap()), before, "a rebind rewrote the rows");
+}
+
+#[test]
 fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_source_edits_invalidate_them() {
     let fixture = Fixture::new();
     let legacy = fs::read(&fixture.index).unwrap();
@@ -89,7 +112,7 @@ fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_sou
     let before = fixture.body();
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
-    let head = read_head(&mut File::open(format!("{}.help.bin", fixture.index)).unwrap()).unwrap();
+    let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
     assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
     assert_eq!(fixture.body(), before);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "export const Replacement = 3;\n").unwrap();
@@ -182,4 +205,153 @@ fn a_readme_no_asked_file_reads_edited_keeps_the_questions() {
 
     assert!(fixture.publish().starts_with("questions: kept"));
     assert_eq!(fixture.mention(), "A nearer `Widget` description.");
+}
+
+/// Enough packages that one package's rows are a small share of them all.
+const PACKAGES: usize = 200;
+
+/// A workspace of `count` packages, each but the first importing the first, published once.
+fn workspace(count: usize) -> Fixture {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("package.json"), r#"{"name":"fixture","private":true,"workspaces":["packages/*"]}"#).unwrap();
+    for at in 0..count {
+        let package = root.join(format!("packages/p{at}"));
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(package.join("package.json"), format!(r#"{{"name":"@fixture/p{at}","exports":"./src/index.ts"}}"#)).unwrap();
+        let import = if at == 0 { String::new() } else { "import { shared } from '@fixture/p0';\n".to_owned() };
+        fs::write(package.join("src/index.ts"), format!("{import}/** Reads the widget number {at}. */\nexport function widget{at}(): number {{ return {at}; }}\n/** Says the label {at}. */\nexport const label{at} = 'p{at}';\nexport const shared = {at};\n")).unwrap();
+    }
+    let root = fs::canonicalize(root).unwrap().to_string_lossy().into_owned();
+    let index = temp.path().join("source.bin").to_string_lossy().into_owned();
+    let fixture = Fixture { _temp: temp, root, index };
+    fixture.refresh();
+    assert!(fixture.publish().starts_with("questions: published"));
+    fixture
+}
+
+#[test]
+fn a_one_file_edit_leaves_the_base_rows_as_they_were() {
+    use std::os::unix::fs::MetadataExt;
+    let fixture = workspace(PACKAGES);
+    let rows = fixture.rows_file();
+    let before = (fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap());
+    fs::write(Path::new(&fixture.root).join("packages/p7/src/index.ts"), "/** Reads the widget number seven. */\nexport function widget7(): number { return 7; }\nexport const shared = 7;\n").unwrap();
+    fixture.refresh();
+
+    assert!(fixture.publish().starts_with("questions: published"));
+
+    assert_eq!(fixture.rows_file(), rows);
+    assert_eq!((fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap()), before, "a one-file edit rewrote the base rows");
+    let files = crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap();
+    let layer = fs::metadata(files.layer().expect("the edit is a layer over the rows")).unwrap().len();
+    assert!(layer * 10 < before.1.len() as u64, "a layer of {layer} bytes over rows of {}", before.1.len());
+}
+
+/// What the questions answer from the store published for `fixture`: the packages, each package's names, and the
+/// symbols, uses and searches of `names`.
+fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
+    let index = Path::new(&fixture.index);
+    let (_, _, mut rows) = crate::help_store_files::StoreFiles::opened(&format!("{}.help.bin", fixture.index)).unwrap();
+    let chain = crate::cli::name_chain(index).unwrap();
+    let mut said = vec![
+        crate::help_package_answer::packages(&mut rows, &crate::help_page::Page { offset: 0, limit: 1000 }).unwrap(),
+        crate::help_gaps_answer::gaps(&mut rows).unwrap(),
+    ];
+    for at in 0..PACKAGES {
+        said.push(format!("{:?}", crate::help_package_answer::names(&mut rows, &format!("@fixture/p{at}"), None)));
+    }
+    let surface = crate::help_surface::Surface(Some(crate::help_surface::CLI));
+    let symbol = crate::help_symbol_answer::Asking { root: &fixture.root, lexicon: index.parent().unwrap(), layers: chain.layers(), wanted: None, from: &[], limit: None, surface };
+    for answer in crate::help_symbol_answer::exact_symbols(&symbol, &mut rows, names).unwrap() { said.push(answer.text) }
+    for name in names {
+        let asking = crate::help_uses_answer::Asking {
+            root: &fixture.root, layers: chain.layers(), name, wanted: None, from: None, file: None, consumer: None, limit: None, surface, listed: Default::default(),
+        };
+        said.push(format!("{:?}", crate::help_uses_answer::uses(&asking, &mut rows)));
+        said.push(format!("{:?}", crate::help_search_answer::search(&fixture.root, index, &mut rows, name, None, None)));
+    }
+    said
+}
+
+/// The same checkout, its index and questions published cold beside another index.
+fn cold(fixture: &Fixture) -> Fixture {
+    let temp = tempfile::tempdir().unwrap();
+    let index = temp.path().join("source.bin").to_string_lossy().into_owned();
+    let cold = Fixture { _temp: temp, root: fixture.root.clone(), index };
+    cold.refresh();
+    assert!(cold.publish().starts_with("questions: published"));
+    cold
+}
+
+#[test]
+fn questions_over_a_layer_answer_as_a_cold_store_of_the_same_tree() {
+    let fixture = workspace(PACKAGES);
+    let names = ["widget7", "label7", "seven", "shared", "widget3", "label3", "widget12", "label12", "twelve", "widget0"];
+    let edit = |at: &str, text: &str| fs::write(Path::new(&fixture.root).join(at), text).unwrap();
+    edit("packages/p7/src/index.ts", "import { widget3 } from '@fixture/p3';\n/** Reads the widget number seven. */\nexport function widget7(): number { return widget3(); }\n/** Says seven. */\nexport const seven = 7;\nexport const shared = 7;\n");
+    fixture.refresh();
+    fixture.publish();
+    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
+    assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+
+    // A second edit is a layer over the same rows, holding both.
+    edit("packages/p12/src/index.ts", "import { shared, label3 } from '@fixture/p3';\n/** Says twelve. */\nexport const twelve = label3;\nexport { shared };\n");
+    fs::remove_file(Path::new(&fixture.root).join("packages/p3/src/index.ts")).unwrap();
+    edit("packages/p3/src/index.ts", "/** Reads the widget number three. */\nexport function widget3(): number { return 3; }\nexport const label3 = 'three';\nexport const shared = 3;\n");
+    fixture.refresh();
+    fixture.publish();
+    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
+    assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+
+    // A package gone and one come are a layer too: the order names the one, the masks the other.
+    fs::remove_dir_all(Path::new(&fixture.root).join("packages/p20")).unwrap();
+    fs::create_dir_all(Path::new(&fixture.root).join("packages/p00/src")).unwrap();
+    edit("packages/p00/package.json", r#"{"name":"@fixture/p00","exports":"./src/index.ts"}"#);
+    edit("packages/p00/src/index.ts", "import { seven } from '@fixture/p7';\n/** Reads the widget number twenty. */\nexport function widget20(): number { return seven; }\n");
+    fixture.refresh();
+    fixture.publish();
+    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
+    let names = ["widget20", "seven", "label20", "shared"];
+    assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+}
+
+#[test]
+fn a_layer_past_its_share_folds_into_cold_rows_and_an_unchanged_tree_keeps_it() {
+    let fixture = workspace(PACKAGES);
+    let edit = |at: usize| fs::write(Path::new(&fixture.root).join(format!("packages/p{at}/src/index.ts")), format!("/** Says {at} again. */\nexport const again{at} = {at};\n")).unwrap();
+    edit(5);
+    fixture.refresh();
+    fixture.publish();
+    let files = || crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap();
+    assert!(files().layer().is_some());
+    fixture.refresh();
+    assert!(fixture.publish().starts_with("questions: kept"), "an unchanged tree wrote the questions again");
+
+    let rows = fixture.rows_file();
+    (10..10 + PACKAGES / 5).for_each(edit);
+    fixture.refresh();
+    fixture.publish();
+    assert!(files().layer().is_none(), "a layer past its share was kept");
+    assert_ne!(fixture.rows_file(), rows);
+    let names = ["again5", "again10", "widget10", "shared", "widget50"];
+    assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+}
+
+#[test]
+fn a_store_whose_layer_cannot_be_read_still_names_its_segments_to_a_writer() {
+    let fixture = workspace(PACKAGES);
+    fs::write(Path::new(&fixture.root).join("packages/p5/src/index.ts"), "export const five = 5;\n").unwrap();
+    fixture.refresh();
+    fixture.publish();
+    let at = format!("{}.help.bin", fixture.index);
+    let layer = crate::help_store_files::StoreFiles::read(&at).unwrap().layer().expect("the edit is a layer");
+    let length = fs::metadata(&layer).unwrap().len() as usize;
+    fs::write(&layer, vec![0u8; length]).unwrap();
+
+    let files = crate::help_store_files::StoreFiles::read(&at).expect("a writer reads the manifest without merging the rows");
+
+    assert_eq!(files.layer(), Some(layer));
+    assert!(crate::help_store_files::StoreFiles::opened(&at).is_err(), "a reader answered from a layer it could not read");
 }

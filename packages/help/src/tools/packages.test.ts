@@ -114,7 +114,7 @@ describe('docs_packages', () => {
       ...BY_PATH,
       packages: BY_PATH.packages.map((published) => ({
         ...published,
-        openings: published.openings.map((held) => ({ ...held, entries: held.entries.map((entry) => ({ ...entry, usedBy: [], uses: 0 })) })),
+        openings: published.openings.map((held) => ({ ...held, entries: held.entries.map((entry) => ({ ...entry, usedBy: [], uses: 0, sites: [] })) })),
       })),
       deep: [],
     };

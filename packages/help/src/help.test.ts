@@ -268,22 +268,6 @@ describe('finding a name somebody can only describe', () => {
   });
 });
 
-describe('the gap', () => {
-  it('is the names another package imports and which say nothing', () => {
-    const text = call('docs_gaps');
-    expect(text).toContain('Reading [class] packages/alpha/src/values.ts:10 — used by 1 package: beta');
-  });
-
-  it('leaves out a name nothing outside its package imports', () => {
-    expect(call('docs_gaps')).not.toContain('widths');
-  });
-
-  it('says so plainly when there is no gap', () => {
-    const tool = HELP_TOOLS.find((candidate) => candidate.name === 'docs_gaps')!;
-    expect(tool.run({ ...READING, packages: [] }, {})).toContain('carries documentation');
-  });
-});
-
 describe('who imports a name', () => {
   const entry = {
     name: 'Viewport',

@@ -36,7 +36,7 @@ pub(crate) fn matching(rows: &Rows, writing: &str, lowered: &str) -> Option<Matc
         (&mut exported, "exp.docLower", "exp.docLowerOff"),
     ] {
         for (row, position) in containing(rows, blob, offsets, &finder)? {
-            let text = rows.bytes(blob).get(rows.range(offsets, row)?)?;
+            let text = rows.run(blob, offsets, row)?;
             let head = std::str::from_utf8(text).ok()?;
             let opening = PARAGRAPH.find(head).is_none_or(|cut| position + lowered.len() <= cut.start());
             matches.entry(row).or_insert(if opening { 3 } else { 4 });
@@ -69,36 +69,39 @@ pub(crate) fn exactness(text: &str, writing: &str, lowered: &str) -> Option<u8> 
 
 /// Search the whole run once, then locate the row owning each hit. A row's
 /// separator is excluded so a hit may only be written in one name or doc.
+/// Each side's run is searched once, then each hit is located in the row
+/// that owns it; a row the layer replaced has no id and is passed over. A
+/// row's end counts the separator after it, which the blob does not hold
+/// after its last row.
 fn containing(rows: &Rows, blob: &str, offsets: &str, query: &Finder<'_>) -> Option<Vec<(usize, usize)>> {
-    let bytes = rows.bytes(blob);
-    let offsets = rows.column(offsets);
-    let count = offsets.len().checked_sub(1)?;
-    let mut at = 0;
     let mut found = Vec::new();
-    while let Some(hit) = query.find(bytes.get(at..)?) {
-        let hit = hit + at;
-        let row = crate::stored::partition(count, |row| offsets.at(row + 1) as usize <= hit);
-        if row == count { break }
-        let next = offsets.at(row + 1) as usize;
-        if next <= hit || next > bytes.len() { return None }
-        if hit.checked_add(query.needle().len())? < next {
-            found.push((row, hit.checked_sub(offsets.at(row) as usize)?));
+    for (bytes, offsets, id) in rows.blobs(blob, offsets)? {
+        let count = offsets.len().checked_sub(1)?;
+        let mut at = 0;
+        while let Some(hit) = bytes.get(at..).and_then(|rest| query.find(rest)) {
+            let hit = hit + at;
+            let row = crate::stored::partition(count, |row| offsets.at(row + 1) as usize <= hit);
+            if row == count { break }
+            let next = offsets.at(row + 1) as usize;
+            if next <= hit || next > bytes.len() + 1 { return None }
+            if hit.checked_add(query.needle().len())? < next {
+                let position = hit.checked_sub(offsets.at(row) as usize)?;
+                if let Some(row) = id(row) { found.push((row, position)) }
+            }
+            at = next;
         }
-        at = next;
     }
+    found.sort_unstable();
     Some(found)
 }
 
 pub(crate) fn postings(rows: &Rows, offsets: &str, values: &str, row: usize) -> Option<Vec<usize>> {
-    let column = rows.column(values);
-    let range = rows.range(offsets, row)?;
-    if range.end > column.len() { return None }
-    Some(range.map(|at| column.at(at) as usize).collect())
+    rows.postings(offsets, values, row)
 }
 
 pub(crate) fn stems_in(rows: &Rows, stems: &[String]) -> Option<Vec<Vec<usize>>> {
     let mut matches = vec![Vec::new(); stems.len()];
-    for id in 0..rows.column("terms.off").len().checked_sub(1)? {
+    for id in 0..rows.count("terms.off")? {
         let word = term(rows, id)?;
         if let Ok(at) = stems.binary_search(&stem(word)) {
             if word.starts_with(&stems[at]) { matches[at].push(id); }
@@ -121,7 +124,7 @@ pub(crate) fn intersect_terms(rows: &Rows, terms: &[Vec<usize>], offsets: &str, 
 }
 
 pub(crate) fn term(rows: &Rows, row: usize) -> Option<&str> {
-    std::str::from_utf8(rows.bytes("terms.blob").get(rows.range("terms.off", row)?)?).ok()
+    std::str::from_utf8(rows.run("terms.blob", "terms.off", row)?).ok()
 }
 
 /// A word reaches the names using it as a prefix or sharing its stem. The
@@ -130,7 +133,7 @@ fn name_words(rows: &Rows, lowered: &str) -> Option<BTreeSet<usize>> {
     let words: Vec<_> = tokens(lowered).map(|word| (word, stem(word))).collect();
     if words.is_empty() { return Some(BTreeSet::new()) }
     let mut reached: Vec<HashSet<usize>> = vec![HashSet::new(); words.len()];
-    let terms = rows.column("terms.off").len().checked_sub(1)?;
+    let terms = rows.count("terms.off")?;
     for id in 0..terms {
         let term = term(rows, id)?;
         let term_stem = stem(term);

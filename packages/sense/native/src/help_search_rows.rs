@@ -146,7 +146,7 @@ pub(crate) fn published_sites_in(rows: &Rows, row: usize, area: &HashMap<&str, u
     let mut files = HashSet::new();
     let mut imports = 0;
     let mut distance = BTreeMap::new();
-    for site in rows.range("pub.sitesOff", row)? {
+    for site in rows.uses_of("pub.sitesOff", row)? {
         let file = rows.string("use.at", site)?;
         if let Some(&hops) = area.get(file) {
             imports += 1;
@@ -184,12 +184,13 @@ fn doc_order(a: Option<&str>, b: Option<&str>) -> Ordering {
 
 
 pub(crate) fn published_hit<'a>(rows: &'a Rows, row: usize, field: u8, area: Option<&HashMap<&str, u32>>) -> Option<PublishedHit<'a>> {
+    let (used_by, uses) = rows.used_by(row)?;
     Some(PublishedHit {
         row,
         name: rows.number("pub.name", row)? as usize,
         field,
-        packages: rows.range("pub.usedByOff", row)?.len(),
-        uses: rows.number("pub.uses", row)? as usize,
+        packages: used_by.len(),
+        uses,
         specifier: rows.string("pub.spec", row)?,
         at: rows.string("pub.at", row)?,
         kind: rows.string("pub.kind", row)?,
@@ -202,7 +203,7 @@ pub(crate) fn export_hit(rows: &Rows, row: usize, field: u8) -> Option<ExportHit
     Some(ExportHit {
         field,
         row,
-        kind: *rows.bytes("exp.kind").get(row)?,
+        kind: rows.byte("exp.kind", row)?,
         at: rows.string("exp.at", row)?,
         line: rows.number("exp.line", row)?,
         doc: rows.optional("exp.doc", row)?,

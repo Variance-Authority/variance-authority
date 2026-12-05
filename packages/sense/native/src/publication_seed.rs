@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 /// in between; then the donor's, so what is copied is one generation of each, never one file of a
 /// publication from before a republish and another from after. No writer holds two, so the order cannot cross.
 ///
-/// The questions' writer takes no lock, so no check made before holds for it: every file lands by a hard
-/// link, which fails where a file is there already, and a writer that published first stands.
+/// The questions are written through their own log's lock, which the seed does not hold: their seeded store
+/// is published only where nothing stands, so a writer that published first stands.
 ///
 /// A donor with nothing published beside it is left as it was, its lock not made: an index fetched to stand
 /// on is removed once read, with nothing beside it left behind.
@@ -53,13 +53,16 @@ fn publishes(from: &str) -> bool {
 /// checkout's answer, and whether it is depends on more than the seed can read: the package manifests as the
 /// publisher reads them, and the README and other files the store read. So the store is left where no reader
 /// opens it, and the questions' publisher keeps it, as it keeps one published here, or publishes its own.
+/// The rows are linked, not copied: only the head names a checkout.
 /// This checkout's lock, held, keeps its index as it is checked.
 fn questions(from: &Path, index: &Path, root: &str) {
     let (store, own) = (named(from, ".help.bin"), named(index, ".help.bin"));
     if own.exists() { return }
-    let Ok(bytes) = fs::read(&store) else { return };
+    let Ok(files) = crate::help_store_files::StoreFiles::read(&store.to_string_lossy()) else { return };
     let Some(source) = crate::index_chain::source_identity(&index.to_string_lossy()) else { return };
-    if crate::help_publication_reuse::built_from(&mut std::io::Cursor::new(&bytes), &source).is_none() { return }
+    let Ok(mut rows) = fs::File::open(files.newest()) else { return };
+    if crate::help_publication_reuse::built_from(&mut rows, &source).is_none() { return }
+    let Ok(bytes) = fs::read(files.head()) else { return };
     let Ok(head) = crate::help_store::read_head(&mut std::io::Cursor::new(&bytes)) else { return };
     let (Some(donor), Some(graph)) = (head[crate::help_store::GRAPH_ROOT].as_deref(), head[crate::help_store::GRAPH].as_deref()) else { return };
     let Ok(here) = fs::canonicalize(root) else { return };
@@ -67,9 +70,23 @@ fn questions(from: &Path, index: &Path, root: &str) {
     let tree = format!(".help-tree.{graph}.bin");
     // The tree first: a store taken without the tree it names is published again, never read half.
     if !taken(&[(named(from, &tree), named(index, &tree))]) { return }
-    let (seeded, staged) = (named(index, crate::help_publication_reuse::SEEDED), temporary(&own));
-    if fs::write(&staged, rerooted).is_ok() { landed(&staged, &seeded); }
-    let _ = fs::remove_file(&staged);
+    let seeded = named(index, crate::help_publication_reuse::SEEDED).to_string_lossy().into_owned();
+    // The rows, and the layer over them when there is one.
+    let taken_rows = files.answered();
+    let placed = fs::create_dir_all(format!("{seeded}.segments")).is_ok() && taken_rows.iter().all(|segment| {
+        let [from, linked] = [store.to_string_lossy().into_owned(), seeded.clone()].map(|at| crate::log::file_name(&format!("{at}.segments"), &segment.digest));
+        match fs::hard_link(&from, &linked) {
+            // A file under the rows' digest is those rows: one copied over it could be the donor's own, emptied.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => true,
+            linked_or_not => linked_or_not.is_ok() || fs::copy(&from, &linked).is_ok(),
+        }
+    });
+    let wrote = placed && matches!(crate::log::written(&seeded, crate::log::Over::Nothing, &taken_rows, &[&rerooted], &[], 0), Ok(true));
+    // Nothing seeded names what was placed for it, so nothing is left for the publisher to clear.
+    if !wrote && !Path::new(&seeded).exists() {
+        let _ = fs::remove_dir_all(format!("{seeded}.segments"));
+        let _ = fs::remove_file(format!("{seeded}.lock"));
+    }
 }
 
 /// Copies every one of `files` to where it goes, unless any is there already, and says whether they all

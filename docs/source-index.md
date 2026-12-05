@@ -99,7 +99,14 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   could not be written. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
-  reason. The dependencies are kept the same way, and a manifest edit that
+  reason. Kept over an index that was written again with the same content,
+  they write only the small record of which index they answer for: the
+  questions themselves, every export of the repository, stay the file they
+  were. An edit that moves a few packages writes only what they and the files
+  in them hold now, as a layer over the questions, which stay the file they
+  were too, and `variance ask` reads the two as one. Once the layer has grown
+  to a tenth of the questions under it, as the index's working layer folds,
+  they are published whole again. The dependencies are kept the same way, and a manifest edit that
   changes no workspace's name or declared dependencies keeps them too, unless
   an installed entry or a resolution read it, a failed one included: a
   dependency's, one of its subpaths' or an imported specifier's. A kept
@@ -281,8 +288,8 @@ would, and says which index it started from. The code map, the dependency
 lexicon and the questions start from the ones beside that index too, each whole
 or not at all, and never over one the worktree holds already: each is then
 kept, or updated from what differs, as after an edit, and the line of each says
-which. The questions have no partial update, so they are published again
-where the files differ. A worktree whose git reads attributes from other files,
+which. The questions are published again where the files differ, as a
+layer over the ones started from when few packages differ. A worktree whose git reads attributes from other files,
 such as its own `core.attributesFile` set with `git config --worktree`, makes
 its code map as it would with nothing to start from.
 A record that holds a parse stands

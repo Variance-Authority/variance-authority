@@ -92,6 +92,15 @@ export { placesOf, stepped, type Progress } from './progress.js';
 export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
 export type { SourceIndexState } from './source-index-file.js';
+export {
+  layerHelpStore,
+  mergedQuestionsRows,
+  openQuestionsStore,
+  publishHelpStore,
+  restampHelpStore,
+  type QuestionsStoreFile,
+  type QuestionsStoreFiles,
+} from './questions-store-files.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
 export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
@@ -275,7 +284,6 @@ export {
   membersOn,
   namesFilterOf,
   readHelp,
-  restampHelpStore,
   sourcePublicationIdentity,
   reusableHelpPublication,
   ripgrepNative,
@@ -302,7 +310,7 @@ export {
   type StorePackage,
   type StoreUse,
 } from './help-reading.js';
-export { answerSymbol, answerUses, type NameAnswer, type NameAsked } from './native-names.js';
+export { answerGaps, answerSymbol, answerUses, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,
@@ -341,5 +349,6 @@ export { auditTaints, type TaintAuditOptions, type TaintDeviation, type TaintDev
 export { rarityNative, saturationNative } from './rarity.js';
 
 export { asOneQuestion, questionIdentity } from './help-question.js';
-export { readTexts, type CheckoutText } from './checkout-texts.js';
+export { physical } from './physical.js';
+export { openWorkspace, readTexts, type CheckoutLook, type CheckoutText, type WorkspaceCheckout, type WorkspaceMember } from './checkout-texts.js';
 export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from './condition-definitions.js';

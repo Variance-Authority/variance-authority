@@ -15,7 +15,7 @@ const { checkout, grow, idOf, closes, closesIn } = growClosesFixture();
 describe('variance grow --closes', () => {
   it('rejects a test the record does not show entering the region as missing it', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { code, verdict } = await closes(recorded({ refunds: 'pay' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
+    const { code, verdict } = await closes(recorded({ refunds: 'pay' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'missed', id, test: { file: OWN, name: 'refunds' }, region: { name: 'refund', move: 'red' } });
     expect(code).toBe(1);
@@ -23,7 +23,7 @@ describe('variance grow --closes', () => {
 
   it('accepts a red test that entered the region, failed and cites its assertion, and counts one unguarded region fewer', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { code, verdict, err } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'failed' }]);
+    const { code, verdict, err } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'failed' }]);
 
     expect(err).toBe('');
     expect(verdict).toMatchObject({ verdict: 'accepted', id, region: { name: 'refund', move: 'red' } });
@@ -79,21 +79,21 @@ describe('variance grow --closes', () => {
 
   it('rejects a test that cites no line', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'uncited' });
   });
 
   it('rejects a test that cites a line outside its own body', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:6`]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:6`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'outside' });
   });
 
   it('rejects a red test that passes on the code as it is', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: false }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: false }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', region: { move: 'red' } });
   });
@@ -101,7 +101,7 @@ describe('variance grow --closes', () => {
   it('says in text the one reason, that lines are as recorded, and that nothing ran', async () => {
     const id = await idOf('refund', '--file', PAY);
     const root = await checkout({ suites: { unit: recorded({ refunds: 'pay' }) }, payTest: TESTS });
-    const { code, out } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+    const { code, out } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
 
     expect(out).toContain(`rejected: ${OWN} refunds does not close ${id}`);
     expect(out).toContain('the record does not show it entering');
@@ -122,7 +122,7 @@ describe('variance grow --closes', () => {
   it('says in text each suite it could not read, beside the verdict', async () => {
     const id = await idOf('refund', '--file', PAY);
     const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }), integration: null }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
-    const { out } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
+    const { out } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`);
 
     expect(out).toContain(`accepted: ${OWN} refunds closes ${id}`);
     expect(out).toContain('\nNot read: integration: nothing is recorded');
@@ -139,7 +139,7 @@ describe('variance grow --closes, the rules', () => {
       modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name === 'refund' ? block('refund', 12, 14, [2, 4]) : one)) }, ...index.modules.slice(1)],
     };
     const root = await checkout({ suites: { unit: twice }, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'failed' }], payTest: `${TESTS}\nit('refunds again', () => {\n  expect(refund(3)).toBe(-3);\n});\n` });
-    const { code, out, err } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`, '--format', 'json');
+    const { code, out, err } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`, '--format', 'json');
 
     expect(out).toBe('');
     expect(err).toContain(`\`${id}\` names a region to read without this test: an own test of its package already enters it, so no test closes it.`);
@@ -166,16 +166,53 @@ describe('variance grow --closes, the rules', () => {
     expect(code).toBe(0);
   });
 
+  it('accepts as a pin a passing test of a region asked about with no change named, which entered it and passed every attempt', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const { code, verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: false }), argv, [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }]);
+
+    expect(verdict.reason).toBeUndefined();
+    expect(verdict).toMatchObject({ verdict: 'accepted', region: { name: 'refund', role: 'area', move: 'pin' }, attempts: ['passed', 'passed'] });
+    expect(code).toBe(0);
+  });
+
+  it('refuses a passing test that entered an observability hole: the region\'s effect is exposed first, and only then can a test see it', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const hole = PAY_TEXT.split('\n').map((line, at) => (at === 10 ? 'let refunded = 0;' : at === 12 ? '  refunded -= amount;' : line)).join('\n');
+    const index = recorded({ refunds: 'refund' }, { refunds: false });
+    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const passed = [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }];
+    const root = await checkout({ suites: { unit: index }, payTest: TESTS, attempts: passed, later: { pay: hole, suites: { unit: index } } });
+    const { code, verdict } = await closesIn(root, argv);
+    const { out } = await grow(root, ...argv);
+
+    expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unexposed', region: { name: 'refund', move: 'expose' } });
+    expect(code).toBe(1);
+    expect(out).toContain('expose: no test can see what the region does until it is exposed: return the value it writes. Expose it, then write the test.');
+  });
+
+  it('names every move a hole with several effects needs before a test can see it', async () => {
+    const id = await idOf('refund', '--file', PAY);
+    const hole = PAY_TEXT.split('\n').map((line, at) => (at === 10 ? 'let refunded = 0;' : at === 12 ? '  refunded -= Date.now() + Math.random();' : line)).join('\n');
+    const index = recorded({ refunds: 'refund' }, { refunds: false });
+    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const passed = [{ case: 'r', attempt: 1, ended: 'passed' }, { case: 'r', attempt: 2, ended: 'passed' }];
+    const root = await checkout({ suites: { unit: index }, payTest: TESTS, attempts: passed, later: { pay: hole, suites: { unit: index } } });
+    const { out } = await grow(root, ...argv);
+
+    expect(out).toContain('expose: no test can see what the region does until it is exposed: return the value it writes; take the clock as a function argument; take the random source as a function argument. Expose it, then write the test.');
+  });
+
   it('says a red test whose only attempt was skipped ended in a way the record does not say', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: null }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'skipped' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: null }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'skipped' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown' });
   });
 
   it('says a red test the record kept no end of is unknown, not accepted', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: null }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: null }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', region: { move: 'red' } });
   });
@@ -189,7 +226,7 @@ describe('variance grow --closes, the rules', () => {
 
   it('rejects a test the record does not hold as unrecorded', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { code, verdict } = await closes(recorded({}), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`]);
+    const { code, verdict } = await closes(recorded({}), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds later`, '--cites', `${OWN}:10`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unrecorded' });
     expect(code).toBe(1);
@@ -199,7 +236,7 @@ describe('variance grow --closes, the rules', () => {
     const id = await idOf('refund', '--file', PAY);
     const index = recorded({});
     const foreign: GrowIndex = { ...index, modules: [{ ...index.modules[0]!, blocks: index.modules[0]!.blocks.map((one) => (one.name === 'refund' ? block('refund', 12, 14, [1]) : one)) }, ...index.modules.slice(1)] };
-    const { code, verdict } = await closes(foreign, ['--file', PAY, '--closes', id, '--test', 'packages/b/src/use.test.ts:uses fee', '--cites', 'packages/b/src/use.test.ts:5']);
+    const { code, verdict } = await closes(foreign, ['--file', PAY, '--function', 'refund', '--closes', id, '--test', 'packages/b/src/use.test.ts:uses fee', '--cites', 'packages/b/src/use.test.ts:5']);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'foreign', region: { name: 'refund' } });
     expect(code).toBe(1);
@@ -219,7 +256,7 @@ describe('variance grow --closes, the run that proved entry', () => {
       suites: { unit, integration }, payTest: TESTS,
       attempts: [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'failed' }, { case: 'r2', attempt: 1, ended: 'passed' }, { case: 'r2', attempt: 2, ended: 'passed' }],
     });
-    const { verdict } = await closesIn(root, ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
+    const { verdict } = await closesIn(root, ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', attempts: ['passed', 'passed'] });
   });
@@ -227,7 +264,7 @@ describe('variance grow --closes, the run that proved entry', () => {
   it('says a red test expected to fail is passing when its runner passed it, though its body stopped', async () => {
     const id = await idOf('refund', '--file', PAY);
     // Playwright's `test.fail()` passes when its body throws: the record marks the body stopped and keeps the runner's end.
-    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: true }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'passed' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }, { refunds: true }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'passed' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'passing', region: { move: 'red' }, attempts: ['passed'], runs: 1 });
   });
@@ -290,7 +327,7 @@ describe('variance grow --closes, refused', () => {
 describe('variance grow --closes, how a kept end counts', () => {
   it.each(['timedOut'])('accepts a red test whose runner ended it %s: a failure the runner reported', async (ended) => {
     const id = await idOf('refund', '--file', PAY);
-    const { code, verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended }]);
+    const { code, verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended }]);
 
     expect(verdict).toMatchObject({ verdict: 'accepted', region: { move: 'red' }, attempts: [ended] });
     expect(code).toBe(0);
@@ -298,21 +335,21 @@ describe('variance grow --closes, how a kept end counts', () => {
 
   it('says a red test whose run was interrupted is unknown: an interrupted run says nothing of the code', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'interrupted' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'interrupted' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', attempts: ['interrupted'] });
   });
 
   it('says a red test whose only reported attempt was skipped is unknown, not accepted', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 2, ended: 'skipped' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 2, ended: 'skipped' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown', attempts: ['unreported', 'skipped'] });
   });
 
   it('says a red test whose last attempt was skipped after a failure is unknown', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'skipped' }]);
+    const { verdict } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`], [{ case: 'r', attempt: 1, ended: 'failed' }, { case: 'r', attempt: 2, ended: 'skipped' }]);
 
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unknown' });
   });
@@ -343,19 +380,19 @@ describe('variance grow --closes, how a kept end counts', () => {
       suites: { unit: driven }, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }],
       payTest: `${TESTS}\nit.each([2])('refunds %i', (amount) => {\n  expect(refund(amount)).toBe(-amount);\n});\n`,
     });
-    const { code, out } = await grow(root, '--file', PAY, '--closes', id, '--test', `${OWN}:refunds 2`, '--cites', `${OWN}:19`);
+    const { code, out } = await grow(root, '--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds 2`, '--cites', `${OWN}:19`);
 
     expect(out).toContain(`rejected: ${OWN} refunds 2 does not close ${id}`);
     expect(out).toContain('its body cannot be placed (a data-driven case), so the cited line cannot be checked.');
     expect(code).toBe(1);
-    expect((await closesIn(root, ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds 2`, '--cites', `${OWN}:19`])).verdict).toMatchObject({ reason: 'uncited' });
+    expect((await closesIn(root, ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds 2`, '--cites', `${OWN}:19`])).verdict).toMatchObject({ reason: 'uncited' });
   });
 
   it('rejects a test whose file is not read as uncited, and says why the file is not read rather than that the case is data-driven', async () => {
     const id = await idOf('refund', '--file', PAY);
     const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }) }, payTest: TESTS, attempts: [{ case: 'r', attempt: 1, ended: 'failed' }] });
     await writeFile(join(root, OWN), 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n');
-    const argv = ['--file', PAY, '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+    const argv = ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
     const { code, out } = await grow(root, ...argv);
     const { verdict } = await closesIn(root, argv);
 
@@ -367,7 +404,7 @@ describe('variance grow --closes, how a kept end counts', () => {
 });
 
 describe('variance grow --closes, each reason as text and exit code', () => {
-  const RED = ['--file', PAY, '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
+  const RED = ['--file', PAY, '--function', 'refund', '--test', `${OWN}:refunds`, '--cites', `${OWN}:10`];
   const PIN = ['--file', `${PAY},${RATE}`, '--function', 'fee', '--test', `${OWN}:rates`, '--cites', `${OWN}:14`];
   const twice = (id: string, first: string, second: string) => [{ case: id, attempt: 1, ended: first }, { case: id, attempt: 2, ended: second }];
   const foreign = (): GrowIndex => {

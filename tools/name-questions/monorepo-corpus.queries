@@ -1,0 +1,26 @@
+# The fixed question set the name questions are measured against on the
+# generated monorepo corpus: `node packages/sense/scripts/monorepo-corpus.mjs
+# <dir>` with its defaults (2,000 packages, 24,000 source files).
+# `tools/name-questions.mjs` reads it; the format is `kibana.queries`'.
+# A hub is imported by name from many packages of the layer above it; a leaf
+# only through its own barrel.
+
+name hub n10_0_0
+name hub n1000_0_0
+name hub n1500_0_0
+name leaf n33_3_5
+name leaf n1999_9_7
+name function run7_0
+name function run1999_9
+name absent NotAThingInTheCorpus
+
+search n10
+search run 100
+search value number
+search n1500_0
+search run7
+
+packages
+entrypoint @corp/p00010
+entrypoint @corp/p01999
+gaps

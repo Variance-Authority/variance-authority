@@ -173,6 +173,7 @@ mod rarity;
 mod source_trees;
 mod promisor;
 mod read;
+mod region_effects;
 mod read_any;
 mod read_napi;
 mod read_rows;
@@ -234,6 +235,8 @@ mod tree;
 #[cfg(unix)]
 mod watchman;
 mod witness;
+mod workspace_members;
+mod workspace_members_napi;
 mod world;
 
 pub use seed::seed_files;

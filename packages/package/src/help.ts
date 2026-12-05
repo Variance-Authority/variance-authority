@@ -228,7 +228,6 @@ export type {
   UseKind,
 } from './use.js';
 export { ownership, readImportTargets, readOfferings, readWorkspaceManifests } from './manifest.js';
-export { observing, type Observation } from './observed.js';
 export { requested } from './exports.js';
 export { landing, type ImportTargets } from './entry.js';
 export type { Entrypoint, Offering, OfferingOptions, WorkspaceManifests } from './manifest.js';

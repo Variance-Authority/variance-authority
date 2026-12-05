@@ -99,14 +99,21 @@ pub struct HelpPublish {
     pub graph_digest: Option<String>,
     /// What reading the manifests saw on disk, kept beside the READMEs for a keep that reads no manifest.
     pub observed: Option<Vec<crate::publication_inputs::Observed>>,
+    /// Where the store will be published: what changed since the rows standing there is encoded as a layer over
+    /// them when it is small beside them (`help_store::encode_over`).
+    pub over: Option<String>,
 }
 
-/// The store's bytes, and the tree's when the reading drew it, under its digest.
+/// The store's rows and its head, and the tree's bytes when the reading drew it, under its digest.
 #[napi(object)]
 pub struct HelpEncoded {
     pub store: Buffer,
+    pub head: Buffer,
     pub tree: Option<Buffer>,
     pub graph_digest: String,
+    /// When `store` is a layer rather than rows of its own: the digest of the rows standing at `over` it lies over,
+    /// which `help_store_files::layered` publishes it on.
+    pub base: Option<String>,
 }
 
 /// The reading of the chain at `index` for the openings in `entries`, by their
@@ -342,7 +349,7 @@ pub struct WalkedHelp {
     pub unreadable: Vec<String>,
 }
 
-/// The walk's whole store: its packages joined as the publish joins them,
+/// The walk's store rows: its packages joined as the publish joins them,
 /// mentions read, beside its imports and export list, with no generation.
 #[napi(catch_unwind)]
 pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
@@ -351,8 +358,8 @@ pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
     let packages = Joined::new(skeleton, &walked.names, &walked.uses, &mentions).map_err(napi::Error::from_reason)?;
     let deep = [&walked.deep, &walked.by_path, &walked.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let input = StoreRef { packages: &packages, deep, unreadable: &walked.unreadable };
-    let (store, _) = encode(&input, &walked.exported, None, None, None, None);
-    Ok(store.into())
+    let (rows, _, _) = encode(&input, &walked.exported, None, None, None, None);
+    Ok(rows.into())
 }
 
 fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
@@ -367,7 +374,9 @@ fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
 }
 
 impl Held {
-    fn publish(self, o: HelpPublish) -> napi::Result<HelpEncoded> {
+    fn publish(self, mut o: HelpPublish) -> napi::Result<HelpEncoded> {
+        // The rows standing where the store goes, read once: a small change is written as a layer over them.
+        let base = o.over.take().and_then(|at| crate::help_store_files::base_of(&at));
         let graph_digest = match (&self.tree, o.graph_digest) {
             (Some(tree), _) => graph_digest(tree),
             (None, Some(digest)) => digest,
@@ -391,14 +400,23 @@ impl Held {
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+        let (store, head, base) = match base {
+            Some((digest, rows)) => {
+                let (store, head, layered) = crate::help_store::encode_over(&input, &self.exported, &meta, &inputs, o.source_identity.as_deref(), &rows);
+                (store, head, layered.then_some(digest))
+            }
+            None => {
+                let (store, head, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+                (store, head, None)
+            }
+        };
         drop(input);
         drop(packages);
         drop(mentions);
         let Held { exported, deep, tree, uses, names, .. } = self;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((exported, deep, uses, names)));
-        Ok(HelpEncoded { store: store.into(), tree: tree.map(Buffer::from), graph_digest })
+        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest, base })
     }
 }
 

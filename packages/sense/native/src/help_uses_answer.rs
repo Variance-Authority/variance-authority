@@ -3,7 +3,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::cell::RefCell;
-use std::io::{Read, Seek};
 
 use crate::compact::Layer;
 use crate::harvest::is_bound;
@@ -108,7 +107,7 @@ fn narrow(surface: Surface<'_>) -> String {
 /// Who uses the name `asking` names, read from the help store `store` and the
 /// index layers it carries: `Err` inside when the answer is that nothing
 /// declares it, and `Err` outside, saying why, when the answer did not read.
-pub(crate) fn uses(asking: &Asking<'_>, store: &mut (impl Read + Seek)) -> Result<Result<String, String>, String> {
+pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source) -> Result<Result<String, String>, String> {
     let &Asking { root, layers, name, wanted, from, file, .. } = asking;
     let mut rows = Rows::read(store).said(STORE)?;
     let published = rows.published(name).said(STORE)?;

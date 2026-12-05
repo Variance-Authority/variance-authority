@@ -56,7 +56,7 @@ export interface CaseEnds {
 export type CaseOver = 'held' | { readonly other: readonly string[] } | { readonly unknown: string };
 
 /** Why a claim is rejected: one word per rule, in the order they are checked. */
-export type GrowRejection = 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'stale' | 'unknown' | 'unstable' | 'passing';
+export type GrowRejection = 'unexposed' | 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'stale' | 'unknown' | 'unstable' | 'passing';
 
 /** Accepted or rejected with one reason, the region the id names, and `grow`'s counts before the case and after it. */
 export interface GrowVerdict {
@@ -119,6 +119,8 @@ function rejection(
   ask: GrowAsk, claim: GrowClaim, region: GrowRegion, callers: readonly ExecutionTest[],
   held: { readonly body: ClaimedCase['body']; readonly ends: readonly (CaseEnds | undefined)[] } | undefined,
 ): GrowRejection | undefined {
+  // No test can see what a hole does, so no test closes it until the region is exposed.
+  if (region.move === 'expose') return 'unexposed';
   if (held === undefined) return 'unrecorded';
   // A body that cannot be placed, or a file that is not read, leaves the cited line unchecked, which is no citation the gate can take.
   if (claim.cites === undefined || held.body === undefined || 'unread' in held.body) return 'uncited';

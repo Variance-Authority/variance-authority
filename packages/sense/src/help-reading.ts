@@ -12,6 +12,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+import type { CheckoutLook } from './native-checkout.js';
 import { native, nativeRefusal } from './addon.js';
 import { onQuestionIndex, type OpenedIndex } from './help-question.js';
 import type { NativeAsked, NativeImporters, NativeIndexedUsage } from './native-orient.js';
@@ -43,7 +44,10 @@ export interface StoreUse {
   readonly name?: string;
 }
 
-/** `Entry`, with its uses as {@link StoreUse}. */
+/**
+ * `Entry`, with its uses as {@link StoreUse}, short of who uses it and how
+ * often: a reader counts those off the sites.
+ */
 export interface StoreEntry {
   readonly name: string;
   readonly kind: string;
@@ -52,8 +56,6 @@ export interface StoreEntry {
   readonly line: number;
   readonly signature?: string;
   readonly doc?: string;
-  readonly usedBy: readonly string[];
-  readonly uses: number;
   readonly sites: readonly StoreUse[];
   readonly throughDefault: readonly StoreUse[];
   readonly mention?: { readonly at: string; readonly line: number; readonly text: string };
@@ -103,9 +105,10 @@ export interface StoreMeta {
   readonly packagesDigest?: string;
 }
 
-/** A store's bytes, and the digest of the export list it was encoded from. */
+/** A store's rows and its head, and the digest of the export list it was encoded from. */
 export interface EncodedStore {
   readonly bytes: Uint8Array;
+  readonly head: Uint8Array;
   readonly exported: string;
 }
 
@@ -153,14 +156,19 @@ export interface HelpPublish {
    * What reading the manifests saw on disk — a text read, what is at a path, a directory's names, where a path
    * resolves — kept beside the READMEs, so a keep asks the disk the same rather than read the manifests.
    */
-  readonly observed?: readonly { readonly path: string; readonly look: string; readonly answer?: string }[];
+  readonly observed?: readonly CheckoutLook[];
+  /** Where the store will be published: a small change since the rows standing there is encoded as a layer over them. */
+  readonly over?: string;
 }
 
-/** The store's bytes, and the tree's when the reading drew it, under its digest. */
+/** The store's rows and head, and the tree's bytes when the reading drew it, under its digest. */
 export interface HelpEncoded {
   readonly store: Uint8Array;
+  readonly head: Uint8Array;
   readonly tree?: Uint8Array | null;
   readonly graphDigest: string;
+  /** When `store` is a layer rather than rows: the digest of the rows at `over` it lies over, which `layerHelpStore` takes. */
+  readonly base?: string | null;
 }
 
 /** The chain's answer for a Help value; nothing it holds crosses into JavaScript. */
@@ -252,7 +260,10 @@ export interface NativeHelp {
   openIndex?(index: string): OpenedIndex;
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
-  restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
+  publishHelpStore?(at: string, rows: Uint8Array, head: Uint8Array): string;
+  restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
+  layerHelpStore?(at: string, base: string, layer: Uint8Array, head: Uint8Array): boolean;
+  mergedHelpRows?(rows: Uint8Array, layer: Uint8Array): Uint8Array;
   sourcePublicationIdentity?(manifest: Uint8Array): string | null;
   reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
@@ -272,8 +283,9 @@ export interface NativeHelp {
   declaredLooseOf?(root: string, index: OpenedIndex, groups: string[][], files: string[] | null): DeclaredNames | null;
   classifyNames?(words: string[], cap: number, index: string, within: string): ClassifiedNames;
   classifyAreas?(root: string, query: string, terms: number[][], store: Uint8Array | null, index: string, within: string, scoped: boolean, from: SourceWalk | null, to: SourceWalk | null): ClassifiedAreas;
-  answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked): NameAnswer | null;
-  answerUses?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked): NameAnswer | null;
+  answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
+  answerUses?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
+  answerGaps?(store: Uint8Array, layer: Uint8Array | null): string;
   /** ripgrep's matching lines of `files` under `root`, as columns; throws `ripgrep refused the pattern: …` for an invalid one. */
   ripgrep?(root: string, pattern: string, files: string[]): Grepped;
 }
@@ -335,11 +347,6 @@ export function readHelp(
 /** The store of `store` and `exported`, stamped with `meta` when it is published, and the digest of `exported`. */
 export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport[], meta?: StoreMeta): EncodedStore {
   return entry('encodeHelpStore')(store, [...exported], meta ?? null);
-}
-
-/** The same store with a new `generatedAt`: the body is copied as it is. */
-export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8Array {
-  return entry('restampHelpStore')(bytes, generatedAt);
 }
 
 /** Identity of the source facts the manifest bytes `manifest` name, retained when a writer proves only metadata changed. */

@@ -3,7 +3,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek};
 use std::path::Path;
 
 use crate::compact::Layer;
@@ -71,7 +70,7 @@ pub(crate) struct Declared {
 
 /// Answer exact names in request order from the help store `store` and the
 /// index layers `asking` carries; `Err` says why the answer did not read.
-pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut (impl Read + Seek), names: &[&str]) -> Result<Vec<SymbolAnswer>, String> {
+pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source, names: &[&str]) -> Result<Vec<SymbolAnswer>, String> {
     let wanted = asking.wanted;
     let mut rows = Rows::read(store).said(STORE)?;
     let mut entries = false;

@@ -3,8 +3,9 @@ import { block, growFixture, INDEX, PAY_TEST, type GrowCheckout, type GrowIndex 
 
 /**
  * The checkouts `variance grow --closes` is asked of: `refunds` is the red
- * test of `refund`, which every question about `pay.ts` alone touches; `rates`
- * pins `rate`, the neighbour package b's `uses fee` shares with `fee`.
+ * test of `refund` under `--function refund`, and a pin of it when no change
+ * is named; `rates` pins `rate`, the neighbour package b's `uses fee` shares
+ * with `fee`.
  */
 
 export const TESTS = `${PAY_TEST}

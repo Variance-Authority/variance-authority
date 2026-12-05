@@ -2,29 +2,33 @@ import { digestString } from '@variance-authority/core/format';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import {
+  openWorkspace,
+  physical,
   readHelp,
   sourceIndexPath,
   stepped,
   updateSourceIndex,
   reusableHelpPublication,
+  type CheckoutLook,
+  type HelpEncoded,
   type SourceUpdate,
   type Progress,
 } from '@variance-authority/sense';
 
 import {
-  observing,
   readWorkspaceManifests,
   type Help,
   type HelpOptions,
   type ImportTargets,
-  type Observation,
   type Offering,
 } from '@variance-authority/package/help';
 import {
   hexDigestOf,
   indexManifest,
+  publishLayer,
   publishStore,
   workspaceGeneration,
+  workspaceSnapshotPath,
 } from './snapshot.js';
 import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
 import { publishedPackages } from './walk.js';
@@ -72,8 +76,10 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     const kept = manifest?.source === undefined ? undefined : await reusableHelpPublication(real, real, own, own, manifest.digest, manifest.source, listed);
     if (kept !== undefined) return { generation: kept, kept: true };
   }
-  const [{ offerings, targets }, observed] = await stepped(options.progress, `reading the package manifests of ${where}`, () =>
-    observing(() => readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true })));
+  const [{ offerings, targets }, observed] = await stepped(options.progress, `reading the package manifests of ${where}`, () => {
+    const checkout = openWorkspace(where, { observing: true });
+    return [readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true }, checkout), checkout.observed()] as const;
+  });
   const scope = scanScope(where, offerings);
   const index = scopeSourceIndexPath(own, scope.dirs);
   // A member list reaching beside the root keeps its own index, which only the list can update.
@@ -95,7 +101,8 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
   );
   if (kept !== undefined) return { generation: kept, kept: true };
-  const help = await publishHelp({
+  // Nothing here reads the value back, so a small change is published as a layer over the rows standing.
+  const encoded = await encodedHelp({
     workspace: where,
     root: scope.root,
     offerings,
@@ -105,8 +112,12 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     readStartedAt: options.readStartedAt,
     ...(byListing ? { packages: listed, observed } : {}),
     ...(options.progress === undefined ? {} : { progress: options.progress }),
-  });
-  const generation = help === undefined ? undefined : workspaceGeneration(help.help);
+  }, workspaceSnapshotPath(own));
+  if (encoded === undefined) return undefined;
+  const { store, head, base, graphDigest } = encoded.encoded;
+  const generation = base === undefined || base === null
+    ? workspaceGeneration(await publishStore(own, store, head, encoded.tree, graphDigest))
+    : await publishLayer(own, base, store, head, encoded.tree, graphDigest);
   return generation === undefined ? undefined : { generation, kept: false };
 }
 
@@ -126,7 +137,7 @@ export interface HelpPublication {
   /** What the store's head says the value was read over, in place of the digest of `offerings`. */
   readonly packages?: string;
   /** What reading the manifests saw on disk, for a later keep to ask again. */
-  readonly observed?: readonly Observation[];
+  readonly observed?: readonly CheckoutLook[];
   /** The tree to publish in place of the one the addon draws off the index, such as one a caller's taints joined. */
   readonly tree?: Uint8Array;
   readonly progress?: Progress;
@@ -144,6 +155,18 @@ export interface HelpPublication {
  * declaration the chain cannot say.
  */
 export async function publishHelp(publication: HelpPublication): Promise<{ readonly help: Help; readonly tree: Uint8Array } | undefined> {
+  const encoded = await encodedHelp(publication);
+  if (encoded === undefined) return undefined;
+  const { store, head, graphDigest } = encoded.encoded;
+  return { help: await publishStore(publication.own, store, head, encoded.tree, graphDigest), tree: encoded.tree };
+}
+
+/**
+ * {@link publishHelp}'s value encoded and not yet published: rows of its own,
+ * or, `over` the store published at that path, a layer over its rows when
+ * what changed is small beside them.
+ */
+async function encodedHelp(publication: HelpPublication, over?: string): Promise<{ readonly encoded: HelpEncoded; readonly tree: Uint8Array } | undefined> {
   const { workspace, root, offerings, targets, index, progress } = publication;
   // The manifest the value is read from names it, so the next index over the same manifest writes nothing; a tree handed
   // in, such as one a caller's taints joined, holds what no manifest says.
@@ -173,10 +196,11 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
       // In the order of `entries`: the addon pairs each opening with the names the reading read for it.
       packages: publishedPackages(where, offerings),
       ...(graphDigest === undefined ? {} : { graphDigest }),
+      ...(over === undefined ? {} : { over }),
     });
     const tree = publication.tree ?? encoded.tree;
     if (tree === undefined || tree === null) throw new Error('the reading drew no tree, and none was handed to it');
-    return { help: await publishStore(publication.own, encoded.store, tree, encoded.graphDigest), tree };
+    return { encoded, tree };
   });
 }
 
@@ -184,7 +208,7 @@ export async function publishHelp(publication: HelpPublication): Promise<{ reado
 function pathOf(root: string, file: string): string {
   if (!isAbsolute(file)) return file;
   try {
-    return relative(root, realpathSync(file));
+    return relative(root, physical(file));
   } catch {
     return relative(root, file);
   }

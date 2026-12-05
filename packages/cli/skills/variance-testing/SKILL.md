@@ -31,8 +31,17 @@ they are reminders, not a checklist or a ranking of test kinds.
 - **Use temporary scaffolding.** A test can help develop a feature, explore an
   invariant or compare implementations while one replaces another. Give it a
   development question and an end condition, then remove it when that work is
-  done. Keep enduring regression protection where it still serves a contract;
+  done. A pin written only to make one change safe is such a test: it names
+  the task it dissolves with, and goes when that task lands. Keep enduring
+  regression protection where it still serves a contract;
   a temporary probe need not become a permanent constraint on the code.
+- **Test what the task can break, not the area.** Before a change, pin the
+  neighbours it could break that no test guards, highest traffic and most
+  branches first, never the whole file. For the change, one red test per
+  behaviour it changes, at the boundary whose signal establishes it. After it,
+  a test for each region it wrote that no case ran, or the region goes. A bug
+  starts from a red test that reproduces it. A region no task touches and no
+  caller reaches needs no test.
 - **Choose the degree of access.** White box tests use internal structure to
   target branches and invariants, with coupling to that structure. Grey box
   tests use selected internal knowledge, controls or signals while checking
@@ -56,7 +65,7 @@ for that decision or operation to finish, then check the absence. An explicit
 "not shown" decision can make completed work observable without requiring every
 process to adopt a new tracking lifecycle.
 
-## Before you edit: choose a test and turn it red
+## Before you edit: understand, then turn it red
 
 ```bash
 variance covering --file src/cart.ts --function removeItem
@@ -86,7 +95,7 @@ fails an attempt as a pin, passes as a red test, or whose record does not say
 how it ended is rejected with that one reason. A data-driven
 case is rejected as citing no line: its body cannot be placed, so the line
 cannot be checked. An id another test of the package already enters is refused:
-no test closes a region that is already guarded.
+no test closes a region another test of its package already runs.
 
 ```bash
 variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:removes the last item" --cites <test file>:<line>
@@ -96,10 +105,49 @@ These tests are candidates. Choose the case whose assertion states the required
 behaviour, which may be a more distant integration test: proximity orders the
 list, it does not decide.
 
-Behaviour the change does not touch and no case covers is pinned as it is first,
-green on the old code, so a test that turns red shows what the edit broke. An
-assertion on the behaviour you are changing is amended or replaced, never
-pinned.
+Each move below is licensed by what an answer says, and counts only once its
+gate passes. Read `grow` again after every gate: its last line counts the rows
+by kind, so progress is read, not claimed.
+
+Beside `grow` and `grow --closes`, the process reads:
+
+- `story --name <name>`: what one test handed each function, which branches it
+  took and missed, and what the code printed.
+- `covering --file <path> --line <n> --cases last`: whether the run you just made
+  ran a line.
+- `covering --since <ref>`: what the change wrote that no case ran.
+
+| Signal | Move | Gate |
+|---|---|---|
+| A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
+| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses an id an own test already runs, so break a line of the region the pin is for, see its cited assertion fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
+| A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test already enters, which the gate refuses, the run fails at the assertion that states the behaviour. The edit then makes it pass |
+| A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
+| No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
+
+Whether a test checks a region is your judgement, read from the test and its
+story (`variance story --name <name>`, printed beside each test `grow` lists for a `red` or `pin` row):
+follow what the region produces, its returned value, what it hands on or what it
+prints, to the assertion that reads it. Write the judgement down as that line,
+`<test file>:<line>`, which is the `--cites` the gate takes, or as *none*. An
+own test that asserts nothing the region produces leaves it unchecked though
+`grow` counts it guarded: the table's second row closes it.
+
+The process holds these rules:
+
+- **A test cites a hole.** It is written against a row `grow` named, or a region
+  you judged unchecked, and names it. A test that closes nothing is not kept.
+- **A rejected test does not stay.** Rejected for what it is, `uncited`,
+  `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
+  again. Rejected for the record, `unrecorded`, `stale` or `unknown`: run it and
+  ask again.
+- **The stop is set by risk, never by a ratio.** A coverage percentage is
+  reported; no decision reads it.
+
+What a test asserts, and how it reads, comes from the requirement, not the
+code: the rules and examples, the state machine the code does not declare, the
+invariants it keeps, and the rung a claim stands on are in
+[writing](references/writing.md).
 
 A change of behaviour then starts from the case you chose, before the code:
 
@@ -253,6 +301,16 @@ Code that ran is read for what it lost:
 
 ## Improve a file's coverage
 
+This is the process [before you edit](#before-you-edit-understand-then-turn-it-red)
+with no task: ask `grow --file <path>`. With no `--function` or `--since` it
+names no change, so each unguarded row is a `pin`: write a test that passes on
+the code as it is, run it, and ask `grow --closes` with the row's id, the test
+and the line it cites. An accepted pin says the test ran the region and passed
+every attempt, not that it checks the region: coverage chose where to write,
+and only the assertion checks. Break a line of the region, not the test, see
+the cited assertion fail, and restore it, as the table's second row does.
+`covering` reads one file's ranges closer:
+
 ```bash
 variance covering --file src/cart.ts --suite unit
 ```
@@ -265,7 +323,7 @@ record tells them apart:
 |---|---|
 | `unwalked` | no case ran it, and every case that could have finished: write one, once `ask uses` shows the code is called |
 | `loaded` | it ran only while the module was imported, and line coverage counts it: assert on what it set up, or leave it |
-| `alone` | one case is the only one that fails for it: a second case, if the line matters |
+| `alone` | one case is the only one that ran it: find its assertion on what the line produces, and write one if there is none and the line matters |
 | `hole` | a case stopped before it could; run the file again before you read it |
 
 Each declared suite answers on its own, so a range one suite never walked may
@@ -274,8 +332,10 @@ For a long file, `--format json` with `--suite` and
 `jq -c '.ranges[] | select(.state != null and .state != "walked")'` keep the
 ranges to read; without `--suite` the ranges sit under `.suites[]`. A range
 with no state is one the record cannot rank. Write each test as the previous section does, run it, and read the range
-again with `--line <n> --cases last`: it lists the new case. Then break the line
-and see the case fail.
+again with `--line <n> --cases last`: it lists the new case. A range `grow
+--file` lists as an unguarded row is closed with `grow --closes` and that row's
+id; an `alone` range its own package already runs has no row to close. Either
+way, break the line, see the case fail, and restore it.
 [covering](../variance-authority/references/covering.md)
 
 ## Make a test smaller
@@ -333,7 +393,11 @@ recorded, beside what it ran, what it adds to the suite and what it passed by. J
 
 Then choose one action and name the exact change:
 
-- `keep`: it runs what its name says, and something no other test runs.
+- `keep`: it runs what its name says, something no other test runs, and an
+  assertion that reads what that region produces.
+- `assert what it runs`: it runs something of its own, but no assertion reads
+  what that region produces. Name the assertion to add, unless its name claims
+  only that the region does not throw: a throw already fails it.
 - `rename`: it runs something of its own, but not what its name says.
 - `exercise the claimed path`: its name claims a region under `Passed by`, or
   it runs the same regions as another test. Name the region and the input that
@@ -345,10 +409,13 @@ Then choose one action and name the exact change:
 
 Cite each judgement with the part and the row it comes from, such as
 `Passed by` → `src/app/http.js:17-19  handler in post  no test takes it`, and
-open the source only to read what a named region does. Before a `collapse` or a
-`delete`, break the line its own input decides, the branch or the value that
+open the source only to read what a named region does. Before a `collapse` or
+a `delete`, break the line its own input decides, the branch or the value that
 input alone reaches, and run it beside the tests next to it: a test that alone
-fails checks something they do not.
+fails checks something they do not. A `keep` is read, not run: its assertion
+reads what the region produces or it does not. Break the region only when the
+reading leaves that open, and a `keep` that does not fail is `assert what it
+runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
 
 ## Rules

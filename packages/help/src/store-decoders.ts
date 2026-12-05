@@ -1,18 +1,25 @@
 import type { Deep, Documented, Entry, Named, Opening, Taken, Use } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
+import { joinedOf, type Joined } from './store-joined.js';
 import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface
 
-/** The decoders of one store's rows, which the whole lists and a single row share. */
-export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
+/** The decoders of one store's rows, which the whole lists and a single row share, and the figures joined over them. */
+export type Decoders = ReturnType<typeof decodersOf>;
+
+/** {@link Decoders} over `sections`. */
+export function decodersOf(sections: Sections): {
   readonly use: (row: number) => Use;
   readonly entry: (row: number) => Entry;
   readonly opening: (row: number) => Opening;
   readonly package: (row: number) => Documented;
   readonly named: (row: number) => Named;
   readonly path: (row: number) => Deep;
+  readonly joined: Joined;
 } {
+  const { bytesOf, u32, string, maybe } = sections;
+  const joined = joinedOf(sections);
   const nameString = u32('names.name');
   const use = {
     by: u32('use.by'), at: u32('use.at'), line: u32('use.line'), flags: bytesOf('use.flags'),
@@ -48,7 +55,6 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
   };
   const pub = {
     name: u32('pub.name'), kind: u32('pub.kind'), doc: u32('pub.doc'), at: u32('pub.at'),
-    usedByOff: u32('pub.usedByOff'), usedByList: u32('pub.usedByList'), uses: u32('pub.uses'),
     sitesOff: u32('pub.sitesOff'), tdOff: u32('pub.tdOff'),
   };
   const pubMore = {
@@ -70,8 +76,8 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
       ...(mentionAt === undefined
         ? {}
         : { mention: { at: mentionAt, line: pubMore.mentionLine[row] ?? 0, text: string(pubMore.mentionText[row] ?? NONE) } }),
-      usedBy: [...slice(pub.usedByOff, pub.usedByList, row)].map(string),
-      uses: pub.uses[row] ?? 0,
+      usedBy: joined.usedBy(row),
+      uses: joined.uses(row),
       sites: usesIn(pub.sitesOff[row] ?? 0, pub.sitesOff[row + 1] ?? 0),
       throughDefault: usesIn(pub.tdOff[row] ?? 0, pub.tdOff[row + 1] ?? 0),
     };
@@ -80,16 +86,12 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
   const pkgEntry = bytesOf('pkg.entry');
   const pkgOpenOff = u32('pkg.openOff');
   const open = {
-    subpath: u32('open.subpath'), source: u32('open.source'), entryOff: u32('open.entryOff'), wholeOff: u32('open.wholeOff'),
+    subpath: u32('open.subpath'), source: u32('open.source'), wholeOff: u32('open.wholeOff'),
   };
   const opening = (row: number): Opening => lazily<Opening>({
     subpath: () => string(open.subpath[row] ?? NONE),
     source: () => string(open.source[row] ?? NONE),
-    entries: () => {
-      const found: Entry[] = [];
-      for (let at = open.entryOff[row] ?? 0; at < (open.entryOff[row + 1] ?? 0); at += 1) found.push(entryOf(at));
-      return found;
-    },
+    entries: () => joined.entriesOf(row).map(entryOf),
     whole: () => usesIn(open.wholeOff[row] ?? 0, open.wholeOff[row + 1] ?? 0),
   });
   const packageOf = (row: number): Documented => lazily<Documented>({
@@ -145,7 +147,7 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
       names,
     };
   };
-  return { use: useOf, entry: entryOf, opening, package: packageOf, named, path };
+  return { use: useOf, entry: entryOf, opening, package: packageOf, named, path, joined };
 }
 
 /**

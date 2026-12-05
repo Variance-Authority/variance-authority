@@ -34,7 +34,7 @@ exclude = ["vendor"]
 # records every file in them as unknown (`read_any.rs`).
 [features]
 default = ["grammars"]
-standalone-cli = ["dep:jiff", "dep:tempfile", "dep:regress", "serde_json/preserve_order", "dep:yaml_serde", "napi/noop", "napi/dyn-symbols"]
+standalone-cli = ["dep:jiff", "dep:tempfile", "dep:regress", "serde_json/preserve_order", "napi/noop", "napi/dyn-symbols"]
 grammars = [
     "dep:tree-sitter",
     "dep:tree-sitter-java",
@@ -47,7 +47,7 @@ grammars = [
 [dependencies]
 jiff = { version = "0.2.45", optional = true }
 tempfile = { version = "3", optional = true }
-yaml_serde = { version = "0.10.7", optional = true }
+yaml_serde = "0.10.7"
 # rustc's coverage map and a `.profraw`'s counters, read in-process for a Rust
 # suite's recording (`rust_coverage.rs`) instead of through `llvm-cov`.
 llvm_profparser = { version = "0.16", default-features = false }

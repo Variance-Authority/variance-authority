@@ -3,15 +3,15 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { encodeHelpStore } from '@variance-authority/sense';
+import { encodeHelpStore, publishHelpStore, type EncodedStore } from '@variance-authority/sense';
 import { readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
 
 /**
- * The published value is one binary store whose head names its format and
- * version, so a store written in another shape is refused rather than read:
- * a JSON value from before it, or a store of another version. So is a store
- * that does not say when its read began, since a look at the checkout cannot
- * be made against it.
+ * The published value is a manifest naming two segments, the rows and the
+ * head, each naming its format and version, so a store written in another
+ * shape is refused rather than read: a JSON value or a single-file store from
+ * before it, or a store of another version. So is a store that does not say
+ * when its read began, since a look at the checkout cannot be made against it.
  */
 
 let root: string;
@@ -28,44 +28,60 @@ afterEach(async () => {
 
 const EMPTY = { packages: [], deep: [], byPath: [], unfollowed: [], unreadable: [] };
 
-const stored = (readStartedAt: string): Uint8Array => encodeHelpStore(EMPTY, [], {
+const stored = (readStartedAt: string): EncodedStore => encodeHelpStore(EMPTY, [], {
   root,
   graphRoot: root,
   graphDigest: 'digest',
   generatedAt: '2026-10-18T00:00:00.000Z',
   readStartedAt,
-}).bytes;
+});
+
+/** Publish `rows` and the head of `store` as the store beside the index. */
+const publish = ({ head }: EncodedStore, rows: Uint8Array): void => {
+  publishHelpStore(workspaceSnapshotPath(index), rows, head);
+};
 
 describe('the workspace store version', () => {
   it('refuses the JSON value written before it', async () => {
     await writeFile(workspaceSnapshotPath(index), JSON.stringify({ format: 'variance-help-workspace', version: 13 }));
-    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('not a variance-authority help store');
+    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('not a questions store of this version');
+  });
+
+  it('refuses a single-file store of the version before it', async () => {
+    await writeFile(workspaceSnapshotPath(index), stored('2026-10-17T23:59:59.000Z').bytes);
+    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('not a questions store of this version');
   });
 
   it('refuses a store of another version', async () => {
     // The version is read off the store this reader writes, so the test follows every bump.
-    const bytes = Buffer.from(stored('2026-10-17T23:59:59.000Z'));
+    const store = stored('2026-10-17T23:59:59.000Z');
+    const bytes = Buffer.from(store.bytes);
     const [field, written] = /"version":(\d+)/.exec(bytes.toString('latin1')) ?? [];
     if (field === undefined || written === undefined) throw new Error('the store names no version');
     const current = Number(written);
-    bytes.write(`"version":${current - 1}`, bytes.indexOf(field));
-    await writeFile(workspaceSnapshotPath(index), bytes);
-    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow(`written in format version ${current - 1}, and this reader reads version ${current}`);
+    // Written over in place, so the other version takes as many digits.
+    const other = String(current - 1).length === written.length ? current - 1 : current + 1;
+    bytes.write(`"version":${other}`, bytes.indexOf(field));
+    publish(store, bytes);
+    await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow(`written in format version ${other}, and this reader reads version ${current}`);
   });
 
   it('refuses a store encoded in memory, which names no generation', async () => {
-    await writeFile(workspaceSnapshotPath(index), encodeHelpStore(EMPTY, []).bytes);
+    const store = encodeHelpStore(EMPTY, []);
+    publish(store, store.bytes);
     await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('carries no generation');
   });
 
   it('reads a store of its own version', async () => {
-    await writeFile(workspaceSnapshotPath(index), stored('2026-10-17T23:59:59.000Z'));
+    const store = stored('2026-10-17T23:59:59.000Z');
+    publish(store, store.bytes);
     await expect(readWorkspaceSnapshot(root, { index })).resolves.toMatchObject({ packages: [] });
   });
 
   it('refuses a store whose offset column runs short of the rows it points into', async () => {
-    const bytes = Buffer.from(encodeHelpStore(ONE_ENTRY, [], meta('2026-10-17T23:59:59.000Z')).bytes);
-    await writeFile(workspaceSnapshotPath(index), bytes);
+    const store = encodeHelpStore(ONE_ENTRY, [], meta('2026-10-17T23:59:59.000Z'));
+    const bytes = Buffer.from(store.bytes);
+    publish(store, bytes);
     await expect(readWorkspaceSnapshot(root, { index })).resolves.toMatchObject({
       packages: [{ name: 'kept', openings: [{ entries: [{ name: 'keptOf' }] }] }],
     });
@@ -73,7 +89,7 @@ describe('the workspace store version', () => {
     // `open.entryOff` reads [0, 1]: the opening owns the one entry. As [0, 0] it
     // would own none, and the value would say `keptOf` is not published.
     bytes.writeUInt32LE(0, columnAt(bytes, 'open.entryOff') + 4);
-    await writeFile(workspaceSnapshotPath(index), bytes);
+    publish(store, bytes);
     await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('not a variance-authority help store');
   });
 });
