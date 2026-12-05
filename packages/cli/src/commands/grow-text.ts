@@ -28,7 +28,8 @@ function growText(answer: Grow): readonly string[] {
   const holes = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move === 'expose');
   const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
   if (known.length === 0) {
-    if (growCounts(answer).regions > holes.length) lines.push('', 'unguarded: none');
+    if (unknown.length > 0) lines.push('', unknownOpening(unknown));
+    else if (growCounts(answer).regions > holes.length) lines.push('', 'unguarded: none');
   }
   else {
     lines.push(
@@ -97,6 +98,20 @@ function growText(answer: Grow): readonly string[] {
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   lines.push('', countLine(growCounts(answer)));
   return lines;
+}
+
+/**
+ * The opening when every unguarded row is `unknown`: their count, and for those
+ * unknown because a suite was not read, that suite and the `--suite` that would
+ * place them. It never guesses which suite the test is written in.
+ */
+function unknownOpening(unknown: readonly GrowRegion[]): string {
+  const opening = `unguarded: ${unknown.length} unknown, listed below.`;
+  const unread = unknown.filter((region) => region.unread !== undefined);
+  if (unread.length === 0) return opening;
+  const suites = [...new Set(unread.flatMap((region) => region.unread!.suites))].sort(codeUnitOrder);
+  const them = unread.length === unknown.length ? 'them' : `${unread.length} of them`;
+  return `${opening} No line of ${them} was read from ${suites.join(', ')}: ask again with --suite <the suite the test is written in> to place ${unread.length === 1 ? 'it' : 'them'}.`;
 }
 
 /** The line `grow` ends on: how many regions, how many of each kind, and how many of them are observability holes. */
