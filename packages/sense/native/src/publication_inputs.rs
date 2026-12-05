@@ -32,6 +32,9 @@ pub(crate) enum State {
     Names { stamp: Stamp, digest: String },
     /// Where a path resolves: relative to the root it was taken under when it lies there, absolute otherwise.
     Canonical(String),
+    /// The names a package name can reach in a `node_modules` or a scope directory in it, by [`packages`]. A
+    /// directory holding no such name is held as nothing there, with no stamp and no digest.
+    Packages { stamp: Option<Stamp>, digest: String },
     Unknown,
 }
 
@@ -92,6 +95,25 @@ pub(crate) fn listing_where(path: &Path, keep: impl Fn(&std::ffi::OsStr) -> bool
     Ok((entries.iter().map(|(name, ..)| name.to_string_lossy().into_owned()).collect(), graph_digest(&joined)))
 }
 
+/// The names in the `node_modules` or scope directory `path` that a package name can reach, as a listing of them
+/// vouches for. A package name never begins with `.`, so a tool's cache or a package manager's state file there is
+/// left out, and a directory holding nothing else is held as one that is not there.
+pub(crate) fn packages(path: &Path) -> State {
+    let none = State::Packages { stamp: None, digest: String::new() };
+    match probed(path, true) {
+        State::Missing => none,
+        State::Kind(Kind::Directory) => {
+            let stamp = file_stamp::stamp(path);
+            match (listing_where(path, |name| !name.as_encoded_bytes().starts_with(b".")), stamp) {
+                (Ok((names, _)), _) if names.is_empty() => none,
+                (Ok((_, digest)), Some(stamp)) => State::Packages { stamp: Some(stamp), digest },
+                _ => State::Unknown,
+            }
+        }
+        other => other,
+    }
+}
+
 /// What is at `path` as a read or a listing of it vouches for: a file's bytes, a directory's names, or that
 /// nothing is there.
 pub(crate) fn observed(path: &Path) -> State {
@@ -133,6 +155,8 @@ pub(crate) fn stands(path: &Path, state: &State) -> bool {
         State::Read { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || fs::read(path).is_ok_and(|bytes| graph_digest(&bytes) == *digest),
         State::Names { stamp, digest } => file_stamp::stamp(path).as_ref() == Some(stamp) || listing(path).is_ok_and(|(_, listed)| listed == *digest),
         State::Canonical(_) => canonical(path) == *state,
+        State::Packages { stamp, digest } => stamp.is_some() && file_stamp::stamp(path) == *stamp
+            || matches!(packages(path), State::Packages { digest: now, .. } if now == *digest),
         State::Unknown => false,
     }
 }

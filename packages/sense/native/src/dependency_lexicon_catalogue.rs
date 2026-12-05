@@ -32,7 +32,8 @@ const PROJECT: u8 = 7;
 /// 10: the stamps are text of their own, out of the dictionary, so a catalogue is stamped again by its bytes; each
 /// says whether a reading used its path, so a manifest only an owner row was taken from is settled against that row
 /// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
-const VERSION: u8 = 10;
+/// 11: a `node_modules` and its scope directories are held by their packages, so names beginning with `.` move nothing.
+const VERSION: u8 = 11;
 /// The version that first wrote both. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.

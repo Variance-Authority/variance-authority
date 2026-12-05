@@ -106,8 +106,9 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   changes no workspace's name or declared dependencies keeps them too, unless
   an installed entry or a resolution read it, a failed one included: a
   dependency's, one of its subpaths' or an imported specifier's. A
-  `node_modules` keeps them while its packages stay the same: a name there
-  that begins with `.`, such as a tool's `.cache`, is no package, and a
+  `node_modules` keeps them while the same packages are installed under the
+  same names: a name there that begins with `.`, such as a tool's `.cache`,
+  is no package, and a
   `node_modules` holding no package counts as none at all. A kept
   line says so, as `dependency lexicon: kept: …`, and names the manifests whose
   edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
