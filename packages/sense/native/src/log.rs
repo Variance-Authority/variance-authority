@@ -186,8 +186,10 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
     let mut scratch_files = Scratch(Vec::new());
     for (reference, bytes) in added.iter().zip(segments) {
         let name = file_name(&directory, &reference.digest);
-        let reference_of = crate::index_chain::Reference { digest: reference.digest.clone(), length: bytes.len() as u64 };
+        let reference_of = Reference { digest: reference.digest.clone(), length: bytes.len() as u64 };
         if crate::index_chain::segment::<fs::Metadata>(&directory, &reference_of).is_some() {
+            // Written as of now, as a renamed one is: a store prunes a segment by that time.
+            let _ = File::options().write(true).open(&name).and_then(|file| file.set_modified(SystemTime::now()));
             continue;
         }
         let temporary = scratch_files.name(&name);
