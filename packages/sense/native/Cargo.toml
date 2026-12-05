@@ -149,11 +149,10 @@ napi-build = "2"
 tempfile = "3"
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 
-# What every optimised build compiles: CI's, `yarn build`'s and the release's.
-# Thin LTO over the default sixteen codegen units links on every core. One unit
-# under fat LTO linked on one, and a pull request that changed the crate waited
-# twelve minutes for it. The release workflow asks for that one unit and fat LTO
-# through `CARGO_PROFILE_RELEASE_*`, so what it publishes is built as before.
+# What every optimised build starts from. Thin LTO over the default sixteen
+# codegen units links on every core. One unit under fat LTO linked on one, and a
+# pull request that changed the crate waited twelve minutes for it. A published
+# binary is still built that way: `PUBLISHED` in `targets.mjs` asks for it.
 [profile.release]
 lto = "thin"
 opt-level = 3
