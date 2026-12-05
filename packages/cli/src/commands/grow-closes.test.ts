@@ -234,11 +234,15 @@ describe('variance grow --closes, the rules', () => {
 
   it('rejects a name the record does not hold as unrecorded, not as guarded, on a region an own test already enters', async () => {
     const id = await idOf('refund', '--file', PAY);
-    const { code, verdict, err } = await closes(recorded({ refunds: 'refund' }), ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:no such case at all`, '--cites', `${OWN}:10`]);
+    const root = await checkout({ suites: { unit: recorded({ refunds: 'refund' }) }, payTest: TESTS });
+    const argv = ['--file', PAY, '--function', 'refund', '--closes', id, '--test', `${OWN}:no such case at all`, '--cites', `${OWN}:10`];
+    const { code, verdict, err } = await closesIn(root, argv);
 
     expect(err).toBe('');
     expect(verdict).toMatchObject({ verdict: 'rejected', reason: 'unrecorded', test: { name: 'no such case at all' } });
     expect(code).toBe(1);
+    expect((await grow(root, ...argv)).out).toContain(`  ${PAY}:`);
+    expect((await grow(root, ...argv)).out).not.toContain('undefined');
   });
 
   it('names the recorded case of the file whose last segment is the bare title asked, for a case recorded inside a describe', async () => {
