@@ -90,7 +90,10 @@ variance grow --file src/cart.ts --function removeItem
 ```
 
 Once you have written and run one, ask whether it closes the row, naming its id,
-the test and the assertion line it rests on. A test that never entered the region,
+the test and the assertion line it rests on. Name the case as the record does:
+`<describe> > <title>` for a case inside a `describe`. A name the record does
+not hold is rejected before any other check, naming the recorded cases of its
+file nearest it. A test that never entered the region,
 cites no line inside itself, ran over another text than the checkout holds,
 fails an attempt as a pin, passes as a red test, or whose record does not say
 how it ended is rejected with that one reason. A data-driven
@@ -99,7 +102,7 @@ cannot be checked. An id another test of the package already enters is refused:
 no test closes a region another test of its package already runs.
 
 ```bash
-variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:removes the last item" --cites <test file>:<line>
+variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:cart > removes the last item" --cites <test file>:<line>
 ```
 
 These tests are candidates. Choose the case whose assertion states the required

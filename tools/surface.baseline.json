@@ -3208,6 +3208,7 @@
         "recordedChecks": "function",
         "recordedDurations": "function",
         "recordedEnds": "function",
+        "recordedNames": "function",
         "recordedPaths": "function",
         "recordedTimes": "function",
         "recordedTrace": "function",

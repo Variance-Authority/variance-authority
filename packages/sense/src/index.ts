@@ -139,7 +139,7 @@ export {
   type NativeOrientPackage as OrientPackage,
   type NativeOrientShare as OrientShare,
 } from './native-orient.js';
-export { recordedCaseNames, type RecordedCaseName, type RecordedCaseNames } from './recorded-case-names.js';
+export { recordedCaseNames, recordedNames, type RecordedCaseName, type RecordedCaseNames } from './recorded-case-names.js';
 export {
   fileCases,
   fileTimes,

@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseBody, recordedEnds } from '@variance-authority/sense';
+import { caseBody, recordedEnds, recordedNames } from '@variance-authority/sense';
 import { enteredBy, growCallers, growCloses, type CaseEnds, type ClaimedCase, type GrowClaim, type GrowVerdict } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
@@ -30,7 +30,8 @@ export async function growClosed(request: ParsedGrow & { readonly closes: GrowCl
   const joined = growCallers(readings, closes.id);
   if (joined === undefined) throw unnamed(closes.id);
   // Each reading's record says whether it holds the case and, where it does, how each attempt ended and which modules its newest run entered.
-  const recorded = records.map((record) => recordedEnds(readFileSync(record.from), closes.test.file, closes.test.name));
+  const bytes = records.map((record) => readFileSync(record.from));
+  const recorded = bytes.map((record) => recordedEnds(record, closes.test.file, closes.test.name));
   // An end counts only from a run over the text the checkout holds of the test file, the region's file and every module the run entered.
   const ends: (CaseEnds | undefined)[] = recorded.map((one) => (one === undefined ? undefined : one.attempts === undefined ? {} : { attempts: one.attempts }));
   for (const at of enteredBy(joined, closes.test)) {
@@ -40,7 +41,8 @@ export async function growClosed(request: ParsedGrow & { readonly closes: GrowCl
     ends[at] = { ...ends[at], over: await caseRanOver(request.root, records[at]!, { id: one.id, ...closes.test }, files) };
   }
   const body = caseBody(request.root, closes.test.file, closes.test.name);
-  const held: ClaimedCase = { ends, ...(body === null ? {} : { body }) };
+  // A case no record holds is refused naming the cases its file does hold, so a name spelled otherwise is read beside them.
+  const held: ClaimedCase = { ends, ...(body === null ? {} : { body }), named: () => recordedNames(bytes, closes.test.file) };
   const verdict = growCloses(readings, ask, said, closes, held, joined);
   if (verdict === undefined) throw unnamed(closes.id);
   if ('guarded' in verdict) {

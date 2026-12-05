@@ -13,9 +13,11 @@
  * footprint names: an end over another text says nothing of the code as it is.
  * The count before leaves out the claimed case alone, the count after reads
  * the whole record. A verdict carries one reason, the first of the order
- * {@link growCloses} checks.
+ * {@link growCloses} checks: a case no record holds is refused before the
+ * region is judged, since a name that leaves no case out reads every own case in.
  */
 
+import { nearest } from '@variance-authority/core/nearest';
 import type { CaseBody } from '../journeys.js';
 import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowArea, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
@@ -37,6 +39,8 @@ export interface ClaimedCase {
   readonly body?: CaseBody;
   /** How it ended in the run each reading was read from, by reading; `undefined` where that record does not hold it. */
   readonly ends: readonly (CaseEnds | undefined)[];
+  /** The names the records hold for cases of the claimed file; called only where no record holds the claimed case. */
+  readonly named?: () => readonly string[];
 }
 
 /** How one recorded run of a case ended, as its runner said, and over which text. */
@@ -56,7 +60,7 @@ export interface CaseEnds {
 export type CaseOver = 'held' | { readonly other: readonly string[] } | { readonly unknown: string };
 
 /** Why a claim is rejected: one word per rule, in the order they are checked. */
-export type GrowRejection = 'unexposed' | 'unrecorded' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'stale' | 'unknown' | 'unstable' | 'passing';
+export type GrowRejection = 'unrecorded' | 'unexposed' | 'uncited' | 'outside' | 'missed' | 'foreign' | 'stale' | 'unknown' | 'unstable' | 'passing';
 
 /** Accepted or rejected with one reason, the region the id names, and `grow`'s counts before the case and after it. */
 export interface GrowVerdict {
@@ -77,6 +81,8 @@ export interface GrowVerdict {
   readonly over?: Exclude<CaseOver, 'held'>;
   readonly before: GrowCounts;
   readonly after: GrowCounts;
+  /** For an `unrecorded` case, the names of its file's recorded cases nearest the one asked: those it is the last segment of, else one a typo away. */
+  readonly near?: readonly string[];
 }
 
 /** The region the id names is one to read even without the claimed case: an own test already enters it. */
@@ -85,8 +91,9 @@ export interface GrowGuarded {
 }
 
 /**
- * The verdict on `claim`, `{ guarded }` when another own case already enters
- * the region, or `undefined` when no region of the area has its id. `after` is
+ * The verdict on `claim`, `{ guarded }` when a recorded claimed case leaves
+ * another own case entering the region, or `undefined` when no region of the
+ * area has its id. `after` is
  * `growArea(readings, ask)`, read once by the caller, and `joined`
  * `growCallers(readings, claim.id)`, which the caller read to place the runs.
  */
@@ -96,10 +103,10 @@ export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after
   const { area: before, regions } = areaOf(readings.map((reading) => withoutCases(reading, new Set([key]))), ask);
   const region = regions.get(claim.id);
   if (region === undefined) return undefined;
-  if (region.kind === 'to-read') return { guarded: region };
+  const recorded = held.ends.some((one) => one !== undefined);
+  if (recorded && region.kind === 'to-read') return { guarded: region };
   // The run that proved entry is the one whose ends count: another suite's run of the same case says nothing of this region.
   const ends = enteredBy(joined, claim.test).map((at) => held.ends[at]);
-  const recorded = held.ends.some((one) => one !== undefined);
   const attempts = ends.some((one) => one?.attempts !== undefined) ? ends.flatMap((one) => one?.attempts ?? []) : undefined;
   const over = ends.map((one) => one?.over ?? UNREAD).find((one) => one !== 'held');
   const said = {
@@ -108,8 +115,16 @@ export function growCloses(readings: readonly GrowReading[], ask: GrowAsk, after
     ...(over === undefined || ends.length === 0 ? {} : { over }),
     before: growCounts(before), after: growCounts(after),
   };
-  const reason = rejection(ask, claim, region, joined.callers, recorded ? { body: held.body, ends } : undefined);
+  if (!recorded) return { verdict: 'rejected', reason: 'unrecorded', ...said, near: nearNames(claim.test.name, held.named?.() ?? []) };
+  const reason = rejection(ask, claim, region, joined.callers, { body: held.body, ends });
   return reason === undefined ? { verdict: 'accepted', ...said } : { verdict: 'rejected', reason, ...said };
+}
+
+/** The recorded names `asked` is the last `describe > title` segment of, or else the one a typo away from it. */
+function nearNames(asked: string, named: readonly string[]): readonly string[] {
+  const titled = named.filter((name) => name.endsWith(` > ${asked}`));
+  const typo = titled.length === 0 ? nearest(asked, named) : undefined;
+  return typo === undefined ? titled : [typo];
 }
 
 /** What an entering run whose text was not read says of it. */
@@ -117,11 +132,10 @@ const UNREAD = { unknown: 'which text its run ran over was not read' } as const;
 
 function rejection(
   ask: GrowAsk, claim: GrowClaim, region: GrowRegion, callers: readonly ExecutionTest[],
-  held: { readonly body: ClaimedCase['body']; readonly ends: readonly (CaseEnds | undefined)[] } | undefined,
+  held: { readonly body: ClaimedCase['body']; readonly ends: readonly (CaseEnds | undefined)[] },
 ): GrowRejection | undefined {
   // No test can see what a hole does, so no test closes it until the region is exposed.
   if (region.move === 'expose') return 'unexposed';
-  if (held === undefined) return 'unrecorded';
   // A body that cannot be placed, or a file that is not read, leaves the cited line unchecked, which is no citation the gate can take.
   if (claim.cites === undefined || held.body === undefined || 'unread' in held.body) return 'uncited';
   const { body } = held;
