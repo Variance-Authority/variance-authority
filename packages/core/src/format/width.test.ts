@@ -38,7 +38,11 @@ describe('the id a width id was read from', () => {
     expect(widenedFrom('story:card@wide')).toBeUndefined();
   });
 
-  it('splits at the last @, a quirk: an id holding an @ of its own keeps it', () => {
+  it('is absent for an id whose width is followed by more', () => {
+    expect(widenedFrom('story:card@375-wide')).toBeUndefined();
+  });
+
+  it('keeps an @ the id holds of its own', () => {
     expect(widenedFrom('story:a@b@375')).toBe('story:a@b');
   });
 });
