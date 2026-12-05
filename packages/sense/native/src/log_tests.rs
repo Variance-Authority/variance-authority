@@ -140,3 +140,19 @@ fn publication_digest_checks_hold_the_same_writer_lock_and_refuse_a_moved_manife
     drop(other);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn a_segment_already_under_its_digest_is_kept_where_a_reader_may_have_it_mapped() {
+    use std::os::unix::fs::MetadataExt;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("index.bin");
+    let path = path.to_str().unwrap();
+    let file = format!("{path}.segments/{}.bin", named(b"one").digest.replacen(':', "-", 1));
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    let first = std::fs::metadata(&file).unwrap().ino();
+    // A reader on Windows that maps `one` refuses a rename onto it.
+    publish(path, &[], &[b"one", b"two"], &[]).unwrap();
+    assert_eq!(std::fs::metadata(&file).unwrap().ino(), first, "the published file is not replaced");
+    assert_eq!(segments_named(path), [named(b"one").digest, named(b"two").digest]);
+}
