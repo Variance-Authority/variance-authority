@@ -97,6 +97,9 @@ pub struct HelpPublish {
     pub packages: Vec<PublishPackage>,
     /// The digest of the tree the caller publishes, when the reading drew none.
     pub graph_digest: Option<String>,
+    /// Where the store will be published: what changed since the rows standing there is encoded as a layer over
+    /// them when it is small beside them (`help_store::encode_over`).
+    pub over: Option<String>,
 }
 
 /// The store's rows and its head, and the tree's bytes when the reading drew it, under its digest.
@@ -106,6 +109,9 @@ pub struct HelpEncoded {
     pub head: Buffer,
     pub tree: Option<Buffer>,
     pub graph_digest: String,
+    /// When `store` is a layer rather than rows of its own: the digest of the rows standing at `over` it lies over,
+    /// which `help_store_files::layered` publishes it on.
+    pub base: Option<String>,
 }
 
 /// The reading of the chain at `index` for the openings in `entries`, by their
@@ -366,7 +372,9 @@ fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
 }
 
 impl Held {
-    fn publish(self, o: HelpPublish) -> napi::Result<HelpEncoded> {
+    fn publish(self, mut o: HelpPublish) -> napi::Result<HelpEncoded> {
+        // The rows standing where the store goes, read once: a small change is written as a layer over them.
+        let base = o.over.take().and_then(|at| crate::help_store_files::base_of(&at));
         let graph_digest = match (&self.tree, o.graph_digest) {
             (Some(tree), _) => graph_digest(tree),
             (None, Some(digest)) => digest,
@@ -388,14 +396,23 @@ impl Held {
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, head, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+        let (store, head, base) = match base {
+            Some((digest, rows)) => {
+                let (store, head, layered) = crate::help_store::encode_over(&input, &self.exported, &meta, &inputs, o.source_identity.as_deref(), &rows);
+                (store, head, layered.then_some(digest))
+            }
+            None => {
+                let (store, head, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+                (store, head, None)
+            }
+        };
         drop(input);
         drop(packages);
         drop(mentions);
         let Held { exported, deep, tree, uses, names, .. } = self;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((exported, deep, uses, names)));
-        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest })
+        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest, base })
     }
 }
 

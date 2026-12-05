@@ -65,6 +65,13 @@ impl Segment for std::fs::File {
     fn legacy(_: Vec<u8>) -> Option<Self> { None }
 }
 
+/// A segment's length alone, for a reader of the manifest that opens nothing: a writer, or a check of a head.
+impl Segment for std::fs::Metadata {
+    fn open(file: &str) -> std::io::Result<Self> { std::fs::metadata(file) }
+    fn length(&self) -> std::io::Result<u64> { Ok(self.len()) }
+    fn legacy(_: Vec<u8>) -> Option<Self> { None }
+}
+
 /// The valid prefix of a committed chain, oldest segment first.
 pub(crate) struct Chain<S = Vec<u8>> {
     pub segments: Vec<S>,

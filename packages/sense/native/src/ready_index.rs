@@ -42,7 +42,7 @@ pub(crate) fn readied(index: &str) -> Result<bool, String> {
         .map(|(at, bytes)| Layer::open(bytes).map(|layer| rows(&layer)).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<Vec<_>, _>>()?;
     let (under, over): (usize, usize) = (rows[..base].iter().sum(), rows[base..].iter().sum());
-    if (over as f64) < SHARE * under as f64 {
+    if !worth_folding(over, under) {
         return Ok(false);
     }
     let layers: Vec<&[u8]> = chain.segments.iter().map(Vec::as_slice).collect();
@@ -52,6 +52,12 @@ pub(crate) fn readied(index: &str) -> Result<bool, String> {
         .collect();
     // A chain another writer moved while this one folded is left as it is.
     written_same_content(index, chain.published(), &[], &[&one], &references, 0).map_err(|error| error.to_string())
+}
+
+/// Whether a layer of `over` beside a base of `under` is folded into it: the questions' store weighs its layer by
+/// the same share (`help_store::encode_over`).
+pub(crate) fn worth_folding(over: usize, under: usize) -> bool {
+    over as f64 >= SHARE * under as f64
 }
 
 /// What a layer carries: the rows it puts and the rows it deletes, since a

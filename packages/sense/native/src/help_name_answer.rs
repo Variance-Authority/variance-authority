@@ -4,7 +4,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::cell::RefCell;
-use std::io::Cursor;
 use std::path::Path;
 
 use napi::bindgen_prelude::Uint8Array;
@@ -12,6 +11,7 @@ use napi_derive::napi;
 
 use crate::help_publish::{opened_chain, OpenedIndex};
 use crate::help_surface::Surface;
+use crate::help_symbol_rows::Lent;
 use crate::help_unread::{symbol_not_answered, uses_not_answered, Said, SymbolAsked, STORE};
 use crate::help_symbol_answer::{self, exact_symbols, Declared, SymbolAnswer};
 use crate::help_symbol_line::at_line;
@@ -99,12 +99,13 @@ impl NameAnswer {
 }
 
 /// `symbol`'s answer about `asked.name` in the checkout at `root`, read from
-/// the help store `store` and the chain `index` holds; `None` when there is
-/// no index, and refused, saying why, when the answer did not read.
+/// the help store `store`, with the layer `layer` over it when there is one,
+/// and the chain `index` holds; `None` when there is no index, and refused,
+/// saying why, when the answer did not read.
 ///
-/// bound: the help store JavaScript already holds, lent without a copy, and one answer whose lists are cut at the limit
+/// bound: the help store and its layer JavaScript already holds, lent without a copy, and one answer whose lists are cut at the limit
 #[napi(catch_unwind)]
-pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked) -> napi::Result<Option<NameAnswer>> {
+pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let lexicon = Path::new(index.path()).parent().map(Path::to_path_buf);
     let surface = Surface(asked.shell.as_deref());
     let Some(answer) = opened_chain(index, |layers| {
@@ -117,7 +118,7 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
             limit: asked.limit.map(|limit| limit as usize),
             surface,
         };
-        exact_symbols(&asking, &mut Cursor::new(&store[..]), &[&asked.name])?.pop().said(STORE)
+        exact_symbols(&asking, &mut Lent::new(&store, layer.as_deref()), &[&asked.name])?.pop().said(STORE)
     })? else { return Ok(None) };
     let names = [asked.name.as_str()];
     let said = SymbolAsked {
@@ -136,9 +137,9 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
 /// `uses`'s answer about `asked.name`, read as [`answer_symbol`] reads, and
 /// cut at `asked.limit`, or at its own default when the question says none.
 ///
-/// bound: the help store JavaScript already holds, lent without a copy, and one answer whose lists are cut at `asked.limit`
+/// bound: the help store and its layer JavaScript already holds, lent without a copy, and one answer whose lists are cut at `asked.limit`
 #[napi(catch_unwind)]
-pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked) -> napi::Result<Option<NameAnswer>> {
+pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let surface = Surface(asked.shell.as_deref());
     let Some(answer) = opened_chain(index, |layers| {
         let asking = help_uses_answer::Asking {
@@ -153,7 +154,7 @@ pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: 
             surface,
             listed: RefCell::default(),
         };
-        let answer = uses(&asking, &mut Cursor::new(&store[..])).map_err(|why| uses_not_answered(&asking, &why))?;
+        let answer = uses(&asking, &mut Lent::new(&store, layer.as_deref())).map_err(|why| uses_not_answered(&asking, &why))?;
         Ok::<_, String>(NameAnswer::uses(answer, asking.listed.into_inner()))
     })? else { return Ok(None) };
     answer.map(Some).map_err(napi::Error::from_reason)
