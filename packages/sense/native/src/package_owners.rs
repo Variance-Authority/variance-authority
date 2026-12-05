@@ -44,17 +44,6 @@ pub(crate) struct Owners<'a> {
     pub files: HashMap<&'a str, (u32, u32)>,
 }
 
-impl Owners<'_> {
-    /// The name of the package `file` belongs to, or `""` when none holds it
-    /// or `file` was not among the paths read.
-    pub fn package_of(&self, file: &str) -> &str {
-        match self.files.get(file) {
-            Some(&(owner, _)) if owner != NO_OWNER => self.packages[owner as usize].name.as_str(),
-            _ => "",
-        }
-    }
-}
-
 #[derive(Deserialize)]
 pub(crate) struct Manifest {
     name: Option<serde_json::Value>,
@@ -132,6 +121,8 @@ pub(crate) fn parent(path: &str) -> &str {
 /// sparse checkout leaves out of the disk is its committed blob.
 pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], project: impl Fn(&str, &[u8]) -> Option<T> + Sync) -> Vec<T> {
     let manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path)).collect();
+    #[cfg(test)]
+    looked::add(&root.to_string_lossy(), manifests.len());
     let left_out = crate::git_store::LeftOutLazily::new(root);
     let mut rows: Vec<_> = manifests.into_par_iter().filter_map(|path| {
         let bytes = left_out.bytes(&root.join(path)).ok()?;
@@ -170,6 +161,61 @@ pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
         files.insert(path.as_str(), (owner, at as u32));
     }
     Owners { packages: named, files }
+}
+
+/// Which package owns any path, from packages already read: its nearest named
+/// directory, as [`owners`] answers a listed file. A question takes the
+/// packages the index's code map read (`orient_map_state::packages`), so it
+/// reads no manifest and stats no directory, and builds this once for every
+/// reader it calls.
+pub(crate) struct Ownership {
+    packages: Vec<Package>,
+    directories: HashMap<String, u32>,
+}
+
+impl Ownership {
+    pub(crate) fn of(packages: Vec<Package>) -> Self {
+        let directories = packages.iter().enumerate().map(|(at, package)| (package.directory.clone(), at as u32)).collect();
+        Self { packages, directories }
+    }
+
+    /// The packages the code map beside the index at `index` read, when it
+    /// answers for that index. Failing that, the manifests above every file
+    /// `layers` hold, read once from the checkout at `root`.
+    pub(crate) fn indexed(root: &str, index: &str, layers: &[crate::compact::Layer]) -> Self {
+        crate::orient_map_state::packages(index).map_or_else(|| Self::read(root, layers), Self::of)
+    }
+
+    /// The manifests above every file `layers` hold, read once from the
+    /// checkout at `root`: what a question falls back on with no code map.
+    pub(crate) fn read(root: &str, layers: &[crate::compact::Layer]) -> Self {
+        let paths = crate::orient_map_read::beside(root, crate::chain_lookup::fold(layers).keys().copied());
+        Self::of(owners(root, &paths).packages)
+    }
+
+    /// The name of the package `path` belongs to, or `""` when none holds it.
+    pub(crate) fn package_of(&self, path: &str) -> &str {
+        nearest(&self.directories, path).map_or("", |owner| self.packages[owner as usize].name.as_str())
+    }
+}
+
+/// Under test, how many manifests each checkout has had read or looked for
+/// on disk: what a question must leave as it found it.
+#[cfg(test)]
+pub(crate) mod looked {
+    static LOOKED: std::sync::Mutex<Vec<(String, usize)>> = std::sync::Mutex::new(Vec::new());
+
+    pub(crate) fn add(root: &str, count: usize) {
+        let mut looked = LOOKED.lock().unwrap();
+        match looked.iter_mut().find(|(at, _)| at == root) {
+            Some((_, seen)) => *seen += count,
+            None => looked.push((root.to_owned(), count)),
+        }
+    }
+
+    pub(crate) fn at(root: &str) -> usize {
+        LOOKED.lock().unwrap().iter().find(|(at, _)| at == root).map_or(0, |(_, seen)| *seen)
+    }
 }
 
 /// Whether `path` is a `package.json` that may name a package, by its path
@@ -232,7 +278,7 @@ pub(crate) fn owner_of(owners: &Owners, directories: &HashMap<&str, u32>, path: 
 
 /// The package of `path`'s nearest named directory, walked up from it.
 /// `directories` maps each package's directory to it.
-pub(crate) fn nearest(directories: &HashMap<&str, u32>, path: &str) -> Option<u32> {
+pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(directories: &HashMap<K, u32>, path: &str) -> Option<u32> {
     let mut directory = parent(path);
     loop {
         if let Some(&owner) = directories.get(directory) {

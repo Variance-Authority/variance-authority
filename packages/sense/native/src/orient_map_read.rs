@@ -413,6 +413,8 @@ pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> 
             directory = parent(directory);
         }
     }
+    #[cfg(test)]
+    crate::package_owners::looked::add(root, directories.len());
     let manifests: Vec<String> = directories
         .par_iter()
         .map(|directory| if directory.is_empty() { "package.json".to_owned() } else { format!("{directory}/package.json") })

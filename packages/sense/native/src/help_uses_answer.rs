@@ -21,6 +21,7 @@ use crate::help_usage::{importers, Asked, Importers, NameUse};
 use crate::help_unpublished::{exports_named, UNCOUNTED};
 use crate::help_unread::{Said, STORE};
 use crate::order::code_unit;
+use crate::package_owners::Ownership;
 
 #[path = "help_uses_consumer.rs"]
 mod consumer;
@@ -39,10 +40,13 @@ struct Beside<'a> {
     files: Vec<&'a str>,
 }
 
-/// One `uses` question: the checkout and index it reads, the name, how its
+/// One `uses` question: the checkout, packages and index it reads, the name, how its
 /// answer is ordered and cut, and the surface whose spelling it is said in.
 pub(crate) struct Asking<'q> {
+    /// The checkout a consumer's source is read from.
     pub root: &'q str,
+    /// Which package owns each file, built once for every reader the question calls.
+    pub owners: &'q Ownership,
     pub layers: &'q [Layer<'q>],
     pub name: &'q str,
     pub wanted: Option<&'q str>,
@@ -108,11 +112,11 @@ fn narrow(surface: Surface<'_>) -> String {
 /// index layers it carries: `Err` inside when the answer is that nothing
 /// declares it, and `Err` outside, saying why, when the answer did not read.
 pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source) -> Result<Result<String, String>, String> {
-    let &Asking { root, layers, name, wanted, from, file, .. } = asking;
+    let &Asking { owners, layers, name, wanted, from, file, .. } = asking;
     let mut rows = Rows::read(store).said(STORE)?;
     let published = rows.published(name).said(STORE)?;
     // The entries are read for a name published, bound by an import, or published under another name of its declaration.
-    let entries = !published.is_empty() || !aliases(root, layers, name).is_empty() || rows.publishes_declared(&rows.exported_beside(name).said(STORE)?).said(STORE)?;
+    let entries = !published.is_empty() || !aliases(owners, layers, name).is_empty() || rows.publishes_declared(&rows.exported_beside(name).said(STORE)?).said(STORE)?;
     let path_rows = rows.path_uses(name).said(STORE)?;
     // A declaration published under another name is imported by path by the name it is declared by.
     let mut by_declared = false;
@@ -129,12 +133,12 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows
     let mut paths = path_rows.into_iter().map(|row| rows.path_site(row)).collect::<Option<Vec<_>>>().said(STORE)?;
     paths.retain(|path| package.path(path.specifier));
     let exports = rows.exports(name).said(STORE)?;
-    let mut kept = declared(root, layers, name, Matching::Exact, None);
+    let mut kept = declared(owners, layers, name, Matching::Exact, None);
     kept.names.retain(|held| package.declared(&held.by) && can_keep(held));
     let (container, member) = member_name(name);
-    let mut members = member_declarations(root, layers, member);
+    let mut members = member_declarations(owners, layers, member);
     members.retain(|site| package.member(&site.by) && container.is_none_or(|on| site.on == on));
-    let keys = Keys::new(root, layers, &rows);
+    let keys = Keys::new(owners, layers, &rows);
     let published = if entries { published_declarations(&keys, name, &package)? } else { Vec::new() };
     let exported = exports_named(&keys, name, &package).said(STORE)?;
     // Asked for the slot, a file imported by path answers only when its default is one nothing names.
@@ -176,7 +180,7 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows
         if kept.names.iter().any(|held| !is_bound(&held.kind)) {
             return kept::private_uses(asking, &kept.names, &kept.unread).said(STORE).map(Ok);
         }
-        let absence = container_absence(&keys, root, layers, name, &package, asking.limit.unwrap_or(DECLARED_CAP), asking.surface).said(STORE)?;
+        let absence = container_absence(&keys, owners, layers, name, &package, asking.limit.unwrap_or(DECLARED_CAP), asking.surface).said(STORE)?;
         let absent = nowhere(name, &rows.published_names().said(STORE)?, layers, &kept.unread, None, wanted, package.export_hint(&rows, name, &exports).said(STORE)?.as_deref(), absence, asking.surface);
         if kept.names.is_empty() { return Ok(Err(absent)) }
         if !nothing { return kept::private_uses(asking, &kept.names, &kept.unread).said(STORE).map(Ok) }
@@ -228,8 +232,8 @@ fn not_declared_in(name: &str, file: &str, published: &[crate::help_symbol_publi
 /// Who imports each group of `asked`, a line two names of one group reach
 /// being one use with the lines of each: `import greet, { greet as g2 }`
 /// imports one declaration under two of its names.
-fn importers_of_every(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
-    let mut read = importers(root, layers, asked);
+fn importers_of_every(owners: &Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
+    let mut read = importers(owners, layers, asked);
     let mut joined = false;
     for (group, names) in read.groups.iter_mut().zip(asked) {
         joined |= names.iter().any(|one| one.name != names[0].name);

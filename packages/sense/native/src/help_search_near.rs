@@ -68,7 +68,7 @@ pub(crate) struct Described {
 }
 
 pub(crate) fn described(
-    root: &str,
+    owners: &crate::package_owners::Ownership,
     rows: &Rows,
     layers: &[Layer],
     query: &str,
@@ -83,9 +83,9 @@ pub(crate) fn described(
     let stems: Vec<_> = words.keys().cloned().collect();
     let written: Vec<_> = words.values().map(String::as_str).collect();
     let terms = stems_in(rows, &stems)?;
-    let candidates = candidates(root, rows, layers, query, &stems, &terms, files, already)?;
+    let candidates = candidates(owners, rows, layers, query, &stems, &terms, files, already)?;
     let all = if files.is_some() {
-        Some(candidates_for_all(root, rows, layers, query, &stems, &terms, already)?)
+        Some(candidates_for_all(owners, rows, layers, query, &stems, &terms, already)?)
     } else { None };
     let everywhere = all.as_deref().unwrap_or(&candidates);
     let widest = rows.count("names.name")?.max(everywhere.len());
@@ -179,11 +179,11 @@ pub(crate) fn described(
     Some(claimed)
 }
 
-fn candidates_for_all(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
-    candidates(root, rows, layers, query, stems, terms, None, already)
+fn candidates_for_all(owners: &crate::package_owners::Ownership, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
+    candidates(owners, rows, layers, query, stems, terms, None, already)
 }
 
-fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], files: Option<&[String]>, already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
+fn candidates(owners: &crate::package_owners::Ownership, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], files: Option<&[String]>, already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
     let files_set = files.map(|files| files.iter().map(String::as_str).collect::<HashSet<_>>());
     let admits = |kind, row| match (&files_set, kind) {
         (None, _) => true,
@@ -241,7 +241,7 @@ fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[S
         }
     }
 
-    let read = declared(root, layers, query, Matching::Described { stems: stems.to_vec(), query: query.to_owned() }, files);
+    let read = declared(owners, layers, query, Matching::Described { stems: stems.to_vec(), query: query.to_owned() }, files);
     for one in read.names {
         let words = positions(one.held.as_deref().unwrap_or_default());
         let pick = Pick { words: words.clone(), named: positions(one.named.as_deref().unwrap_or_default()), signed: Words::new(), doc_length: one.doc_length.map(|length| length as usize), phrase: one.near.unwrap_or(0), row: Row::Private(one) };

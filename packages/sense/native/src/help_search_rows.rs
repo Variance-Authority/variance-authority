@@ -14,7 +14,7 @@ use crate::help_symbol_rows::Rows;
 use crate::help_usage::{importers, requested, Asked};
 use crate::order::code_unit;
 
-pub(crate) fn count_published<'a>(root: &str, layers: &[Layer], rows: &'a Rows, published: &mut [PublishedHit<'a>]) -> Option<()> {
+pub(crate) fn count_published<'a>(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &'a Rows, published: &mut [PublishedHit<'a>]) -> Option<()> {
     let mut counted = BTreeMap::new();
 
     for hit in published {
@@ -26,7 +26,7 @@ pub(crate) fn count_published<'a>(root: &str, layers: &[Layer], rows: &'a Rows, 
             continue;
         }
         let group = rows.published(name)?.into_iter().map(|row| rows.entry(row)).collect::<Option<_>>()?;
-        let (declarations, read) = published_imports(root, layers, name, group, &rows.exports(name)?)?;
+        let (declarations, read) = published_imports(owners, layers, name, group, &rows.exports(name)?)?;
         let paths = rows.path_uses(name)?.into_iter().map(|row| rows.path_site(row)).collect::<Option<Vec<_>>>()?;
         for ((entries, _), group) in declarations.iter().zip(&read.groups) {
             let paths = paths.iter().filter(|site| site.to == Some(entries[0].at)).map(|site| site.site);
@@ -54,7 +54,7 @@ pub(crate) fn published_line(hit: &PublishedHit<'_>, name: &str, words: &BTreeMa
     format!("{} · {name} [{}] {scoped}{imports} — {said}", hit.specifier, hit.kind)
 }
 
-pub(crate) fn exported_page(root: &str, layers: &[Layer], rows: &Rows, exported: Vec<(usize, usize, ExportHit<'_>)>, admits: impl Fn(&str) -> bool, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
+pub(crate) fn exported_page(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &Rows, exported: Vec<(usize, usize, ExportHit<'_>)>, admits: impl Fn(&str) -> bool, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
     let mut picked = Vec::new();
     let mut written = Vec::new();
     let mut asks = Vec::new();
@@ -68,7 +68,7 @@ pub(crate) fn exported_page(root: &str, layers: &[Layer], rows: &Rows, exported:
         }
         picked.push((name_text, count, hit, all, bound));
     }
-    let passers = (!asks.is_empty()).then(|| importers(root, layers, &asks));
+    let passers = (!asks.is_empty()).then(|| importers(owners, layers, &asks));
     let mut groups = passers.iter().flat_map(|read| &read.groups);
     for (name, count, hit, all, bound) in picked {
         let Some((held, home)) = bound else {

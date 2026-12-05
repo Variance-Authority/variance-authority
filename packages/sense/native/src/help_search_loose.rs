@@ -17,7 +17,7 @@ pub(crate) struct Loose {
     pub private: Vec<DeclaredName>,
 }
 
-pub(crate) fn matches(root: &str, rows: &Rows, layers: &[Layer], query: &str, files: Option<&[String]>, already: &BTreeSet<usize>, described: &Described) -> Option<Loose> {
+pub(crate) fn matches(owners: &crate::package_owners::Ownership, rows: &Rows, layers: &[Layer], query: &str, files: Option<&[String]>, already: &BTreeSet<usize>, described: &Described) -> Option<Loose> {
     let wanted: Vec<_> = tokens(query).map(|word| (word, word.encode_utf16().collect::<Vec<_>>())).collect();
     if wanted.is_empty() { return Some(Loose::default()) }
     let files_set = files.map(|paths| paths.iter().map(String::as_str).collect::<HashSet<_>>());
@@ -86,7 +86,7 @@ pub(crate) fn matches(root: &str, rows: &Rows, layers: &[Layer], query: &str, fi
         }
     }
     if groups.iter().all(|group| !group.is_empty()) {
-        let read = declared(root, layers, query, Matching::Terms { groups }, files);
+        let read = declared(owners, layers, query, Matching::Terms { groups }, files);
         loose.private = read.names.into_iter()
             .filter(|one| !described.private.contains(&(one.at.clone(), one.line, one.name.clone())))
             .collect();
