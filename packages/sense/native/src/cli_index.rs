@@ -194,29 +194,25 @@ fn run(
     let _turn = turn(turn_path, root, &mut alone, waiting);
     crate::stages::timed("index/ready", || crate::ready_index::readied(index)).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
     reservation.readied()?;
-    let ((map, (walks, failed)), (names, questions)) = rayon::join(
-        || {
-            let result = crate::stages::timed("index/map", || if listed {
-                orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
-            } else {
-                orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
-            });
-            let map = match result {
-                Ok(prepared) => orient_map::said(prepared.as_ref()),
-                Err(error) => format!("code map: not prepared: {}", error.reason),
-            };
-            let walks = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
-            (map, walks)
-        },
-        || {
-            rayon::join(
-                || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
-                || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
-                    Ok(line) => line,
-                    Err(why) => format!("questions: not published: {why}"),
-                }),
-            )
-        },
+    // The code map is the largest of the follow-ups and the questions the longest, so the map and
+    // its journeys finish first and the other two then run at once: their peaks no longer add to the
+    // map's, and the questions still bound the wall time.
+    let result = crate::stages::timed("index/map", || if listed {
+        orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
+    } else {
+        orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
+    });
+    let map = match result {
+        Ok(prepared) => orient_map::said(prepared.as_ref()),
+        Err(error) => format!("code map: not prepared: {}", error.reason),
+    };
+    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
+    let (names, questions) = rayon::join(
+        || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
+        || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
+            Ok(line) => line,
+            Err(why) => format!("questions: not published: {why}"),
+        }),
     );
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
