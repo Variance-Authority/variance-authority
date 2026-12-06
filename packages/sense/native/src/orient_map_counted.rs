@@ -137,9 +137,16 @@ pub(super) fn marks(root: &str, paths: Option<&[&str]>) -> Option<Vec<u8>> {
     let Some(paths) = paths else {
         return crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None);
     };
+    // An attribute pathspec costs git a lookup per indexed file per spec, so
+    // paths are asked of `check-attr`, and git is asked which marked ones it tracks.
+    let asked: Vec<u8> = paths.iter().flat_map(|path| path.bytes().chain([0])).collect();
+    let answered = crate::git::git(root, &["check-attr", "-z", "--stdin", ATTRIBUTES[0], ATTRIBUTES[1]], Some(asked))?;
+    let fields: Vec<&[u8]> = answered.split(|&byte| byte == 0).collect();
+    let mut set: Vec<&str> = fields.chunks_exact(3).filter(|field| field[2] == b"set").filter_map(|field| std::str::from_utf8(field[0]).ok()).collect();
+    set.dedup();
     let mut marked = Vec::new();
-    for chunk in paths.chunks(512) {
-        let specs: Vec<String> = chunk.iter().flat_map(|path| ATTRIBUTES.map(|attribute| format!(":(literal,attr:{attribute}){path}"))).collect();
+    for chunk in set.chunks(512) {
+        let specs: Vec<String> = chunk.iter().map(|path| format!(":(literal){path}")).collect();
         let mut args = vec!["ls-files", "-z", "--"];
         args.extend(specs.iter().map(String::as_str));
         marked.extend(crate::git::git(root, &args, None)?);
