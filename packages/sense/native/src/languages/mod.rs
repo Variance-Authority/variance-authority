@@ -61,10 +61,7 @@ pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Bl
     let digests = own_digests(source, &blocks);
     if !source.is_ascii() {
         let table = Utf16::new(source);
-        for block in &mut blocks {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        blocks.iter_mut().for_each(|block| table.block(block));
     }
     Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, module: false })
 }
