@@ -415,6 +415,11 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/supervised.ts",
+    "count": 2
+  },
+  {
     "idiom": "digest",
     "at": "packages/sense/src/story/format.cts",
     "count": 1
