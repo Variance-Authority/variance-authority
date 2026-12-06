@@ -156,6 +156,28 @@ it('seeds a linked worktree index from the primary checkout without Node on PATH
   }
 });
 
+// Each checkout keeps its default cache inside it, so the parses the first worktree read are in its store alone.
+it("seeds a linked worktree index from another worktree's, whose cache is its own, without Node on PATH", () => {
+  const previous = process.cwd();
+  const cache = process.env['VARIANCE_AUTHORITY_CACHE'];
+  delete process.env['VARIANCE_AUTHORITY_CACHE'];
+  const root = checkout();
+  const [first, second] = ['first', 'second'].map((name) => join(root, '.git', name));
+  try {
+    for (const at of [first!, second!]) execFileSync('git', ['worktree', 'add', '--detach', at], { stdio: 'pipe' });
+    const built = commands(first!).run('index', '--wait');
+    expect(built.status, built.stderr).toBe(0);
+    const indexed = commands(second!).run('index', '--wait');
+    expect(indexed.status, indexed.stderr).toBe(0);
+    expect(indexed.stdout).toContain(`source index built from the one at ${sourceIndexPath(first!)}:`);
+    expect(indexed.stdout).toContain(`0 read again, at ${sourceIndexPath(second!)}`);
+  } finally {
+    if (cache !== undefined) process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('publishes a pnpm workspace with recursive member globs and a YAML package manifest without Node on PATH', () => {
   const previous = process.cwd();
   const root = checkout({

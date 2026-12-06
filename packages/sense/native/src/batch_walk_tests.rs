@@ -1,9 +1,12 @@
+//! The walk's slicing: rows, kept flags and targets stay on their own file.
+
 use super::*;
 
 type Row = (String, Option<u8>);
 
 /// Each file's row, kept flag and targets come from that file, in the wave's
-/// order, whether the wave is one slice, a few, or slices that do not divide it.
+/// order, whether the wave is one slice, a few, or slices that do not divide it;
+/// each slice is settled whole, from where it starts in the wave.
 #[test]
 fn a_sliced_wave_keeps_every_file_on_its_own_row() {
     let wave: Vec<String> = (0..7).map(|n| format!("f{n}.ts")).collect();
@@ -18,7 +21,19 @@ fn a_sliced_wave_keeps_every_file_on_its_own_row() {
         let resolving = |files: &[String], rows: &[Row]| {
             files.iter().zip(rows).map(|(file, (row, _))| vec![format!("{file} read {row}")]).collect()
         };
-        let (read, kept, targets) = read_resolved(&wave, slice, oids.clone(), reading, resolving);
+        // Each slice is settled once it is resolved, knowing where it starts in the wave.
+        let settling = |start: usize, files: &[String], rows: Vec<Row>, kept: &[bool], targets: Vec<Vec<String>>| {
+            assert_eq!(files, &wave[start..start + files.len()], "slice {slice}");
+            assert_eq!((rows.len(), kept.len(), targets.len()), (files.len(), files.len(), files.len()), "slice {slice}");
+            (rows, kept.to_vec(), targets)
+        };
+        let settled = read_resolved(&wave, slice, oids.clone(), reading, resolving, settling);
+        let (mut read, mut kept, mut targets) = (Vec::new(), Vec::new(), Vec::new());
+        for (rows, flags, reached) in settled {
+            read.extend(rows);
+            kept.extend(flags);
+            targets.extend(reached);
+        }
         assert_eq!(read, expected, "slice {slice}");
         assert_eq!(kept, oids.iter().map(Option::is_some).collect::<Vec<_>>(), "slice {slice}");
         assert_eq!(targets, wave.iter().map(|file| vec![format!("{file} read {file}")]).collect::<Vec<_>>(), "slice {slice}");
@@ -112,12 +127,42 @@ fn rounds_over_one_world_read_the_module_tree_once() {
 
 #[test]
 fn an_empty_wave_reads_and_resolves_nothing() {
-    let (read, kept, targets) = read_resolved(
+    let settled = read_resolved(
         &[],
         SLICE,
         Vec::new(),
         |_: &[String], _| -> (Vec<Row>, Vec<bool>) { panic!("nothing to read") },
         |_: &[String], _: &[Row]| -> Vec<Vec<String>> { panic!("nothing to resolve") },
+        |_: usize, _: &[String], _: Vec<Row>, _: &[bool], _: Vec<Vec<String>>| -> Vec<Row> { panic!("nothing to settle") },
     );
-    assert!(read.is_empty() && kept.is_empty() && targets.is_empty());
+    assert!(settled.is_empty());
+}
+
+/// A parse kept for a file the checkout leaves out stands for it only where
+/// git's objects hold its blob: a `blob:none` clone that never fetched it
+/// records it as not held, whatever another checkout's parse a cache holds.
+#[test]
+fn a_kept_parse_of_a_file_whose_blob_is_not_held_is_read_again_as_not_held() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("walk-kept-not-held", &[("in.ts", b"export const kept = 1;\n"), ("out.ts", b"export const left = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out.ts"]);
+    std::fs::remove_file(root.join("out.ts")).unwrap();
+    let hex = git(&root, &["rev-parse", "HEAD:out.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&hex[..2]).join(&hex[2..])).unwrap();
+    let kept = |_: &str, file: &str| Some(crate::read_any::read_file(file, "export const left = 2;\n", &oxc_allocator::Allocator::default(), true));
+
+    let (read, answered) = read_held(
+        root.to_str().unwrap(),
+        &TreeObjects::default(),
+        &["out.ts".to_owned()],
+        &[format!("git:{hex}")],
+        None,
+        Some(true),
+        None,
+        &kept,
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(answered, [false], "the kept parse does not stand for a blob git does not hold");
+    assert!(read[0].0.unknown.as_deref().is_some_and(|unknown| unknown.contains("out.ts is not held")), "{:?}", read[0].0.unknown);
 }

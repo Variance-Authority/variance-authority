@@ -2,7 +2,7 @@
 //! a native index run writes one line to stderr, its wall time and the
 //! process's peak resident memory at its end; unset, nothing is timed.
 //!
-//! A sequential stage (listing, walk, records, encode, write) is wall time, so
+//! A sequential stage (listing, walk, records, store, the rest of records, encode, write) is wall time, so
 //! those lines sum to the run's. Read, parse and resolve overlap inside the
 //! walk, on every core, so each is the thread time summed over the files, and
 //! the walk's line carries them. It also carries the wall time it waited on the

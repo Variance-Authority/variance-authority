@@ -220,9 +220,15 @@ the installed runtime and declaration provider for each public entrypoint.
 The catalogue keeps names, signatures and JSDoc in `dependency-lexicon.bin`
 beside the source index, and the import requests each source file writes in
 `dependency-lexicon.sites.bin`. An edit adds the requests of the files it changed
-to the second file. The catalogue is written again only when a manifest, an
-installed package or a specifier no source file imported before changes, and
-then it keeps the declaration readings whose files are unchanged. `ask search`
+to the second file. The catalogue is made again only when a workspace's name or
+declared dependencies, an installed package or a specifier no source file
+imported before changes, and then it keeps the declaration readings whose files
+are unchanged. A manifest edit that changes neither, such as a description, a
+version or a dependency's range, resolves nothing again, unless the resolver or
+an entry read that manifest: an installed package's own manifest, or one any
+failed resolution looked in, a dependency's, one of its subpaths' or an imported
+specifier's, is read again when it is edited, since a `tsconfig` path can map
+any of them into a workspace. `ask search`
 uses this catalogue alongside local names and the test cases the last run
 recorded; `--from` and `--to` constrain which
 workspace's available packages it shows. `orient --files` keeps the dependency

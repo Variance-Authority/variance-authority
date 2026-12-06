@@ -12,21 +12,15 @@
 //! [`Store`] is the search's: a file the index recorded as unchanged is its
 //! blob, so `ask grep` inflates it out of a pack instead of opening it. On
 //! Kibana an open costs about four times what an inflate does, because a
-//! worktree read pays for the descriptor, not the bytes. [`Store::open`] refuses
-//! too a clean, smudge or process filter other than git-lfs's, and an
-//! attributes file — git's system, global and `info` ones, every one the index
-//! holds, and every one on the way from the top of the worktree down to the root
-//! — that names `working-tree-encoding`: either can make a checkout and its blob
-//! differ at one length (`中中a\n` is eight bytes in UTF-8 and in UTF-16LE). It
-//! refuses as well more packs than a lookup should walk without a multi-pack
-//! index. An untracked attributes file below the root is not read at open, where
-//! APFS would serialise the lookups ahead of the search:
-//! [`Store::rewritten_below`] reads them beside it, and one naming
-//! `working-tree-encoding` or `ident` sends the whole search to the worktree.
-//! Every rewrite that always changes the length — `eol`, `core.autocrlf` — is
-//! caught per file, by the blob's size against the file's, whenever it
-//! happened; `ident` can keep it, so where a source names `ident` a blob holding
-//! `$Id` reads the worktree.
+//! worktree read pays for the descriptor, not the bytes. Whether checkout
+//! rewrites a file — a filter, `working-tree-encoding`, `ident`, a CRLF line
+//! ending, each of which can keep its length (`中中a\n` is eight bytes in UTF-8
+//! and in UTF-16LE) — is the one decision [`Rewrites`] takes, for the files the
+//! checkout leaves out as for these: [`Store::rewritten`] asks it per file, and
+//! a file it names reads the worktree. A CRLF line ending, and whatever else
+//! rewrote a file, is caught by the blob's size against the file's.
+//! [`Store::open`] refuses only a configuration it could not read, and more
+//! packs than a lookup should walk without a multi-pack index.
 //!
 //! [`Store::recorded`] is the per-file proof, in order: an unconflicted entry,
 //! a regular file, none of skip-worktree, assume-valid or intent-to-add, and an
@@ -38,7 +32,6 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -83,44 +76,24 @@ pub(crate) struct Store {
     /// Where `root` lies in the checkout, as `--show-prefix` spells it.
     prefix: String,
     root: PathBuf,
-    /// Whether an attributes source names `ident`.
-    ident: bool,
+    rewrites: Rewrites,
 }
 
 /// What git answered before a store opens; each `None` is a call that failed.
 struct Answers {
-    /// `--show-prefix`, `--show-object-format`, the git paths of the index,
-    /// the objects and the repository's attributes, and `--git-common-dir`, a
-    /// line each.
+    /// `--show-prefix`, `--show-object-format`, and the git paths of the index
+    /// and the objects, a line each.
     located: Option<String>,
-    /// Whether no filter but git-lfs's cleans, smudges or processes a checkout.
-    unfiltered: Option<bool>,
     /// Whether any replace ref exists.
     replaced: Option<bool>,
-    /// The system and global attributes files, as `git var` names them; an
-    /// empty path is none.
-    attributes: Option<[String; 2]>,
+    /// What the configuration rewrites, unread where it could not be read.
+    rewrites: Rewrites,
 }
 
 /// A tracked file the index holds as unchanged, and its blob.
 pub(crate) struct Fresh {
     id: ObjectId,
     size: u64,
-    /// Whether an attributes source names `ident`.
-    ident: bool,
-}
-
-/// Whether the attributes sources name a rewrite that can keep a checkout's
-/// length: `working-tree-encoding`, or `ident`. A source that cannot be read
-/// names both.
-#[derive(Clone, Copy, Default)]
-struct Named {
-    encoding: bool,
-    ident: bool,
-}
-
-impl Named {
-    const UNREAD: Named = Named { encoding: true, ident: true };
 }
 
 /// One thread's handle on the store, with the buffer it inflates into.
@@ -192,42 +165,35 @@ impl Store {
     }
 
     fn answered(root: &Path, answers: Answers) -> Option<Store> {
-        if !answers.unfiltered? {
+        if !answers.rewrites.read() {
             return None;
         }
-        let (located, replaced, [system, global]) = (answers.located?, answers.replaced?, answers.attributes?);
+        let (located, replaced) = (answers.located?, answers.replaced?);
         let mut lines = located.lines();
         let (prefix, format) = (lines.next()?, lines.next()?);
         let mut paths = lines.map(|path| root.join(path));
-        let (index, objects, info) = (paths.next()?, paths.next()?, paths.next()?);
+        let (index, objects) = (paths.next()?, paths.next()?);
         if !few_packs(&objects) {
             return None;
         }
         let objects = Objects::at(format, &objects, replaced)?;
         let index = gix_index::File::at(&index, gix_hash::Kind::Sha1, true, Default::default()).ok()?;
-        let top = root.ancestors().nth(prefix.matches('/').count())?;
-        // Git resolves a relative `core.attributesFile` from the top of the worktree.
-        let named_file = |path: String| if path.is_empty() { PathBuf::new() } else { top.join(path) };
-        let mut outside = vec![named_file(system), named_file(global), info];
-        outside.extend(root.ancestors().take_while(|directory| directory.starts_with(top)).map(|directory| directory.join(".gitattributes")));
-        let named = named(&index, top, &objects, &outside);
-        if named.encoding {
-            return None;
-        }
-        Some(Store { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), ident: named.ident })
+        Some(Store { objects, index, prefix: prefix.to_owned(), root: root.to_owned(), rewrites: answers.rewrites })
     }
 
     /// A file the index records as `record`, as this store reads it: `None`
     /// when it is larger than the store inflates.
     pub(crate) fn fresh(&self, (id, size): (ObjectId, u64)) -> Option<Fresh> {
-        (size <= STORE_LARGEST).then_some(Fresh { id, size, ident: self.ident })
+        (size <= STORE_LARGEST).then_some(Fresh { id, size })
     }
 
-    /// Whether a blob the index records is its file's bytes as checked out:
-    /// not wherever an attributes source names `ident`, which may have
-    /// rewritten the checkout.
-    pub(crate) fn verbatim(&self) -> bool {
-        !self.ident
+    /// For each of `files`, relative to the root, whether checkout may
+    /// rewrite its blob at the same length ([`Rewrites::of_length`]): then the
+    /// file, not the blob, is its bytes, and a signature of the blob says
+    /// nothing of it. Git is asked once.
+    pub(crate) fn rewritten(&self, files: &[String]) -> Vec<bool> {
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        self.rewrites.of_length(&self.root, &files)
     }
 
     /// The blob the index records for `file`, relative to the root this store
@@ -253,33 +219,10 @@ impl Store {
         Some((entry.id, metadata.len()))
     }
 
-    /// Whether a `.gitattributes` the index does not hold, in a directory below
-    /// the root that holds a file of `files`, names a rewrite that can keep a
-    /// checkout's length, or could not be read. Then the store's answer for
-    /// `files` is not proof, and the worktree's is.
-    ///
-    /// A lookup a directory, one at a time: APFS serialises them, so more
-    /// threads buy little, and the search runs this beside its own work.
-    pub(crate) fn rewritten_below(&self, files: &[String]) -> bool {
-        let mut directories = HashSet::new();
-        for file in files {
-            let mut at = file.as_str();
-            // A directory met before had its own parents met with it.
-            while let Some((parent, _)) = at.rsplit_once('/') {
-                if !directories.insert(parent) {
-                    break;
-                }
-                at = parent;
-            }
-        }
-        directories.into_iter().any(|directory| {
-            let tracked = format!("{}{directory}/.gitattributes", self.prefix);
-            if self.index.entry_by_path(tracked.as_bytes().into()).is_some() {
-                return false;
-            }
-            let named = read(&self.root.join(directory).join(".gitattributes"));
-            named.encoding || named.ident
-        })
+    /// How many times this store asked `git check-attr`.
+    #[cfg(test)]
+    pub(crate) fn asks(&self) -> usize {
+        self.rewrites.asks()
     }
 
     /// A handle for one thread; lookups never re-read the pack directory.
@@ -292,17 +235,10 @@ impl Answers {
     /// Every question at once, each its own git process.
     fn asked(root: &Path) -> Answers {
         std::thread::scope(|scope| {
-            let unfiltered = scope.spawn(|| unfiltered(root));
-            let attributes = scope.spawn(|| attributes(root));
+            let rewrites = scope.spawn(|| Rewrites::asked(root));
             let replaced = scope.spawn(|| replaced(root));
-            let asked = ["rev-parse", "--show-prefix", "--show-object-format", "--git-path", "index", "--git-path", "objects", "--git-path", "info/attributes"];
-            let located = git(root, &asked);
-            Answers {
-                replaced: replaced.join().ok().flatten(),
-                located,
-                unfiltered: unfiltered.join().ok().flatten(),
-                attributes: attributes.join().ok().flatten(),
-            }
+            let located = git(root, &["rev-parse", "--show-prefix", "--show-object-format", "--git-path", "index", "--git-path", "objects"]);
+            Answers { replaced: replaced.join().ok().flatten(), located, rewrites: rewrites.join().unwrap_or_else(|_| Rewrites::unread()) }
         })
     }
 }
@@ -322,14 +258,41 @@ impl Reader {
         (data.kind == Kind::Blob && !crate::lfs::pointer(data.data)).then_some(data.data)
     }
 
-    /// The bytes `fresh` was checked out from, or `None` to read the worktree,
-    /// as for a blob holding `$Id` where `ident` may have rewritten it.
+    /// The id and mode `name` has in the tree `id` names, or `None` where the
+    /// store holds no tree by it or the tree holds no entry so named.
+    pub(crate) fn tree_entry(&mut self, id: &ObjectId, name: &[u8]) -> Option<(ObjectId, gix_object::tree::EntryMode)> {
+        let data = self.objects.try_find(id, &mut self.buffer).ok()??;
+        if data.kind != Kind::Tree {
+            return None;
+        }
+        gix_object::TreeRefIter::from_bytes(data.data, gix_hash::Kind::Sha1)
+            .filter_map(Result::ok)
+            .find(|entry| AsRef::<[u8]>::as_ref(entry.filename) == name)
+            .map(|entry| (entry.oid.to_owned(), entry.mode))
+    }
+
+    /// Each entry of the tree `id` names, its name and mode, or `None` where
+    /// the store holds no tree by it.
+    pub(crate) fn tree_entries(&mut self, id: &ObjectId) -> Option<Vec<(Vec<u8>, gix_object::tree::EntryMode)>> {
+        let data = self.objects.try_find(id, &mut self.buffer).ok()??;
+        if data.kind != Kind::Tree {
+            return None;
+        }
+        Some(
+            gix_object::TreeRefIter::from_bytes(data.data, gix_hash::Kind::Sha1)
+                .filter_map(Result::ok)
+                .map(|entry| (AsRef::<[u8]>::as_ref(entry.filename).to_vec(), entry.mode))
+                .collect(),
+        )
+    }
+
+    /// The bytes `fresh` was checked out from, or `None` to read the worktree:
+    /// a blob whose size is not the file's is not its bytes.
     pub(crate) fn checkout_bytes(&mut self, fresh: &Fresh) -> Option<&[u8]> {
         if self.size(&fresh.id)? != fresh.size {
             return None;
         }
-        let blob = self.blob(&fresh.id)?;
-        (!fresh.ident || memchr::memmem::find(blob, b"$Id").is_none()).then_some(blob)
+        self.blob(&fresh.id)
     }
 }
 
@@ -345,63 +308,6 @@ fn replaced(root: &Path) -> Option<bool> {
     git(root, &["for-each-ref", "--count=1", "--format=%(refname)", &base]).map(|first| !first.trim().is_empty())
 }
 
-/// Whether no filter but git-lfs's cleans, smudges or processes a checkout; `None` when
-/// the configuration could not be read.
-fn unfiltered(root: &Path) -> Option<bool> {
-    let output = Command::new("git")
-        .args(["config", "--null", "--name-only", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$"])
-        .current_dir(root)
-        .output()
-        .ok()?;
-    match output.status.code() {
-        Some(1) => Some(true),
-        Some(0) => Some(output.stdout.split(|byte| *byte == 0).filter(|key| !key.is_empty()).all(|key| {
-            let filter = std::str::from_utf8(key).ok().and_then(|key| key.strip_prefix("filter."));
-            filter.and_then(|rest| rest.rsplit_once('.')).is_some_and(|(name, _)| name == "lfs")
-        })),
-        _ => None,
-    }
-}
-
-/// The system and global attributes files `git var` names; `None` when it
-/// names neither, as git before 2.42 does.
-fn attributes(root: &Path) -> Option<[String; 2]> {
-    let listed = git(root, &["var", "-l"])?;
-    let named = |key: &str| listed.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::to_owned);
-    Some([named("GIT_ATTR_SYSTEM")?, named("GIT_ATTR_GLOBAL")?])
-}
-
-/// What the attributes sources name: every `.gitattributes` the index holds,
-/// as checked out and as committed, and the files `outside` it.
-fn named(index: &gix_index::File, top: &Path, objects: &Objects, outside: &[PathBuf]) -> Named {
-    let either = |one: Named, other: Named| Named { encoding: one.encoding || other.encoding, ident: one.ident || other.ident };
-    let outside = outside.iter().filter(|path| !path.as_os_str().is_empty()).map(|path| read(path)).fold(Named::default(), either);
-    let mut reader = objects.reader();
-    index.entries().iter().fold(outside, |named, entry| {
-        let path = entry.path(index);
-        if path != ".gitattributes" && !path.ends_with(b"/.gitattributes") {
-            return named;
-        }
-        let Ok(relative) = std::str::from_utf8(path) else { return Named::UNREAD };
-        let committed = reader.objects.try_find(&entry.id, &mut reader.buffer).ok().flatten().map_or(Named::UNREAD, |data| names(data.data));
-        either(named, either(committed, read(&top.join(relative))))
-    })
-}
-
-/// What an attributes file's bytes name.
-fn names(bytes: &[u8]) -> Named {
-    Named { encoding: memchr::memmem::find(bytes, b"working-tree-encoding").is_some(), ident: memchr::memmem::find(bytes, b"ident").is_some() }
-}
-
-/// What the attributes file at `path` names: nothing when there is none.
-fn read(path: &Path) -> Named {
-    match std::fs::read(path) {
-        Ok(bytes) => names(&bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Named::default(),
-        Err(_) => Named::UNREAD,
-    }
-}
-
 /// Whether a lookup that misses walks few enough pack indexes.
 fn few_packs(objects: &Path) -> bool {
     let pack = objects.join("pack");
@@ -411,6 +317,16 @@ fn few_packs(objects: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(&pack) else { return true };
     entries.flatten().filter(|entry| entry.path().extension().is_some_and(|extension| extension == "pack")).count() <= PACK_LIMIT
 }
+
+#[path = "git_store_committed.rs"]
+mod committed;
+pub(crate) use committed::{committed, not_held, Committed, Declined, Unread};
+#[path = "git_store_left_out.rs"]
+mod left_out;
+pub(crate) use left_out::{checkout_texts, missing, Entry as LeftOutEntry, Lazy as LeftOutLazily};
+#[path = "git_store_rewrites.rs"]
+mod rewrites;
+pub(crate) use rewrites::Rewrites;
 
 #[cfg(test)]
 #[path = "git_store_tests.rs"]

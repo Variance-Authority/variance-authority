@@ -4,10 +4,12 @@
 use std::path::{Path, PathBuf};
 
 use super::{Read, Reader};
+use crate::checkout_layers::Layers;
 use crate::git::parse_oid;
 use crate::git_fixture::{git, repository, settle};
 use crate::grep_fold::Folded;
 use crate::grep_signatures::{self, beside, signature};
+use crate::source_update::OtherIndex;
 
 /// Each hit as `file:line:text`, with `~` after the line for one matched an
 /// edit off; and what the reading read, the store opened whatever the count.
@@ -15,7 +17,7 @@ fn rows(root: &Path, query: &str, files: &[String], signatures: &[String]) -> (V
     let folded = Folded::of(query).expect("a name");
     let reader = Reader::new(root, 0);
     reader.signed_at.set(signatures.to_vec()).unwrap();
-    let found = reader.folded(&folded, files);
+    let found = reader.folded(&folded, files, None);
     let hits = &found.lines;
     let lines = (0..hits.file.len())
         .map(|at| format!("{}:{}{}:{}", files[hits.file[at] as usize], hits.line[at], if found.edited[at] { "~" } else { "" }, hits.text[at]))
@@ -116,9 +118,45 @@ fn a_reading_from_below_a_linked_worktrees_top_rules_files_out_on_its_primary_ch
     grep_signatures::add(&signatures, rows.iter().map(|(blob, words)| (*blob, words.as_slice())).collect());
 
     let below = worktree.join("src");
-    let found = Reader::new(&below, 0).folded(&Folded::of("loaduser").expect("a name"), &["body.ts".to_owned(), "other.ts".to_owned()]);
+    let found = Reader::new(&below, 0).folded(&Folded::of("loaduser").expect("a name"), &["body.ts".to_owned(), "other.ts".to_owned()], None);
 
     assert_eq!(found.read, Read { stored: 1, disk: 0, ruled_out: 1 }, "the file the primary checkout's signature rules out is not read");
+    assert_eq!(found.lines.text, ["  LoadUser(id);"]);
+}
+
+#[test]
+fn a_worktree_seeded_from_another_rules_files_out_on_the_signatures_of_the_parses_it_took() {
+    // Each checkout names its own cache, as the default inside each checkout does, and the primary holds no index.
+    let primary = repository("help-grep-signed-seeded", &[
+        ("variance.config.json", b"{ \"cacheRoot\": \".cache\" }\n"),
+        ("src/body.ts", b"export function profilePage(id) {\n  LoadUser(id);\n}\n"),
+        ("src/other.ts", b"export const saveOrder = 1;\n"),
+    ]);
+    let checkout = |name: &str| {
+        let at = primary.with_extension(name);
+        let _ = std::fs::remove_dir_all(&at);
+        git(&primary, &["worktree", "add", "--quiet", "--detach", at.to_str().unwrap()]);
+        settle(&at);
+        git(&at, &["update-index", "--refresh"]);
+        at
+    };
+    let (first, second) = (checkout("first"), checkout("second"));
+    let update = |root: &Path, others: Option<Vec<OtherIndex>>| {
+        let index = root.join(".cache/index/source-index.bin");
+        let mut options = crate::git_fixture::update_options(root, &index);
+        options.stores = Layers::found(root).unwrap().parse_store_paths();
+        options.others = others;
+        crate::git_tree_for(root.to_string_lossy().into_owned(), vec![".".to_owned()]).unwrap().update_index(options).unwrap()
+    };
+    update(&first, None);
+    let store = Layers::found(&first).unwrap().parse_store_paths().unwrap().remove(0);
+    let index = first.join(".cache/index/source-index.bin").to_string_lossy().into_owned();
+
+    let seeded = update(&second, Some(vec![OtherIndex { index, store: Some(store) }]));
+    let found = Reader::new(&second, 0).folded(&Folded::of("loaduser").expect("a name"), &["src/body.ts".to_owned(), "src/other.ts".to_owned()], None);
+
+    assert_eq!((seeded.files, seeded.parsed), (2, 0), "the worktree took both parses from the other one's store");
+    assert_eq!(found.read, Read { stored: 1, disk: 0, ruled_out: 1 }, "the file the other worktree's signature rules out is not read");
     assert_eq!(found.lines.text, ["  LoadUser(id);"]);
 }
 
@@ -144,7 +182,7 @@ fn folded_search_cost() {
                 reader.signed_at.set(signed.to_vec()).unwrap();
                 reader.store(&files);
                 let began = std::time::Instant::now();
-                let found = reader.folded(&folded, &files);
+                let found = reader.folded(&folded, &files, None);
                 let Read { stored, disk, ruled_out } = found.read;
                 println!(
                     "query={query} way={way} run={run} files={} lines={} ruled_out={ruled_out} stored={stored} disk={disk} total_ms={}",

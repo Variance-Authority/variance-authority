@@ -115,14 +115,14 @@ list, and the two differ on every question worth asking:
 
 | the question in front of you | a merged report | the relation |
 |---|---|---|
-| is this branch tested? | yes | yes, by one case, and here is its name |
-| is this other branch tested? | yes | yes, by fourteen cases across nine files |
+| which tests ran this branch? | somebody | one case, and here is its name |
+| which tests ran this other branch? | somebody | fourteen cases across nine files |
 | what should I run after this edit? | nothing | the cases that have been through these lines |
 | why do all these tests exist? | nothing | the six that cover this function, by name |
 | what did my change land on? | a number that moved | the changed regions nothing covered |
 
-The first two rows are the point. **A region one case alone covered is evidence
-standing on a single point, and a region fourteen cases cross is a hub** — and
+The first two rows are the point. **A region one case alone covered has one
+test to read for an assertion, and a region fourteen cases cross is a hub** — and
 a coverage percentage reports the two identically, at 100%, forever. The number
 is not wrong. It is a projection that answers a question nobody is asking by
 the time they are looking at a specific line.

@@ -38,21 +38,26 @@ pub(crate) fn prepare(root: &Path, index: &Path, tree: &SourceTree) -> Option<Pr
 
 pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old: Option<Index>, watch: Watch) -> Option<Prepared> {
     let files: Vec<&str> = tree.index_paths().collect();
-    let moved: Option<Vec<String>> = old.as_ref().and_then(|old| {
-        let mut moved = Vec::new();
-        for (id, file) in files.iter().enumerate() {
-            if old.changed[id] {
-                if moved.len() == 256 { return None; }
-                moved.push((*file).to_owned());
-            }
-        }
-        Some(moved)
+    let moved: Option<Vec<String>> = old.as_ref().map(|old| {
+        files.iter().enumerate().filter(|&(id, _)| old.changed[id]).map(|(_, file)| (*file).to_owned()).collect()
     });
-    let covered = watchman::regular_files(&watch, moved.as_deref())?;
+    // The change answer already says what each file it named now is; only the
+    // files a moved directory widened to are listed again.
+    let unnamed: Option<Vec<String>> = old.as_ref().map(|old| {
+        files.iter().enumerate().filter(|&(id, _)| old.changed[id] && !old.named.contains_key(&id)).map(|(_, file)| (*file).to_owned()).collect()
+    });
+    let covered = match unnamed.as_deref() {
+        Some([]) => std::collections::HashSet::new(),
+        names => watchman::regular_files(&watch, names)?,
+    };
+    let regular = |id: usize, file: &str| old.as_ref().and_then(|old| old.named.get(&id).copied()).unwrap_or_else(|| covered.contains(file));
     let store = Store::open(root);
     let inspect = moved.clone().unwrap_or_else(|| files.iter().map(|file| (*file).to_owned()).collect());
-    let canonical = store.as_ref().is_some_and(|store| store.verbatim() && !store.rewritten_below(&inspect));
-    let signed = canonical.then(|| {
+    // A blob's signature is its file's only where checkout writes the blob as committed.
+    let rewritten: std::collections::HashSet<&str> = store.as_ref().map_or_else(Default::default, |store| {
+        inspect.iter().zip(store.rewritten(&inspect)).filter(|(_, rewritten)| *rewritten).map(|(file, _)| file.as_str()).collect()
+    });
+    let signed = store.is_some().then(|| {
         let paths = Layers::found(root).ok()?.parse_store_paths()?;
         Signatures::open(&paths.iter().filter_map(|path| beside(path)).collect::<Vec<_>>())
     }).flatten();
@@ -62,8 +67,8 @@ pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old:
                 return (old.known[id] != 0).then(|| old.words[old.offsets[id] as usize..old.offsets[id + 1] as usize].to_vec());
             }
         }
-        if !covered.contains(*file) { return None; }
-        if let (Some(store), Some(signed), Some(reader)) = (&store, &signed, reader.as_mut()) {
+        if !regular(id, file) { return None; }
+        if let (Some(store), Some(signed), Some(reader), false) = (&store, &signed, reader.as_mut(), rewritten.contains(*file)) {
             if let Some((blob, size)) = store.recorded(file) {
                 if reader.size(&blob) == Some(size) {
                     if let Some(words) = signed.of(blob.as_slice().try_into().ok()?) { return Some(words); }

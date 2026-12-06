@@ -257,7 +257,7 @@ describe('the parse store a cache keeps', () => {
   it.each([
     ['a module over the size limit', 'packages/a/src/entry.ts', `export const entry = '${'x'.repeat(64)}';\n`, 16],
     ['a stylesheet, whose parse carries no size', 'packages/a/src/entry.css', 'a { color: red; }\n', undefined],
-  ])('reads again, as a fresh scan does, %s, when the store holds its parse and its file is not on disk', async (_, entry, text, largestFile) => {
+  ])('records, as a full checkout does, %s, when the store holds its parse and its file is not on disk', async (_, entry, text, largestFile) => {
     const sparse = async () => {
       const root = await checkout();
       await write(root, entry, text);
@@ -266,13 +266,14 @@ describe('the parse store a cache keeps', () => {
       return root;
     };
     await updateSourceIndex(await sparse());
+    const limit = largestFile === undefined ? {} : { largestFile };
+    const full = await entryRecord(await sparse(), { stored: false, ...limit }, entry);
     // Tracked, and absent from the working tree, as a sparse checkout leaves it.
     const second = await sparse();
     git(second, 'update-index', '--skip-worktree', entry);
     await rm(join(second, entry));
-    const limit = largestFile === undefined ? {} : { largestFile };
     const fresh = await entryRecord(second, { stored: false, ...limit }, entry);
-    expect(fresh).toMatchObject({ unknown: expect.any(String) });
+    expect(fresh).toEqual(full);
     expect(await entryRecord(second, { stored: true, ...limit }, entry)).toEqual(fresh);
   });
 

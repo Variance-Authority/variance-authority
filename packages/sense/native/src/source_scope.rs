@@ -91,6 +91,9 @@ impl SourceTree {
         })
     }
 
+    /// The index id of a file at a path below the graph root.
+    pub(crate) fn index_id(&self, path: &str) -> Option<u32> { self.graph.id(path) }
+
     pub(crate) fn changed_ids(&self, paths: &[String]) -> Vec<bool> {
         let graph = &self.graph;
         let mut changed = vec![false; graph.nodes()];

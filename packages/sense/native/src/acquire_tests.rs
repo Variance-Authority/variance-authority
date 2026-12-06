@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::{declined_for_size, open, read_all, read_git, still_too_large, too_large, Answer, Opened, Outcome, TreeObjects};
-use crate::git_store::{Objects, STORE_CROSSOVER};
+use crate::git_store::STORE_CROSSOVER;
 use crate::git_fixture::{git, repository, write};
 
 /// `files`, committed, as `read_git` answers each out of the repository's
@@ -20,8 +20,10 @@ fn wave(name: &str, files: &[(&str, &[u8])], largest: u32, edit: impl FnOnce(&Pa
         .collect();
     let paths: Vec<String> = files.iter().map(|(path, _)| (*path).to_owned()).collect();
     let oids = paths.iter().map(|path| ids.get(path.as_str()).copied()).collect();
-    let objects = Objects::open(&root);
-    let (answers, named) = read_git(objects.as_ref(), root.to_string_lossy().into_owned(), paths.clone(), oids, Some(largest), Some(true), None, true);
+    // Opened as a run past the crossover opens it, where the repository lets it.
+    let store = TreeObjects::default();
+    store.held(&root);
+    let (answers, named) = read_git(&store, root.to_string_lossy().into_owned(), paths.clone(), oids, Some(largest), Some(true), None, true);
     std::fs::remove_dir_all(&root).unwrap();
     paths.into_iter().zip(answers.into_iter().zip(named)).collect()
 }
@@ -174,4 +176,137 @@ fn a_tree_opens_the_store_once_its_scans_have_read_the_crossover_and_keeps_it() 
     let (reached, after) = (reached.expect("the read that reaches the crossover comes from the store"), after.unwrap());
     assert!(std::sync::Arc::ptr_eq(&reached, &after), "every later read comes from the store already open");
     assert!(!alone, "a tree whose scans read a few files reads them off the disk");
+}
+
+/// `out.ts` committed, marked skip-worktree and gone from the disk, as a sparse
+/// checkout leaves it; without its loose object too when `lost`, as a
+/// `blob:none` clone leaves it. The record of `out.ts` through `store`.
+fn left_out(name: &str, lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
+    left_out_beside(name, &[], lost, store)
+}
+
+/// As [`left_out`], with `beside` committed too.
+fn left_out_beside(name: &str, beside: &[(&str, &[u8])], lost: bool, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
+    left_out_under(name, beside, lost, None, store)
+}
+
+fn left_out_under(name: &str, beside: &[(&str, &[u8])], lost: bool, largest: Option<u32>, store: impl Fn(&Path) -> TreeObjects) -> (String, Outcome) {
+    let files = [&[("in.ts", b"export const kept = 1;\n".as_slice()), ("out.ts", b"export const left = 2;\n".as_slice())], beside].concat();
+    let root = repository(name, &files);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    git(&root, &["update-index", "--skip-worktree", "out.ts"]);
+    std::fs::remove_file(root.join("out.ts")).unwrap();
+    let hex = git(&root, &["rev-parse", "HEAD:out.ts"]);
+    if lost {
+        std::fs::remove_file(root.join(".git/objects").join(&hex[..2]).join(&hex[2..])).unwrap();
+    }
+    let oid = crate::git::parse_oid(hex.as_bytes());
+    let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], largest, Some(true), None, true);
+    std::fs::remove_dir_all(&root).unwrap();
+    (serde_json::to_string(&read.0[0].0).unwrap(), read.0[0].2)
+}
+
+#[test]
+fn a_file_the_sparse_checkout_leaves_out_is_its_blob_whatever_the_run_read() {
+    let below = left_out("acquire-sparse-below", false, |_| TreeObjects::default());
+    let above = left_out("acquire-sparse-above", false, |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+    let disk = left_out("acquire-sparse-disk", false, |_| TreeObjects::disk());
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
+    assert_eq!(disk, above, "a run that reads the disk reads the file it does not hold out of git's objects");
+    assert_eq!(below.1, Outcome::Parsed);
+    assert!(below.0.contains("\"exported\":\"left\""));
+}
+
+#[test]
+fn a_file_neither_the_disk_nor_the_objects_hold_is_recorded_as_not_held() {
+    let below = left_out("acquire-lost-below", true, |_| TreeObjects::default());
+    let above = left_out("acquire-lost-above", true, |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above);
+    assert_eq!(below.1, Outcome::Failed, "a blob fetched later is read then");
+    assert!(below.0.contains("out.ts is not held: the checkout leaves it out of the working tree, and git's objects hold no blob for it"), "{}", below.0);
+    assert!(below.0.contains("\"notHeld\":true"), "the read says so as a state, not only in its words: {}", below.0);
+}
+
+#[test]
+fn a_file_left_out_where_the_objects_cannot_be_read_keeps_the_disk_answer() {
+    let (record, outcome) = left_out("acquire-sparse-replaced", false, |root| {
+        let (kept, left) = (git(root, &["rev-parse", "HEAD:in.ts"]), git(root, &["rev-parse", "HEAD:out.ts"]));
+        git(root, &["replace", &kept, &left]);
+        TreeObjects::default()
+    });
+
+    assert_eq!(outcome, Outcome::Failed);
+    assert!(!record.contains("is not held"), "a store this scan cannot read says nothing of what git holds: {record}");
+}
+
+#[test]
+fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_not_read_whatever_the_run_read() {
+    let attributes: &[(&str, &[u8])] = &[(".gitattributes", b"out.ts ident\n")];
+    let below = left_out_beside("acquire-rewrite-below", attributes, false, |_| TreeObjects::default());
+    let above = left_out_beside("acquire-rewrite-above", attributes, false, |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
+    assert_eq!(below.1, Outcome::Failed, "the blob is not the bytes a checkout writes");
+    assert!(below.0.contains("out.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through ident"), "{}", below.0);
+}
+
+#[test]
+fn a_file_left_out_whose_checkout_would_rewrite_its_blob_is_declined_so_whatever_its_size_and_the_run_read() {
+    let attributes: &[(&str, &[u8])] = &[(".gitattributes", b"out.ts ident\n")];
+    let below = left_out_under("acquire-rewrite-large-below", attributes, false, Some(8), |_| TreeObjects::default());
+    let above = left_out_under("acquire-rewrite-large-above", attributes, false, Some(8), |root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes, whatever the blob's size");
+    assert!(below.0.contains("would rewrite its blob through ident"), "{}", below.0);
+}
+
+/// A symbolic link the checkout leaves out has a blob that holds the path it
+/// points to, not a file's text. The listing git's snapshot makes names no blob
+/// for it, as it names none for any link the disk does not hold as a file, so
+/// no read parses that blob, whatever the run read.
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_the_checkout_leaves_out_is_not_parsed_whatever_the_run_read() {
+    let record = |name: &str, store: &dyn Fn(&Path) -> TreeObjects| {
+        let root = repository(name, &[("in.ts", b"export const kept = 1;\n")]);
+        std::os::unix::fs::symlink("in.ts", root.join("out.ts")).unwrap();
+        git(&root, &["add", "out.ts"]);
+        git(&root, &["commit", "-qm", "link"]);
+        git(&root, &["config", "core.sparseCheckout", "true"]);
+        git(&root, &["update-index", "--skip-worktree", "out.ts"]);
+        std::fs::remove_file(root.join("out.ts")).unwrap();
+        // The id a tree's scans read `out.ts` by: the one git's snapshot lists.
+        let snapshot = crate::git::snapshot(&root.to_string_lossy()).expect("git lists the checkout");
+        let oid = snapshot.paths.iter().position(|path| path == "out.ts").map(|at| snapshot.oids[at]);
+        let read = read_git(&store(&root), root.to_string_lossy().into_owned(), vec!["out.ts".to_owned()], vec![oid], None, Some(true), None, true);
+        std::fs::remove_dir_all(&root).unwrap();
+        (serde_json::to_string(&read.0[0].0).unwrap(), read.0[0].2)
+    };
+    let below = record("acquire-link-below", &|_| TreeObjects::default());
+    let above = record("acquire-link-above", &|root| {
+        let store = TreeObjects::default();
+        assert!(store.objects(root, STORE_CROSSOVER).is_some(), "the run has read the crossover");
+        store
+    });
+
+    assert_eq!(below, above, "a run under the crossover writes the record one over it writes");
+    assert_eq!(below.1, Outcome::Failed, "a link's blob is no text of the file: {}", below.0);
 }

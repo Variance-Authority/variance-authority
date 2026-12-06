@@ -45,7 +45,8 @@ impl Layers {
     }
 
     /// Where this checkout's parse stores lie: its own cache's, then its
-    /// primary checkout's. The primary is the one the checkout's top names, so
+    /// primary checkout's, then the ones either of those started from
+    /// (`started_through`). The primary is the one the checkout's top names, so
     /// a root below a worktree's top reads the store its primary checkout fills.
     pub(crate) fn parse_store_paths(&self) -> Option<Vec<String>> {
         let store = |cache: &Path| cache.join("test-selection/.parses/parses.bin").into_os_string().into_string().ok();
@@ -55,7 +56,38 @@ impl Layers {
         if primary_cache != self.cache {
             stores.push(store(&primary_cache)?);
         }
+        started_through(&mut stores);
         Some(stores)
+    }
+
+    /// The source index named `name` each other checkout of the repository keeps
+    /// for `root`, at the same place below its top, the primary first, then git's worktree
+    /// order, with the parse store that checkout fills where one is found: its
+    /// records are proven against that store, where this run would find it.
+    /// bound: one entry per worktree git lists
+    pub(crate) fn indexes_beside(&self, root: &Path, name: &str) -> Vec<crate::source_update::OtherIndex> {
+        let (Some(checkout), Ok(inside)) = (self.checkout.to_str(), root.strip_prefix(&self.checkout)) else { return Vec::new() };
+        let Some(list) = crate::git::git(checkout, &["worktree", "list", "--porcelain", "-z"], None) else { return Vec::new() };
+        let Ok(list) = std::str::from_utf8(&list) else { return Vec::new() };
+        let here = physical(&self.checkout);
+        let primary = primary_checkout(&self.checkout);
+        let listed = list.split("\0\0").filter_map(|entry| {
+            let mut fields = entry.split('\0');
+            let path = fields.next()?.strip_prefix("worktree ")?;
+            (!fields.any(|field| field.starts_with("prunable") || field == "bare")).then(|| physical(Path::new(path)))
+        });
+        std::iter::once(primary.clone())
+            .chain(listed.filter(|path| *path != primary))
+            .filter(|path| *path != here)
+            .filter_map(|other| {
+                let root = other.join(inside);
+                let layers = Layers::found(&root).ok()?;
+                let index = layers.top.join(name);
+                let index = index.is_file().then(|| index.into_os_string().into_string().ok()).flatten()?;
+                let store = layers.parse_store_paths().and_then(|stores| stores.into_iter().next());
+                Some(crate::source_update::OtherIndex { index, store })
+            })
+            .collect()
     }
 
     #[cfg(feature = "standalone-cli")]
@@ -64,13 +96,79 @@ impl Layers {
     }
 }
 
+/// Beside a parse store: the paths, one to a line, of the other checkouts' stores
+/// the indexes beside it started from, whose parses and signatures stand for the
+/// records they took. A store can be shared by checkouts seeded from different
+/// donors, so the record is a set.
+const STARTED_FROM: &str = ".started-from";
+
+/// The stores the record beside `store` names, in the order they were added.
+fn started_of(store: &str) -> Vec<String> {
+    std::fs::read_to_string(format!("{store}{STARTED_FROM}")).map(|held| held.lines().map(str::to_owned).collect()).unwrap_or_default()
+}
+
+/// Record that the own store `own` started from `other`, so every later reader
+/// of this checkout, an update or `ask grep`, reads `other` after its own and
+/// never writes it. `other` is appended as one line in one write to a file
+/// opened for appending, so two checkouts sharing the store that seed at once
+/// both keep theirs, where reading the set and replacing it lost one; a store
+/// two of them add at once is named twice, and readers list it once. Only the
+/// checkout's own layer is written; a record that cannot be written leaves
+/// those readers to open the files themselves.
+pub(crate) fn started_from(own: &str, other: &str) {
+    use std::io::Write;
+    if started_of(own).iter().any(|from| from == other) {
+        return;
+    }
+    let at = format!("{own}{STARTED_FROM}");
+    if let Some(parent) = Path::new(&at).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut record) = std::fs::OpenOptions::new().create(true).append(true).open(&at) {
+        let _ = record.write_all(format!("{other}\n").as_bytes());
+    }
+}
+
+/// Add to `stores` the stores each listed one started from, nearest first, the
+/// ones added included: a checkout seeded from one that was itself seeded parsed
+/// nothing either, so its parses are where that one's record points, and a
+/// store listed for any reason, the primary's among them, may have started from
+/// another. A store already listed is not added again.
+/// bound: one store per checkout seeded in turn
+pub(crate) fn started_through(stores: &mut Vec<String>) {
+    let mut next = 0;
+    while next < stores.len() {
+        for from in started_of(&stores[next]) {
+            if Path::new(&from).is_absolute() && !stores.contains(&from) {
+                stores.push(from);
+            }
+        }
+        next += 1;
+    }
+}
+
 /// The parse stores of the checkout `root` is in, its own cache's first, then
-/// its primary checkout's; `null` where its layers cannot be found. An update
-/// in JavaScript asks it, so the stores it fills are the ones `ask grep` reads.
-/// bound: at most two stores
+/// its primary checkout's, then the ones either started from; `null` where its
+/// layers cannot be found. An update in JavaScript asks it, so the stores it
+/// fills are the ones `ask grep` reads.
+/// bound: two stores, and one per checkout seeded in turn
 #[napi(js_name = "parseStorePaths")]
 pub fn parse_stores_of(root: String) -> Option<Vec<String>> {
     Layers::found(Path::new(&root)).ok()?.parse_store_paths()
+}
+
+/// The source index named `name` each other checkout of the repository keeps for
+/// `root`, the primary first, with the parse store that checkout fills; none where `root`'s
+/// layers cannot be found. Asked off the JavaScript thread, while git lists the
+/// tree: the one lister of other checkouts' indexes, for the library and the
+/// native CLI alike.
+/// bound: one entry per worktree git lists
+#[napi(js_name = "indexesBeside", ts_return_type = "Promise<OtherIndex[]>")]
+pub fn indexes_beside_of(root: String, name: String) -> napi::bindgen_prelude::AsyncTask<crate::off_thread::OffThread<Vec<crate::source_update::OtherIndex>>> {
+    crate::off_thread::off_thread(move || {
+        let root = physical(Path::new(&root));
+        Ok(Layers::found(&root).map(|layers| layers.indexes_beside(&root, &name)).unwrap_or_default())
+    })
 }
 
 fn unspelled(cache: &Path) -> String {
@@ -157,5 +255,53 @@ pub(crate) fn seen_from(checkout: &Path, cache: &Path) -> PathBuf {
         relative
     } else {
         checkout.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{started_from, started_through};
+
+    #[test]
+    fn a_store_two_checkouts_share_lists_the_store_each_of_them_started_from() {
+        let at = std::env::temp_dir().join(format!("sense-started-from-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        let own = at.join("parses.bin").to_string_lossy().into_owned();
+        let (first, second) = ("/first/parses.bin".to_owned(), "/second/parses.bin".to_owned());
+
+        started_from(&own, &first);
+        started_from(&own, &second);
+        started_from(&own, &first);
+        let mut stores = vec![own.clone()];
+        started_through(&mut stores);
+
+        assert_eq!(stores, [own, first, second], "a checkout seeded later does not take the other's store away");
+    }
+
+    #[test]
+    fn checkouts_sharing_a_store_that_seed_at_once_each_keep_the_store_they_started_from() {
+        let at = std::env::temp_dir().join(format!("sense-started-from-at-once-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        let own = at.join("parses.bin").to_string_lossy().into_owned();
+        let donors: Vec<String> = (0..16).map(|donor| format!("/donor-{donor}/parses.bin")).collect();
+
+        let start = std::sync::Barrier::new(donors.len());
+        std::thread::scope(|scope| {
+            for donor in &donors {
+                scope.spawn(|| {
+                    start.wait();
+                    started_from(&own, donor);
+                });
+            }
+        });
+        let mut stores = vec![own.clone()];
+        started_through(&mut stores);
+        let _ = std::fs::remove_dir_all(&at);
+
+        let mut kept = stores[1..].to_vec();
+        kept.sort();
+        let mut wanted = donors.clone();
+        wanted.sort();
+        assert_eq!(kept, wanted, "no checkout's addition takes another's away");
     }
 }

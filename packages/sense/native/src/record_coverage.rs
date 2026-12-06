@@ -75,7 +75,7 @@ pub(crate) struct Parts {
     pub before: Option<Vec<u8>>,
     pub last: Option<Vec<u8>>,
     pub eyes: Option<Vec<u8>>,
-    /// How each attempt of a retried case ended (`record_attempts::fold_attempts`).
+    /// How each attempt of every case ended (`record_attempts::lay`).
     pub attempts: Option<Vec<u8>>,
     pub readings: Option<Vec<u8>>,
     /// The record the run started from (`record_start::base`).

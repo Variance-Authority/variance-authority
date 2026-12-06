@@ -53,14 +53,27 @@ pub(crate) enum Change {
     Followed(Meta),
 }
 
-/// Git's directories, and the files whose change moves what git lists: HEAD
-/// and what it points at, the index, the exclude and attribute files, and
-/// every configuration file git read.
-fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
+/// What git says of where it keeps its state and which files configure it.
+struct Places {
+    dir: PathBuf,
+    common: PathBuf,
+    /// The reference HEAD names, when it names one.
+    head: Option<String>,
+    /// Every configuration file git read, then the files `core.excludesfile` and
+    /// `core.attributesFile` name, each with its lower-cased key, then the defaults beside home.
+    configs: Vec<PathBuf>,
+    named: Vec<(String, PathBuf)>,
+    home: Option<PathBuf>,
+    config: Option<PathBuf>,
+}
+
+/// `head` asks which reference HEAD names too, which git cannot say on a branch with no commit yet.
+fn places(root: &str, head: bool) -> Option<Places> {
     // Three questions none of which waits on another: asked at once, they cost one spawn's time.
     // `--path` reads `core.excludesfile` and `core.attributesFile` as git expands them, `~/` included.
     let (dirs, config, named) = std::thread::scope(|scope| {
-        let dirs = scope.spawn(|| git::git(root, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--symbolic-full-name", "HEAD"], None));
+        let asked: &[&str] = if head { &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--symbolic-full-name", "HEAD"] } else { &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"] };
+        let dirs = scope.spawn(|| git::git(root, asked, None));
         let config = scope.spawn(|| git::git(root, &["config", "--show-origin", "--list", "-z"], None));
         let named = git::git(root, &["config", "--path", "-z", "--get-regexp", r"^core\.(excludesfile|attributesfile)$"], None);
         (dirs.join().ok().flatten(), config.join().ok().flatten(), named)
@@ -68,26 +81,38 @@ fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     let dirs = String::from_utf8(dirs?).ok()?;
     let mut lines = dirs.lines();
     let (dir, common) = (PathBuf::from(lines.next()?), PathBuf::from(lines.next()?));
-    let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
     // The branch HEAD names; a detached HEAD prints `HEAD`, which is already stamped.
-    inputs.extend(lines.next().filter(|reference| reference.starts_with("refs/")).map(|reference| common.join(reference)));
+    let head = lines.next().filter(|reference| reference.starts_with("refs/")).map(str::to_owned);
     // `-z` prints the origin, then the key and value split by a newline, each ended by NUL.
     // A configuration git could not read is one nothing can vouch for.
     let config = config?;
     let mut fields = config.split(|byte| *byte == 0);
+    let mut configs = Vec::new();
     while let (Some(origin), Some(_)) = (fields.next(), fields.next()) {
         if let Some(file) = String::from_utf8_lossy(origin).strip_prefix("file:") {
-            inputs.push(Path::new(root).join(file));
+            configs.push(Path::new(root).join(file));
         }
     }
     // Exits 1 when neither is set.
-    for entry in named.unwrap_or_default().split(|byte| *byte == 0) {
-        if let Some((_, file)) = String::from_utf8_lossy(entry).split_once('\n') {
-            inputs.push(Path::new(root).join(file));
-        }
-    }
+    let named = named.unwrap_or_default().split(|byte| *byte == 0).filter_map(|entry| {
+        let entry = String::from_utf8_lossy(entry);
+        let (key, file) = entry.split_once('\n')?;
+        Some((key.to_ascii_lowercase(), Path::new(root).join(file)))
+    }).collect();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
+    Some(Places { dir, common, head, configs, named, home, config })
+}
+
+/// Git's directories, and the files whose change moves what git lists: HEAD
+/// and what it points at, the index, the exclude and attribute files, and
+/// every configuration file git read.
+fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
+    let Places { dir, common, head, configs, named, home, config } = places(root, true)?;
+    let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
+    inputs.extend(head.map(|reference| common.join(reference)));
+    inputs.extend(configs);
+    inputs.extend(named.into_iter().map(|(_, file)| file));
     inputs.extend(home.map(|home| home.join(".gitconfig")));
     inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/ignore"), config.join("git/attributes")]));
     inputs.sort();
@@ -95,6 +120,36 @@ fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     let mut git = vec![dir.to_string_lossy().into_owned(), common.to_string_lossy().into_owned()];
     git.dedup();
     Some((git, inputs))
+}
+
+/// The files outside the checkout's own `.gitattributes` that say what attributes git gives a path:
+/// every configuration file git read, `info/attributes`, and the attributes file configuration names,
+/// or the one beside home where it names none. `None` when git did not answer.
+pub(crate) fn attribute_inputs(root: &str) -> Option<Vec<PathBuf>> {
+    let Places { common, configs, named, home, config, .. } = places(root, false)?;
+    let mut inputs = configs;
+    inputs.push(common.join("info/attributes"));
+    inputs.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
+    inputs.extend(home.map(|home| home.join(".gitconfig")));
+    inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/attributes")]));
+    inputs.sort();
+    inputs.dedup();
+    Some(inputs)
+}
+
+/// `inputs`, from [`attribute_inputs`], as checkouts of one repository compare them: each where it resolves, spelled
+/// relative to `checkout` where it lies inside it outside `.git`, absolute otherwise, in code-unit order. A file
+/// named relative to the top of the worktree is then the same source in every checkout, and a worktree's own
+/// configuration is no other checkout's.
+pub(crate) fn attribute_sources(checkout: &Path, inputs: &[PathBuf]) -> Vec<String> {
+    let real = std::fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_owned());
+    let mut sources: Vec<String> = inputs.iter().map(|input| {
+        let at = std::fs::canonicalize(input).unwrap_or_else(|_| input.clone());
+        crate::path::checkout_spelling(&at, &[&real, checkout])
+    }).collect();
+    sources.sort_by(|a, b| crate::order::code_unit(a, b));
+    sources.dedup();
+    sources
 }
 
 fn stamped(inputs: &[PathBuf]) -> Vec<(String, Option<Stamp>)> {

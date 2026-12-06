@@ -19,6 +19,7 @@
     "build:native": "node packages/sense/native/build.mjs",
     "check": "vitest run --config vitest.checks.config.ts",
     "clean": "tsc --build --clean",
+    "clean:native": "cargo clean --manifest-path packages/sense/native/Cargo.toml",
     "lint": "oxlint",
     "measure": "vitest run --config vitest.measure.config.ts",
     "release:version": "changeset version && node tools/changelog-tidy.mjs",

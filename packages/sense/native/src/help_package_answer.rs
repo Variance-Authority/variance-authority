@@ -3,7 +3,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::ops::Range;
 
 use crate::help_name_scope::owner_of;
@@ -29,7 +28,7 @@ pub(crate) const SHOWN: usize = 20;
 const ENTRIES: &str = "Published entries, one row per import specifier:";
 
 /// Every list is a page: one offset skips the first rows of each list alike, and `page.limit` rows follow in each.
-pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
+pub(crate) fn packages(file: &mut crate::help_store_files::Rows, page: &Page) -> Option<String> {
     let rows = Rows::columns(
         file,
         [
@@ -40,7 +39,8 @@ pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
             ("pkg.openOff", 4),
             ("open.subpath", 4),
             ("open.entryOff", 4),
-            ("pub.usedByOff", 4),
+            ("pub.sitesOff", 4),
+            ("use.by", 4),
             ("pub.doc", 4),
             ("deep.specifier", 4),
             ("deep.by", 4),
@@ -125,14 +125,14 @@ pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
             listed(page, unfollowed.iter().map(|(owner, imports)| format!("  {owner} — {}", count(*imports, "import"))).collect()),
         );
     }
-    let unread = rows.column("unreadable");
-    if unread.len() > 0 {
-        let paths = (0..unread.len())
+    let unread = rows.count("unreadable")?;
+    if unread > 0 {
+        let paths = (0..unread)
             .map(|row| Some(format!("  {}", rows.string("unreadable", row)?)))
             .collect::<Option<Vec<_>>>()?;
         block(
             &mut answer,
-            format!("{} could not be read, so the usage counts above are floors:", count(unread.len(), "file")),
+            format!("{} could not be read, so the usage counts above are floors:", count(unread, "file")),
             listed(page, paths),
         );
     }
@@ -147,7 +147,7 @@ pub(crate) fn packages(file: &mut File, page: &Page) -> Option<String> {
     Some(answer.join("\n"))
 }
 
-pub(crate) fn names(file: &mut File, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
+pub(crate) fn names(file: &mut crate::help_store_files::Rows, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
     entrypoint::answer(file, package, subpath)
 }
 
@@ -175,11 +175,11 @@ impl Opening {
 
 impl<'a> Surface<'a> {
     fn packages(&self) -> Range<usize> {
-        0..self.0.column("pkg.name").len()
+        0..self.0.count("pkg.name").unwrap_or(0)
     }
 
     fn declares(&self, package: usize) -> Option<bool> {
-        Some(*self.0.bytes("pkg.entry").get(package)? != 0)
+        Some(self.0.byte("pkg.entry", package)? != 0)
     }
 
     fn openings(&self) -> Option<Vec<Opening>> {
@@ -199,7 +199,7 @@ impl<'a> Surface<'a> {
         let mut used = 0;
         let mut documented = 0;
         for entry in entries.clone() {
-            used += usize::from(!self.0.range("pub.usedByOff", entry)?.is_empty());
+            used += usize::from(!self.0.used_by(entry)?.0.is_empty());
             documented += usize::from(self.0.number("pub.doc", entry)? != crate::help_store::NONE);
         }
         Some(Opening {
@@ -218,7 +218,7 @@ impl<'a> Surface<'a> {
 
     fn each_name(&self, row: usize, mut visit: impl FnMut(&'a str)) -> Option<bool> {
         let mut named = false;
-        for name in self.0.range("deep.namesOff", row)? {
+        for name in self.0.uses_of("deep.namesOff", row)? {
             if let Some(name) = self.0.optional("use.name", name)? {
                 if !name.is_empty() && name != "*" {
                     named = true;

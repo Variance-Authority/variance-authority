@@ -217,7 +217,7 @@ Every range, and the answer about one line, has a `state`:
 | state | meaning |
 |---|---|
 | `walked` | two or more cases called into it |
-| `alone` | one case did, and every case that could have called it finished, so that case is the only one that fails for it |
+| `alone` | one case did, and every case that could have called it finished, so that case is the only one that ran it; it fails when the range breaks only if the break shows in it: an assertion that reads what the range produces, or a throw it does not catch |
 | `loaded` | it ran only while its module evaluated |
 | `hole` | no case ran it, and a case that could have stopped first, so the record does not show whether it would have |
 | `unwalked` | no case ran it, and every case that could have finished |
@@ -450,3 +450,171 @@ file is refused the same way, so commit before you compare:
 ```bash
 variance covering --file src/checkout/total.ts --cases last --format refs
 ```
+
+## Before a change: what to read and what is unguarded
+
+`variance grow` reads the same record for the files a change is in and sorts
+their regions. Every file has a module row, for the lines no function holds;
+the other rows are its functions, each its own row however deeply it nests,
+plus any branch or loop of a function the record says something different of:
+another kind, or another reach, such as a hole in a function nobody could have
+reached. Each suite's record is read, and a file's lines are said in the text of
+the first suite that recorded it: a record made at another commit joins it
+through the diff between the two, so an edit that renumbered a branch never lends one region's
+cases to another, and a region only that record's text holds is a row of its
+own. A region a test of its own package ran is *to read*.
+Its own package is the nearest manifest directory, the rule `covering
+--in-package` uses, so a test is own only under the same `package.json`. The
+row counts the cases of its own package that ran it and the test files of other
+packages that did, and cites up to `--limit` of its own cases (three by
+default) as `t1`, `t2`, ..., by test file: the nearest file first, then the
+file more of whose cases ran the region, then by name, each file's cases in
+the order `covering` lists them. It says how many more ran it when it cut the
+list.
+Each test is listed once after the regions, with its `variance story` command.
+The record shows that the test ran the region, not that it checks the result:
+read the test to decide. Every other region is *unguarded*: `foreign-only` when
+only tests of other packages ran it, `loaded-only` when it ran only as its
+module loaded, `unknown` when the record cannot say, and `unwalked` when no
+test ran it. An `unwalked` row whose reach is `hole` is one a case that could
+have reached stopped before. While a suite asked about was not read, loaded
+the file without instrumenting it, or was recorded before the file existed,
+its cases may run any of these, so each is
+`unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
+alone.
+
+```bash
+variance grow --file src/checkout/total.ts --function applyDiscount
+variance grow --since origin/main
+```
+
+`--function`, or the lines the diff from `--since` changed, mark the touched
+regions. A function `--function` names brings every region under it. A
+changed line touches the regions it is in, but not one around a function the
+line is inside: a module row, or a function around a nested one, is touched
+only by a line outside every function in it. A function the diff touched
+brings its branches and other parts, and not the functions nested in it,
+whose text did not change. A region that
+shares a case with a touched one is a `neighbour`. An unguarded touched region
+is marked `red`: write a test that fails before the change. An unguarded
+neighbour is marked `pin`: write a test that passes now and keeps what it
+does. Asked with no `--function` and no `--since`, `grow` names no change, so
+nothing is touched and every unguarded row is a `pin`. Unguarded rows come
+first, ranked by boundary: a row in a touched region's package before one
+across it, then touched before neighbour before the rest, then a row in a
+touched region's module, its file, before one in another module of the
+package, then by foreign traffic and parts. Role sits between the two
+boundaries because under a change a row that is neither touched nor a
+neighbour licenses no test. Each
+has an id that is stable between runs on unchanged code. When there are none,
+the answer says `unguarded: none`; when every one is `unknown`, it opens with
+their count instead. Under `Unknown:`, a suite that measured no line of those
+rows is named, with `--suite` to ask again: it reads the suite the test is
+written in alone, which places them; when that
+suite is the one named, run it first so its record measures the file. An `unknown` row follows every other
+unguarded row, under its own heading: the record cannot say whether a test ran
+it, which is not the same as no test running it. An unguarded function that
+returns no value and assigns, updates or deletes a module-scope binding or a
+member of one, or calls the global clock (`Date.now()`, `new Date()`,
+`Date()`, `performance.now()`), random source (`Math.random()`,
+`crypto.getRandomValues()`, `crypto.randomUUID()`) or `fetch`, read bare or
+through `globalThis`, `window` or `self`, without handing the result on, is an
+*observability hole*: no test can see what it does, so its move is `expose`,
+never a test to write. Each line under its row names the effect and the move
+that would expose it: return the value it writes for module state, and take
+the clock, the random source or `fetch` as a function argument for the others.
+A write a test can still see is no hole: one to an exported binding, or to a
+binding a function that returns a value or is exported reads, in its own body
+or a callback inside it. A write to a member of an imported binding is that
+module's state, not this one's. A read is handed on only to a call of an
+import of the repository's own source, a parameter, a declared function or a
+function the module binds to a `const`, which a test can replace, directly or
+through a local it was kept in first; handing it to a package's import, a
+global or a module value, as `Math.floor(Math.random() * n)` does, is not. A
+read in a parameter's default is the seam itself, not a direct read. A
+parameter, local or import of the clock's, random source's or `fetch`'s name is
+not the global. What a function does is read in the text the record of its
+rows was cut from, so the row and its effects come from one text, and only in
+a JavaScript or TypeScript module: a Markdown file, or one the text no longer
+holds, has no functions to read. The holes
+are listed under "Observability holes", after the unguarded rows; one the
+record cannot place stays under "Unknown". `--format json` keeps them in
+`unguarded`, each with `move: "expose"` and its `unobserved` effects, and the
+last line counts them apart. An asked file whose effects were not read, because
+that text could not be read or does not parse, or holds no function where the
+record has one, is named on a line of its own, and `effectsUnread` in the JSON: a row of it may be a hole offered as a test. Under `--since`, a changed
+line no region of the record holds, such as a function written after the
+recording, is said there too, per file: `changed since the record; no region
+of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run
+licenses no move: after the rows to read, one line each under "Neighbours with
+own tests" gives its place, kind, name, how many own cases ran it and how many
+test files of other packages did, and `--format json` keeps its tests. A `--function` that names no recorded
+function or scope is refused, naming the functions the files have; ask with
+`--file` alone to see every region. Under `--since` every changed file is
+asked, and the record decides: a file it holds through its built output is
+read, and the rest are named on one line after their count, every one of
+them, since the asked files bound the list. A file no suite instrumented has
+no line recorded, and is named on a line of its own as not instrumented. A
+test file is not code a test guards: the record holds its cases, not its
+lines, so it is named once on a line of its own with how many cases it
+declares, and has no row. When no record holds any asked file, `grow` refuses as
+`covering` does, and when every one it holds is not instrumented or a test
+file, it refuses naming the file. `grow` reads no run history: it prints no comparison,
+freshness or gap. The last line counts the rows by kind, and the same record
+prints the same bytes.
+`grow` runs no test: run `covering` or the suite after you write one.
+
+### Does the test close the region?
+
+After you write a test against an unguarded row and run it so the record
+holds it, ask `grow` about the same area with the row's id, the test, and the
+line of the assertion that reads what the region produces:
+
+```bash
+variance grow --file src/checkout/total.ts --closes 4ff790cad4 \
+  --test 'src/checkout/total.test.ts:total > refunds a voided line' \
+  --cites src/checkout/total.test.ts:42
+```
+
+The answer is `accepted` or `rejected` with one reason, read from the record
+and the test file. Nothing runs. The id is looked up in the area as `grow`
+named it, before this test and any other test of its package entered the
+region, so take the same `--file`, `--since` or `--function` you asked `grow`
+with. `--test` names the case as the record does, `<describe> > <title>` for
+a case inside a `describe`. The reasons, in the order they are checked:
+
+- the record holds no case by that name: the answer names the recorded cases
+  of the test file whose names end in `> ` and the name asked, or else one a
+  typo away. With none, run the case first. This is checked before the refusal
+  of a region another own test enters, below;
+- the region is an observability hole: no test can see what it does until it
+  is exposed, so expose it first and then write the test;
+- no `--cites`, or a cited line outside the test's own `it`;
+- the record does not show the test entering the region;
+- the test belongs to another package, and `grow` counts only the region's own;
+- its run read another text of the test file, the region's file or a file it
+  entered than the checkout holds: stale, named with those files. Run it again;
+- a `red` test passed an attempt on the code as it is: it pins nothing the
+  change does;
+- the record does not say how the test ended: unknown, since absent is not
+  empty. That is a run whose text cannot be placed, as when no runs record
+  lies beside the record, a `red` test whose last attempt was no reported
+  failure (a skip, an interrupted run), or no kept attempt at all. A record
+  keeps every attempt its runner reported, the one attempt of a case run once
+  included, and a record written before it did keeps none;
+- any other test, a `pin` most often, had an attempt that did not pass, a
+  retried one that left no row included: unstable.
+
+How the test ended is read from the attempts each suite's recorded run kept,
+in the suites whose run shows it entering the region, never from another
+suite's run of it, and only from a run over the text the checkout holds. Those
+are the runner's attempts; no other run is read. A `red` test is accepted on a
+failure its runner reported, `failed` or `timedOut`.
+
+An accepted test is named with the id it closed, and `grow`'s counts before
+the test and after it. `accepted` says the test ran the region and ended as
+its move requires, and, as with every row, not that it checks the result.
+Whether the cited line truly reads the region is your claim. The answer prints it and
+checks only that it lies inside the test. A rejected test exits `1`. Delete it
+or change it, run it, and ask again.
+

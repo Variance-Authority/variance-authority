@@ -106,7 +106,7 @@ fn reads_each_file_as_the_newest_layer_holds_it() {
     ));
     let layers = [Layer::open(&older).unwrap(), Layer::open(&newer).unwrap()];
 
-    let found: Vec<String> = super::member_declarations(root.to_str().unwrap(), &layers, "resolve")
+    let found: Vec<String> = super::member_declarations(&crate::package_owners::Ownership::read(root.to_str().unwrap(), &layers), &layers, "resolve")
         .into_iter()
         .map(|site| format!("{}:{} {} {} {}", site.at, site.line, site.on, site.by, site.kind))
         .collect();
@@ -187,7 +187,7 @@ fn a_member_and_its_uses_are_read_from_the_newest_record() {
     );
     let layers = [Layer::open(&older).unwrap(), Layer::open(&newer).unwrap()];
 
-    let found: Vec<String> = super::member_declarations(root.to_str().unwrap(), &layers, "resolve")
+    let found: Vec<String> = super::member_declarations(&crate::package_owners::Ownership::read(root.to_str().unwrap(), &layers), &layers, "resolve")
         .into_iter()
         .map(|site| {
             let uses: Vec<String> = site.uses.unwrap_or_default().into_iter().map(|one| format!("{}:{} {}", one.at, one.line, one.how)).collect();
