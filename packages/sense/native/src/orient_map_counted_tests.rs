@@ -192,3 +192,27 @@ fn a_file_added_to_a_package_whose_manifest_offers_a_file_resolves_its_entries_a
     assert!(again.kept, "what the update resolved is noted, and nothing moved since: {}", again.line);
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn the_marks_asked_of_some_paths_are_the_ones_git_lists_of_every_file() {
+    let (fixture, root, _, _) = listed("part-marks");
+    let files = ["set.ts", "valued.ts", "unset.ts", "vendored.ts", "plain.ts", "untracked.ts"];
+    let rules = "set.ts linguist-generated\nvalued.ts linguist-generated=true\nunset.ts -linguist-generated\nvendored.ts linguist-vendored\nuntracked.ts linguist-generated\n";
+    std::fs::write(fixture.0.join(".gitattributes"), rules).unwrap();
+    for file in &files[..5] {
+        std::fs::write(fixture.0.join(file), "export {};\n").unwrap();
+    }
+    git(&root, &["add", "-A"]);
+    std::fs::write(fixture.0.join("untracked.ts"), "export {};\n").unwrap();
+    let split = |bytes: Vec<u8>| -> Vec<String> {
+        let mut paths: Vec<String> = bytes.split(|&byte| byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+        paths.sort();
+        paths
+    };
+
+    let every = split(crate::orient_map::counted::marks(&root, None).unwrap());
+    let asked = split(crate::orient_map::counted::marks(&root, Some(&files)).unwrap());
+
+    assert_eq!(asked, ["set.ts", "vendored.ts"]);
+    assert_eq!(asked, every, "asked of some paths, git marks what it marks of every file");
+}

@@ -26,7 +26,7 @@ use rayon::prelude::*;
 use super::*;
 use super::part::Refused;
 use crate::order::code_unit;
-use crate::orient_map_inputs::{counted_in, Notes};
+use crate::orient_map_inputs::{counted_in, Inputs, Notes};
 use crate::orient_map_read::{kept_entries, ByPath};
 use crate::orient_map_state::State;
 use crate::package_owners::{nearest, NO_OWNER};
@@ -52,10 +52,10 @@ pub(super) struct Resolving<'a> {
     pub(super) tsconfig: &'a Tsconfig,
     pub(super) unmarked: bool,
     pub(super) kept: Option<&'a Inputs>,
-    /// Whether git's listing answers a question the kept inputs asked of it
-    /// otherwise now: when it does, the entries are resolved again and the
-    /// inputs noted anew.
-    pub(super) answered: bool,
+    /// Whether what the kept inputs' resolve read moved: git's listing answers
+    /// one of its questions otherwise now, or a file it read off the disk
+    /// changed. The entries are resolved again and the inputs noted anew.
+    pub(super) resolve_again: bool,
 }
 
 /// Count the moved files again and number the graph around those that came
@@ -83,7 +83,7 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
             }
         }
     }
-    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged && !resolving.answered {
+    if removed.is_empty() && unmade.is_empty() && asked.is_empty() && !repackaged && !resolving.resolve_again {
         return Ok(None);
     }
     let paths: Vec<&str> = asked.iter().map(|&(path, _)| path).collect();
@@ -110,8 +110,8 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     importers.dedup();
     let added: Vec<usize> = added.iter().filter_map(|(path, _)| found(&graph.paths, path)).collect();
 
-    // Resolved when a package offers an entry, or git's listing answers a question the last resolve asked otherwise: none offering asks nothing, as the fold does.
-    let resolved = (resolving.answered || state.manifests.iter().any(|package| !package.offers.is_empty())).then(|| resolve(state, root, snapshot, &resolving, &by_path));
+    // Resolved when a package offers an entry, or what the last resolve read moved: none offering asks nothing, as the fold does.
+    let resolved = (resolving.resolve_again || state.manifests.iter().any(|package| !package.offers.is_empty())).then(|| resolve(state, root, snapshot, &resolving, &by_path));
     let mut entries_moved = false;
     if let Some((entries, _)) = &resolved {
         entries_moved = *entries != state.graph.entries;
@@ -137,9 +137,13 @@ pub(super) fn marks(root: &str, paths: Option<&[&str]>) -> Option<Vec<u8>> {
     let Some(paths) = paths else {
         return crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None);
     };
+    // An attribute pathspec costs git a lookup per indexed file per spec, so
+    // paths are asked of `check-attr`, and git is asked which marked ones it tracks.
+    let answered = crate::git::check_attr(std::path::Path::new(root), paths, ATTRIBUTES)?;
+    let set: Vec<&str> = paths.iter().zip(&answered).filter(|(_, values)| values.iter().any(|value| value == "set")).map(|(path, _)| *path).collect();
     let mut marked = Vec::new();
-    for chunk in paths.chunks(512) {
-        let specs: Vec<String> = chunk.iter().flat_map(|path| ATTRIBUTES.map(|attribute| format!(":(literal,attr:{attribute}){path}"))).collect();
+    for chunk in set.chunks(512) {
+        let specs: Vec<String> = chunk.iter().map(|path| format!(":(literal){path}")).collect();
         let mut args = vec!["ls-files", "-z", "--"];
         args.extend(specs.iter().map(String::as_str));
         marked.extend(crate::git::git(root, &args, None)?);

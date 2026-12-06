@@ -8,10 +8,10 @@ use rayon::prelude::*;
 use crate::chain_lookup::fold;
 use crate::compact::Layer;
 use crate::emitted::{Emitted, Listing};
-use crate::orient_map::Inputs;
 use crate::package_graph::Crossing;
 use crate::package_owners::{owners, shown, NO_OWNER};
 use crate::publication_inputs::{Look, Seen};
+use serde::{Deserialize, Serialize};
 use crate::resolve::{Resolvers, Tsconfig};
 
 pub(crate) struct Start<'a> {
@@ -105,20 +105,50 @@ impl<'a> Notes<'a> {
     /// marks output, and name them as checkouts of one repository compare
     /// them (`held_listing::attribute_sources`); `None` when nothing is noted
     /// or they could not be named.
-    pub(crate) fn attributes(&self, root: &str) -> Option<Vec<String>> {
+    pub(crate) fn attributes(&self, root: &str) -> Option<Attributes> {
         let seen = self.seen.as_ref()?;
         let inputs = crate::held_listing::attribute_inputs(root)?;
         inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-        Some(crate::held_listing::attribute_sources(self.checkout, &inputs))
+        let read = inputs.iter().map(|input| crate::path::checkout_spelling(input, &[self.checkout])).collect();
+        Some(Attributes { sources: crate::held_listing::attribute_sources(self.checkout, &inputs), read })
     }
 
     /// What was noted, as the inputs a keep checks, with the `attributes`
     /// sources the marks were read from; `None` when nothing was noted or the
     /// reading is not vouched for, which no `attributes` says.
-    pub(crate) fn inputs(&self, attributes: Option<Vec<String>>, env: String, tsconfig: String) -> Option<Inputs> {
+    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
-        let attributes = attributes?;
+        let Attributes { sources, read } = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes })
+        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes: sources, attributes_read: Some(read) })
     }
+}
+
+/// The files git read the marks from, as [`Notes::attributes`] noted them.
+pub(crate) struct Attributes {
+    /// As checkouts of one repository compare them (`Inputs::attributes`).
+    sources: Vec<String>,
+    /// As the noted inputs spell them (`Inputs::attributes_read`).
+    read: Vec<String>,
+}
+
+/// What a fold read outside the source facts and the manifests git lists: the
+/// variables git reads, the config the resolvers were made under, and every
+/// question asked of the disk and of git's listing, each with its answer.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Inputs {
+    pub(crate) env: String,
+    pub(crate) tsconfig: String,
+    pub(crate) disk: Vec<crate::publication_inputs::Input>,
+    pub(crate) listed: Vec<crate::publication_inputs::Asked>,
+    /// The spellings the listing listed nothing at, which `listed` leaves out.
+    pub(crate) unlisted_spellings: crate::publication_inputs::Unlisted,
+    /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
+    /// and this for which files they are, which another checkout of the repository may not read.
+    #[serde(default)]
+    pub(crate) attributes: Vec<String>,
+    /// The same files as `disk` spells them, so a keep tells a moved one from
+    /// a file the entries' resolve read; `None` in a basis that did not note them.
+    #[serde(default)]
+    pub(crate) attributes_read: Option<Vec<String>>,
 }

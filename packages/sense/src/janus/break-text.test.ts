@@ -17,14 +17,8 @@ const SOURCES: Record<string, string> = {
 
 const lines = (text: string): string[] => text.split('\n');
 
-/** The blocks of a file's cut, each with the span of the block that encloses it, as `extremeBreak` gives them. */
-const blocksOf = (source: string, path: string) => {
-  const blocks = sourceCut(source, path, 'presence')?.blocks ?? [];
-  return blocks.map((block) => {
-    const owner = blocks.find(({ ordinal }) => ordinal === block.owner);
-    return owner === undefined ? block : { ...block, within: { start: owner.start, end: owner.end } };
-  });
-};
+/** The blocks of a file's cut, as `extremeBreak` breaks them. */
+const blocksOf = (source: string, path: string) => sourceCut(source, path, 'presence')?.blocks ?? [];
 
 describe('breakText', () => {
   it('keeps a function\'s parameter list, so its length and defaults stay as they were', () => {

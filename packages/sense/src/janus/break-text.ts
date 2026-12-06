@@ -15,10 +15,8 @@ export interface BrokenSpan {
   readonly kind: string;
   readonly start: number;
   readonly end: number;
-  /** The block's structural path: a branch's ends in `/then` or `/else`, the side of the `if` it is. */
-  readonly path?: string;
-  /** The span of the block that encloses it: the `if` a branch is a side of is the outermost one inside it. */
-  readonly within?: { readonly start: number; readonly end: number };
+  /** A branch's: the span of its `if`'s condition, and the value of it that takes the branch. */
+  readonly guard?: { readonly start: number; readonly end: number; readonly taken: boolean };
 }
 
 /**
@@ -50,42 +48,6 @@ function firstNode<T>(program: unknown, found: (node: object) => T | undefined):
   return undefined;
 }
 
-/** A node of the parsed program, by what each break reads of it. */
-interface Node {
-  readonly type?: string;
-  readonly start: number;
-  readonly end: number;
-  readonly test?: Node;
-  readonly consequent?: Node;
-  readonly alternate?: Node | null;
-}
-
-/**
- * The condition of the `if` the branch at the span is a side of, and the value
- * that takes that side. The cut says which side, by the branch's path, and
- * which `if`: the outermost one inside the block that encloses the branch whose
- * side stands at the span. An `else` left implicit is an empty span where the
- * consequent ends, which nested `if`s share, and only the enclosing block tells
- * them apart.
- */
-function guardOf(program: unknown, { start, end, path, within }: BrokenSpan): { test: Node; taken: boolean } | undefined {
-  const side = path?.endsWith('/then') ? true : path?.endsWith('/else') ? false : undefined;
-  if (side === undefined || within === undefined) return undefined;
-  let outermost: { readonly start: number; readonly test: Node } | undefined;
-  firstNode(program, (node) => {
-    const { type, test, consequent, alternate } = node as Node & { start: number; end: number };
-    if (type !== 'IfStatement' || test === undefined || consequent === undefined) return undefined;
-    const { start: at, end: to } = node as Node;
-    if (at < within.start || to > within.end || (outermost !== undefined && outermost.start <= at)) return undefined;
-    const stands = side
-      ? consequent.start === start && consequent.end === end
-      : alternate == null ? start === end && consequent.end === start : alternate.start === start && alternate.end === end;
-    if (stands) outermost = { start: at, test };
-    return undefined;
-  });
-  return outermost === undefined ? undefined : { test: outermost.test, taken: side };
-}
-
 /**
  * What a function's span is replaced with: its parameters as they were, so its
  * length and defaults stand, then a body that is empty or throws. A branch,
@@ -112,7 +74,7 @@ const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan,
  * the span; a branch taken always differs only in the condition that guards it.
  */
 export function breakText(path: string, source: string, span: BrokenSpan, operator: BreakOperator, thrown: string): { text: string } | { reason: string } {
-  const text = operator === 'alwaysTaken' ? taken(path, source, span) : spanBroken(path, source, span, operator, thrown);
+  const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span, operator, thrown);
   if ('reason' in text) return text;
   if (text.text === source) return { reason: operator === 'alwaysTaken' ? 'its condition takes it already, so taking it always changes nothing' : 'it is empty already, so breaking it changes nothing' };
   return parseSync(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
@@ -126,11 +88,10 @@ function spanBroken(path: string, source: string, span: BrokenSpan, operator: Br
 }
 
 /** The file with the condition that guards the branch replaced by the value that takes it, its newlines kept. */
-function taken(path: string, source: string, span: BrokenSpan): { text: string } | { reason: string } {
-  const guard = guardOf(parseSync(path, source).program, span);
-  // A guard, not a case: the instrumenter cuts a branch only as a side of an `if`, inside the block it names.
+function taken(source: string, { guard }: BrokenSpan): { text: string } | { reason: string } {
+  // A guard, not a case: the instrumenter cuts a branch only as a side of an `if`, and carries its condition.
   if (guard === undefined) return { reason: 'the cut names no `if` it is a side of, so it cannot be taken always' };
-  const { test, taken: value } = guard;
-  const newlines = '\n'.repeat(source.slice(test.start, test.end).split('\n').length - 1);
-  return { text: `${source.slice(0, test.start)}${value}${newlines}${source.slice(test.end)}` };
+  const { start, end, taken: value } = guard;
+  const newlines = '\n'.repeat(source.slice(start, end).split('\n').length - 1);
+  return { text: `${source.slice(0, start)}${value}${newlines}${source.slice(end)}` };
 }

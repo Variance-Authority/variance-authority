@@ -312,10 +312,11 @@ impl Seen {
             State::Canonical(at) => State::Canonical(crate::path::checkout_spelling(Path::new(at), &[&real])),
             other => other.clone(),
         };
-        let mut disk: Vec<Input> = self.disk.iter().map(|seen| Input { path: spelled(&seen.key().0), state: rooted(seen.value()) }).collect();
-        disk.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
-        let mut listed: Vec<Asked> = self.listed.iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
-        listed.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));
+        // Millions of questions on a large checkout, so they are spelled and sorted on the pool, under the same order as before.
+        let mut disk: Vec<Input> = self.disk.par_iter().map(|seen| Input { path: spelled(&seen.key().0), state: rooted(seen.value()) }).collect();
+        disk.par_sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
+        let mut listed: Vec<Asked> = self.listed.par_iter().map(|seen| Asked { path: spelled(&seen.key().0), question: seen.key().1, answer: seen.value().clone() }).collect();
+        listed.par_sort_by(|a, b| crate::order::code_unit(&a.path, &b.path).then(a.question.cmp(&b.question)));
         (disk, listed)
     }
 }

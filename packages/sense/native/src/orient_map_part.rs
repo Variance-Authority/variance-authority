@@ -162,15 +162,15 @@ impl From<String> for Stop {
 
 /// The map updated from the head's fold to the chain, when everything that
 /// moved is something an update carries; otherwise why not, and the map is
-/// folded whole. `answered` says git's listing answers a question the fold's
-/// resolve asked of it otherwise now: the entries are resolved again.
+/// folded whole. `resolve_again` says what the fold's resolve read moved: the
+/// entries are resolved again.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     index: &str,
     root: &str,
     head: Head,
     basis: Basis,
-    answered: bool,
+    resolve_again: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -179,7 +179,7 @@ pub(super) fn update(
     relisted: bool,
     tsconfig: &Tsconfig,
 ) -> Result<Result<OrientMapPrepared, Refused>, String> {
-    match updated(index, root, head, basis, answered, chain, layers, snapshot, manifests, walked, relisted, tsconfig) {
+    match updated(index, root, head, basis, resolve_again, chain, layers, snapshot, manifests, walked, relisted, tsconfig) {
         Ok(Some(prepared)) => Ok(Ok(prepared)),
         // The index moved again since it was read: it is folded, as the questions are.
         Ok(None) => Ok(Err(Refused::Moving)),
@@ -194,7 +194,7 @@ fn updated(
     root: &str,
     mut head: Head,
     mut basis: Basis,
-    answered: bool,
+    resolve_again: bool,
     chain: &Chain,
     layers: &[Layer],
     snapshot: &Listed,
@@ -213,7 +213,7 @@ fn updated(
     }
     let digest = crate::help_store::graph_digest(chain.published());
     (basis.rows, basis.manifests, basis.tracked) = (now, Some(manifests.to_vec()), Some(tracked));
-    if moved.is_empty() && manifested.is_empty() && !answered {
+    if moved.is_empty() && manifested.is_empty() && !resolve_again {
         head.content = crate::index_chain::content_identity(chain.published());
         return Ok(super::written::rebound(index, head, chain.published(), Some(basis), walked, relisted)?);
     }
@@ -227,7 +227,7 @@ fn updated(
         moved.dedup();
     }
     let declared = redeclared.declared;
-    let resolving = Resolving { tsconfig, unmarked: head.unmarked, kept: basis.inputs.as_ref(), answered };
+    let resolving = Resolving { tsconfig, unmarked: head.unmarked, kept: basis.inputs.as_ref(), resolve_again };
     let mut recounted = super::counted::recount(&mut state, root, layers, snapshot, &moved, resolving, repackaged)?;
     if let Some(inputs) = recounted.as_mut().and_then(|recounted| recounted.resolved.take()) {
         basis.inputs = inputs;

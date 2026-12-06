@@ -129,7 +129,7 @@ pub mod native {
     pub use crate::dialect::{declaration_stem, dialect};
     pub use crate::header::header;
     pub use crate::place::{place, Placed};
-    pub use crate::walk::{Block, Kind};
+    pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, Erased};
 
     /// How many regions with source of their own a parsed program is cut into
@@ -217,6 +217,33 @@ mod tests {
         assert_eq!(out.blocks[probe].owner, Some(0));
         let at = out.code.find(&format!("__va({probe});__vaR(await page.evaluate(probe)")).expect("probed ahead of the await");
         assert!(out.code.find("import { page }").expect("the import stays") < at);
+    }
+
+    #[test]
+    fn each_branch_carries_the_condition_of_its_own_if_and_the_side_it_is() {
+        // Two implicit `else`s share the place the inner `then` ends; each names its own `if`.
+        let source = "const é = 1;\nif (a) if (b) x();\n";
+        let out = cut::cut(source, "f.js", false).expect("it parses");
+        let guards: Vec<(&str, Option<(String, bool)>)> = out
+            .blocks
+            .iter()
+            .map(|block| {
+                let text = |at: u32, to: u32| source.encode_utf16().skip(at as usize).take((to - at) as usize).collect::<Vec<_>>();
+                let guard = block.guard.map(|it| (String::from_utf16(&text(it.start, it.end)).expect("utf-16"), it.taken));
+                (block.path.as_str(), guard)
+            })
+            .collect();
+        let side = |test: &str, taken| Some((test.to_owned(), taken));
+        assert_eq!(
+            guards,
+            [
+                ("module", None),
+                ("if#0/then", side("a", true)),
+                ("if#0/then/if#0/then", side("b", true)),
+                ("if#0/then/if#0/else", side("b", false)),
+                ("if#0/else", side("a", false)),
+            ]
+        );
     }
 
     #[test]
