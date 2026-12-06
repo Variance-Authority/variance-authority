@@ -114,6 +114,17 @@ pub struct Block {
     pub path: String,
     pub start: u32,
     pub end: u32,
+    /// A branch's: the condition of the `if` it is a side of, and the side.
+    pub guard: Option<Guard>,
+}
+
+/// The span of an `if`'s condition, and the value of it that takes a branch:
+/// `true` takes the `then`, `false` the `else`, a missing one included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Guard {
+    pub start: u32,
+    pub end: u32,
+    pub taken: bool,
 }
 
 /// One insertion: the offset, and the range of `Walker::texts` it inserts.
@@ -185,7 +196,7 @@ impl Walker {
     pub fn open(&mut self, kind: Kind, path: &str, start: u32, end: u32, owner: Option<u32>) -> u32 {
         let ordinal = self.blocks.len() as u32;
         let name = self.scope().name.clone();
-        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end });
+        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end, guard: None });
         ordinal
     }
 
@@ -282,13 +293,14 @@ impl Walker {
         }
     }
 
-    /// A statement that becomes a region: entered, visited inside it, closed.
-    fn region(&mut self, body: &Statement, kind: Kind, path: &str) {
+    /// A statement that becomes a region: entered, visited inside it, closed. Returns its ordinal.
+    fn region(&mut self, body: &Statement, kind: Kind, path: &str) -> u32 {
         let span = body.span();
         let block = matches!(body, Statement::BlockStatement(_));
         let (ordinal, closer) = self.enter((span.start, span.end), block, kind, path);
         self.at(path, ordinal, |w| w.statement(body));
         self.close(closer);
+        ordinal
     }
 
     /// A function: a new name scope, a fresh path, and a region from its parameters to its end.

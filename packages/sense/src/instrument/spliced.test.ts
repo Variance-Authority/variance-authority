@@ -62,10 +62,11 @@ describe('the walk', () => {
     'answers %s (%s) as committed',
     (file, mode) => {
       const whole = spliced(FIXTURES[file]!, file, mode);
-      // Whether the text is a module says how a caller opens it, and is no part of the walk's identity.
+      // Whether the text is a module says how a caller opens it, and a branch's guard says where a break
+      // rewrites it: neither is part of the walk's identity.
       const answered = whole && (({ module: _, ...rest }) => rest)(whole);
 
-      expect(answered === undefined ? null : { ...answered, blocks: answered.blocks.map((block) => ({ ...block })) })
+      expect(answered === undefined ? null : { ...answered, blocks: answered.blocks.map(({ guard: _, ...block }) => block) })
         .toEqual(GOLDEN[`${file} (${mode})`]);
     },
   );

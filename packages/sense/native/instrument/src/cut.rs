@@ -163,6 +163,10 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
         for block in &mut blocks {
             block.start = table.at(block.start);
             block.end = table.at(block.end);
+            if let Some(guard) = &mut block.guard {
+                guard.start = table.at(guard.start);
+                guard.end = table.at(guard.end);
+            }
         }
     }
     Spliced { code, header_at: header_at + before, header_byte, header_source: prologue, blocks, edits }
