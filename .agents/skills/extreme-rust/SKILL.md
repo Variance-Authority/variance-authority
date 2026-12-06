@@ -11,7 +11,8 @@ Establish an optimized baseline and an output oracle. Keep input shape, requeste
 ## Choose an experiment
 
 - For a suspected bandwidth or cache limit, estimate a local ceiling and vary the working set using the [hardware guide](references/hardware.md).
-- For a change to representation, allocation, SIMD or concurrency, use the [kernel guide](references/kernels.md). Compare the simplest correct implementation with the candidate on tiny, typical and sustained workloads.
+- When the open question is which representation to use, choose it with the companion skill `extreme-data-structures`. Bring its layout, access pattern and expected crossover back to the Rust benchmark.
+- For implementing the chosen layout or changing allocation, SIMD or concurrency, use the [kernel guide](references/kernels.md). Compare the simplest correct implementation with the candidate on tiny, typical and sustained workloads.
 - For a named deployment target, read its guide. Use the runner's observed CPU, enabled features and available workers to select the experiment.
 
 | Deployment target | Experiment guide |
