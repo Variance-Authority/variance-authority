@@ -7,6 +7,7 @@
 
 use std::io::{self, Read, Write};
 
+use crate::bytes_codec::{In, Out};
 use crate::git::Snapshot;
 use crate::GitTree;
 
@@ -19,78 +20,44 @@ pub(super) struct Handed {
 }
 
 pub(super) fn write(out: &mut impl Write, started: &str, describe: &str, tree: Option<&GitTree>) -> io::Result<()> {
-    let mut out = io::BufWriter::with_capacity(1 << 20, out);
-    bytes(&mut out, started.as_bytes())?;
-    bytes(&mut out, describe.as_bytes())?;
-    match tree {
-        None => out.write_all(&[0])?,
-        Some(tree) => {
-            out.write_all(&[1])?;
-            strings(&mut out, &tree.paths)?;
-            bytes(&mut out, tree.oids.as_flattened())?;
-            out.write_all(&tree.regular.iter().map(|regular| u8::from(*regular)).collect::<Vec<_>>())?;
-            strings(&mut out, &tree.unhashed)?;
-            strings(&mut out, &tree.seeds)?;
-        }
-    }
+    let mut bytes = Out::default();
+    bytes.str(started);
+    bytes.str(describe);
+    bytes.opt(tree, |bytes, tree| {
+        bytes.list(&tree.paths, |bytes, path| bytes.str(path));
+        bytes.list(&tree.oids, |bytes, oid| oid.iter().for_each(|byte| bytes.u8(*byte)));
+        bytes.list(&tree.regular, |bytes, regular| bytes.u8(u8::from(*regular)));
+        bytes.list(&tree.unhashed, |bytes, path| bytes.str(path));
+        bytes.list(&tree.seeds, |bytes, seed| bytes.str(seed));
+    });
+    out.write_all(&bytes.bytes)?;
     out.flush()
 }
 
 pub(super) fn read(input: &mut impl Read) -> io::Result<Handed> {
-    let mut input = io::BufReader::with_capacity(1 << 20, input);
-    let started = text(&mut input)?;
-    let describe = text(&mut input)?;
-    let mut listed = [0];
-    input.read_exact(&mut listed)?;
-    let tree = match listed[0] {
-        0 => None,
-        1 => {
-            let paths = read_strings(&mut input)?;
-            let oids = read_bytes(&mut input)?;
-            if oids.len() != paths.len() * 20 {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "the handed digests do not match the handed paths"));
-            }
-            let oids = oids.chunks_exact(20).map(|oid| oid.try_into().expect("a chunk of 20")).collect();
-            let mut regular = vec![0; paths.len()];
-            input.read_exact(&mut regular)?;
-            let regular = regular.into_iter().map(|byte| byte == 1).collect();
-            let unhashed = read_strings(&mut input)?;
-            let seeds = read_strings(&mut input)?;
-            Some(crate::git_tree::tree_from_snapshot(Snapshot { paths, oids, regular, unhashed }, seeds))
-        }
-        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "the handed listing is neither listed nor unlisted")),
-    };
-    Ok(Handed { started, describe, tree })
+    let mut wire = Vec::new();
+    input.read_to_end(&mut wire)?;
+    decode(&mut In::new(&wire))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "the handed listing does not read"))
 }
 
-fn bytes(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
-    out.write_all(&(bytes.len() as u64).to_le_bytes())?;
-    out.write_all(bytes)
-}
-
-fn strings(out: &mut impl Write, strings: &[String]) -> io::Result<()> {
-    out.write_all(&(strings.len() as u64).to_le_bytes())?;
-    strings.iter().try_for_each(|string| bytes(out, string.as_bytes()))
-}
-
-fn length(input: &mut impl Read) -> io::Result<usize> {
-    let mut length = [0; 8];
-    input.read_exact(&mut length)?;
-    usize::try_from(u64::from_le_bytes(length)).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a handed length is too long"))
-}
-
-fn read_bytes(input: &mut impl Read) -> io::Result<Vec<u8>> {
-    let mut bytes = vec![0; length(input)?];
-    input.read_exact(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn text(input: &mut impl Read) -> io::Result<String> {
-    String::from_utf8(read_bytes(input)?).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a handed path is not UTF-8"))
-}
-
-fn read_strings(input: &mut impl Read) -> io::Result<Vec<String>> {
-    (0..length(input)?).map(|_| text(input)).collect()
+fn decode(bytes: &mut In) -> Option<Handed> {
+    let started = bytes.string()?;
+    let describe = bytes.string()?;
+    let tree = bytes.opt(|bytes| {
+        let paths = bytes.list(|bytes| bytes.string())?;
+        let oids = bytes.list(|bytes| {
+            let mut oid = [0; 20];
+            for byte in &mut oid { *byte = bytes.u8()?; }
+            Some(oid)
+        })?;
+        let regular = bytes.list(|bytes| bytes.u8().map(|byte| byte == 1))?;
+        let unhashed = bytes.list(|bytes| bytes.string())?;
+        let seeds = bytes.list(|bytes| bytes.string())?;
+        (oids.len() == paths.len() && regular.len() == paths.len())
+            .then(|| crate::git_tree::tree_from_snapshot(Snapshot { paths, oids, regular, unhashed }, seeds))
+    })?;
+    bytes.done().then_some(Handed { started, describe, tree })
 }
 
 #[cfg(test)]

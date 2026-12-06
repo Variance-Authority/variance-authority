@@ -268,13 +268,12 @@ fn launch(
     let Ok(mut child) = command.spawn() else { return Ok(None) };
     let pid = child.id();
     let mut pipe = child.stdin.take().expect("the worker's stdin is piped");
-    let handing = reservation.hand_to(pid).and_then(|()| {
+    if let Err(error) = reservation.hand_to(pid).and_then(|()| {
         pipe.write_all(&[1])
             .and_then(|()| crate::stages::timed("index/hand-off", || handed::write(&mut pipe, started, describe, tree)))
-            .map_err(|error| format!("could not hand the follow-ups to process {pid}: {error}"))
-    });
-    drop(pipe);
-    if let Err(error) = handing {
+            .map_err(|error| error.to_string())
+    }) {
+        drop(pipe);
         let _ = child.wait();
         return Err(error);
     }

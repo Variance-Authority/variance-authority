@@ -138,7 +138,7 @@ it('hands the worker the listing it indexed, so the follow-ups list nothing agai
   const previous = process.cwd();
   const root = checkout();
   try {
-    const { run } = commands(root, { VARIANCE_AUTHORITY_INDEX_STAGES: '1' });
+    const { run, oracle } = commands(root, { VARIANCE_AUTHORITY_INDEX_STAGES: '1' });
     for (const edit of [undefined, "export const greet = (name: string) => `hi ${name}`;\nexport const wave = 1;\n"]) {
       if (edit) writeFileSync(join(root, 'packages/lib/src/greet.ts'), edit);
       const indexed = run('index', '--wait');
@@ -149,6 +149,13 @@ it('hands the worker the listing it indexed, so the follow-ups list nothing agai
       expect(stages.filter((line) => line.startsWith('variance stage listing:'))).toHaveLength(1);
       expect(stages.filter((line) => line.startsWith('variance stage index/worker-source:'))).toEqual([]);
       expect(stages.some((line) => line.startsWith('variance stage index/map:'))).toBe(true);
+      const handed = oracle('ask', 'orient');
+      expect(handed.status, handed.stderr).toBe(0);
+      const listed = oracle('index', '--wait');
+      expect(listed.status, listed.stderr).toBe(0);
+      expect(listed.stdout).toContain('questions: kept');
+      const relisted = oracle('ask', 'orient');
+      expect(relisted.stdout).toBe(handed.stdout);
     }
     const answer = run('ask', 'symbol', '--name', 'wave', '--package', '@acme/lib');
     expect(answer.status, answer.stderr).toBe(0);
