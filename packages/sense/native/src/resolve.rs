@@ -454,12 +454,6 @@ fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32
     (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
 }
 
-/// A repository-relative path git could list: a tracked `build/` file is
-/// source, so a missing candidate there can appear as one.
-fn listable_repo_path(root: &Path, absolute: &Path) -> Option<String> {
-    repo_path(root, absolute).map(|(file, _)| file)
-}
-
 /// The path from the root, and whether only a listing can admit it.
 fn repo_path(root: &Path, absolute: &Path) -> Option<(String, bool)> {
     let relative = absolute.strip_prefix(root).ok()?;

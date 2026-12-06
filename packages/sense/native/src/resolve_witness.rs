@@ -5,6 +5,12 @@ use super::{FileRequests, ResolutionKind, Resolvers};
 use std::path::Path;
 use oxc_resolver::PathUtil;
 
+/// A repository-relative path git could list: a tracked `build/` file is
+/// source, so a missing candidate there can appear as one.
+fn listable(root: &Path, absolute: &Path) -> Option<String> {
+    super::repo_path(root, absolute).map(|(file, _)| file)
+}
+
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
     /// runtime answer even when the importer and its own directory do not move.
@@ -17,7 +23,7 @@ impl Resolvers {
             _ => resolver.resolve_file_with_context(from, request, &mut context),
         };
         let mut record = |path: &Path| {
-            if let Some(file) = super::listable_repo_path(root, path) {
+            if let Some(file) = listable(root, path) {
                 paths.push(file);
                 return;
             }
@@ -28,7 +34,7 @@ impl Resolvers {
                 let real = self.canonical_if_present(parent)?;
                 Some(real.join(path.strip_prefix(parent).ok()?))
             });
-            if let Some(file) = canonical.and_then(|real| super::listable_repo_path(root, &real)) { paths.push(file); }
+            if let Some(file) = canonical.and_then(|real| listable(root, &real)) { paths.push(file); }
         };
         for path in context.missing_dependencies {
             if path.ends_with("package.json") { continue; }
