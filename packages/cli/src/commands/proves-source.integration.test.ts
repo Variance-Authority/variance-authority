@@ -99,6 +99,19 @@ describe('variance proves --source', () => {
       expect(answered.out).toContain('not broken: the command could not be started');
     });
 
+    it('names a canary the command could not be started for as saying nothing, and still runs the breaks', async () => {
+      const root = await recorded();
+      // A command the two unbroken runs start, the second removing it, so the canary cannot.
+      const twice = join(root, 'twice.sh');
+      writeFileSync(twice, `#!/bin/sh\nmkdir -p "$0.runs"\nrun=1\nwhile ! mkdir "$0.runs/$run" 2>/dev/null; do run=$((run + 1)); done\nif [ "$run" -ge 2 ]; then rm -- "$0"; fi\nexec ${records('adds', 'test/total.check.mjs').map((part) => `'${part}'`).join(' ')}\n`);
+      chmodSync(twice, 0o755);
+
+      const answered = await asks('test/total.check.mjs', 'src/total.mjs', [twice]);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: the command could not be started.\n');
+    });
+
     it('names a region whose break the command was still running at its deadline as hung, and one whose file no process read as not broken', async () => {
       await recorded();
       const runs = mkdtempSync(join(tmpdir(), 'va-proves-stall-'));
