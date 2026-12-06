@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::{Emitted, Listing};
-use crate::listing::Entry;
+use crate::listing::{Entry, Known};
 use crate::publication_inputs::{Look, Seen};
 
 impl Emitted {
@@ -37,6 +37,34 @@ impl Emitted {
 
     pub(super) fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
         if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
+    }
+
+    /// Note what the listing knows at `path`: where it lists nothing there
+    /// nor any file above, the spelling joins those found unlisted and its
+    /// spellings above are noted, and any other answer is noted as it is spelled.
+    pub(super) fn saw_known(&self, path: &Path, known: Option<Known>) {
+        let Some(seen) = &self.configs.seen else { return };
+        match known.is_none().then(|| self.unlisted_at(path)).flatten() {
+            Some(spelled) => seen.unlisted_beneath(&spelled),
+            None => seen.listed(path, 'k', || format!("{known:?}")),
+        }
+    }
+
+    /// Note whether git vouches for `path`: a path it lists nothing at joins
+    /// the spellings found unlisted, since only listing it vouches for it.
+    pub(super) fn saw_vouched(&self, path: &Path, vouched: bool) {
+        let Some(seen) = &self.configs.seen else { return };
+        match (!vouched).then(|| self.unlisted_at(path)).flatten() {
+            Some(spelled) => seen.unlisted(&spelled),
+            None => seen.listed(path, 'v', || vouched.to_string()),
+        }
+    }
+
+    /// The listing's spelling of `path`, when it lists nothing there nor any file above it.
+    fn unlisted_at(&self, path: &Path) -> Option<String> {
+        let (root, listing) = self.listed.as_ref()?;
+        let spelled = listing.spelling(path.strip_prefix(root).ok()?)?;
+        listing.lists_nothing_at_or_above(&spelled).then_some(spelled)
     }
 
     /// Note what the listing answered at `spelled`: nothing listed joins the

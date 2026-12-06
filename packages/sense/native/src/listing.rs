@@ -85,22 +85,7 @@ impl Listing {
     /// What is at a path under the root, or `None` where the disk answers:
     /// a path git does not list may be there all the same.
     pub(crate) fn known(&self, path: &Path) -> Option<Known> {
-        // An empty listing is git that did not answer, not an empty checkout.
-        if !self.real.contains("") {
-            return None;
-        }
-        let mut spelled = String::new();
-        for part in path.components() {
-            let Component::Normal(part) = part else { return None };
-            let part = part.to_str().filter(|part| part.is_ascii())?;
-            if part == "node_modules" || part == ".git" {
-                return None;
-            }
-            if !spelled.is_empty() {
-                spelled.push('/');
-            }
-            spelled.push_str(part);
-        }
+        let spelled = self.spelling(path)?;
         if let Some(&at) = self.files.get(&spelled) {
             return self.regular(at).then_some(Known::File);
         }
@@ -121,17 +106,63 @@ impl Listing {
         None
     }
 
+    /// A path under the root spelled as git lists it, `/` between its parts,
+    /// where [`Self::known`] asks the listing about it: not where git did not
+    /// answer for the tree, nor beneath `node_modules` or `.git`, nor a part
+    /// outside ASCII.
+    pub(crate) fn spelling(&self, path: &Path) -> Option<String> {
+        // An empty listing is git that did not answer, not an empty checkout.
+        if !self.real.contains("") {
+            return None;
+        }
+        let mut spelled = String::new();
+        for part in path.components() {
+            let Component::Normal(part) = part else { return None };
+            let part = part.to_str().filter(|part| part.is_ascii())?;
+            if part == "node_modules" || part == ".git" {
+                return None;
+            }
+            if !spelled.is_empty() {
+                spelled.push('/');
+            }
+            spelled.push_str(part);
+        }
+        Some(spelled)
+    }
+
+    /// Whether git lists nothing at `spelled` and no file above it: then
+    /// [`Self::known`] answers `None`, and only a path git lists later, there
+    /// or above, answers otherwise.
+    pub(crate) fn lists_nothing_at_or_above(&self, spelled: &str) -> bool {
+        if self.files.contains_key(spelled) || self.real.contains(spelled) {
+            return false;
+        }
+        // Files and directories are apart in the listing, so the first directory above holds no file over it.
+        let mut above = spelled;
+        while let Some((parent, _)) = above.rsplit_once('/') {
+            if self.real.contains(parent) {
+                return true;
+            }
+            if self.files.contains_key(parent) {
+                return false;
+            }
+            above = parent;
+        }
+        true
+    }
+
     fn regular(&self, at: u32) -> bool {
         self.regular.get(at as usize).copied().unwrap_or(false)
     }
 
-    /// Whether git lists a file or a directory at a spelling `asked` holds,
-    /// or did not answer for the tree.
-    pub(crate) fn lists_any(&self, asked: impl Fn(&str) -> bool + Sync + Send) -> bool {
+    /// Whether git lists a file or a directory that `asked` holds, asked of
+    /// each spelling with whether git lists it as a file, or did not answer
+    /// for the tree.
+    pub(crate) fn lists_any(&self, asked: impl Fn(&str, bool) -> bool + Sync + Send) -> bool {
         if !self.real.contains("") {
             return true;
         }
-        self.files.par_iter().map(|(path, _)| path.as_str()).chain(self.real.par_iter().map(String::as_str)).any(asked)
+        self.files.par_iter().any(|(path, _)| asked(path, true)) || self.real.par_iter().any(|path| asked(path, false))
     }
 
     /// What git lists at a path spelled from the root, `/` between its

@@ -269,7 +269,7 @@ impl Emitted {
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
         let known = self.known_now(path);
-        self.saw(path, 'k', || format!("{known:?}"));
+        self.saw_known(path, known);
         known
     }
 
@@ -324,7 +324,7 @@ impl Emitted {
     /// Whether git vouches the path is a regular file.
     pub fn vouched(&self, path: &Path) -> bool {
         let vouched = self.vouched_now(path);
-        self.saw(path, 'v', || vouched.to_string());
+        self.saw_vouched(path, vouched);
         vouched
     }
 

@@ -225,3 +225,35 @@ fn a_spelling_git_lists_nothing_at_is_kept_as_a_digest_and_not_as_a_row() {
     let rows: Vec<_> = inputs.listed.iter().filter(|asked| asked.question == 's' && asked.answer == "Some(Unlisted)").map(|asked| &asked.path).collect();
     assert_eq!(rows, Vec::<&String>::new());
 }
+
+/// A package whose main names a file git does not list, beside one it does: the entries' resolve asks what git lists at it with each extension.
+fn probing(name: &str) -> (Fixture, String, String, crate::GitTree) {
+    let (fixture, root, index, _) = listed(name);
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/missing.ts"}"#);
+    fresh(&scanned, &root, &index);
+    (fixture, root, index, scanned)
+}
+
+#[test]
+fn a_path_git_lists_nothing_at_or_above_is_kept_as_a_digest_and_not_as_a_row() {
+    let (_fixture, _root, index, _) = probing("pkg-kind-digest");
+
+    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
+    let inputs = crate::orient_map_head::basis(&index, &head).unwrap().inputs.unwrap();
+    let rows: Vec<_> = inputs.listed.iter()
+        .filter(|asked| asked.path.starts_with("packages/ui/ui4/src/missing") && [('k', "None"), ('v', "false")].contains(&(asked.question, asked.answer.as_str())))
+        .map(|asked| (asked.question, &asked.path)).collect();
+    assert_eq!(rows, Vec::<(char, &String)>::new());
+    assert!(inputs.unlisted_spellings.holds("packages/ui/ui4/src/missing.ts.tsx"), "an extension tried after the main");
+}
+
+#[test]
+fn a_file_git_lists_where_the_entries_asked_what_it_lists_updates_the_map_though_the_disk_lacks_it() {
+    let (fixture, root, index, _) = probing("pkg-kind-listed");
+    // Staged, then deleted from the disk: git lists it, and the directory the entries read holds what it held.
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/src/missing.ts.tsx", "export const make = 1;\n");
+    std::fs::remove_file(fixture.0.join("packages/ui/ui4/src/missing.ts.tsx")).unwrap();
+
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked about: {}", updated.line);
+}

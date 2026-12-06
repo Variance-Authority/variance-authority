@@ -248,3 +248,24 @@ fn the_spellings_found_unlisted_are_written_as_digests_and_read_back_alike() {
     let swapped = format!("\"{}{}\"", &written[17..33], &written[1..17]);
     assert!(serde_json::from_str::<super::Unlisted>(&swapped).is_err(), "digests out of order would miss a lookup, so they are not read: {swapped}");
 }
+
+/// Above a spelling found unlisted, only a file git lists later moves the
+/// answer: a directory there was one already, or the spelling was not unlisted.
+#[test]
+fn a_file_git_lists_above_a_spelling_found_unlisted_moves_it_and_a_directory_there_does_not() {
+    let seen = super::Seen::default();
+    seen.unlisted_beneath("packages/ui/lib/index.ts");
+    let (unlisted, above) = (seen.taken_unlisted(), seen.taken_above());
+    let listing = |paths: &[&str]| {
+        let files = paths.iter().map(|path| path.to_string()).zip(0..).collect();
+        crate::listing::Listing::of(std::sync::Arc::new(files), std::sync::Arc::new(vec![true; paths.len()]), &[])
+    };
+    let moved = |paths: &[&str]| super::listed_since(&listing(paths), &unlisted, &above);
+
+    assert!(above.holds("packages/ui/lib") && above.holds("packages/ui") && above.holds("packages"), "every spelling above is noted");
+    assert!(!moved(&["package.json", "packages/ui/package.json"]), "nothing listed at or above it stands");
+    assert!(!moved(&["packages/ui/lib/other/index.ts"]), "a directory above it moves nothing");
+    assert!(moved(&["packages/ui/lib"]), "a file above it is answered as absent now");
+    assert!(moved(&["packages/ui/lib/index.ts"]), "the spelling itself is listed now");
+    assert!(moved(&["packages/ui/lib/index.ts/inner.ts"]), "the spelling is a directory now");
+}

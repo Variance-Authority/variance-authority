@@ -120,7 +120,7 @@ impl<'a> Notes<'a> {
         let seen = self.seen.as_ref()?;
         let Attributes { sources, read } = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes: sources, attributes_read: Some(read) })
+        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), above_spellings: seen.taken_above(), attributes: sources, attributes_read: Some(read) })
     }
 }
 
@@ -143,6 +143,8 @@ pub(crate) struct Inputs {
     pub(crate) listed: Vec<crate::publication_inputs::Asked>,
     /// The spellings the listing listed nothing at, which `listed` leaves out.
     pub(crate) unlisted_spellings: crate::publication_inputs::Unlisted,
+    /// The spellings above one of those, where git listed no file either.
+    pub(crate) above_spellings: crate::publication_inputs::Unlisted,
     /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
