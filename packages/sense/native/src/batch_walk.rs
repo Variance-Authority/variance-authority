@@ -309,7 +309,7 @@ fn checked<T: Send>(rows: usize, readers: Option<u32>, check: impl Fn(usize) -> 
         return Vec::new();
     }
     let work = || (0..rows).into_par_iter().map(&check).collect();
-    crate::acquire::on_opening(&crate::acquire::opening_pool(readers, rows), work)
+    crate::acquire::on_pool(&crate::acquire::opening_pool(readers, rows), work)
 }
 
 /// Every hit, but one for a file the disk does not hold whose blob a scan of
@@ -452,10 +452,7 @@ pub(super) fn resolve_all(
             }))
             .collect()
     };
-    match resolving {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    crate::acquire::on_pool(&resolving, work)
 }
 
 #[cfg(test)]
