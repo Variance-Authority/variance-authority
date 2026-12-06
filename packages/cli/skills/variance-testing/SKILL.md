@@ -432,11 +432,13 @@ variance proves --file src/permissions.test.ts -- <command>...
 ```
 
 With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered, once, fewest other tests
-first, up to 20: a function returns nothing, a branch, continuation or handler
-is skipped. `--name <name>` asks one test of the file, and `--source <path>`
-breaks only the regions of one source file; the two compose. One run serves
-every test that entered the region, and four runs go at once, so the asked
+region the record says a test of the file entered every way its kind allows,
+fewest other tests first, up to 20 breaks: a function returns nothing, and
+throws; a branch is skipped, and taken always, its condition made `true` or
+`false`; a continuation or handler is skipped. `--name <name>` asks one test of
+the file, and `--source <path>` breaks only the regions of one source file; the
+two compose. One run serves every test that entered the region, and four runs
+go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing
 broken goes as wide, and a test that stops in only some of its copies is left
 out, since its stop on a break could be the copies colliding. The break is served
@@ -451,10 +453,15 @@ none is left to judge, the ask is refused, and so is a checkout whose
 `variance.config.json` names a `cacheRoot`: the runs would record into it. On
 Windows it is refused too: a run stopped there leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
-every break by those tests too.
+every break by those tests too. Before any break, one run serves the file the
+most of those tests entered with a throw added at its end, so it fails as it
+loads: when a test that entered it still passes, it or its runner keeps a
+failure from the record, and the ask is refused, since no break it survives
+could say anything. A canary run that could not start, that no process read, or
+that ran to its deadline says nothing, and the answer says so under its rows.
 
-Each row is one region: how many of the tests that entered it noticed its
-break, and the names of those that survived it. `Survived` is a test that
+Each row is one break of a region, named by the break: how many of the tests
+that entered it noticed the break, and the names of those that survived it. `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
@@ -468,7 +475,7 @@ least two seconds, so it was stopped after it read the broken file: neither a
 pass nor a failure. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
-browser reads it rather than Node. The regions past the cap are counted on a
+browser reads it rather than Node. The breaks past the cap are counted on a
 line of their own. A region no test of the file noticed is one the file does
 not protect; it is the file's answer, so a test of another file may.
 

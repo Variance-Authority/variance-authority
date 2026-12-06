@@ -13,17 +13,19 @@ useProvesEnvironment();
 describe('variance proves --source', () => {
     const asks = (file: string, source: string, command: readonly string[]) => run(['proves', '--file', file, '--source', source, '--', ...command]);
 
-    it('names a row for each region of the file, the entry first, with the tests that survived its break, the source spelled as the record spells it', async () => {
+    it('names a row for each break of each region of the file, the entry first, with the tests that survived its break, the source spelled as the record spells it', async () => {
       await recorded();
 
       const answered = await asks('test/sign.check.mjs', './src/sign.mjs', records('signs', 'test/sign.check.mjs'));
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-      expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-        'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 3 runs in N s',
+      expect(answered.out.split('\n').slice(0, 7).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
+        'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 5 runs in N s',
         '',
         '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
+        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed',
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
+        '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
         '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
       ]);
     });
@@ -35,17 +37,17 @@ describe('variance proves --source', () => {
 
       const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/locked.check.mjs', { file: 'test/sign.check.mjs' }));
 
-      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('signs: it stops in 2 of 3 unbroken runs at once')]);
+      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('signs: it stops in 3 of 4 unbroken runs at once')]);
     });
 
-    it('breaks no more than its cap of regions, and counts the ones past it', async () => {
+    it('runs no more than its cap of breaks, and counts the ones past it', async () => {
       await recorded();
 
       const answered = await asks('test/many.check.mjs', 'src/many.mjs', records('calls', 'test/many.check.mjs'));
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out).toContain('20 runs');
-      expect(answered.out).toContain('1 more region not tried: one ask breaks at most 20, fewest other tests first\n');
+      expect(answered.out).toContain('22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
     });
 
     it('refuses a source file no test of the file entered, a test file the record does not hold, and either outside the checkout', async () => {
@@ -86,9 +88,9 @@ describe('variance proves --source', () => {
 
     it('leaves unbroken a region whose broken run the command could not be started for', async () => {
       const root = await recorded();
-      // A command that runs once: the unbroken run starts it, and it removes itself, so no broken run can.
+      // A command that starts three times: the two unbroken runs at once and the canary start it, the third removes it, so no broken run can.
       const once = join(root, 'once.sh');
-      writeFileSync(once, `#!/bin/sh\nrm -- "$0"\nexec ${records('adds', 'test/total.check.mjs').map((part) => `'${part}'`).join(' ')}\n`);
+      writeFileSync(once, `#!/bin/sh\nmkdir -p "$0.runs"\nrun=1\nwhile ! mkdir "$0.runs/$run" 2>/dev/null; do run=$((run + 1)); done\nif [ "$run" -ge 3 ]; then rm -- "$0"; fi\nexec ${records('adds', 'test/total.check.mjs').map((part) => `'${part}'`).join(' ')}\n`);
       chmodSync(once, 0o755);
 
       const answered = await asks('test/total.check.mjs', 'src/total.mjs', [once]);
@@ -97,12 +99,26 @@ describe('variance proves --source', () => {
       expect(answered.out).toContain('not broken: the command could not be started');
     });
 
+    it('names a canary the command could not be started for as saying nothing, and still runs the breaks', async () => {
+      const root = await recorded();
+      // A command the two unbroken runs start, the second removing it, so the canary cannot.
+      const twice = join(root, 'twice.sh');
+      writeFileSync(twice, `#!/bin/sh\nmkdir -p "$0.runs"\nrun=1\nwhile ! mkdir "$0.runs/$run" 2>/dev/null; do run=$((run + 1)); done\nif [ "$run" -ge 2 ]; then rm -- "$0"; fi\nexec ${records('adds', 'test/total.check.mjs').map((part) => `'${part}'`).join(' ')}\n`);
+      chmodSync(twice, 0o755);
+
+      const answered = await asks('test/total.check.mjs', 'src/total.mjs', [twice]);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: the command could not be started.\n');
+    });
+
     it('names a region whose break the command was still running at its deadline as hung, and one whose file no process read as not broken', async () => {
       await recorded();
-      const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-stall-')), 'ran');
+      const runs = mkdtempSync(join(tmpdir(), 'va-proves-stall-'));
 
       const hung = await asks('test/wait.check.mjs', 'src/ready.mjs', records('waits', 'test/wait.check.mjs'));
-      const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [marker] }));
+      // Its two breaks run two unbroken runs at once, which read `ready`; every run after them stalls.
+      const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] }));
 
       expect(hung.out).toContain('0/1 noticed, 1 hung');
       expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
