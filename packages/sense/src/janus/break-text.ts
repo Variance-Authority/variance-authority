@@ -34,6 +34,14 @@ export interface BrokenSpan {
  * so what lies before the body, its parameters and an arrow, stays as written.
  */
 function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean } | undefined {
+  return firstNode(program, (node) => {
+    const { body } = node as { body?: { type?: string; start: number; end: number } };
+    return body?.end === end && body.start >= start && 'params' in node ? { start: body.start, block: body.type === 'BlockStatement' } : undefined;
+  });
+}
+
+/** What `found` answers for the first node of the parsed program it answers for, depth first. */
+function firstNode<T>(program: unknown, found: (node: object) => T | undefined): T | undefined {
   const stack: unknown[] = [program];
   while (stack.length > 0) {
     const node = stack.pop();
@@ -42,8 +50,8 @@ function bodyOf(program: unknown, start: number, end: number): { start: number; 
       stack.push(...node);
       continue;
     }
-    const { body } = node as { body?: { type?: string; start: number; end: number } };
-    if (body?.end === end && body.start >= start && 'params' in node) return { start: body.start, block: body.type === 'BlockStatement' };
+    const answer = found(node);
+    if (answer !== undefined) return answer;
     stack.push(...Object.values(node));
   }
   return undefined;
@@ -66,23 +74,13 @@ interface Node {
  * ends.
  */
 function guardOf(program: unknown, { start, end }: BrokenSpan): { test: Node; taken: boolean } | undefined {
-  const stack: unknown[] = [program];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (node === null || typeof node !== 'object') continue;
-    if (Array.isArray(node)) {
-      stack.push(...node);
-      continue;
-    }
+  return firstNode(program, (node) => {
     const { type, test, consequent, alternate } = node as Node;
-    if (type === 'IfStatement' && test !== undefined && consequent !== undefined) {
-      if (consequent.start === start && consequent.end === end) return { test, taken: true };
-      const implicit = alternate == null && start === end && consequent.end === start;
-      if (implicit || (alternate != null && alternate.start === start && alternate.end === end)) return { test, taken: false };
-    }
-    stack.push(...Object.values(node));
-  }
-  return undefined;
+    if (type !== 'IfStatement' || test === undefined || consequent === undefined) return undefined;
+    if (consequent.start === start && consequent.end === end) return { test, taken: true };
+    const implicit = alternate == null && start === end && consequent.end === start;
+    return implicit || (alternate != null && alternate.start === start && alternate.end === end) ? { test, taken: false } : undefined;
+  });
 }
 
 /**
