@@ -331,15 +331,11 @@ impl Resolvers {
         let directory = from.parent()?;
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
-        // A relative request names no project mapping, so it is asked of the
-        // directory, where its witnesses are collected, under a project too.
+        // A relative request has its witnesses collected under a project too:
+        // a manifest below it can send the lookup anywhere there.
         let relative = crate::specifier::is_relative(request);
         let answer = Target::from_result(match witnesses.as_mut() {
-            // The importer's own project still answers it: its `rootDirs` can send it elsewhere.
-            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => {
-                let tsconfig = if resolver.options().tsconfig.is_some() { resolver.find_tsconfig(from) } else { Ok(None) };
-                tsconfig.and_then(|tsconfig| self.runtime_with_witnesses(resolver, directory, request, tsconfig.as_deref(), root, paths))
-            }
+            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => self.runtime_with_witnesses(resolver, from, request, root, paths),
             _ if resolver.options().tsconfig.is_some() => resolver.resolve_file(from, request),
             _ => resolver.resolve(directory, request),
         })?;
@@ -355,7 +351,7 @@ impl Resolvers {
             }))
         });
         let answer = Target::from_result(match witnesses {
-            Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, None, root, paths),
+            Some((root, paths)) => self.runtime_with_witnesses(&implementation, from, request, root, paths),
             None => implementation.resolve(directory, request),
         });
         match answer {
@@ -454,6 +450,18 @@ fn stem(name: &str) -> &str {
 /// reads, so an import lands on every file a scan would read and on nothing
 /// the disk alone put there.
 fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32>>) -> Option<String> {
+    let (file, only_listed) = repo_path(root, absolute)?;
+    (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
+}
+
+/// A repository-relative path git could list: a tracked `build/` file is
+/// source, so a missing candidate there can appear as one.
+fn listable_repo_path(root: &Path, absolute: &Path) -> Option<String> {
+    repo_path(root, absolute).map(|(file, _)| file)
+}
+
+/// The path from the root, and whether only a listing can admit it.
+fn repo_path(root: &Path, absolute: &Path) -> Option<(String, bool)> {
     let relative = absolute.strip_prefix(root).ok()?;
     if relative.as_os_str().is_empty() {
         return None;
@@ -471,8 +479,7 @@ fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32
         only_listed |= crate::path::excluded(part);
         parts.push(part);
     }
-    let file = parts.join("/");
-    (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
+    Some((parts.join("/"), only_listed))
 }
 
 #[cfg(test)]
