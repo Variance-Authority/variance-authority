@@ -13,6 +13,7 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanRegion } from '../native-journeys.js';
+import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
@@ -22,6 +23,7 @@ import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
 import { breakText, type BreakOperator } from './break-text.js';
+import type { RunEnd } from './extreme-policy.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -54,19 +56,26 @@ export interface Asked {
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
  * whether the test entered `region` in that run. `apart` holds the digests of
  * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
- * the run recorded no such test, its record does not read, or it does not say.
+ * the run recorded no such test, its record does not read, or it does not say;
+ * `last` is the test's last attempt in a record that says it stopped.
  */
-export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
   try {
     let stopped: boolean | undefined;
     let entered = false;
+    let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
     for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
       const { test } = ran;
       if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
-      const index = caseSectionsAt(recording, ['index']).index;
+      const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
+      // How it stopped is read from a record that says it stopped.
+      if (own?.stopped === true) {
+        const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
+        last = attempt;
+      }
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {
         for (const { file: module, regions } of ran.modules) {
@@ -80,7 +89,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         }
       });
     }
-    return { stopped, entered };
+    return { stopped, entered, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
@@ -173,12 +182,13 @@ export type Broken = { readonly operator: BreakOperator } & ({ readonly text: st
 
 /**
  * The region's breaks: the cut file's text with the recorded region broken in
- * the extreme each way `operators` names, and where the block stands now; or
+ * the extreme each way `operators` names, a function broken to throw throwing
+ * `thrown`, and where the block stands now; or
  * why it cannot be broken at all. The block is the one row of today's cut that
  * carries the recorded region's {@link regionKey} and digest; a region whose
  * digest moved is not broken.
  */
-export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[]): { breaks: Broken[]; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
+export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[], thrown: string): { breaks: Broken[]; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
   const named = cut.rows.filter(({ key }) => key === identity.key);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.
@@ -189,7 +199,7 @@ export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>,
   const { row, block } = match;
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
   const breaks = operators.map((operator): Broken => {
-    const broken = breakText(cut.path, cut.source, block, operator);
+    const broken = breakText(cut.path, cut.source, block, operator, thrown);
     if ('reason' in broken) return { operator, ...broken };
     // A branch taken always keeps its text, and so its digest: only a break that rewrites the region can take another's form.
     if (operator === 'alwaysTaken') return { operator, ...broken };

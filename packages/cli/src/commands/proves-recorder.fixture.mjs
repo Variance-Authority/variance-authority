@@ -11,7 +11,9 @@
 // given, so a test can part the command's exit code from what its record says,
 // and with `--unbroken-only` records only a run that read every declared file
 // as the checkout's commit holds it, so a test can have a broken run that
-// leaves no record.
+// leaves no record. It records the test's one attempt as a runner does: how it
+// ended and, when the check died on an uncaught error, its message and the
+// first frame inside the checkout.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -35,8 +37,16 @@ const testFile = asFile ?? check;
 const root = process.cwd();
 
 const coverage = mkdtempSync(join(tmpdir(), 'va-proves-v8-'));
-const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 2], env: { ...process.env, NODE_V8_COVERAGE: coverage } });
+const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 'pipe'], encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, NODE_V8_COVERAGE: coverage } });
+process.stderr.write(ran.stderr);
 const stopped = ran.status !== 0;
+
+// Node prints an uncaught error as `Name: message`, whose message can run over lines, then its stack.
+const failure = /^\w*Error\b[^:\n]*: (?<message>.*)$(?<stack>[^]*)/mu.exec(ran.stderr);
+const frame = [...(failure?.groups.stack.match(/^ +at .*$/gmu) ?? []).join('\n').matchAll(/(file:\/\/[^\s)]+):(\d+):\d+/gu)]
+  .map(([, url, line]) => `${relative(root, fileURLToPath(url))}:${line}`)
+  .find((path) => !path.startsWith('..') && !path.split('/').includes('node_modules'));
+const attempt = { case: 'a', attempt: 1, ended: stopped ? 'failed' : 'passed', ...(stopped && failure ? { message: failure.groups.message } : {}), ...(stopped && frame ? { frame } : {}) };
 
 // What V8 saw of each script the check ran: the functions it named, and whether each was called.
 const seen = new Map();
@@ -96,6 +106,6 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
     blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
   })),
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
-const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete: true }] } }]);
+const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete: true }], attempts: [attempt] } }]);
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
 process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));

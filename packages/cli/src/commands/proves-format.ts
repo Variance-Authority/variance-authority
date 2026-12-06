@@ -5,7 +5,8 @@
  */
 
 import { regionPlace } from '@variance-authority/help/tools';
-import type { ExtremeRegion, Protection } from '@variance-authority/sense/test-selection';
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { ExtremeRegion, Protection, Stop } from '@variance-authority/sense/test-selection';
 
 /** What a survivor can mean, said under every answer. */
 const LIMIT = 'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.';
@@ -25,6 +26,19 @@ const BROKEN: Readonly<Record<NonNullable<Protection['regions'][number]['operato
   alwaysTaken: 'always taken',
 };
 
+/** How a stop reads in a row. */
+const stopWords = (stop: Stop): string => (stop === 'onBreak' ? 'on the break' : stop === 'timedOut' ? 'timed out' : `at ${stop.at}`);
+
+/** How the tests that noticed a break stopped, where their records say, counted by how, the most first, as many hows as {@link SHOWN} and the rest counted together. */
+function stopsText(stops: ReadonlyMap<string, Stop>): string {
+  const counted = new Map<string, number>();
+  for (const stop of stops.values()) counted.set(stopWords(stop), (counted.get(stopWords(stop)) ?? 0) + 1);
+  const hows = [...counted].sort(([a, m], [b, n]) => n - m || codeUnitOrder(a, b));
+  if (hows.length === 0) return '';
+  const rest = hows.slice(SHOWN).reduce((sum, [, n]) => sum + n, 0);
+  return `: ${hows.slice(0, SHOWN).map(([how, n]) => `${n} ${how}`).join(', ')}${rest === 0 ? '' : `, and ${rest} more`}`;
+}
+
 /**
  * The answer, one row per break of a region: how many of the asked tests that
  * entered it noticed the break, and the names of those that did not; one row
@@ -32,7 +46,7 @@ const BROKEN: Readonly<Record<NonNullable<Protection['regions'][number]['operato
  * ask runs, named where breaks were left untried.
  */
 export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, runs, took }: Protection, cap: number): string {
-  const rows = regions.map(({ region, operator, verdicts, unbroken }) => {
+  const rows = regions.map(({ region, operator, verdicts, stops, unbroken }) => {
     const head = `  ${place(region)}${operator === undefined ? '' : `  ${BROKEN[operator]}`}`;
     if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;
     const all = [...verdicts];
@@ -43,7 +57,7 @@ export function protectionText({ file, test, source, tests, left, regions, regio
       return n === 0 ? [] : [`${n} ${words}`];
     };
     const unsaid = [...count('hung', 'hung'), ...count('notReached', 'not reached'), ...count('unjudged', 'not judged')];
-    return `${head}  ${noticed}/${all.length} noticed${unsaid.length === 0 ? '' : `, ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
+    return `${head}  ${noticed}/${all.length} noticed${stopsText(stops)}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
   });
   return [
     `${[file, ...(test === undefined ? [] : [test]), ...(source === undefined ? [] : [`in ${source}`])].join('  ')}  ${plural(tests, 'test')}, ${plural(regionCount, 'region')}, ${plural(runs, 'run')} in ${((took.record + took.verify) / 1000).toFixed(1)} s`,

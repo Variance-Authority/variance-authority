@@ -10,9 +10,6 @@ import { parseSync } from 'oxc-parser';
 /** One way a region is broken. */
 export type BreakOperator = 'returnsNothing' | 'throws' | 'skipped' | 'alwaysTaken';
 
-/** What a function broken to throw throws: a message a reader of the run's output can tell from the code's own. */
-const THROWN = "throw new Error('variance proves: broken');";
-
 /** The span of the file a region cuts out, as the instrumenter's block holds it. */
 export interface BrokenSpan {
   readonly kind: string;
@@ -58,31 +55,34 @@ function firstNode<T>(program: unknown, found: (node: object) => T | undefined):
  * carries the span's newlines, inside its brackets where it has them, so every
  * line after the span stands where the recording placed it.
  */
-const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan, operator: BreakOperator, newlines: string): string | undefined => {
+const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan, operator: BreakOperator, thrown: string, newlines: string): string | undefined => {
   if (kind !== 'function') return source[start] === '{' ? `{${newlines}}` : `;${newlines}`;
   const body = bodyOf(parseSync(path, source).program, start, end);
   if (body === undefined) return undefined;
   const head = source.slice(start, body.start);
   const rest = newlines.slice(head.split('\n').length - 1);
-  if (operator === 'throws') return body.block ? `${head}{ ${THROWN}${rest}}` : `${head}(${rest}(() => { ${THROWN} })())`;
+  // A JSON string is a JavaScript string literal, whatever the message holds.
+  const throws = `throw new Error(${JSON.stringify(thrown)});`;
+  if (operator === 'throws') return body.block ? `${head}{ ${throws}${rest}}` : `${head}(${rest}(() => { ${throws} })())`;
   return body.block ? `${head}{${rest}}` : `${head}(${rest}undefined)`;
 };
 
 /**
- * The file's text with the span broken by `operator`, or why it cannot be. The
+ * The file's text with the span broken by `operator`, a function broken to
+ * throw throwing `thrown`, or why it cannot be. The
  * text parses, has as many lines as the file, and differs from it only inside
  * the span; a branch taken always differs only in the condition that guards it.
  */
-export function breakText(path: string, source: string, span: BrokenSpan, operator: BreakOperator): { text: string } | { reason: string } {
-  const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span, operator);
+export function breakText(path: string, source: string, span: BrokenSpan, operator: BreakOperator, thrown: string): { text: string } | { reason: string } {
+  const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span, operator, thrown);
   if ('reason' in text) return text;
   if (text.text === source) return { reason: operator === 'alwaysTaken' ? 'its condition takes it already, so taking it always changes nothing' : 'it is empty already, so breaking it changes nothing' };
   return parseSync(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
 }
 
-function spanBroken(path: string, source: string, span: BrokenSpan, operator: BreakOperator): { text: string } | { reason: string } {
+function spanBroken(path: string, source: string, span: BrokenSpan, operator: BreakOperator, thrown: string): { text: string } | { reason: string } {
   const newlines = '\n'.repeat(source.slice(span.start, span.end).split('\n').length - 1);
-  const replaced = emptied(source, path, span, operator, newlines);
+  const replaced = emptied(source, path, span, operator, thrown, newlines);
   if (replaced === undefined) return { reason: 'no function of the file ends where the region does' };
   return { text: source.slice(0, span.start) + replaced + source.slice(span.end) };
 }

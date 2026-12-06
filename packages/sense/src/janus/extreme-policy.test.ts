@@ -9,3 +9,15 @@ describe('EXTREME.leftOut', () => {
     expect(EXTREME.leftOut([false, undefined], 0)).toBe('the command leaves no record of how it ended');
   });
 });
+
+describe('EXTREME.stop', () => {
+  it('names a stop on the break by its message, a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
+    const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, entered: true, ...(last === undefined ? {} : { last }) });
+
+    expect(stopped({ ended: 'failed', message: 'variance proves: broken', frame: 'src/total.ts:2' })).toBe('onBreak');
+    expect(stopped({ ended: 'timedOut', frame: 'test/total.test.ts:4' })).toBe('timedOut');
+    expect(stopped({ ended: 'failed', message: 'expected undefined to be 5', frame: 'test/total.test.ts:5' })).toEqual({ at: 'test/total.test.ts:5' });
+    expect(stopped({ ended: 'failed', message: 'expected undefined to be 5' })).toBeUndefined();
+    expect(stopped()).toBeUndefined();
+  });
+});

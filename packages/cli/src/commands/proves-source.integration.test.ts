@@ -23,7 +23,7 @@ describe('variance proves --source', () => {
         'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 5 runs in N s',
         '',
         '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
-        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed',
+        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed: 1 on the break',
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
         '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
         '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
@@ -120,7 +120,7 @@ describe('variance proves --source', () => {
       // Its two breaks run two unbroken runs at once, which read `ready`; every run after them stalls.
       const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] }));
 
-      expect(hung.out).toContain('0/1 noticed, 1 hung');
+      expect(hung.out).toContain('0/1 noticed; 1 hung');
       expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
     });
 
