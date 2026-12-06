@@ -97,15 +97,6 @@ fn an_edge_on_a_main_file_witnesses_the_directory_it_landed_through() {
 }
 
 #[test]
-fn a_requested_directory_holding_a_manifest_is_witnessed_whole() {
-    let directories = HashSet::from(["src/kit".to_owned(), "src/kit\0package".to_owned()]);
-    assert_eq!(
-        witnesses_of("src/a.ts", Language::Module, ["./kit"], [], &directories, []),
-        ["src\0kit", "src/kit", "src/kit\0index", "src/kit\0package"],
-    );
-}
-
-#[test]
 fn a_request_outside_the_repository_witnesses_nothing() {
     let found = witnesses_of(
         "a.ts",

@@ -18,8 +18,8 @@ use crate::tree::stem_key;
 /// an entry sharing the stem can answer it. A stylesheet's request witnesses
 /// every spelling [`style_requests`] tries, its Sass partial too. A request
 /// naming a directory asks it for the resolver's description file and main
-/// file, and witnesses those stems — and the whole directory once it holds a
-/// manifest, whose fields can name any path below it. Other languages read a directory whole — a
+/// file, and witnesses those stems; where a manifest there sends the lookup
+/// further, the resolver's own tries arrive as `candidates`. Other languages read a directory whole — a
 /// Java package, a Swift target — and keep the directory, as a request naming
 /// the repository root does.
 pub fn witnesses_of<'a>(
@@ -46,12 +46,6 @@ pub fn witnesses_of<'a>(
         if directories.contains(at) {
             if stems {
                 found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(at, name))));
-                // A manifest's `source`, `module` or `main` can name any path below
-                // its directory, a folder that does not exist yet too, so a
-                // directory holding one is witnessed whole.
-                if directories.contains(&stem_key(at, "package")) {
-                    found.insert(Ordered(at.to_owned()));
-                }
             } else {
                 found.insert(Ordered(at.to_owned()));
             }

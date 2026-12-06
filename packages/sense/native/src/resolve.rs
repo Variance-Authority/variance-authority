@@ -331,12 +331,13 @@ impl Resolvers {
         let directory = from.parent()?;
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
-        let answer = Target::from_result(if resolver.options().tsconfig.is_some() {
-            resolver.resolve_file(from, request)
-        } else if let Some((root, paths)) = witnesses.as_mut() {
-            self.runtime_with_witnesses(resolver, directory, request, root, paths)
-        } else {
-            resolver.resolve(directory, request)
+        // A relative request names no project mapping, so it is asked of the
+        // directory, where its witnesses are collected, under a project too.
+        let relative = crate::specifier::is_relative(request);
+        let answer = Target::from_result(match witnesses.as_mut() {
+            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => self.runtime_with_witnesses(resolver, directory, request, root, paths),
+            _ if resolver.options().tsconfig.is_some() => resolver.resolve_file(from, request),
+            _ => resolver.resolve(directory, request),
         })?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }

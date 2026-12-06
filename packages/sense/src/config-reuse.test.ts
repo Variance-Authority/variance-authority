@@ -289,10 +289,14 @@ describe('a configuration edit, warm', () => {
     expect(warm).toEqual(cold);
   });
 
-  it("resolves an importer again when the file a directory manifest's source names appears in a new folder", async () => {
+  it.each([
+    ['a new folder', []],
+    ['a folder that already holds another file', ['packages/app/src/kit/src/helper.ts']],
+  ])("resolves an importer again when the file a directory manifest's source names appears in %s", async (_, beside) => {
     const at = await checkout();
     await at.write('packages/app/src/kit/package.json', '{ "source": "src/index.ts", "main": "dist/index.js" }\n');
     await at.write('packages/app/src/kit/dist/index.js', 'export const kit = 11;\n');
+    for (const file of beside) await at.write(file, 'export const helper = 1;\n');
     await at.write('packages/app/src/use-kit.ts', "import { kit } from './kit';\nexport const used = kit;\n");
     at.commit();
     await at.update();

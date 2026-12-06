@@ -288,14 +288,14 @@ and each sorted set digested, in O(n) over path segments. Each directory's
 names are digested again by stem — a name lowercased up to its first `.` — so
 `button.ts`, `Button.tsx` and `button.module.css` share one key, and `card.ts`
 has its own. Comparing two such maps
-is the symmetric difference, O(k). On the 41,171-path tree, k is about 1,500. On
-Kibana's 125,804 paths, k, the number of directories, is 29,589.
+is the symmetric difference, O(k), where k counts both kinds of key: one per
+directory and one per stem in it.
 
 **Witnesses.** Each record lists what could have answered its specifiers: for
 `./x` from `D`, the stem `x` in `D`, a stylesheet's `_x` too, and the stems
 `index` and `package` in `D/x` when `D/x` is a directory, a stylesheet's
-`_index` too, and `D/x` whole when it holds a `package.json`, whose fields can
-name any path below it; for a resolved edge, its own stem and the `package`
+`_index` too, and, when a `package.json` there sends the lookup further, each
+path the resolver tried; for a resolved edge, its own stem and the `package`
 stem where it sits, and, on a directory's main file, that directory's stems and
 its name in its parent; for an import using project mappings, the same for each
 substitution its `paths` and `baseUrl` allow. A file added beside `x.ts` under

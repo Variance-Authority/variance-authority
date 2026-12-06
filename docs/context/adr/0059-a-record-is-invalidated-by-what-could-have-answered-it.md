@@ -48,9 +48,10 @@ manifest and index of the directory `src/panel/button`, whether or not anything
 answered. The request that resolved to nothing is the one most
 likely to start resolving, and a rule that watched only edges would never look at
 it. Where a request did resolve, the answer's own name and the `package` stem
-beside it are witnesses too, and a requested directory that holds a manifest
-is a witness whole — a `package.json` `source`, `module` or `main` can send a
-lookup to any path below it, one no reading of the specifier predicts.
+beside it are witnesses too, and a relative request the resolver itself
+answers records what it tried — a `package.json` `source`, `module` or `main`
+can send a lookup to any path below it, one no reading of the specifier
+predicts.
 
 **No bound is stated as no bound.** A bare specifier is bounded by the `paths`
 and `baseUrl` the tracked configurations declare. When one of them cannot be read
