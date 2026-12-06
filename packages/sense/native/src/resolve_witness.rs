@@ -8,9 +8,9 @@ use oxc_resolver::PathUtil;
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
     /// runtime answer even when the importer and its own directory do not move.
-    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
+    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, tsconfig: Option<&oxc_resolver::TsConfig>, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
         let mut context = oxc_resolver::ResolveContext::default();
-        let answer = resolver.resolve_with_context(directory, request, None, &mut context);
+        let answer = resolver.resolve_with_context(directory, request, tsconfig, &mut context);
         let mut record = |path: &Path| {
             if let Some(file) = super::to_repo_path(root, path, None) {
                 paths.push(file);

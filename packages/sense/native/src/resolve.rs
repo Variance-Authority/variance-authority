@@ -335,7 +335,11 @@ impl Resolvers {
         // directory, where its witnesses are collected, under a project too.
         let relative = crate::specifier::is_relative(request);
         let answer = Target::from_result(match witnesses.as_mut() {
-            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => self.runtime_with_witnesses(resolver, directory, request, root, paths),
+            // The importer's own project still answers it: its `rootDirs` can send it elsewhere.
+            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => {
+                let tsconfig = if resolver.options().tsconfig.is_some() { resolver.find_tsconfig(from) } else { Ok(None) };
+                tsconfig.and_then(|tsconfig| self.runtime_with_witnesses(resolver, directory, request, tsconfig.as_deref(), root, paths))
+            }
             _ if resolver.options().tsconfig.is_some() => resolver.resolve_file(from, request),
             _ => resolver.resolve(directory, request),
         })?;
@@ -351,7 +355,7 @@ impl Resolvers {
             }))
         });
         let answer = Target::from_result(match witnesses {
-            Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, root, paths),
+            Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, None, root, paths),
             None => implementation.resolve(directory, request),
         });
         match answer {
