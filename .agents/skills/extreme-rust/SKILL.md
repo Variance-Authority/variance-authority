@@ -4,7 +4,7 @@ description: Design, tune or audit Rust hot paths when throughput, latency or me
 ---
 # Extreme Rust
 
-Start at the operation the caller waits for. Reproduce the input **and the transition** that is slow: a cold build, a no-change run and a small edit can take different paths. Time through the last required worker. Identify which stage delays completion, what starts it, and how much wall time the proposed change could recover. Where stages overlap, use their timeline.
+Start at the operation the caller waits for. State the target saving or latency budget, input distribution and supported CPUs. If the task gives no target, rank candidates by recoverable time on the representative run. Reproduce the input **and the transition** that is slow: a cold build, a no-change run and a small edit can take different paths. Time through the last required worker. Identify which stage delays completion, what starts it, and how much wall time the proposed change could recover. Where stages overlap, use their timeline.
 
 For a multi-stage job, follow [where the elapsed time goes](references/measurement.md#where-the-elapsed-time-goes) to distinguish filesystem work, child processes, repeated derivation and local compute. If a valid upstream result can remove the expensive stage, test that first. If the suspect costs less than the required saving even when removed entirely, leave it alone. When attribution is missing, the next experiment measures the suspect's share.
 
