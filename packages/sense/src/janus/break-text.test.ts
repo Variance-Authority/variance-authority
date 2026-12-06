@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText } from './break-text.js';
+import { BREAKS, breakText, type BreakOperator } from './break-text.js';
 
 /** Parseable files whose regions span several lines, each written to hold every kind a break is made in. */
 const SOURCES: Record<string, string> = {
@@ -22,7 +22,7 @@ describe('breakText', () => {
     const cut = sourceCut(source, 'params.js', 'presence');
     const [declared, arrow] = (cut?.blocks ?? []).filter(({ kind }) => kind === 'function');
     const brokenOf = (block: NonNullable<typeof declared>): string => {
-      const broken = breakText('params.js', source, block);
+      const broken = breakText('params.js', source, block, 'returnsNothing');
       if ('reason' in broken) throw new Error(broken.reason);
       return broken.text.slice(block.start);
     };
@@ -31,20 +31,57 @@ describe('breakText', () => {
     expect(brokenOf(arrow!)).toMatch(/^\(a, b = 1\) => \(/);
   });
 
+  it('makes a function throw, keeping its parameters, whether its body is a block or an expression', () => {
+    const source = SOURCES.params!;
+    const [declared, arrow] = (sourceCut(source, 'params.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const thrown = (block: NonNullable<typeof declared>): string => {
+      const broken = breakText('params.js', source, block, 'throws');
+      if ('reason' in broken) throw new Error(broken.reason);
+      return broken.text.slice(block.start, block.end + broken.text.length - source.length);
+    };
+
+    expect(thrown(declared!)).toBe("(err, req, res = {}, next) { throw new Error('variance proves: broken');\n\n}");
+    expect(thrown(arrow!)).toBe("(a, b = 1) => ((() => { throw new Error('variance proves: broken'); })())");
+  });
+
+  it('takes a branch always by its condition, leaving what the branch holds as it was', () => {
+    const source = SOURCES.branch!;
+    const [then, otherwise] = (sourceCut(source, 'branch.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'branch');
+    const taken = (block: NonNullable<typeof then>): string => {
+      const broken = breakText('branch.js', source, block, 'alwaysTaken');
+      if ('reason' in broken) throw new Error(broken.reason);
+      return broken.text;
+    };
+
+    expect(taken(then!)).toBe(source.replace('if (flag)', 'if (true)'));
+    expect(taken(otherwise!)).toBe(source.replace('if (flag)', 'if (false)'));
+  });
+
+  it('leaves untaken a branch no condition guards', () => {
+    const source = SOURCES.handler!;
+    const [caught] = (sourceCut(source, 'handler.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'handler');
+
+    expect(breakText('handler.js', source, caught!, 'alwaysTaken')).toEqual({ reason: 'no condition guards it, so it cannot be taken always' });
+  });
+
   const spans = Object.entries(SOURCES).flatMap(([name, source]) => {
     const cut = sourceCut(source, `${name}.js`, 'presence');
-    return (cut?.blocks ?? []).map((block) => ({ name, source, block }));
+    return (cut?.blocks ?? []).flatMap((block) => (BREAKS[block.kind] ?? []).map((operator: BreakOperator) => ({ name, source, block, operator })));
   });
+  const title = ({ name, block, operator }: (typeof spans)[number]): string => `${name} ${block.kind} at ${block.start}, ${operator}`;
 
-  it('is run over every kind a break is made in', () => {
+  it('is run over every kind a break is made in, and every break each kind allows', () => {
     const kinds = new Set(spans.map(({ block }) => block.kind));
     for (const kind of ['function', 'branch', 'continuation', 'handler']) expect(kinds).toContain(kind);
+    expect(new Set(spans.map(({ operator }) => operator))).toEqual(new Set(['returnsNothing', 'throws', 'skipped', 'alwaysTaken']));
   });
 
-  it.each(spans.filter(({ block }) => ['function', 'branch', 'continuation', 'handler'].includes(block.kind)).map((span) => [`${span.name} ${span.block.kind} at ${span.block.start}`, span] as const))(
-    'keeps the line count and every line outside the span: %s',
-    (_title, { name, source, block }) => {
-      const broken = breakText(`${name}.js`, source, block);
+  const breakable = spans.filter(({ name, source, block, operator }) => !('reason' in breakText(`${name}.js`, source, block, operator)));
+
+  it.each(breakable.map((span) => [title(span), span] as const))(
+    'keeps the line count and every line after the span: %s',
+    (_title, { name, source, block, operator }) => {
+      const broken = breakText(`${name}.js`, source, block, operator);
       if ('reason' in broken) throw new Error(broken.reason);
       const before = lines(source.slice(0, block.start));
       const spanned = lines(source.slice(block.start, block.end)).length - 1;
@@ -53,14 +90,15 @@ describe('breakText', () => {
       // The lines after the span stand on the line they stood on.
       const first = before.length - 1 + spanned;
       expect(lines(broken.text).slice(first + 1)).toEqual(after.slice(1));
-      expect(lines(broken.text).slice(0, before.length - 1)).toEqual(before.slice(0, -1));
+      // A branch taken always differs in the condition before it; any other break, only inside the span.
+      if (operator !== 'alwaysTaken') expect(lines(broken.text).slice(0, before.length - 1)).toEqual(before.slice(0, -1));
     },
   );
 
-  it.each(spans.filter(({ block }) => ['function', 'branch', 'continuation', 'handler'].includes(block.kind)).map((span) => [`${span.name} ${span.block.kind} at ${span.block.start}`, span] as const))(
+  it.each(breakable.map((span) => [title(span), span] as const))(
     'leaves the cut of the file a row with the broken region\'s key at its lines, and the lines of every other region as they were: %s',
-    (_title, { name, source, block }) => {
-      const broken = breakText(`${name}.js`, source, block);
+    (_title, { name, source, block, operator }) => {
+      const broken = breakText(`${name}.js`, source, block, operator);
       if ('reason' in broken) throw new Error(broken.reason);
       const rows = (text: string) => sourceCut(text, `${name}.js`, 'presence')?.rows ?? [];
       const key = regionKey(rows(source).find((row) => row.startLine === lineOf(source, block.start))!);

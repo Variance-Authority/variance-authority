@@ -1,9 +1,11 @@
 // compass: variance-authority.reach
 /**
- * What `protectionOf` is told rather than decides: which regions are broken,
- * how long a run may take, and what a run's end says of the break. The
+ * What `protectionOf` is told rather than decides: which regions are broken
+ * and how, how long a run may take, and what a run's end says of the break. The
  * mechanism runs the breaks; this is the policy it takes as a parameter.
  */
+
+import { BREAKS, type BreakOperator } from './break-text.js';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
@@ -17,8 +19,8 @@ export interface RunEnd {
 export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
 
 export interface ExtremePolicy {
-  /** The kinds of region a break is made in. */
-  readonly broken: ReadonlySet<string>;
+  /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
+  readonly breaks: Readonly<Record<string, readonly BreakOperator[]>>;
   /** Milliseconds the run with nothing broken may take before it is stopped. */
   readonly unbrokenDeadline: number;
   /** Milliseconds a break may take, given how long the run with nothing broken took. */
@@ -37,10 +39,10 @@ export interface ExtremePolicy {
 const DEADLINE_FACTOR = 5;
 const DEADLINE_FLOOR = 2_000;
 
-/** The policy `variance proves` asks with: the four kinds of region whose break ends the test or skips code, five times the unbroken run's time to answer, and the run's own record for a verdict. */
+/** The policy `variance proves` asks with: the four kinds of region whose break ends the test or skips code, each broken every way {@link BREAKS} allows, five times the unbroken run's time to answer, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
-  broken: new Set(['function', 'branch', 'continuation', 'handler']),
+  breaks: BREAKS,
   unbrokenDeadline: 600_000,
   deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.

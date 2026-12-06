@@ -1,6 +1,6 @@
 // A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
 //
-//   node proves-recorder.fixture.mjs --name <test name> [--file <test file>] [--exit <code>] [--once <marker>] <check file> [args...]
+//   node proves-recorder.fixture.mjs --name <test name> [--file <test file>] [--exit <code>] [--unbroken-only] <check file> [args...]
 //
 // It runs the check file, then records into the cache the environment names
 // how that run went, for the test `--file` names (the check file when it does
@@ -9,11 +9,12 @@
 // path", ...] }`) whose function V8 saw called, or whose module it saw loaded
 // when it names no such function, and for a callback the one starting on its line. A module the run did not load has no row. The command itself exits with `--exit` when
 // given, so a test can part the command's exit code from what its record says,
-// and with `--once` records only the first time it runs, as the marker file
-// says, so a test can have a run that leaves no record.
+// and with `--unbroken-only` records only a run that read every declared file
+// as the checkout's commit holds it, so a test can have a broken run that
+// leaves no record.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +26,14 @@ const take = (flag) => {
 };
 const name = take('--name');
 const exit = take('--exit');
-const once = take('--once');
+const unbrokenAt = args.indexOf('--unbroken-only');
+const unbrokenOnly = unbrokenAt !== -1;
+if (unbrokenOnly) args.splice(unbrokenAt, 1);
 const asFile = take('--file');
 const [check, ...rest] = args;
 const testFile = asFile ?? check;
 const root = process.cwd();
 
-const recording = once === undefined || !existsSync(once);
-if (once !== undefined) writeFileSync(once, '');
 const coverage = mkdtempSync(join(tmpdir(), 'va-proves-v8-'));
 const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 2], env: { ...process.env, NODE_V8_COVERAGE: coverage } });
 const stopped = ran.status !== 0;
@@ -61,10 +62,12 @@ const wasEntered = (module, row) => {
   return functions.named.get(row.name.split('/')[0]) ?? true;
 };
 
-if (!recording) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
+const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
+const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' }).stdout;
+const asCommitted = Object.keys(declared).filter((file) => seen.has(file)).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
+if (unbrokenOnly && !asCommitted) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
 const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
 const { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
-const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
 const tests = [{ id: 'a', file: testFile, name, stopped }];
 const modules = Object.entries(declared).filter(([file]) => seen.has(file)).map(([file, regions]) => {
   const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');

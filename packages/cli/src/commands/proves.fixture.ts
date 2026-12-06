@@ -36,11 +36,11 @@ export function useProvesEnvironment(): void {
 /**
  * A command that runs `check` and records how it went as the test `name`
  * (declared in `file` when that is not the check): what a runner under
- * `variance` does. `exit` is the command's own exit code, and `once` a marker
- * file that has it record only the first time it runs.
+ * `variance` does. `exit` is the command's own exit code, and `unbrokenOnly`
+ * has it record only a run that read the files as they were committed.
  */
-export function records(name: string, check: string, { file, exit, once, args = [] }: { file?: string; exit?: number; once?: string; args?: readonly string[] } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(once === undefined ? [] : ['--once', once]), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, args = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; args?: readonly string[] } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
@@ -55,9 +55,9 @@ export const SOURCES: Record<string, string> = {
   'test/broken.check.mjs': 'process.exit(1);\n',
   // A test that waits on `ready`: emptied, it never returns true.
   'test/wait.check.mjs': "import { ready } from '../src/ready.mjs';\nwhile (!ready()) {}\n",
-  // A test that reads `ready` on its first run, and on every later one stalls before it reads anything.
+  // A test that reads `ready` in its first runs, as many as its second argument says, and on every later one stalls before it reads anything.
   'test/stall.check.mjs':
-    "import { existsSync, writeFileSync } from 'node:fs';\nif (existsSync(process.argv[2])) setInterval(() => {}, 1000);\nelse {\n  writeFileSync(process.argv[2], '');\n  await import('../src/ready.mjs');\n}\n",
+    "import { openSync } from 'node:fs';\nimport { join } from 'node:path';\nconst [dir, reads] = process.argv.slice(2);\nlet run = 0;\nfor (;; run += 1) {\n  try {\n    openSync(join(dir, String(run)), 'wx');\n    break;\n  } catch {}\n}\nif (run >= Number(reads)) setInterval(() => {}, 1000);\nelse await import('../src/ready.mjs');\n",
   // One more function than one ask breaks, each on its own line, and a test that calls them all.
   'src/many.mjs': MANY.map((name) => `export function ${name}() { return 0; }\n`).join(''),
   'test/many.check.mjs': `import * as many from '../src/many.mjs';\n${MANY.map((name) => `many.${name}();\n`).join('')}`,

@@ -19,10 +19,12 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-      'test/total.check.mjs  adds  1 test, 2 regions, 2 runs in N s',
+      'test/total.check.mjs  adds  1 test, 2 regions, 4 runs in N s',
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  1/1 noticed',
       '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  1/1 noticed',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -30,7 +32,7 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('asked for a source file, names for each region how many of the file\'s tests noticed its break, in one run per region', async () => {
+  it('asked for a source file, names for each break of its regions how many of the file\'s tests noticed it, in one run per break', async () => {
     const root = await recorded();
     const before = snapshot(root);
 
@@ -38,9 +40,10 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-      'test/total.check.mjs  in src/log.mjs  1 test, 1 region, 1 run in N s',
+      'test/total.check.mjs  in src/log.mjs  1 test, 1 region, 2 runs in N s',
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  1/1 noticed',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -64,10 +67,11 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/total.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out.split('\n').slice(0, 4).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-      'test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 1 run in N s',
+    expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
+      'test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s',
       '',
       '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  1/1 noticed',
       '',
     ]);
   });
@@ -89,17 +93,32 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).not.toContain('1/1 noticed');
+    expect(answered.out).not.toMatch(/src\/total\.mjs[^\n]* noticed/);
     expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  not broken: its source changed since the recording, so the record says nothing about it as it is now\n');
   });
 
-  it('skips a branch and a continuation the test entered, and names the branch it does not assert', async () => {
+  it('breaks a function both ways and a branch both ways, each row named by its break, and names the break of the branch the test does not assert', async () => {
     await recorded();
 
     const answered = await run(['proves', '--file', 'test/sign.check.mjs', '--name', 'signs', '--', ...records('signs', 'test/sign.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/sign\.mjs:1-6 [^\n]*returns nothing {2}1\/1 noticed\n {2}src\/sign\.mjs:2-4 [^\n]*skipped {2}0\/1 noticed; survived: signs\n {2}src\/sign\.mjs:5 [^\n]*skipped {2}1\/1 noticed\n/);
+    expect(answered.out.split('\n').slice(2, 7)).toEqual([
+      '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
+      '  src/sign.mjs:1-6  function sign  throws  1/1 noticed',
+      '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
+      '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
+      '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
+    ]);
+  });
+
+  it('refuses every break when a test still passes with a file it entered made to throw as it loads', async () => {
+    await recorded({ 'test/swallow.check.mjs': "try {\n  await import('../src/log.mjs');\n  await import('../src/total.mjs');\n} catch {}\n" });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/swallow.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
+    expect(answered.err).toContain('with src/log.mjs made to throw as it loads, adds still ended without stopping, so a failure does not reach the record and no break can be judged');
   });
 
   it('tells apart two regions the walk names alike by what each holds', async () => {
@@ -124,13 +143,14 @@ describe('variance proves', () => {
 
   it('names a break still running at its deadline that read no broken file as not broken, not hung', async () => {
     await recorded();
-    const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-stall-')), 'ran');
+    const runs = mkdtempSync(join(tmpdir(), 'va-proves-stall-'));
 
-    const answered = await run(['proves', '--file', 'test/stall.check.mjs', '--name', 'stalls', '--', ...records('stalls', 'test/stall.check.mjs', { args: [marker] })]);
+    // Its two breaks run two unbroken runs at once, which read `ready`; every run after them stalls.
+    const answered = await run(['proves', '--file', 'test/stall.check.mjs', '--name', 'stalls', '--', ...records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('hung');
-    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  not broken: no process the command started read the file, so the break was not run\n');
+    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  not broken: no process the command started read the file, so the break was not run\n');
   });
 
   it('names a break whose run enters only the other of two regions the walk names alike as not reached, not as a survivor', async () => {
@@ -149,7 +169,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/mirror.check.mjs', '--name', 'mirrors', '--', ...records('mirrors', 'test/mirror.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/mirror.mjs:3  function mirror/map.arg0  not broken: another region the walk names alike already holds the broken form, so which of the two a run enters cannot be told\n');
+    expect(answered.out).toContain('\n  src/mirror.mjs:3  function mirror/map.arg0  returns nothing  not broken: another region the walk names alike already holds the broken form, so which of the two a run enters cannot be told\n');
   });
 
   it('leaves unbroken a region no row of the file as it is now carries', async () => {
@@ -179,7 +199,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/noop.check.mjs', '--name', 'calls noop', '--', ...records('calls noop', 'test/noop.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/noop.mjs:1  function noop  not broken: it is empty already, so breaking it changes nothing\n');
+    expect(answered.out).toContain('\n  src/noop.mjs:1  function noop  returns nothing  not broken: it is empty already, so breaking it changes nothing\n');
   });
 
   it('leaves unbroken two regions alike in name and in what they hold, which the record cannot tell apart', async () => {
@@ -220,13 +240,13 @@ describe('variance proves', () => {
     expect(answered.err).toContain('`no-such-command-for-proves` could not be started: no such command');
   });
 
-  it('breaks no more than its cap of regions, and counts the ones past it', async () => {
+  it('runs no more than its cap of breaks, and counts the ones past it', async () => {
     await recorded();
 
     const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...records('calls', 'test/many.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('  src/many.mjs:20  function f19  returns nothing  0/1 noticed; survived: calls\n  1 more region not tried: one ask breaks at most 20, fewest other tests first\n');
+    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed\n  22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
   });
 
   it('refuses a checkout whose configuration names a cache root, which the runs would record into', async () => {
@@ -296,10 +316,8 @@ describe('variance proves', () => {
 
   it('names a break whose run left no record as not judged, and does not guess from the exit code', async () => {
     await recorded();
-    const marker = join(mkdtempSync(join(tmpdir(), 'va-proves-once-')), 'ran');
-
-    // One region, so the unbroken run is the one run that records, and the break's leaves none.
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', ...records('adds', 'test/total.check.mjs', { once: marker })]);
+    // The unbroken runs record, and a broken one leaves no record.
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', ...records('adds', 'test/total.check.mjs', { unbrokenOnly: true })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
