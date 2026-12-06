@@ -35,7 +35,7 @@ pub(crate) struct Node {
 
 pub(crate) fn tree(signals: &Signals) -> Node {
     let all: Vec<usize> = (0..signals.packages.len()).collect();
-    split(signals, all, 0, false)
+    split(signals, &signals.wedges, all, 0, false)
 }
 
 /// Keys of one signal inside one part: each member's, and each key's members,
@@ -102,7 +102,10 @@ struct Proposal {
     quality: f64,
 }
 
-fn split(signals: &Signals, all: Vec<usize>, depth: usize, answered: bool) -> Node {
+/// `edges` is a subsequence of `signals.wedges`, in their order, holding every
+/// wedge with both ends in `all`: a part is split from the edges its parent
+/// was handed or kept, rather than from the whole graph again.
+fn split(signals: &Signals, edges: &[(usize, usize, f64)], all: Vec<usize>, depth: usize, answered: bool) -> Node {
     let mut node = Node { members: all.clone(), parts: Vec::new(), alone: Vec::new(), answered };
     if all.len() <= LEAF {
         node.alone = all;
@@ -119,11 +122,8 @@ fn split(signals: &Signals, all: Vec<usize>, depth: usize, answered: bool) -> No
     let carved: HashSet<usize> = pre.iter().flatten().copied().collect();
     let n: Vec<usize> = all.iter().copied().filter(|p| !carved.contains(p)).collect();
     let local_at: HashMap<usize, usize> = n.iter().enumerate().map(|(i, &p)| (p, i)).collect();
-    let local: Vec<(usize, usize, f64)> = signals
-        .wedges
-        .iter()
-        .filter_map(|&(i, j, w)| Some((*local_at.get(&i)?, *local_at.get(&j)?, w)))
-        .collect();
+    let inside: Vec<(usize, usize, f64)> = edges.iter().copied().filter(|(i, j, _)| local_at.contains_key(i) && local_at.contains_key(j)).collect();
+    let local: Vec<(usize, usize, f64)> = inside.iter().map(|&(i, j, w)| (local_at[&i], local_at[&j], w)).collect();
     let near = louvain(n.len(), &local);
     let indexes: Vec<Index> = (0..3)
         .map(|s| {
@@ -200,7 +200,7 @@ fn split(signals: &Signals, all: Vec<usize>, depth: usize, answered: bool) -> No
         }
     }
     for carved in pre.iter() {
-        node.parts.push(split(signals, carved.clone(), depth + 1, true));
+        node.parts.push(split(signals, edges, carved.clone(), depth + 1, true));
     }
     if out.is_empty() && pre.is_empty() {
         node.alone = n;
@@ -249,10 +249,10 @@ fn split(signals: &Signals, all: Vec<usize>, depth: usize, answered: bool) -> No
     for set in out {
         let mut members: Vec<usize> = set.into_iter().map(|p| n[p]).collect();
         members.sort_unstable();
-        node.parts.push(split(signals, members, depth + 1, false));
+        node.parts.push(split(signals, &inside, members, depth + 1, false));
     }
     if rest.len() > 3 {
-        node.parts.push(split(signals, rest, depth + 1, false));
+        node.parts.push(split(signals, &inside, rest, depth + 1, false));
     } else {
         node.alone = rest;
     }
