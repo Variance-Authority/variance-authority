@@ -1,6 +1,6 @@
 # Extreme M1 · Apple M-series
 
-Launch each benchmark executable with `arch -arm64 <binary> <args>` so both runs use native arm64 code. Identify the chip with `sysctl -n machdep.cpu.brand_string`. Inspect the exposed core and cache groups with `sysctl -a | grep 'hw.perflevel'`. Record power mode and use sustained samples on the same Mac. A short burst on a cool laptop can hide a throughput loss once it warms up.
+Build both binaries for `aarch64-apple-darwin` and check that `lipo -archs <binary>` lists arm64 for each. Launch each benchmark executable with `arch -arm64 <binary> <args>` so both runs use native arm64 code. Identify the chip with `sysctl -n machdep.cpu.brand_string`. Inspect the exposed core and cache groups with `sysctl -a | grep 'hw.perflevel'`. Record power mode and use sustained samples on the same Mac. A short burst on a cool laptop can hide a throughput loss once it warms up.
 
 **When delimiter classification dominates**, compare a scalar scan, a tuned byte-search routine and, for several structural bytes, a 16-byte NEON compare-and-combine loop. NEON lacks the x86 byte movemask instruction. For sparse matches, test a horizontal maximum of the combined compare lanes, skipping empty vectors before extracting positions. For dense matches, time position extraction and emission together. Sweep delimiter density with equal input bytes. Include quoted delimiters, escape runs across vector boundaries and tails in the oracle for a quoted format.
 
