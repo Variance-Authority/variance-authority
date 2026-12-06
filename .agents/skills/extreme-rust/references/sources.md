@@ -1,6 +1,6 @@
 # Primary reading
 
-These are external references, not bundled dependencies. Consult relevant sections rather than ingesting all pages indiscriminately.
+Optional background for readers with network access. The experiments and their acceptance criteria are in the bundled guides.
 
 - Rust Performance Book: https://nnethercote.github.io/perf-book/ — Rust-specific profiling and optimization.
 - Algorithmica HPC: https://en.algorithmica.org/hpc/ — hardware-aware algorithms, SIMD, locality and CPU execution.
