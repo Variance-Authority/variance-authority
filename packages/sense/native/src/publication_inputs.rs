@@ -215,15 +215,7 @@ pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
 /// The first of `inputs`, in their order, that no longer holds, checked on
 /// every core at once; `None` when every one holds.
 pub(crate) fn moved<'a>(root: &Path, inputs: &'a [Input]) -> Option<&'a Input> {
-    opening(inputs.len(), || inputs.par_iter().find_first(|input| !holds(root, input)))
-}
-
-/// `check` run on the pool sized for opening `opens` files, or on the current one when there is none.
-pub(crate) fn opening<T: Send>(opens: usize, check: impl FnOnce() -> T + Send) -> T {
-    match crate::acquire::opening_pool(None, opens) {
-        Ok(pool) => pool.install(check),
-        Err(_) => check(),
-    }
+    crate::acquire::opening(inputs.len(), || inputs.par_iter().find_first(|input| !holds(root, input)))
 }
 
 /// The variables that say which index, configuration and repository git reads, as one digest: the `GIT_` ones,

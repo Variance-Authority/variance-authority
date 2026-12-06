@@ -220,26 +220,27 @@ fn directories_of(manifests: &[crate::package_owners::Package]) -> HashMap<&str,
 /// files and the ones git marks output, then those dropped), and the inputs
 /// the fold would note: `None` where it would vouch for none. Only a package
 /// whose entries may have moved is resolved again: one whose reads moved
-/// (`resolving.again`), one the kept inputs hold no reads of, one holding a
-/// path in `touched`, whose count moved, and one at or above a directory in
-/// `repackaged`, where a package came, went or moved its offers: a file
-/// changes owner only between a package and the nearest one above it. Every
+/// (`resolving.again`), one the kept inputs hold no reads of, the owner of a
+/// path in `touched`, whose count moved, and, for a directory in
+/// `repackaged`, where a package came, went or moved its offers, the package
+/// there and the nearest one above it: a file changes owner only between
+/// those two. Every
 /// other package resolves to what it did, since a file it does not hold is
 /// never its entry and its reads stand; it keeps its entries and its reads.
 /// `None` when no package is resolved again and none went.
 fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath, touched: &[String], repackaged: &[String]) -> Option<(Vec<Vec<usize>>, Option<Inputs>)> {
     let kept_reads: HashMap<&str, &crate::orient_map_inputs::Reads> =
         resolving.kept.and_then(|kept| kept.packages.as_ref()).map(|packages| packages.iter().map(|reads| (reads.directory.as_str(), reads)).collect()).unwrap_or_default();
-    let mut holding: HashSet<&str> = HashSet::new();
-    for path in touched.iter().chain(repackaged) {
-        holding.insert("");
-        holding.extend(path.match_indices('/').map(|(at, _)| &path[..at]));
-        holding.insert(path);
-    }
+    let directories = directories_of(&state.manifests);
+    let holding: HashSet<u32> = touched
+        .iter()
+        .filter_map(|path| nearest(&directories, path))
+        .chain(repackaged.iter().flat_map(|directory| [directories.get(directory.as_str()).copied(), nearest(&directories, directory)]).flatten())
+        .collect();
     let again: HashSet<&str> = resolving.again.iter().map(String::as_str).collect();
-    let wanted: Vec<bool> = state.manifests.iter().map(|package| {
+    let wanted: Vec<bool> = state.manifests.iter().enumerate().map(|(at, package)| {
         let directory = package.directory.as_str();
-        again.contains(directory) || holding.contains(directory) || !kept_reads.contains_key(directory)
+        again.contains(directory) || holding.contains(&(at as u32)) || !kept_reads.contains_key(directory)
     }).collect();
     // Every package has its reads kept, so a package the kept reads hold and the manifests do not went: they are noted again without it.
     if !wanted.contains(&true) && kept_reads.len() == state.manifests.len() { return None }
@@ -248,7 +249,6 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let mut all: Vec<&str> = graph.paths.iter().chain(&state.made).map(String::as_str).collect();
     all.sort_unstable_by(|a, b| code_unit(a, b));
     let counted: HashMap<&str, usize> = all.iter().enumerate().map(|(at, path)| (*path, at)).collect();
-    let directories = directories_of(&state.manifests);
     let found = |path: &str| graph.paths.binary_search_by(|probe| code_unit(probe, path)).ok();
     let owner: Vec<u32> = all.iter().map(|path| found(path).map_or_else(|| nearest(&directories, path).expect("a file git marks output is held only where a package owns it"), |at| graph.owner[at])).collect();
     let kept: Vec<bool> = all.iter().map(|path| found(path).is_some()).collect();
