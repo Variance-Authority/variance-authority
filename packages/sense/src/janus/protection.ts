@@ -256,9 +256,10 @@ export async function protectionOf({ root, file, name, source: spelled, command,
  * throw as it loads, and a run where one of them survives that, by the
  * policy's verdict, refuses every break, since that test or its runner keeps a failure
  * from its record. A canary that could not start, no process read, or one
- * still running at its deadline says nothing either way: the breaks run, and
- * why it said nothing is returned for the answer to name. Undefined when it
- * vouched for the record.
+ * still running at its deadline, or whose run left no record of a test's end,
+ * says nothing either way: the breaks run, and why it said nothing is returned
+ * for the answer to name. Undefined when it vouched for the record: every
+ * test it judged stopped.
  */
 async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: string, planned: readonly Plan[], judged: ReadonlySet<string>, deadline: number, policy: ExtremePolicy): Promise<ExtremeRefusal | string | undefined> {
   const entering = new Map<string, { cut: Cut; module: string; tests: Map<string, NativeJourneyCase> }>();
@@ -275,8 +276,13 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
     if (served.late) return 'its run was still going at the deadline';
     if (served.unread.length > 0) return `no process the command started read ${chosen.module}`;
     // The canary is a break every judged test of the file entered: one that survives it keeps a failure from its record.
-    const passed = [...chosen.tests].filter(([, test]) => policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true }) === 'survived').map(([testName]) => testName);
-    if (passed.length === 0) return undefined;
+    const said = [...chosen.tests].map(([testName, test]) => [testName, policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true })] as const);
+    const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
+    if (passed.length === 0) {
+      // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
+      const silent = said.filter(([, verdict]) => verdict !== 'noticed').map(([testName]) => testName);
+      return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
+    }
     return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };
   } finally {
     await rm(cache, { recursive: true, force: true });

@@ -314,7 +314,7 @@ describe('variance proves', () => {
     expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 noticed, 1 not reached\n');
   });
 
-  it('names a break whose run left no record as not judged, and does not guess from the exit code', async () => {
+  it('names a break whose run left no record as not judged, and a canary whose run left none as saying nothing, and does not guess from the exit code', async () => {
     await recorded();
     // The unbroken runs record, and a broken one leaves no record.
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', ...records('adds', 'test/total.check.mjs', { unbrokenOnly: true })]);
@@ -322,5 +322,6 @@ describe('variance proves', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
     expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed, 1 not judged\n');
+    expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
   });
 });
