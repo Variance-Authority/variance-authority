@@ -8,9 +8,19 @@
 //! slice's fresh parses are encoded as one run once the slice is resolved, the
 //! reads are dropped, and the generation the update publishes is written from
 //! the runs: a slice of reads is held at a time, never the closure's.
+//!
+//! The runs are written once and read only after the walk, so they are not held
+//! either: each is appended to a file beside the index as it is encoded, and the
+//! file is mapped when the walk ends. The file is `tempfile::tempfile_in`'s, made
+//! on the first run and reached only through its handle, so no reader opens it,
+//! a walk that writes no run makes none, and one that finishes or stops leaves
+//! nothing in the directory.
 
 // compass: variance-authority.reach.source-index
 
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use rayon::prelude::*;
@@ -25,13 +35,44 @@ use crate::record::{built, Indexed, Settling};
 /// Where a row's parse lies: its run, and its row in the run.
 pub(super) type Place = (u32, u32);
 
-/// Every run encoded so far, in the order the slices were settled.
-#[derive(Default)]
+/// Every run encoded so far, in the order the slices were settled, written to
+/// a file with no name.
 pub(super) struct Runs {
-    runs: Mutex<Vec<Vec<u8>>>,
+    // The index the file is made beside.
+    index: PathBuf,
+    written: Mutex<Written>,
+}
+
+struct Written {
+    // None until the first run.
+    file: Option<File>,
+    // Where each run starts in the file, and its length.
+    spans: Vec<(usize, usize)>,
+    // The first make or write that failed: the update fails with it when the walk ends.
+    failed: Option<std::io::Error>,
+}
+
+/// The runs, mapped from their file.
+pub(super) struct Mapped {
+    // None when no run was written: an empty file has nothing to map.
+    map: Option<memmap2::Mmap>,
+    spans: Vec<(usize, usize)>,
+}
+
+impl Mapped {
+    /// Each run's bytes, in the order they were added.
+    pub(super) fn runs(&self) -> Vec<&[u8]> {
+        let all: &[u8] = self.map.as_deref().unwrap_or_default();
+        self.spans.iter().map(|&(at, length)| &all[at..at + length]).collect()
+    }
 }
 
 impl Runs {
+    /// Runs to be written to a file with no name beside `index`, made on the first run.
+    pub(super) fn beside(index: &Path) -> Self {
+        Runs { index: index.to_owned(), written: Mutex::new(Written { file: None, spans: Vec::new(), failed: None }) }
+    }
+
     /// Encode, as one run, the parse of every row of a slice that `fresh`
     /// names, as `index::placed_segment` keys them; where each row's parse
     /// lies, and none for a row left out. A slice with none writes no run.
@@ -40,16 +81,46 @@ impl Runs {
         if places.iter().all(Option::is_none) {
             return vec![None; files.len()];
         }
-        let mut runs = self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let at = runs.len() as u32;
-        runs.push(run);
+        let mut written = self.written.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = written.spans.len() as u32;
+        let start = written.spans.last().map_or(0, |&(start, length)| start + length);
+        if written.failed.is_none() {
+            let made = match written.file.take() {
+                Some(file) => Ok(file),
+                None => made_beside(&self.index),
+            };
+            match made.and_then(|mut file| file.write_all(&run).map(|()| file)) {
+                Ok(file) => written.file = Some(file),
+                Err(error) => written.failed = Some(error),
+            }
+        }
+        written.spans.push((start, run.len()));
         places.into_iter().map(|place| place.map(|row| (at, row))).collect()
     }
 
-    /// The runs, to be opened in place.
-    pub(super) fn into_inner(self) -> Vec<Vec<u8>> {
-        self.runs.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// The runs, mapped to be opened in place, or the write that failed.
+    pub(super) fn into_inner(self) -> std::io::Result<Mapped> {
+        let Written { file, spans, failed } = self.written.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        // SAFETY: the file is `tempfile_in`'s, with no name or, on Windows, one
+        // marked for deletion that no other open is granted, so nothing but this
+        // handle writes it, and it is not written after this.
+        let map = match file {
+            Some(file) => Some(unsafe { memmap2::Mmap::map(&file) }?),
+            None => None,
+        };
+        Ok(Mapped { map, spans })
     }
+}
+
+/// A file with no name in the directory the update publishes `index` into,
+/// made as its publish makes that directory.
+fn made_beside(index: &Path) -> std::io::Result<File> {
+    let directory = index.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(directory)?;
+    tempfile::tempfile_in(directory)
 }
 
 /// A resolved slice's rows: its records built, and its fresh parses encoded

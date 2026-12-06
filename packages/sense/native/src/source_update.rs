@@ -196,7 +196,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
 
     let readable: FxHashSet<String> = o.readable.into_iter().collect();
     let mut walked: FxHashMap<String, Row> = FxHashMap::default();
-    let runs = Runs::default();
+    // The runs are written beside the index: a directory that refuses them refuses the index, and it is left as it was.
+    let runs = Runs::beside(Path::new(&o.index));
     let mut reached = Reached::from(tree.seeds, valid.len());
     let mut settled: Option<(HashSet<String>, HashSet<String>, HashSet<String>)> = None;
     // One world for every round: what it builds over the tree (Rust's module
@@ -253,12 +254,18 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
 
     walking.end();
     // The runs, opened in place: every parse this update writes is copied from them.
-    let runs = runs.into_inner();
-    let opened: Vec<Layer> = runs.iter().map(|bytes| Layer::open(bytes)).collect::<Result<_, _>>().map_err(fail)?;
-    let recording = crate::stages::start("records", &crate::stages::NONE);
     let files = (reached.old.len() + reached.new.len()) as u32;
     let reread = reached.new.len() as u32;
     let parsed = reached.new.iter().filter(|file| walked[file.as_str()].parsed && !walked[file.as_str()].kept).count() as u32;
+    let runs = match runs.into_inner() {
+        Ok(runs) => runs,
+        Err(error) => {
+            let from = other.as_ref().map(|(path, _)| path.clone());
+            return Ok((Updated { files, reread, parsed, published: false, refused: Some(format!("{}: the walk's parse runs: {error}", o.index)), rebuilt, written: version, from }, false));
+        }
+    };
+    let opened: Vec<Layer> = runs.runs().into_iter().map(Layer::open).collect::<Result<_, _>>().map_err(fail)?;
+    let recording = crate::stages::start("records", &crate::stages::NONE);
 
     // Records: what the walk built and the index does not already say, and what nothing reaches.
     let mut puts: Vec<(&str, &Indexed)> = Vec::new();
