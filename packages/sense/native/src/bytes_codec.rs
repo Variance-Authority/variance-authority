@@ -1,7 +1,8 @@
 //! The bytes a value is kept as on disk when it is not JSON: little-endian
 //! integers, length-prefixed UTF-8, a presence byte before anything optional,
 //! and a count before any list. The dependency lexicon keeps its entries in
-//! it, and the code map its state.
+//! it, the code map its state, and `variance index` the listing it hands its
+//! follow-ups process.
 
 // compass: variance-authority.reach.relations
 

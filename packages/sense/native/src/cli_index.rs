@@ -32,7 +32,8 @@ mod handed;
 enum Mode {
     Wait,
     Detach,
-    Worker,
+    /// A follow-ups process, holding the listing its launcher indexed.
+    Worker(handed::Handed),
 }
 
 fn ci() -> bool {
@@ -63,15 +64,8 @@ pub(super) fn answer(
     out: impl FnOnce(&str),
 ) -> Option<(i32, String)> {
     let is_worker = args.first() == Some(&"--native-follow-ups");
-    let input = || -> Option<(Mode, bool)> {
+    let input = || -> Option<(bool, bool)> {
         let (mut wait, mut no_git) = (false, false);
-        let default = if is_worker {
-            Mode::Worker
-        } else if ci() {
-            Mode::Wait
-        } else {
-            Mode::Detach
-        };
         for &arg in &args[usize::from(is_worker)..] {
             match arg {
                 "--wait" if !is_worker && !wait => wait = true,
@@ -79,11 +73,10 @@ pub(super) fn answer(
                 _ => return None,
             }
         }
-        Some((if wait { Mode::Wait } else { default }, no_git))
+        Some((wait, no_git))
     };
-    let (mode, no_git) = input()?;
-    let mut handed = None;
-    if is_worker {
+    let (wait, no_git) = input()?;
+    let mode = if is_worker {
         // A launcher opens this pipe before spawning and closes it if it
         // cannot transfer ownership. The worker does nothing before the hand-off,
         // and then reads the listing its launcher indexed.
@@ -92,12 +85,16 @@ pub(super) fn answer(
         if stdin.read_exact(&mut accepted).is_err() || accepted != [1] {
             return Some((2, "the follow-ups were not handed to this process\n".to_owned()));
         }
-        match handed::read(&mut stdin) {
-            Ok(listing) => handed = Some(listing),
+        match crate::stages::timed("index/handed", || handed::read(&mut stdin)) {
+            Ok(listing) => Mode::Worker(listing),
             Err(error) => return Some((2, format!("the follow-ups were handed to this process without the listing they are made over: {error}\n"))),
         }
-    }
-    let result = entry(root, mode, no_git, handed, &mut waiting);
+    } else if wait || ci() {
+        Mode::Wait
+    } else {
+        Mode::Detach
+    };
+    let result = entry(root, mode, no_git, &mut waiting);
     match result {
         Some(Ok((report, failed))) => {
             out(&report);
@@ -113,7 +110,6 @@ fn entry(
     root: &Path,
     mode: Mode,
     no_git: bool,
-    handed: Option<handed::Handed>,
     waiting: &mut impl FnMut(&str),
 ) -> Option<Result<(String, bool), String>> {
     if !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists()) {
@@ -134,7 +130,7 @@ fn entry(
     let index = index.to_str()?;
     let turn_path = turn_path.to_str()?;
     let manifests = manifests::read(root)?;
-    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, manifests, mode, handed, waiting, layers))
+    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, manifests, mode, waiting, layers))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -147,18 +143,16 @@ fn run(
     no_git: bool,
     manifests: Manifests,
     mode: Mode,
-    handed: Option<handed::Handed>,
     waiting: &mut impl FnMut(&str),
     layers: Layers,
 ) -> Result<(String, bool), String> {
-    let reservation =
-        if matches!(mode, Mode::Worker) { Reservation::received(index)? } else { Reservation::take(index, waiting)? };
     let mut alone = Vec::new();
     // The worker's follow-ups are made over the tree and the index its launcher wrote,
     // so it neither lists the checkout nor refreshes the index again.
-    let (tree, started, describe) = match handed {
-        Some(handed) => (handed.tree, handed.started, handed.describe),
-        None => {
+    let (reservation, launching, (tree, started, describe)) = match mode {
+        Mode::Worker(handed) => (Reservation::received(index)?, None, (handed.tree, handed.started, handed.describe)),
+        launcher => {
+            let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
             let started = timestamp();
             let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
@@ -173,11 +167,10 @@ fn run(
                 return Err(format!("source index not written: {reason}, at {index}"));
             }
             layers.mark(Path::new(root));
-            (listed.then_some(tree), started, source_line(&update, existed, index))
+            (reservation, Some(matches!(launcher, Mode::Detach)), (listed.then_some(tree), started, source_line(&update, existed, index)))
         }
     };
-    if !matches!(mode, Mode::Worker) {
-        let detached = matches!(mode, Mode::Detach);
+    if let Some(detached) = launching {
         if let Some(child) = launch(root, &reservation, no_git, detached, (&started, &describe, tree.as_ref()))? {
             let pid = child.id();
             let log = reservation.log();

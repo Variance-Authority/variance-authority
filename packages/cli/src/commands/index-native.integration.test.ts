@@ -147,7 +147,7 @@ it('hands the worker the listing it indexed, so the follow-ups list nothing agai
       expect(indexed.stdout).toContain('questions: published');
       const stages = indexed.stderr.split('\n').filter((line) => line.startsWith('variance stage '));
       expect(stages.filter((line) => line.startsWith('variance stage listing:'))).toHaveLength(1);
-      expect(stages.filter((line) => line.startsWith('variance stage index/worker-source:'))).toEqual([]);
+      expect(stages.filter((line) => line.startsWith('variance stage index/source:'))).toHaveLength(1);
       expect(stages.some((line) => line.startsWith('variance stage index/map:'))).toBe(true);
       const handed = oracle('ask', 'orient');
       expect(handed.status, handed.stderr).toBe(0);
