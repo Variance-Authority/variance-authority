@@ -55,7 +55,7 @@ napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 # The sharded map and the hasher `oxc_resolver` caches paths with, so the
 # layouts `Emitted` keeps beside that cache cost what it costs.
-dashmap = "6"
+dashmap = { version = "6", features = ["rayon"] }
 # The matcher `oxc_resolver` already builds, and the one rolldown reads a
 # `sideEffects` glob with.
 fast-glob = "1"
