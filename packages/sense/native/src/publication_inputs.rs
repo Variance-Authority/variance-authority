@@ -43,7 +43,7 @@ pub(crate) enum State {
     Unknown,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Input { pub path: String, pub state: State }
 
 /// What is at `path`: through a link when `follow`, the link itself otherwise.
@@ -344,7 +344,7 @@ impl Seen {
 /// spelling's digest costs an update on each keep after git's paths move,
 /// never a kept map that should have moved. Written as
 /// one string of sixteen hex digits per spelling.
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub(crate) struct Unlisted(Vec<u64>);
 
 impl Unlisted {
@@ -363,10 +363,6 @@ impl Unlisted {
         Self(digests)
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     /// Whether `spelled` is one the set was asked for, or shares its digest.
     pub(crate) fn holds(&self, spelled: &str) -> bool {
         self.holds_digest(Self::of(spelled))
@@ -377,14 +373,27 @@ impl Unlisted {
     }
 }
 
-/// Whether git lists now anything at a spelling `unlisted` holds, or a file
-/// at one `above` holds, or did not answer for the tree: what moves an answer
-/// either set stands for.
-pub(crate) fn listed_since(listing: &crate::listing::Listing, unlisted: &Unlisted, above: &Unlisted) -> bool {
-    listing.lists_any(|path, file| {
+/// For each pair of sets in `sets`, whether git lists now anything at a
+/// spelling its `unlisted` holds, or a file at one its `above` holds: what
+/// moves an answer either set stands for. One pass over the listing answers
+/// every pair; `None` when git did not answer for the tree.
+pub(crate) fn listed_since(listing: &crate::listing::Listing, sets: &[(&Unlisted, &Unlisted)]) -> Option<Vec<bool>> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut unlisted: std::collections::HashMap<u64, Vec<usize>, FxBuildHasher> = Default::default();
+    let mut above: std::collections::HashMap<u64, Vec<usize>, FxBuildHasher> = Default::default();
+    for (at, (inside, over)) in sets.iter().enumerate() {
+        inside.0.iter().for_each(|&digest| unlisted.entry(digest).or_default().push(at));
+        over.0.iter().for_each(|&digest| above.entry(digest).or_default().push(at));
+    }
+    let moved: Vec<AtomicBool> = sets.iter().map(|_| AtomicBool::new(false)).collect();
+    if unlisted.is_empty() && above.is_empty() { return Some(vec![false; sets.len()]) }
+    let unanswered = listing.lists_any(|path, file| {
         let digest = Unlisted::of(path);
-        unlisted.holds_digest(digest) || file && above.holds_digest(digest)
-    })
+        let held = unlisted.get(&digest).into_iter().chain(above.get(&digest).filter(|_| file));
+        held.flatten().for_each(|&at| moved[at].store(true, Ordering::Relaxed));
+        false
+    });
+    (!unanswered).then(|| moved.into_iter().map(AtomicBool::into_inner).collect())
 }
 
 impl Serialize for Unlisted {

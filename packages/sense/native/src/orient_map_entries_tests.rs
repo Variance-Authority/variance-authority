@@ -95,7 +95,7 @@ fn folded_marked(name: &str, marks: &[&str]) -> (Fixture, Read) {
     let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
     let mut paths: Vec<String> = FILES.iter().map(|(path, _, _)| (*path).to_owned()).collect();
     paths.sort_by(|a, b| crate::order::code_unit(a, b));
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), || {
+    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), || {
         marks.iter().map(|path| (*path).to_owned()).collect()
     });
     (Fixture(root), read)
@@ -187,8 +187,9 @@ fn a_wildcard_through_a_directory_symlink_keeps_the_counted_source_entry() {
     std::os::unix::fs::symlink("src", root.join("linked")).unwrap();
     let package = crate::package_owners::Package { directory: String::new(), name: "linked".to_owned(), depends: Vec::new(), develops: Vec::new(), offers: vec!["./linked/*.ts".to_owned()] };
     let counted = std::collections::HashMap::from([("src/entry.ts", 0)]);
-    let resolvers = crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None);
-    assert_eq!(super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &resolvers), vec![vec![0]]);
+    let notes = crate::orient_map_inputs::Notes::new(&fixture.0, false, None, crate::resolve::Tsconfig::Auto);
+    let declared = super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &notes, |_| true);
+    assert_eq!(declared.into_iter().map(|declared| declared.unwrap().entries).collect::<Vec<_>>(), vec![vec![0]]);
 }
 
 #[test]
@@ -202,8 +203,9 @@ fn a_wildcard_keeps_a_directory_symlink_inside_its_substitution() {
     std::os::unix::fs::symlink("../src", root.join("links/src")).unwrap();
     let package = crate::package_owners::Package { directory: String::new(), name: "linked".to_owned(), depends: Vec::new(), develops: Vec::new(), offers: vec!["./links/*/entry.ts".to_owned()] };
     let counted = std::collections::HashMap::from([("src/entry.ts", 0)]);
-    let resolvers = crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None);
-    assert_eq!(super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &resolvers), vec![vec![0]]);
+    let notes = crate::orient_map_inputs::Notes::new(&fixture.0, false, None, crate::resolve::Tsconfig::Auto);
+    let declared = super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &notes, |_| true);
+    assert_eq!(declared.into_iter().map(|declared| declared.unwrap().entries).collect::<Vec<_>>(), vec![vec![0]]);
 }
 
 #[test]
@@ -217,8 +219,9 @@ fn a_wildcard_keeps_output_declared_above_its_package() {
     std::fs::write(root.join("packages/a/src/foo.ts"), "export const value = 1;").unwrap();
     let package = crate::package_owners::Package { directory: "packages/a".to_owned(), name: "a".to_owned(), depends: Vec::new(), develops: Vec::new(), offers: vec!["./dist/*.js".to_owned()] };
     let counted = std::collections::HashMap::from([("packages/a/src/foo.ts", 0)]);
-    let resolvers = crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None);
-    assert_eq!(super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &resolvers), vec![vec![0]]);
+    let notes = crate::orient_map_inputs::Notes::new(&fixture.0, false, None, crate::resolve::Tsconfig::Auto);
+    let declared = super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &notes, |_| true);
+    assert_eq!(declared.into_iter().map(|declared| declared.unwrap().entries).collect::<Vec<_>>(), vec![vec![0]]);
 }
 
 #[test]
@@ -231,8 +234,9 @@ fn a_wildcard_keeps_a_root_dirs_redirect_through_a_missing_parent() {
     std::fs::write(root.join("src/foo.ts"), "export const value = 1;").unwrap();
     let package = crate::package_owners::Package { directory: String::new(), name: "redirected".to_owned(), depends: Vec::new(), develops: Vec::new(), offers: vec!["./missing/*.ts".to_owned()] };
     let counted = std::collections::HashMap::from([("src/foo.ts", 0)]);
-    let resolvers = crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Named(root.join("tsconfig.json")), None);
-    assert_eq!(super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &resolvers), vec![vec![0]]);
+    let notes = crate::orient_map_inputs::Notes::new(&fixture.0, false, None, crate::resolve::Tsconfig::Named(root.join("tsconfig.json")));
+    let declared = super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &notes, |_| true);
+    assert_eq!(declared.into_iter().map(|declared| declared.unwrap().entries).collect::<Vec<_>>(), vec![vec![0]]);
 }
 
 #[test]
