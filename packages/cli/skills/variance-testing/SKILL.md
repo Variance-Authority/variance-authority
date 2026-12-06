@@ -98,8 +98,17 @@ cites no line inside itself, ran over another text than the checkout holds,
 fails an attempt as a pin, passes as a red test, or whose record does not say
 how it ended is rejected with that one reason. A data-driven
 case is rejected as citing no line: its body cannot be placed, so the line
-cannot be checked. An id another test of the package already enters is refused:
-no test closes a region another test of its package already runs.
+cannot be checked. A rejection exits `1`, an acceptance `0`.
+
+The gate asks one question of two records: was the region unguarded on the
+mainline record your checkout's record was laid on, and does the test enter it
+and end as its move requires on your own record? A region a test of its
+package entered on that base is rejected as `guarded`, exit `1`: the change
+found it guarded. A claim is refused, exit `2`, when a suite's record names no
+base this machine keeps, a suite asked could not be read, or the base does not
+say how the region stood, since whether it was unguarded before is then not
+known. Your edits count as the change whether or not you committed them. Every test you add to one
+region is judged alike, whichever you ask about first.
 
 ```bash
 variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:cart > removes the last item" --cites <test file>:<line>
@@ -124,8 +133,8 @@ Beside `grow` and `grow --closes`, the process reads:
 | Signal | Move | Gate |
 |---|---|---|
 | A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
-| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` refuses an id an own test already runs, so break a line of the region the pin is for, see its cited assertion fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
-| A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test already enters, which the gate refuses, the run fails at the assertion that states the behaviour. The edit then makes it pass |
+| A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` rejects a region an own test entered on the base as `guarded`, so break a line of the region the pin is for, see its cited assertion fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
+| A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test entered on the base, which the gate rejects as `guarded`, the run fails at the assertion that states the behaviour. The edit then makes it pass |
 | A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
 | No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
 

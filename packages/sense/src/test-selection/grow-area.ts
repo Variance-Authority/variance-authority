@@ -185,18 +185,27 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   return areaOf(readings, ask).area;
 }
 
+/** {@link areaOf}'s answer: the area, and every region it says by id, folded parts apart. */
+export interface GrowAreaOf {
+  readonly area: GrowArea;
+  readonly regions: ReadonlyMap<string, GrowRegion>;
+  readonly parts: ReadonlyMap<string, GrowRegion>;
+}
+
 /**
  * {@link growArea}, and every region it says, guarded or not, by the id
  * {@link growId} gives its row: the role a region to read has is not output,
- * and `grow --closes` reads it here.
+ * and `grow --closes` reads it here. `parts` says each region folded into
+ * another as it would stand as a row of its own, by its id. `framing` frames
+ * the rows as `joinedRows` does: another record's ids name them, in its lines.
  */
-export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readonly area: GrowArea; readonly regions: ReadonlyMap<string, GrowRegion> } {
+export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: readonly GrowReading[] = []): GrowAreaOf {
   const packageOf = (file: string): GrowPackage => ask.packages.get(file) ?? NO_PACKAGE;
   const own = (test: ExecutionTest, file: string): boolean => packageOf(test.file).home === packageOf(file).home;
   // No scope named is no narrowing: the change touched what the readings say, and with no change named, nothing.
   const scopes = ask.functions === undefined || ask.functions.length === 0 ? undefined : ask.functions;
   const changed = scopes !== undefined || readings.some((reading) => reading.touched !== undefined);
-  const { all, recorded, files, measured, frames } = joinedRows(readings);
+  const { all, recorded, files, measured, frames } = joinedRows(readings, framing);
   for (const row of all) Object.assign(row, standingOf(row.record!, row, own));
   const unnamed = touch(all, scopes);
 
@@ -227,7 +236,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
   ])];
   const regions = new Map<string, GrowRegion>();
   const unaddressed: { file: string; reason: string }[] = [];
-  const said = kept.map((row) => {
+  const sayRow = (row: Row) => {
     const role: GrowRole = touchedRow(row) ? 'touched' : row.callers!.some((test) => cases.has(declaredCaseKey(test))) ? 'neighbour' : 'area';
     const foreign = row.callers!.filter((test) => !own(test, row.file));
     const base = {
@@ -236,7 +245,6 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     };
     if (row.kind === 'to-read') {
       const mine = row.callers!.filter((test) => own(test, row.file));
-      regions.set(growId(row.file, row.key), { ...base, own: mine.length });
       return { region: { ...base, own: mine.length }, home: false, module: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
@@ -256,9 +264,11 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
       // With no change named nothing is about to change, so a test written for the region passes now: a pin.
       ...(unobserved === undefined ? { move: role === 'touched' ? 'red' : role === 'neighbour' || !changed ? 'pin' : 'none' } : { move: 'expose', unobserved }),
     };
-    regions.set(region.id!, region);
     return { region, home: homes.has(packageOf(row.file).home), module: modules.has(row.file), cited: [] };
-  });
+  };
+  const said = kept.map(sayRow);
+  for (const [at, one] of said.entries()) regions.set(growId(kept[at]!.file, kept[at]!.key), one.region);
+  const parts = new Map([...into.values()].flat().map((part) => [growId(part.file, part.key), sayRow(part).region]));
 
   const unguarded = said.filter((one) => one.region.kind !== 'to-read').sort((a, b) =>
     Number(a.region.kind === 'unknown') - Number(b.region.kind === 'unknown') || Number(b.home) - Number(a.home)
@@ -297,13 +307,13 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk): { readon
     tests: [...tests.values()],
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
-    unplaced: scopes === undefined ? unplacedOf(readings, frames) : [],
+    unplaced: scopes === undefined ? unplacedOf([...framing, ...readings], frames) : [],
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions };
+  return { area, regions, parts };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */

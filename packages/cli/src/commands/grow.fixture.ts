@@ -1,9 +1,10 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { digestString } from '@variance-authority/core/format';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { join } from 'node:path';
+import { cacheRootFor, commitRunsFile, encodeAsSetExecutionIndex, encodeExecutionIndex, mainlineReadRoot, testCoverageFile, writeFetchedMainline, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -11,6 +12,7 @@ import { oneRun } from './covering-record.fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 import { layAttempts } from '../../../sense/src/test-selection/attempts-kept.js'; // sense publishes no writer of attempts
 import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
+import { writeOwnLayer } from '../../../sense/src/test-selection/own-layer.js'; // sense publishes no writer of the ledger
 
 /**
  * A two-package checkout whose `unit` record holds package a's `pay.ts`:
@@ -75,14 +77,30 @@ export interface GrowCheckout {
   readonly payTest?: string;
   /** Every record keeps attempts: those of these whose case its index holds, by the index's id; absent, no record kept any. */
   readonly attempts?: readonly RecordedAttempt[];
-  /** A second commit writing `pay` as its text and adding the files `add` names, and the suites recorded at it; every record then names the commit it was made at. */
-  readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly suites: Readonly<Record<string, GrowIndex>> };
+  /**
+   * A second commit writing `pay` as its text, adding the files `add` names and removing those `drop` names, and the
+   * suites recorded at it; every record then names the commit it was made at.
+   */
+  readonly later?: { readonly pay: string; readonly add?: Readonly<Record<string, string>>; readonly drop?: readonly string[]; readonly suites: Readonly<Record<string, GrowIndex>> };
   /**
    * The text every record's run ran over of each file named, by the digest its snapshot gives it as an instrumented
-   * module, as a run over uncommitted edits records it; the checkout holds each text uncommitted when `uncommitted`.
+   * module and its runs record, when one is written, gives the run, as a run over uncommitted edits records it; the
+   * checkout holds each text uncommitted when `uncommitted`.
    */
   readonly ranOver?: Readonly<Record<string, string>>;
   readonly uncommitted?: true;
+  /**
+   * The mainline's record every suite's record was laid on, kept where a fetch keeps it at the first commit and named
+   * in a ledger beside each record; absent or `null`, no record names one.
+   */
+  readonly base?: GrowIndex | null;
+  /** The mainline's record the suites named here were laid on, in place of {@link base}. */
+  readonly bases?: Readonly<Record<string, GrowIndex>>;
+  /**
+   * How {@link base} is laid: pinned as a partial run's, for every suite or those named, named and not kept, or not
+   * named beside the suites in `bare`.
+   */
+  readonly laid?: { readonly partial?: true | readonly string[]; readonly unkept?: true; readonly bare?: readonly string[] };
 }
 
 /** The record's index: case 0 is package a's `charges`, case 1 package b's `uses fee`. */
@@ -136,8 +154,10 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
       file, sourceDigest: digestString(text), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module' as const, digest: `block:${file}`, name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: [] }],
     }));
-    const record = async (suite: string, index: GrowIndex, commit: string | undefined) => {
-      const file = testCoverageFile(at, options.undeclared === true ? {} : { suite });
+    // The runs record says the same texts the record's modules do, so a run over uncommitted edits is dated over them.
+    const ranTexts = Object.fromEntries(Object.entries(options.ranOver ?? {}).map(([file, text]) => [file, digestString(text)]));
+    const record = async (suite: string, index: GrowIndex, commit: string | undefined, laid?: string) => {
+      const file = laid ?? testCoverageFile(at, options.undeclared === true ? {} : { suite });
       await mkdir(dirname(file), { recursive: true });
       // The set spelling records no depth, so a record with one is written in the row spelling.
       const cases = index.modules.some((module) => module.blocks.some((one) => one.crossings.some((crossing) => crossing.distance !== 0)))
@@ -149,18 +169,42 @@ export function growFixture(): { readonly checkout: (options?: GrowCheckout) => 
         ...(options.attempts === undefined ? {} : { attempts: layAttempts(undefined, undefined, [{ attempts: options.attempts.filter((row) => index.tests.some((test) => test.id === row.case)), ran: index.tests.map((test) => test.id) }], cases) }),
       });
       if (options.ran === true && commit !== undefined) {
-        await writeFile(commitRunsFile(file), JSON.stringify({ commit, ...oneRun(new Date().toISOString(), [...new Set(index.tests.map((test) => test.file))]) }));
+        await writeFile(commitRunsFile(file), JSON.stringify({ commit, ...oneRun(new Date().toISOString(), [...new Set(index.tests.map((test) => test.file))], ranTexts) }));
       }
     };
     const head = () => git('rev-parse', 'HEAD').trim();
     const first = options.unreadCommit === true ? 'f'.repeat(40) : options.later === undefined && options.ran !== true ? undefined : head();
-    for (const [suite, index] of Object.entries(suites)) if (index !== null) await record(suite, index, first);
+    const milestone = head();
+    const laidOn = async (suite: string): Promise<void> => {
+      const base = options.bases?.[suite] ?? options.base;
+      if (base === undefined || base === null || options.laid?.bare?.includes(suite) === true) return;
+      const cache = cacheRootFor(at);
+      const named = options.laid?.partial;
+      const partial = named === true || named?.includes(suite) === true ? { partial: true as const } : {};
+      if (options.laid?.unkept === true) {
+        // Checkouts made in the same second share their commit, and with it the cache another one kept the record in.
+        await rm(join(mainlineReadRoot(cache, suite), milestone), { recursive: true, force: true });
+      } else {
+        await record(suite, base, milestone, join(mainlineReadRoot(cache, suite), milestone, 'coverage.bin'));
+        await writeFetchedMainline(cache, suite, { mainline: 'main', commit: milestone, fetched: new Date().toISOString(), ...partial });
+      }
+      await writeOwnLayer(testCoverageFile(at, { suite }), { pinned: { mainline: 'main', commit: milestone, ...partial }, ran: [] });
+    };
+    for (const [suite, index] of Object.entries(suites)) {
+      if (index === null) continue;
+      await record(suite, index, first);
+      await laidOn(suite);
+    }
     if (options.later !== undefined) {
       await write('packages/a/src/pay.ts', options.later.pay);
       for (const [file, text] of Object.entries(options.later.add ?? {})) await write(file, text);
+      for (const file of options.later.drop ?? []) git('rm', '--quiet', file);
       git('add', '.');
       git('commit', '--quiet', '-m', 'later');
-      for (const [suite, index] of Object.entries(options.later.suites)) await record(suite, index, head());
+      for (const [suite, index] of Object.entries(options.later.suites)) {
+        await record(suite, index, head());
+        await laidOn(suite);
+      }
     }
     if (options.refundEdited === true) {
       await write('packages/a/src/pay.ts', PAY.replace('  return -amount;', '  return 0 - amount;'));
