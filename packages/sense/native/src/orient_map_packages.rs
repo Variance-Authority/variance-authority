@@ -40,6 +40,9 @@ pub(super) struct Repackaged {
     pub(super) paths: Vec<String>,
     /// Packages, at their positions now, that lost a file to another.
     pub(super) left: Vec<u32>,
+    /// The directories of the packages that came or went, or offer other
+    /// than they did: what each package's entries resolve to may move under them.
+    pub(super) offering: Vec<String>,
 }
 
 /// Read each moved manifest, `(path, listed now)`, again; renumber the
@@ -48,7 +51,7 @@ pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapsho
     let position: HashMap<String, usize> = state.manifests.iter().enumerate().map(|(at, package)| (package.directory.clone(), at)).collect();
     let mut kept: Vec<Option<Package>> = std::mem::take(&mut state.manifests).into_iter().map(Some).collect();
     let (mut came, mut directories, mut names) = (Vec::new(), Vec::new(), HashSet::new());
-    let (mut declared, mut offers) = (false, false);
+    let (mut declared, mut offering) = (false, Vec::new());
     for (path, listed) in changed {
         let directory = parent(path);
         let read = if *listed { crate::package_owners::package(path, &std::fs::read(Path::new(root).join(path)).map_err(|_| Refused::Unread)?) } else { None };
@@ -69,16 +72,19 @@ pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapsho
                     names.insert(read.name.clone());
                     names.insert(std::mem::take(&mut was.name));
                 }
-                offers |= read.offers != was.offers;
+                if read.offers != was.offers {
+                    offering.push(directory.to_owned());
+                }
                 declared |= read.depends != was.depends || read.develops != was.develops;
                 *was = read;
             }
         }
     }
-    if directories.is_empty() && names.is_empty() && !offers {
+    if directories.is_empty() && names.is_empty() && offering.is_empty() {
         state.manifests = kept.into_iter().map(|package| package.expect("no package went")).collect();
         return Ok(Redeclared { declared, packages: None });
     }
+    offering.extend(directories.iter().cloned());
     let left = renumber(state, kept, came, &directories);
     let mut paths: Vec<String> = Vec::new();
     for directory in &directories {
@@ -89,7 +95,7 @@ pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapsho
     paths.extend(naming(layers, &names));
     paths.sort_unstable_by(|a, b| code_unit(a, b));
     paths.dedup();
-    Ok(Redeclared { declared: true, packages: Some(Repackaged { paths, left }) })
+    Ok(Redeclared { declared: true, packages: Some(Repackaged { paths, left, offering }) })
 }
 
 /// `directory` as the prefix of every path under it; `''` at the root.

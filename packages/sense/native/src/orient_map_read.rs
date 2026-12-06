@@ -25,7 +25,6 @@ use crate::orient_map_tables::{bare, package_of, table, Context};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{parent, Package};
 use crate::orient_map_inputs::{start, Start};
-use crate::resolve::Resolvers;
 
 /// One package: a manifest with a name. A second manifest declaring a name
 /// already taken keeps its place, not its name: `name (directory)`.
@@ -153,7 +152,7 @@ pub(crate) fn read(
     root: &str,
     layers: &[Layer],
     listed: Option<&[String]>,
-    resolvers: &Resolvers,
+    notes: &crate::orient_map_inputs::Notes,
     made: impl FnOnce() -> HashSet<String>,
 ) -> Read {
     let beside_them;
@@ -161,7 +160,7 @@ pub(crate) fn read(
         Some(paths) => paths,
         None => { beside_them = beside(root, fold(layers).keys().copied()); &beside_them }
     };
-    finish(layers, start(root, layers, paths, resolvers), made).0
+    finish(layers, start(root, layers, paths, notes), made).0
 }
 
 /// The expensive request and closure reading starts only after the independent
