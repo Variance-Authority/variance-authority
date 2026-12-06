@@ -4,10 +4,19 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use crate::read_any::{language_of, Language};
 use crate::specifier::{is_relative, request_of};
+use crate::tree::stem_key;
 
-/// The directories every request named, lexically, and the
-/// directory each settled edge landed in — sorted by code unit, once each.
+/// What every request named, lexically, and where each settled edge landed —
+/// sorted by code unit, once each.
+///
+/// A module or a stylesheet asks a directory for one name, so it witnesses
+/// that name's stem there ([`stem_key`]) rather than the whole directory: only
+/// an entry sharing the stem can answer it. A request naming a directory asks
+/// it for its manifest and its index, Sass's partial index too, and witnesses
+/// those stems. Other languages read a directory whole — a Java package, a
+/// Swift target — and keep the directory, as the repository root does.
 pub fn witnesses_of<'a>(
     file: &str,
     requests: impl IntoIterator<Item = &'a str>,
@@ -16,13 +25,26 @@ pub fn witnesses_of<'a>(
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
+    let stems = matches!(language_of(file), Some(Language::Module | Language::Style) | None);
+    let named = |at: &str| -> String {
+        if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
+    };
     let mut found = BTreeSet::new();
     let mut candidate = |path: &str| {
         let Some(at) = within(path) else { return };
-        if directories.contains(&at) {
-            found.insert(Ordered(at.clone()));
+        let at = at.as_str();
+        if at.is_empty() {
+            found.insert(Ordered(String::new()));
+            return;
         }
-        found.insert(Ordered(parent(&at)));
+        if directories.contains(at) {
+            if stems {
+                found.extend(DIRECTORY_STEMS.iter().map(|name| Ordered(stem_key(at, name))));
+            } else {
+                found.insert(Ordered(at.to_owned()));
+            }
+        }
+        found.insert(Ordered(named(at)));
     };
     for value in requests {
         let Some(request) = request_of(value) else { continue };
@@ -35,10 +57,14 @@ pub fn witnesses_of<'a>(
         candidate(path);
     }
     for edge in edges {
-        found.insert(Ordered(parent(edge)));
+        found.insert(Ordered(named(edge)));
     }
     found.into_iter().map(|Ordered(value)| value).collect()
 }
+
+/// What a module or stylesheet resolver asks a directory for: `package.json`,
+/// `index` with an extension, and Sass's `_index`.
+const DIRECTORY_STEMS: [&str; 3] = ["_index", "index", "package"];
 
 /// A string ordered as JavaScript's default `sort` orders it.
 #[derive(PartialEq, Eq)]
@@ -62,13 +88,20 @@ fn parent(path: &str) -> String {
     if at == "." || at == "/" { String::new() } else { at.to_owned() }
 }
 
+/// A path's last segment.
+fn basename(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 /// A repository-relative path, or nothing when it names something outside.
+/// `./button/` names the directory `./button` does.
 fn within(path: &str) -> Option<String> {
     let normalized = normalize(path);
+    let normalized = normalized.trim_end_matches('/');
     if normalized == "." || normalized.is_empty() {
         return Some(String::new());
     }
-    (!(normalized.starts_with("../") || normalized == "..")).then_some(normalized)
+    (!(normalized.starts_with("../") || normalized == "..")).then(|| normalized.to_owned())
 }
 
 /// Node's `path.posix.dirname`.

@@ -149,8 +149,10 @@ describe('a configuration edit, warm', () => {
     await at.write('packages/app/tsconfig.json', json({ extends: '../../tsconfig.paths.json' }));
     at.commit();
 
-    // The new file moves the root's listing, and only what witnessed it is read again.
-    expect(await at.update()).toBe(2);
+    // The new files move the root's listing and `packages/app`'s, but only
+    // under the stem `tsconfig`, which no request asked for: nothing
+    // is resolved again, and the configuration's digest answers for the rest.
+    expect(await at.update()).toBe(0);
     const { warm, cold } = await at.answers();
     expect(warm).toEqual(cold);
   });
@@ -224,6 +226,35 @@ describe('a configuration edit, warm', () => {
     const unmapped = (records: unknown): unknown =>
       (records as { file: string }[]).filter((record) => record.file !== 'packages/app/src/other.ts');
     expect(unmapped(warm)).toEqual(unmapped(cold));
+  });
+
+  it('reads only the added file again when nothing names it, though its directory is imported from', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/extra.ts', 'export const extra = 5;\n');
+    await at.write('packages/lib/src/extra.ts', 'export const extra = 6;\n');
+    at.commit();
+
+    // `main.ts` asks `packages/app/src` for `other` and `other.ts` lands in `packages/lib/src` as `util`:
+    // neither asked for `extra`, so only the two new files are read.
+    expect(await at.update()).toBe(2);
+    const { warm, cold } = await at.answers();
+    expect(warm).toEqual(cold);
+  });
+
+  it('resolves an importer again when a file appears under the name it asked for, beside the directory it landed in', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/widget/index.ts', 'export const widget = 7;\n');
+    await at.write('packages/app/src/pad.ts', "import pad from 'left-pad';\nimport { widget } from './widget';\nexport const padded = pad(widget);\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/widget.ts', 'export const widget = 8;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const pad = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/pad.ts');
+    expect(pad(warm)).toMatchObject({ edges: [{ to: 'packages/app/src/widget.ts' }] });
+    expect(warm).toEqual(cold);
   });
 
   it.todo('names a tsconfig it cannot read, so an import through its mapping is not left stale unseen — needs the alias read to return what it left out (#1528)');

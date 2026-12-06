@@ -32,7 +32,22 @@ fn basename(path: &str) -> &str {
     }
 }
 
-/// Every directory in the tree, named by the entries it holds.
+/// The key a directory's names sharing one stem are digested under: the
+/// directory, a NUL no path holds, and the stem.
+///
+/// A stem is a name lowercased up to its first `.`, so every name a resolver
+/// tries for a request's last segment — its extensions, an extension alias, a
+/// module suffix — shares it, on a filesystem that folds case too.
+pub(crate) fn stem_key(directory: &str, name: &str) -> String {
+    format!("{directory}\0{}", stem(name))
+}
+
+fn stem(name: &str) -> String {
+    name.split('.').next().unwrap_or_default().to_lowercase()
+}
+
+/// Every directory in the tree, named by the entries it holds, and every stem
+/// in it ([`stem_key`]), named by the entries that share it.
 ///
 /// The repository root is the empty string, which is what `witness.ts` spells it
 /// as and what a record's witnesses are compared against.
@@ -64,10 +79,17 @@ pub fn directories(paths: &[String]) -> HashMap<String, String> {
     // and sorting is what the digest wanted anyway.
     members
         .into_par_iter()
-        .map(|(directory, mut held)| {
+        .flat_map_iter(|(directory, mut held)| {
             held.sort_unstable_by(|a, b| order::code_unit(a, b));
             held.dedup();
-            (directory.to_string(), digest::of_string(&held.join("\n")))
+            let mut stems: HashMap<String, Vec<&str>> = HashMap::new();
+            for name in &held {
+                stems.entry(stem(name)).or_default().push(name);
+            }
+            let whole = (directory.to_string(), digest::of_string(&held.join("\n")));
+            std::iter::once(whole).chain(stems.into_iter().map(move |(stem, names)| {
+                (format!("{directory}\0{stem}"), digest::of_string(&names.join("\n")))
+            }))
         })
         .collect()
 }
