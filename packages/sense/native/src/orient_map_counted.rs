@@ -26,7 +26,7 @@ use rayon::prelude::*;
 use super::*;
 use super::part::Refused;
 use crate::order::code_unit;
-use crate::orient_map_inputs::{counted_in, Notes};
+use crate::orient_map_inputs::{counted_in, Inputs, Notes};
 use crate::orient_map_read::{kept_entries, ByPath};
 use crate::orient_map_state::State;
 use crate::package_owners::{nearest, NO_OWNER};

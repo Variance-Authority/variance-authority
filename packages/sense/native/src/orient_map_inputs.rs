@@ -8,10 +8,10 @@ use rayon::prelude::*;
 use crate::chain_lookup::fold;
 use crate::compact::Layer;
 use crate::emitted::{Emitted, Listing};
-use crate::orient_map::Inputs;
 use crate::package_graph::Crossing;
 use crate::package_owners::{owners, shown, NO_OWNER};
 use crate::publication_inputs::{Look, Seen};
+use serde::{Deserialize, Serialize};
 use crate::resolve::{Resolvers, Tsconfig};
 
 pub(crate) struct Start<'a> {
@@ -130,4 +130,25 @@ pub(crate) struct Attributes {
     sources: Vec<String>,
     /// As the noted inputs spell them (`Inputs::attributes_read`).
     read: Vec<String>,
+}
+
+/// What a fold read outside the source facts and the manifests git lists: the
+/// variables git reads, the config the resolvers were made under, and every
+/// question asked of the disk and of git's listing, each with its answer.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Inputs {
+    pub(crate) env: String,
+    pub(crate) tsconfig: String,
+    pub(crate) disk: Vec<crate::publication_inputs::Input>,
+    pub(crate) listed: Vec<crate::publication_inputs::Asked>,
+    /// The spellings the listing listed nothing at, which `listed` leaves out.
+    pub(crate) unlisted_spellings: crate::publication_inputs::Unlisted,
+    /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
+    /// and this for which files they are, which another checkout of the repository may not read.
+    #[serde(default)]
+    pub(crate) attributes: Vec<String>,
+    /// The same files as `disk` spells them, so a keep tells a moved one from
+    /// a file the entries' resolve read; `None` in a basis that did not note them.
+    #[serde(default)]
+    pub(crate) attributes_read: Option<Vec<String>>,
 }

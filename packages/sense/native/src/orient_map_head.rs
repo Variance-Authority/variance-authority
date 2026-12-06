@@ -17,7 +17,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::orient_map::{Inputs, Made, FORMAT};
+use crate::orient_map::{Made, FORMAT};
+use crate::orient_map_inputs::Inputs;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Head {
