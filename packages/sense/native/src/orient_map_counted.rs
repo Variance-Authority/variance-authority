@@ -115,9 +115,9 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     importers.dedup();
     let added: Vec<usize> = added.iter().filter_map(|(path, _)| found(&graph.paths, path)).collect();
 
-    // Resolved when a package offers an entry, or what the last resolve read moved: none offering asks nothing, as the fold does.
-    let offering = !resolving.again.is_empty() || state.manifests.iter().any(|package| !package.offers.is_empty());
-    let resolved = offering.then(|| resolve(state, root, snapshot, &resolving, &by_path, &touched, repackaged.unwrap_or_default()));
+    // Resolved when a package offers an entry, what the last resolve read moved, or a package came or went, so the reads noted are each package's now: none offering asks nothing, as the fold does.
+    let resolves = !resolving.again.is_empty() || repackaged.is_some_and(|directories| !directories.is_empty()) || state.manifests.iter().any(|package| !package.offers.is_empty());
+    let resolved = resolves.then(|| resolve(state, root, snapshot, &resolving, &by_path, &touched, repackaged.unwrap_or_default()));
     let mut entries_moved = false;
     match &resolved {
         Some(Some((entries, _))) => {
@@ -220,22 +220,23 @@ fn directories_of(manifests: &[crate::package_owners::Package]) -> HashMap<&str,
 /// files and the ones git marks output, then those dropped), and the inputs
 /// the fold would note: `None` where it would vouch for none. Only a package
 /// whose entries may have moved is resolved again: one whose reads moved
-/// (`resolving.again`), one that came or whose offers moved (`offering`), one
-/// the kept inputs hold no reads of, and one holding a path in `touched`,
-/// whose count moved. Every other package resolves to what it did, since a
-/// file it does not hold is never its entry and its reads stand; it keeps its
-/// entries and its reads. `None` when no package is resolved again and none
-/// went.
-fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath, touched: &[String], offering: &[String]) -> Option<(Vec<Vec<usize>>, Option<Inputs>)> {
+/// (`resolving.again`), one the kept inputs hold no reads of, one holding a
+/// path in `touched`, whose count moved, and one at or above a directory in
+/// `repackaged`, where a package came, went or moved its offers: a file
+/// changes owner only between a package and the nearest one above it. Every
+/// other package resolves to what it did, since a file it does not hold is
+/// never its entry and its reads stand; it keeps its entries and its reads.
+/// `None` when no package is resolved again and none went.
+fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath, touched: &[String], repackaged: &[String]) -> Option<(Vec<Vec<usize>>, Option<Inputs>)> {
     let kept_reads: HashMap<&str, &crate::orient_map_inputs::Reads> =
         resolving.kept.and_then(|kept| kept.packages.as_ref()).map(|packages| packages.iter().map(|reads| (reads.directory.as_str(), reads)).collect()).unwrap_or_default();
     let mut holding: HashSet<&str> = HashSet::new();
-    for path in touched {
+    for path in touched.iter().chain(repackaged) {
         holding.insert("");
         holding.extend(path.match_indices('/').map(|(at, _)| &path[..at]));
         holding.insert(path);
     }
-    let again: HashSet<&str> = resolving.again.iter().chain(offering).map(String::as_str).collect();
+    let again: HashSet<&str> = resolving.again.iter().map(String::as_str).collect();
     let wanted: Vec<bool> = state.manifests.iter().map(|package| {
         let directory = package.directory.as_str();
         again.contains(directory) || holding.contains(directory) || !kept_reads.contains_key(directory)
@@ -255,8 +256,8 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let checkout = crate::resolve::checkout_root(std::path::Path::new(root));
     let notes = Notes::new(&checkout, true, Some(Arc::clone(&snapshot.files)), resolving.tsconfig.clone());
     let attributes = notes.attributes(root);
-    let offering: Vec<&crate::package_owners::Package> = state.manifests.iter().collect();
-    let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner, &notes, |at| wanted[at]);
+    let packages: Vec<&crate::package_owners::Package> = state.manifests.iter().collect();
+    let declared = crate::orient_map_entries::declared(root, &packages, &counted, &owner, &notes, |at| wanted[at]);
     let (resolved, reads): (Vec<_>, Vec<_>) = declared.into_iter().map(|declared| declared.map_or((Vec::new(), None), |declared| (declared.entries, declared.reads))).unzip();
     let mut entries = kept_entries(resolved, &kept, &state.shown, by_path);
     for (at, entry) in entries.iter_mut().enumerate().filter(|&(at, _)| !wanted[at]) {

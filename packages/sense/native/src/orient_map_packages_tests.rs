@@ -286,3 +286,38 @@ fn an_update_resolves_again_the_entries_of_the_package_whose_reads_moved_and_kee
     assert!(!reads(&index, "packages/ui/ui4").unlisted.holds("packages/ui/ui4/src/missing.ts.tsx"), "ui4's entries were resolved again");
     as_fresh(&scanned, &root, &index);
 }
+
+#[test]
+fn a_package_deleted_inside_one_that_offers_a_pattern_gives_its_files_back_to_its_entries() {
+    let (fixture, root, index, _) = listed("pkg-nested-pattern");
+    wrote(&fixture, &root, "packages/ui/ui1/package.json", r#"{"name": "@t/ui-1", "exports": {"./*": "./src/*.ts"}}"#);
+    // The member's source is a package of its own, so the pattern offers none of it.
+    let manifest = "packages/ui/ui1/src/package.json";
+    let scanned = wrote(&fixture, &root, manifest, r#"{"name": "@t/ui-1-src"}"#);
+    fresh(&scanned, &root, &index);
+
+    std::fs::remove_file(fixture.0.join(manifest)).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+
+    let scanned = wrote(&fixture, &root, manifest, r#"{"name": "@t/ui-1-src"}"#);
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_basis_that_did_not_note_each_packages_reads_is_folded_once() {
+    let (fixture, root, index) = listed_with_a_main("pkg-reads-absent");
+    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
+    let mut basis = crate::orient_map_head::basis(&index, &head).unwrap();
+    basis.inputs.as_mut().unwrap().packages = None;
+    crate::orient_map_head::write_basis(&index, head.basis.as_deref().unwrap(), &basis).unwrap();
+    let scanned = wrote(&fixture, &root, "packages/ui/ui1/src/index.ts", "export const make = 2;\n");
+
+    let upgraded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((upgraded.kept, upgraded.derived), (false, None), "{}", upgraded.line);
+    assert!(upgraded.line.contains("each package's entries read"), "{}", upgraded.line);
+    assert!(reads(&index, "packages/ui/ui4").disk.len() + reads(&index, "packages/ui/ui4").listed.len() > 0, "the fold noted ui4's reads");
+}
