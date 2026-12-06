@@ -268,14 +268,16 @@ impl Emitted {
 
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
-        let known = self.known_now(path);
-        self.saw(path, 'k', || format!("{known:?}"));
+        let (known, unlisted) = self.known_now(path);
+        self.saw_known(path, known, unlisted);
         known
     }
 
-    fn known_now(&self, path: &Path) -> Option<Known> {
-        let (root, listing) = self.listed.as_ref()?;
-        listing.known(path.strip_prefix(root).ok()?)
+    /// The listing's answer at `path`, with its spelling when git lists
+    /// nothing there nor any file above it.
+    fn known_now(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        let Some((root, listing)) = self.listed.as_ref() else { return (None, None) };
+        path.strip_prefix(root).map_or((None, None), |path| listing.known_or_unlisted(path))
     }
 
     /// A path's metadata, links followed: from the listing, or the disk.
@@ -323,15 +325,16 @@ impl Emitted {
 
     /// Whether git vouches the path is a regular file.
     pub fn vouched(&self, path: &Path) -> bool {
-        let vouched = self.vouched_now(path);
-        self.saw(path, 'v', || vouched.to_string());
+        let (vouched, unlisted) = self.vouched_now(path);
+        self.saw_vouched(path, vouched, unlisted);
         vouched
     }
 
-    fn vouched_now(&self, path: &Path) -> bool {
-        self.listed
-            .as_ref()
-            .is_some_and(|(root, listing)| path.strip_prefix(root).is_ok_and(|rest| listing.is_file(rest)))
+    /// Whether git vouches the path is a regular file, with its spelling
+    /// when git lists nothing at it.
+    fn vouched_now(&self, path: &Path) -> (bool, Option<String>) {
+        let Some((root, listing)) = self.listed.as_ref() else { return (false, None) };
+        path.strip_prefix(root).map_or((false, None), |path| listing.vouched_or_unlisted(path))
     }
 
     /// The layouts the `tsconfig*.json` files of a package directory declare,

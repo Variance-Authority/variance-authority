@@ -83,8 +83,39 @@ impl Listing {
     }
 
     /// What is at a path under the root, or `None` where the disk answers:
-    /// a path git does not list may be there all the same.
-    pub(crate) fn known(&self, path: &Path) -> Option<Known> {
+    /// a path git does not list may be there all the same. With it, the
+    /// path's spelling when the answer is `None` because git lists nothing at
+    /// it nor any file above it: then only a path git lists later, there or
+    /// above, answers otherwise.
+    pub(crate) fn known_or_unlisted(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        let Some(spelled) = self.spelling(path) else { return (None, None) };
+        if let Some(&at) = self.files.get(&spelled) {
+            return (self.regular(at).then_some(Known::File), None);
+        }
+        if self.real.contains(&spelled) {
+            return (Some(Known::Directory), None);
+        }
+        // Git keeps nothing beneath a regular file it lists. Files and
+        // directories are apart in the listing, so the first directory above
+        // holds no file over it.
+        let mut above = spelled.as_str();
+        while let Some((parent, _)) = above.rsplit_once('/') {
+            if self.real.contains(parent) {
+                break;
+            }
+            if let Some(&at) = self.files.get(parent) {
+                return (self.regular(at).then_some(Known::Absent), None);
+            }
+            above = parent;
+        }
+        (None, Some(spelled))
+    }
+
+    /// A path under the root spelled as git lists it, `/` between its parts,
+    /// where [`Self::known_or_unlisted`] asks the listing about it: not where git did not
+    /// answer for the tree, nor beneath `node_modules` or `.git`, nor a part
+    /// outside ASCII.
+    pub(crate) fn spelling(&self, path: &Path) -> Option<String> {
         // An empty listing is git that did not answer, not an empty checkout.
         if !self.real.contains("") {
             return None;
@@ -101,37 +132,21 @@ impl Listing {
             }
             spelled.push_str(part);
         }
-        if let Some(&at) = self.files.get(&spelled) {
-            return self.regular(at).then_some(Known::File);
-        }
-        if self.real.contains(&spelled) {
-            return Some(Known::Directory);
-        }
-        // Git keeps nothing beneath a regular file it lists.
-        let mut above = spelled.as_str();
-        while let Some((parent, _)) = above.rsplit_once('/') {
-            if self.real.contains(parent) {
-                return None;
-            }
-            if let Some(&at) = self.files.get(parent) {
-                return self.regular(at).then_some(Known::Absent);
-            }
-            above = parent;
-        }
-        None
+        Some(spelled)
     }
 
     fn regular(&self, at: u32) -> bool {
         self.regular.get(at as usize).copied().unwrap_or(false)
     }
 
-    /// Whether git lists a file or a directory at a spelling `asked` holds,
-    /// or did not answer for the tree.
-    pub(crate) fn lists_any(&self, asked: impl Fn(&str) -> bool + Sync + Send) -> bool {
+    /// Whether git lists a file or a directory that `asked` holds, asked of
+    /// each spelling with whether git lists it as a file, or did not answer
+    /// for the tree.
+    pub(crate) fn lists_any(&self, asked: impl Fn(&str, bool) -> bool + Sync + Send) -> bool {
         if !self.real.contains("") {
             return true;
         }
-        self.files.par_iter().map(|(path, _)| path.as_str()).chain(self.real.par_iter().map(String::as_str)).any(asked)
+        self.files.par_iter().any(|(path, _)| asked(path, true)) || self.real.par_iter().any(|path| asked(path, false))
     }
 
     /// What git lists at a path spelled from the root, `/` between its
@@ -146,18 +161,25 @@ impl Listing {
         Some(if self.real.contains(spelled) { Entry::Directory } else { Entry::Unlisted })
     }
 
-    /// Whether git vouches the path is a regular file. A symbolic link is a
-    /// blob as well, and may name a directory.
-    pub(crate) fn is_file(&self, path: &Path) -> bool {
+    /// Whether git vouches the path is a regular file, with its spelling
+    /// when git lists nothing at it: then only a path git lists later there
+    /// vouches otherwise. A symbolic link is a blob as well, and may name a
+    /// directory.
+    pub(crate) fn vouched_or_unlisted(&self, path: &Path) -> (bool, Option<String>) {
         let mut spelled = String::new();
         for part in path.components() {
-            let Component::Normal(part) = part else { return false };
-            let Some(part) = part.to_str() else { return false };
+            let Component::Normal(part) = part else { return (false, None) };
+            let Some(part) = part.to_str() else { return (false, None) };
             if !spelled.is_empty() {
                 spelled.push('/');
             }
             spelled.push_str(part);
         }
-        self.files.get(&spelled).is_some_and(|&at| self.regular(at))
+        if let Some(&at) = self.files.get(&spelled) {
+            return (self.regular(at), None);
+        }
+        // An empty listing is git that did not answer, not an empty checkout.
+        let unlisted = self.real.contains("") && !self.real.contains(&spelled);
+        (false, unlisted.then_some(spelled))
     }
 }

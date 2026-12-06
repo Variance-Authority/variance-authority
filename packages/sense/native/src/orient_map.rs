@@ -29,7 +29,7 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 11;
+pub(crate) const FORMAT: u32 = 12;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
