@@ -62,7 +62,7 @@ describe('a cold closure held by the addon', () => {
       expect(held.publish(path, [])).toBeNull();
       const indexed = (await openSourceIndexFile(path)).stored.records.get('src/app.ts');
       expect(indexed?.record.edges).toEqual([{ to: 'src/button.ts', kind: 'type' }]);
-      expect(indexed?.witnesses).toEqual(['src']);
+      expect(indexed?.witnesses).toEqual(['src\0button', 'src\0package']);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

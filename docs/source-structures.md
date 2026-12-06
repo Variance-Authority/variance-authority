@@ -183,8 +183,8 @@ of immutable **segments** behind one manifest.
 | parse cache | content digest, and the parse settings the name selects | requests, exports, declared names, and why the request list may be short | in memory, persisted |
 | record cache | repository-relative path | one record | in memory, persisted |
 | config digest | none, one per generation | digest of the resolver options the caller chose | every segment; read from the newest |
-| directory map | repository-relative directory | digest of its entry names | every segment |
-| witness list | repository-relative path | the directories one record's specifiers could have been answered from | beside each record row |
+| directory map | repository-relative directory, and a directory with a stem | digest of its entry names, or of those sharing the stem | every segment |
+| witness list | repository-relative path | the names, and the directories read whole, one record's specifiers could have been answered from | beside each record row |
 | immutable log | segment position, oldest to newest | one encoded layer of both maps | the manifest plus its segment directory |
 | relations graph | node id, an integer | typed adjacency in both directions | in memory, per run |
 
@@ -274,7 +274,7 @@ differently.
 the digest the scan now has for that path, and the tree shape the record was
 built under must still answer for it. Opening the index empties the available
 record map when the configuration digest differs, deletes individual records
-whose witness directories changed, and returns a record only when its digest
+whose witnesses changed, and returns a record only when its digest
 matches.
 
 **The configuration digest.** A digest of one text: a version line, the
@@ -284,14 +284,24 @@ a configuration file is keyed like any other file, by its own record. Building i
 is O(1).
 
 **Directories.** The path set is bucketed into one entry-name set per directory
-and each sorted set digested, in O(n) over path segments. Comparing two such maps
-is the symmetric difference, O(k). On the 41,171-path tree, k is about 1,500. On
-Kibana's 125,804 paths, k, the number of directories, is 29,589.
+and each sorted set digested, in O(n) over path segments. Each directory's
+names are digested again by stem — a name lowercased up to its first `.` — so
+`button.ts`, `Button.tsx` and `button.module.css` share one key, and `card.ts`
+has its own. Comparing two such maps
+is the symmetric difference, O(k), where k counts both kinds of key: one per
+directory and one per stem in it.
 
-**Witnesses.** Each record lists the repository-relative directories that could
-have answered its specifiers: for `./x` from `D`, `D` and `D/x` when `D/x` is a
-directory; for a resolved edge, the directory the answer sits in; for an import
-using project mappings, the substitutions its `paths` and `baseUrl` allow. They
+**Witnesses.** Each record lists what could have answered its specifiers: for
+`./x` from `D`, the stem `x` in `D`, a stylesheet's `_x` too, and the stems
+`index` and `package` in `D/x` when `D/x` is a directory, a stylesheet's
+`_index` too, and, when a `package.json` there sends the lookup further, each
+path the resolver tried; for a resolved edge, its own stem and the `package`
+stem where it sits, and, on a directory's main file, that directory's stems and
+its name in its parent; for an import using project mappings, the same for each
+substitution its `paths` and `baseUrl` allow. A file added beside `x.ts` under
+another stem moves none of them. A language whose resolver reads a directory
+whole — a Java package, a Swift target — witnesses the directory, as a request
+naming the repository root does. They
 are derived from the request rather than from the answer, because a request that
 resolves to nothing is the one that starts resolving when a file appears.
 An unreadable project can therefore leave a mapped target out of this list.

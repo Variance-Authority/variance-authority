@@ -257,11 +257,34 @@ impl ResolverImpl {
         file: P,
         specifier: &str,
     ) -> Result<Resolution, ResolveError> {
-        self.resolve_file_impl(file.as_ref(), specifier)
+        self.resolve_file_impl(file.as_ref(), specifier, None)
     }
 
-    fn resolve_file_impl(&self, path: &Path, specifier: &str) -> Result<Resolution, ResolveError> {
+    /// [`Self::resolve_file`], collecting into `resolve_context` the files it
+    /// read and the paths it found missing, as [`Self::resolve_with_context`] does.
+    ///
+    /// # Errors
+    ///
+    /// * See [`Self::resolve_file`]
+    pub fn resolve_file_with_context<P: AsRef<Path>>(
+        &self,
+        file: P,
+        specifier: &str,
+        resolve_context: &mut ResolveContext,
+    ) -> Result<Resolution, ResolveError> {
+        self.resolve_file_impl(file.as_ref(), specifier, Some(resolve_context))
+    }
+
+    fn resolve_file_impl(
+        &self,
+        path: &Path,
+        specifier: &str,
+        resolve_context: Option<&mut ResolveContext>,
+    ) -> Result<Resolution, ResolveError> {
         let mut ctx = Ctx { resolve_file: true, ..Ctx::default() };
+        if resolve_context.is_some() {
+            ctx.init_file_dependencies();
+        }
         let Some(dir) = path.parent() else {
             return Err(Self::invalid_resolve_file_path_error(path));
         };
@@ -270,7 +293,16 @@ impl ResolverImpl {
         // caller's fallback to answer only until another resolver filled the
         // shared cell with `None`.
         let tsconfig = self.find_tsconfig(path).ok().flatten();
-        self.resolve_tracing(dir, specifier, tsconfig.as_deref(), &mut ctx)
+        let result = self.resolve_tracing(dir, specifier, tsconfig.as_deref(), &mut ctx);
+        if let Some(resolve_context) = resolve_context {
+            if let Some(deps) = &mut ctx.file_dependencies {
+                resolve_context.file_dependencies.extend(deps.drain(..));
+            }
+            if let Some(deps) = &mut ctx.missing_dependencies {
+                resolve_context.missing_dependencies.extend(deps.drain(..));
+            }
+        }
+        result
     }
 
     #[cold]

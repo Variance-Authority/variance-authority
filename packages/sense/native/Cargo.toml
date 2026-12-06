@@ -130,11 +130,14 @@ zstd = "0.14"
 # same map during a cold scan. The vendored copy shares the map and its built
 # form. It also keeps a tsconfig that failed to load per path, as upstream
 # keeps one that loaded, so an unbootstrapped monorepo stops re-reading a
-# broken config for every file (216k reads of 1,585 configs on Kibana).
-# Resolution answers are the upstream ones; both deltas are re-applied on an
-# upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`).
-# TODO: drop the patch once upstream shares an inherited `paths` map and
-# caches a failed load.
+# broken config for every file (216k reads of 1,585 configs on Kibana). And
+# `resolve_file_with_context` asks as `resolve_file` does while collecting what
+# it found missing, as `resolve_with_context` does, so a witnessed request keeps
+# the importer's project. Resolution answers are the upstream ones; the deltas
+# are re-applied on an upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`;
+# `src/lib.rs`: `resolve_file_with_context`).
+# TODO: drop the patch once upstream shares an inherited `paths` map, caches a
+# failed load and collects dependencies for `resolve_file`.
 [patch.crates-io]
 oxc_resolver = { path = "vendor/oxc_resolver" }
 

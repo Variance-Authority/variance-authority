@@ -973,12 +973,12 @@ known, and each removes a layer:
   parse settings the file's name selects, so it can never go stale: two files
   with one key had one content read one way, on any machine, in any branch, in
   any year.
-- **A digest plus resolution configuration and witness directories names the
-  whole record, edges and all.** Edges are not a function of bytes alone: they
-  also depend on resolver settings and on the directories that could have
-  answered that file's specifiers. A configuration file is keyed like any other
+- **A digest plus resolution configuration and witnesses names the whole
+  record, edges and all.** Edges are not a function of bytes alone: they also
+  depend on resolver settings and on the names, in the directories around the
+  file, that could have answered its specifiers. A configuration file is keyed like any other
   file and rebuilds only its own record; a path appearing, disappearing or
-  moving rebuilds the records watching its directory.
+  moving rebuilds the records watching its name there.
 
 30,500 files and 40,479 edges, one Mac:
 
