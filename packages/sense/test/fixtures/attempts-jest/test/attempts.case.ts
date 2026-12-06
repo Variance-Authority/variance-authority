@@ -56,3 +56,14 @@ it('runs once', () => {
 it('waits for the late answer', async () => {
   await new Promise((settle) => setTimeout(settle, 400));
 });
+
+// One case for each way a case run once ends: `runs once` passed.
+it('fails', () => {
+  expect(total([1])).toBe(2);
+});
+
+// Jest cannot skip a case once it runs, and one `it.skip` declares never runs:
+// it reaches nothing, so the record holds no row of it and no end.
+it.skip('is skipped', () => {
+  expect(total([1])).toBe(1);
+});

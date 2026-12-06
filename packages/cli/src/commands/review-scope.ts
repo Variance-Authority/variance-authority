@@ -10,9 +10,8 @@
  * titles are the JSON's: a comment has a length limit and a review does not.
  */
 
-import { heardSplit, valued } from '@variance-authority/sense/test-selection';
+import { heardSplit, outermostOf, valued } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { outermostOf } from './covering-frame.js';
 import type { Review, ReviewCase, ReviewFile, ReviewRegion } from './review.js';
 import { notKnown } from './review-words.js';
 

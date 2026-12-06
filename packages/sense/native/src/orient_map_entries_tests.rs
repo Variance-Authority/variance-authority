@@ -234,3 +234,27 @@ fn a_wildcard_keeps_a_root_dirs_redirect_through_a_missing_parent() {
     let resolvers = crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Named(root.join("tsconfig.json")), None);
     assert_eq!(super::declared(&fixture.0.to_string_lossy(), &[&package], &counted, &[0], &resolvers), vec![vec![0]]);
 }
+
+#[test]
+fn metadata_only_map_reuse_checks_actual_emitted_entries() {
+    let (root, _) = folded("entry-config-reuse");
+    let checkout = root.0.to_string_lossy().into_owned();
+    let index = root.0.join("source-index.bin").to_string_lossy().into_owned();
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&root.0).status().unwrap().success());
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    let prepare = || crate::orient_map::uncarried(&checkout, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    prepare();
+    assert!(prepare().kept);
+    let before: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::orient_map::map_path(&index)).unwrap()).unwrap();
+    let published = std::fs::read(&index).unwrap();
+    let (references, working) = crate::index_chain::manifest_references_of(&published).unwrap();
+    let kept: Vec<_> = references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
+    assert!(crate::log::written_same_content(&index, &published, &kept, &[], &[], working).unwrap());
+    // Tracked manifests and source facts are identical; this non-source input
+    // changes which source file a package's dist entry names.
+    std::fs::write(root.0.join("packages/built/tsconfig.json"), r#"{"compilerOptions":{"outDir":"./elsewhere","rootDir":"./src"}}"#).unwrap();
+    assert!(!prepare().kept);
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::orient_map::map_path(&index)).unwrap()).unwrap();
+    assert_ne!(before["placed"], after["placed"], "changed entry resolution changes the package's undeclared status");
+}

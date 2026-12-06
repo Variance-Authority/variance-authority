@@ -79,7 +79,7 @@ fn chain(files: &[(String, String)]) -> Vec<u8> {
 
 fn read(root: &PathBuf, bytes: &[u8], files: &[&str], name: &str) -> Importers {
     let layer = Layer::open(bytes).unwrap();
-    importers(root.to_str().unwrap(), std::slice::from_ref(&layer), &[asked(files, name)])
+    importers(&crate::package_owners::Ownership::read(root.to_str().unwrap(), std::slice::from_ref(&layer)), std::slice::from_ref(&layer), &[asked(files, name)])
 }
 
 /// Each of `files` asked under one `name`.
@@ -148,7 +148,7 @@ fn tells_each_group_apart_as_it_would_answer_alone() {
     // `greet.ts` asked twice keeps both answers; the last group asks two files as one question.
     let groups = [asked(&["src/greet.ts"], "greet"), asked(&["src/other.ts"], "greet"), asked(&["src/till.ts"], "default"), asked(&["src/greet.ts"], "greet"), asked(&["src/greet.ts", "src/other.ts"], "greet")];
 
-    let all = importers(root.0.to_str().unwrap(), std::slice::from_ref(&layer), &groups);
+    let all = importers(&crate::package_owners::Ownership::read(root.0.to_str().unwrap(), std::slice::from_ref(&layer)), std::slice::from_ref(&layer), &groups);
 
     assert_eq!(all.groups.len(), groups.len());
     for (answer, group) in all.groups.iter().zip(&groups) {

@@ -1,18 +1,54 @@
 import type { Deep, Documented, Entry, Named, Opening, Taken, Use } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
+import type { JoinedQuestionsRows } from '@variance-authority/sense';
 import { THROUGH, USE_KINDS, type Sections } from './store-layout.js';
 
 // compass: variance-authority.report.agent-surface
 
-/** The decoders of one store's rows, which the whole lists and a single row share. */
-export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
+/** The decoders of one store's rows, which the whole lists and a single row share, and the figures joined over them. */
+export type Decoders = ReturnType<typeof decodersOf>;
+
+/**
+ * What one store's entries are joined into at read time: who imports each, how
+ * often, and the order an opening lists them in. No row stores these, because
+ * each is counted across the sites other files own; the addon counts them, as
+ * it does for every question.
+ */
+export interface Joined {
+  /** The other packages whose sites import entry `row`, each once, in the order its sites name them. */
+  usedBy(row: number): readonly string[];
+  /** How many other packages import entry `row`, short of naming them. */
+  usedByCount(row: number): number;
+  /** How many places import entry `row` by its published path: its sites, those through `default` apart. */
+  uses(row: number): number;
+  /** The entry rows of opening `row`: by how many other packages import them, then how often, then by name. */
+  entriesOf(opening: number): readonly number[];
+}
+
+/** The figures `columns` answers over the rows `sections` cut, which the opener asks the addon for the first time one is read. */
+function joinedOf(columns: () => JoinedQuestionsRows, { u32, string }: Sections): Joined {
+  const entryOff = u32('open.entryOff');
+  const runOf = (off: Uint32Array, values: Uint32Array, row: number): Uint32Array => values.subarray(off[row] ?? 0, off[row + 1] ?? 0);
+  return {
+    usedBy: (row) => [...runOf(columns().usedByOff, columns().usedBy, row)].map(string),
+    usedByCount: (row) => runOf(columns().usedByOff, columns().usedBy, row).length,
+    uses: (row) => columns().uses[row] ?? 0,
+    entriesOf: (opening) => [...runOf(entryOff, columns().ranked, opening)],
+  };
+}
+
+/** {@link Decoders} over `sections`, and the figures `columns` answers over the same rows. */
+export function decodersOf(sections: Sections, columns: () => JoinedQuestionsRows): {
   readonly use: (row: number) => Use;
   readonly entry: (row: number) => Entry;
   readonly opening: (row: number) => Opening;
   readonly package: (row: number) => Documented;
   readonly named: (row: number) => Named;
   readonly path: (row: number) => Deep;
+  readonly joined: Joined;
 } {
+  const { bytesOf, u32, string, maybe } = sections;
+  const joined = joinedOf(columns, sections);
   const nameString = u32('names.name');
   const use = {
     by: u32('use.by'), at: u32('use.at'), line: u32('use.line'), flags: bytesOf('use.flags'),
@@ -48,7 +84,6 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
   };
   const pub = {
     name: u32('pub.name'), kind: u32('pub.kind'), doc: u32('pub.doc'), at: u32('pub.at'),
-    usedByOff: u32('pub.usedByOff'), usedByList: u32('pub.usedByList'), uses: u32('pub.uses'),
     sitesOff: u32('pub.sitesOff'), tdOff: u32('pub.tdOff'),
   };
   const pubMore = {
@@ -70,8 +105,8 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
       ...(mentionAt === undefined
         ? {}
         : { mention: { at: mentionAt, line: pubMore.mentionLine[row] ?? 0, text: string(pubMore.mentionText[row] ?? NONE) } }),
-      usedBy: [...slice(pub.usedByOff, pub.usedByList, row)].map(string),
-      uses: pub.uses[row] ?? 0,
+      usedBy: joined.usedBy(row),
+      uses: joined.uses(row),
       sites: usesIn(pub.sitesOff[row] ?? 0, pub.sitesOff[row + 1] ?? 0),
       throughDefault: usesIn(pub.tdOff[row] ?? 0, pub.tdOff[row + 1] ?? 0),
     };
@@ -80,16 +115,12 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
   const pkgEntry = bytesOf('pkg.entry');
   const pkgOpenOff = u32('pkg.openOff');
   const open = {
-    subpath: u32('open.subpath'), source: u32('open.source'), entryOff: u32('open.entryOff'), wholeOff: u32('open.wholeOff'),
+    subpath: u32('open.subpath'), source: u32('open.source'), wholeOff: u32('open.wholeOff'),
   };
   const opening = (row: number): Opening => lazily<Opening>({
     subpath: () => string(open.subpath[row] ?? NONE),
     source: () => string(open.source[row] ?? NONE),
-    entries: () => {
-      const found: Entry[] = [];
-      for (let at = open.entryOff[row] ?? 0; at < (open.entryOff[row + 1] ?? 0); at += 1) found.push(entryOf(at));
-      return found;
-    },
+    entries: () => joined.entriesOf(row).map(entryOf),
     whole: () => usesIn(open.wholeOff[row] ?? 0, open.wholeOff[row + 1] ?? 0),
   });
   const packageOf = (row: number): Documented => lazily<Documented>({
@@ -145,7 +176,7 @@ export function decodersOf({ bytesOf, u32, string, maybe, slice }: Sections): {
       names,
     };
   };
-  return { use: useOf, entry: entryOf, opening, package: packageOf, named, path };
+  return { use: useOf, entry: entryOf, opening, package: packageOf, named, path, joined };
 }
 
 /**

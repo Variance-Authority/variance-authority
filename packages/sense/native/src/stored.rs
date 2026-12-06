@@ -57,6 +57,11 @@ impl<'a> U32s<'a> {
         u32::from_le_bytes([self.0[at], self.0[at + 1], self.0[at + 2], self.0[at + 3]])
     }
 
+    /// Every entry, in order.
+    pub fn iter(&self) -> impl Iterator<Item = u32> + 'a {
+        self.0.chunks_exact(4).map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
+    }
+
     /// Where `value` stands in a column that ascends, when it is there.
     pub fn search(&self, value: u32) -> Option<usize> {
         let at = partition(self.len(), |index| self.at(index) < value);
@@ -180,6 +185,13 @@ impl<'a> Stored<'a> {
         columns.into_iter().map(|(_, name, width, bytes)| (name, width, bytes)).collect()
     }
 
+    /// The sections `keep` names, copied as they lie and in the order they were written, for a segment written
+    /// again with only the others in new bytes.
+    pub fn copied(&self, keep: impl Fn(&str) -> bool) -> Vec<crate::segment::Column> {
+        self.columns().into_iter().filter(|(name, _, _)| keep(name))
+            .map(|(name, width, bytes)| crate::segment::column(name.to_owned(), width, bytes.to_vec())).collect()
+    }
+
     /// A one-byte column a writer may not have written.
     pub fn maybe_u8s(&self, name: &str) -> Result<Option<&'a [u8]>, String> {
         self.section(name, 1)
@@ -277,6 +289,15 @@ impl<'a> Stored<'a> {
         let at = partition(strings.len(), |index| crate::order::code_unit(strings[index], value).is_lt());
         (strings.get(at) == Some(&value)).then_some(at as u32)
     }
+
+    /// The ids of every string the dictionary holds that starts with
+    /// `prefix`: one run, since the dictionary is in code-unit order.
+    pub fn ids_starting(&self, prefix: &str) -> Range<u32> {
+        let strings = &self.strings;
+        let low = partition(strings.len(), |index| crate::order::code_unit(strings[index], prefix).is_lt());
+        let high = low + partition(strings.len() - low, |index| strings[low + index].starts_with(prefix));
+        low as u32..high as u32
+    }
 }
 
 type Sections = HashMap<String, (usize, usize, u8, usize)>;
@@ -316,6 +337,11 @@ pub(crate) fn read_sections<const N: usize>(
     version: u8,
     wanted: [(&str, u8); N],
 ) -> Result<[Vec<u8>; N], String> {
+    read_named(file, format, version, &wanted)?.try_into().map_err(|_| "as many columns as asked".to_owned())
+}
+
+/// [`read_sections`], for a list of columns whose length is known only when it is read.
+pub(crate) fn read_named(file: &mut (impl Read + Seek), format: &str, version: u8, wanted: &[(&str, u8)]) -> Result<Vec<Vec<u8>>, String> {
     let size = usize::try_from(file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?)
         .map_err(|_| "segment too large")?;
     let mut prefix = [0; 4];
@@ -328,8 +354,8 @@ pub(crate) fn read_sections<const N: usize>(
     if padded.and_then(|end| base.checked_add(end)) != Some(size) {
         return Err("the segment length does not match its header".into());
     }
-    let mut columns = std::array::from_fn(|_| Vec::new());
-    for ((name, width), bytes) in wanted.into_iter().zip(&mut columns) {
+    let mut columns = vec![Vec::new(); wanted.len()];
+    for (&(name, width), bytes) in wanted.iter().zip(&mut columns) {
         let &(at, length, _, _) = sections.get(name).filter(|column| column.2 == width)
             .ok_or_else(|| format!("no {width}-byte section {name}"))?;
         file.seek(SeekFrom::Start(at as u64)).map_err(|error| error.to_string())?;

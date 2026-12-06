@@ -45,6 +45,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
+    "@variance-authority/sense": "workspace:^",
     "oxc-parser": "^0.157.0",
     "oxc-resolver": "^11.24.2",
     "tinyglobby": "^0.2.17",

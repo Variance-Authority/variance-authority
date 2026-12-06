@@ -1,9 +1,11 @@
 import { digestBytes } from '@variance-authority/core/format';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect } from 'vitest';
-import { SOURCE_INDEX_VERSION, sourceIndexChain, sourceIndexWrittenIn } from '@variance-authority/sense';
-import { BEFORE } from './mainline-fixture.js';
+import { expect, vi } from 'vitest';
+import { readPublishedSources, SOURCE_INDEX_VERSION, sourceIndexChain, sourceIndexWrittenIn, updateSourceIndex } from '@variance-authority/sense';
+import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { BEFORE, DISCOUNTS, PUSH, collectedBoth, git, originAndCi, ranWhole, recordIn } from './mainline-fixture.js';
+import { publishSuite } from './suite-share.js';
 
 /** The format version of the release before this one. */
 export const OLDER = SOURCE_INDEX_VERSION - 1;
@@ -45,4 +47,50 @@ export async function asOlderRelease(path: string): Promise<void> {
   head.writeUInt32LE(json.length);
   await writeFile(path, Buffer.concat([chain.manifest.subarray(0, 8), head, json]));
   expect(await sourceIndexWrittenIn(path)).toBe(OLDER);
+}
+
+/**
+ * CI on `main` under `home`: `variance index`, then the whole suite's record
+ * published by `share --suite` to a directory share, which carries the index
+ * when `opted`. `indexed` runs between the index and the publish.
+ */
+export async function ciPublished(home: string, opted: boolean, indexed: (ci: string) => Promise<void> = async () => undefined) {
+  const { origin, ci } = await originAndCi(home);
+  for (const [file, text] of Object.entries(SOURCES)) {
+    await mkdir(join(ci, file, '..'), { recursive: true });
+    await writeFile(join(ci, file), text);
+  }
+  const share = { kind: 'directory', root: join(home, 'share'), mainlines: ['main'], ...(opted ? { sourceIndex: true } : {}) };
+  await writeFile(join(ci, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share }));
+  await git(ci, 'add', '-A');
+  await git(ci, 'commit', '--quiet', '-m', 'first');
+  await git(ci, 'remote', 'add', 'origin', origin);
+  return { ci, origin, ...await ciPublishes(home, ci, indexed) };
+}
+
+/** CI on `main` pushes its `HEAD`, indexes it, and publishes the whole suite's record there, as {@link ciPublished} does. */
+export async function ciPublishes(home: string, ci: string, indexed: (ci: string) => Promise<void> = async () => undefined) {
+  const first = await git(ci, 'rev-parse', 'HEAD');
+  await git(ci, 'push', '--quiet', 'origin', 'main');
+  await git(ci, 'fetch', '--quiet', 'origin');
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
+  await updateSourceIndex(ci);
+  await indexed(ci);
+  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS]);
+  await ranWhole(testCoverageFile(ci, { suite: 'unit' }), first);
+  const done = await publishSuite(ci, 'unit', { env: PUSH }, { collected: await collectedBoth(home) });
+  return {
+    first,
+    written: 'published' in done ? done.published.written : [],
+    unpublished: 'published' in done ? done.unpublished ?? [] : [],
+  };
+}
+
+/** The records an index built from nothing under `home` holds for `root`. */
+export async function coldRecords(home: string, root: string) {
+  const cold = join(home, 'cold', 'source-index.bin');
+  await rm(join(home, 'cold'), { recursive: true, force: true });
+  await mkdir(join(home, 'cold'), { recursive: true });
+  await updateSourceIndex(root, { index: cold });
+  return (await readPublishedSources(cold)).records;
 }

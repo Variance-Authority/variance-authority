@@ -75,9 +75,12 @@ pub(super) fn answer<'s>(
 
 /// Check the identity of the bytes being quoted before putting indexed line
 /// numbers beside them. Git names a tracked blob, other records name its text.
+/// A file a sparse checkout leaves out of the disk is its committed blob.
 fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
-    let text = std::fs::read_to_string(Path::new(root).join(file))
+    let root = Path::new(root);
+    let bytes = crate::git_store::LeftOutLazily::new(root).bytes(&root.join(file))
         .map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
+    let text = String::from_utf8(bytes).map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
     let matches = digest.is_some_and(|digest| match digest.strip_prefix("git:") {
         Some(hex) => crate::git::parse_oid(hex.as_bytes()).is_some_and(|oid| crate::parse_origin::names(&oid, text.as_bytes())),
         None => crate::digest::of_string(&text) == digest,

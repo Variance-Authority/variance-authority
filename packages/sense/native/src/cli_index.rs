@@ -10,12 +10,12 @@ use std::time::Duration;
 
 use crate::change_tree::{change_tree, disk_tree};
 use crate::help_publish::{self, HelpPublish};
+use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
 use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
-use crate::orient_map::{self, OrientMapPrepared};
+use crate::orient_map;
 use crate::resolve::Tsconfig;
-use crate::source_query::SourceTree;
 use crate::source_tree::Mocking;
 use crate::source_update::Updated;
 
@@ -150,7 +150,7 @@ fn run(
         let listed = ordinary.is_some();
         let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
         let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-        let update = source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers))
+        let update = crate::stages::timed(if matches!(mode, Mode::Worker) { "index/worker-source" } else { "index/source" }, || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
             .ok_or("source index could not read its TypeScript configuration")?
             .map_err(|error| error.reason)?;
         if let Some(why) = &update.refused {
@@ -176,6 +176,7 @@ fn run(
             let ended = child
                 .wait_with_output()
                 .map_err(|error| format!("could not wait for process {pid}, making the follow-ups: {error}"))?;
+            if crate::stages::on() { waiting(&String::from_utf8_lossy(&ended.stderr)); }
             let output = std::str::from_utf8(&ended.stdout).ok();
             let follow_ups = output.and_then(|out| out.split_once('\n')).map(|(_, lines)| lines.trim_end_matches('\n'));
             let failed = match (ended.status.code(), follow_ups) {
@@ -191,31 +192,27 @@ fn run(
         }
     }
     let _turn = turn(turn_path, root, &mut alone, waiting);
-    crate::ready_index::readied(index).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
+    crate::stages::timed("index/ready", || crate::ready_index::readied(index)).map_err(|why| format!("the source index at {index} was not readied: {why}"))?;
     reservation.readied()?;
-    let ((map, (walks, failed)), (names, questions)) = rayon::join(
-        || {
-            let result = if listed {
-                orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
-            } else {
-                orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
-            };
-            let map = match result {
-                Ok(prepared) => map_line(prepared),
-                Err(error) => format!("code map: not prepared: {}", error.reason),
-            };
-            let walks = journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig);
-            (map, walks)
-        },
-        || {
-            rayon::join(
-                || lexicon(root, index, tsconfig.clone()),
-                || match publish(root, index, started, &manifests, tsconfig.clone()) {
-                    Ok(line) => line,
-                    Err(why) => format!("questions: not published: {why}"),
-                },
-            )
-        },
+    // The code map is the largest of the follow-ups, so the map and its journeys finish first and
+    // the other two then run side by side: their peaks no longer add to the map's, and the map's
+    // time adds to the wall time instead.
+    let result = crate::stages::timed("index/map", || if listed {
+        orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
+    } else {
+        orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
+    });
+    let map = match result {
+        Ok(prepared) => orient_map::said(prepared.as_ref()),
+        Err(error) => format!("code map: not prepared: {}", error.reason),
+    };
+    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
+    let (names, questions) = rayon::join(
+        || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
+        || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
+            Ok(line) => line,
+            Err(why) => format!("questions: not published: {why}"),
+        }),
     );
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
@@ -247,6 +244,7 @@ fn launch(
         detach(&mut command);
     } else {
         command.stdout(Stdio::piped());
+        if crate::stages::on() { command.stderr(Stdio::piped()); }
     }
     if no_git {
         command.arg("--no-git");
@@ -334,54 +332,12 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
     }
 }
 
-fn map_line(prepared: Option<OrientMapPrepared>) -> String {
-    let Some(prepared) = prepared else { return "code map: not prepared: there is no source index".to_owned() };
-    let (first, unread) = match prepared.map {
-        Some(map) => (
-            format!(
-                "code map: {} packages in {} areas, {} deep, over {} dependency layers",
-                map.packages, map.areas, map.levels, map.layers
-            ),
-            (map.unread != 0).then(|| {
-                format!(
-                    "{} files could not be read against their parse, so the names they take are not on it",
-                    map.unread
-                )
-            }),
-        ),
-        None => (
-            format!("code map: none, because {}", prepared.unmade.as_deref().unwrap_or("there is no package to fold")),
-            None,
-        ),
-    };
-    let notes = [
-        (prepared.walked, "git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them"),
-        (prepared.unmarked, "git could not say which files are generated or vendored, so none were set aside"),
-        (prepared.relisted, "no scan's listing of the checkout was carried, so git listed it again for the map"),
-        (prepared.kept, "kept, because the index and the manifests are the ones it was folded from"),
-    ];
-    [first]
-        .into_iter()
-        .chain(unread)
-        .chain(notes.into_iter().filter_map(|(show, text)| show.then(|| text.to_owned())))
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
 fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
     let layer = Path::new(index).parent().expect("source index has a layer");
-    let catalogue = layer.join("dependency-lexicon.bin").to_string_lossy().into_owned();
-    let sites = layer.join("dependency-lexicon.sites.bin").to_string_lossy().into_owned();
+    let (catalogue, sites) = crate::dependency_lexicon::query::files(layer);
+    let (catalogue, sites) = (catalogue.to_string_lossy().into_owned(), sites.to_string_lossy().into_owned());
     match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
-        Ok(one) if one.unchanged => format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
-        Ok(one) => {
-            let read = if !one.rebuilt && one.appended > 0 {
-                format!("{} changed source {} read: ", one.appended, if one.appended == 1 { "file" } else { "files" })
-            } else {
-                String::new()
-            };
-            format!("dependency lexicon: {read}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
-        }
+        Ok(one) => one.line,
         Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
     }
 }
@@ -395,12 +351,13 @@ fn publish(
 ) -> Result<String, String> {
     let at = format!("{index}.help.bin");
     let missing = || format!("the value read back from {at} is not the one this run wrote");
-    let manifest = match fs::read(index) {
-        Ok(bytes) => graph_digest(&bytes),
+    let (manifest, source) = match fs::read(index) {
+        Ok(bytes) => (graph_digest(&bytes), crate::index_chain::content_identity(&bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(missing()),
         Err(error) => return Err(format!("{index}: {error}")),
     };
-    if let Some((generation, grep)) = kept(root, index, &at, &manifest, &manifests.digest) {
+    if let Some((generation, tree)) = source.as_deref().and_then(|source| crate::help_publication_reuse::kept(root, root, index, index, &manifest, source, &manifests.digest)) {
+        let grep = grep_prepared(root, index, &tree);
         return Ok(format!("questions: kept at {generation}, because the index and the manifests are the ones it was published from{}", grep.map_or_else(String::new, |line| format!("\n{line}"))));
     }
     let generation = timestamp();
@@ -410,11 +367,14 @@ fn publish(
         generated_at: generation.clone(),
         read_started_at: started,
         index_digest: Some(manifest),
+        source_identity: source,
         packages_digest: manifests.digest.clone(),
         readme_root: root.to_owned(),
         unreadable: manifests.unreadable.clone(),
         packages: manifests.packages.clone(),
         graph_digest: None,
+        observed: None,
+        over: Some(at.clone()),
     };
     let mocking = Mocking::at(root, tsconfig, source::code_extensions());
     let encoded = help_publish::publish_index(
@@ -428,35 +388,23 @@ fn publish(
     .ok_or_else(missing)?;
     let tree = encoded.tree.ok_or("the reading drew no tree, and none was handed to it")?;
     let path = format!("{index}.help-tree.{}.bin", encoded.graph_digest);
+    // Written under the index's writer lock, as every publication beside it is: a reader holding it sees one store.
+    let writing = crate::log::Locked::at(index, crate::log::Over::Anything).map_err(|error| format!("{index}.lock: {error}"))?;
     replace(&path, &tree)?;
-    replace(&at, &encoded.store)?;
-    let head = read_head(&mut File::open(&at).map_err(|error| format!("{at}: {error}"))?)?;
+    match &encoded.base {
+        Some(base) => if !crate::help_store_files::layered(&at, base, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))? {
+            return Err(format!("{at}: another writer published other rows while this run read them"));
+        },
+        None => { crate::help_store_files::published(&at, &encoded.store, &encoded.head).map_err(|error| format!("{at}: {error}"))?; }
+    }
+    drop(writing);
+    let files = crate::help_store_files::StoreFiles::read(&at).map_err(|error| format!("{at}: {error}"))?;
+    let head = read_head(&mut File::open(files.head()).map_err(|error| format!("{at}: {error}"))?)?;
     if head[3].as_deref() != Some(&generation) {
         return Err(missing());
     }
     let grep = SourceTree::read(&tree, "").ok().and_then(|tree| grep_prepared(root, index, &tree));
     Ok(format!("questions: published at {at}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
-}
-
-fn kept(root: &str, index: &str, at: &str, manifest: &str, packages: &str) -> Option<(String, Option<String>)> {
-    let [Some(owner), Some(graph_root), Some(graph), Some(generation), Some(_), _, _, Some(index_digest), Some(packages_digest)] =
-        read_head(&mut File::open(at).ok()?).ok()?
-    else {
-        return None;
-    };
-    if owner != root
-        || graph_root != root
-        || index_digest != manifest
-        || packages_digest != packages
-        || graph.len() != 64
-        || !graph.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
-        return None;
-    }
-    let bytes = fs::read(format!("{index}.help-tree.{graph}.bin")).ok()?;
-    if graph_digest(&bytes) != graph { return None; }
-    let tree = SourceTree::read(&bytes, "").ok()?;
-    Some((generation, grep_prepared(root, index, &tree)))
 }
 
 fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {
@@ -467,3 +415,8 @@ fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {
     }
     #[cfg(not(unix))] { let _ = (root, index, tree); None }
 }
+
+
+#[cfg(test)]
+#[path = "cli_publication_tests.rs"]
+mod publication_tests;

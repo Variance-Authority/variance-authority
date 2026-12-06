@@ -4,7 +4,7 @@ import { SLOT } from './declaration-key.js';
 import { exportedNamed, pathsWritten } from './rows.js';
 import type { Spelling } from '@variance-authority/mcp/tools';
 import { search } from './search.js';
-import { searchIndexOf, storeBytesOf } from '../snapshot.js';
+import { searchIndexOf, storeRowsOf } from '../snapshot.js';
 import type { StoreRows } from '../store-rows.js';
 
 /**
@@ -95,7 +95,7 @@ type PublishedEntries = Pick<StoreRows, 'published' | 'entry' | 'publishedNames'
 
 /** The same published references, read from stored columns or already decoded entries, with metadata deferred until selected. */
 function publishedEntriesOf(help: Help): PublishedEntries {
-  if (storeBytesOf(help) !== undefined) {
+  if (storeRowsOf(help) !== undefined) {
     const rows = searchIndexOf(help).rows;
     return { candidates: (name) => rows.publishedCandidates(name, []), published: rows.published, entry: rows.entry, publishedNames: rows.publishedNames };
   }

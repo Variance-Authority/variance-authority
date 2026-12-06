@@ -3,7 +3,7 @@
 import { limitOf, spellingOf, startPointArg, stringArg, type FileSet, type ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { answerSymbol, answerUses, type NameAnswer, type NameAsked } from '@variance-authority/sense';
-import { storeBytesOf } from '../snapshot.js';
+import { storeRowsOf, type StoreRows } from '../snapshot.js';
 import { askedOnce } from './asked-once.js';
 import { FoundNothing } from './find.js';
 
@@ -22,7 +22,7 @@ export function nativeAnswer(
   const tool = `\`docs_${question}\``;
   const root = invocation?.root;
   if (root === undefined) throw new Error(`${tool} reads the source index of a checkout, and this host named none`);
-  const store = storeBytesOf(help);
+  const store = storeRowsOf(help);
   if (store === undefined) throw new Error(`${tool} reads a published workspace snapshot, and this host holds none; run \`variance index\``);
   const line = question === 'symbol' && input['line'] !== undefined ? stringArg(input, 'line') : undefined;
   const asked: NameAsked = {
@@ -41,9 +41,9 @@ export function nativeAnswer(
   return answer;
 }
 
-/** The addon's answer to `asked`, read now. */
-function answeredNow(question: 'symbol' | 'uses', root: string, store: Uint8Array, asked: NameAsked): NameAnswer | undefined {
-  return (question === 'symbol' ? answerSymbol : answerUses)(root, store, asked);
+/** The addon's answer to `asked`, read now, the layer over the rows looked up first. */
+function answeredNow(question: 'symbol' | 'uses', root: string, store: StoreRows, asked: NameAsked): NameAnswer | undefined {
+  return (question === 'symbol' ? answerSymbol : answerUses)(root, store.rows, asked, store.layer);
 }
 
 /**
@@ -51,7 +51,7 @@ function answeredNow(question: 'symbol' | 'uses', root: string, store: Uint8Arra
  * `files` and the look at what it rests on ask it the same, in any order.
  */
 const answeredOnce = askedOnce((help: Help, question: string, root: string, asked: string) =>
-  answeredNow(question as 'symbol' | 'uses', root, storeBytesOf(help)!, JSON.parse(asked) as NameAsked));
+  answeredNow(question as 'symbol' | 'uses', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
 
 /**
  * The `limit` the question says, refused before any name is read, so a bad one

@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 static WRAPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\n[ \t]*").expect("a fixed line break"));
 
-pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
+pub(super) fn answer(file: &mut crate::help_store_files::Rows, package: &str, subpath: Option<&str>) -> Option<Result<String, String>> {
     let rows = Rows::columns(
         file,
         [
@@ -21,7 +21,8 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
             ("pkg.openOff", 4),
             ("open.subpath", 4),
             ("open.entryOff", 4),
-            ("pub.usedByOff", 4),
+            ("pub.sitesOff", 4),
+            ("use.by", 4),
             ("pub.doc", 4),
             ("deep.specifier", 4),
             ("deep.by", 4),
@@ -35,7 +36,6 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
             ("names.name", 4),
             ("pub.name", 4),
             ("pub.kind", 4),
-            ("pub.uses", 4),
         ],
     )?;
     let surface = Surface(&rows);
@@ -52,7 +52,7 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
         Some(row) => !surface.declares(row)?,
         None => false,
     } || by_path.present;
-    let unread = rows.column("unreadable").len();
+    let unread = rows.count("unreadable")?;
     if no_entry {
         let heading = format!("{owner} declares no entry: no `exports`, `main`, `types` or `typings`.");
         let sites = if asked == owner {
@@ -181,7 +181,7 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
     } else {
         let mut names = Sites::just(format!("{} — {}", entry.spec, count(entry.names, "name")));
         names.lines.push(String::new());
-        for row in rows.range("open.entryOff", entry.row)? {
+        for row in rows.entries_of(entry.row)? {
             names.lines.push(entry_line(&rows, row)?);
         }
         names
@@ -200,14 +200,14 @@ pub(super) fn answer(file: &mut File, package: &str, subpath: Option<&str>) -> O
 fn entry_line(rows: &Rows, row: usize) -> Option<String> {
     let name = rows.string("names.name", rows.number("pub.name", row)? as usize)?;
     let kind = rows.string("pub.kind", row)?;
-    let uses = rows.number("pub.uses", row)? as usize;
+    let (used_by, uses) = rows.used_by(row)?;
     let read = if uses == 0 {
         "no other package imports it by its published path".to_owned()
     } else {
         format!(
             "{} by published path from {}",
             count(uses, "import"),
-            count(rows.range("pub.usedByOff", row)?.len(), "other package")
+            count(used_by.len(), "other package")
         )
     };
     let doc = rows.optional("pub.doc", row)?.map_or_else(

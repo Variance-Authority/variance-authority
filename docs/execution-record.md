@@ -624,7 +624,8 @@ digest reads the section.
 **Attempts.** A runner that retries a case reports one outcome for it, the last,
 so a case that failed and then passed reads as a pass. The record keeps what
 that outcome folds away, in a `cases.attempts` section beside the case index:
-one row for each attempt of a retried case, in order, with how the attempt
+one row for each attempt the runner reported, in order, the one attempt of a
+case it ran once included, with how the attempt
 ended and, where the runner says them, how long it ran and, for an attempt that
 did not pass, the failure's message cut at five hundred characters and its
 nearest frame inside the checkout as `path:line`. Every field is the runner's
@@ -637,7 +638,14 @@ failing hook.
 | Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt |
 | Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none |
 | Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none |
-| Playwright | `testInfo.status`, `timedOut` included | `testInfo.error` | `testInfo.duration` |
+| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` and `interrupted` kept as Playwright spells them | `testInfo.error`, unless the attempt passed | `testInfo.duration` |
+
+A case declared skipped, with `it.skip` or `test.skip` outside its body, never
+runs and reaches nothing, so the case index has no row of it and the record
+keeps no end. A case that skips once it has started, through `context.skip()`
+under Vitest or Rstest or `test.skip()` inside a Playwright body, reached code
+before it stopped and keeps the attempt as `skipped`. Jest has no way to skip a
+case that is running, so a Jest record holds no `skipped` end.
 
 Under Playwright an attempt's ending is the status Playwright held when the
 recorder's fixture was torn down, so a failure in `afterAll`, or in a fixture
@@ -649,15 +657,22 @@ a trailing `#1`, and has its own rows. Rstest adds the retries of every repeat
 of `repeats` into one count and says nowhere that the case was repeated: a
 repeat that passed at once is no attempt, and a case whose count cannot be one
 run of retries, because two of its failures carry one retry number, has no
-rows. If two shards of one run both hand over a row for one attempt of one
-case, the record keeps the row whose JSON text sorts first. A Vitest older than 4.1 reports no
+rows. The section lays a case's rows at its row in the case index, as the
+last-run layer names a case, so no row repeats the case's id, and stores the
+text compressed. A run whose attempts take more than 64 KiB a case of the
+index keeps none of them, and says so on stderr rather than failing. A section read against an index of another length, or one an
+older build laid by id, reads as not kept. A case keeps the attempts of one
+run whole: if two shards of one run both ran it, the record keeps the sequence
+whose JSON text sorts first, never one spliced from both. A Vitest older than 4.1 reports no
 attempts, and its record has no section. A case you pass to
 `startRecording().finish()` carries its own `attempts`. The case's `stopped`,
 duration and limit are what they are without the section.
 
-Only a case whose runner reported more than one attempt has rows, so a suite
-nobody retried pays 28 bytes for an empty section, and a retried case between
-about 150 and 450 bytes for a failed and a passed attempt. A record without the
+Every case the runner reported an attempt of has a row, so a case run once
+pays one. Laid by row and compressed, that costs about 1.3 bytes a case in this
+repository: its unit suite of about 15,000 cases records about 20 KB more with a
+row for each, 0.4% of its 4.5 MB record. A case was retried when it has an attempt past its
+first, never because it has rows. A record without the
 section says that attempts were not kept, never that no case was retried: a
 build older than attempts wrote it, or its runner reports none, or a shard of
 its run kept none, because shards of one run keep the section only when every

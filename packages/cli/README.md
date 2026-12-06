@@ -166,6 +166,7 @@ variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
 variance view    [--suite <name>] [--since <days>d|<weeks>w]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
+variance grow    --file <path>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
 variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
@@ -661,7 +662,9 @@ paints it with:
 
 - `walked`: two or more cases called into it.
 - `alone`: exactly one case did, and every case that could have reached it
-  finished. That case is the only one that fails if this code breaks.
+  finished. That case is the only one that ran this code; it fails when the
+  code breaks only if the break shows in it: an assertion that reads what the
+  code produces, or a throw it does not catch.
 - `loaded`: it ran only while its module evaluated.
 - `hole`: nobody entered it, and a case that could have reached it stopped
   first. A failed case, or a flake your CI suppressed, never finished its trip,
@@ -2353,19 +2356,24 @@ A suite with no recording prints `not prepared: nothing is recorded at …`. A
 recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
-last two lines are what `variance ask` answers from, and each prints why when it
-could not be written. An unchanged index and unchanged manifests keep the
-questions published last, and their line prints `questions: kept at <time>`
-with the reason. An index the file system refuses
+dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
+could not be written. The code map, the dependencies and the questions are each
+kept while the index's content and every file they were read
+from outside it stand, after a compaction or a file touched without a change
+too, and the questions line then prints `questions: kept at <time>` with the
+reason. On Unix, under a Watchman watch that has caught up, a
+`grep index:` line follows a published or kept questions line and says how many
+files the [grep index](https://variance-authority.dev/docs/source-index#publishing-it)
+has signed. An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and a `follow-ups:` line names that process and the file its lines go to. The
 next `variance` command that reads any of them waits for it, and prints that on
 stderr, so no answer comes from a map older than the index. `variance select`
 reads none of them, and waits only while the process brings the index up to
-date and folds its working layer into its base, which it does before the four. A process that ended before it
+date and folds its working layer into its base, which it does before the follow-ups. A process that ended before it
 finished is not waited on: the next command that reads them makes them itself
 and prints their lines. `--wait` waits for that process before `index` returns, and
 prints its lines and exits as it did, which is what it always does in CI.

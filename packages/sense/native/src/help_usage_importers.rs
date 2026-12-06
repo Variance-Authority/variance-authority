@@ -80,7 +80,7 @@ pub struct Namespace {
 /// the names of two of its members is followed once. Each group's answer is
 /// what it would answer alone, so the declarations of one name, each asked as
 /// its own group, are told apart in one walk, a default export among them.
-pub(crate) fn importers(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
+pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
     let mut origins: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
     let mut by_name: HashMap<&str, Vec<String>> = HashMap::new();
     for (origin, group) in asked.iter().enumerate() {
@@ -89,9 +89,9 @@ pub(crate) fn importers(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> I
             by_name.entry(one.name.as_str()).or_default().push(one.file.clone());
         }
     }
-    let mut in_file: Vec<InFile> = by_name.into_iter().flat_map(|(name, files)| in_file(root, layers, &files, name)).collect();
+    let mut in_file: Vec<InFile> = by_name.into_iter().flat_map(|(name, files)| in_file(owners, layers, &files, name)).collect();
     in_file.sort_by(|a, b| crate::order::code_unit(&a.at, &b.at).then(a.line.cmp(&b.line)));
-    let walked = importers_from(root, layers, origins);
+    let walked = importers_from(owners, layers, origins);
     let mut uses: Vec<Vec<NameUse>> = asked.iter().map(|_| Vec::new()).collect();
     for taken in walked.taken {
         uses[taken.origin].push(taken.taken);
