@@ -258,6 +258,15 @@ pub(crate) fn opening_pool(readers: Option<u32>, files: usize) -> Result<ThreadP
         .build()
 }
 
+/// `work` on `opening`, the pool from `opening_pool`, or on the caller's own
+/// threads when that pool could not be built.
+pub(crate) fn on_opening<R: Send>(opening: &Result<ThreadPool, ThreadPoolBuildError>, work: impl FnOnce() -> R + Send) -> R {
+    match opening {
+        Ok(pool) => pool.install(work),
+        Err(_) => work(),
+    }
+}
+
 /// Read `files` off the disk; `oids` is empty, or Git's name for each file.
 fn read_disk(
     root: String,
@@ -314,10 +323,7 @@ fn open_all<'a>(
             .map(|(index, file)| crate::stages::summed(crate::stages::Sum::Read, || open(root, file, largest, digests, oids.get(index).and_then(Option::as_ref))))
             .collect()
     };
-    match opening {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    on_opening(opening, work)
 }
 
 // FIXME: parsing runs on the global rayon pool, which sizes itself from every

@@ -166,3 +166,45 @@ fn a_kept_parse_of_a_file_whose_blob_is_not_held_is_read_again_as_not_held() {
     assert_eq!(answered, [false], "the kept parse does not stand for a blob git does not hold");
     assert!(read[0].0.unknown.as_deref().is_some_and(|unknown| unknown.contains("out.ts is not held")), "{:?}", read[0].0.unknown);
 }
+
+/// Each file of a slice gets its own answer, in the slice's order, however
+/// many readers check the kept parses: a kept parse stands where the working
+/// bytes are the blob it is kept under, or where the disk lacks the file and
+/// git holds the blob, and a file whose bytes moved, or that nothing kept, is
+/// read off the disk.
+#[test]
+fn kept_parses_are_checked_against_each_file_and_answered_in_the_slices_order() {
+    use crate::git_fixture::{git, repository};
+    let text = |n: usize| format!("export const v{n} = {n};\n");
+    let files: Vec<String> = (0..24).map(|n| format!("f{n:02}.ts")).collect();
+    let texts: Vec<String> = (0..files.len()).map(text).collect();
+    let committed: Vec<(&str, &[u8])> = files.iter().zip(&texts).map(|(file, text)| (file.as_str(), text.as_bytes())).collect();
+    let root = repository("walk-kept-order", &committed);
+    let oids: Vec<Option<Oid>> = files.iter().map(|file| git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{file}")]).as_bytes())).collect();
+    for (n, file) in files.iter().enumerate() {
+        match n % 4 {
+            1 => std::fs::write(root.join(file), format!("export const moved{n} = {n};\n")).unwrap(),
+            2 => {
+                git(&root, &["update-index", "--skip-worktree", file]);
+                std::fs::remove_file(root.join(file)).unwrap();
+            }
+            _ => {}
+        }
+    }
+    let parse = |file: &str, text: &str| crate::read_any::read_file(file, text, &oxc_allocator::Allocator::default(), true);
+    let json = |read: &crate::read::Read| serde_json::to_string(read).unwrap();
+    let kept = |_: &str, file: &str| (file[1..3].parse::<usize>().unwrap() % 4 != 3).then(|| parse(file, "export const kept = 0;\n"));
+    let root_text = root.to_str().unwrap().to_owned();
+
+    let (read, answered) = read_kept(&root_text, &TreeObjects::default(), &files, oids, None, Some(true), Some(4), &kept, &FromBlob::default());
+    let disk: Vec<Option<String>> = files.iter().map(|file| std::fs::read_to_string(root.join(file)).ok()).collect();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(read.len(), files.len());
+    for (n, file) in files.iter().enumerate() {
+        let stands = n % 4 == 0 || n % 4 == 2;
+        assert_eq!(answered[n], stands, "{file}");
+        let expected = if stands { parse(file, "export const kept = 0;\n") } else { parse(file, disk[n].as_deref().unwrap()) };
+        assert_eq!(json(&read[n].0), json(&expected), "{file}");
+    }
+}
