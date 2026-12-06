@@ -32,6 +32,26 @@ describe('the journey set spelling', () => {
     ]);
   });
 
+  it('expands each set the regions share into crossings once, read-only for every region holding it', () => {
+    const sets = new CrossingSets(tests.length);
+    const both = sets.intern([0, 1]);
+    const region = (startLine: number) => ({ ...shape, startLine, endLine: startLine + 1 });
+    const bytes = encodeSetExecutionIndex({
+      tests,
+      modules: [
+        { file: 'src/a.ts', blocks: [region(1), region(3)], called: Uint32Array.of(both, both), loaded: Uint8Array.of(0, 0) },
+        { file: 'src/b.ts', blocks: [region(1)], called: Uint32Array.of(both), loaded: Uint8Array.of(0) },
+      ],
+      sets: sets.pool(),
+    });
+
+    const [first, second, third] = decodeExecutionIndex(bytes).modules.flatMap((module) => module.blocks).map((block) => block.crossings);
+    expect(first).toEqual([{ test: 0, distance: 0 }, { test: 1, distance: 0 }]);
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+  });
+
   it('keeps a case whose crossing of a region is not known apart from the cases that called in', () => {
     const index = {
       tests,

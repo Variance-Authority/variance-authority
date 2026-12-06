@@ -270,7 +270,13 @@ export function openSetColumns(bytes: Uint8Array): SetColumns | undefined {
   return setColumns(opened);
 }
 
-/** Read the compact journey spelling into the runner-independent object model. */
+/**
+ * Read the compact journey spelling into the runner-independent object model.
+ *
+ * Regions that hold the same pair of sets hold one frozen `crossings` array:
+ * the pool interns a few thousand sets across tens of thousands of regions, and
+ * expanding each region afresh built one object per case per region.
+ */
 export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
   const opened = sectionsOf(bytes);
   const version = opened.header.version;
@@ -278,6 +284,21 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
     throw new Error(`unsupported execution index version: ${opened.header.version}`);
   }
   const { tests, modules, sets } = openedSets(setColumns(opened));
+  const expanded = new Map<number, readonly ExecutionCrossing[]>();
+  // A module with no overwritten column holds none, keyed past every set id.
+  const crossingsOf = (called: number, overwritten: number | undefined): readonly ExecutionCrossing[] => {
+    const key = called * (sets.size + 1) + (overwritten ?? sets.size);
+    let crossings = expanded.get(key);
+    if (crossings === undefined) {
+      crossings = Object.freeze([
+        ...Array.from(members(sets, called, tests.length), (test): ExecutionCrossing => ({ test, distance: 0 })),
+        ...(overwritten === undefined ? [] : Array.from(members(sets, overwritten, tests.length),
+          (test): ExecutionCrossing => ({ test, distance: 0, overwritten: true }))),
+      ]);
+      expanded.set(key, crossings);
+    }
+    return crossings;
+  };
   return {
     tests,
     modules: modules.map((module): ExecutionModule => ({
@@ -285,11 +306,7 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
       blocks: module.blocks.map((block, at): ExecutionBlock => ({
         ...block,
         ...(module.loaded[at] === 1 ? { loaded: true as const } : {}),
-        crossings: [
-          ...Array.from(members(sets, module.called[at]!, tests.length), (test): ExecutionCrossing => ({ test, distance: 0 })),
-          ...(module.overwritten === undefined ? [] : Array.from(members(sets, module.overwritten[at]!, tests.length),
-            (test): ExecutionCrossing => ({ test, distance: 0, overwritten: true }))),
-        ],
+        crossings: crossingsOf(module.called[at]!, module.overwritten?.[at]),
       })),
     })),
   };
