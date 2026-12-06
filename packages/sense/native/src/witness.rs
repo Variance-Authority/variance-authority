@@ -1,4 +1,4 @@
-//! Directories named by lexical requests, resolver-owned candidates and settled edges.
+//! Names within directories that lexical requests, resolver-owned candidates and settled edges asked for.
 
 // compass: variance-authority.reach.source-index
 
@@ -18,7 +18,8 @@ use crate::tree::stem_key;
 /// an entry sharing the stem can answer it. A stylesheet's request witnesses
 /// every spelling [`style_requests`] tries, its Sass partial too. A request
 /// naming a directory asks it for the resolver's description file and main
-/// file, and witnesses those stems. Other languages read a directory whole — a
+/// file, and witnesses those stems — and the whole directory once it holds a
+/// manifest, whose fields can name any path below it. Other languages read a directory whole — a
 /// Java package, a Swift target — and keep the directory, as a request naming
 /// the repository root does.
 pub fn witnesses_of<'a>(
@@ -45,6 +46,12 @@ pub fn witnesses_of<'a>(
         if directories.contains(at) {
             if stems {
                 found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(at, name))));
+                // A manifest's `source`, `module` or `main` can name any path below
+                // its directory, a folder that does not exist yet too, so a
+                // directory holding one is witnessed whole.
+                if directories.contains(&stem_key(at, "package")) {
+                    found.insert(Ordered(at.to_owned()));
+                }
             } else {
                 found.insert(Ordered(at.to_owned()));
             }
@@ -66,6 +73,11 @@ pub fn witnesses_of<'a>(
     }
     for edge in edges {
         found.insert(Ordered(named(edge)));
+        // A manifest appearing where an edge landed opens a scope there — its
+        // `imports`, its `type` — that could change the answer.
+        if stems {
+            found.insert(Ordered(stem_key(&parent(edge), "package")));
+        }
         // An edge on a directory's main file landed through that directory — asked
         // for it, or named by a manifest's `main` — so a file appearing under the
         // directory's own name, or a manifest appearing in it, could answer first.

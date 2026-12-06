@@ -97,6 +97,15 @@ fn an_edge_on_a_main_file_witnesses_the_directory_it_landed_through() {
 }
 
 #[test]
+fn a_requested_directory_holding_a_manifest_is_witnessed_whole() {
+    let directories = HashSet::from(["src/kit".to_owned(), "src/kit\0package".to_owned()]);
+    assert_eq!(
+        witnesses_of("src/a.ts", Language::Module, ["./kit"], [], &directories, []),
+        ["src\0kit", "src/kit", "src/kit\0index", "src/kit\0package"],
+    );
+}
+
+#[test]
 fn a_request_outside_the_repository_witnesses_nothing() {
     let found = witnesses_of(
         "a.ts",
@@ -117,5 +126,5 @@ fn witnesses_sort_by_code_unit() {
     let found = witnesses_of(
         "f.ts",
         Language::Module, [], ["\u{ffff}/a", "\u{10000}/a", "Z/a", "a/a"], &HashSet::new(), []);
-    assert_eq!(found, ["Z\0a", "a\0a", "\u{10000}\0a", "\u{ffff}\0a"]);
+    assert_eq!(found, ["Z\0a", "Z\0package", "a\0a", "a\0package", "\u{10000}\0a", "\u{10000}\0package", "\u{ffff}\0a", "\u{ffff}\0package"]);
 }

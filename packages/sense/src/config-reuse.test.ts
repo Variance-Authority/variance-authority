@@ -149,8 +149,8 @@ describe('a configuration edit, warm', () => {
     await at.write('packages/app/tsconfig.json', json({ extends: '../../tsconfig.paths.json' }));
     at.commit();
 
-    // The new files move the root's listing and `packages/app`'s, but only
-    // under the stem `tsconfig`, which no request asked for: nothing
+    // The new file moves the root's listing, but only under the stem
+    // `tsconfig`, which no request asked for: nothing
     // is resolved again, and the configuration's digest answers for the rest.
     expect(await at.update()).toBe(0);
     const { warm, cold } = await at.answers();
@@ -286,6 +286,23 @@ describe('a configuration edit, warm', () => {
     const { warm, cold } = await at.answers();
     const using = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/use-kit.ts');
     expect(using(cold)).toMatchObject({ edges: [{ to: 'packages/app/src/kit/lib.ts' }] });
+    expect(warm).toEqual(cold);
+  });
+
+  it("resolves an importer again when the file a directory manifest's source names appears in a new folder", async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/kit/package.json', '{ "source": "src/index.ts", "main": "dist/index.js" }\n');
+    await at.write('packages/app/src/kit/dist/index.js', 'export const kit = 11;\n');
+    await at.write('packages/app/src/use-kit.ts', "import { kit } from './kit';\nexport const used = kit;\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/kit/src/index.ts', 'export const kit = 12;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const using = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/use-kit.ts');
+    expect(using(cold)).toMatchObject({ edges: [{ to: 'packages/app/src/kit/src/index.ts' }] });
     expect(warm).toEqual(cold);
   });
 
