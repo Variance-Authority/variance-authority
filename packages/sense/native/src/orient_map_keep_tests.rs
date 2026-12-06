@@ -219,7 +219,9 @@ fn metadata_only_publication_checks_effective_git_marks() {
     refresh_metadata(&index);
     std::fs::write(std::path::Path::new(&root).join(".git/global-attributes"), "*.ts linguist-generated\n").unwrap();
     git(&root, &["config", "core.attributesFile", ".git/global-attributes"]);
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    // The marks decide which files are counted, which no update asks again: the fold says which input moved.
+    assert!(refolded.line.contains("folded whole, because"), "{}", refolded.line);
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     assert_ne!(before["placed"], after["placed"], "new generated marks change the map's counted files");
 }
@@ -249,7 +251,7 @@ fn a_map_kept_over_an_unchanged_checkout_or_a_metadata_refresh_opens_no_segment(
 }
 
 #[test]
-fn a_config_base_git_ignores_folds_the_map_again_when_it_changes_and_keeps_it_when_only_touched() {
+fn a_config_base_git_ignores_updates_the_map_when_it_changes_and_keeps_it_when_only_touched() {
     let (fixture, root, index) = indexed("ignored-base");
     let package = fixture.0.join("packages/ui/ui0");
     // `@t/ui-0` offers its build output; its listed config takes the layout from a base git ignores.
@@ -271,11 +273,12 @@ fn a_config_base_git_ignores_folds_the_map_again_when_it_changes_and_keeps_it_wh
     std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src"}}"#).unwrap();
     assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base's bytes did not change");
     std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src", "outDir": "dist"}}"#).unwrap();
-    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(!refolded.kept, "the base now maps the output to the source");
-    // The update carries no file read outside git's listing: the fold says which one moved.
-    assert!(refolded.line.contains("folded whole, because packages/ui/ui0/tsconfig.base.json"), "{}", refolded.line);
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(!updated.kept, "the base now maps the output to the source");
+    // Only the entries read the base, so the update resolves them again rather than folding whole.
+    assert!(updated.line.contains("updated from what moved"), "{}", updated.line);
     assert!(!undeclared(&index));
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the update noted the base as it reads now");
     let folded = payload(&index);
     std::fs::remove_file(map_path(&index)).unwrap();
     carried(&scanned, &root, &index).unwrap().unwrap();

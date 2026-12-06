@@ -4,6 +4,7 @@
 //! read and leaving the state an update starts from.
 // compass: variance-authority.reach.relations
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -20,8 +21,9 @@ use crate::publication_inputs;
 /// before. A kept map whose source facts, manifests and every other input its
 /// fold read still stand is kept as it is, so an index with nothing changed
 /// costs no fold and reads no segment. One whose source facts or manifests
-/// moved, or whose entries git's listing answers other than it did, is updated
-/// from what moved, which writes only what that moved. One that reads is folded
+/// moved, or whose entries read a question git's listing answers otherwise now
+/// or a file off the disk that moved, is updated from what moved, which writes
+/// only what that moved. One that reads is folded
 /// whole only for a reason the line names.
 pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
     // The reason alone: the caller says what was not prepared.
@@ -42,7 +44,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, path: &path, root, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
         if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
             match stands {
@@ -57,8 +59,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 Stands::Not(why) => refused = Some(why),
                 // The source facts or the manifests moved: the update carries them.
                 Stands::All => standing = Some((head, basis, false)),
-                // Git's listing answers some of the fold's questions otherwise: the update asks them again.
-                Stands::Listing => standing = Some((head, basis, true)),
+                // What the entries were resolved from moved: the update resolves them again.
+                Stands::Entries => standing = Some((head, basis, true)),
             }
         }
     }
@@ -160,6 +162,7 @@ fn readable(path: &str) -> Result<(), String> {
 struct Keep<'a> {
     index: &'a str,
     path: &'a str,
+    root: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
     /// The digest of the paths git lists now (`part::tracked`).
@@ -173,9 +176,10 @@ struct Keep<'a> {
 enum Stands {
     /// Every input: the map may be kept as it is.
     All,
-    /// All but some questions, which git's listing answers otherwise now and
-    /// an update asks again.
-    Listing,
+    /// All but what the entries were resolved from: a question git's listing
+    /// answers otherwise now, or a file read off the disk that moved. An
+    /// update resolves them again.
+    Entries,
     /// Something no update carries moved, said as a clause.
     Not(String),
 }
@@ -197,7 +201,9 @@ impl Keep<'_> {
     }
 
     /// Whether the settings and the disk hold what the fold read, and git's
-    /// listing answers each question as it did.
+    /// listing answers each question as it did. Of the files the fold read off
+    /// the disk, git's attributes decide which files are counted, which no
+    /// update asks again; every other one the entries' resolve read.
     fn stands(&self, head: &Head, basis: &Basis) -> Stands {
         let Some(inputs) = basis.inputs.as_ref() else { return Stands::Not("the last fold could not say what it read".to_owned()) };
         let settings = [
@@ -209,7 +215,11 @@ impl Keep<'_> {
             return Stands::Not(format!("{setting} is not the one the last fold read"));
         }
         if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
-            return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
+            let outside = |input: &publication_inputs::Input| format!("{} moved, which the last fold read outside git's listing", input.path);
+            let Some(sources) = crate::held_listing::attribute_inputs(self.root) else { return Stands::Not(outside(moved)) };
+            let sources: HashSet<String> = sources.iter().map(|source| crate::path::checkout_spelling(source, &[self.checkout])).collect();
+            let marks = inputs.disk.par_iter().find_first(|input| sources.contains(&input.path) && !publication_inputs::holds(self.checkout, input));
+            return marks.map_or(Stands::Entries, |input| Stands::Not(outside(input)));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
         // The paths git lists are the ones the fold asked of, so a spelling it found unlisted still is.
@@ -220,6 +230,6 @@ impl Keep<'_> {
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
             view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
         });
-        if answered { Stands::Listing } else { Stands::All }
+        if answered { Stands::Entries } else { Stands::All }
     }
 }
