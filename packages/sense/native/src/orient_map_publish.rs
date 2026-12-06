@@ -221,7 +221,7 @@ impl Keep<'_> {
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
         // The paths git lists are the ones the fold asked of, so a spelling it found unlisted still is.
         let (unlisted, above) = (&inputs.unlisted_spellings, &inputs.above_spellings);
-        let paths_moved = basis.tracked.as_deref() != self.tracked && !(unlisted.is_empty() && above.is_empty());
+        let paths_moved = basis.tracked.as_deref() != self.tracked && !unlisted.is_empty();
         let answered = paths_moved && publication_inputs::listed_since(&self.snapshot.files, unlisted, above) || inputs.listed.par_iter().any(|asked| {
             // A spelling is already the listing's own, from its root.
             let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };

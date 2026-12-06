@@ -85,25 +85,34 @@ impl Listing {
     /// What is at a path under the root, or `None` where the disk answers:
     /// a path git does not list may be there all the same.
     pub(crate) fn known(&self, path: &Path) -> Option<Known> {
-        let spelled = self.spelling(path)?;
+        self.answer(path).0
+    }
+
+    /// [`Self::known`]'s answer, with the path's spelling when the answer is
+    /// `None` because git lists nothing at it nor any file above it: then
+    /// only a path git lists later, there or above, answers otherwise.
+    pub(crate) fn answer(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        let Some(spelled) = self.spelling(path) else { return (None, None) };
         if let Some(&at) = self.files.get(&spelled) {
-            return self.regular(at).then_some(Known::File);
+            return (self.regular(at).then_some(Known::File), None);
         }
         if self.real.contains(&spelled) {
-            return Some(Known::Directory);
+            return (Some(Known::Directory), None);
         }
-        // Git keeps nothing beneath a regular file it lists.
+        // Git keeps nothing beneath a regular file it lists. Files and
+        // directories are apart in the listing, so the first directory above
+        // holds no file over it.
         let mut above = spelled.as_str();
         while let Some((parent, _)) = above.rsplit_once('/') {
             if self.real.contains(parent) {
-                return None;
+                break;
             }
             if let Some(&at) = self.files.get(parent) {
-                return self.regular(at).then_some(Known::Absent);
+                return (self.regular(at).then_some(Known::Absent), None);
             }
             above = parent;
         }
-        None
+        (None, Some(spelled))
     }
 
     /// A path under the root spelled as git lists it, `/` between its parts,
@@ -128,27 +137,6 @@ impl Listing {
             spelled.push_str(part);
         }
         Some(spelled)
-    }
-
-    /// Whether git lists nothing at `spelled` and no file above it: then
-    /// [`Self::known`] answers `None`, and only a path git lists later, there
-    /// or above, answers otherwise.
-    pub(crate) fn lists_nothing_at_or_above(&self, spelled: &str) -> bool {
-        if self.files.contains_key(spelled) || self.real.contains(spelled) {
-            return false;
-        }
-        // Files and directories are apart in the listing, so the first directory above holds no file over it.
-        let mut above = spelled;
-        while let Some((parent, _)) = above.rsplit_once('/') {
-            if self.real.contains(parent) {
-                return true;
-            }
-            if self.files.contains_key(parent) {
-                return false;
-            }
-            above = parent;
-        }
-        true
     }
 
     fn regular(&self, at: u32) -> bool {

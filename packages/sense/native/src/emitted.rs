@@ -268,14 +268,16 @@ impl Emitted {
 
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
-        let known = self.known_now(path);
-        self.saw_known(path, known);
+        let (known, unlisted) = self.known_now(path);
+        self.saw_known(path, known, unlisted);
         known
     }
 
-    fn known_now(&self, path: &Path) -> Option<Known> {
-        let (root, listing) = self.listed.as_ref()?;
-        listing.known(path.strip_prefix(root).ok()?)
+    /// The listing's answer at `path`, with its spelling when git lists
+    /// nothing there nor any file above it.
+    fn known_now(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        let Some((root, listing)) = self.listed.as_ref() else { return (None, None) };
+        path.strip_prefix(root).map_or((None, None), |path| listing.answer(path))
     }
 
     /// A path's metadata, links followed: from the listing, or the disk.
