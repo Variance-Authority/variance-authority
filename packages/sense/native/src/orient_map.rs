@@ -81,6 +81,10 @@ pub(crate) struct Inputs {
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
     pub(crate) attributes: Vec<String>,
+    /// The same files as `disk` spells them, so a keep tells a moved one from
+    /// a file the entries' resolve read; `None` in a basis that did not note them.
+    #[serde(default)]
+    pub(crate) attributes_read: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

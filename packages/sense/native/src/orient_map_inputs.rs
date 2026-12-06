@@ -105,20 +105,29 @@ impl<'a> Notes<'a> {
     /// marks output, and name them as checkouts of one repository compare
     /// them (`held_listing::attribute_sources`); `None` when nothing is noted
     /// or they could not be named.
-    pub(crate) fn attributes(&self, root: &str) -> Option<Vec<String>> {
+    pub(crate) fn attributes(&self, root: &str) -> Option<Attributes> {
         let seen = self.seen.as_ref()?;
         let inputs = crate::held_listing::attribute_inputs(root)?;
         inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-        Some(crate::held_listing::attribute_sources(self.checkout, &inputs))
+        let read = inputs.iter().map(|input| crate::path::checkout_spelling(input, &[self.checkout])).collect();
+        Some(Attributes { sources: crate::held_listing::attribute_sources(self.checkout, &inputs), read })
     }
 
     /// What was noted, as the inputs a keep checks, with the `attributes`
     /// sources the marks were read from; `None` when nothing was noted or the
     /// reading is not vouched for, which no `attributes` says.
-    pub(crate) fn inputs(&self, attributes: Option<Vec<String>>, env: String, tsconfig: String) -> Option<Inputs> {
+    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
-        let attributes = attributes?;
+        let Attributes { sources, read } = attributes?;
         let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes })
+        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), attributes: sources, attributes_read: Some(read) })
     }
+}
+
+/// The files git read the marks from, as [`Notes::attributes`] noted them.
+pub(crate) struct Attributes {
+    /// As checkouts of one repository compare them (`Inputs::attributes`).
+    sources: Vec<String>,
+    /// As the noted inputs spell them (`Inputs::attributes_read`).
+    read: Vec<String>,
 }

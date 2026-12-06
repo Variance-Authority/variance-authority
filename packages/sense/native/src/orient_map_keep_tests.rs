@@ -227,6 +227,28 @@ fn metadata_only_publication_checks_effective_git_marks() {
 }
 
 #[test]
+fn a_deleted_config_that_named_the_attributes_file_folds_the_map_whole() {
+    let (_fixture, root, index) = indexed("included-attributes");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let dot_git = std::path::Path::new(&root).join(".git");
+    let attributes = dot_git.join("generated-attributes");
+    std::fs::write(&attributes, "*.ts linguist-generated\n").unwrap();
+    // An included config names the attributes file; deleting it leaves git's config and names no source today.
+    let included = dot_git.join("attributes.gitconfig");
+    std::fs::write(&included, format!("[core]\n\tattributesFile = {}\n", attributes.display())).unwrap();
+    git(&root, &["config", "include.path", "attributes.gitconfig"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let before: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
+    std::fs::remove_file(&included).unwrap();
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(refolded.line.contains("folded whole, because") && refolded.line.contains("attributes.gitconfig moved"), "{}", refolded.line);
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
+    assert_ne!(before["placed"], after["placed"], "the generated marks are gone, so the map counts the files again");
+}
+
+#[test]
 fn a_map_kept_over_an_unchanged_checkout_or_a_metadata_refresh_opens_no_segment() {
     let (_fixture, root, index) = indexed("kept-unopened");
     git(&root, &["init", "-q"]);

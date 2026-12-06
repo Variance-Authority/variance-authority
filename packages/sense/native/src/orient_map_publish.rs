@@ -4,7 +4,6 @@
 //! read and leaving the state an update starts from.
 // compass: variance-authority.reach.relations
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -44,7 +43,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, path: &path, root, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
         if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
             match stands {
@@ -162,7 +161,6 @@ fn readable(path: &str) -> Result<(), String> {
 struct Keep<'a> {
     index: &'a str,
     path: &'a str,
-    root: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
     /// The digest of the paths git lists now (`part::tracked`).
@@ -216,9 +214,8 @@ impl Keep<'_> {
         }
         if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
             let outside = |input: &publication_inputs::Input| format!("{} moved, which the last fold read outside git's listing", input.path);
-            let Some(sources) = crate::held_listing::attribute_inputs(self.root) else { return Stands::Not(outside(moved)) };
-            let sources: HashSet<String> = sources.iter().map(|source| crate::path::checkout_spelling(source, &[self.checkout])).collect();
-            let marks = inputs.disk.par_iter().find_first(|input| sources.contains(&input.path) && !publication_inputs::holds(self.checkout, input));
+            let Some(read) = inputs.attributes_read.as_ref() else { return Stands::Not(outside(moved)) };
+            let marks = inputs.disk.iter().find(|input| read.contains(&input.path) && !publication_inputs::holds(self.checkout, input));
             return marks.map_or(Stands::Entries, |input| Stands::Not(outside(input)));
         }
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
