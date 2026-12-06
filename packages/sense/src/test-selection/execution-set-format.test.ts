@@ -5,6 +5,7 @@ import { NO_OWNER } from './format-layout.js';
 import { CaseLinesBuilder, lineAt, linesOf, lineValue } from './case-lines.js';
 import { encodeAsSetExecutionIndex, encodeSetExecutionIndex, openSetColumns, openSetExecutionIndex, type SetExecutionModule } from './execution-set-format.js';
 import { blob, column, sections } from './format-layout.js';
+import type { ExecutionCrossing } from './reverse.js';
 
 const tests = [
   { id: 'a.test.ts > one', file: 'a.test.ts', name: 'one' },
@@ -32,7 +33,7 @@ describe('the journey set spelling', () => {
     ]);
   });
 
-  it('expands each set the regions share into crossings once, read-only for every region holding it', () => {
+  it('expands each set the regions share into crossings once, for every region holding it', () => {
     const sets = new CrossingSets(tests.length);
     const both = sets.intern([0, 1]);
     const region = (startLine: number) => ({ ...shape, startLine, endLine: startLine + 1 });
@@ -49,7 +50,26 @@ describe('the journey set spelling', () => {
     expect(first).toEqual([{ test: 0, distance: 0 }, { test: 1, distance: 0 }]);
     expect(second).toBe(first);
     expect(third).toBe(first);
-    expect(Object.isFrozen(first)).toBe(true);
+  });
+
+  it('shares crossings only between regions that also hold the same cases whose crossing is not known', () => {
+    const region = (startLine: number, crossings: readonly ExecutionCrossing[]) => ({ ...shape, startLine, endLine: startLine + 1, crossings });
+    const index = {
+      tests,
+      modules: [{
+        file: 'src/m.ts',
+        blocks: [
+          region(1, [{ test: 0, distance: 0 }]),
+          region(3, [{ test: 0, distance: 0 }, { test: 1, distance: 0, overwritten: true }]),
+          region(5, [{ test: 0, distance: 0 }]),
+        ],
+      }],
+    };
+
+    const [first, second, third] = decodeExecutionIndex(encodeAsSetExecutionIndex(index)).modules[0]!.blocks.map((block) => block.crossings);
+    expect([first, second, third]).toEqual(index.modules[0]!.blocks.map((block) => block.crossings));
+    expect(second).not.toBe(first);
+    expect(third).toBe(first);
   });
 
   it('keeps a case whose crossing of a region is not known apart from the cases that called in', () => {

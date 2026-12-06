@@ -273,7 +273,7 @@ export function openSetColumns(bytes: Uint8Array): SetColumns | undefined {
 /**
  * Read the compact journey spelling into the runner-independent object model.
  *
- * Regions that hold the same pair of sets hold one frozen `crossings` array:
+ * Regions that hold the same pair of sets share one read-only `crossings` array:
  * the pool interns a few thousand sets across tens of thousands of regions, and
  * expanding each region afresh built one object per case per region.
  */
@@ -285,16 +285,16 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
   }
   const { tests, modules, sets } = openedSets(setColumns(opened));
   const expanded = new Map<number, readonly ExecutionCrossing[]>();
-  // A module with no overwritten column holds none, keyed past every set id.
+  // A record with no overwritten column holds none, keyed past every set id.
   const crossingsOf = (called: number, overwritten: number | undefined): readonly ExecutionCrossing[] => {
     const key = called * (sets.size + 1) + (overwritten ?? sets.size);
     let crossings = expanded.get(key);
     if (crossings === undefined) {
-      crossings = Object.freeze([
+      crossings = [
         ...Array.from(members(sets, called, tests.length), (test): ExecutionCrossing => ({ test, distance: 0 })),
         ...(overwritten === undefined ? [] : Array.from(members(sets, overwritten, tests.length),
           (test): ExecutionCrossing => ({ test, distance: 0, overwritten: true }))),
-      ]);
+      ];
       expanded.set(key, crossings);
     }
     return crossings;
