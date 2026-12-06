@@ -284,18 +284,18 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
     throw new Error(`unsupported execution index version: ${opened.header.version}`);
   }
   const { tests, modules, sets } = openedSets(setColumns(opened));
-  const expanded = new Map<number, readonly ExecutionCrossing[]>();
+  const expanded = new Map<number, Map<number, readonly ExecutionCrossing[]>>();
   // A record with no overwritten column holds none, keyed past every set id.
   const crossingsOf = (called: number, overwritten: number | undefined): readonly ExecutionCrossing[] => {
-    const key = called * (sets.size + 1) + (overwritten ?? sets.size);
-    let crossings = expanded.get(key);
+    const byOverwritten = expanded.get(called) ?? expanded.set(called, new Map()).get(called)!;
+    let crossings = byOverwritten.get(overwritten ?? sets.size);
     if (crossings === undefined) {
       crossings = [
         ...Array.from(members(sets, called, tests.length), (test): ExecutionCrossing => ({ test, distance: 0 })),
         ...(overwritten === undefined ? [] : Array.from(members(sets, overwritten, tests.length),
           (test): ExecutionCrossing => ({ test, distance: 0, overwritten: true }))),
       ];
-      expanded.set(key, crossings);
+      byOverwritten.set(overwritten ?? sets.size, crossings);
     }
     return crossings;
   };
