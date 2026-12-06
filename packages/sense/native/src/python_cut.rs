@@ -45,6 +45,7 @@ fn scope(node: Node, source: &str, owner: u32, scope_name: &str, blocks: &mut Ve
             path: "entry".into(),
             start: child.start_byte() as u32,
             end: child.end_byte() as u32,
+            guard: None,
         });
         scope(child, source, ordinal, &name, blocks);
     }

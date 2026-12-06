@@ -74,6 +74,8 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 
+#[path = "walk_block.rs"]
+mod block;
 #[path = "walk_capture.rs"]
 pub mod capture;
 #[path = "walk_decisions.rs"]
@@ -85,44 +87,7 @@ mod names;
 #[path = "walk_params.rs"]
 mod params;
 
-/// What kind of region a block is, named for the construct that opens it.
-/// `kind_name` spells each as `BlockKind` in `spliced.ts` does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A module's top level.
-    Module = 0,
-    /// A function body, from its parameters.
-    Function = 1,
-    /// An `if`'s `then` or `else`, a missing `else` included.
-    Branch = 2,
-    /// The statements after an `if`, `switch`, loop or `try`.
-    Continuation = 3,
-    /// Where an `await` returns.
-    Resume = 4,
-    /// A loop body.
-    Loop = 5,
-    /// A `switch` clause, `default` included, a missing one written in.
-    Case = 6,
-    /// A `catch` clause or a `finally` block.
-    Handler = 7,
-}
-
-pub struct Block {
-    pub kind: Kind,
-    pub owner: Option<u32>,
-    pub name: String,
-    pub path: String,
-    pub start: u32,
-    pub end: u32,
-}
-
-/// One insertion: the offset, and the range of `Walker::texts` it inserts.
-#[derive(Clone, Copy)]
-pub struct Edit {
-    pub at: u32,
-    pub from: u32,
-    pub to: u32,
-}
+pub use block::{Block, Edit, Guard, Kind};
 
 /// What a function's region is laid over.
 #[derive(Clone, Copy)]
@@ -185,7 +150,7 @@ impl Walker {
     pub fn open(&mut self, kind: Kind, path: &str, start: u32, end: u32, owner: Option<u32>) -> u32 {
         let ordinal = self.blocks.len() as u32;
         let name = self.scope().name.clone();
-        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end });
+        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end, guard: None });
         ordinal
     }
 
@@ -282,13 +247,14 @@ impl Walker {
         }
     }
 
-    /// A statement that becomes a region: entered, visited inside it, closed.
-    fn region(&mut self, body: &Statement, kind: Kind, path: &str) {
+    /// A statement that becomes a region: entered, visited inside it, closed. Returns its ordinal.
+    fn region(&mut self, body: &Statement, kind: Kind, path: &str) -> u32 {
         let span = body.span();
         let block = matches!(body, Statement::BlockStatement(_));
         let (ordinal, closer) = self.enter((span.start, span.end), block, kind, path);
         self.at(path, ordinal, |w| w.statement(body));
         self.close(closer);
+        ordinal
     }
 
     /// A function: a new name scope, a fresh path, and a region from its parameters to its end.

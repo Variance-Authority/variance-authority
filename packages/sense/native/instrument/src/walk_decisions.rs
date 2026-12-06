@@ -8,24 +8,29 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::GetSpan;
 
-use super::{Kind, Walker};
+use super::{Guard, Kind, Walker};
 
 impl Walker {
     pub(super) fn branch(&mut self, it: &IfStatement) -> String {
         let label = self.step("if");
         self.visit_expression(&it.test);
-        self.region(&it.consequent, Kind::Branch, &format!("{label}/then"));
+        let test = it.test.span();
+        let guard = |taken| Some(Guard { start: test.start, end: test.end, taken });
+        let then = self.region(&it.consequent, Kind::Branch, &format!("{label}/then"));
+        self.blocks[then as usize].guard = guard(true);
 
-        match &it.alternate {
+        let otherwise = match &it.alternate {
             None => {
                 let end = it.consequent.span().end;
                 let owner = self.owner;
                 let ordinal = self.open(Kind::Branch, &format!("{label}/else"), end, end, Some(owner));
                 let probe = self.probe(ordinal);
                 self.push(end, format_args!(" else{{{probe};}}"));
+                ordinal
             }
             Some(alternate) => self.region(alternate, Kind::Branch, &format!("{label}/else")),
-        }
+        };
+        self.blocks[otherwise as usize].guard = guard(false);
         label
     }
 

@@ -24,6 +24,11 @@ pub struct Instrumented {
     pub owners: Uint32Array,
     pub starts: Uint32Array,
     pub ends: Uint32Array,
+    /// A branch's `if` condition, in UTF-16 code units; `0xffffffff` on a block that is no branch.
+    pub guard_starts: Uint32Array,
+    pub guard_ends: Uint32Array,
+    /// `1` where the condition's `true` takes the branch, `0` where its `false` does or it is no branch.
+    pub guard_takes: Buffer,
     pub names: Vec<String>,
     pub paths: Vec<String>,
     pub digests: Vec<String>,
@@ -94,11 +99,16 @@ fn columns(out: Cut) -> Instrumented {
     let (mut kinds, mut owners, mut starts, mut ends) =
         (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
     let (mut names, mut paths) = (Vec::with_capacity(count), Vec::with_capacity(count));
+    let (mut guard_starts, mut guard_ends, mut guard_takes) =
+        (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
     for block in out.blocks {
         kinds.push(block.kind as u8);
         owners.push(block.owner.unwrap_or(u32::MAX));
         starts.push(block.start);
         ends.push(block.end);
+        guard_starts.push(block.guard.map_or(u32::MAX, |guard| guard.start));
+        guard_ends.push(block.guard.map_or(u32::MAX, |guard| guard.end));
+        guard_takes.push(u8::from(block.guard.is_some_and(|guard| guard.taken)));
         names.push(block.name);
         paths.push(block.path);
     }
@@ -110,6 +120,9 @@ fn columns(out: Cut) -> Instrumented {
         owners: Uint32Array::new(owners),
         starts: Uint32Array::new(starts),
         ends: Uint32Array::new(ends),
+        guard_starts: Uint32Array::new(guard_starts),
+        guard_ends: Uint32Array::new(guard_ends),
+        guard_takes: guard_takes.into(),
         names,
         paths,
         digests: out.digests,

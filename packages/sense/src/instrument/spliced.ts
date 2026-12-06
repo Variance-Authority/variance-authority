@@ -95,6 +95,8 @@ export interface Block {
   readonly path: string;
   readonly start: number;
   readonly end: number;
+  /** A branch's: the span of the condition of the `if` it is a side of, and the value of it that takes the branch. */
+  readonly guard?: { readonly start: number; readonly end: number; readonly taken: boolean };
 }
 
 export interface Spliced {
@@ -129,6 +131,11 @@ export interface NativeInstrumented {
   readonly owners: Uint32Array;
   readonly starts: Uint32Array;
   readonly ends: Uint32Array;
+  /** `0xffffffff` on a block that is no branch. */
+  readonly guardStarts: Uint32Array;
+  readonly guardEnds: Uint32Array;
+  /** `1` where the condition's `true` takes the branch. */
+  readonly guardTakes: Uint8Array;
   readonly names: readonly string[];
   readonly paths: readonly string[];
   readonly digests: readonly string[];
@@ -239,6 +246,7 @@ function columns(answer: NativeInstrumented): Spliced {
   const blocks: Block[] = [];
   for (let ordinal = 0; ordinal < answer.starts.length; ordinal++) {
     const owner = answer.owners[ordinal]!;
+    const guarded = answer.guardStarts[ordinal]!;
     blocks.push({
       ordinal,
       kind: KINDS[answer.kinds[ordinal]!]!,
@@ -248,6 +256,7 @@ function columns(answer: NativeInstrumented): Spliced {
       path: answer.paths[ordinal]!,
       start: answer.starts[ordinal]!,
       end: answer.ends[ordinal]!,
+      ...(guarded === NONE ? {} : { guard: { start: guarded, end: answer.guardEnds[ordinal]!, taken: answer.guardTakes[ordinal] === 1 } }),
     });
   }
 
