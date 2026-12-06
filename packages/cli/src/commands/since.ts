@@ -388,6 +388,16 @@ export async function movedSince(point: DiffPoint | undefined, changed: readonly
   return new Map([...read.moved].map(([file, exports]) => [named.get(file)!, exports]));
 }
 
+/** Each file the checkout renamed or copied since `commit`, by its path now, with the path `commit` held; `{ unread }` carries git's reason. */
+export async function renamedSince(commit: string, root: string): Promise<ReadonlyMap<string, string> | { readonly unread: string }> {
+  const args = [...GIT_PLAIN, 'diff', '--name-status', '-z', '-M', '-C', '--diff-filter=RC', commit];
+  const fields = await promisify(execFile)('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 }).then(({ stdout }) => stdout.split('\0'), messageOf);
+  if (typeof fields === 'string') return { unread: fields };
+  const renamed = new Map<string, string>();
+  for (let at = 0; at + 2 < fields.length; at += 3) renamed.set(fields[at + 2]!, fields[at + 1]!);
+  return renamed;
+}
+
 /**
  * The files at a revision, each `undefined` when that revision has no such
  * file, and a failure with git's reason when one could not be read.

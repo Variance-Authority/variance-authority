@@ -1,8 +1,8 @@
 // compass: variance-authority.reach
 /**
  * `variance grow --closes` as text or JSON: the verdict on one line, its one
- * reason or what was accepted under it, then `grow`'s counts before the case
- * and after it. A cited line is the agent's claim, and the text says so.
+ * reason or what was accepted under it, then `grow`'s counts on the base the
+ * change was laid on, when one is at hand, and after it. A cited line is the agent's claim, and the text says so.
  */
 
 import type { GrowRejection } from '@variance-authority/sense/test-selection';
@@ -25,7 +25,7 @@ export function formatGrowClosed(answer: GrowClosed, format: 'text' | 'json'): s
   if (answer.verdict === 'accepted' && answer.cites !== undefined) {
     lines.push(`  It cites ${answer.cites.file}:${answer.cites.line}. That the line reads what the region produces is the claim; nothing checked it.`);
   }
-  lines.push('', `before: ${countLine(answer.before)}`, `after:  ${countLine(answer.after)}`);
+  lines.push('', ...(answer.before === undefined ? [] : [`before: ${countLine(answer.before)}`]), `after:  ${countLine(answer.after)}`);
   for (const refused of answer.refused) lines.push('', `Not read: ${refused.suite}: ${refused.reason}`);
   return `${lines.join('\n')}\n`;
 }
@@ -46,6 +46,7 @@ function because(reason: GrowRejection, answer: GrowClosed): string {
         ? `the record holds no case \`${test.name}\` in ${test.file}, nor one named close to it. Run it so the record holds it, named as the record names a case inside a \`describe\`: \`<describe> > <title>\`.`
         : `the record holds no case \`${test.name}\` in ${test.file}. It holds ${near.map((name) => `\`${name}\``).join(', ')}: a case inside a \`describe\` is named \`<describe> > <title>\`.`;
     }
+    case 'guarded': return 'an own test of its package already entered it on the record this change was laid on, so it was guarded before the change and no test closes it.';
     case 'uncited':
       return cites === undefined
         ? 'it cites no line. `--cites <file>:<line>` names the assertion that reads what the region produces.'
