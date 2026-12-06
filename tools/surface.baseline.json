@@ -3556,6 +3556,7 @@
         "StandQuestion": "type",
         "StandReading": "interface",
         "StandingEntry": "interface",
+        "Stop": "type",
         "StringTable": "interface",
         "StructuralLink": "type",
         "StructuralName": "interface",
