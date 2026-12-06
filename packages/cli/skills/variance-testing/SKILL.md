@@ -466,7 +466,12 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Noticed` is a test that checks the region. `Not reached` is a
+the assertion. `Noticed` is a test that stopped under the break, and after the
+count the row says how each stopped, where its run's record says: `on the
+break` is the error the break throws, which a test meets by calling the region,
+not by checking what it gives; `at <path:line>` is the nearest line of the
+checkout its failure stopped at, most often the assertion that read what the
+break changed; `timed out` is the runner's own limit. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
 judged` is a run that left no record of how the test ended. `Hung` is a break

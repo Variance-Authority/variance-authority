@@ -11,7 +11,9 @@ import { parseSync } from 'oxc-parser';
 export type BreakOperator = 'returnsNothing' | 'throws' | 'skipped' | 'alwaysTaken';
 
 /** What a function broken to throw throws: a message a reader of the run's output can tell from the code's own. */
-const THROWN = "throw new Error('variance proves: broken');";
+/** What a function broken to throw throws, so a run's record tells a test that stopped on the break from one that stopped elsewhere. */
+export const BROKEN_MESSAGE = 'variance proves: broken';
+const THROWN = `throw new Error('${BROKEN_MESSAGE}');`;
 
 /** The span of the file a region cuts out, as the instrumenter's block holds it. */
 export interface BrokenSpan {

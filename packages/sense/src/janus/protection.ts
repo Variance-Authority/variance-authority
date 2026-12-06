@@ -25,7 +25,7 @@ import { recordedCaseNames } from '../recorded-case-names.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import type { BreakOperator } from './break-text.js';
-import type { ExtremePolicy, Verdict } from './extreme-policy.js';
+import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
 import { servedRun } from './serve-base.js';
 
 /** One break of a region, and what each asked test that entered it did under it. */
@@ -35,6 +35,8 @@ export interface ProtectedRegion {
   readonly operator?: BreakOperator;
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, Verdict | 'hung'>;
+  /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
+  readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
 }
 
@@ -148,11 +150,11 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const all = [...entering.values()].sort(askedOrder);
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
-  const said = ({ region, operator }: Row, verdicts: ProtectedRegion['verdicts'], reason?: string): ProtectedRegion =>
-    ({ region, ...(operator === undefined ? {} : { operator }), verdicts, ...(reason === undefined ? {} : { unbroken: reason }) });
+  const said = ({ region, operator }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion =>
+    ({ region, ...(operator === undefined ? {} : { operator }), verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }) });
   const unbroken = (row: Row, reason: string): void => {
     rows.push(row);
-    answered.set(row, said(row, new Map(), reason));
+    answered.set(row, said(row, new Map(), new Map(), reason));
   };
   const plans: Plan[] = [];
   for (const each of all) {
@@ -225,7 +227,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     canary = vouched;
     const settle = async ({ row, cut, identity, text, at }: Plan): Promise<void> => {
       const { each } = row;
-      const unread = (reason: string): void => void answered.set(row, said(row, new Map(), reason));
+      const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const { served, cache } = await ran({ [cut.path]: text }, base.deadline);
       if (served === undefined) return unread('the command could not be started');
@@ -233,10 +235,20 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
       else {
         const verdicts = new Map<string, Verdict | 'hung'>();
+        const stops = new Map<string, Stop>();
         for (const [testName, test] of each.tests) {
-          if (judged.has(testName)) verdicts.set(testName, served.late ? 'hung' : policy.verdict(judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart })));
+          if (!judged.has(testName)) continue;
+          if (served.late) {
+            verdicts.set(testName, 'hung');
+            continue;
+          }
+          const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
+          const verdict = policy.verdict(end);
+          verdicts.set(testName, verdict);
+          const stop = verdict === 'noticed' ? policy.stop(end) : undefined;
+          if (stop !== undefined) stops.set(testName, stop);
         }
-        answered.set(row, said(row, verdicts));
+        answered.set(row, said(row, verdicts, stops));
       }
       await rm(cache, { recursive: true, force: true });
     };

@@ -23,7 +23,7 @@ describe('variance proves --source', () => {
         'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 5 runs in N s',
         '',
         '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
-        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed',
+        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed: 1 on the break',
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
         '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
         '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',

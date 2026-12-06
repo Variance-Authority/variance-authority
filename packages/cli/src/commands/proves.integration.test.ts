@@ -22,14 +22,29 @@ describe('variance proves', () => {
       'test/total.check.mjs  adds  1 test, 2 regions, 4 runs in N s',
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
-      '  src/log.mjs:1-3  function log  throws  1/1 noticed',
+      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
       '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
-      '  src/total.mjs:1-3  function total  throws  1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
     ]);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('names how each test that noticed a break stopped: on the break\'s own throw, or at the line that failed', async () => {
+    const asserts = "import assert from 'node:assert';\nimport { log } from '../src/log.mjs';\nimport { total } from '../src/total.mjs';\nlog('adding');\nassert.strictEqual(total(2, 3), 5);\n";
+    await recorded({ 'test/asserts.check.mjs': asserts });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/asserts.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out.split('\n').slice(2, 6)).toEqual([
+      '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
+      '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed: 1 at test/asserts.check.mjs:5',
+      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
+    ]);
   });
 
   it('asked for a source file, names for each break of its regions how many of the file\'s tests noticed it, in one run per break', async () => {
@@ -43,7 +58,7 @@ describe('variance proves', () => {
       'test/total.check.mjs  in src/log.mjs  1 test, 1 region, 2 runs in N s',
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
-      '  src/log.mjs:1-3  function log  throws  1/1 noticed',
+      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -71,7 +86,7 @@ describe('variance proves', () => {
       'test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s',
       '',
       '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
-      '  src/total.mjs:1-3  function total  throws  1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
       '',
     ]);
   });
@@ -105,7 +120,7 @@ describe('variance proves', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').slice(2, 7)).toEqual([
       '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
-      '  src/sign.mjs:1-6  function sign  throws  1/1 noticed',
+      '  src/sign.mjs:1-6  function sign  throws  1/1 noticed: 1 on the break',
       '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
       '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
       '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
@@ -246,7 +261,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...records('calls', 'test/many.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed\n  22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
+    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed: 1 on the break\n  22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
   });
 
   it('refuses a checkout whose configuration names a cache root, which the runs would record into', async () => {

@@ -5,7 +5,7 @@
  * mechanism runs the breaks; this is the policy it takes as a parameter.
  */
 
-import type { BreakOperator } from './break-text.js';
+import { BROKEN_MESSAGE, type BreakOperator } from './break-text.js';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
@@ -13,7 +13,17 @@ export interface RunEnd {
   readonly stopped: boolean | undefined;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
+  /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
+  readonly last?: { readonly ended: string; readonly message?: string; readonly frame?: string };
 }
+
+/**
+ * How a test that noticed a break stopped: on the error the break throws, at
+ * the runner's limit, or at the nearest line of the checkout that failed,
+ * which is the test's assertion or the code that crashed on what the break
+ * gave.
+ */
+export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
 
 /** What the test did under a break that ran and was judged. */
 export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
@@ -27,6 +37,8 @@ export interface ExtremePolicy {
   readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
+  /** How the test stopped, for a run end whose verdict is `noticed`; undefined when its record does not say. */
+  readonly stop: (end: RunEnd) => Stop | undefined;
   /**
    * Why a test's breaks cannot be judged, given whether it stopped in each run
    * with nothing broken, run at once as wide as the breaks; undefined when they
@@ -52,6 +64,13 @@ export const EXTREME: ExtremePolicy = {
   deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
   verdict: ({ stopped, entered }) => (stopped === undefined ? 'unjudged' : stopped ? 'noticed' : entered ? 'survived' : 'notReached'),
+  stop: ({ last }) => {
+    if (last === undefined) return undefined;
+    if (last.ended === 'timedOut') return 'timedOut';
+    // The break's own error is told by its message: its frame is the broken region's, which also holds lines a test can fail at.
+    if (last.message?.includes(BROKEN_MESSAGE) === true) return 'onBreak';
+    return last.frame === undefined ? undefined : { at: last.frame };
+  },
   leftOut: (stopped, exit) => {
     if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
     const stops = stopped.filter(Boolean).length;

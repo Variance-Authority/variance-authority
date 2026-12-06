@@ -13,6 +13,7 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanRegion } from '../native-journeys.js';
+import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
@@ -22,6 +23,7 @@ import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
 import { findModules } from '../test-selection/lookup.js';
 import { breakText, type BreakOperator } from './break-text.js';
+import type { RunEnd } from './extreme-policy.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -54,19 +56,27 @@ export interface Asked {
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
  * whether the test entered `region` in that run. `apart` holds the digests of
  * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
- * the run recorded no such test, its record does not read, or it does not say.
+ * the run recorded no such test, its record does not read, or it does not say;
+ * `last` is the test's last attempt in a record that says it stopped.
  */
-export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): { stopped: boolean | undefined; entered: boolean } {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
   try {
     let stopped: boolean | undefined;
     let entered = false;
+    let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
     for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
       const { test } = ran;
       if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
-      const index = caseSectionsAt(recording, ['index']).index;
+      const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
+      // How it stopped is read from a record that says it stopped.
+      const attempt = own?.stopped === true ? keptAttemptsOf(attempts, index, [test.id])?.at(-1) : undefined;
+      if (attempt !== undefined) {
+        const { ended, message, frame } = attempt;
+        last = { ended, ...(message === undefined ? {} : { message }), ...(frame === undefined ? {} : { frame }) };
+      }
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {
         for (const { file: module, regions } of ran.modules) {
@@ -80,7 +90,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         }
       });
     }
-    return { stopped, entered };
+    return { stopped, entered, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
