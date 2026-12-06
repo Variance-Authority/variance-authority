@@ -118,7 +118,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/swallow.check.mjs', { file: 'test/total.check.mjs' })]);
 
     expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
-    expect(answered.err).toContain('with src/log.mjs made to throw as it loads, adds still ended without stopping, so a failure does not reach the record and no break can be judged');
+    expect(answered.err).toContain('with src/log.mjs made to throw as it loads, adds still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws');
   });
 
   it('tells apart two regions the walk names alike by what each holds', async () => {

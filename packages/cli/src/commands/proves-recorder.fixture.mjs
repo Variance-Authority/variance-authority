@@ -64,8 +64,8 @@ const wasEntered = (module, row) => {
 
 const declared = JSON.parse(process.env.PROVES_REGIONS ?? '{}');
 const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' }).stdout;
-const asCommitted = Object.keys(declared).filter((file) => seen.has(file)).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
-if (unbrokenOnly && !asCommitted) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
+const asCommitted = () => Object.keys(declared).filter((file) => seen.has(file)).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
+if (unbrokenOnly && !asCommitted()) process.exit(exit === undefined ? ran.status ?? 1 : Number(exit));
 const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
 const { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
 const tests = [{ id: 'a', file: testFile, name, stopped }];

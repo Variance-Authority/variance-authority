@@ -18,6 +18,10 @@ export interface BrokenSpan {
   readonly kind: string;
   readonly start: number;
   readonly end: number;
+  /** The block's structural path: a branch's ends in `/then` or `/else`, the side of the `if` it is. */
+  readonly path?: string;
+  /** The span of the block that encloses it: the `if` a branch is a side of is the outermost one inside it. */
+  readonly within?: { readonly start: number; readonly end: number };
 }
 
 /**
@@ -60,23 +64,29 @@ interface Node {
 }
 
 /**
- * The condition of the `if` that guards the branch at the span, and the value
- * that takes it: `true` for its consequent, `false` for its alternate, written
- * or left implicit, which the cut holds as an empty span where the consequent
- * ends. Nested `if`s without an `else` share that place, so a place more than
- * one guards has no one condition.
+ * The condition of the `if` the branch at the span is a side of, and the value
+ * that takes that side. The cut says which side, by the branch's path, and
+ * which `if`: the outermost one inside the block that encloses the branch whose
+ * side stands at the span. An `else` left implicit is an empty span where the
+ * consequent ends, which nested `if`s share, and only the enclosing block tells
+ * them apart.
  */
-function guardOf(program: unknown, { start, end }: BrokenSpan): { test: Node; taken: boolean } | 'shared' | undefined {
-  const guards: { test: Node; taken: boolean }[] = [];
+function guardOf(program: unknown, { start, end, path, within }: BrokenSpan): { test: Node; taken: boolean } | undefined {
+  const side = path?.endsWith('/then') ? true : path?.endsWith('/else') ? false : undefined;
+  if (side === undefined || within === undefined) return undefined;
+  let outermost: { readonly start: number; readonly test: Node } | undefined;
   firstNode(program, (node) => {
-    const { type, test, consequent, alternate } = node as Node;
+    const { type, test, consequent, alternate } = node as Node & { start: number; end: number };
     if (type !== 'IfStatement' || test === undefined || consequent === undefined) return undefined;
-    if (consequent.start === start && consequent.end === end) guards.push({ test, taken: true });
-    const implicit = alternate == null && start === end && consequent.end === start;
-    if (implicit || (alternate != null && alternate.start === start && alternate.end === end)) guards.push({ test, taken: false });
+    const { start: at, end: to } = node as Node;
+    if (at < within.start || to > within.end || (outermost !== undefined && outermost.start <= at)) return undefined;
+    const stands = side
+      ? consequent.start === start && consequent.end === end
+      : alternate == null ? start === end && consequent.end === start : alternate.start === start && alternate.end === end;
+    if (stands) outermost = { start: at, test };
     return undefined;
   });
-  return guards.length > 1 ? 'shared' : guards[0];
+  return outermost === undefined ? undefined : { test: outermost.test, taken: side };
 }
 
 /**
@@ -118,9 +128,8 @@ function spanBroken(path: string, source: string, span: BrokenSpan, operator: Br
 /** The file with the condition that guards the branch replaced by the value that takes it, its newlines kept. */
 function taken(path: string, source: string, span: BrokenSpan): { text: string } | { reason: string } {
   const guard = guardOf(parseSync(path, source).program, span);
-  if (guard === 'shared') return { reason: 'two conditions guard its place, so which to take cannot be told' };
-  // A guard, not a case: the instrumenter cuts a branch only from an `if`.
-  if (guard === undefined) return { reason: 'no condition guards it, so it cannot be taken always' };
+  // A guard, not a case: the instrumenter cuts a branch only as a side of an `if`, inside the block it names.
+  if (guard === undefined) return { reason: 'the cut names no `if` it is a side of, so it cannot be taken always' };
   const { test, taken: value } = guard;
   const newlines = '\n'.repeat(source.slice(test.start, test.end).split('\n').length - 1);
   return { text: `${source.slice(0, test.start)}${value}${newlines}${source.slice(test.end)}` };

@@ -33,12 +33,6 @@ export interface ExtremePolicy {
    * can be.
    */
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
-  /**
-   * Whether a test that ended so, in the run where a file it entered throws as
-   * it loads, keeps a failure from its record, so no break it survives says
-   * anything.
-   */
-  readonly swallows: (stopped: boolean | undefined) => boolean;
 }
 
 /** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
@@ -66,6 +60,4 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
-  // A record that does not say how the test ended is not a pass.
-  swallows: (stopped) => stopped === false,
 };

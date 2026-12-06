@@ -18,7 +18,7 @@ import type { ParsedProves } from '../proves-args.js';
 import type { Streams } from './configless.js';
 import { protectionText } from './proves-format.js';
 
-/** How many regions one ask breaks, fewest other tests first: each costs one run of the command. */
+/** How many breaks one ask runs, fewest other tests first: each costs one run of the command. */
 const CAP = 20;
 
 /** Run `parsed`'s command under each break, and print which tests noticed it. */

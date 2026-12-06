@@ -253,8 +253,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
 
 /**
  * What the canary says: the file the most judged tests entered is made to
- * throw as it loads, and a run where one of them still passes, by the
- * policy, refuses every break, since that test or its runner keeps a failure
+ * throw as it loads, and a run where one of them survives that, by the
+ * policy's verdict, refuses every break, since that test or its runner keeps a failure
  * from its record. A canary that could not start, no process read, or one
  * still running at its deadline says nothing either way: the breaks run, and
  * why it said nothing is returned for the answer to name. Undefined when it
@@ -274,9 +274,10 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
     if (served === undefined) return 'the command could not be started';
     if (served.late) return 'its run was still going at the deadline';
     if (served.unread.length > 0) return `no process the command started read ${chosen.module}`;
-    const passed = [...chosen.tests].filter(([, test]) => policy.swallows(judgedBy(root, file, test, cache).stopped)).map(([testName]) => testName);
+    // The canary is a break every judged test of the file entered: one that survives it keeps a failure from its record.
+    const passed = [...chosen.tests].filter(([, test]) => policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true }) === 'survived').map(([testName]) => testName);
     if (passed.length === 0) return undefined;
-    return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: ask with a command whose tests fail when what they import throws` };
+    return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };
   } finally {
     await rm(cache, { recursive: true, force: true });
   }

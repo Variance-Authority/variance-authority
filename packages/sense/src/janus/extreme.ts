@@ -150,8 +150,8 @@ function identityOf(coverage: TestCoverageView, blocks: readonly number[], regio
 export interface Cut {
   readonly path: string;
   readonly source: string;
-  /** Each row the cut makes at the file's own lines, beside the block it was made from and its {@link regionKey}. */
-  readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly key: string }[];
+  /** Each row the cut makes at the file's own lines, beside the block it was made from, the span of the block enclosing that, and its {@link regionKey}. */
+  readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly within?: { readonly start: number; readonly end: number }; readonly key: string }[];
 }
 
 export async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | undefined> {
@@ -163,7 +163,9 @@ export async function cutOf(root: string, file: string, mode: WalkMode): Promise
   const blocks = new Map(cut.blocks.map((block) => [block.ordinal, block]));
   const rows = cut.rows.flatMap((row) => {
     const block = blocks.get(row.ordinal);
-    return block === undefined ? [] : [{ row, block, key: regionKey(row) }];
+    if (block === undefined) return [];
+    const owner = block.owner === undefined ? undefined : blocks.get(block.owner);
+    return [{ row, block, ...(owner === undefined ? {} : { within: { start: owner.start, end: owner.end } }), key: regionKey(row) }];
   });
   return { path, source, rows };
 }
@@ -186,10 +188,11 @@ export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>,
   if (held.length > 1) return { reason: 'more than one region of the file is the one the record holds, so which to break cannot be told' };
   const [match] = held;
   if (match === undefined) return { reason: 'its source changed since the recording, so the record says nothing about it as it is now' };
-  const { row, block } = match;
+  const { row, block, within } = match;
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
+  const span = { ...block, ...(within === undefined ? {} : { within }) };
   const breaks = operators.map((operator): Broken => {
-    const broken = breakText(cut.path, cut.source, block, operator);
+    const broken = breakText(cut.path, cut.source, span, operator);
     if ('reason' in broken) return { operator, ...broken };
     // A branch taken always keeps its text, and so its digest: only a break that rewrites the region can take another's form.
     if (operator === 'alwaysTaken') return { operator, ...broken };
