@@ -262,7 +262,7 @@ pub(crate) struct Seen {
     disk: DashMap<(PathBuf, Look), State, FxBuildHasher>,
     listed: DashMap<(PathBuf, char), String, FxBuildHasher>,
     unlisted: DashSet<u64, FxBuildHasher>,
-    above: DashSet<String, FxBuildHasher>,
+    above: DashSet<u64, FxBuildHasher>,
 }
 
 impl Seen {
@@ -299,24 +299,19 @@ impl Seen {
         let mut at = spelled;
         // Paths are asked by the thousand in one directory, so its spellings above are noted once.
         while let Some((parent, _)) = at.rsplit_once('/') {
-            if self.above.contains(parent) || !self.above.insert(parent.to_owned()) { break }
+            if !self.above.insert(Unlisted::of(parent)) { break }
             at = parent;
         }
     }
 
     /// Every spelling the listing listed nothing at, as a keep compares them.
     pub(crate) fn taken_unlisted(&self) -> Unlisted {
-        let mut digests: Vec<u64> = self.unlisted.iter().map(|digest| *digest).collect();
-        digests.sort_unstable();
-        Unlisted(digests)
+        Unlisted::taken(&self.unlisted)
     }
 
     /// Every spelling above one the listing listed nothing at, as a keep compares them.
     pub(crate) fn taken_above(&self) -> Unlisted {
-        let mut digests: Vec<u64> = self.above.iter().map(|spelled| Unlisted::of(&spelled)).collect();
-        digests.sort_unstable();
-        digests.dedup();
-        Unlisted(digests)
+        Unlisted::taken(&self.above)
     }
 
     /// The paths read or listed whole, as they were asked for.
@@ -359,6 +354,13 @@ impl Unlisted {
         use sha2::Digest;
         let digest = sha2::Sha256::digest(spelled.as_bytes());
         u64::from_be_bytes(digest[..8].try_into().expect("a SHA-256 holds eight bytes"))
+    }
+
+    /// The digests a fold noted in `noted`, as a keep compares them.
+    fn taken(noted: &DashSet<u64, FxBuildHasher>) -> Self {
+        let mut digests: Vec<u64> = noted.iter().map(|digest| *digest).collect();
+        digests.sort_unstable();
+        Self(digests)
     }
 
     pub(crate) fn is_empty(&self) -> bool {

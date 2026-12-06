@@ -28,15 +28,11 @@ impl Emitted {
         let (root, listing) = match &self.listed { Some((root, listing)) => (Some(root.as_path()), Some(listing.as_ref())), None => (None, None) };
         Some(match question {
             'k' => format!("{:?}", self.known_now(path).0),
-            'v' => self.vouched_now(path).to_string(),
+            'v' => self.vouched_now(path).0.to_string(),
             'd' => spelled_names(names_listed(root.zip(listing), path)),
             's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
             _ => return None,
         })
-    }
-
-    pub(super) fn saw(&self, path: &Path, question: char, answer: impl FnOnce() -> String) {
-        if let Some(seen) = &self.configs.seen { seen.listed(path, question, answer) }
     }
 
     /// Note what the listing knows at `path`: `unlisted`, its spelling when
@@ -50,22 +46,15 @@ impl Emitted {
         }
     }
 
-    /// Note whether git vouches for `path`: a path git lists nothing at joins
-    /// the spellings found unlisted, since only listing it as a regular file
-    /// vouches for it.
-    pub(super) fn saw_vouched(&self, path: &Path, vouched: bool) {
+    /// Note whether git vouches for `path`: `unlisted`, its spelling when
+    /// git lists nothing at it, joins the spellings found unlisted, since only
+    /// listing it as a regular file vouches for it.
+    pub(super) fn saw_vouched(&self, path: &Path, vouched: bool, unlisted: Option<String>) {
         let Some(seen) = &self.configs.seen else { return };
-        match (!vouched).then(|| self.unlisted_at(path)).flatten() {
+        match unlisted {
             Some(spelled) => seen.unlisted(&spelled),
             None => seen.listed(path, 'v', || vouched.to_string()),
         }
-    }
-
-    /// The listing's spelling of `path`, when git lists nothing at it.
-    fn unlisted_at(&self, path: &Path) -> Option<String> {
-        let (root, listing) = self.listed.as_ref()?;
-        let spelled = listing.spelling(path.strip_prefix(root).ok()?)?;
-        (listing.spelled(&spelled) == Some(Entry::Unlisted)).then_some(spelled)
     }
 
     /// Note what the listing answered at `spelled`: nothing listed joins the

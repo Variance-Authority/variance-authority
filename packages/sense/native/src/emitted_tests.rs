@@ -280,3 +280,22 @@ fn a_base_two_packages_extend_is_read_once_in_a_scan() {
     assert_eq!(later.resolve(&root, &from, "@s/i", None), None, "a later scan reads the disk again");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_path_git_lists_nothing_at_is_vouched_against_as_a_digest_and_any_other_answer_as_a_row() {
+    let root = workspace("vouched");
+    let paths = ["packages/b/package.json", "packages/b/src/index.ts"].map(str::to_owned);
+    let files = paths.iter().cloned().zip(0..).collect();
+    let listing = Listing::of(Arc::new(files), Arc::new(vec![true; paths.len()]), &[]);
+    let seen = Arc::new(crate::publication_inputs::Seen::default());
+    let view = Emitted::listed(&root, Some(Arc::new(listing))).seeing(Arc::clone(&seen));
+    let vouched = ["packages/b/missing.ts", "packages/b/src", "packages/b/src/index.ts"].map(|path| view.vouched(&root.join(path)));
+    let (_, asked) = seen.taken(&root);
+    let rows: Vec<(char, &str, &str)> = asked.iter().map(|asked| (asked.question, asked.path.as_str(), asked.answer.as_str())).collect();
+    let unlisted = seen.taken_unlisted();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(vouched, [false, false, true]);
+    assert_eq!(rows, [('v', "packages/b/src", "false"), ('v', "packages/b/src/index.ts", "true")]);
+    assert!(unlisted.holds("packages/b/missing.ts"), "{unlisted:?}");
+    assert!(!unlisted.holds("packages/b/src"), "{unlisted:?}");
+}

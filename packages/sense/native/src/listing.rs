@@ -83,15 +83,11 @@ impl Listing {
     }
 
     /// What is at a path under the root, or `None` where the disk answers:
-    /// a path git does not list may be there all the same.
-    pub(crate) fn known(&self, path: &Path) -> Option<Known> {
-        self.answer(path).0
-    }
-
-    /// [`Self::known`]'s answer, with the path's spelling when the answer is
-    /// `None` because git lists nothing at it nor any file above it: then
-    /// only a path git lists later, there or above, answers otherwise.
-    pub(crate) fn answer(&self, path: &Path) -> (Option<Known>, Option<String>) {
+    /// a path git does not list may be there all the same. With it, the
+    /// path's spelling when the answer is `None` because git lists nothing at
+    /// it nor any file above it: then only a path git lists later, there or
+    /// above, answers otherwise.
+    pub(crate) fn known_or_unlisted(&self, path: &Path) -> (Option<Known>, Option<String>) {
         let Some(spelled) = self.spelling(path) else { return (None, None) };
         if let Some(&at) = self.files.get(&spelled) {
             return (self.regular(at).then_some(Known::File), None);
@@ -116,7 +112,7 @@ impl Listing {
     }
 
     /// A path under the root spelled as git lists it, `/` between its parts,
-    /// where [`Self::known`] asks the listing about it: not where git did not
+    /// where [`Self::known_or_unlisted`] asks the listing about it: not where git did not
     /// answer for the tree, nor beneath `node_modules` or `.git`, nor a part
     /// outside ASCII.
     pub(crate) fn spelling(&self, path: &Path) -> Option<String> {
@@ -165,18 +161,25 @@ impl Listing {
         Some(if self.real.contains(spelled) { Entry::Directory } else { Entry::Unlisted })
     }
 
-    /// Whether git vouches the path is a regular file. A symbolic link is a
-    /// blob as well, and may name a directory.
-    pub(crate) fn is_file(&self, path: &Path) -> bool {
+    /// Whether git vouches the path is a regular file, with its spelling
+    /// when git lists nothing at it: then only a path git lists later there
+    /// vouches otherwise. A symbolic link is a blob as well, and may name a
+    /// directory.
+    pub(crate) fn vouched_or_unlisted(&self, path: &Path) -> (bool, Option<String>) {
         let mut spelled = String::new();
         for part in path.components() {
-            let Component::Normal(part) = part else { return false };
-            let Some(part) = part.to_str() else { return false };
+            let Component::Normal(part) = part else { return (false, None) };
+            let Some(part) = part.to_str() else { return (false, None) };
             if !spelled.is_empty() {
                 spelled.push('/');
             }
             spelled.push_str(part);
         }
-        self.files.get(&spelled).is_some_and(|&at| self.regular(at))
+        if let Some(&at) = self.files.get(&spelled) {
+            return (self.regular(at), None);
+        }
+        // An empty listing is git that did not answer, not an empty checkout.
+        let unlisted = self.real.contains("") && !self.real.contains(&spelled);
+        (false, unlisted.then_some(spelled))
     }
 }
