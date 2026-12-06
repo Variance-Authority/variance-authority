@@ -302,14 +302,14 @@ pub(super) fn read_held(
     around(hits, fresh)
 }
 
-/// `check` of each of `files` rows, in their order, on the threads that open
+/// `check` of each of `rows` rows, in their order, on the threads that open
 /// worktree files (`opening_pool`): a check opens and reads the file it is of.
-fn checked<T: Send>(files: usize, readers: Option<u32>, check: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
-    let work = || (0..files).into_par_iter().map(&check).collect();
-    match crate::acquire::opening_pool(readers, files) {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
+fn checked<T: Send>(rows: usize, readers: Option<u32>, check: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
+    if rows == 0 {
+        return Vec::new();
     }
+    let work = || (0..rows).into_par_iter().map(&check).collect();
+    crate::acquire::on_opening(&crate::acquire::opening_pool(readers, rows), work)
 }
 
 /// Every hit, but one for a file the disk does not hold whose blob a scan of
