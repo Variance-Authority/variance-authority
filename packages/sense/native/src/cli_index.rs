@@ -29,10 +29,17 @@ pub(crate) mod journeys;
 #[path = "cli_index_handed.rs"]
 mod handed;
 
-enum Mode {
+/// How this process was asked to run, before a launcher has read the manifests.
+enum Asked {
     Wait,
     Detach,
-    /// A follow-ups process, holding the listing its launcher indexed.
+    /// A follow-ups process, holding the listing and the manifests its launcher read.
+    Worker(handed::Handed),
+}
+
+enum Mode {
+    /// A launcher, holding the manifests it read.
+    Launch { detach: bool, manifests: Manifests },
     Worker(handed::Handed),
 }
 
@@ -76,7 +83,7 @@ pub(super) fn answer(
         Some((wait, no_git))
     };
     let (wait, no_git) = input()?;
-    let mode = if is_worker {
+    let asked = if is_worker {
         // A launcher opens this pipe before spawning and closes it if it
         // cannot transfer ownership. The worker does nothing before the hand-off,
         // and then reads the listing its launcher indexed.
@@ -86,15 +93,15 @@ pub(super) fn answer(
             return Some((2, "the follow-ups were not handed to this process\n".to_owned()));
         }
         match crate::stages::timed("index/handed", || handed::read(&mut stdin)) {
-            Ok(listing) => Mode::Worker(listing),
+            Ok(handed) => Asked::Worker(handed),
             Err(error) => return Some((2, format!("the follow-ups were handed to this process without the listing they are made over: {error}\n"))),
         }
     } else if wait || ci() {
-        Mode::Wait
+        Asked::Wait
     } else {
-        Mode::Detach
+        Asked::Detach
     };
-    let result = entry(root, mode, no_git, &mut waiting);
+    let result = entry(root, asked, no_git, &mut waiting);
     match result {
         Some(Ok((report, failed))) => {
             out(&report);
@@ -108,7 +115,7 @@ pub(super) fn answer(
 
 fn entry(
     root: &Path,
-    mode: Mode,
+    asked: Asked,
     no_git: bool,
     waiting: &mut impl FnMut(&str),
 ) -> Option<Result<(String, bool), String>> {
@@ -129,8 +136,12 @@ fn entry(
     let root_text = root.to_str()?;
     let index = index.to_str()?;
     let turn_path = turn_path.to_str()?;
-    let manifests = manifests::read(root)?;
-    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, manifests, mode, waiting, layers))
+    // A worker takes the manifests its launcher read; only a launcher reads them.
+    let mode = match asked {
+        Asked::Worker(handed) => Mode::Worker(handed),
+        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), manifests: manifests::read(root)? },
+    };
+    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -141,7 +152,6 @@ fn run(
     recordings: Vec<journeys::Record>,
     tsconfig: Tsconfig,
     no_git: bool,
-    manifests: Manifests,
     mode: Mode,
     waiting: &mut impl FnMut(&str),
     layers: Layers,
@@ -149,9 +159,11 @@ fn run(
     let mut alone = Vec::new();
     // The worker's follow-ups are made over the tree and the index its launcher wrote,
     // so it neither lists the checkout nor refreshes the index again.
-    let (reservation, launching, (tree, started, describe)) = match mode {
-        Mode::Worker(handed) => (Reservation::received(index)?, None, (handed.tree, handed.started, handed.describe)),
-        launcher => {
+    let (reservation, launching, (tree, started, describe), manifests) = match mode {
+        Mode::Worker(handed::Handed { started, describe, tree, manifests }) => {
+            (Reservation::received(index)?, None, (tree, started, describe), manifests)
+        }
+        Mode::Launch { detach, manifests } => {
             let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
             let started = timestamp();
@@ -167,11 +179,11 @@ fn run(
                 return Err(format!("source index not written: {reason}, at {index}"));
             }
             layers.mark(Path::new(root));
-            (reservation, Some(matches!(launcher, Mode::Detach)), (listed.then_some(tree), started, source_line(&update, existed, index)))
+            (reservation, Some(detach), (listed.then_some(tree), started, source_line(&update, existed, index)), manifests)
         }
     };
     if let Some(detached) = launching {
-        if let Some(child) = launch(root, &reservation, no_git, detached, (&started, &describe, tree.as_ref()))? {
+        if let Some(child) = launch(root, &reservation, no_git, detached, (&started, &describe, tree.as_ref(), &manifests))? {
             let pid = child.id();
             let log = reservation.log();
             if detached {
@@ -236,7 +248,7 @@ fn launch(
     reservation: &Reservation,
     no_git: bool,
     detached: bool,
-    (started, describe, tree): (&str, &str, Option<&crate::GitTree>),
+    (started, describe, tree, manifests): (&str, &str, Option<&crate::GitTree>, &Manifests),
 ) -> Result<Option<std::process::Child>, String> {
     let Ok(executable) = std::env::current_exe() else { return Ok(None) };
     let Ok(log) = File::create(reservation.log()) else { return Ok(None) };
@@ -263,7 +275,7 @@ fn launch(
     let mut pipe = child.stdin.take().expect("the worker's stdin is piped");
     if let Err(error) = reservation.hand_to(pid).and_then(|()| {
         pipe.write_all(&[1])
-            .and_then(|()| crate::stages::timed("index/hand-off", || handed::write(&mut pipe, started, describe, tree)))
+            .and_then(|()| crate::stages::timed("index/hand-off", || handed::write(&mut pipe, started, describe, tree, manifests)))
             .map_err(|error| error.to_string())
     }) {
         drop(pipe);
