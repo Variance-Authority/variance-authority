@@ -54,14 +54,14 @@ it('builds, uses, and refreshes a published index from the package bin without N
 });
 
 
-function commands(root: string) {
+function commands(root: string, extra: Record<string, string> = {}) {
   const gitPath = join(root, 'node_modules', 'native-git-path');
   mkdirSync(gitPath, { recursive: true });
   const windows = process.platform === 'win32';
   const git = execFileSync(windows ? 'where.exe' : 'which', ['git'], { encoding: 'utf8' }).split(/\r?\n/u)[0]!;
   if (windows) copyFileSync(git, join(gitPath, 'git.exe'));
   else symlinkSync(git, join(gitPath, 'git'));
-  const env = { ...process.env, CI: 'false', npm_config_user_agent: '' };
+  const env = { ...process.env, CI: 'false', npm_config_user_agent: '', ...extra };
   return {
     run: (...args: string[]) => spawnSync(executable, args, {
       cwd: root, env: { ...env, PATH: gitPath }, encoding: 'utf8',
@@ -133,6 +133,31 @@ it('hands default indexing to a native worker that a following question can wait
   }
 });
 
+
+it('hands the worker the listing it indexed, so the follow-ups list nothing again', () => {
+  const previous = process.cwd();
+  const root = checkout();
+  try {
+    const { run } = commands(root, { VARIANCE_AUTHORITY_INDEX_STAGES: '1' });
+    for (const edit of [undefined, "export const greet = (name: string) => `hi ${name}`;\nexport const wave = 1;\n"]) {
+      if (edit) writeFileSync(join(root, 'packages/lib/src/greet.ts'), edit);
+      const indexed = run('index', '--wait');
+      expect(indexed.status, indexed.stderr).toBe(0);
+      expect(indexed.stdout).toContain('code map:');
+      expect(indexed.stdout).toContain('questions: published');
+      const stages = indexed.stderr.split('\n').filter((line) => line.startsWith('variance stage '));
+      expect(stages.filter((line) => line.startsWith('variance stage listing:'))).toHaveLength(1);
+      expect(stages.filter((line) => line.startsWith('variance stage index/worker-source:'))).toEqual([]);
+      expect(stages.some((line) => line.startsWith('variance stage index/map:'))).toBe(true);
+    }
+    const answer = run('ask', 'symbol', '--name', 'wave', '--package', '@acme/lib');
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(answer.stdout).toContain('wave');
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 it('seeds a linked worktree index from the primary checkout without Node on PATH', () => {
   const previous = process.cwd();

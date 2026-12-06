@@ -26,6 +26,8 @@ use super::source;
 
 #[path = "cli_index_journeys.rs"]
 pub(crate) mod journeys;
+#[path = "cli_index_handed.rs"]
+mod handed;
 
 enum Mode {
     Wait,
@@ -80,15 +82,22 @@ pub(super) fn answer(
         Some((if wait { Mode::Wait } else { default }, no_git))
     };
     let (mode, no_git) = input()?;
+    let mut handed = None;
     if is_worker {
         // A launcher opens this pipe before spawning and closes it if it
-        // cannot transfer ownership. The worker does nothing before the hand-off.
+        // cannot transfer ownership. The worker does nothing before the hand-off,
+        // and then reads the listing its launcher indexed.
+        let mut stdin = std::io::stdin().lock();
         let mut accepted = [0];
-        if std::io::stdin().read_exact(&mut accepted).is_err() || accepted != [1] {
+        if stdin.read_exact(&mut accepted).is_err() || accepted != [1] {
             return Some((2, "the follow-ups were not handed to this process\n".to_owned()));
         }
+        match handed::read(&mut stdin) {
+            Ok(listing) => handed = Some(listing),
+            Err(error) => return Some((2, format!("the follow-ups were handed to this process without the listing they are made over: {error}\n"))),
+        }
     }
-    let result = entry(root, mode, no_git, &mut waiting);
+    let result = entry(root, mode, no_git, handed, &mut waiting);
     match result {
         Some(Ok((report, failed))) => {
             out(&report);
@@ -104,6 +113,7 @@ fn entry(
     root: &Path,
     mode: Mode,
     no_git: bool,
+    handed: Option<handed::Handed>,
     waiting: &mut impl FnMut(&str),
 ) -> Option<Result<(String, bool), String>> {
     if !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists()) {
@@ -124,7 +134,7 @@ fn entry(
     let index = index.to_str()?;
     let turn_path = turn_path.to_str()?;
     let manifests = manifests::read(root)?;
-    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, manifests, mode, waiting, layers))
+    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, manifests, mode, handed, waiting, layers))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -137,33 +147,38 @@ fn run(
     no_git: bool,
     manifests: Manifests,
     mode: Mode,
+    handed: Option<handed::Handed>,
     waiting: &mut impl FnMut(&str),
     layers: Layers,
 ) -> Result<(String, bool), String> {
     let reservation =
         if matches!(mode, Mode::Worker) { Reservation::received(index)? } else { Reservation::take(index, waiting)? };
     let mut alone = Vec::new();
-    let (tree, listed, started, describe) = {
-        let _turn = turn(turn_path, root, &mut alone, waiting);
-        let started = timestamp();
-        let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
-        let listed = ordinary.is_some();
-        let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
-        let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-        let update = crate::stages::timed(if matches!(mode, Mode::Worker) { "index/worker-source" } else { "index/source" }, || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
-            .ok_or("source index could not read its TypeScript configuration")?
-            .map_err(|error| error.reason)?;
-        if let Some(why) = &update.refused {
-            let reason = why.strip_prefix(index).and_then(|s| s.strip_prefix(": ")).unwrap_or(why);
-            return Err(format!("source index not written: {reason}, at {index}"));
+    // The worker's follow-ups are made over the tree and the index its launcher wrote,
+    // so it neither lists the checkout nor refreshes the index again.
+    let (tree, started, describe) = match handed {
+        Some(handed) => (handed.tree, handed.started, handed.describe),
+        None => {
+            let _turn = turn(turn_path, root, &mut alone, waiting);
+            let started = timestamp();
+            let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
+            let listed = ordinary.is_some();
+            let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
+            let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
+            let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
+                .ok_or("source index could not read its TypeScript configuration")?
+                .map_err(|error| error.reason)?;
+            if let Some(why) = &update.refused {
+                let reason = why.strip_prefix(index).and_then(|s| s.strip_prefix(": ")).unwrap_or(why);
+                return Err(format!("source index not written: {reason}, at {index}"));
+            }
+            layers.mark(Path::new(root));
+            (listed.then_some(tree), started, source_line(&update, existed, index))
         }
-        layers.mark(Path::new(root));
-        let describe = source_line(&update, existed, index);
-        (tree, listed, started, describe)
     };
     if !matches!(mode, Mode::Worker) {
         let detached = matches!(mode, Mode::Detach);
-        if let Some(child) = launch(root, &reservation, no_git, detached)? {
+        if let Some(child) = launch(root, &reservation, no_git, detached, (&started, &describe, tree.as_ref()))? {
             let pid = child.id();
             let log = reservation.log();
             if detached {
@@ -197,8 +212,8 @@ fn run(
     // The code map is the largest of the follow-ups, so the map and its journeys finish first and
     // the other two then run side by side: their peaks no longer add to the map's, and the map's
     // time adds to the wall time instead.
-    let result = crate::stages::timed("index/map", || if listed {
-        orient_map::prepare_listed(&tree, root, index, manifests.workspaces, tsconfig.clone())
+    let result = crate::stages::timed("index/map", || if let Some(tree) = &tree {
+        orient_map::prepare_listed(tree, root, index, manifests.workspaces, tsconfig.clone())
     } else {
         orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
     });
@@ -206,7 +221,7 @@ fn run(
         Ok(prepared) => orient_map::said(prepared.as_ref()),
         Err(error) => format!("code map: not prepared: {}", error.reason),
     };
-    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, listed.then_some(&tree), recordings, &tsconfig));
+    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig));
     let (names, questions) = rayon::join(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
         || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
@@ -228,6 +243,7 @@ fn launch(
     reservation: &Reservation,
     no_git: bool,
     detached: bool,
+    (started, describe, tree): (&str, &str, Option<&crate::GitTree>),
 ) -> Result<Option<std::process::Child>, String> {
     let Ok(executable) = std::env::current_exe() else { return Ok(None) };
     let Ok(log) = File::create(reservation.log()) else { return Ok(None) };
@@ -252,9 +268,13 @@ fn launch(
     let Ok(mut child) = command.spawn() else { return Ok(None) };
     let pid = child.id();
     let mut pipe = child.stdin.take().expect("the worker's stdin is piped");
-    if let Err(error) = reservation.hand_to(pid).and_then(|()| pipe.write_all(&[1]).map_err(|error| error.to_string()))
-    {
-        drop(pipe);
+    let handing = reservation.hand_to(pid).and_then(|()| {
+        pipe.write_all(&[1])
+            .and_then(|()| crate::stages::timed("index/hand-off", || handed::write(&mut pipe, started, describe, tree)))
+            .map_err(|error| format!("could not hand the follow-ups to process {pid}: {error}"))
+    });
+    drop(pipe);
+    if let Err(error) = handing {
         let _ = child.wait();
         return Err(error);
     }
