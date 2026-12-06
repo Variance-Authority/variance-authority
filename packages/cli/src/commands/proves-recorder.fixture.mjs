@@ -37,7 +37,7 @@ const testFile = asFile ?? check;
 const root = process.cwd();
 
 const coverage = mkdtempSync(join(tmpdir(), 'va-proves-v8-'));
-const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 'pipe'], encoding: 'utf8', env: { ...process.env, NODE_V8_COVERAGE: coverage } });
+const ran = spawnSync(process.execPath, [check, ...rest], { stdio: ['ignore', 2, 'pipe'], encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, NODE_V8_COVERAGE: coverage } });
 process.stderr.write(ran.stderr);
 const stopped = ran.status !== 0;
 

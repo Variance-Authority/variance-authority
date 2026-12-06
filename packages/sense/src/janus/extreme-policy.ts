@@ -5,7 +5,11 @@
  * mechanism runs the breaks; this is the policy it takes as a parameter.
  */
 
-import { BROKEN_MESSAGE, type BreakOperator } from './break-text.js';
+import type { RecordedAttempt } from '../test-selection/attempts-record.js';
+import type { BreakOperator } from './break-text.js';
+
+/** What a function broken to throw throws: a message a reader of the run's output, and of its record, can tell from the code's own. */
+export const BROKEN_MESSAGE = 'variance proves: broken';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
@@ -14,12 +18,12 @@ export interface RunEnd {
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
-  readonly last?: { readonly ended: string; readonly message?: string; readonly frame?: string };
+  readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame'>;
 }
 
 /**
  * How a test that noticed a break stopped: on the error the break throws, at
- * the runner's limit, or at the nearest line of the checkout that failed,
+ * the runner's limit where the runner records one as its own, or at the nearest line of the checkout that failed,
  * which is the test's assertion or the code that crashed on what the break
  * gave.
  */
@@ -66,6 +70,7 @@ export const EXTREME: ExtremePolicy = {
   verdict: ({ stopped, entered }) => (stopped === undefined ? 'unjudged' : stopped ? 'noticed' : entered ? 'survived' : 'notReached'),
   stop: ({ last }) => {
     if (last === undefined) return undefined;
+    // Only a runner that tells a limit from a failure records `timedOut`, Playwright among the four; elsewhere a limit reads as the line its error names.
     if (last.ended === 'timedOut') return 'timedOut';
     // The break's own error is told by its message: its frame is the broken region's, which also holds lines a test can fail at.
     if (last.message?.includes(BROKEN_MESSAGE) === true) return 'onBreak';

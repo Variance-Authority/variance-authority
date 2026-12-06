@@ -72,10 +72,9 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
       // How it stopped is read from a record that says it stopped.
-      const attempt = own?.stopped === true ? keptAttemptsOf(attempts, index, [test.id])?.at(-1) : undefined;
-      if (attempt !== undefined) {
-        const { ended, message, frame } = attempt;
-        last = { ended, ...(message === undefined ? {} : { message }), ...(frame === undefined ? {} : { frame }) };
+      if (own?.stopped === true) {
+        const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
+        last = attempt;
       }
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {

@@ -120,7 +120,7 @@ describe('variance proves --source', () => {
       // Its two breaks run two unbroken runs at once, which read `ready`; every run after them stalls.
       const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] }));
 
-      expect(hung.out).toContain('0/1 noticed, 1 hung');
+      expect(hung.out).toContain('0/1 noticed; 1 hung');
       expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
     });
 

@@ -153,7 +153,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/wait.check.mjs', '--name', 'waits', '--', ...records('waits', 'test/wait.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  0/1 noticed, 1 hung\n');
+    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  0/1 noticed; 1 hung\n');
   });
 
   it('names a break still running at its deadline that read no broken file as not broken, not hung', async () => {
@@ -175,7 +175,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/pair.check.mjs', '--name', 'pairs', '--', ...records('pairs', 'test/pair.check.mjs', { args: [marker] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 noticed, 1 not reached\n/);
+    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 noticed; 1 not reached\n/);
   });
 
   it('leaves unbroken a region whose break is the form a callback the walk names alike already holds, which the record cannot tell apart', async () => {
@@ -326,7 +326,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 noticed, 1 not reached\n');
+    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 noticed; 1 not reached\n');
   });
 
   it('names a break whose run left no record as not judged, and a canary whose run left none as saying nothing, and does not guess from the exit code', async () => {
@@ -336,7 +336,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed, 1 not judged\n');
+    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; 1 not judged\n');
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
   });
 });

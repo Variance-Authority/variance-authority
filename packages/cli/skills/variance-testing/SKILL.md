@@ -471,7 +471,9 @@ count the row says how each stopped, where its run's record says: `on the
 break` is the error the break throws, which a test meets by calling the region,
 not by checking what it gives; `at <path:line>` is the nearest line of the
 checkout its failure stopped at, most often the assertion that read what the
-break changed; `timed out` is the runner's own limit. `Not reached` is a
+break changed; `timed out` is the runner's own limit, from a runner that records a limit
+apart from a failure, Playwright among them; under the others a limit reads as
+the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
 judged` is a run that left no record of how the test ended. `Hung` is a break
