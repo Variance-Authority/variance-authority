@@ -32,7 +32,7 @@ use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch}
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::acquire::opening_pool;
+use crate::acquire::{on_pool, opening_pool};
 use crate::checkout_layers::Layers;
 use crate::git_store::{LeftOutLazily, Store, STORE_CROSSOVER};
 use crate::grep_fold::Folded;
@@ -375,10 +375,7 @@ fn each<R: Reading>(root: &Path, reading: &R, files: &[String], store: Option<&S
         searched
     };
     // Every search looks its file up and opens it or inflates its blob, at the disk reader's width.
-    match opening_pool(None, files.len()) {
-        Ok(pool) => pool.install(search),
-        Err(_) => search(),
-    }
+    on_pool(&opening_pool(None, files.len()), search)
 }
 
 /// A matching line without its terminator, cut at `WIDEST`; bytes that are not UTF-8 read as U+FFFD.

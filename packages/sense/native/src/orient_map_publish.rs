@@ -235,7 +235,7 @@ impl Keep<'_> {
         };
         let check = || packages.par_iter().zip(&unlisted).filter(|&(reads, &moved)| moved || answered(reads)).map(|(reads, _)| reads.directory.clone()).collect::<Vec<_>>();
         let disk = packages.iter().map(|reads| reads.disk.len()).sum();
-        let again = crate::acquire::opening(disk, check);
+        let again = crate::acquire::on_pool(&crate::acquire::opening_pool(None, disk), check);
         if again.is_empty() { Stands::All } else { Stands::Entries(again) }
     }
 }

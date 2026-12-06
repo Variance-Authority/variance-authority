@@ -239,15 +239,11 @@ pub(super) fn read_kept(
     kept: Kept,
     from_blob: &FromBlob,
 ) -> (Vec<Answer>, Vec<bool>) {
-    let hits = files
-        .iter()
-        .zip(&oids)
-        .map(|(file, oid)| {
-            let identity = git::spell(oid.as_ref()?);
-            let (read, left_out) = held(root, file, &identity, largest_file, kept)?;
-            Some((read, identity, left_out))
-        })
-        .collect();
+    let hits = checked(files.len(), readers, |at| {
+        let identity = git::spell(oids[at].as_ref()?);
+        let (read, left_out) = held(root, &files[at], &identity, largest_file, kept)?;
+        Some((read, identity, left_out))
+    });
     let hits = confirmed(root, store, files, hits);
     let (unread, unread_oids): (Vec<String>, Vec<Option<Oid>>) = files
         .iter()
@@ -283,15 +279,11 @@ pub(super) fn read_held(
     readers: Option<u32>,
     kept: Kept,
 ) -> (Vec<Answer>, Vec<bool>) {
-    let hits = files
-        .iter()
-        .enumerate()
-        .map(|(row, file)| {
-            let identity = identities.get(row).filter(|identity| !identity.is_empty())?;
-            let (read, left_out) = held(root, file, identity, largest_file, kept)?;
-            Some((read, identity.clone(), left_out))
-        })
-        .collect();
+    let hits = checked(files.len(), readers, |row| {
+        let identity = identities.get(row).filter(|identity| !identity.is_empty())?;
+        let (read, left_out) = held(root, &files[row], identity, largest_file, kept)?;
+        Some((read, identity.clone(), left_out))
+    });
     let hits = confirmed(root, store, files, hits);
     let (unread, oids): (Vec<String>, Vec<Option<Oid>>) = files
         .iter()
@@ -308,6 +300,16 @@ pub(super) fn read_held(
         read.into_iter().map(|(answer, _)| answer).collect()
     };
     around(hits, fresh)
+}
+
+/// `check` of each of `rows` rows, in their order, on the threads that open
+/// worktree files (`opening_pool`): a check opens and reads the file it is of.
+fn checked<T: Send>(rows: usize, readers: Option<u32>, check: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
+    if rows == 0 {
+        return Vec::new();
+    }
+    let work = || (0..rows).into_par_iter().map(&check).collect();
+    crate::acquire::on_pool(&crate::acquire::opening_pool(readers, rows), work)
 }
 
 /// Every hit, but one for a file the disk does not hold whose blob a scan of
@@ -450,10 +452,7 @@ pub(super) fn resolve_all(
             }))
             .collect()
     };
-    match resolving {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    crate::acquire::on_pool(&resolving, work)
 }
 
 #[cfg(test)]

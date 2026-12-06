@@ -258,11 +258,12 @@ pub(crate) fn opening_pool(readers: Option<u32>, files: usize) -> Result<ThreadP
         .build()
 }
 
-/// `check` run on the pool sized for opening `opens` files, or on the current one when there is none.
-pub(crate) fn opening<T: Send>(opens: usize, check: impl FnOnce() -> T + Send) -> T {
-    match opening_pool(None, opens) {
-        Ok(pool) => pool.install(check),
-        Err(_) => check(),
+/// `work` on `pool`, or on the caller's own threads when that pool could not
+/// be built.
+pub(crate) fn on_pool<R: Send>(pool: &Result<ThreadPool, ThreadPoolBuildError>, work: impl FnOnce() -> R + Send) -> R {
+    match pool {
+        Ok(pool) => pool.install(work),
+        Err(_) => work(),
     }
 }
 
@@ -322,10 +323,7 @@ fn open_all<'a>(
             .map(|(index, file)| crate::stages::summed(crate::stages::Sum::Read, || open(root, file, largest, digests, oids.get(index).and_then(Option::as_ref))))
             .collect()
     };
-    match opening {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    on_pool(opening, work)
 }
 
 // FIXME: parsing runs on the global rayon pool, which sizes itself from every

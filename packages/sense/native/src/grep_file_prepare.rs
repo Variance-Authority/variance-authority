@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use rayon::prelude::*;
-use crate::acquire::opening_pool;
+use crate::acquire::{on_pool, opening_pool};
 use crate::checkout_layers::Layers;
 use crate::file_stamp::stamp;
 use crate::git_store::Store;
@@ -77,7 +77,7 @@ pub(super) fn prepare_entries(root: &Path, index: &Path, tree: &SourceTree, old:
         }
         raw_signature(&root.join(file))
     }).collect::<Vec<_>>();
-    let rows = match opening_pool(None, files.len()) { Ok(pool) => pool.install(build), Err(_) => build() };
+    let rows = on_pool(&opening_pool(None, files.len()), build);
     let ready = rows.iter().filter(|row| row.is_some()).count();
     let bytes = encode(root, tree, watch, rows)?;
     crate::journey_output::replace(path(index).to_str()?, &bytes).ok()?;

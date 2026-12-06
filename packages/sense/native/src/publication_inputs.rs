@@ -215,7 +215,8 @@ pub(crate) fn all_hold(root: &Path, inputs: &[Input]) -> bool {
 /// The first of `inputs`, in their order, that no longer holds, checked on
 /// every core at once; `None` when every one holds.
 pub(crate) fn moved<'a>(root: &Path, inputs: &'a [Input]) -> Option<&'a Input> {
-    crate::acquire::opening(inputs.len(), || inputs.par_iter().find_first(|input| !holds(root, input)))
+    let check = || inputs.par_iter().find_first(|input| !holds(root, input));
+    crate::acquire::on_pool(&crate::acquire::opening_pool(None, inputs.len()), check)
 }
 
 /// The variables that say which index, configuration and repository git reads, as one digest: the `GIT_` ones,
