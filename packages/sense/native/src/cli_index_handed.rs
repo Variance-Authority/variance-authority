@@ -40,8 +40,10 @@ pub(super) fn write(
         bytes.list(&tree.unhashed, |bytes, path| bytes.str(path));
         bytes.list(&tree.seeds, |bytes, seed| bytes.str(seed));
     });
-    bytes.u8(u8::from(manifests.workspaces));
-    bytes.list(&manifests.packages, |bytes, package| {
+    // Every field is named, so one added to the manifests is handed or refused by the compiler.
+    let Manifests { workspaces, packages, entries, targets, digest, unreadable } = manifests;
+    bytes.u8(u8::from(*workspaces));
+    bytes.list(packages, |bytes, package| {
         bytes.str(&package.name);
         bytes.u8(u8::from(package.entry));
         bytes.list(&package.openings, |bytes, opening| {
@@ -50,13 +52,13 @@ pub(super) fn write(
             bytes.str(&opening.spec);
         });
     });
-    bytes.list(&manifests.entries, |bytes, entry| {
+    bytes.list(entries, |bytes, entry| {
         bytes.str(&entry.key);
         bytes.str(&entry.file);
     });
-    manifests.targets.iter().for_each(|names| bytes.list(names, |bytes, name| bytes.str(name)));
-    bytes.str(&manifests.digest);
-    bytes.list(&manifests.unreadable, |bytes, why| bytes.str(why));
+    targets.iter().for_each(|names| bytes.list(names, |bytes, name| bytes.str(name)));
+    bytes.str(digest);
+    bytes.list(unreadable, |bytes, why| bytes.str(why));
     out.write_all(&bytes.bytes)?;
     out.flush()
 }
