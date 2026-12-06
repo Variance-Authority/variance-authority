@@ -57,9 +57,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
                 // What moved is something no update carries: the fold says what it was.
                 Stands::Not(why) => refused = Some(why),
                 // The source facts or the manifests moved: the update carries them.
-                Stands::All => standing = Some((head, basis, false)),
-                // What the entries were resolved from moved: the update resolves them again.
-                Stands::Entries => standing = Some((head, basis, true)),
+                Stands::All => standing = Some((head, basis, Vec::new())),
+                // What some packages' entries were resolved from moved: the update resolves theirs again.
+                Stands::Entries(again) => standing = Some((head, basis, again)),
             }
         }
     }
@@ -69,38 +69,38 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
-    if let (Some((head, basis, resolve_again)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, resolve_again, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
+    if let (Some((head, basis, again)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        match super::part::update(index, root, head, basis, &again, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }
     }
     // Only a listed checkout can keep its map, so only its fold notes what it read.
-    let notes = Notes::new(&checkout, listed.is_some());
-    let resolvers = notes.resolvers(snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)), tsconfig);
+    let notes = Notes::new(&checkout, listed.is_some(), snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)), tsconfig);
     let beside;
     let paths = match snapshot.as_ref() {
         Some(snapshot) => snapshot.paths,
         None => { beside = crate::orient_map_read::beside(root, crate::chain_lookup::fold(&layers_read).keys().copied()); &beside }
     };
     // Git's effective marks, info/attributes and attributesFile included; the files it reads them from are noted first.
-    let ((start, marks), attributes) = std::thread::scope(|scope| {
+    let ((mut start, marks), attributes) = std::thread::scope(|scope| {
         let marks = scope.spawn(|| {
             snapshot.as_ref()?;
             let attributes = notes.attributes(root);
             Some((super::counted::marks(root, None), attributes))
         });
-        let start = crate::orient_map_inputs::start(root, &layers_read, paths, &resolvers);
+        let start = crate::orient_map_inputs::start(root, &layers_read, paths, &notes);
         let (marks, attributes) = marks.join().ok().flatten().unwrap_or((None, None));
         ((start, marks), attributes)
     });
     let unmarked = !walked && marks.is_none();
     let attributes = attributes.filter(|_| marks.is_some());
+    let reads = std::mem::take(&mut start.reads);
     let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
-    let (folded, ()) = rayon::join(|| fold(&read, workspaces), || drop(resolvers));
-    let inputs = notes.inputs(attributes, env, configured);
+    let folded = fold(&read, workspaces);
+    let inputs = notes.inputs(attributes, env, configured, reads);
     let (made, unmade, pages, placed) = match folded {
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
@@ -174,10 +174,10 @@ struct Keep<'a> {
 enum Stands {
     /// Every input: the map may be kept as it is.
     All,
-    /// All but what the entries were resolved from: a question git's listing
-    /// answers otherwise now, or a file read off the disk that moved. An
-    /// update resolves them again.
-    Entries,
+    /// All but what the entries of the packages at these directories were
+    /// resolved from: a question git's listing answers otherwise now, or a
+    /// file read off the disk that moved. An update resolves those again.
+    Entries(Vec<String>),
     /// Something no update carries moved, said as a clause.
     Not(String),
 }
@@ -201,7 +201,8 @@ impl Keep<'_> {
     /// Whether the settings and the disk hold what the fold read, and git's
     /// listing answers each question as it did. Of the files the fold read off
     /// the disk, git's attributes decide which files are counted, which no
-    /// update asks again; every other one the entries' resolve read.
+    /// update asks again; every other one a package's entries read, and moves
+    /// only that package's.
     fn stands(&self, head: &Head, basis: &Basis) -> Stands {
         let Some(inputs) = basis.inputs.as_ref() else { return Stands::Not("the last fold could not say what it read".to_owned()) };
         let settings = [
@@ -213,20 +214,28 @@ impl Keep<'_> {
             return Stands::Not(format!("{setting} is not the one the last fold read"));
         }
         if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
-            let outside = |input: &publication_inputs::Input| format!("{} moved, which the last fold read outside git's listing", input.path);
-            let Some(read) = inputs.attributes_read.as_ref() else { return Stands::Not(outside(moved)) };
-            let marks = inputs.disk.iter().find(|input| read.contains(&input.path) && !publication_inputs::holds(self.checkout, input));
-            return marks.map_or(Stands::Entries, |input| Stands::Not(outside(input)));
+            return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));
         }
+        let Some(packages) = inputs.packages.as_ref() else { return Stands::Not("the last fold did not note what each package's entries read".to_owned()) };
         let view = Emitted::listed(self.checkout, Some(Arc::clone(&self.snapshot.files)));
         // The paths git lists are the ones the fold asked of, so a spelling it found unlisted still is.
-        let (unlisted, above) = (&inputs.unlisted_spellings, &inputs.above_spellings);
-        let paths_moved = basis.tracked.as_deref() != self.tracked && !unlisted.is_empty();
-        let answered = paths_moved && publication_inputs::listed_since(&self.snapshot.files, unlisted, above) || inputs.listed.par_iter().any(|asked| {
-            // A spelling is already the listing's own, from its root.
-            let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
-            view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
-        });
-        if answered { Stands::Entries } else { Stands::All }
+        let unlisted = if basis.tracked.as_deref() == self.tracked {
+            Some(vec![false; packages.len()])
+        } else {
+            let sets: Vec<_> = packages.iter().map(|reads| (&reads.unlisted, &reads.above)).collect();
+            publication_inputs::listed_since(&self.snapshot.files, &sets)
+        };
+        let Some(unlisted) = unlisted else { return Stands::Entries(packages.iter().map(|reads| reads.directory.clone()).collect()) };
+        let answered = |reads: &crate::orient_map_inputs::Reads| {
+            reads.disk.par_iter().any(|input| !publication_inputs::holds(self.checkout, input)) || reads.listed.par_iter().any(|asked| {
+                // A spelling is already the listing's own, from its root.
+                let at = if asked.question == 's' { PathBuf::from(&asked.path) } else { self.checkout.join(&asked.path) };
+                view.answer(&at, asked.question).as_deref() != Some(asked.answer.as_str())
+            })
+        };
+        let check = || packages.par_iter().zip(&unlisted).filter(|&(reads, &moved)| moved || answered(reads)).map(|(reads, _)| reads.directory.clone()).collect::<Vec<_>>();
+        let disk = packages.iter().map(|reads| reads.disk.len()).sum();
+        let again = crate::acquire::opening(disk, check);
+        if again.is_empty() { Stands::All } else { Stands::Entries(again) }
     }
 }

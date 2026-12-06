@@ -260,7 +260,7 @@ fn a_file_git_lists_above_a_spelling_found_unlisted_moves_it_and_a_directory_the
         let files = paths.iter().map(|path| path.to_string()).zip(0..).collect();
         crate::listing::Listing::of(std::sync::Arc::new(files), std::sync::Arc::new(vec![true; paths.len()]), &[])
     };
-    let moved = |paths: &[&str]| super::listed_since(&listing(paths), &unlisted, &above);
+    let moved = |paths: &[&str]| super::listed_since(&listing(paths), &[(&unlisted, &above)]).is_none_or(|moved| moved[0]);
 
     assert!(above.holds("packages/ui/lib") && above.holds("packages/ui") && above.holds("packages"), "every spelling above is noted");
     assert!(!moved(&["package.json", "packages/ui/package.json"]), "nothing listed at or above it stands");

@@ -258,6 +258,14 @@ pub(crate) fn opening_pool(readers: Option<u32>, files: usize) -> Result<ThreadP
         .build()
 }
 
+/// `check` run on the pool sized for opening `opens` files, or on the current one when there is none.
+pub(crate) fn opening<T: Send>(opens: usize, check: impl FnOnce() -> T + Send) -> T {
+    match opening_pool(None, opens) {
+        Ok(pool) => pool.install(check),
+        Err(_) => check(),
+    }
+}
+
 /// Read `files` off the disk; `oids` is empty, or Git's name for each file.
 fn read_disk(
     root: String,
