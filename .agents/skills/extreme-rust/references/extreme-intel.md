@@ -1,0 +1,9 @@
+# Extreme Intel · Windows x86-64 CI
+
+Identify the CI guest with PowerShell `Get-CimInstance Win32_Processor | Select-Object Manufacturer,Name,NumberOfCores,NumberOfLogicalProcessors`. Confirm the binary's target triple from its build and record the process's available workers. Runner labels and logical processor counts alone establish neither CPU features nor the throughput of simultaneous threads.
+
+**When collecting separator positions dominates**, compare a tuned byte-search baseline with AVX2 byte compares across 32 input bytes. OR the delimiter masks in vector registers, extract one bit per byte with movemask, and iterate the set bits to emit offsets. Measure low and high match densities separately. Preserve quote and escape state across blocks where the format requires it. Test empty and short inputs, misaligned starts and matches either side of byte 32 against the scalar oracle. Handle the tail within initialized input.
+
+Keep a portable x86-64 baseline in a shared artifact. For an AVX2 variant, guard entry with Rust's `is_x86_feature_detected!("avx2")` outside the scan loop and confine the instructions to the enabled function. Try wider vectors only for a remaining scan bottleneck on a runner exposing the required features, including AVX-512BW for byte compares. Compare whole-process throughput with the same worker count, including offset emission and any frequency effects.
+
+**When file-to-output throughput stalls**, compare buffered sequential reads into reused storage with read-only mapping on the same immutable corpus. Time first touch separately from warm rescans and include final output consumption. Windows Performance Recorder and Analyzer can attribute sampled CPU time, hard faults and file I/O when installed. Otherwise repeat paired runs with a process-level timer, recording input and emitted bytes, elapsed time and peak working set. Sweep physical-core and logical-thread counts within job limits before choosing parallelism.
