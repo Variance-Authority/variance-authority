@@ -49,6 +49,21 @@ describe('the commit a review read', () => {
     expect((await reviewedCommit(root, join(root, 'app'), {}))?.blob).toBe(`https://github.com/o/r/blob/${commit}/app`);
   });
 
+  it.each([
+    ['https://github.com/o/r.git', 'o/r'],
+    ['https://x-access-token:t@github.com/o/r', 'o/r'],
+    ['ssh://git@github.com/o/r.git', 'o/r'],
+    ['ssh://git@github.com:22/o/r.git', 'o/r'],
+    ['https://github.com/o/r/extra.git', undefined],
+    ['https://github.com:8443/o/r.git', undefined],
+    ['git@gitlab.com:o/r.git', undefined],
+  ])('links into the repository a GitHub remote %s names, and into none elsewhere', async (url, named) => {
+    const { root, commit } = await repository();
+    git(root, ['remote', 'add', 'origin', url]);
+    process.chdir(root);
+    expect((await reviewedCommit(root, root, {}))?.blob).toBe(named === undefined ? undefined : `https://github.com/${named}/blob/${commit}`);
+  });
+
   it('names a pull request head only on a pull request event, even when the event file names one', async () => {
     const { root, commit } = await repository();
     process.chdir(root);
