@@ -3,9 +3,11 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::{BTreeSet, HashSet};
+use std::sync::OnceLock;
 
-use crate::read_any::{language_of, Language};
+use crate::read_any::Language;
 use crate::specifier::{is_relative, request_of};
+use crate::style::style_requests;
 use crate::tree::stem_key;
 
 /// What every request named, lexically, and where each settled edge landed —
@@ -13,19 +15,22 @@ use crate::tree::stem_key;
 ///
 /// A module or a stylesheet asks a directory for one name, so it witnesses
 /// that name's stem there ([`stem_key`]) rather than the whole directory: only
-/// an entry sharing the stem can answer it. A request naming a directory asks
-/// it for its manifest and its index, Sass's partial index too, and witnesses
-/// those stems. Other languages read a directory whole — a Java package, a
-/// Swift target — and keep the directory, as the repository root does.
+/// an entry sharing the stem can answer it. A stylesheet's request witnesses
+/// every spelling [`style_requests`] tries, its Sass partial too. A request
+/// naming a directory asks it for the resolver's description file and main
+/// file, and witnesses those stems. Other languages read a directory whole — a
+/// Java package, a Swift target — and keep the directory, as a request naming
+/// the repository root does.
 pub fn witnesses_of<'a>(
     file: &str,
+    language: Language,
     requests: impl IntoIterator<Item = &'a str>,
     edges: impl IntoIterator<Item = &'a str>,
     directories: &HashSet<String>,
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
-    let stems = matches!(language_of(file), Some(Language::Module | Language::Style) | None);
+    let stems = matches!(language, Language::Module | Language::Style);
     let named = |at: &str| -> String {
         if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
     };
@@ -39,7 +44,7 @@ pub fn witnesses_of<'a>(
         }
         if directories.contains(at) {
             if stems {
-                found.extend(DIRECTORY_STEMS.iter().map(|name| Ordered(stem_key(at, name))));
+                found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(at, name))));
             } else {
                 found.insert(Ordered(at.to_owned()));
             }
@@ -48,9 +53,12 @@ pub fn witnesses_of<'a>(
     };
     for value in requests {
         let Some(request) = request_of(value) else { continue };
-        let bare = request.strip_prefix('~').unwrap_or(request);
-        if is_relative(bare) {
-            candidate(&join(&[&directory, bare]));
+        let spellings = if language == Language::Style { style_requests(request) } else { vec![request.to_owned()] };
+        for spelling in &spellings {
+            let bare = spelling.strip_prefix('~').unwrap_or(spelling);
+            if is_relative(bare) {
+                candidate(&join(&[&directory, bare]));
+            }
         }
     }
     for path in candidates {
@@ -58,13 +66,35 @@ pub fn witnesses_of<'a>(
     }
     for edge in edges {
         found.insert(Ordered(named(edge)));
+        // An edge on a directory's main file landed through that directory — asked
+        // for it, or named by a manifest's `main` — so a file appearing under the
+        // directory's own name, or a manifest appearing in it, could answer first.
+        let landed = parent(edge);
+        if stems && !landed.is_empty() && directory_names(language).iter().any(|name| stem_key("", name) == stem_key("", basename(edge))) {
+            found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(&landed, name))));
+            found.insert(Ordered(named(&landed)));
+        }
     }
     found.into_iter().map(|Ordered(value)| value).collect()
 }
 
-/// What a module or stylesheet resolver asks a directory for: `package.json`,
-/// `index` with an extension, and Sass's `_index`.
-const DIRECTORY_STEMS: [&str; 3] = ["_index", "index", "package"];
+/// What a resolver asks a directory for: `package.json`, the one description
+/// file OXC reads, and the main files every resolver in `resolve.rs` keeps at
+/// OXC's default; for a stylesheet, each spelling [`style_requests`] gives a
+/// main file too, Sass's `_index`.
+fn directory_names(language: Language) -> &'static [String] {
+    static MODULE: OnceLock<Vec<String>> = OnceLock::new();
+    static STYLE: OnceLock<Vec<String>> = OnceLock::new();
+    let names = |spell: fn(&str) -> Vec<String>| -> Vec<String> {
+        let mains = oxc_resolver::ResolveOptions::default().main_files;
+        std::iter::once("package".to_owned()).chain(mains.iter().flat_map(|main| spell(main))).collect()
+    };
+    if language == Language::Style {
+        STYLE.get_or_init(|| names(style_requests))
+    } else {
+        MODULE.get_or_init(|| names(|main| vec![main.to_owned()]))
+    }
+}
 
 /// A string ordered as JavaScript's default `sort` orders it.
 #[derive(PartialEq, Eq)]

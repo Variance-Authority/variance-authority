@@ -292,9 +292,10 @@ is the symmetric difference, O(k). On the 41,171-path tree, k is about 1,500. On
 Kibana's 125,804 paths, k, the number of directories, is 29,589.
 
 **Witnesses.** Each record lists what could have answered its specifiers: for
-`./x` from `D`, the stem `x` in `D`, and the stems `index`, `_index` and
-`package` in `D/x` when `D/x` is a directory; for a resolved edge, its own stem
-where it sits; for an import using project mappings, the same for each
+`./x` from `D`, the stem `x` in `D`, a stylesheet's `_x` too, and the stems
+`index` and `package` in `D/x` when `D/x` is a directory, a stylesheet's
+`_index` too; for a resolved edge, its own stem where it sits, and, on a
+directory's main file, that directory's stems and its name in its parent; for an import using project mappings, the same for each
 substitution its `paths` and `baseUrl` allow. A file added beside `x.ts` under
 another stem moves none of them. A language whose resolver reads a directory
 whole — a Java package, a Swift target — witnesses the directory, as a request

@@ -257,5 +257,37 @@ describe('a configuration edit, warm', () => {
     expect(warm).toEqual(cold);
   });
 
+  it('resolves a stylesheet again when the partial its request names appears', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/theme.scss', "@use './tokens';\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/_tokens.scss', '$gap: 4px;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const theme = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/theme.scss');
+    expect(theme(warm)).toMatchObject({ edges: [{ to: 'packages/app/src/_tokens.scss' }] });
+    expect(warm).toEqual(cold);
+  });
+
+  it("resolves an importer again when a file appears beside the directory a manifest's main named", async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/kit/package.json', '{ "main": "lib" }\n');
+    await at.write('packages/app/src/kit/lib/index.ts', 'export const kit = 9;\n');
+    await at.write('packages/app/src/use-kit.ts', "import { kit } from './kit';\nexport const used = kit;\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/kit/lib.ts', 'export const kit = 10;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const using = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/use-kit.ts');
+    expect(using(cold)).toMatchObject({ edges: [{ to: 'packages/app/src/kit/lib.ts' }] });
+    expect(warm).toEqual(cold);
+  });
+
   it.todo('names a tsconfig it cannot read, so an import through its mapping is not left stale unseen — needs the alias read to return what it left out (#1528)');
 });

@@ -39,7 +39,11 @@ fn basename(path: &str) -> &str {
 /// tries for a request's last segment — its extensions, an extension alias, a
 /// module suffix — shares it, on a filesystem that folds case too.
 pub(crate) fn stem_key(directory: &str, name: &str) -> String {
-    format!("{directory}\0{}", stem(name))
+    keyed(directory, &stem(name))
+}
+
+fn keyed(directory: &str, stem: &str) -> String {
+    format!("{directory}\0{stem}")
 }
 
 fn stem(name: &str) -> String {
@@ -88,7 +92,7 @@ pub fn directories(paths: &[String]) -> HashMap<String, String> {
             }
             let whole = (directory.to_string(), digest::of_string(&held.join("\n")));
             std::iter::once(whole).chain(stems.into_iter().map(move |(stem, names)| {
-                (format!("{directory}\0{stem}"), digest::of_string(&names.join("\n")))
+                (keyed(directory, &stem), digest::of_string(&names.join("\n")))
             }))
         })
         .collect()

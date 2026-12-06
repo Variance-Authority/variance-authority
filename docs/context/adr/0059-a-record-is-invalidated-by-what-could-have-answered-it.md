@@ -60,22 +60,23 @@ the repository that earned it.
 
 **A witness is a name within a directory, not the directory.** A module or
 stylesheet resolver asks a directory for one name at a time: the name written,
-the name with each extension it tries, the directory of that name. Every one of
-those shares the written name's stem, its name lowercased up to the first `.`.
-So a witness is a stem in a directory, and an entry of another stem coming or
-going answers nothing the record asked. A request naming a directory asks it
-for `package.json`, `index` and Sass's `_index`, and witnesses those three
-stems. A directory read whole stays a whole witness: a Java package, a Swift
-target, and every other language whose resolver lists a directory, and the
-repository root. Lowercasing makes a stem cover every spelling a filesystem that
-folds case can answer.
+the name with each extension it tries, the directory of that name. Those share
+the written name's stem, its name lowercased up to the first `.`, and a
+stylesheet's request witnesses the stem of each spelling Sass tries, its
+`_partial` too. So a witness is a stem in a directory, and an entry of another
+stem coming or going answers nothing the record asked. A request naming a
+directory asks it for `package.json` and its main file, Sass's `_index` too,
+and witnesses those stems; an edge that landed on a directory's main file
+witnesses the same of that directory and its name in its parent, since a
+manifest's `main` may have named it. A directory read whole stays a whole
+witness: a Java package, a Swift target, every other language whose resolver
+lists a directory, and a request naming the repository root. Lowercasing makes a
+stem cover every spelling a filesystem that folds case can answer.
 
 A directory is named by the sorted list of entries it holds, and each stem in
 it by the sorted entries sharing that stem, so the check is a set membership
 test against the directories and stems that moved, and a run where none moved
-does no work at all. On the 14-day Material UI move of 358 files, directory
-witnesses resolved 2,558 records again and stems resolve 187, at an index of
-26 MB against 23 MB for the extra names. The witnesses are stored beside the record rather than
+does no work at all. The witnesses are stored beside the record rather than
 recomputed, because they come from specifiers in a parse that a reusing run never
 opens.
 
