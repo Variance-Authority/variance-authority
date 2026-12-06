@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
-import { BREAKS, breakText, type BreakOperator } from './break-text.js';
+import { breakText, type BreakOperator } from './break-text.js';
+import { EXTREME } from './extreme-policy.js';
 
 /** Parseable files whose regions span several lines, each written to hold every kind a break is made in. */
 const SOURCES: Record<string, string> = {
@@ -57,16 +58,31 @@ describe('breakText', () => {
     expect(taken(otherwise!)).toBe(source.replace('if (flag)', 'if (false)'));
   });
 
-  it('leaves untaken a branch no condition guards', () => {
+  it('leaves untaken a branch whose place two conditions share, since which to take cannot be told', () => {
+    const source = ['export function both(a, b, x) {', '  if (a) if (b) x();', '}', ''].join('\n');
+    const implicit = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).filter(({ kind, start, end }) => kind === 'branch' && start === end);
+
+    expect(implicit.length).toBeGreaterThan(0);
+    for (const block of implicit) expect(breakText('nested.js', source, block, 'alwaysTaken')).toEqual({ reason: 'two conditions guard its place, so which to take cannot be told' });
+  });
+
+  it('says a branch its condition already takes is taken already', () => {
+    const source = ['export function on(x) {', '  if (true) {', '    x();', '  }', '}', ''].join('\n');
+    const [then] = (sourceCut(source, 'on.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'branch');
+
+    expect(breakText('on.js', source, then!, 'alwaysTaken')).toEqual({ reason: 'its condition takes it already, so taking it always changes nothing' });
+  });
+
+  it('leaves untaken a span no condition guards', () => {
     const source = SOURCES.handler!;
     const [caught] = (sourceCut(source, 'handler.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'handler');
 
-    expect(breakText('handler.js', source, caught!, 'alwaysTaken')).toEqual({ reason: 'no condition guards it, so it cannot be taken always' });
+    expect(breakText('handler.js', source, { ...caught!, kind: 'branch' }, 'alwaysTaken')).toEqual({ reason: 'no condition guards it, so it cannot be taken always' });
   });
 
   const spans = Object.entries(SOURCES).flatMap(([name, source]) => {
     const cut = sourceCut(source, `${name}.js`, 'presence');
-    return (cut?.blocks ?? []).flatMap((block) => (BREAKS[block.kind] ?? []).map((operator: BreakOperator) => ({ name, source, block, operator })));
+    return (cut?.blocks ?? []).flatMap((block) => (EXTREME.breaks[block.kind] ?? []).map((operator: BreakOperator) => ({ name, source, block, operator })));
   });
   const title = ({ name, block, operator }: (typeof spans)[number]): string => `${name} ${block.kind} at ${block.start}, ${operator}`;
 

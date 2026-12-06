@@ -10,14 +10,6 @@ import { parseSync } from 'oxc-parser';
 /** One way a region is broken. */
 export type BreakOperator = 'returnsNothing' | 'throws' | 'skipped' | 'alwaysTaken';
 
-/** The breaks each kind of region is made in, in the order they run. */
-export const BREAKS: Readonly<Record<string, readonly BreakOperator[]>> = {
-  function: ['returnsNothing', 'throws'],
-  branch: ['skipped', 'alwaysTaken'],
-  continuation: ['skipped'],
-  handler: ['skipped'],
-};
-
 /** What a function broken to throw throws: a message a reader of the run's output can tell from the code's own. */
 const THROWN = "throw new Error('variance proves: broken');";
 
@@ -71,16 +63,20 @@ interface Node {
  * The condition of the `if` that guards the branch at the span, and the value
  * that takes it: `true` for its consequent, `false` for its alternate, written
  * or left implicit, which the cut holds as an empty span where the consequent
- * ends.
+ * ends. Nested `if`s without an `else` share that place, so a place more than
+ * one guards has no one condition.
  */
-function guardOf(program: unknown, { start, end }: BrokenSpan): { test: Node; taken: boolean } | undefined {
-  return firstNode(program, (node) => {
+function guardOf(program: unknown, { start, end }: BrokenSpan): { test: Node; taken: boolean } | 'shared' | undefined {
+  const guards: { test: Node; taken: boolean }[] = [];
+  firstNode(program, (node) => {
     const { type, test, consequent, alternate } = node as Node;
     if (type !== 'IfStatement' || test === undefined || consequent === undefined) return undefined;
-    if (consequent.start === start && consequent.end === end) return { test, taken: true };
+    if (consequent.start === start && consequent.end === end) guards.push({ test, taken: true });
     const implicit = alternate == null && start === end && consequent.end === start;
-    return implicit || (alternate != null && alternate.start === start && alternate.end === end) ? { test, taken: false } : undefined;
+    if (implicit || (alternate != null && alternate.start === start && alternate.end === end)) guards.push({ test, taken: false });
+    return undefined;
   });
+  return guards.length > 1 ? 'shared' : guards[0];
 }
 
 /**
@@ -108,7 +104,7 @@ const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan,
 export function breakText(path: string, source: string, span: BrokenSpan, operator: BreakOperator): { text: string } | { reason: string } {
   const text = operator === 'alwaysTaken' ? taken(path, source, span) : spanBroken(path, source, span, operator);
   if ('reason' in text) return text;
-  if (text.text === source) return { reason: 'it is empty already, so breaking it changes nothing' };
+  if (text.text === source) return { reason: operator === 'alwaysTaken' ? 'its condition takes it already, so taking it always changes nothing' : 'it is empty already, so breaking it changes nothing' };
   return parseSync(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
 }
 
@@ -122,6 +118,8 @@ function spanBroken(path: string, source: string, span: BrokenSpan, operator: Br
 /** The file with the condition that guards the branch replaced by the value that takes it, its newlines kept. */
 function taken(path: string, source: string, span: BrokenSpan): { text: string } | { reason: string } {
   const guard = guardOf(parseSync(path, source).program, span);
+  if (guard === 'shared') return { reason: 'two conditions guard its place, so which to take cannot be told' };
+  // A guard, not a case: the instrumenter cuts a branch only from an `if`.
   if (guard === undefined) return { reason: 'no condition guards it, so it cannot be taken always' };
   const { test, taken: value } = guard;
   const newlines = '\n'.repeat(source.slice(test.start, test.end).split('\n').length - 1);

@@ -457,7 +457,8 @@ every break by those tests too. Before any break, one run serves the file the
 most of those tests entered with a throw added at its end, so it fails as it
 loads: when a test that entered it still passes, it or its runner keeps a
 failure from the record, and the ask is refused, since no break it survives
-could say anything.
+could say anything. A canary run that could not start, that no process read, or
+that ran to its deadline says nothing, and the answer says so under its rows.
 
 Each row is one break of a region, named by the break: how many of the tests
 that entered it noticed the break, and the names of those that survived it. `Survived` is a test that

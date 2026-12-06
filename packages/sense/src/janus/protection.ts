@@ -50,6 +50,10 @@ export interface Protection {
   /** Tests left out of every verdict, each with why: the recording does not name one suite for it, or it stops or leaves no record with nothing broken. */
   readonly left: readonly string[];
   readonly regions: readonly ProtectedRegion[];
+  /** How many regions the rows are of: a region broken two ways has a row for each. */
+  readonly regionCount: number;
+  /** Why the canary said nothing, when it did not: no survivor of this answer is vouched for by it. */
+  readonly canary?: string;
   /** How many more breaks of the regions the asked tests entered there were once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
   /** Runs of the command, one per break: the unbroken ones and the canary not counted. */
@@ -90,6 +94,8 @@ interface Entering extends Asked {
 interface Row {
   readonly each: Entering;
   readonly operator?: BreakOperator;
+  /** The region where it stands now, once the cut located it; where the recording placed it until then. */
+  readonly region: ExtremeRegion;
 }
 
 /** A break to run: the row it answers, and the file's text with the break made. */
@@ -142,9 +148,11 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const all = [...entering.values()].sort(askedOrder);
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
-  const unbroken = (row: Row, region: ExtremeRegion, reason: string): void => {
+  const said = ({ region, operator }: Row, verdicts: ProtectedRegion['verdicts'], reason?: string): ProtectedRegion =>
+    ({ region, ...(operator === undefined ? {} : { operator }), verdicts, ...(reason === undefined ? {} : { unbroken: reason }) });
+  const unbroken = (row: Row, reason: string): void => {
     rows.push(row);
-    answered.set(row, { region, ...(row.operator === undefined ? {} : { operator: row.operator }), verdicts: new Map(), unbroken: reason });
+    answered.set(row, said(row, new Map(), reason));
   };
   const plans: Plan[] = [];
   for (const each of all) {
@@ -156,17 +164,18 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       : cut === undefined ? 'the checkout no longer holds the file, or the instrumenter does not cut it'
       : undefined;
     if (reason !== undefined || identity === undefined || cut === undefined) {
-      unbroken({ each }, region, reason ?? '');
+      unbroken({ each, region }, reason ?? '');
       continue;
     }
     const located = extremeBreak(cut, identity, policy.breaks[region.kind] ?? []);
     if ('reason' in located) {
-      unbroken({ each }, region, located.reason);
+      unbroken({ each, region }, located.reason);
       continue;
     }
+    const placed = { ...region, line: located.line, end: located.endLine };
     for (const broken of located.breaks) {
-      const row = { each, operator: broken.operator };
-      if ('reason' in broken) unbroken(row, region, broken.reason);
+      const row = { each, operator: broken.operator, region: placed };
+      if ('reason' in broken) unbroken(row, broken.reason);
       else {
         rows.push(row);
         plans.push({ row, cut, identity, text: broken.text, at: located });
@@ -174,6 +183,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     }
   }
   const planned = plans.slice(0, limit);
+  let canary: string | undefined;
   const answer = (runs: number, verify: number): Protection => {
     const shown = rows.filter((row) => answered.has(row));
     return {
@@ -183,6 +193,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       tests,
       left,
       regions: shown.map((row) => answered.get(row)!),
+      regionCount: new Set(shown.map(({ each }) => each)).size,
+      ...(canary === undefined ? {} : { canary }),
       pastCap: plans.length - planned.length,
       runs,
       took: { record, verify },
@@ -208,11 +220,12 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     if (judged.size === 0) {
       return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${base.exit}), so no break can be judged: ${left.join('; ')}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
     }
-    const canary = await canaryRefusal(ran, root, file, planned, judged, base.deadline);
-    if (canary !== undefined) return canary;
+    const vouched = await canaryOf(ran, root, file, planned, judged, base.deadline, policy);
+    if (typeof vouched === 'object') return vouched;
+    canary = vouched;
     const settle = async ({ row, cut, identity, text, at }: Plan): Promise<void> => {
-      const { each, operator } = row;
-      const unread = (reason: string): void => void answered.set(row, { region: each.region, ...(operator === undefined ? {} : { operator }), verdicts: new Map(), unbroken: reason });
+      const { each } = row;
+      const unread = (reason: string): void => void answered.set(row, said(row, new Map(), reason));
       runs += 1;
       const { served, cache } = await ran({ [cut.path]: text }, base.deadline);
       if (served === undefined) return unread('the command could not be started');
@@ -223,7 +236,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
         for (const [testName, test] of each.tests) {
           if (judged.has(testName)) verdicts.set(testName, served.late ? 'hung' : policy.verdict(judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart })));
         }
-        answered.set(row, { region: { ...each.region, line: at.line, end: at.endLine }, ...(operator === undefined ? {} : { operator }), verdicts });
+        answered.set(row, said(row, verdicts));
       }
       await rm(cache, { recursive: true, force: true });
     };
@@ -239,26 +252,29 @@ export async function protectionOf({ root, file, name, source: spelled, command,
 }
 
 /**
- * Why no break can be judged: the file the most judged tests entered, made to
- * throw as it loads, was read in a run where one of them still ended without
- * stopping. Such a test, or its runner, keeps a failure from its record, so a
- * break it survives says nothing. A canary no process read, or one still
- * running at its deadline, says nothing either way, and the breaks run.
+ * What the canary says: the file the most judged tests entered is made to
+ * throw as it loads, and a run where one of them still passes, by the
+ * policy, refuses every break, since that test or its runner keeps a failure
+ * from its record. A canary that could not start, no process read, or one
+ * still running at its deadline says nothing either way: the breaks run, and
+ * why it said nothing is returned for the answer to name. Undefined when it
+ * vouched for the record.
  */
-async function canaryRefusal(ran: ReturnType<typeof runIn>, root: string, file: string, planned: readonly Plan[], judged: ReadonlySet<string>, deadline: number): Promise<ExtremeRefusal | undefined> {
+async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: string, planned: readonly Plan[], judged: ReadonlySet<string>, deadline: number, policy: ExtremePolicy): Promise<ExtremeRefusal | string | undefined> {
   const entering = new Map<string, { cut: Cut; module: string; tests: Map<string, NativeJourneyCase> }>();
   for (const { row: { each }, cut } of planned) {
     const held = entering.get(cut.path) ?? { cut, module: each.region.file, tests: new Map() };
     for (const [testName, test] of each.tests) if (judged.has(testName)) held.tests.set(testName, test);
     entering.set(cut.path, held);
   }
-  const [chosen] = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module));
-  if (chosen === undefined || chosen.tests.size === 0) return undefined;
+  // Every judged test entered a planned break's file: the judged are drawn from the planned rows.
+  const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
   const { served, cache } = await ran({ [chosen.cut.path]: `${chosen.cut.source}\n${CANARY}\n` }, deadline);
   try {
-    if (served === undefined || served.late || served.unread.length > 0) return undefined;
-    // A record that does not say how a test ended is not a pass.
-    const passed = [...chosen.tests].filter(([, test]) => judgedBy(root, file, test, cache).stopped === false).map(([testName]) => testName);
+    if (served === undefined) return 'the command could not be started';
+    if (served.late) return 'its run was still going at the deadline';
+    if (served.unread.length > 0) return `no process the command started read ${chosen.module}`;
+    const passed = [...chosen.tests].filter(([, test]) => policy.swallows(judgedBy(root, file, test, cache).stopped)).map(([testName]) => testName);
     if (passed.length === 0) return undefined;
     return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: ask with a command whose tests fail when what they import throws` };
   } finally {
