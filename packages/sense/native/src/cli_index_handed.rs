@@ -21,6 +21,8 @@ pub(super) struct Handed {
     pub describe: String,
     /// The tree git listed; none when it could not list, and the parent read the disk.
     pub tree: Option<GitTree>,
+    /// The workspace manifests the parent read before it listed.
+    pub manifests: Manifests,
 }
 
 pub(super) fn write(
@@ -64,14 +66,14 @@ pub(super) fn write(
 }
 
 /// The listing, and the workspace manifests the parent read before it listed.
-pub(super) fn read(input: &mut impl Read) -> io::Result<(Handed, Manifests)> {
+pub(super) fn read(input: &mut impl Read) -> io::Result<Handed> {
     let mut wire = Vec::new();
     input.read_to_end(&mut wire)?;
     decode(&mut In::new(&wire))
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "the handed listing does not read"))
 }
 
-fn decode(bytes: &mut In) -> Option<(Handed, Manifests)> {
+fn decode(bytes: &mut In) -> Option<Handed> {
     let started = bytes.string()?;
     let describe = bytes.string()?;
     let tree = bytes.opt(|bytes| {
@@ -101,7 +103,7 @@ fn decode(bytes: &mut In) -> Option<(Handed, Manifests)> {
     let digest = bytes.string()?;
     let unreadable = bytes.list(|bytes| bytes.string())?;
     let manifests = Manifests { workspaces, packages, entries, targets, digest, unreadable };
-    bytes.done().then_some((Handed { started, describe, tree }, manifests))
+    bytes.done().then_some(Handed { started, describe, tree, manifests })
 }
 
 #[cfg(test)]

@@ -50,7 +50,7 @@ fn a_handed_listing_reads_back_as_the_tree_the_parent_listed() {
     let tree = crate::git_tree::tree_from_snapshot(snapshot, vec!["a.ts".to_owned()]);
     let mut wire = Vec::new();
     write(&mut wire, "2026-12-06T00:00:00Z", "source index updated", Some(&tree), &manifests()).unwrap();
-    let (handed, _) = read(&mut wire.as_slice()).unwrap();
+    let handed = read(&mut wire.as_slice()).unwrap();
     assert_eq!((handed.started.as_str(), handed.describe.as_str()), ("2026-12-06T00:00:00Z", "source index updated"));
     let read = handed.tree.unwrap();
     assert_eq!((&read.paths, &read.oids, &*read.regular, &read.unhashed, &read.seeds), (&tree.paths, &tree.oids, &*tree.regular, &tree.unhashed, &tree.seeds));
@@ -61,7 +61,7 @@ fn a_handed_listing_reads_back_as_the_tree_the_parent_listed() {
 fn a_parent_that_read_the_disk_hands_no_tree() {
     let mut wire = Vec::new();
     write(&mut wire, "now", "source index built", None, &manifests()).unwrap();
-    assert!(read(&mut wire.as_slice()).unwrap().0.tree.is_none());
+    assert!(read(&mut wire.as_slice()).unwrap().tree.is_none());
 }
 
 #[test]
@@ -77,5 +77,5 @@ fn a_listing_cut_short_is_an_error() {
 fn the_worker_reads_back_the_manifests_its_launcher_read() {
     let mut wire = Vec::new();
     write(&mut wire, "now", "built", None, &manifests()).unwrap();
-    assert_eq!(seen(&read(&mut wire.as_slice()).unwrap().1), seen(&manifests()));
+    assert_eq!(seen(&read(&mut wire.as_slice()).unwrap().manifests), seen(&manifests()));
 }
