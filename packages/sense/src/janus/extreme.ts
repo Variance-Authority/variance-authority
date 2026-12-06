@@ -184,12 +184,13 @@ export type Broken = { readonly operator: BreakOperator } & ({ readonly text: st
 
 /**
  * The region's breaks: the cut file's text with the recorded region broken in
- * the extreme each way `operators` names, and where the block stands now; or
+ * the extreme each way `operators` names, a function broken to throw throwing
+ * `thrown`, and where the block stands now; or
  * why it cannot be broken at all. The block is the one row of today's cut that
  * carries the recorded region's {@link regionKey} and digest; a region whose
  * digest moved is not broken.
  */
-export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[]): { breaks: Broken[]; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
+export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[], thrown: string): { breaks: Broken[]; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
   const named = cut.rows.filter(({ key }) => key === identity.key);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.
@@ -201,7 +202,7 @@ export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>,
   if (row.startLine === undefined || row.endLine === undefined) return { reason: 'the region stands at no line of the file' };
   const span = { ...block, ...(within === undefined ? {} : { within }) };
   const breaks = operators.map((operator): Broken => {
-    const broken = breakText(cut.path, cut.source, span, operator);
+    const broken = breakText(cut.path, cut.source, span, operator, thrown);
     if ('reason' in broken) return { operator, ...broken };
     // A branch taken always keeps its text, and so its digest: only a break that rewrites the region can take another's form.
     if (operator === 'alwaysTaken') return { operator, ...broken };

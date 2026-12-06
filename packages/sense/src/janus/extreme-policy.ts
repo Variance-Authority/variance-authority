@@ -9,7 +9,7 @@ import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import type { BreakOperator } from './break-text.js';
 
 /** What a function broken to throw throws: a message a reader of the run's output, and of its record, can tell from the code's own. */
-export const BROKEN_MESSAGE = 'variance proves: broken';
+const BROKEN = 'variance proves: broken';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
@@ -35,6 +35,8 @@ export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
   readonly breaks: Readonly<Record<string, readonly BreakOperator[]>>;
+  /** The message a function broken to throw throws. */
+  readonly thrown: string;
   /** Milliseconds the run with nothing broken may take before it is stopped. */
   readonly unbrokenDeadline: number;
   /** Milliseconds a break may take, given how long the run with nothing broken took. */
@@ -64,6 +66,7 @@ export const EXTREME: ExtremePolicy = {
     continuation: ['skipped'],
     handler: ['skipped'],
   },
+  thrown: BROKEN,
   unbrokenDeadline: 600_000,
   deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
@@ -73,7 +76,7 @@ export const EXTREME: ExtremePolicy = {
     // Only a runner that tells a limit from a failure records `timedOut`, Playwright among the four; elsewhere a limit reads as the line its error names.
     if (last.ended === 'timedOut') return 'timedOut';
     // The break's own error is told by its message: its frame is the broken region's, which also holds lines a test can fail at.
-    if (last.message?.includes(BROKEN_MESSAGE) === true) return 'onBreak';
+    if (last.message?.includes(BROKEN) === true) return 'onBreak';
     return last.frame === undefined ? undefined : { at: last.frame };
   },
   leftOut: (stopped, exit) => {

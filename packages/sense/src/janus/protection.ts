@@ -169,7 +169,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       unbroken({ each, region }, reason ?? '');
       continue;
     }
-    const located = extremeBreak(cut, identity, policy.breaks[region.kind] ?? []);
+    const located = extremeBreak(cut, identity, policy.breaks[region.kind] ?? [], policy.thrown);
     if ('reason' in located) {
       unbroken({ each, region }, located.reason);
       continue;
