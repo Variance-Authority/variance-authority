@@ -85,8 +85,12 @@ impl Resolvers {
         mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
+        // A relative request reaches OXC only past the listing — most often a
+        // directory whose manifest names its entry — so what OXC tried for it,
+        // a missing `source` target too, is recorded as a package's is.
+        let witnessed = package || crate::specifier::is_relative(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
-            let witnesses = candidates.as_deref_mut().filter(|_| package).map(|paths| (root, paths));
+            let witnesses = candidates.as_deref_mut().filter(|_| witnessed).map(|paths| (root, paths));
             let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses, None)? {
                 Target::File(file) => project(Spelling::Request(request), file),
                 Target::ConditionsOnly => Target::ConditionsOnly,
