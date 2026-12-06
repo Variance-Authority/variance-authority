@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use crate::read_any::Language;
 use crate::specifier::{is_relative, request_of};
 use crate::style::style_requests;
-use crate::tree::stem_key;
+use crate::tree::{basename, stem_key};
 
 /// What every request named, lexically, and where each settled edge landed —
 /// sorted by code unit, once each.
@@ -122,11 +122,6 @@ impl Ord for Ordered {
 fn parent(path: &str) -> String {
     let at = dirname(path);
     if at == "." || at == "/" { String::new() } else { at.to_owned() }
-}
-
-/// A path's last segment.
-fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// A repository-relative path, or nothing when it names something outside.

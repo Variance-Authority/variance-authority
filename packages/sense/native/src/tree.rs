@@ -25,7 +25,8 @@ pub fn named(path: &str, names: &[String]) -> bool {
     base.starts_with("tsconfig") && base.ends_with(".json")
 }
 
-fn basename(path: &str) -> &str {
+/// A path's last segment.
+pub(crate) fn basename(path: &str) -> &str {
     match path.rfind('/') {
         Some(at) => &path[at + 1..],
         None => path,
