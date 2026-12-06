@@ -69,8 +69,8 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let layers_read: Vec<Layer> = chain.segments.iter().enumerate()
         .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<_, _>>().map_err(fail)?;
-    if let (Some((head, basis, answered)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
-        match super::part::update(index, root, head, basis, answered, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
+    if let (Some((head, basis, resolve_again)), Some(snapshot), Some(manifests)) = (standing, snapshot.as_ref(), listed.as_ref()) {
+        match super::part::update(index, root, head, basis, resolve_again, &chain, &layers_read, snapshot, manifests, walked, relisted, &tsconfig).map_err(fail)? {
             Ok(updated) => return Ok(Some(updated)),
             Err(why) => refused = Some(why.to_string()),
         }

@@ -27,10 +27,9 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::io::Write as _;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -179,7 +178,7 @@ impl Rewrites {
         asking.dedup();
         if !asking.is_empty() {
             self.asks.fetch_add(1, Ordering::Relaxed);
-            for (file, [filter, encoding, ident, eol, text]) in asking.iter().zip(check_attr(root, &asking)?) {
+            for (file, [filter, encoding, ident, eol, text]) in asking.iter().zip(crate::git::check_attr(root, &asking, ["filter", "working-tree-encoding", "ident", "eol", "text"])?) {
                 answers.insert((*file).to_owned(), self.how(&filter, &encoding, &ident, &eol, &text));
             }
         }
@@ -296,35 +295,6 @@ fn config(root: &Path, args: &[&str]) -> Option<String> {
 /// `key` as git reads a boolean; `None` where git refuses its value.
 fn boolean(root: &Path, key: &str) -> Option<bool> {
     Some(config(root, &["--type=bool", "--get", key])?.trim_end() == "true")
-}
-
-/// `filter`, `working-tree-encoding`, `ident`, `eol` and `text` of each of
-/// `files`, in order, as `git check-attr` answers them; nothing is fetched.
-fn check_attr(root: &Path, files: &[&str]) -> Option<Vec<[String; 5]>> {
-    let mut child = Command::new("git")
-        .args(["check-attr", "-z", "--stdin", "filter", "working-tree-encoding", "ident", "eol", "text"])
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdin = child.stdin.take()?;
-    let asked: Vec<u8> = files.iter().flat_map(|file| file.bytes().chain([0])).collect();
-    let writer = std::thread::spawn(move || stdin.write_all(&asked));
-    let output = child.wait_with_output().ok()?;
-    writer.join().ok()?.ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let fields: Vec<&[u8]> = output.stdout.split(|byte| *byte == 0).collect();
-    let answered: Vec<[String; 5]> = fields
-        .chunks(15)
-        .filter(|chunk| chunk.len() == 15)
-        .map(|chunk| std::array::from_fn(|at| String::from_utf8_lossy(chunk[at * 3 + 2]).into_owned()))
-        .collect();
-    (answered.len() == files.len()).then_some(answered)
 }
 
 #[cfg(test)]
