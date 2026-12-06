@@ -5,14 +5,25 @@ use super::{FileRequests, ResolutionKind, Resolvers};
 use std::path::Path;
 use oxc_resolver::PathUtil;
 
+/// A repository-relative path git could list: a tracked `build/` file is
+/// source, so a missing candidate there can appear as one.
+fn listable(root: &Path, absolute: &Path) -> Option<String> {
+    super::repo_path(root, absolute).map(|(file, _)| file)
+}
+
 impl Resolvers {
     /// If a manifest points at an absent file, creating that file changes the
     /// runtime answer even when the importer and its own directory do not move.
-    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, directory: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
+    /// A resolver with a project asks it as `resolve_file` does, so its
+    /// `rootDirs` still answer and a project that fails to load governs nothing.
+    pub(super) fn runtime_with_witnesses(&self, resolver: &super::Resolver, from: &Path, request: &str, root: &Path, paths: &mut Vec<String>) -> Result<oxc_resolver::Resolution, oxc_resolver::ResolveError> {
         let mut context = oxc_resolver::ResolveContext::default();
-        let answer = resolver.resolve_with_context(directory, request, None, &mut context);
+        let answer = match from.parent() {
+            Some(directory) if resolver.options().tsconfig.is_none() => resolver.resolve_with_context(directory, request, None, &mut context),
+            _ => resolver.resolve_file_with_context(from, request, &mut context),
+        };
         let mut record = |path: &Path| {
-            if let Some(file) = super::to_repo_path(root, path, None) {
+            if let Some(file) = listable(root, path) {
                 paths.push(file);
                 return;
             }
@@ -23,7 +34,7 @@ impl Resolvers {
                 let real = self.canonical_if_present(parent)?;
                 Some(real.join(path.strip_prefix(parent).ok()?))
             });
-            if let Some(file) = canonical.and_then(|real| super::to_repo_path(root, &real, None)) { paths.push(file); }
+            if let Some(file) = canonical.and_then(|real| listable(root, &real)) { paths.push(file); }
         };
         for path in context.missing_dependencies {
             if path.ends_with("package.json") { continue; }

@@ -43,12 +43,15 @@ the repository. This is the old rule, kept, for the inputs it was always right
 about.
 
 **Witnesses are lexical, derived from the specifier and not from the answer.**
-`./button` from `src/panel` witnesses `src/panel` and `src/panel/button`, whether
-or not anything answered. The request that resolved to nothing is the one most
+`./button` from `src/panel` witnesses the name `button` in `src/panel`, and the
+manifest and index of the directory `src/panel/button`, whether or not anything
+answered. The request that resolved to nothing is the one most
 likely to start resolving, and a rule that watched only edges would never look at
-it. Where a request did resolve, the directory holding the answer is a witness
-too — a `package.json` `main` can send a lookup somewhere no reading of the
-specifier predicts.
+it. Where a request did resolve, the answer's own name and the `package` stem
+beside it are witnesses too, and a relative request the resolver itself
+answers records what it tried — a `package.json` `source`, `module` or `main`
+can send a lookup to any path below it, one no reading of the specifier
+predicts.
 
 **No bound is stated as no bound.** A bare specifier is bounded by the `paths`
 and `baseUrl` the tracked configurations declare. When one of them cannot be read
@@ -57,9 +60,25 @@ there is no honest bound, and the whole path set goes into the configuration
 digest. The old behaviour becomes the fallback rather than the rule, applied to
 the repository that earned it.
 
-A directory is named by the sorted list of entries it holds, so the check is a
-set membership test against the directories that moved, and a run where none
-moved does no work at all. The witnesses are stored beside the record rather than
+**A witness is a name within a directory, not the directory.** A module or
+stylesheet resolver asks a directory for one name at a time: the name written,
+the name with each extension it tries, the directory of that name. Those share
+the written name's stem, its name lowercased up to the first `.`, and a
+stylesheet's request witnesses the stem of each spelling Sass tries, its
+`_partial` too. So a witness is a stem in a directory, and an entry of another
+stem coming or going answers nothing the record asked. A request naming a
+directory asks it for `package.json` and its main file, Sass's `_index` too,
+and witnesses those stems; an edge that landed on a directory's main file
+witnesses the same of that directory and its name in its parent, since a
+manifest's `main` may have named it. A directory read whole stays a whole
+witness: a Java package, a Swift target, every other language whose resolver
+lists a directory, and a request naming the repository root. Lowercasing makes a
+stem cover every spelling a filesystem that folds case can answer.
+
+A directory is named by the sorted list of entries it holds, and each stem in
+it by the sorted entries sharing that stem, so the check is a set membership
+test against the directories and stems that moved, and a run where none moved
+does no work at all. The witnesses are stored beside the record rather than
 recomputed, because they come from specifiers in a parse that a reusing run never
 opens.
 

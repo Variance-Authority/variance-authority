@@ -199,6 +199,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
     let witnesses = if settling.remembering {
         witnesses_of(
             file,
+            language,
             read.requests.iter().map(|request| request.value.as_str()),
             settled.iter().map(|edge| edge.to.as_str()),
             settling.directories,

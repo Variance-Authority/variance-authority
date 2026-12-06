@@ -18,6 +18,8 @@ pub(crate) struct Start<'a> {
     pub(crate) owners: crate::package_owners::Owners<'a>,
     pub(crate) crossings: Vec<Crossing<'a>>,
     pub(crate) entries: Vec<Vec<usize>>,
+    /// What each package's entries read, in the order of `by_name`; empty when nothing is noted.
+    pub(crate) reads: Vec<Reads>,
     pub(crate) records: u32,
     pub(crate) order: Vec<u32>,
     pub(crate) shown: Vec<String>,
@@ -25,7 +27,7 @@ pub(crate) struct Start<'a> {
     pub(crate) index: Vec<u32>,
 }
 
-pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String], resolvers: &Resolvers) -> Start<'a> {
+pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String], notes: &Notes) -> Start<'a> {
     let folded = fold(layers);
     let records = folded.len() as u32;
     let owners = owners(root, paths);
@@ -45,8 +47,10 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     let counted: HashMap<&str, usize> = crossings.iter().enumerate().map(|(at, file)| (file.file, at)).collect();
     let offering: Vec<_> = by_name.iter().map(|&owner| &owners.packages[owner as usize]).collect();
     let owner_of_file: Vec<u32> = crossings.iter().map(|file| file.owner).collect();
-    let entries = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, resolvers);
-    Start { owners, crossings, entries, records, order, shown, by_name, index }
+    let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, notes, |_| true);
+    let (entries, reads): (Vec<_>, Vec<_>) = declared.into_iter().map(|declared| declared.expect("every package asked")).map(|declared| (declared.entries, declared.reads)).unzip();
+    let reads = reads.into_iter().flatten().collect();
+    Start { owners, crossings, entries, reads, records, order, shown, by_name, index }
 }
 
 /// The packages in code-unit order of the name each is shown by: the order
@@ -81,24 +85,41 @@ pub(crate) fn counted_in(listed: Option<u32>, held: bool) -> Option<u32> {
 }
 
 /// What resolving the entries read, noted for the next keep when `seen` is
-/// held: the fold's and an update's alike.
+/// held: the fold's and an update's alike. Each package's entries are
+/// resolved by resolvers of their own, over git's listing `files` when there
+/// is one: a resolver notes a read the first time it is asked, so shared
+/// resolvers would note it for whichever package asked first, and a keep
+/// could not say which packages' entries a read that moved stands under.
 pub(crate) struct Notes<'a> {
     checkout: &'a Path,
+    files: Option<Arc<Listing>>,
+    tsconfig: Tsconfig,
+    /// What git's attributes were read from, when noting.
     seen: Option<Arc<Seen>>,
 }
 
 impl<'a> Notes<'a> {
     /// Notes taken in the checkout at `checkout`; none when not `noting`.
-    pub(crate) fn new(checkout: &'a Path, noting: bool) -> Self {
-        Notes { checkout, seen: noting.then(|| Arc::new(Seen::default())) }
+    pub(crate) fn new(checkout: &'a Path, noting: bool, files: Option<Arc<Listing>>, tsconfig: Tsconfig) -> Self {
+        Notes { checkout, files, tsconfig, seen: noting.then(|| Arc::new(Seen::default())) }
     }
 
-    /// The resolvers the entries are resolved with: over git's listing
-    /// `files` when there is one, each question asked of it noted.
-    pub(crate) fn resolvers(&self, files: Option<Arc<Listing>>, tsconfig: Tsconfig) -> Resolvers {
-        let mut emitted = Emitted::listed(self.checkout, files);
-        if let Some(seen) = &self.seen { emitted = emitted.seeing(Arc::clone(seen)); }
-        Resolvers::over(tsconfig, None, emitted)
+    /// The resolvers one package's entries are resolved with, and what
+    /// they read when noting.
+    pub(crate) fn package(&self) -> (Resolvers, Option<Arc<Seen>>) {
+        let seen = self.seen.is_some().then(|| Arc::new(Seen::default()));
+        let mut emitted = Emitted::listed(self.checkout, self.files.clone());
+        if let Some(seen) = &seen { emitted = emitted.seeing(Arc::clone(seen)); }
+        (Resolvers::over(self.tsconfig.clone(), None, emitted), seen)
+    }
+
+    /// What the package at `directory` read, from what its resolvers noted
+    /// (`None` when it resolved nothing); `None` when nothing is noted.
+    pub(crate) fn reads(&self, directory: &str, seen: Option<&Seen>) -> Option<Reads> {
+        self.seen.as_ref()?;
+        let Some(seen) = seen else { return Some(Reads { directory: directory.to_owned(), ..Reads::default() }) };
+        let (disk, listed) = seen.taken(self.checkout);
+        Some(Reads { directory: directory.to_owned(), disk, listed, unlisted: seen.taken_unlisted(), above: seen.taken_above() })
     }
 
     /// Note the files git reads its attributes from, which decide what it
@@ -109,18 +130,19 @@ impl<'a> Notes<'a> {
         let seen = self.seen.as_ref()?;
         let inputs = crate::held_listing::attribute_inputs(root)?;
         inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-        let read = inputs.iter().map(|input| crate::path::checkout_spelling(input, &[self.checkout])).collect();
-        Some(Attributes { sources: crate::held_listing::attribute_sources(self.checkout, &inputs), read })
+        Some(Attributes { sources: crate::held_listing::attribute_sources(self.checkout, &inputs) })
     }
 
-    /// What was noted, as the inputs a keep checks, with the `attributes`
-    /// sources the marks were read from; `None` when nothing was noted or the
-    /// reading is not vouched for, which no `attributes` says.
-    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String) -> Option<Inputs> {
+    /// What was noted, as the inputs a keep checks: the `attributes` sources
+    /// the marks were read from, and what each package's entries read,
+    /// `packages`; `None` when nothing was noted or the reading is not
+    /// vouched for, which no `attributes` says.
+    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String, mut packages: Vec<Reads>) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
-        let Attributes { sources, read } = attributes?;
-        let (disk, listed) = seen.taken(self.checkout);
-        Some(Inputs { env, tsconfig, disk, listed, unlisted_spellings: seen.taken_unlisted(), above_spellings: seen.taken_above(), attributes: sources, attributes_read: Some(read) })
+        let Attributes { sources } = attributes?;
+        let (disk, _) = seen.taken(self.checkout);
+        packages.par_sort_unstable_by(|a, b| crate::order::code_unit(&a.directory, &b.directory));
+        Some(Inputs { env, tsconfig, disk, attributes: sources, packages: Some(packages) })
     }
 }
 
@@ -128,29 +150,37 @@ impl<'a> Notes<'a> {
 pub(crate) struct Attributes {
     /// As checkouts of one repository compare them (`Inputs::attributes`).
     sources: Vec<String>,
-    /// As the noted inputs spell them (`Inputs::attributes_read`).
-    read: Vec<String>,
 }
 
 /// What a fold read outside the source facts and the manifests git lists: the
-/// variables git reads, the config the resolvers were made under, and every
-/// question asked of the disk and of git's listing, each with its answer.
+/// variables git reads, the config the resolvers were made under, the files
+/// git read its marks from, and what each package's entries read.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Inputs {
     pub(crate) env: String,
     pub(crate) tsconfig: String,
+    /// The files git read the marks from, as read off the disk.
     pub(crate) disk: Vec<crate::publication_inputs::Input>,
-    pub(crate) listed: Vec<crate::publication_inputs::Asked>,
-    /// The spellings the listing listed nothing at, which `listed` leaves out.
-    pub(crate) unlisted_spellings: crate::publication_inputs::Unlisted,
-    /// The spellings above one of those, where git listed no file either.
-    pub(crate) above_spellings: crate::publication_inputs::Unlisted,
     /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
     pub(crate) attributes: Vec<String>,
-    /// The same files as `disk` spells them, so a keep tells a moved one from
-    /// a file the entries' resolve read; `None` in a basis that did not note them.
+    /// What each package's entries read, in code-unit order of directory;
+    /// `None` in a basis that noted the reads of every package as one.
     #[serde(default)]
-    pub(crate) attributes_read: Option<Vec<String>>,
+    pub(crate) packages: Option<Vec<Reads>>,
+}
+
+/// Every question resolving one package's entries asked of the disk and of
+/// git's listing, each with its answer: what moves those entries.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(crate) struct Reads {
+    /// The package's directory, `''` at the root.
+    pub(crate) directory: String,
+    pub(crate) disk: Vec<crate::publication_inputs::Input>,
+    pub(crate) listed: Vec<crate::publication_inputs::Asked>,
+    /// The spellings the listing listed nothing at, which `listed` leaves out.
+    pub(crate) unlisted: crate::publication_inputs::Unlisted,
+    /// The spellings above one of those, where git listed no file either.
+    pub(crate) above: crate::publication_inputs::Unlisted,
 }

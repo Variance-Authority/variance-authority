@@ -219,11 +219,17 @@ fn a_spelling_git_lists_nothing_at_is_kept_as_a_digest_and_not_as_a_row() {
     let scanned = wrote(&fixture, &root, "packages/ui/ui4/package.json", r#"{"name": "@t/ui-4", "main": "./src/index"}"#);
     fresh(&scanned, &root, &index);
 
-    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
-    let inputs = crate::orient_map_head::basis(&index, &head).unwrap().inputs.unwrap();
-    assert!(inputs.unlisted_spellings.holds("packages/ui/ui4/src/index"), "the main as written, which git does not list");
+    let inputs = reads(&index, "packages/ui/ui4");
+    assert!(inputs.unlisted.holds("packages/ui/ui4/src/index"), "the main as written, which git does not list");
     let rows: Vec<_> = inputs.listed.iter().filter(|asked| asked.question == 's' && asked.answer == "Some(Unlisted)").map(|asked| &asked.path).collect();
     assert_eq!(rows, Vec::<&String>::new());
+}
+
+/// What the entries of the package at `directory` read, as the basis beside `index` holds it.
+fn reads(index: &str, directory: &str) -> crate::orient_map_inputs::Reads {
+    let head = crate::orient_map_head::read(index).unwrap().unwrap();
+    let packages = crate::orient_map_head::basis(index, &head).unwrap().inputs.unwrap().packages.expect("each package's reads");
+    packages.into_iter().find(|reads| reads.directory == directory).expect("a record of the package")
 }
 
 /// A package whose main names a file git does not list, beside one it does: the entries' resolve asks what git lists at it with each extension.
@@ -238,13 +244,12 @@ fn probing(name: &str) -> (Fixture, String, String, crate::GitTree) {
 fn a_path_git_lists_nothing_at_or_above_is_kept_as_a_digest_and_not_as_a_row() {
     let (_fixture, _root, index, _) = probing("pkg-kind-digest");
 
-    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
-    let inputs = crate::orient_map_head::basis(&index, &head).unwrap().inputs.unwrap();
+    let inputs = reads(&index, "packages/ui/ui4");
     let rows: Vec<_> = inputs.listed.iter()
         .filter(|asked| asked.path.starts_with("packages/ui/ui4/src/missing") && [('k', "None"), ('v', "false")].contains(&(asked.question, asked.answer.as_str())))
         .map(|asked| (asked.question, &asked.path)).collect();
     assert_eq!(rows, Vec::<(char, &String)>::new());
-    assert!(inputs.unlisted_spellings.holds("packages/ui/ui4/src/missing.ts.tsx"), "an extension tried after the main");
+    assert!(inputs.unlisted.holds("packages/ui/ui4/src/missing.ts.tsx"), "an extension tried after the main");
 }
 
 #[test]
@@ -256,4 +261,63 @@ fn a_file_git_lists_where_the_entries_asked_what_it_lists_updates_the_map_though
 
     let updated = carried(&scanned, &root, &index).unwrap().unwrap();
     assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "git lists a file the entries asked about: {}", updated.line);
+}
+
+#[test]
+fn an_update_resolves_again_the_entries_of_the_package_whose_reads_moved_and_keeps_the_others() {
+    let (fixture, root, index, _) = probing("pkg-one-resolved");
+    let scanned = wrote(&fixture, &root, "packages/ui/ui1/package.json", r#"{"name": "@t/ui-1", "main": "src/index.ts"}"#);
+    fresh(&scanned, &root, &index);
+    assert!(!reads(&index, "packages/ui/ui1").disk.is_empty(), "the resolve of ui1's main read the disk");
+    // Emptied by hand, so a record resolved again reads otherwise than one kept.
+    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
+    let mut basis = crate::orient_map_head::basis(&index, &head).unwrap();
+    let packages = basis.inputs.as_mut().unwrap().packages.as_mut().unwrap();
+    let ui1 = packages.iter_mut().find(|reads| reads.directory == "packages/ui/ui1").unwrap();
+    *ui1 = crate::orient_map_inputs::Reads { directory: ui1.directory.clone(), ..Default::default() };
+    crate::orient_map_head::write_basis(&index, head.basis.as_deref().unwrap(), &basis).unwrap();
+    // Git lists a file where ui4's main was asked for with an extension.
+    let scanned = wrote(&fixture, &root, "packages/ui/ui4/src/missing.ts.tsx", "export const make = 1;\n");
+
+    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
+
+    assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "{}", updated.line);
+    assert!(reads(&index, "packages/ui/ui1").disk.is_empty(), "ui1's reads did not move, so its entries were kept");
+    assert!(!reads(&index, "packages/ui/ui4").unlisted.holds("packages/ui/ui4/src/missing.ts.tsx"), "ui4's entries were resolved again");
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_package_deleted_inside_one_that_offers_a_pattern_gives_its_files_back_to_its_entries() {
+    let (fixture, root, index, _) = listed("pkg-nested-pattern");
+    wrote(&fixture, &root, "packages/ui/ui1/package.json", r#"{"name": "@t/ui-1", "exports": {"./*": "./src/*.ts"}}"#);
+    // The member's source is a package of its own, so the pattern offers none of it.
+    let manifest = "packages/ui/ui1/src/package.json";
+    let scanned = wrote(&fixture, &root, manifest, r#"{"name": "@t/ui-1-src"}"#);
+    fresh(&scanned, &root, &index);
+
+    std::fs::remove_file(fixture.0.join(manifest)).unwrap();
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+
+    let scanned = wrote(&fixture, &root, manifest, r#"{"name": "@t/ui-1-src"}"#);
+    in_part(&scanned, &root, &index);
+    as_fresh(&scanned, &root, &index);
+}
+
+#[test]
+fn a_basis_that_did_not_note_each_packages_reads_is_folded_once() {
+    let (fixture, root, index) = listed_with_a_main("pkg-reads-absent");
+    let head = crate::orient_map_head::read(&index).unwrap().unwrap();
+    let mut basis = crate::orient_map_head::basis(&index, &head).unwrap();
+    basis.inputs.as_mut().unwrap().packages = None;
+    crate::orient_map_head::write_basis(&index, head.basis.as_deref().unwrap(), &basis).unwrap();
+    let scanned = wrote(&fixture, &root, "packages/ui/ui1/src/index.ts", "export const make = 2;\n");
+
+    let upgraded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert_eq!((upgraded.kept, upgraded.derived), (false, None), "{}", upgraded.line);
+    assert!(upgraded.line.contains("each package's entries read"), "{}", upgraded.line);
+    assert!(reads(&index, "packages/ui/ui4").disk.len() + reads(&index, "packages/ui/ui4").listed.len() > 0, "the fold noted ui4's reads");
 }
