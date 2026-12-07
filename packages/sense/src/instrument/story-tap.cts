@@ -254,8 +254,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     return undefined;
   };
 
-  // What an object is, in a word, read without running any of its code: no
-  // getter, no `toString` of its own, and no proxy trap where the runtime tells.
+  // What an object is, in a word, read without running any of its code: no getter, no `toString` of its own, no proxy
+  // trap. Node is asked at run time, since this source is also sent to a page. FIXME: a page cannot tell, so runs it.
   const isProxy = globalThis.process?.getBuiltinModule?.('node:util').types.isProxy;
   const kindOf = (value: object): string => {
     const framed = named(value) ?? (isProxy?.(value) === true ? 'proxy' : undefined);
