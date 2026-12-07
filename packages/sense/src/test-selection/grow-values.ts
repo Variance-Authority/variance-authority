@@ -1,20 +1,10 @@
 // compass: variance-authority.reach
 /**
  * What a function's cases handed it, and what none did that one of its guards
- * tells apart: the values section of `variance grow --function`.
- *
- * A case's story notes every call's arguments as the tap shows them
- * (`handed n=0, s='text', d=ref1 Object`). Each shown value is read as a
- * class — `0`, `neg`, `num`, `NaN`; `''`, `str`; `Array(0)`, `Array(1)`,
- * `Array(n)`; `true`, `false`; `undefined`, `null`; an object's kind — and the
- * classes no case handed are the rest of each handed class's family, the
- * literals a guard compares with, and `undefined` and `null`. Each is put to
- * the function's guards (`native/src/region_guards.rs`) beside what was
- * handed: one that a guard sends where no handed value went ranks first; a
- * falsy one a truthiness or nullish guard sends where a handed falsy value of
- * another family went is conflated with it, and ranks second. One no guard
- * tells apart is left out: nothing in the code says it matters. Nothing here
- * reads a file.
+ * tells apart: the values section of `variance grow --function`. Each value a
+ * story's `handed` note shows is read as a class, and each class no case
+ * handed is put to the function's guards (`native/src/region_guards.rs`)
+ * beside what was handed. Nothing here reads a file.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -23,9 +13,11 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 export interface FunctionGuards {
   /** As the case index carries the function's region: `name\0path\0n`. */
   readonly address: string;
-  /** Its parameter bindings, in the order the story tap hands them; none for a generator, whose calls the tap hands nothing of. */
+  /** Its parameter bindings, in the order the story tap hands them; none for a generator. */
   readonly parameters: readonly string[];
   readonly guards: readonly ParameterGuard[];
+  /** Whether it is a generator, whose calls the story tap hands nothing of. */
+  readonly generator: boolean;
 }
 
 /** One test of a parameter in a function's text, as the addon reads it. */
@@ -51,7 +43,7 @@ export interface HandedClass {
 /** A class no case handed a parameter that a guard tells apart. */
 export interface UnhandedClass {
   readonly class: string;
-  /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another family went. */
+  /** `1`: a guard sends it where nothing handed went. `2`: a guard sends it where a handed falsy value of another family, or the other nullish one, went. */
   readonly tier: 1 | 2;
   /** The first guard, by line, that tells it apart. */
   readonly line: number;
@@ -86,8 +78,12 @@ const NULLISH: readonly string[] = ['undefined', 'null'];
 /** A value standing for each class no case handed, put to a guard as the case would. */
 const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ['0', 0], ['neg', -1], ['num', 1], ['NaN', Number.NaN], ["''", ''], ['str', 'a'], ['Array(0)', []], ['Array(1)', [0]], ['Array(n)', [0, 0]],
-  ['false', false], ['true', true], ['0n', 0n], ['bigint', 1n], ['undefined', undefined], ['null', null], ['function', () => undefined], ['symbol', Symbol('a')],
+  ['false', false], ['true', true], ['0n', 0n], ['bigint', 1n], ['undefined', undefined], ['null', null],
+  // A class is a function to `typeof`.
+  ['function', Function.prototype], ['class', Function.prototype], ['symbol', Symbol('a')],
 ]);
+/** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
+const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
 /** The class a `typeof` literal names. */
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
@@ -123,7 +119,11 @@ function quoted(value: string): number {
   return value.length;
 }
 
-/** The class of a value as the tap shows it. */
+/**
+ * The class of a value as the tap shows it (`handed n=0, s='text', d=ref1 Object`): `0`, `neg`, `num`, `NaN`; `''`,
+ * `str`; `Array(0)`, `Array(1)`, `Array(n)`; `true`, `false`; `undefined`, `null`; an object's kind. The classes no
+ * case handed are the rest of each handed class's family, the literals a guard compares with, and the nullish two.
+ */
 export function classOf(shown: string): string {
   if (shown.startsWith("'")) return shown === "''" ? "''" : 'str';
   if (/^-?\d+n$/.test(shown)) return /^-?0n$/.test(shown) ? '0n' : 'bigint';
@@ -169,7 +169,7 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // With nothing handed there is nothing to tell a class apart from.
   if (byClass.size === 0) return { name, handed, unhanded: [] };
-  const observed = [...shown.keys()].map((value) => ({ class: classOf(value), value: valueOf(value) }));
+  const observed = [...shown.keys()].map((value) => ({ class: classOf(value), ...valueOf(value) }));
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const unhanded = candidates(byClass, ordered).flatMap((candidate) => {
     const ranked = rank(candidate, ordered, observed);
@@ -181,6 +181,8 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
 interface Candidate {
   readonly class: string;
   readonly value: unknown;
+  /** `ref`: the note shows only the object's kind (and an array's length). `clipped`: it shows only a string's start. */
+  readonly partly?: 'ref' | 'clipped';
 }
 
 /** The classes no case handed: the rest of each handed family, then the literals a guard compares with, then `undefined` and `null`. */
@@ -197,41 +199,62 @@ function candidates(handed: ReadonlyMap<string, unknown>, guards: readonly Param
       const kind = TYPE_CLASS[literal];
       if (kind !== undefined) add(kind, SAMPLE.has(kind) ? SAMPLE.get(kind) : {});
     } else if (guard.subject === 'value' && literal !== undefined && literal !== null) {
-      // A class no case handed already carries the literal's outcome; a handed one hides it, so the literal is named.
-      add(handed.has(classOf(shownOf(literal))) ? shownOf(literal) : classOf(shownOf(literal)), literal);
+      // A class no case handed carries the literal's outcome only where it stands for it; a handed class, or one a
+      // sample already stands for, hides it, so the literal is named.
+      const kind = classOf(shownOf(literal));
+      const offered = out.find((one) => one.class === kind);
+      add(handed.has(kind) || (offered !== undefined && !Object.is(offered.value, literal)) ? shownOf(literal) : kind, literal);
     }
   }
   for (const kind of NULLISH) add(kind, SAMPLE.get(kind));
   return out;
 }
 
-function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly { readonly class: string; readonly value: unknown }[]): UnhandedClass | undefined {
+/**
+ * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went; tier 2,
+ * for a falsy one, where a truthiness or nullish guard sends it where a handed falsy value of another family, or the
+ * other nullish one, went. None where no guard does: nothing in the code says it matters.
+ */
+function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
   for (const guard of guards) {
-    const went = new Set(observed.map((one) => outcome(guard, one.value)));
-    if (!went.has(outcome(guard, candidate.value))) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard) };
+    const went = new Set(observed.map((one) => outcome(guard, one)));
+    // A guard the notes do not show a handed value's way through tells nothing apart from it.
+    if (went.has('unknown')) continue;
+    if (!went.has(outcome(guard, candidate))) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard) };
   }
   if (candidate.value) return undefined;
-  const family = familyOf(candidate.class);
   for (const guard of guards) {
     if (guard.subject !== 'value' || (guard.test !== 'truthy' && guard.test !== 'nullish')) continue;
-    const went = outcome(guard, candidate.value);
-    const with_ = observed.find((one) => !one.value && familyOf(one.class) !== family && outcome(guard, one.value) === went);
+    const went = outcome(guard, candidate);
+    const with_ = observed.find((one) => !one.value && !kin(one.class, candidate.class) && outcome(guard, one) === went);
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
 }
 
-/** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, or `throws`. */
-function outcome(guard: ParameterGuard, value: unknown): string {
+/** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
+function kin(a: string, b: string): boolean {
+  const family = FAMILIES.findIndex((one) => one.includes(a));
+  return family !== -1 && FAMILIES[family]!.includes(b);
+}
+
+/** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */
+function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
   let subject: unknown = value;
   if (guard.subject === 'typeof') subject = typeof value;
   else if (guard.subject === 'length') {
     if (value === null || value === undefined) return 'throws';
+    if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
     subject = (value as { readonly length?: unknown }).length;
-  }
+  } else if (partly !== undefined && guard.test === 'compare' && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
   if (guard.test === 'truthy') return subject ? 'truthy' : 'falsy';
   if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
-  return String(compared(subject, guard.operator ?? '', guard.literal == null ? undefined : literalOf(guard.literal)));
+  try {
+    return String(compared(subject, guard.operator ?? '', guard.literal == null ? undefined : literalOf(guard.literal)));
+  } catch {
+    // A symbol put to `<`, or a bigint to a mixed `<` of no number, throws where the guard is.
+    return 'throws';
+  }
 }
 
 function compared(a: unknown, operator: string, b: unknown): boolean | undefined {
@@ -258,10 +281,6 @@ function guardText(guard: ParameterGuard): string {
   return `${subject} as a condition`;
 }
 
-function familyOf(kind: string): number {
-  return FAMILIES.findIndex((family) => family.includes(kind));
-}
-
 function literalOf(literal: string): unknown {
   return literal === 'undefined' ? undefined : JSON.parse(literal);
 }
@@ -271,14 +290,22 @@ function shownOf(value: unknown): string {
   return typeof value === 'string' ? `'${value}'` : String(value);
 }
 
-/** A handed value as the case handed it, where the note says it; a sample of its class where it shows only a ref. */
-function valueOf(shown: string): unknown {
-  if (shown.startsWith("'")) return shown.slice(1, shown.endsWith("'") ? -1 : undefined).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
-  if (/^-?\d+n$/.test(shown)) return BigInt(shown.slice(0, -1));
-  // An array's length is shown, and a `.length` guard reads that length.
+/** A handed value as the case handed it, where the note says it; a sample of its class, said to be known only partly, where it shows only a ref or a string's start. */
+function valueOf(shown: string): Omit<Candidate, 'class'> {
+  if (shown.startsWith("'")) {
+    const text = shown.slice(1, shown.endsWith("'") ? -1 : undefined).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
+    return text.endsWith('…') ? { value: text.slice(0, -1), partly: 'clipped' } : { value: text };
+  }
+  if (/^-?\d+n$/.test(shown)) return { value: BigInt(shown.slice(0, -1)) };
+  // An array's length is shown, and a `.length` guard reads that length: a sparse array of it holds no element.
   const length = /^ref\d+ Array\((\d+)\)$/.exec(shown)?.[1];
-  if (length !== undefined) return Array.from({ length: Number(length) });
+  if (length !== undefined) {
+    const sparse: unknown[] = [];
+    sparse.length = Math.min(Number(length), 2 ** 32 - 1);
+    return { value: sparse, partly: 'ref' };
+  }
   const kind = classOf(shown);
-  if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return Number(shown);
-  return SAMPLE.has(kind) ? SAMPLE.get(kind) : {};
+  if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return { value: Number(shown) };
+  const value = SAMPLE.has(kind) ? SAMPLE.get(kind) : {};
+  return shown.startsWith('ref') ? { value, partly: 'ref' } : { value };
 }

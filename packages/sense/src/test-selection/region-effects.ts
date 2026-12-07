@@ -61,12 +61,15 @@ export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfR
 
 /**
  * Each module of `asked` under `root` with the guards its functions test their parameters with, read in the text
- * {@link regionEffects} reads, so a guard's line is in the record's numbers; or why they were not read.
+ * {@link regionEffects} reads, so a guard's line is in the record's numbers; or why they were not read. A module
+ * no text holds is kept with that reason, since its record still names functions whose guards are asked for.
  */
 export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly FunctionGuards[] | { readonly unread: string }> {
   const read = native()?.regionGuards;
   if (read === undefined) throw new Error(`reading a function's guards requires the Sense native addon: ${whyAbsent('regionGuards')}`);
-  return readEach(root, asked, read);
+  const answers = new Map(readEach(root, asked, read));
+  for (const [file] of asked) if (MODULE_EXTENSIONS.includes(extname(file)) && !answers.has(file)) answers.set(file, { unread: UNHELD });
+  return answers;
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */

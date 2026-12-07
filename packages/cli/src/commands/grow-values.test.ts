@@ -4,7 +4,7 @@ import type { Route, StoryEntry } from '@variance-authority/sense/story';
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 /** The stories the checkout holds, by case, each a list of `handed` notes said at `charge`'s stop. */
-const told = vi.hoisted(() => ({ stories: new Map<string, readonly string[]>() }));
+const told = vi.hoisted(() => ({ stories: new Map<string, readonly string[]>(), untaped: 0 }));
 
 vi.mock('@variance-authority/sense/story', async (importActual) => {
   const actual = await importActual<typeof import('@variance-authority/sense/story')>();
@@ -32,7 +32,7 @@ vi.mock('@variance-authority/sense/story', async (importActual) => {
       files: [CHARGE],
       unresolved: [],
       untaken: [],
-      untaped: 0,
+      untaped: told.untaped,
       interleaved: 0,
     }),
   };
@@ -121,5 +121,40 @@ describe('variance grow --function, on what its cases handed', () => {
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: it does not parse\n    n: handed num ×1\n\n');
+  });
+
+  it('says a generator\'s calls hand the story nothing, rather than how to record one', async () => {
+    const root = await charged(CHARGE_TEXT.replace('function charge', 'function* charge').replace('return n;', 'yield n;'));
+    told.stories = new Map();
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: a generator, whose calls the story tap hands nothing of\n');
+  });
+
+  it('says how many stories kept only part of what was recorded, since a class handed in what they dropped is not listed', async () => {
+    const root = await charged();
+    told.stories = new Map([[CHARGES, ['handed n=5']]]);
+    told.untaped = 3;
+    try {
+      const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: a class handed in what it dropped is not listed\n');
+    } finally {
+      told.untaped = 0;
+    }
+  });
+
+  it('says the guards were not read when no text of the recorded file is held', async () => {
+    const root = await checkout({
+      later: {
+        pay: PAY,
+        // Something else is committed, so the record names `charge.ts` while no text of it is held.
+        add: { 'packages/a/src/other.ts': 'export const other = 1;\n' },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 6, [0, 1])] }] } },
+      },
+    });
+    told.stories = new Map([[CHARGES, ['handed n=5']]]);
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: ');
   });
 });

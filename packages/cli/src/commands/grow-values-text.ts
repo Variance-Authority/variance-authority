@@ -19,6 +19,10 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
   const indent = lines.length === 0 ? '' : '  ';
   for (const one of values) {
     const head = `${indent}${one.file}:${one.startLine} ${one.name}`;
+    if (one.generator === true) {
+      lines.push(`${head}: a generator, whose calls the story tap hands nothing of`);
+      continue;
+    }
     if (one.stories === 0) {
       const names = one.params.map((param) => param.name);
       const run = one.record === undefined || one.record.length === 0
@@ -29,6 +33,9 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     }
     lines.push(`${head}, ${plural(one.stories, 'story', 'stories')}`);
     if (one.guardsUnread !== undefined) lines.push(`    guards not read: ${one.guardsUnread}`);
+    if (one.incomplete !== undefined) {
+      lines.push(`    ${plural(one.incomplete, 'story', 'stories')} kept only part of what was recorded: a class handed in what ${one.incomplete === 1 ? 'it' : 'they'} dropped is not listed`);
+    }
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       lines.push(`    ${param.name}: ${handed === '' ? 'no story noted it' : `handed ${handed}`}`);

@@ -27,6 +27,10 @@ export interface FunctionValues {
   readonly record?: readonly string[];
   /** Why its guards were not read: every class is then listed as handed, and none as unhanded. */
   readonly guardsUnread?: string;
+  /** A generator: the story tap hands nothing of its calls. */
+  readonly generator?: true;
+  /** How many of the stories that reached it kept only part of what was recorded: a class handed in what they dropped is not listed. */
+  readonly incomplete?: number;
 }
 
 /** Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed. */
@@ -50,26 +54,31 @@ export function valuesRead(
     if (route === undefined) routes.set(path, route = readRoute(root, path));
     return route;
   };
-  return told.map(([id, row]) => {
+  return told.flatMap(([id, row]): FunctionValues[] => {
     const joined = growCallers(readings, id);
     const cases = new Set((joined?.callers ?? []).map((test) => `${test.file}\0${test.name}`));
-    const notes = stories
-      .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => ({ case: `${entry.file}\0${entry.name}`, notes: handedAt(routeOf(entry.path), row) }))
-      .filter((one) => one.notes.length > 0);
     const read = guards.get(row.file);
     const unread = read !== undefined && 'unread' in read ? read.unread : undefined;
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
-    const reached = new Set(notes.map((one) => one.case)).size;
-    return {
-      file: row.file,
-      name: row.name,
-      startLine: row.startLine,
+    const at = { file: row.file, name: row.name, startLine: row.startLine };
+    if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
+    const reaching = stories
+      .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
+      .map((entry) => ({ case: `${entry.file}\0${entry.name}`, route: routeOf(entry.path) }))
+      .map((one) => ({ ...one, notes: handedAt(one.route, row) }))
+      .filter((one) => one.notes.length > 0);
+    // A function of no parameter that no story noted a value of has nothing to say.
+    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
+    const incomplete = reaching.filter(({ route }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true).length;
+    const reached = new Set(reaching.map((one) => one.case)).size;
+    return [{
+      ...at,
       stories: reached,
-      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], notes),
+      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
-    };
+      ...(incomplete === 0 ? {} : { incomplete }),
+    }];
   });
 }
 

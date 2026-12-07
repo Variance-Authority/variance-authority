@@ -54,8 +54,11 @@ describe('the values of a function\'s parameters', () => {
 
   it('names a falsy class a condition reads as a handed falsy value of another family second', () => {
     const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", 'handed s=undefined'] }]);
-    // `null` goes where the handed `undefined` went, and is not told apart from it: nullish values are one kind to a condition.
-    expect(s!.unhanded).toEqual([{ class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' }]);
+    // `null` goes where the handed `undefined` went: a case that hands it is told nothing new by this guard, but a reader of it is.
+    expect(s!.unhanded).toEqual([
+      { class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
+      { class: 'null', tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
+    ]);
   });
 
   it('lists only what was handed for a parameter no guard reads', () => {
@@ -77,5 +80,39 @@ describe('the values of a function\'s parameters', () => {
     const [xs] = valuesOf(['xs'], [LONG], [{ case: 'a', notes: ['handed xs=ref1 Array(3)'] }]);
     // `Array(n)` was handed, and each length above 1 goes where it went; `Array(0)` and `Array(1)` do not.
     expect(xs!.unhanded.filter((one) => one.class.startsWith('Array'))).toEqual(['Array(0)', 'Array(1)'].map((kind) => ({ class: kind, tier: 1, line: 4, guard: 'xs.length > 1' })));
+  });
+
+  it('names a compared literal of a class already offered by the value it compares with', () => {
+    const FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '5', line: 2 };
+    const [n] = valuesOf(['n'], [FIVE], [{ case: 'a', notes: ['handed n=-1'] }]);
+    expect(n!.unhanded).toContainEqual({ class: '5', tier: 1, line: 2, guard: 'n === 5' });
+  });
+
+  it('reads a handed class as a function to a typeof guard', () => {
+    const FUNCTION: ParameterGuard = { name: 'f', subject: 'typeof', test: 'compare', operator: '===', literal: '"function"', line: 2 };
+    const [f] = valuesOf(['f'], [FUNCTION], [{ case: 'a', notes: ['handed f=ref1 class Pay'] }]);
+    expect(f!.unhanded.map((one) => one.class)).toEqual(['undefined', 'null']);
+  });
+
+  it('reads a huge array without building it', () => {
+    const EMPTY: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 2 };
+    const [xs] = valuesOf(['xs'], [EMPTY], [{ case: 'a', notes: ['handed xs=ref1 Array(4294967295)'] }]);
+    expect(xs!.unhanded.map((one) => one.class)).toContain('Array(0)');
+  });
+
+  it('reads a symbol a relational guard throws on as sent where it throws', () => {
+    const ABOVE: ParameterGuard = { name: 'x', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
+    const SYMBOL: ParameterGuard = { name: 'x', subject: 'typeof', test: 'compare', operator: '===', literal: '"symbol"', line: 3 };
+    const [x] = valuesOf(['x'], [ABOVE, SYMBOL], [{ case: 'a', notes: ['handed x=5'] }]);
+    expect(x!.unhanded).toContainEqual({ class: 'symbol', tier: 1, line: 2, guard: 'x > 0' });
+  });
+
+  it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
+    const LOOSE: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: '"a"', line: 2 };
+    const LONG: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: 3 };
+    const [d, s] = valuesOf(['d', 's'], [LOOSE, LONG], [{ case: 'a', notes: ["handed d=ref1 Object, s='abcdefgh…'"] }]);
+    // An object's contents and a clipped string's length are not in the note, so neither guard is read: only the nullish ones stay.
+    expect(d!.unhanded.filter((one) => one.line === 2).map((one) => one.class)).toEqual([]);
+    expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);
   });
 });

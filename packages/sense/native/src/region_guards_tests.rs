@@ -67,3 +67,28 @@ fn a_destructured_parameter_is_guarded_by_its_binding_and_in_a_nested_function()
     let source = "export function f({ id }: { id?: string }) {\n  return () => (id ? id : null);\n}\n";
     assert_eq!(guards(source), ["f id value truthy 2"]);
 }
+
+#[test]
+fn an_undefined_the_module_declares_is_no_literal() {
+    let source = "const undefined = 0;\nexport function f(n: number) { return n === undefined; }\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn an_optional_call_of_a_parameter_is_a_nullish_guard() {
+    let source = "export function f(cb?: () => void) {\n  cb?.();\n}\n";
+    assert_eq!(guards(source), ["f cb value nullish 2"]);
+}
+
+#[test]
+fn a_member_write_or_a_mutating_call_drops_only_the_length_guards_of_its_parameter() {
+    let source = "export function f(xs: number[], ys: number[], zs: number[]) {\n  xs.push(1);\n  ys[0] = 2;\n  if (xs.length > 1 || zs.length > 1) return ys.length === 0;\n  return !xs;\n}\n";
+    assert_eq!(guards(source), ["f zs length compare > 1 4", "f xs value truthy 5"]);
+}
+
+#[test]
+fn a_generator_is_said_to_be_one() {
+    let source = "export function* g(n: number) { if (n) yield n; }\nexport function h(n: number) { return n; }\n";
+    let generators: Vec<bool> = guards_of(source, "f.ts").expect("it parses").into_iter().map(|function| function.generator).collect();
+    assert_eq!(generators, [true, false]);
+}
