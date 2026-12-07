@@ -7,9 +7,11 @@
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
  * 2016; Descartes, ASE 2018). The record chooses the regions, so no coverage
  * pass runs first, and no source file or record is written. Breaks are tried
- * first in shared runs (`repeated.ts`); one they cannot judge gets a run of its
- * own, after a canary shows a failure reaches the record at all. Each verdict
- * is kept under the record's cache root by what its run read (`kept.ts`).
+ * first in shared runs (`repeated.ts`) where the runner's seam can repeat a
+ * case (Vitest's; Jest and Rstest have none yet); one they cannot judge gets a
+ * run of its own, after a canary shows a failure reaches the record at all.
+ * Each verdict is kept under the record's cache root by what its run read
+ * (`kept.ts`).
  */
 
 import type { StdioOptions } from 'node:child_process';
