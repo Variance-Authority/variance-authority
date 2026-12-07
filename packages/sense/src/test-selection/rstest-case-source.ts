@@ -13,7 +13,6 @@
 import { CASE_SCOPE } from './cases.js';
 import { assertionSlotSource } from './assertion-slot-source.js';
 import { scopeGlobalsSource } from './precondition-source.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
 
 /** The realm key {@link CASE_SCOPE} is, as the generated source has to spell it. */
 const CASE_SCOPE_KEY = Symbol.keyFor(CASE_SCOPE) ?? '';
@@ -96,7 +95,7 @@ export function attendingSource(api: string): string {
 {
   const attended = globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})];
   const shared = globalThis[Symbol.for('expect-global')];
-  ${assertionSlotSource(BROWSER_JOURNAL)}
+  ${assertionSlotSource()}
   // Rstest calls the root's \`beforeEach\` hooks at the start of every attempt,
   // retries included, and this one is registered before any of the project's,
   // so a journal opened in theirs is already attended. The attempt's

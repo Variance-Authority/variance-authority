@@ -10,7 +10,7 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 
 /** How one attempt of one case ended. */
 export interface RecordedAttempt {
@@ -87,7 +87,7 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
  * the tries counted are not the attempts the runner reported, one to one.
  */
 export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
-  const left = ((meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as { readonly assertions?: unknown } | undefined)
+  const left = ((meta as Record<string, unknown> | undefined)?.[META_KEY] as { readonly assertions?: unknown } | undefined)
     ?.assertions;
   return Array.isArray(left) && left.length === attempts ? left : undefined;
 }

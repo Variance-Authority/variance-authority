@@ -15,6 +15,7 @@
 
 import { vitestCutSource } from './case-cut.js';
 import { assertionSlotSource } from './assertion-slot-source.js';
+import { META_KEY } from './meta-key.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
@@ -127,16 +128,6 @@ afterAll(async () => {
 ${caseWriterSource(caseDirectory)}});`;
 }
 
-/**
- * The key everything the seam leaves on a task's `meta` goes under: a page's
- * journal on its file's, and on a case's its tape and how many assertions
- * each of its tries ran.
- *
- * Named for the package rather than for the job, because `meta` is one
- * namespace shared with the project's own tests and every other reporter's.
- */
-export const BROWSER_JOURNAL = 'varianceAuthority';
-
 /** What a page that tapes adds to the setup module: the tape's script, and the runner's hooks that hand each case's tape over. */
 export interface PageStorySource {
   readonly tape: string;
@@ -178,7 +169,7 @@ afterAll(function () {
   const file = [...arguments].find((task) =>
     typeof task?.filepath === 'string' && (task.type === 'suite' || typeof task.meta === 'object'));
   if (file === undefined) return;
-  (file.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] = { loaded, ran: execution.drain().modules };
+  (file.meta ??= {})[${JSON.stringify(META_KEY)}] = { loaded, ran: execution.drain().modules };
 });
 `;
 }
@@ -322,7 +313,7 @@ const caseKey = (test) => {
 const WRAPPED = Symbol('variance-authority.wrapped-hook');
 // Each try's count is filled again once its failure callbacks ran, which Vitest runs after its \`onFinished\` ones.
 const counted = new WeakMap();
-${assertionSlotSource(BROWSER_JOURNAL)}
+${assertionSlotSource()}
 const hookAt = (kind, depth, args) => {
   if (kind === 'afterEach') return { kind: 'after' };
   if (kind !== 'beforeEach') {

@@ -26,7 +26,7 @@ import type { CoveragePrecondition, CoverageTest, FilePhases } from './index.js'
 import type { RunCrossings } from './run-crossings.js';
 import { reportedDuration, reportedPhases, summedPhases } from './reported-time.js';
 import type { ExecutedModule } from './probes.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 import type { RunnerContext, RunnerProject } from './governing-config.js';
 import { taskCases, type FinishedCase, type VitestAttempt } from './case-durations.js';
 
@@ -153,7 +153,7 @@ interface PageDrains {
  * that left no journal.
  */
 export function carriedJournal(testFile: string, meta: object | undefined): Pick<FinishedFile, 'journal'> {
-  const carried = (meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL];
+  const carried = (meta as Record<string, unknown> | undefined)?.[META_KEY];
   if (typeof carried !== 'object' || carried === null) return {};
   const { loaded, ran } = carried as Partial<PageDrains>;
   if (!Array.isArray(loaded) || !Array.isArray(ran)) return {};

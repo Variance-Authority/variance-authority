@@ -3,17 +3,18 @@
  * source every runner's generated module declares once.
  */
 
+import { META_KEY } from './meta-key.js';
+
 /**
  * `openAssertionSlot(meta)`, as source: it opens the next try's slot in the
- * case's assertion counts under `journal` on `meta`, and returns what fills it.
+ * case's assertion counts under {@link META_KEY} on `meta`, and returns what
+ * fills it.
  * A slot nobody fills stays `null`, which the record reads as a try nobody
  * counted, never as zero.
- *
- * @param journal The key the package's entries sit under on a case's meta.
  */
-export function assertionSlotSource(journal: string): string {
+export function assertionSlotSource(): string {
   return `const openAssertionSlot = (meta) => {
-  const counts = ((meta[${JSON.stringify(journal)}] ??= {}).assertions ??= []);
+  const counts = ((meta[${JSON.stringify(META_KEY)}] ??= {}).assertions ??= []);
   const slot = counts.push(null) - 1;
   return (calls) => { counts[slot] = calls; };
 };`;
