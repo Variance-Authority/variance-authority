@@ -73,7 +73,7 @@ pub(crate) struct TreeObjects {
     /// The store, opened once; one that cannot open is not asked again.
     store: std::sync::OnceLock<Option<Arc<Objects>>>,
     /// What a checkout may rewrite, asked once a store is open.
-    rewrites: std::sync::OnceLock<Rewrites>,
+    rewrites: std::sync::OnceLock<Arc<Rewrites>>,
 }
 
 impl Default for TreeObjects {

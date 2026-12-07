@@ -257,7 +257,7 @@ such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
 import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
-values `tsc` would use: `extends` is followed, a relative path is relative to the
+values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists, a relative path is relative to the
 config that writes it, and `${configDir}` is expanded. `tsconfig.json` is read
 first and the rest in name order. When several configs write into one
 `outDir`, each `rootDir` is tried in that order and the first that holds the

@@ -25,7 +25,6 @@ use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
 use serde_json::{Map, Value};
 
-use crate::listing::Listing;
 use crate::publication_inputs::{Look, Seen};
 use crate::workspace_members::Tracked;
 
@@ -82,9 +81,11 @@ pub struct Configs {
     /// The checkout a config is read from where a sparse checkout leaves it
     /// out of the disk; the disk alone when none is given.
     pub(crate) tracked: Option<Arc<Tracked>>,
-    /// The listed root, whose member list answers an `extends` that names a
-    /// member, with or without an install.
-    pub(crate) listed: Option<(PathBuf, Arc<Listing>)>,
+    /// The resolver's own view over the listing, where the walk reads one:
+    /// a config is there where the index says, and a member's name in a
+    /// listed `node_modules` links to the member, as an import reaches it.
+    /// It notes what it answers, so nothing is noted beside it.
+    pub(crate) view: Option<Arc<dyn oxc_resolver::FileSystem>>,
 }
 
 impl Configs {
@@ -92,12 +93,6 @@ impl Configs {
     /// objects for one a sparse checkout leaves out.
     pub(crate) fn over(tracked: Arc<Tracked>) -> Configs {
         Configs { tracked: Some(tracked), ..Configs::default() }
-    }
-
-    /// A reading of the configs off the disk, an `extends` naming a member
-    /// answered by the member list of `listed` where one is given.
-    pub(crate) fn listed(listed: Option<(PathBuf, Arc<Listing>)>) -> Configs {
-        Configs { listed, ..Configs::default() }
     }
 
     /// What a config chain says about `customConditions`: nothing, or a list,
@@ -155,10 +150,14 @@ impl Configs {
 }
 
 fn read(path: &Path, configs: &Configs) -> Held {
-    let tracked = configs.tracked.as_deref();
-    let held = match tracked {
-        Some(tracked) => tracked.held(path),
-        None => match std::fs::read(path) {
+    let held = match (configs.view.as_deref(), configs.tracked.as_deref()) {
+        (Some(view), _) => match view.read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("{} could not be read: {error}", path.display())),
+        },
+        (None, Some(tracked)) => tracked.held(path),
+        (None, None) => match std::fs::read(path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(format!("{} could not be read: {error}", path.display())),
@@ -197,45 +196,43 @@ fn read(path: &Path, configs: &Configs) -> Held {
     Held::Config(Arc::new(Config { directory, options, bases }))
 }
 
-/// The file an `extends` entry names: a path, a workspace member by its name
-/// beneath a listed root, or a package under a `node_modules` above the
-/// config. A `#` import is not followed.
+/// The file an `extends` entry names: a path, or a package under a
+/// `node_modules` above the config, which the walk's view answers for a
+/// workspace member by its name. A `#` import is not followed.
 fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<PathBuf> {
-    let (seen, tracked) = (configs.seen.as_deref(), configs.tracked.as_deref());
     // FIXME: a package `extends` is read as the path `node_modules/<specifier>`
     // and never through the package's `exports`, which `oxc_resolver` follows
     // for the governing module resolver. A base published only behind
     // `exports` is missed here and found there, so conditions and resolution can read one
     // `tsconfig` under different bases.
     if specifier.starts_with('/') || specifier.starts_with('.') {
-        return config_file(&normalize(&directory.join(specifier)), seen, tracked);
+        return config_file(&normalize(&directory.join(specifier)), configs);
     }
     if specifier.starts_with('#') || specifier.is_empty() {
         return None;
     }
-    if let Some((root, listing)) = configs.listed.as_ref().filter(|(root, _)| directory.starts_with(root)) {
-        let links = listing.links(root);
-        if let Some(seen) = seen { seen.listed(root, 'm', || links.answer()) }
-        if let Some(member) = links.reached(root, specifier) {
-            return config_file(&member, seen, tracked);
-        }
-    }
     directory
         .ancestors()
-        .find_map(|at| config_file(&at.join("node_modules").join(specifier), seen, tracked))
+        .find_map(|at| config_file(&at.join("node_modules").join(specifier), configs))
 }
 
 /// The order `oxc_resolver` loads an extended config in: the file, a
 /// directory's `tsconfig.json`, then the name with `.json` added, each path
-/// noted in `seen` before it is asked about.
-fn config_file(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<PathBuf> {
-    let note = |at: &Path| if let Some(seen) = seen { seen.disk(at, Look::Whole) };
-    let is_file = |at: &Path| tracked.map_or_else(|| at.is_file(), |tracked| tracked.is_file(at));
+/// noted in `seen` before it is asked about, unless the view notes it.
+fn config_file(path: &Path, configs: &Configs) -> Option<PathBuf> {
+    let (seen, tracked, view) = (configs.seen.as_deref(), configs.tracked.as_deref(), configs.view.as_deref());
+    let note = |at: &Path| if let (Some(seen), None) = (seen, view) { seen.disk(at, Look::Whole) };
+    let is = |at: &Path, file: bool| match (view, tracked) {
+        (Some(view), _) => view.metadata(at).is_ok_and(|meta| if file { meta.is_file() } else { meta.is_dir() }),
+        (None, Some(tracked)) => if file { tracked.is_file(at) } else { tracked.is_dir(at) },
+        (None, None) => if file { at.is_file() } else { at.is_dir() },
+    };
+    let is_file = |at: &Path| is(at, true);
     note(path);
     if is_file(path) {
         return Some(path.to_owned());
     }
-    let chosen = if tracked.map_or_else(|| path.is_dir(), |tracked| tracked.is_dir(path)) {
+    let chosen = if is(path, false) {
         path.join("tsconfig.json")
     } else {
         let mut named = path.as_os_str().to_owned();

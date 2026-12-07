@@ -28,23 +28,30 @@ const NODE_MODULES: &[u8] = b"node_modules";
 /// source, rather than an open of the disk.
 pub(crate) struct Blobs {
     objects: Arc<crate::git_store::Objects>,
+    /// What checkout may do to a blob: a file it may rewrite is the disk's.
+    rewrites: Arc<crate::git_store::Rewrites>,
     /// The readers no thread holds, each with the buffer it inflates into.
     readers: Mutex<Vec<crate::git_store::Reader>>,
 }
 
 impl Blobs {
-    pub(crate) fn of(objects: Arc<crate::git_store::Objects>) -> Self {
-        Blobs { objects, readers: Mutex::default() }
+    pub(crate) fn of(objects: Arc<crate::git_store::Objects>, rewrites: Arc<crate::git_store::Rewrites>) -> Self {
+        Blobs { objects, rewrites, readers: Mutex::default() }
     }
 
-    /// The bytes of the blob `oid` names, or `None` for the disk to answer:
-    /// the store holds no blob by it, or a git-LFS pointer.
-    fn bytes(&self, oid: &crate::git::Oid) -> Option<Vec<u8>> {
+    /// The bytes of `file`, relative to `root`, from the blob `oid` names, read
+    /// as [`committed`](crate::git_store::committed) reads one; `None` for the
+    /// disk to answer. A file an attributes source may rewrite is the disk's
+    /// without asking git, which costs a process per file.
+    fn bytes(&self, root: &Path, file: &str, oid: &crate::git::Oid) -> Option<Vec<u8>> {
+        if !self.rewrites.keeps(root, file) {
+            return None;
+        }
         let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
         let mut reader = held.unwrap_or_else(|| self.objects.reader());
-        let bytes = reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(<[u8]>::to_vec);
+        let read = crate::git_store::committed_by(&mut reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX);
         self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
-        bytes
+        match read { crate::git_store::Committed::Blob(bytes) => Some(bytes), _ => None }
     }
 }
 
@@ -110,18 +117,6 @@ impl Links {
         self
     }
 
-    /// The file a package specifier names inside the member it names, as an
-    /// `extends` reaches it from beneath `root`; `None` for no member.
-    pub(crate) fn reached(&self, root: &Path, specifier: &str) -> Option<PathBuf> {
-        let mut parts = specifier.split('/');
-        let name = match specifier.starts_with('@') {
-            true => format!("{}/{}", parts.next()?, parts.next()?),
-            false => parts.next()?.to_owned(),
-        };
-        let directory = self.names.get(&name)?;
-        Some(parts.fold(root.join(directory), |at, part| at.join(part)))
-    }
-
     /// The listing's answer to what the workspace's members are, as a view notes it.
     pub(crate) fn answer(&self) -> String {
         self.digest.clone()
@@ -143,13 +138,6 @@ impl Emitted {
     /// What the index answers at `path`; [`Indexed::Disk`] where this view
     /// does not answer from it.
     pub(super) fn indexed(&self, path: &Path) -> Indexed {
-        match self.indexed_strictly(path) {
-            Indexed::Known(Known::Absent, _) if self.complement => Indexed::Disk,
-            indexed => indexed,
-        }
-    }
-
-    fn indexed_strictly(&self, path: &Path) -> Indexed {
         let Some((root, listing)) = self.listed.as_ref().filter(|_| self.indexes) else { return Indexed::Disk };
         let Ok(rest) = path.strip_prefix(root) else {
             // Outside the root only the way down to it is there.
@@ -258,12 +246,13 @@ impl Emitted {
         Self { blobs: blobs.filter(|_| self.indexes), ..self }
     }
 
-    /// The bytes of the file at `path`, where the listing hashed it and the
-    /// store holds its blob.
+    /// The bytes of the file at `path`, where the listing hashed it, checkout
+    /// writes it as its blob, and the store holds that blob.
     pub(super) fn blob(&self, path: &Path) -> Option<Vec<u8>> {
         let blobs = self.blobs.as_ref()?;
         let (root, listing) = self.listed.as_ref()?;
-        blobs.bytes(&listing.blob(path.strip_prefix(root).ok()?)?)
+        let relative = path.strip_prefix(root).ok()?;
+        blobs.bytes(root, relative.to_str()?, &listing.blob(relative)?)
     }
 
     pub(super) fn linked(&self, path: &Path) -> Option<PathBuf> {
@@ -281,14 +270,19 @@ impl Emitted {
         through.then(|| self.indexed(path))
     }
 
-    /// The same listing, members linked, read as the disk's complement, for
-    /// a `tsconfig` an `extends` reaches in an install: a config is the
-    /// project's setting, not a file an import lands on.
-    pub(super) fn configs_view(&self) -> Option<Arc<dyn oxc_resolver::FileSystem>> {
-        self.indexes.then_some(())?;
-        let (listed, left_out, configs) = (self.listed.clone(), self.left_out.clone(), self.configs.clone());
-        let view = Emitted { listed, left_out, configs, indexes: true, complement: true, ..Emitted::default() };
-        Some(Arc::new(view))
+    /// This view with the configs read through the index as an import is
+    /// resolved through it: oxc's own reading of a `tsconfig`, and the
+    /// [`Configs`](crate::conditions::Configs) an `extends` is followed in.
+    /// A config git does not list is not there, with or without an install.
+    pub(super) fn with_configs_view(mut self) -> Self {
+        if !self.indexes { return self }
+        let (listed, left_out) = (self.listed.clone(), self.left_out.clone());
+        let mut configs = self.configs.clone();
+        configs.view = None;
+        let view: Arc<dyn oxc_resolver::FileSystem> = Arc::new(Emitted { listed, left_out, configs, indexes: true, sources: true, ..Emitted::default() });
+        self.configs.view = Some(Arc::clone(&view));
+        self.project_files = Some(view);
+        self
     }
 }
 

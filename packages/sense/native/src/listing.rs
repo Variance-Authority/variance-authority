@@ -130,8 +130,9 @@ impl Listing {
         let _ = self.links.set(Arc::new(Links::named(self, named)));
     }
 
-    /// What is at a path under the root, or `None` where the disk answers:
-    /// a path git does not list may be there all the same. With it, the
+    /// What is at a path under the root, or `None` where the listing holds
+    /// nothing there: a caller over a whole listing takes it as absent, any
+    /// other asks the disk. With it, the
     /// path's spelling when the answer is `None` because git lists nothing at
     /// it nor any file above it: then only a path git lists later, there or
     /// above, answers otherwise.

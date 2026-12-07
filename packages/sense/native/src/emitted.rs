@@ -145,12 +145,12 @@ pub struct Emitted {
     pub(crate) configs: Configs,
     /// Whether the listing is the whole disk, members linked in each `node_modules`.
     indexes: bool,
-    /// A config's view: where the index answers that a path is absent, the disk answers.
-    complement: bool,
     /// The store each file the listing hashed is read from.
     blobs: Option<Arc<Blobs>>,
     /// Set once this view has noted what the member list was read from.
     links_seen: Arc<OnceLock<()>>,
+    /// The configs' view: a config is source, so no output is mapped in it.
+    sources: bool,
 }
 
 impl Emitted {
@@ -161,8 +161,8 @@ impl Emitted {
         let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
         let indexes = listing.as_ref().is_some_and(|listing| listing.spelled("").is_some());
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        let view = Self { configs: Configs::listed(listed.clone().filter(|_| indexes)), listed, left_out, indexes, ..Self::default() };
-        Self { project_files: view.configs_view(), ..view }
+        let view = Self { listed, left_out, indexes, ..Self::default() };
+        view.with_configs_view()
     }
 
     pub(crate) fn exact_names(&self, root: &Path) -> Self {
@@ -257,7 +257,7 @@ impl Emitted {
         let within = above.as_ref().zip(directory.file_name()).and_then(|(above, name)| above.layout(name));
         // A directory inside output declares nothing, and what was declared
         // above it is carried through.
-        let own = within.is_none().then(|| self.declared(directory));
+        let own = (within.is_none() && !self.sources).then(|| self.declared(directory));
         let carried = above.iter().flat_map(|above| above.deeper.iter()).filter(|layout| layout.out.starts_with(directory));
         let mut place = Place { within, ..Place::default() };
         for layout in own.iter().flat_map(|own| own.iter()).chain(carried) {

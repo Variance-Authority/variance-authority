@@ -17,7 +17,7 @@ impl Emitted {
     pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
         self.configs.seen = Some(seen);
         self.links_seen = Arc::default();
-        if self.indexes() { self.project_files = self.configs_view() }
+        if self.indexes() { return self.with_configs_view() }
         self
     }
 

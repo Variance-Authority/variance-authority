@@ -109,6 +109,7 @@ fn a_directory_git_lists_is_read_from_the_listing() {
     // git could not hash leaves its directory to the disk.
     let paths = [
         "package.json",
+        "tsconfig.base.json",
         "packages/a/package.json",
         "packages/a/src/x.ts",
         "packages/b/package.json",
@@ -215,7 +216,8 @@ fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
     let root = workspace("extends");
     // `@s/e` builds `lib` into `dist` only by the config it extends from
     // `@s/cfg`, and `~t` is an alias only by the root's, through a member to
-    // a third-party base, which is read from the install.
+    // a third-party base git does not list, which is not there: the disk
+    // finds it, the index does not, installed or not.
     write(&root, &[
         ("tsconfig.json", r#"{ "extends": "@s/cfg/paths.json" }"#),
         ("packages/cfg/paths.json", r#"{ "extends": "@p/alias/tsconfig.json" }"#),
@@ -240,8 +242,9 @@ fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
     std::fs::remove_dir_all(root.join("node_modules/@s")).unwrap();
     let bare = answer();
     let _ = std::fs::remove_dir_all(&root);
-    let expected = [Some("packages/e/lib/index.ts".to_owned()), Some("packages/e/lib/index.ts".to_owned())];
-    assert_eq!(disk, expected, "the disk, installed");
+    let lib = Some("packages/e/lib/index.ts".to_owned());
+    assert_eq!(disk, [lib.clone(), lib.clone()], "the disk, installed");
+    let expected = [lib, None];
     assert_eq!(installed, expected, "installed");
     assert_eq!(bare, expected, "not installed");
 }
@@ -273,8 +276,8 @@ fn a_path_git_vouches_is_a_file_holds_nothing() {
     // a regular file declares nothing without the disk being asked, and a
     // symbolic link, which git lists as a blob too, is asked of the disk.
     let answer = |regular: bool| {
-        let files = HashMap::from([("packages/b".to_owned(), 0)]);
-        let listing = Listing::of(Arc::new(files), Arc::new(vec![regular]), &[]);
+        let files = HashMap::from([("packages/b".to_owned(), 0), ("tsconfig.base.json".to_owned(), 1)]);
+        let listing = Listing::of(Arc::new(files), Arc::new(vec![regular, true]), &[]);
         let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::new(listing))));
         resolvers.resolve(&root, &root.join("packages/a/src/x.ts"), "../../b/dist/index.js", None)
     };
@@ -409,12 +412,18 @@ fn a_file_the_listing_hashed_is_read_from_its_blob() {
     let oids = paths.map(|path| crate::git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{path}")]).as_bytes()).unwrap());
     let files = paths.map(str::to_owned).into_iter().zip(0..).collect();
     let listing = Arc::new(Listing::of(Arc::new(files), Arc::new(vec![true; paths.len()]), &[]).with_blobs(Arc::new(oids.to_vec())));
-    let objects = crate::git_store::Objects::open(&root).map(|objects| Arc::new(super::Blobs::of(Arc::new(objects))));
+    let blobs = || {
+        let rewrites = Arc::new(crate::git_store::Rewrites::asked(&root));
+        crate::git_store::Objects::open(&root).map(|objects| Arc::new(super::Blobs::of(Arc::new(objects), rewrites)))
+    };
     let resolved = |blobs| {
         let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::clone(&listing))).with_blobs(blobs));
         resolvers.resolve(&root, &root.join("package.json"), "./packages/b", None)
     };
-    assert_eq!(resolved(objects), Some("packages/b/src/index.ts".to_owned()));
+    assert_eq!(resolved(blobs()), Some("packages/b/src/index.ts".to_owned()));
     assert_eq!(resolved(None), Some("packages/b/src/other.ts".to_owned()));
+    // A file checkout may rewrite is read from the disk, as checkout wrote it.
+    write(&root, ".gitattributes", b"packages/b/package.json ident\n");
+    assert_eq!(resolved(blobs()), Some("packages/b/src/other.ts".to_owned()));
     let _ = std::fs::remove_dir_all(&root);
 }

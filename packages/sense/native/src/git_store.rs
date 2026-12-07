@@ -320,7 +320,7 @@ fn few_packs(objects: &Path) -> bool {
 
 #[path = "git_store_committed.rs"]
 mod committed;
-pub(crate) use committed::{committed, not_held, Committed, Declined, Unread};
+pub(crate) use committed::{committed, committed_by, not_held, Committed, Declined, Unread};
 #[path = "git_store_left_out.rs"]
 mod left_out;
 pub(crate) use left_out::{checkout_texts, missing, Entry as LeftOutEntry, Lazy as LeftOutLazily};

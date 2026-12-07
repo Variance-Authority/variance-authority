@@ -135,11 +135,12 @@ impl Rewrites {
         self.sparse
     }
 
-    /// Whether the configuration was read and names no filter, no CRLF line
-    /// ending and no sparse checkout: what checkout may still do to a blob is
-    /// what a `.gitattributes` names for that file alone.
-    pub(crate) fn plain(&self) -> bool {
-        !self.unread && self.drivers.is_empty() && !self.autocrlf && self.eol.is_none() && !self.sparse
+    /// Whether checkout writes `file`, relative to `root`, as its blob holds
+    /// it, decided without asking git: the configuration was read, and neither
+    /// it nor an attributes source over the file names what may rewrite it.
+    /// A file that may be rewritten is not asked about; the disk answers it.
+    pub(crate) fn keeps(&self, root: &Path, file: &str) -> bool {
+        !self.unread && !self.may_rewrite(root, &[file])
     }
 
     /// Whether the configuration was read; where it was not, every file is
