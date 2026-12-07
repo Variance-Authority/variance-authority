@@ -143,6 +143,22 @@ describe('variance grow --function, on what its cases handed', () => {
     }
   });
 
+  it('says nothing of an asked function of no parameter that no story reached, and names the rest in line order', async () => {
+    const text = `${CHARGE_TEXT}export function one(): number {\n  return 1;\n}\n`;
+    const root = await checkout({
+      later: {
+        pay: PAY,
+        add: { [CHARGE]: text },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('one', 8, 10, [0]), block('charge', 1, 6, [0, 1])] }] } },
+      },
+    });
+    told.stories = new Map();
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'one', '--function', 'charge');
+    expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: n, s, note unread: ');
+    expect(out).not.toContain('charge.ts:8 one');
+  });
+
   it('says the guards were not read when no text of the recorded file is held', async () => {
     const root = await checkout({
       later: {

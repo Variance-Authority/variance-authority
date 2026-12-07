@@ -107,6 +107,26 @@ describe('the values of a function\'s parameters', () => {
     expect(x!.unhanded).toContainEqual({ class: 'symbol', tier: 1, line: 2, guard: 'x > 0' });
   });
 
+  it.each([
+    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg']], ['<=', ['0', 'neg', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
+  ])('puts each class to the guard\'s own %s', (operator, classes) => {
+    const GUARD: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator, literal: '0', line: 2 };
+    const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.map((one) => one.class)).toEqual(classes);
+  });
+
+  it('names the nullish two where a `??` sends them and no handed value went', () => {
+    const DEFAULTED: ParameterGuard = { name: 'x', subject: 'value', test: 'nullish', line: 2 };
+    const [x] = valuesOf(['x'], [DEFAULTED], [{ case: 'a', notes: ['handed x=5'] }]);
+    expect(x!.unhanded).toEqual(['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'x ?? …' })));
+  });
+
+  it('reads a handed bigint by its value', () => {
+    const SET: ParameterGuard = { name: 'b', subject: 'value', test: 'truthy', line: 2 };
+    const [b] = valuesOf(['b'], [SET], [{ case: 'a', notes: ['handed b=5n'] }]);
+    expect(b!.unhanded.map((one) => one.class)).toEqual(['0n', 'undefined', 'null']);
+  });
+
   it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
     const LOOSE: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: '"a"', line: 2 };
     const LONG: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: 3 };
