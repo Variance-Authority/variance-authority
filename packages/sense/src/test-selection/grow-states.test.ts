@@ -52,6 +52,37 @@ describe('the states a function\'s calls reached, and those its guards allow tha
     expect(states.missing).toEqual([{ outcomes: ['false', null], like: 'a', but: [{ name: 'n', value: '0' }] }]);
   });
 
+  it('reads no state for a call whose note shows none of its values', () => {
+    const states = statesOf([], [NOT_S], [{ case: 'a', notes: ["handed s='a value the tap cut…"] }]);
+    expect(states).toMatchObject({ reached: [], missing: [], unreached: 0 });
+  });
+
+  it('names a gap near a call whose note does not show a parameter by a value of that parameter', () => {
+    const states = statesOf([], [ABOVE_ZERO, NOT_S], [
+      { case: 'a', notes: ["handed n=5, s='x'"] },
+      { case: 'b', notes: ["handed n=-1, s='a value the tap cut…"] },
+    ]);
+    expect(states.reached).toEqual([{ outcomes: ['true', 'truthy'], cases: ['a'] }, { outcomes: ['false', null], cases: ['b'] }]);
+    expect(states.missing).toEqual([
+      { outcomes: ['false', 'truthy'], like: 'a', but: [{ name: 'n', value: 'neg' }] },
+      { outcomes: ['true', 'falsy'], like: 'a', but: [{ name: 's', value: "''" }] },
+      { outcomes: ['false', 'falsy'], like: 'b', but: [{ name: 's', value: "''" }] },
+    ]);
+    expect(states.unreached).toBe(3);
+  });
+
+  it('offers no way of a parameter by a value its note shows too little of for the guard to read', () => {
+    const IS_ABC: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"abc"', line: 3 };
+    const states = statesOf([], [ABOVE_ZERO, IS_ABC], [
+      { case: 'a', notes: ["handed n=5, s='ab…'"] },
+      { case: 'b', notes: ["handed n=-1, s='abc'"] },
+    ]);
+    expect(states.reached).toEqual([{ outcomes: ['true', null], cases: ['a'] }, { outcomes: ['false', 'true'], cases: ['b'] }]);
+    // Two ways of each parameter, so four states: the clipped value is no third way, and no gap is one of it.
+    expect(states.unreached).toBe(3);
+    expect(states.missing.flatMap((state) => state.outcomes)).not.toContain(null);
+  });
+
   it('has no states for a function no guard reads a parameter of', () => {
     expect(statesOf([], [], [{ case: 'a', notes: ['handed n=5'] }])).toEqual({ axes: [], reached: [], missing: [], unreached: 0 });
   });
