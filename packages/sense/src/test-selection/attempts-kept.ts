@@ -23,13 +23,14 @@ function attemptsAddon<K extends 'attemptsKept' | 'retriedAttempts' | 'attemptsO
 }
 
 /** One attempt as the record keeps it: what the section leaves out stays absent. */
-function attempt({ attempt, ended, duration, message, frame }: NativeCaseAttempt): Attempt {
+function attempt({ attempt, ended, duration, message, frame, assertions }: NativeCaseAttempt): Attempt {
   return {
     attempt,
     ended,
     ...(duration == null ? {} : { duration }),
     ...(message == null ? {} : { message }),
     ...(frame == null ? {} : { frame }),
+    ...(assertions == null ? {} : { assertions }),
   };
 }
 

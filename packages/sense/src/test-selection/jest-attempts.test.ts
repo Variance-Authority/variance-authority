@@ -21,6 +21,13 @@ describe('the attempts Jest reports', () => {
       .toEqual([undefined, undefined, undefined]);
   });
 
+  it('count the assertions of the last one only when it passed, and of no earlier one', () => {
+    expect(jestAttempts({ status: 'passed', invocations: 2, numPassingAsserts: 3 })).toEqual([failed[0], { ...failed[1], assertions: 3 }]);
+    expect(jestAttempts({ status: 'failed', invocations: 1, numPassingAsserts: 2, failureMessages: ['Error: boom'] })![0]!.assertions)
+      .toBeUndefined();
+    expect(jestAttempts({ status: 'passed', invocations: 1 })![0]!.assertions).toBeUndefined();
+  });
+
   it('are absent from a result that counts no invocations', () => {
     expect(jestAttempts({ status: 'passed' })).toBeUndefined();
   });

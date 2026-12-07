@@ -12,6 +12,8 @@ export interface JestAttempts {
   readonly invocations?: number;
   readonly failureMessages?: readonly string[] | null;
   readonly retryReasons?: readonly string[];
+  /** Jest 29.4 and newer: the assertions of the last invocation that passed. */
+  readonly numPassingAsserts?: number;
 }
 
 /**
@@ -20,7 +22,9 @@ export interface JestAttempts {
  * `duration` is the last invocation's. What an earlier one failed with is in
  * `retryReasons`, which Jest fills only under `logErrorsBeforeRetry`, one entry
  * per error: the message is kept when they are one to an attempt. A limit and
- * a failure are both `failed`.
+ * a failure are both `failed`. Jest counts the assertions that passed, of the
+ * last invocation alone: read only when it passed, so a failed one's count is
+ * absent rather than short by its failure, and no earlier one is counted.
  */
 export function jestAttempts(test: JestAttempts): readonly ObservedAttempt[] | undefined {
   const count = test.invocations;
@@ -28,6 +32,6 @@ export function jestAttempts(test: JestAttempts): readonly ObservedAttempt[] | u
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
-    observedAttempt(count, test.status, test.failureMessages?.[0]),
+    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' ? test.numPassingAsserts : undefined),
   ];
 }

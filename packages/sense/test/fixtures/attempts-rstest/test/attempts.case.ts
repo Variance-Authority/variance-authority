@@ -37,6 +37,12 @@ it('runs once', () => {
   expect(total([1])).toBe(1);
 });
 
+// It asserts nothing and ends at once: the late answer of the first case lands
+// in the one that waits for it, so this one's count is zero.
+it('passes without asserting', () => {
+  total([1]);
+});
+
 it('waits for the late answer', async () => {
   await new Promise((settle) => setTimeout(settle, 400));
 });

@@ -32,6 +32,14 @@ export interface RecordedAttempt {
   readonly message?: string;
   /** The nearest frame of that failure inside the checkout, as `path:line` from its root. */
   readonly frame?: string;
+  /**
+   * How many assertions the attempt ran, as its runner counted them: `0` is a
+   * pass that checked nothing, and absent is an attempt nobody counted, never
+   * zero. Vitest counts each attempt's under the case runner this seam
+   * installs; Jest counts the assertions that passed of the last attempt
+   * alone, read only when that attempt passed.
+   */
+  readonly assertions?: number;
 }
 
 /** One attempt as a producer hands it over, before the run has named the case. */
@@ -42,13 +50,20 @@ export interface ObservedAttempt {
   readonly message?: string;
   /** The failure's stack, for {@link frameIn} to find the checkout's frame in. */
   readonly stack?: string;
+  readonly assertions?: number;
 }
 
 /** A failure as a runner serialises it. Jest hands one string, message and stack together. */
+/**
+ * The key of the test's meta where the Vitest case runner leaves each try's
+ * assertion count, by \`<retry>:<repeat>\`, for the reporter to read.
+ */
+export const ASSERTIONS = 'variance-authority.assertions';
+
 export type Failure = string | { readonly message?: unknown; readonly stack?: unknown } | null | undefined;
 
 /** One attempt out of a runner's report: what the report leaves out of it stays absent. */
-export function observedAttempt(attempt: number, ended: string, failure?: Failure, duration?: unknown): ObservedAttempt {
+export function observedAttempt(attempt: number, ended: string, failure?: Failure, duration?: unknown, assertions?: unknown): ObservedAttempt {
   const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
   const stack = typeof failure === 'string' ? failure : text(failure?.stack);
   const lines = typeof failure === 'string' ? failure.split('\n') : [];
@@ -61,6 +76,7 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
     ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? { duration: Math.round(duration) } : {}),
     ...(message === undefined ? {} : { message }),
     ...(stack === undefined ? {} : { stack }),
+    ...(Number.isSafeInteger(assertions) && (assertions as number) >= 0 ? { assertions: assertions as number } : {}),
   };
 }
 
@@ -106,7 +122,7 @@ function onDisk(url: string): string {
 
 /** One attempt as the record keeps it: its message without colour and cut, its stack as the checkout's frame. */
 export function recordedAttempt(caseId: string, observed: ObservedAttempt, root: string | undefined): RecordedAttempt {
-  const { attempt, ended, duration } = observed;
+  const { attempt, ended, duration, assertions } = observed;
   // A runner colours an assertion's message for a terminal.
   // eslint-disable-next-line no-control-regex
   const message = observed.message?.replace(/\u001b\[[0-9;]*m/gu, '').trimEnd().slice(0, MESSAGE);
@@ -118,6 +134,7 @@ export function recordedAttempt(caseId: string, observed: ObservedAttempt, root:
     ...(duration === undefined ? {} : { duration }),
     ...(message === undefined || message === '' ? {} : { message }),
     ...(frame === undefined ? {} : { frame }),
+    ...(assertions === undefined ? {} : { assertions }),
   };
 }
 

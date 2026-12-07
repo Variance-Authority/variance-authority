@@ -34,6 +34,9 @@ pub(crate) struct Laid {
     pub(crate) message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) frame: Option<String>,
+    /// How many assertions the attempt ran, as its runner counted them; absent, nobody counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) assertions: Option<u64>,
 }
 
 #[derive(Serialize)]

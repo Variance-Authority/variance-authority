@@ -93,6 +93,13 @@ describe('the attempts Vitest reports', () => {
     ]);
   });
 
+  it('count each one\'s assertions as the case runner left them by retry and repeat, and none where it left nothing', () => {
+    const reported = [{ state: 'failed', retryIndex: 0, repeatIndex: 0 }, { state: 'passed', retryIndex: 1, repeatIndex: 0 }];
+    expect(vitestAttempts(reported, { 'variance-authority.assertions': { '0:0': 2, '1:0': 0 } })!.map((one) => one.assertions)).toEqual([2, 0]);
+    expect(vitestAttempts(reported, { 'variance-authority.assertions': { '1:0': -1 } })!.map((one) => one.assertions)).toEqual([undefined, undefined]);
+    expect(vitestAttempts(reported, {})!.map((one) => one.assertions)).toEqual([undefined, undefined]);
+  });
+
   it('are absent from a Vitest whose test case counts none', () => {
     expect(vitestAttempts(undefined)).toBeUndefined();
   });

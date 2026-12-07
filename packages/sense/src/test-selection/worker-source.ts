@@ -15,6 +15,7 @@
 
 import { vitestCutSource } from './case-cut.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
+import { ASSERTIONS } from './attempts-record.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
 import type { InstrumentMode } from '../instrument/index.js';
@@ -370,8 +371,19 @@ export default class extends VitestTestRunner {
   // An attempt is its hooks as well as its body, and Eyes hands a journal over
   // in \`afterEach\`: the scope attends the case from here until the test's
   // \`onFinished\` callbacks, which run once its \`afterEach\` hooks are done.
+  // Those callbacks also read how many assertions the try ran, from the expect
+  // it ran them on, into the test's meta by retry and repeat, which the
+  // reporter reads for each attempt.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
+    if (options !== undefined) {
+      const at = options.retry + ':' + options.repeats;
+      (test.onFinished ??= []).push(() => {
+        const expect = test.context?._local ? test.context.expect : globalThis[Symbol.for('expect-global')];
+        const calls = expect?.getState?.().assertionCalls;
+        if (typeof calls === 'number') ((test.meta ??= {})[${JSON.stringify(ASSERTIONS)}] ??= {})[at] = calls;
+      });
+    }
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();
