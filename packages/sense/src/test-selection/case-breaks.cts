@@ -1,22 +1,10 @@
 // compass: variance-authority.reach
 /**
- * The runner's half of a case repeated once per break: `variance proves` serves
- * a file with every planned break behind a switch, and names in the
- * environment which breaks each case is to be tried with. Each planned case
- * runs once clean, then once per break its clean attempt reached, that break's
- * switch on for that attempt alone, then clean again, so a case that carries
- * what one attempt left into the next is told apart. What each attempt did
- * goes out as one line of JSON as it ends, so a run stopped halfway still says
- * what it got to, and `linesOf` reads them back. A test of the file the plan
- * names no break for is skipped: another run tries it, or no break needs it.
- *
- * CommonJS for the reason `case-owner.cts` is: the Vitest runner module this
- * package generates requires it, and nothing there is transformed. `proves`
- * also requires it first in every Node process the run starts, where it
- * installs the switch as it loads: a process that opens no attempt, such as
- * one a case starts, names each break it reaches as reached outside any.
- * Without the environment it installs nothing, and the switch is undefined, so
- * served code behaves as written.
+ * The runner's half of a case repeated once per break: each planned case runs
+ * clean, then once per break its clean attempt reached with that break's switch
+ * on alone, then clean again, and each attempt ends in one line of JSON that
+ * `linesOf` reads back. A test the plan names no break for is skipped. CommonJS
+ * for the reason `case-owner.cts` is: the Vitest runner module requires it.
  */
 
 import fs = require('node:fs');
@@ -250,6 +238,7 @@ function linesOf(text: string): AttemptLine[] {
   return lines;
 }
 
+// `proves` requires this first in every Node process a run starts: one that opens no attempt, such as a process a case starts, names each break it reaches as reached outside any. Without the plan it installs nothing, so served code runs as written.
 caseBreaks();
 
 export = { PLAN_VARIABLE, SWITCH, caseBreaks, linesOf };
