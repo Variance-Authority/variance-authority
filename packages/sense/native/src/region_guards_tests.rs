@@ -87,6 +87,12 @@ fn a_member_write_or_a_mutating_call_drops_only_the_length_guards_of_its_paramet
 }
 
 #[test]
+fn a_fill_keeps_the_length_guard_of_what_it_fills() {
+    let source = "export function f(xs: number[]) {\n  xs.fill(0);\n  return xs.length === 0;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare === 0 3"]);
+}
+
+#[test]
 fn a_generator_is_said_to_be_one() {
     let source = "export function* g(n: number) { if (n) yield n; }\nexport function h(n: number) { return n; }\n";
     let generators: Vec<bool> = guards_of(source, "f.ts").expect("it parses").into_iter().map(|function| function.generator).collect();

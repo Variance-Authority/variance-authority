@@ -95,14 +95,19 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const reaching = stories
+    const stopping = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
       .map((entry) => ({ case: `${entry.file}\0${entry.name}`, route: routeOf(entry.path) }))
-      .map((one) => ({ ...one, notes: handedAt(one.route, row) }))
-      .filter((one) => one.notes.length > 0);
+      .flatMap((one) => {
+        const notes = handedAt(one.route, row);
+        return notes === undefined ? [] : [{ ...one, notes }];
+      });
+    // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
+    // kept only part of it.
+    const incomplete = stopping.filter(({ route, notes }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true || notes.some((note) => note.endsWith('…'))).length;
+    const reaching = stopping.filter((one) => one.notes.length > 0);
     // A function of no parameter that no story noted a value of has nothing to say.
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
-    const incomplete = reaching.filter(({ route }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true).length;
     const reached = new Set(reaching.map((one) => one.case)).size;
     const states = statesOf(own?.parameters ?? [], own?.guards ?? [], reaching, limit);
     return [{
@@ -127,15 +132,15 @@ export function valuesRead(
 /**
  * Every `handed` note one story says at the function's stops: a place of its
  * file and name that starts where the row does, so two declarations of one
- * name are two. A story told on a text where the function starts elsewhere
- * says nothing of it.
+ * name are two. None where the story stops at no such place, as one told on a
+ * text where the function starts elsewhere does not.
  */
-function handedAt(route: Route, row: GrowRegion): readonly string[] {
-  return numbered(route).flatMap(({ stop }) => {
+function handedAt(route: Route, row: GrowRegion): readonly string[] | undefined {
+  const stops = numbered(route).flatMap(({ stop }) => {
     const place = stop !== undefined && 'place' in stop ? stop.place : undefined;
-    if (place?.file !== row.file || place.name !== row.name || place.startLine !== row.startLine) return [];
-    return (stop!.said ?? []).filter((said) => said.startsWith('handed '));
+    return place?.file === row.file && place.name === row.name && place.startLine === row.startLine ? [stop!] : [];
   });
+  return stops.length === 0 ? undefined : stops.flatMap((stop) => (stop.said ?? []).filter((said) => said.startsWith('handed ')));
 }
 
 /** A case as the stories key it, `file\0name`, by its file and its name. */

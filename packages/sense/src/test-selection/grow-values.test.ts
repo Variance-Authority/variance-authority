@@ -131,10 +131,27 @@ describe('the values of a function\'s parameters', () => {
     expect(b!.unhanded.map((one) => one.class)).toEqual(['0n', 'undefined', 'null']);
   });
 
+  it('reads a string shorter than the tap clips at as whole, though it ends in an ellipsis', () => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='…'"] }]);
+    expect(s!.unhanded).toContainEqual({ class: "''", tier: 1, line: 3, guard: 's as a condition' });
+  });
+
+  it('reads an object the note shows only by its kind as loosely equal to neither nullish one', () => {
+    const NULL: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: 'null', line: 2 };
+    const [d] = valuesOf(['d'], [NULL], [{ case: 'a', notes: ['handed d=ref1 Object'] }]);
+    expect(d!.unhanded).toEqual(['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'd == null' })));
+  });
+
+  it('names a number past a relational literal where neither a sample nor the literal crosses it', () => {
+    const ABOVE_FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '5', line: 2 };
+    const [n] = valuesOf(['n'], [ABOVE_FIVE], [{ case: 'a', notes: ['handed n=0'] }]);
+    expect(n!.unhanded).toEqual([{ class: '6', tier: 1, line: 2, guard: 'n > 5' }]);
+  });
+
   it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
     const LOOSE: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: '"a"', line: 2 };
     const LONG: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: 3 };
-    const [d, s] = valuesOf(['d', 's'], [LOOSE, LONG], [{ case: 'a', notes: ["handed d=ref1 Object, s='abcdefgh…'"] }]);
+    const [d, s] = valuesOf(['d', 's'], [LOOSE, LONG], [{ case: 'a', notes: [`handed d=ref1 Object, s='${'a'.repeat(39)}…'`] }]);
     // An object's contents and a clipped string's length are not in the note, so neither guard is read: only the nullish ones stay.
     expect(d!.unhanded.filter((one) => one.line === 2).map((one) => one.class)).toEqual([]);
     expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);

@@ -5,12 +5,12 @@
  * each of the function's guards would send what it was handed, guards in line
  * order; the states its calls reached are the existing ones. The possible ones
  * are every combination of the ways each parameter's guards can go together, as
- * a handed value or a class no case handed (`candidates`) sends them; each one
+ * a handed value or a class no case handed (`offered`) sends them; each one
  * no call reached is a gap, named with the reached case it is fewest parameters
  * from and what to hand that case to take it there. Nothing here reads a file.
  */
 
-import { candidates, classOf, guardText, handedOf, outcome, valueOf, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
@@ -136,13 +136,11 @@ export function statesOf(
  * it. A parameter no whole way is shown of has one way, which reads nothing.
  */
 function waysOf(own: readonly ParameterGuard[], values: readonly string[]): readonly Way[] {
-  const offered = [
-    ...values.map((value) => ({ shown: value as string | undefined, class: classOf(value), ...valueOf(value) })),
-    ...(values.length === 0 ? [] : candidates(new Map(values.map((value) => [classOf(value), undefined])), own)).map((one) => ({ shown: undefined, ...one })),
-  ];
-  const found = new Map<string, { outcomes: StateOutcomes; sending: (typeof offered)[number][] }>();
+  const put = offered(values, own);
+  const sent: readonly (Omit<HandedCandidate, 'shown'> & { readonly shown?: string })[] = [...put.handed, ...put.unhanded];
+  const found = new Map<string, { outcomes: StateOutcomes; sending: (typeof sent)[number][] }>();
   const classes = new Map<string, Set<string>>();
-  for (const candidate of offered) {
+  for (const candidate of sent) {
     const outcomes = own.map((guard) => read(guard, candidate));
     // A way the note does not show the whole of says nothing of where the guards go.
     if (outcomes.includes(null)) continue;

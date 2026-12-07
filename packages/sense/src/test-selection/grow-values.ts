@@ -84,6 +84,12 @@ const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
 ]);
 /** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
 const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
+/** The operators an object or a clipped string is told apart from `undefined` and `null` by, whatever it holds. */
+const EQUALITY: ReadonlySet<string> = new Set(['===', '!==', '==', '!=']);
+/** Which way a relational guard's literal is crossed: one up for `>` and `<=`, one down for `<` and `>=`. */
+const ACROSS: Readonly<Record<string, number>> = { '>': 1, '<=': 1, '<': -1, '>=': -1 };
+/** How long a string the tap clipped is: its first 39 code units, then `…`. */
+const CLIPPED = 40;
 /** The class a `typeof` literal names. */
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
@@ -183,10 +189,10 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // With nothing handed there is nothing to tell a class apart from.
   if (byClass.size === 0) return { name, handed, unhanded: [] };
-  const observed = [...shown.keys()].map((value) => ({ class: classOf(value), ...valueOf(value) }));
   const ordered = [...guards].sort((a, b) => a.line - b.line);
-  const unhanded = candidates(byClass, ordered).flatMap((candidate) => {
-    const ranked = rank(candidate, ordered, observed);
+  const put = offered([...shown.keys()], ordered);
+  const unhanded = put.unhanded.flatMap((candidate) => {
+    const ranked = rank(candidate, ordered, put.handed);
     return ranked === undefined ? [] : [ranked];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
@@ -200,8 +206,25 @@ export interface Candidate {
   readonly partly?: 'ref' | 'clipped';
 }
 
-/** The classes no case handed: the rest of each handed family, then the literals a guard compares with, then `undefined` and `null`. */
-export function candidates(handed: ReadonlyMap<string, unknown>, guards: readonly ParameterGuard[]): readonly Candidate[] {
+/** A handed value put to a parameter's guards, with its note's spelling of it. */
+export interface HandedCandidate extends Candidate {
+  readonly shown: string;
+}
+
+/**
+ * What a parameter's guards are put to: each value handed it, as its note shows it, then each class no case handed.
+ * With nothing handed there is nothing to tell a class apart from, so no class is offered.
+ */
+export function offered(shown: readonly string[], guards: readonly ParameterGuard[]): { readonly handed: readonly HandedCandidate[]; readonly unhanded: readonly Candidate[] } {
+  const handed = shown.map((value) => ({ shown: value, class: classOf(value), ...valueOf(value) }));
+  return { handed, unhanded: handed.length === 0 ? [] : candidates(new Set(handed.map((one) => one.class)), guards) };
+}
+
+/**
+ * The classes no case handed: the rest of each handed family, then the literals a guard compares with, and the
+ * number just across a relational one, then `undefined` and `null`.
+ */
+function candidates(handed: ReadonlySet<string>, guards: readonly ParameterGuard[]): readonly Candidate[] {
   const out: Candidate[] = [];
   const add = (kind: string, value: unknown): void => {
     if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
@@ -214,11 +237,15 @@ export function candidates(handed: ReadonlyMap<string, unknown>, guards: readonl
       const kind = TYPE_CLASS[literal];
       if (kind !== undefined) add(kind, SAMPLE.has(kind) ? SAMPLE.get(kind) : {});
     } else if (guard.subject === 'value' && literal !== undefined && literal !== null) {
-      // A class no case handed carries the literal's outcome only where it stands for it; a handed class, or one a
-      // sample already stands for, hides it, so the literal is named.
-      const kind = classOf(shownOf(literal));
-      const offered = out.find((one) => one.class === kind);
-      add(handed.has(kind) || (offered !== undefined && !Object.is(offered.value, literal)) ? shownOf(literal) : kind, literal);
+      // A sample need not cross a relational literal, so the number just across it is put too.
+      const step = typeof literal === 'number' && Number.isFinite(literal) ? ACROSS[guard.operator ?? ''] : undefined;
+      for (const value of step === undefined ? [literal] : [literal, (literal as number) + step]) {
+        // A class no case handed carries the value's outcome only where it stands for it; a handed class, or one a
+        // sample already stands for, hides it, so the value is named.
+        const kind = classOf(shownOf(value));
+        const sampled = out.find((one) => one.class === kind);
+        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value);
+      }
     }
   }
   for (const kind of NULLISH) add(kind, SAMPLE.get(kind));
@@ -261,7 +288,7 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
     if (value === null || value === undefined) return 'throws';
     if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
     subject = (value as { readonly length?: unknown }).length;
-  } else if (partly !== undefined && guard.test === 'compare' && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
+  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
   if (guard.test === 'truthy') return subject ? 'truthy' : 'falsy';
   if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
   try {
@@ -270,6 +297,11 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
     // A symbol put to `<`, or a bigint to a mixed `<` of no number, throws where the guard is.
     return 'throws';
   }
+}
+
+/** Whether a guard asks if a value equals `undefined` or `null`, which no object and no string does. */
+function nullishEquality(guard: ParameterGuard): boolean {
+  return (guard.literal === 'null' || guard.literal === 'undefined') && EQUALITY.has(guard.operator ?? '');
 }
 
 function compared(a: unknown, operator: string, b: unknown): boolean | undefined {
@@ -310,7 +342,7 @@ function shownOf(value: unknown): string {
 export function valueOf(shown: string): Omit<Candidate, 'class'> {
   if (shown.startsWith("'")) {
     const text = shown.slice(1, shown.endsWith("'") ? -1 : undefined).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
-    return text.endsWith('…') ? { value: text.slice(0, -1), partly: 'clipped' } : { value: text };
+    return text.length === CLIPPED && text.endsWith('…') ? { value: text.slice(0, -1), partly: 'clipped' } : { value: text };
   }
   if (/^-?\d+n$/.test(shown)) return { value: BigInt(shown.slice(0, -1)) };
   // An array's length is shown, and a `.length` guard reads that length: a sparse array of it holds no element.

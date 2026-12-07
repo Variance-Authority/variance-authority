@@ -74,7 +74,7 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   it('offers no way of a parameter by a value its note shows too little of for the guard to read', () => {
     const IS_ABC: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"abc"', line: 3 };
     const states = statesOf([], [ABOVE_ZERO, IS_ABC], [
-      { case: 'a', notes: ["handed n=5, s='ab…'"] },
+      { case: 'a', notes: [`handed n=5, s='ab${'c'.repeat(37)}…'`] },
       { case: 'b', notes: ["handed n=-1, s='abc'"] },
     ]);
     expect(states.reached).toEqual([{ outcomes: ['true', null], cases: ['a'] }, { outcomes: ['false', 'true'], cases: ['b'] }]);
@@ -88,11 +88,13 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('names a way a handed value took by that value where its class goes both ways, not by a class the case already holds', () => {
-    const states = statesOf([], [{ ...ABOVE_ZERO, literal: '5' }, NOT_S], [
-      { case: 'A', notes: ["handed n=3, s='a'"] },
-      { case: 'B', notes: ["handed n=7, s=''"] },
+    // A length guard is put no number across its literal, so `Array(n)` goes both ways.
+    const LONG: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '>', literal: '2', line: 2 };
+    const states = statesOf([], [LONG, NOT_S], [
+      { case: 'A', notes: ["handed xs=ref1 Array(2), s='a'"] },
+      { case: 'B', notes: ["handed xs=ref1 Array(3), s=''"] },
     ]);
-    expect(states.missing[0]).toEqual({ outcomes: ['true', 'truthy'], like: 'A', but: [{ name: 'n', value: '7' }] });
+    expect(states.missing.find((state) => state.outcomes.join() === 'true,truthy')).toEqual({ outcomes: ['true', 'truthy'], like: 'A', but: [{ name: 'xs', value: 'ref1 Array(3)' }] });
   });
 
   it('stops at its limit nearest first, and counts every state none reached without listing them', () => {

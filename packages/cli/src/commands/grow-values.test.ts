@@ -4,7 +4,7 @@ import type { Route, StoryEntry } from '@variance-authority/sense/story';
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 /** The stories the checkout holds, by case, each a list of `handed` notes said at `charge`'s stop. */
-const told = vi.hoisted(() => ({ stories: new Map<string, readonly string[]>(), untaped: 0 }));
+const told = vi.hoisted(() => ({ stories: new Map<string, readonly string[]>(), untaped: 0, unnoted: new Map<string, number>() }));
 
 vi.mock('@variance-authority/sense/story', async (importActual) => {
   const actual = await importActual<typeof import('@variance-authority/sense/story')>();
@@ -33,6 +33,7 @@ vi.mock('@variance-authority/sense/story', async (importActual) => {
       unresolved: [],
       untaken: [],
       untaped: told.untaped,
+      ...(told.unnoted.has(path) ? { unnoted: told.unnoted.get(path)! } : {}),
       interleaved: 0,
     }),
   };
@@ -174,20 +175,41 @@ describe('variance grow --function, on what its cases handed', () => {
     }
   });
 
+  it('counts a story that reached the function and lost every note it was handed there as kept only in part', async () => {
+    const root = await charged();
+    told.stories = new Map([[CHARGES, ['handed n=5']], [USES, []]]);
+    told.unnoted = new Map([[USES, 1]]);
+    try {
+      const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: ');
+    } finally {
+      told.unnoted = new Map();
+    }
+  });
+
+  it('counts a story whose note was cut at the tap\'s length as kept only in part', async () => {
+    const root = await charged();
+    const whole = `handed n=5, s='a', note='${'b'.repeat(300)}'`;
+    told.stories = new Map([[CHARGES, [`${whole.slice(0, 239)}…`]]]);
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: ');
+  });
+
   it('says nothing of an asked function of no parameter that no story reached, and names the rest in line order', async () => {
     const text = `${CHARGE_TEXT}export function one(): number {\n  return 1;\n}\n`;
     const root = await checkout({
       later: {
         pay: PAY,
         add: { [CHARGE]: text },
-        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('one', 8, 10, [0]), block('charge', 1, 6, [0, 1])] }] } },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('one', 7, 9, [0]), block('charge', 1, 6, [0, 1])] }] } },
       },
     });
     told.stories = new Map();
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'one', '--function', 'charge');
     expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: n, s, note unread: ');
-    expect(out).not.toContain('charge.ts:8 one');
+    expect(out).not.toContain('charge.ts:7 one');
   });
 
   it('says the guards were not read when no text of the recorded file is held', async () => {

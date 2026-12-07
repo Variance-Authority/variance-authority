@@ -148,7 +148,7 @@ struct Guards<'s> {
 }
 
 /// The methods that change the length of the array they are called on.
-const MUTATING: [&str; 6] = ["push", "pop", "shift", "unshift", "splice", "fill"];
+const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
 
 /// An expression with its parentheses and TypeScript's assertions taken off.
 fn bare<'e, 'a>(expression: &'e Expression<'a>) -> &'e Expression<'a> {
