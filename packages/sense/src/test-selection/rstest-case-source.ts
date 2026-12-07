@@ -11,6 +11,7 @@
  */
 
 import { CASE_SCOPE } from './cases.js';
+import { assertionSlotSource } from './assertion-slot-source.js';
 import { scopeGlobalsSource } from './precondition-source.js';
 import { BROWSER_JOURNAL } from './worker-source.js';
 
@@ -95,6 +96,7 @@ export function attendingSource(api: string): string {
 {
   const attended = globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})];
   const shared = globalThis[Symbol.for('expect-global')];
+  ${assertionSlotSource(BROWSER_JOURNAL)}
   // Rstest calls the root's \`beforeEach\` hooks at the start of every attempt,
   // retries included, and this one is registered before any of the project's,
   // so a journal opened in theirs is already attended. The attempt's
@@ -107,8 +109,7 @@ export function attendingSource(api: string): string {
     }
     const meta = context.task?.meta;
     if (meta === undefined) return;
-    const counts = ((meta[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
-    const slot = counts.push(null) - 1;
+    const fill = openAssertionSlot(meta);
     // Every attempt gets a fresh context and starts the shared expect again,
     // so a try that used only the shared one counts what it holds. Once a try
     // that used the context's own passes, Rstest adds the own count into the
@@ -118,7 +119,7 @@ export function attendingSource(api: string): string {
     const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
     const count = () => {
       const calls = shared?.getState?.().assertionCalls;
-      if (!concurrent && context._useLocalExpect !== true && typeof calls === 'number') counts[slot] = calls;
+      if (!concurrent && context._useLocalExpect !== true && typeof calls === 'number') fill(calls);
     };
     // A failed try's failure callbacks run after its \`onTestFinished\` ones, the first registered last, so this one counts what they asserted too.
     context.onTestFinished(count);

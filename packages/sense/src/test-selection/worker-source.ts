@@ -14,6 +14,7 @@
  */
 
 import { vitestCutSource } from './case-cut.js';
+import { assertionSlotSource } from './assertion-slot-source.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
@@ -315,6 +316,7 @@ const caseKey = (test) => {
 const WRAPPED = Symbol('variance-authority.wrapped-hook');
 // Each try's count is filled again once its failure callbacks ran, which Vitest runs after its \`onFinished\` ones.
 const counted = new WeakMap();
+${assertionSlotSource(BROWSER_JOURNAL)}
 const hookAt = (kind, depth, args) => {
   if (kind === 'afterEach') return { kind: 'after' };
   if (kind !== 'beforeEach') {
@@ -382,15 +384,14 @@ export default class extends VitestTestRunner {
   // one, so neither is its count and its slot stays empty.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
-    const counts = (((test.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
-    const slot = counts.push(null) - 1;
+    const fill = openAssertionSlot(test.meta ??= {});
     const own = () => (test.context?._local === true ? test.context.expect.getState().assertionCalls : 0);
     const base = own();
     const count = () => {
       if (test.concurrent) return;
       const calls = globalThis[Symbol.for('expect-global')]?.getState?.().assertionCalls;
       const added = own();
-      if (typeof calls === 'number' && typeof added === 'number') counts[slot] = calls + added - base;
+      if (typeof calls === 'number' && typeof added === 'number') fill(calls + added - base);
     };
     (test.onFinished ??= []).push(count);
     counted.set(test, count);
