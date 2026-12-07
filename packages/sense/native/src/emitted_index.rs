@@ -298,7 +298,6 @@ impl Emitted {
         (!unhashed).then(Vec::new)
     }
 
-    /// The real path a member's link, or a path through one, stands for.
     /// The view, reading each file the listing hashed from `blobs`.
     pub(crate) fn with_blobs(self, blobs: Option<Arc<Blobs>>) -> Self {
         Self { blobs: blobs.filter(|_| self.indexes), ..self }.with_configs_view()
@@ -313,6 +312,7 @@ impl Emitted {
         blobs.bytes(root, relative.to_str()?, &listing.blob(relative)?)
     }
 
+    /// The real path a member's link, or a path through one, stands for.
     pub(super) fn linked(&self, path: &Path) -> Option<PathBuf> {
         match self.linked_now(path)? {
             Indexed::Link(real) | Indexed::Through(real) => Some(real),

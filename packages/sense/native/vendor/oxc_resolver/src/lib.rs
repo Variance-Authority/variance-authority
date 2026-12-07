@@ -1006,8 +1006,23 @@ impl ResolverImpl {
             {
                 for package in packages {
                     let package = self.cache.value(&package);
+                    if !self.is_dir(&package, ctx) {
+                        continue;
+                    }
+                    // a. LOAD_PACKAGE_EXPORTS(X, DIR)
                     if let Some(path) =
-                        self.load_package_at(&package, specifier, package_name, subpath, tsconfig, ctx)?
+                        self.load_package_exports(specifier, subpath, &package, tsconfig, ctx)?
+                    {
+                        return Ok(Some(path));
+                    }
+                    let inner = subpath.trim_start_matches('/');
+                    let cached_path = if inner.is_empty() {
+                        package.clone()
+                    } else {
+                        package.normalize_with(inner, &self.cache)
+                    };
+                    if let Some(path) =
+                        self.load_in_package(&cached_path, specifier, package_name, tsconfig, ctx)?
                     {
                         return Ok(Some(path));
                     }
@@ -1070,26 +1085,9 @@ impl ResolverImpl {
                     return Ok(self.is_dir(&cached_path, ctx).then(|| cached_path.clone()));
                 }
 
-                // Only load the file if it is targeting a `X/sub/dir`.
-                if specifier != package_name
-                    && !specifier.ends_with('/')
-                    && let Some(path) = self.load_as_file(&cached_path, tsconfig, ctx)?
+                if let Some(path) =
+                    self.load_in_package(&cached_path, specifier, package_name, tsconfig, ctx)?
                 {
-                    return Ok(Some(path));
-                }
-                // Otherwise just load the directory.
-                // No modern package manager creates `node_modules/X.js`.
-                if self.is_dir(&cached_path, ctx) {
-                    if let Some(path) =
-                        self.load_browser_field_or_alias(&cached_path, tsconfig, ctx)?
-                    {
-                        return Ok(Some(path));
-                    }
-                    if let Some(path) = self.load_as_directory(&cached_path, tsconfig, ctx)? {
-                        return Ok(Some(path));
-                    }
-                // Still need to try to load the file in case there are path aliases.
-                } else if let Some(path) = self.load_as_file(&cached_path, tsconfig, ctx)? {
                     return Ok(Some(path));
                 }
             }
@@ -1097,42 +1095,33 @@ impl ResolverImpl {
         Ok(None)
     }
 
-    /// What `load_node_modules` finds in one package directory, as it does
-    /// at `DIR/node_modules/<package_name>` when that is a directory.
-    fn load_package_at(
+    /// b. LOAD_AS_FILE(DIR/X), c. LOAD_AS_DIRECTORY(DIR/X): what a package
+    /// holds at `cached_path`, its directory joined with the subpath.
+    fn load_in_package(
         &self,
-        package: &CachedPath,
+        cached_path: &CachedPath,
         specifier: &str,
         package_name: &str,
-        subpath: &str,
         tsconfig: Option<&TsConfig>,
         ctx: &mut Ctx,
     ) -> ResolveResult {
-        if !self.is_dir(package, ctx) {
-            return Ok(None);
-        }
-        // a. LOAD_PACKAGE_EXPORTS(X, DIR)
-        if let Some(path) = self.load_package_exports(specifier, subpath, package, tsconfig, ctx)? {
-            return Ok(Some(path));
-        }
-        // b. LOAD_AS_FILE(DIR/X)
-        // c. LOAD_AS_DIRECTORY(DIR/X)
-        let inner = subpath.trim_start_matches('/');
-        let cached_path =
-            if inner.is_empty() { package.clone() } else { package.normalize_with(inner, &self.cache) };
+        // Only load the file if it is targeting a `X/sub/dir`.
         if specifier != package_name
             && !specifier.ends_with('/')
-            && let Some(path) = self.load_as_file(&cached_path, tsconfig, ctx)?
+            && let Some(path) = self.load_as_file(cached_path, tsconfig, ctx)?
         {
             return Ok(Some(path));
         }
-        if self.is_dir(&cached_path, ctx) {
-            if let Some(path) = self.load_browser_field_or_alias(&cached_path, tsconfig, ctx)? {
+        // Otherwise just load the directory.
+        // No modern package manager creates `node_modules/X.js`.
+        if self.is_dir(cached_path, ctx) {
+            if let Some(path) = self.load_browser_field_or_alias(cached_path, tsconfig, ctx)? {
                 return Ok(Some(path));
             }
-            return self.load_as_directory(&cached_path, tsconfig, ctx);
+            return self.load_as_directory(cached_path, tsconfig, ctx);
         }
-        self.load_as_file(&cached_path, tsconfig, ctx)
+        // Still need to try to load the file in case there are path aliases.
+        self.load_as_file(cached_path, tsconfig, ctx)
     }
 
     #[cfg(feature = "yarn_pnp")]

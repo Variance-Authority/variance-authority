@@ -139,7 +139,8 @@ zstd = "0.14"
 # Resolution answers are the upstream ones; the deltas are re-applied on an
 # upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`; `src/file_system.rs`:
 # `package_directories`; `src/lib.rs`: `resolve_file_with_context`,
-# `load_package_at`).
+# `load_node_modules`, its per-package step `load_in_package` shared by the
+# walk and the named directories).
 # TODO: drop the patch once upstream shares an inherited `paths` map, caches a
 # failed load and collects dependencies for `resolve_file`.
 [patch.crates-io]
