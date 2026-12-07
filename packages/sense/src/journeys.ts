@@ -28,7 +28,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen' | 'caseBody'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -354,13 +354,26 @@ export interface SuiteTestRan {
  * checkout's own.
  */
 export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
-  return ofTest<Omit<SuiteTestRan, 'suite'>>(
+  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+}
+
+/** One suite's answers for several tests of one file: one to a name, in the order asked. */
+export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
+  readonly ran: readonly NativeTestRan[];
+}
+
+/**
+ * {@link testsRan} for each of `names`, every suite's recording found and read
+ * once for them all: one answer to a name, in the order asked, in each suite.
+ */
+export function eachTestRan(root: string, file: string, names: readonly (string | undefined)[], cacheRoot?: string): readonly SuiteTestsRan[] {
+  return ofTest<Omit<SuiteTestsRan, 'suite'>>(
     root,
     file,
-    (notRecorded, recording) => ({ ran: { notRecorded, suite: 0, modules: [] }, recording }),
+    (notRecorded, recording) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording }),
     (recording, path) => {
       const { commit } = commitOf(recording);
-      return { ran: entry('testRan')(recording, path, name ?? null), recording, ...(commit == null ? {} : { commit }) };
+      return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };
     },
     cacheRoot,
   ).map(({ answer, ...named }) => ({ ...named, ...answer }));
