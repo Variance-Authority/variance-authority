@@ -81,6 +81,19 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(6, 46)).toEqual(first);
   }, 300_000);
 
+  it('names a break a case hung on in the one run as hung, and gives each break that run never reached a run of its own', async () => {
+    const answer = rowsOf(await proves('test/loop.case.ts', 'src/loop.ts'));
+
+    expect(answer.slice(0, 6)).toEqual([
+      'test/loop.case.ts  in src/loop.ts  2 tests, 2 regions, 1 break in one run and 3 in runs of their own',
+      '',
+      '  src/loop.ts:2  function step  returns nothing  0/1 noticed; 1 hung',
+      '  src/loop.ts:2  function step  throws  1/1 noticed: 1 on the break',
+      '  src/loop.ts:3  function label  returns nothing  1/1 noticed: 1 at test/loop.case.ts:11',
+      '  src/loop.ts:3  function label  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
   it('gives each break of a file whose cases run at once a run of its own', async () => {
     const [header] = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
 

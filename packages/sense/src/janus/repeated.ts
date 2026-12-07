@@ -10,8 +10,8 @@
  * left for a run of its own.
  */
 
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { realpathSync, watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
@@ -68,9 +68,6 @@ type Line = {
   readonly stack?: string;
 };
 
-/** How often the run's lines are looked at for whether a case ended since. */
-const WATCH = 1_000;
-
 /**
  * Start the one run that tries every break of `breaks` in `file`'s cases, in
  * `scratch`. A break whose switch cannot be made is undefined in `judged` from
@@ -99,44 +96,41 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   });
   const controller = new AbortController();
   let idleFor = Number.POSITIVE_INFINITY;
+  let over = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  // A deadline that names a case that never ended: each line the seam writes starts it again, and it stops the run.
+  const rearm = (): void => {
+    clearTimeout(quiet);
+    if (!over && Number.isFinite(idleFor)) quiet = setTimeout(() => controller.abort(), idleFor);
+  };
   const ran = (async (): Promise<{ lines: Line[]; late: boolean } | undefined> => {
     if (Object.keys(served).length === 0) return undefined;
     await mkdir(out, { recursive: true });
     await writeFile(planFile, JSON.stringify({ file: realpathSync(resolve(root, file)), out, cases }));
     // A run with no case ending for as long as a break may take has one hung: it is stopped, and what it said so far stands.
-    let size = -1;
-    let since = performance.now();
-    const watch = setInterval(() => {
-      void grown(out).then((now) => {
-        if (now !== size) {
-          size = now;
-          since = performance.now();
-        } else if (performance.now() - since > idleFor) controller.abort();
-      });
-    }, WATCH);
+    const watcher = watch(out, rearm);
+    rearm();
     try {
       const { served: ended } = await run(served, policy.unbrokenDeadline, { env: { [caseBreaks.PLAN_VARIABLE]: planFile }, signal: controller.signal });
       if (ended === undefined || ended.unread.length > 0) return undefined;
       return { lines: await linesIn(out), late: ended.late };
     } finally {
-      clearInterval(watch);
+      over = true;
+      clearTimeout(quiet);
+      watcher.close();
     }
   })();
   return {
-    idle: (milliseconds) => void (idleFor = milliseconds),
+    idle: (milliseconds) => {
+      idleFor = milliseconds;
+      rearm();
+    },
     stop: () => controller.abort(),
     judged: async (tests) => {
       const said = await ran;
       return said === undefined ? breaks.map(() => undefined) : judge(said.lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, said.late, root, policy);
     },
   };
-}
-
-/** How many bytes the seam has written so far. */
-async function grown(out: string): Promise<number> {
-  let total = 0;
-  for (const name of await readdir(out).catch(() => [])) total += (await stat(join(out, name)).catch(() => ({ size: 0 }))).size;
-  return total;
 }
 
 async function linesIn(out: string): Promise<Line[]> {
