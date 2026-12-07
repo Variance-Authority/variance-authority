@@ -25,7 +25,7 @@ import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { breakKey, keepVerdicts, keptAnswer, keptVerdicts, learnable, reuseOf, type Learnt, type Unbroken } from './kept.js';
-import { repeatedRun, type Repeating, type RepeatedVerdict } from './repeated.js';
+import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
 
 /** One break of a region, and what each asked test that entered it did under it. */
@@ -224,6 +224,16 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const judged = new Set<string>();
   const keptOf = (id: number) => keptAnswer(kept, keys[id]!, plans[id]!.row.each.tests.keys(), reuse.needed[id]!, judged);
   const learnt: Learnt['verdicts'][number][] = [];
+  // A break a run judged answers by the kept verdicts its run left standing and what the run said, and keeps what it learnt.
+  const conclude = (id: number, row: Row, ends: Iterable<readonly [string, RepeatedEnd]>): void => {
+    const [verdicts, stops] = keptOf(id);
+    for (const [testName, { verdict, stop }] of ends) {
+      verdicts.set(testName, verdict);
+      if (stop !== undefined) stops.set(testName, stop);
+    }
+    learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
+    answered.set(row, said(row, verdicts, stops));
+  };
   const toRun = plans.flatMap((plan, id) => (reuse.needed[id]!.size > 0 ? [{ plan, id }] : []));
   let runs = 0;
   const verifyStart = performance.now();
@@ -251,13 +261,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     toRun.forEach(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
       if (ends === undefined) return;
-      const [verdicts, stops] = keptOf(id);
-      for (const [testName, { verdict, stop }] of ends) {
-        verdicts.set(testName, verdict);
-        if (stop !== undefined) stops.set(testName, stop);
-      }
-      learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
-      answered.set(row, said(row, verdicts, stops));
+      conclude(id, row, ends);
       repeated += 1;
     });
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
@@ -279,21 +283,14 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
       else {
-        const [verdicts, stops] = keptOf(id);
-        for (const [testName, test] of each.tests) {
-          if (!judged.has(testName) || !reuse.needed[id]!.has(testName)) continue;
-          if (served.late) {
-            verdicts.set(testName, 'hung');
-            continue;
-          }
+        const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
+          if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           const verdict = policy.verdict(end);
-          verdicts.set(testName, verdict);
           const stop = verdict === 'noticed' ? policy.stop(end) : undefined;
-          if (stop !== undefined) stops.set(testName, stop);
-        }
-        learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
-        answered.set(row, said(row, verdicts, stops));
+          return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
+        });
+        conclude(id, row, ends);
       }
       await rm(cache, { recursive: true, force: true });
     };
