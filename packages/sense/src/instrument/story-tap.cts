@@ -255,9 +255,10 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   };
 
   // What an object is, in a word, read without running any of its code: no
-  // getter, no proxy trap past the first that throws, no `toString` of its own.
+  // getter, no `toString` of its own, and no proxy trap where the runtime tells.
+  const isProxy = globalThis.process?.getBuiltinModule?.('node:util').types.isProxy;
   const kindOf = (value: object): string => {
-    const framed = named(value);
+    const framed = named(value) ?? (isProxy?.(value) === true ? 'proxy' : undefined);
     if (framed !== undefined) return framed;
     try {
       if (typeof value === 'function') {
