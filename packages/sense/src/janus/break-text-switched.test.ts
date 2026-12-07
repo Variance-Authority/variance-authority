@@ -101,4 +101,11 @@ describe('switchedText', () => {
 
     expect([made(late, 'continuation', 'skipped'), made(seed, 'branch', 'skipped')]).toEqual([[REASON], [REASON]]);
   });
+
+  it('reads a name a span declares in the function nearest around it, so an outer function reading a name of its own spelt alike leaves the span switched', () => {
+    const source = ['export function outer(flag) {', '  const state = 0;', '  function inner() {', '    if (flag) {', '      const state = 1;', '      void state;', '    }', '    return 2;', '  }', '  return inner() + state;', '}', ''].join('\n');
+    const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped', EXTREME.thrown)))!;
+
+    expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }], EXTREME.thrown).made).toEqual([true]);
+  });
 });
