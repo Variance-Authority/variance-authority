@@ -58,6 +58,9 @@ export interface ObservedAttempt {
 /** A failure as a runner serialises it. Jest hands one string, message and stack together. */
 export type Failure = string | { readonly message?: unknown; readonly stack?: unknown } | null | undefined;
 
+/** The largest count the native section lays: it keeps a count in 32 bits. */
+const MOST = 0xffff_ffff;
+
 /** One attempt out of a runner's report: what the report leaves out of it stays absent. */
 export function observedAttempt(attempt: number, ended: string, failure?: Failure, duration?: unknown, assertions?: unknown): ObservedAttempt {
   const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
@@ -72,7 +75,7 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
     ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? { duration: Math.round(duration) } : {}),
     ...(message === undefined ? {} : { message }),
     ...(stack === undefined ? {} : { stack }),
-    ...(Number.isSafeInteger(assertions) && (assertions as number) >= 0 ? { assertions: assertions as number } : {}),
+    ...(Number.isInteger(assertions) && (assertions as number) >= 0 && (assertions as number) <= MOST ? { assertions: assertions as number } : {}),
   };
 }
 

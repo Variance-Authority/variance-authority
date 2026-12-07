@@ -161,6 +161,7 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
     expect({ once: counts('runs once'), none: counts('passes without asserting') }).toEqual({ once: [1], none: [0] });
     const { attempts: which, hooked } = runner.counted;
     if (hooked !== undefined) expect(counts(hooked)).toEqual(which === 'each' ? [1, 1] : [undefined, 1]);
+    expect(counts('fails twice')).toEqual(which === 'each' ? [1, 1] : [undefined, undefined]);
   });
 
   it.runIf(runner.counted.attempts === 'each')('counts a try on both expects apart from the tries before it, and no concurrent case', () => {

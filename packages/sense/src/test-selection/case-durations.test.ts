@@ -99,6 +99,7 @@ describe('the attempts Vitest reports', () => {
     expect(left([2, 0])).toEqual([2, 0]);
     expect(left([null, 3])).toEqual([undefined, 3]);
     expect(left([1])).toEqual([undefined, undefined]);
+    expect(left([2 ** 32, -1])).toEqual([undefined, undefined]);
     expect(vitestAttempts(reported, {})!.map((one) => one.assertions)).toEqual([undefined, undefined]);
   });
 

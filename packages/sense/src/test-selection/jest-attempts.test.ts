@@ -28,6 +28,10 @@ describe('the attempts Jest reports', () => {
     expect(jestAttempts({ status: 'passed', invocations: 1 })![0]!.assertions).toBeUndefined();
   });
 
+  it('count none of a `test.failing` case, which passes when its assertion fails', () => {
+    expect(jestAttempts({ status: 'passed', invocations: 1, numPassingAsserts: 0, failing: true })![0]!.assertions).toBeUndefined();
+  });
+
   it('are absent from a result that counts no invocations', () => {
     expect(jestAttempts({ status: 'passed' })).toBeUndefined();
   });

@@ -20,6 +20,8 @@ export interface JestAttempts {
    * short, and a `test.concurrent` case's can hold its neighbours'.
    */
   readonly numPassingAsserts?: number;
+  /** A `test.failing` case, which passes when an assertion fails, so its count is not read. */
+  readonly failing?: boolean;
 }
 
 /**
@@ -34,6 +36,6 @@ export function jestAttempts(test: JestAttempts): readonly ObservedAttempt[] | u
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
-    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' ? test.numPassingAsserts : undefined),
+    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true ? test.numPassingAsserts : undefined),
   ];
 }
