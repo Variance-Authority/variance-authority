@@ -12,6 +12,7 @@ const SOURCE = [
   '}',
   'export const double = (n) =>',
   '  n * 2;',
+  'export const add = (a) => (b) => a + b;',
   'export function pick(flag) {',
   '  if (flag) {',
   '    return 1;',
@@ -29,11 +30,14 @@ const SOURCE = [
   '',
 ].join('\n');
 
+/** Why a span that declares a name the code around it reads is left unswitched. */
+const REASON = 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
+
 /** How each function of the file ends on inputs that enter every region, each a value or the message it threw. */
 function outcomes(text: string, on: (id: number) => boolean): unknown[] {
-  const made = new Function('on', `${text.replaceAll('export ', '')}\nreturn { total, double, pick, guard };`) as (on: (id: number) => boolean) => Record<string, (...args: unknown[]) => unknown>;
-  const { total, double, pick, guard } = made(on);
-  const calls = [() => total!([1, 2, 3]), () => double!(4), () => pick!(true), () => pick!(false), () => guard!(() => 5), () => guard!(() => { throw new Error('read'); })];
+  const made = new Function('on', `${text.replaceAll('export ', '')}\nreturn { total, double, add, pick, guard };`) as (on: (id: number) => boolean) => Record<string, (...args: unknown[]) => unknown>;
+  const { total, double, add, pick, guard } = made(on);
+  const calls = [() => total!([1, 2, 3]), () => double!(4), () => (add!(1) as (b: number) => unknown)(2), () => pick!(true), () => pick!(false), () => guard!(() => 5), () => guard!(() => { throw new Error('read'); })];
   return calls.map((call) => {
     try {
       return { value: call() };
@@ -70,13 +74,31 @@ describe('switchedText', () => {
     },
   );
 
-  it('leaves a span that declares a function unswitched, and says why, the rest switched', () => {
-    const source = ['export function total(items) {', '  let sum = 0;', '  for (const item of items) sum += item;', '  return twice();', '  function twice() { return sum * 2; }', '}', ''].join('\n');
+  it('leaves a span that declares a function a closure before it calls unswitched, and says why, the rest switched', () => {
+    const source = ['export function total(items) {', '  const run = () => twice();', '  let sum = 0;', '  for (const item of items) sum += item;', '  return run();', '  function twice() { return sum * 2; }', '}', ''].join('\n');
     const blocks = sourceCut(source, 'twice.js', 'presence')?.blocks ?? [];
     const continuation = blocks.find(({ kind }) => kind === 'continuation')!;
     const fn = blocks.find(({ kind }) => kind === 'function')!;
     const answer = switchedText('twice.js', source, [{ span: continuation, operator: 'skipped', on: 'on(0)' }, { span: fn, operator: 'returnsNothing', on: 'on(1)' }], EXTREME.thrown);
 
-    expect(answer.made).toEqual(['it declares a name the code after it may read, so it cannot be skipped behind a switch', true]);
+    expect(answer.made).toEqual([REASON, true]);
+  });
+
+  it('breaks the inner function of a curried arrow, not the outer one that returns it', () => {
+    const inner = breaks.find(({ span, operator }) => span.kind === 'function' && SOURCE.slice(span.start).startsWith('(b)') && operator === 'returnsNothing')!;
+    const broken = breakText('switched.js', SOURCE, inner.span, inner.operator, EXTREME.thrown);
+
+    expect('text' in broken && broken.text.split('\n')[7]).toBe('export const add = (a) => (b) => (undefined);');
+  });
+
+  it('leaves a continuation unswitched when a closure before it reads a name it declares, and a branch when it declares a `var` the code after it reads', () => {
+    const late = ['export function late(skip) {', '  const read = () => state;', '  if (skip) return null;', '  const state = 2;', '  return read();', '}', ''].join('\n');
+    const seed = ['export function seed(flag) {', '  if (flag) {', '    var state = 1;', '  }', '  return state;', '}', ''].join('\n');
+    const made = (source: string, kind: string, operator: BreakOperator): readonly (string | true)[] => {
+      const span = (sourceCut(source, 'declares.js', 'presence')?.blocks ?? []).find((block) => block.kind === kind && !('reason' in breakText('declares.js', source, block, operator, EXTREME.thrown)))!;
+      return switchedText('declares.js', source, [{ span, operator, on: 'on(0)' }], EXTREME.thrown).made;
+    };
+
+    expect([made(late, 'continuation', 'skipped'), made(seed, 'branch', 'skipped')]).toEqual([[REASON], [REASON]]);
   });
 });

@@ -37,6 +37,8 @@ interface Planned {
   /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
   broken: boolean;
   controlled: boolean;
+  /** How many errors the case held as its closing attempt ended. */
+  closedWith?: number;
 }
 
 /** How many times the runner retries a failed attempt of `task`, read as Vitest reads it. */
@@ -150,7 +152,7 @@ function hooksOf(board: Board) {
         if (ended.kind === 'clean') {
           own.hit = ended.hit;
           own.cleanFailed = failed || skipped;
-        }
+        } else own.closedWith = errorsOf(test);
         write({ name: own.name, repeat: repeats, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) });
         return;
       }
@@ -177,6 +179,17 @@ function hooksOf(board: Board) {
       result.state = 'pass';
       delete result.pending;
       delete result.note;
+    },
+    /**
+     * Once every attempt of the case has run with the hooks around each: say
+     * the case failed late when it failed after its closing attempt ended, as
+     * the teardown of an `aroundEach` hook does, which runs after the attempt
+     * closes, so the case did not close as it opened.
+     */
+    finished(test: Task): void {
+      const own = planned.get(test);
+      if (own?.closedWith === undefined) return;
+      if (test.result?.state === 'fail' || errorsOf(test) > own.closedWith) write({ name: own.name, late: true });
     },
   };
 }

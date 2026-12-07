@@ -152,6 +152,8 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   let idleFor = Number.POSITIVE_INFINITY;
   let over = false;
   let idled = false;
+  // A run with no watcher hears no line until it ends, so it has no quiet deadline.
+  let deaf = false;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let plannedSaid: ((seamed: boolean) => void) | undefined;
   const seamed = new Promise<boolean>((settle) => (plannedSaid = settle));
@@ -170,11 +172,15 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
     clearTimeout(quiet);
-    if (over || !Number.isFinite(idleFor)) return;
+    if (over || deaf || !Number.isFinite(idleFor)) return;
     quiet = setTimeout(() => {
       idled = true;
       controller.abort();
     }, idleFor);
+  };
+  const unheard = (): void => {
+    deaf = true;
+    clearTimeout(quiet);
   };
   const said = (async () => {
     try {
@@ -183,8 +189,9 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
       // Without a watcher the run has no quiet deadline and starts the rest of the split once it ends; the lines are read then all the same.
       const watcher = (() => {
         try {
-          return watch(out, listen).on('error', () => undefined);
+          return watch(out, listen).on('error', unheard);
         } catch {
+          unheard();
           return undefined;
         }
       })();
@@ -250,6 +257,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     if ('planned' in line) continue;
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
+    // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.
+    else if ('late' in line) control.set(line.name, 'failed');
     else if ('hit' in line) {
       const held = line.control === true ? control : clean;
       held.set(line.name, held.has(line.name) ? 'twice' : line.failed || line.skipped === true ? 'failed' : new Set(line.hit));

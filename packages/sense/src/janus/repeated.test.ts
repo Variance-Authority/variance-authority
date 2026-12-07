@@ -89,6 +89,41 @@ describe('repeatedRun', () => {
     }
   });
 
+  it('keeps no quiet deadline when no watcher can be had, or the one it has fails, so a run it hears nothing from is not stopped as quiet', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      for (const as of ['throws', 'errs'] as const) {
+        watching.as = as;
+        let release = (): void => undefined;
+        let started = (): void => undefined;
+        const running = new Promise<void>((done) => (started = done));
+        let aborted: boolean | undefined;
+        const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+          const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
+          appendFileSync(join(out, '1.jsonl'), `${JSON.stringify({ planned: 1 })}\n`);
+          await new Promise<void>((done) => {
+            release = done;
+            started();
+          });
+          aborted = signal.aborted;
+          return { served: { late: false, unread: [] } };
+        };
+        const repeating = repeatedRun(run, join(root, `scratch-${as}`), root, 'a.test.ts', breaks(), EXTREME, 1);
+        repeating.idle(50);
+        await running;
+        // The watcher's error is heard before the deadline would pass.
+        await new Promise((heard) => setImmediate(heard));
+        await vi.advanceTimersByTimeAsync(100);
+        release();
+
+        expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
+        expect(aborted).toBe(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops a run the split starts after the quiet deadline is set once it goes quiet, and settles once every run has ended', async () => {
     let runs = 0;
     let stoppedQuiet = false;
@@ -107,6 +142,28 @@ describe('repeatedRun', () => {
     expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
     expect([runs, stoppedQuiet]).toEqual([2, true]);
     await expect(repeating.stop()).resolves.toBeUndefined();
+  });
+
+  it('leaves a case\'s breaks to runs of their own when it failed after its closing attempt ended, and judges them when it did not', async () => {
+    const judged = async (late: boolean) => {
+      const run: RepeatRun = async (_files, _deadline, { env }) => {
+        const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
+        const said = [
+          { planned: 1 },
+          { name: 'one', repeat: 0, hit: [0], failed: false },
+          { name: 'one', repeat: 1, break: 0, begun: true },
+          { name: 'one', repeat: 1, break: 0, reached: true, failed: true, message: 'broke' },
+          { name: 'one', repeat: 2, control: true, hit: [0], failed: false },
+          ...(late ? [{ name: 'one', late: true }] : []),
+        ];
+        appendFileSync(join(out, '1.jsonl'), said.map((line) => `${JSON.stringify(line)}\n`).join(''));
+        return { served: { late: false, unread: [] } };
+      };
+      return (await repeatedRun(run, join(root, `scratch-${late}`), root, 'a.test.ts', breaks(), EXTREME, 1).judged(new Set(['one'])))[0];
+    };
+
+    expect(await judged(true)).toBeUndefined();
+    expect((await judged(false))?.get('one')?.verdict).toBe('noticed');
   });
 
   it('fails as its run failed, when its scratch cannot be made and when the runner throws, and reads nothing from a file of lines it cannot read', async () => {

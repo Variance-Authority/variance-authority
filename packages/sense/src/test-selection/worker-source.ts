@@ -394,6 +394,13 @@ export default class extends VitestTestRunner {
     await super.onAfterRetryTask?.(test, options);
   }
 
+  // After every attempt of the case and the hooks around each, whose teardown
+  // runs after \`onAfterRetryTask\`: a failure there is the closing attempt's.
+  async onAfterRunTask(test) {
+    breaks?.finished(test);
+    await super.onAfterRunTask?.(test);
+  }
+
   runTask(test) {
     if (breaks?.vacant() === true) return undefined;
     const fn = getFn(test);

@@ -24,11 +24,13 @@ export interface BrokenSpan {
  * Where the body of the function that ends at `end` begins, and whether it is
  * a block: a function's span runs from its parameters to the end of its body,
  * so what lies before the body, its parameters and an arrow, stays as written.
+ * The body begins after the span does: a curried arrow's outer body is the
+ * inner arrow, which begins where the inner span does.
  */
 function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
   return firstNode(program, (node) => {
     const { body } = node as { body?: { type?: string; start: number; end: number; body?: readonly { directive?: unknown; end: number }[] } };
-    if (body?.end !== end || body.start < start || !('params' in node)) return undefined;
+    if (body?.end !== end || body.start <= start || !('params' in node)) return undefined;
     const block = body.type === 'BlockStatement';
     // A directive, such as `'use strict'`, is one only before every other statement.
     const statements = block ? body.body ?? [] : [];
@@ -164,7 +166,7 @@ function insertionsOf(program: unknown, source: string, { span, operator, on }: 
     const at = body.directives ?? body.start + 1;
     return [{ at, text: ` if (${on}) ${operator === 'throws' ? `${throws};` : 'return;'}`, side: 'point', start: at, end: at }];
   }
-  if (source[start] !== '{' && declaresPast(program, start, end)) return 'it declares a name the code after it may read, so it cannot be skipped behind a switch';
+  if (declaresPast(program, start, end)) return 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
   // Two braces, so an `else` after the span stays the `if`'s it was.
   return around(start, end, `{if (!(${on})) {`, '}}');
 }
@@ -184,18 +186,32 @@ function applied(source: string, insertions: readonly Insertion[]): string {
 }
 
 /**
- * Whether the statements of the span declare a name block-scoped, or a
- * function, where a block around them would hide it from the code that follows
- * or precedes them in their list.
+ * Whether the span declares a name the code around it may read: a block
+ * around the span hides a name it declares block-scoped, or a function, from
+ * a closure before it and the code after it, and leaves a `var` it declares
+ * declared, where the break removes it. Any name the span declares outside a
+ * function within it counts, when the function or file holding the span names
+ * it outside the span; a name that only shares its spelling with another is
+ * declined too, as a break left to a run of its own.
  */
 function declaresPast(program: unknown, start: number, end: number): boolean {
-  type Statement = { type?: string; kind?: string; start: number; end: number };
-  return firstNode(program, (node) => {
-    const { body, consequent } = node as { body?: unknown; consequent?: unknown };
-    const list = (Array.isArray(body) ? body : Array.isArray(consequent) ? consequent : undefined) as Statement[] | undefined;
-    const inside = list?.filter((each) => each.start >= start && each.end <= end) ?? [];
-    if (inside.length === 0) return undefined;
-    const follows = list!.some((each) => each.start >= end);
-    return inside.some(({ type, kind }) => type === 'FunctionDeclaration' || ((type === 'ClassDeclaration' || (type === 'VariableDeclaration' && kind !== 'var')) && follows)) || undefined;
-  }) === true;
+  type Node = { type?: string; start: number; end: number; name?: unknown; id?: Node | null };
+  const functions: Node[] = [];
+  const declarations: Node[] = [];
+  const identifiers: Node[] = [];
+  firstNode(program, (node) => {
+    const each = node as Node;
+    if ('params' in node) functions.push(each);
+    if ((each.type === 'VariableDeclarator' || each.type === 'FunctionDeclaration' || each.type === 'ClassDeclaration') && each.id) declarations.push(each);
+    if (each.type === 'Identifier' && typeof each.name === 'string') identifiers.push(each);
+    return undefined;
+  });
+  const within = (node: Node, outer: { start: number; end: number }): boolean => node.start >= outer.start && node.end <= outer.end;
+  const span = { start, end };
+  // A declaration inside a function within the span is that function's; the function's own name is the span's.
+  const own = declarations.filter((each) => within(each, span) && !functions.some((fn) => within(fn, span) && each.start > fn.start && each.end <= fn.end));
+  const names = new Set(identifiers.filter((name) => own.some(({ id }) => within(name, id!))).map(({ name }) => name));
+  if (names.size === 0) return false;
+  const scope = functions.filter((fn) => fn.start <= start && fn.end >= end).sort((a, b) => b.start - a.start)[0] ?? { start: 0, end: Number.POSITIVE_INFINITY };
+  return identifiers.some((each) => names.has(each.name) && within(each, scope) && (each.end <= start || each.start >= end));
 }

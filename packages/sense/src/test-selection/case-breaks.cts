@@ -26,15 +26,16 @@ interface BreakPlan {
 /**
  * One line a seam writes: a break reached outside any attempt, how many
  * cases the file's collection planned, a break attempt begun, a clean attempt, the first or the closing `control` one, with
- * the breaks it hit, and a break attempt ended. `skipped` is an attempt the
- * test skipped itself.
+ * the breaks it hit, a break attempt ended, and a case that failed after its
+ * closing attempt ended. `skipped` is an attempt the test skipped itself.
  */
 type AttemptLine =
   | { readonly outside: number }
   | { readonly planned: number }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
-  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly message?: string; readonly stack?: string };
+  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly message?: string; readonly stack?: string }
+  | { readonly name: string; readonly late: true };
 
 /** The attempt open now: clean, first or closing, one break's, one that runs nothing, or one the plan does not judge. */
 type Attempt =

@@ -146,4 +146,25 @@ describe('caseBreaks', () => {
 
     expect(hooks.vacant()).toBe(true);
   });
+
+  it('says a case failed late when it fails after its closing attempt ended, as in the teardown of a hook around it, and nothing when it does not', async () => {
+    const ended = async (late: boolean): Promise<unknown[]> => {
+      const test: Task = { type: 'test', name: 'one' };
+      const hooks = await planned({ one: [0] }, [test]);
+      for (const repeats of [0, 1, 2]) {
+        hooks.begin(test, { retry: 0, repeats });
+        on(0);
+        test.result = { state: 'pass' };
+        hooks.end(test, { repeats });
+      }
+      if (late) test.result = { state: 'fail', errors: [{ message: 'torn down' }] };
+      hooks.finished(test);
+      const said = (await lines()).filter((line) => 'late' in (line as object));
+      await rm(dir, { recursive: true, force: true });
+      dir = await realpath(await mkdtemp(join(tmpdir(), 'variance-vitest-case-breaks-')));
+      return said;
+    };
+
+    expect([await ended(true), await ended(false)]).toEqual([[{ name: 'one', late: true }], []]);
+  });
 });
