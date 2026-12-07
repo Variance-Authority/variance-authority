@@ -49,7 +49,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   const suite = flags.values.get('--suite');
   const execution = flags.values.get('--execution');
   oneRecord(suite, execution, '--execution');
-  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region') ?? DEEP_TESTS;
+  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region, and states no call reached for each function') ?? DEEP_TESTS;
   const closes = claimOf(flags, root);
   return {
     command: 'grow',

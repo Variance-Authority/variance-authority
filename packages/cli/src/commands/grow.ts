@@ -15,11 +15,11 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { areaOf, framesOf, regionEffects, type GrowArea, type GrowAreaOf, type GrowAsk } from '@variance-authority/sense/test-selection';
+import { listStories, readRoute } from '@variance-authority/sense/story';
+import { areaOf, framesOf, regionEffects, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
-import { valuesRead, type FunctionValues } from './grow-values.js';
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */
 type RecordOfRows = NonNullable<Parameters<typeof regionEffects>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
@@ -71,6 +71,9 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const { read, refused, said, now, readings, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts, request.limit);
+  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts, request.limit, {
+    entries: listStories(request.root),
+    route: (path) => readRoute(request.root, path),
+  });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }) };
 }

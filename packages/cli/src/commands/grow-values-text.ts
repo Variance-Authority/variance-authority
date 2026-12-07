@@ -9,8 +9,7 @@
 
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { StateOutcomes, UnhandedClass } from '@variance-authority/sense/test-selection';
-import type { FunctionStates, FunctionValues } from './grow-values.js';
+import type { FunctionStates, FunctionValues, StateOutcomes, UnhandedClass } from '@variance-authority/sense/test-selection';
 
 export function valuesText(values: readonly FunctionValues[]): readonly string[] {
   // A function no story reached says so on a line of its own; the heading names what only a story can say.

@@ -2,18 +2,21 @@
 /**
  * The values section `variance grow --function` adds under each function it
  * names: what the stories of the cases the record says ran the function note
- * it was handed (`listStories`, `readRoute`), and the guards it tests its
+ * it was handed, as the caller reads them, and the guards it tests its
  * parameters with, read by `regionGuards` in the text its rows were cut from.
- * Which classes no case handed a guard tells apart is `valuesOf`'s. Nothing
- * runs: a function no story reached says which test files to record one with.
+ * Which classes no case handed a guard tells apart is `valuesOf`'s, and which
+ * states of its guards the calls reached is `statesOf`'s. Nothing runs: a
+ * function no story reached says which test files to record one with.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { listStories, readRoute, type Route, type Step, type Stop } from '@variance-authority/sense/story';
-import { growCallers, regionGuards, statesOf, valuesOf, type GrowReading, type GrowRegion, type ParameterValues, type StateAxis, type StateOutcomes } from '@variance-authority/sense/test-selection';
-
-/** The record a file's rows are said in, as `regionGuards` takes it. */
-type RecordOfRows = NonNullable<Parameters<typeof regionGuards>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
+import type { Route, StoryEntry } from '../story/read.js';
+import { numbered } from '../story/view.js';
+import { growCallers } from './grow-closes.js';
+import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
+import { valuesOf, type ParameterValues } from './grow-values.js';
+import { regionGuards, type RecordOfRows } from './region-effects.js';
+import type { GrowReading, GrowRegion } from './grow-area.js';
 
 /** What one function was handed, by the stories of the cases that ran it. */
 export interface FunctionValues {
@@ -45,19 +48,30 @@ export interface CaseName {
 export interface FunctionStates {
   readonly axes: readonly StateAxis[];
   readonly reached: readonly { readonly outcomes: StateOutcomes; readonly cases: readonly CaseName[] }[];
-  /** The nearest, no more than `--limit` of them. */
+  /** The nearest, no more than `limit` of them. */
   readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly value: string }[] }[];
   /** How many states none reached, those `missing` leaves out counted. */
   readonly unreached: number;
 }
 
-/** Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed. */
+/** The checkout's stories, as `listStories` lists them, and how to read one's route, as `readRoute` does. */
+export interface StoriesHeld {
+  readonly entries: readonly StoryEntry[];
+  readonly route: (path: string) => Route;
+}
+
+/**
+ * Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed, and
+ * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
+ * read, each once.
+ */
 export function valuesRead(
   root: string,
   regions: ReadonlyMap<string, GrowRegion>,
   readings: readonly GrowReading[],
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
+  held: StoriesHeld,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
   const functions = [...regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
@@ -66,11 +80,11 @@ export function valuesRead(
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const told = functions.filter(([, row]) => guards.has(row.file));
-  const stories = listStories(root);
+  const stories = held.entries;
   const routes = new Map<string, Route>();
   const routeOf = (path: string): Route => {
     let route = routes.get(path);
-    if (route === undefined) routes.set(path, route = readRoute(root, path));
+    if (route === undefined) routes.set(path, route = held.route(path));
     return route;
   };
   return told.flatMap(([id, row]): FunctionValues[] => {
@@ -117,18 +131,11 @@ export function valuesRead(
  * says nothing of it.
  */
 function handedAt(route: Route, row: GrowRegion): readonly string[] {
-  const notes: string[] = [];
-  const walk = (each: readonly Step<Stop>[]): void => {
-    for (const step of each) {
-      if ('repeat' in step) walk(step.repeat);
-      else if ('place' in step.token && step.token.place.file === row.file && step.token.place.name === row.name && step.token.place.startLine === row.startLine) {
-        for (const said of step.token.said ?? []) if (said.startsWith('handed ')) notes.push(said);
-      }
-    }
-  };
-  walk(route.before);
-  walk(route.route);
-  return notes;
+  return numbered(route).flatMap(({ stop }) => {
+    const place = stop !== undefined && 'place' in stop ? stop.place : undefined;
+    if (place?.file !== row.file || place.name !== row.name || place.startLine !== row.startLine) return [];
+    return (stop!.said ?? []).filter((said) => said.startsWith('handed '));
+  });
 }
 
 /** A case as the stories key it, `file\0name`, by its file and its name. */

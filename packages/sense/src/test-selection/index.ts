@@ -39,9 +39,10 @@ export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf,
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
-export { regionEffects, regionGuards } from './region-effects.js';
-export { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
-export { valuesOf, type FunctionGuards, type HandedNotes, type ParameterGuard, type ParameterValues, type UnhandedClass } from './grow-values.js';
+export { regionEffects } from './region-effects.js';
+export type { StateAxis, StateOutcomes } from './grow-states.js';
+export type { ParameterValues, UnhandedClass } from './grow-values.js';
+export { valuesRead, type CaseName, type FunctionStates, type FunctionValues, type StoriesHeld } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
 export {
   enteredBy, growCallers, growCloses,
