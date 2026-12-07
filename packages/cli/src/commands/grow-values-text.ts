@@ -1,0 +1,51 @@
+// compass: variance-authority.reach
+/**
+ * The values section of `variance grow --function` as text: under each
+ * function, every parameter with the classes its cases handed, then the
+ * classes none handed that a guard tells apart, grouped by the guard and its
+ * line, a branch no case took before a conflation.
+ */
+
+import { plural } from '@variance-authority/help/tools';
+import { STORY_VARIABLE } from '@variance-authority/sense/story';
+import type { UnhandedClass } from '@variance-authority/sense/test-selection';
+import type { FunctionValues } from './grow-values.js';
+
+export function valuesText(values: readonly FunctionValues[]): readonly string[] {
+  // A function no story reached says so on a line of its own; the heading names what only a story can say.
+  const lines = values.some((one) => one.stories > 0)
+    ? ['Values: what each case\'s story says the function was handed, and what none handed that a guard tells apart.']
+    : [];
+  const indent = lines.length === 0 ? '' : '  ';
+  for (const one of values) {
+    const head = `${indent}${one.file}:${one.startLine} ${one.name}`;
+    if (one.stories === 0) {
+      const names = one.params.map((param) => param.name);
+      const run = one.record === undefined || one.record.length === 0
+        ? 'no case of the record ran it, so no story can say'
+        : `run ${one.record.join(', ')} with ${STORY_VARIABLE}=1 to record one`;
+      lines.push(`${head}: ${names.length === 0 ? '' : `${names.join(', ')} `}unread: no story says what it was handed; ${run}`);
+      continue;
+    }
+    lines.push(`${head}, ${plural(one.stories, 'story', 'stories')}`);
+    if (one.guardsUnread !== undefined) lines.push(`    guards not read: ${one.guardsUnread}`);
+    for (const param of one.params) {
+      const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
+      lines.push(`    ${param.name}: ${handed === '' ? 'no story noted it' : `handed ${handed}`}`);
+      for (const [said, classes] of grouped(param.unhanded)) lines.push(`      ${said}: ${classes.join(', ')}`);
+    }
+  }
+  return lines;
+}
+
+/** The unhanded classes by the guard that tells them apart, in their order. */
+function grouped(unhanded: readonly UnhandedClass[]): ReadonlyMap<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const one of unhanded) {
+    const said = one.tier === 1
+      ? `not handed, takes a branch no case took at line ${one.line} (${one.guard})`
+      : `not handed, read as the handed ${one.conflated} at line ${one.line} (${one.guard})`;
+    (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
+  }
+  return groups;
+}

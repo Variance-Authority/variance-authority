@@ -22,6 +22,7 @@ import { whyAbsent } from './native-modules.js';
 import { placeInTexts } from './placed.js';
 import { readTextsAt } from './recorded-text.js';
 import type { RegionEffects } from './grow-area.js';
+import type { ParameterGuard } from './grow-values.js';
 
 /** The addon's reading of one module, `native/src/region_effects.rs`. */
 export interface NativeRegionEffects {
@@ -32,6 +33,8 @@ export interface NativeRegionEffects {
    * the repository's own source: a read handed to one is recorded.
    */
   regionEffects?(source: string, file: string, own: string[]): RegionEffects[] | null;
+  /** Every guard a function of a module tests a parameter with (`native/src/region_guards.rs`), or `null` when it does not parse. */
+  regionGuards?(source: string, file: string): ParameterGuard[] | null;
 }
 
 type Effects = readonly RegionEffects[] | { readonly unread: string };
@@ -53,6 +56,25 @@ const UNHELD = 'the text its record ran over is neither in the checkout, at the 
 export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, Effects> {
   const read = native()?.regionEffects;
   if (read === undefined) throw new Error(`reading what a region does requires the Sense native addon: ${whyAbsent('regionEffects')}`);
+  return readEach(root, asked, (text, file) => read(text, file, ownImports(root, file, text)));
+}
+
+/**
+ * Each module of `asked` under `root` with the guards its functions test their parameters with, read in the text
+ * {@link regionEffects} reads, so a guard's line is in the record's numbers; or why they were not read.
+ */
+export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly ParameterGuard[] | { readonly unread: string }> {
+  const read = native()?.regionGuards;
+  if (read === undefined) throw new Error(`reading a function's guards requires the Sense native addon: ${whyAbsent('regionGuards')}`);
+  return readEach(root, asked, read);
+}
+
+/** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */
+function readEach<T>(
+  root: string,
+  asked: ReadonlyMap<string, RecordOfRows | undefined>,
+  read: (text: string, file: string) => T | null,
+): ReadonlyMap<string, T | { readonly unread: string }> {
   const modules = [...asked].filter(([file]) => MODULE_EXTENSIONS.includes(extname(file)));
   const texts = framed(root, modules);
   // A file no digest framed is read where its record was cut, or in the checkout.
@@ -72,13 +94,13 @@ export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfR
   for (const [at, text] of readTexts(current, root).entries()) {
     if (text !== undefined) texts.set(current[at]!, 'unread' in text ? { unread: text.unread } : text.text);
   }
-  const effects = new Map<string, Effects>();
+  const answers = new Map<string, T | { readonly unread: string }>();
   for (const [file] of modules) {
     const text = texts.get(file);
     if (text === undefined) continue;
-    effects.set(file, typeof text === 'string' ? read(text, file, ownImports(root, file, text)) ?? { unread: 'it does not parse' } : text);
+    answers.set(file, typeof text === 'string' ? read(text, file) ?? { unread: 'it does not parse' } : text);
   }
-  return effects;
+  return answers;
 }
 
 /**
