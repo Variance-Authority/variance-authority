@@ -28,14 +28,15 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Keep one verdict of the test `t`, which ran under its own file and entered the module and `used`, as a record says, then edit the checkout and ask again for it. */
-async function keptAfter(edit: (root: string) => void) {
+/** Keep one verdict of the test `t`, which ran under its own file and entered the module and `used`, as a record says, then edit the checkout and ask again for it. `walked` is false for a record of a loads run, which names the module by its texts alone; `digests` are the texts the record holds it by, the checkout's when not given. */
+async function keptAfter(edit: (root: string) => void, { walked = true, digests }: { walked?: boolean; digests?: readonly string[] } = {}) {
   const cut = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!;
   // A run that loads the module enters its own region, which holds the lines outside every function.
   const entered = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used');
+  const regions = entered.map((row) => ({ key: regionKey(row), digest: row.digest! }));
   const reads = {
     preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }],
-    modules: [{ module: 'src/m.mjs', digest: cut.sourceDigest, mode: 'presence' as const, regions: entered.map((row) => ({ key: regionKey(row), digest: row.digest! })) }],
+    modules: [{ module: 'src/m.mjs', digests: digests ?? [cut.sourceDigest], ...(walked ? { mode: 'presence' as const, regions } : {}) }],
   };
   await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: 'onBreak' }] });
   edit(ask.root);
@@ -59,5 +60,22 @@ describe('kept verdicts', () => {
     expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE')))).toBeUndefined();
     expect(await keptAfter((root) => writeFileSync(join(root, 'test/m.check.mjs'), 'used(2);\n'))).toBeUndefined();
     expect(await keptAfter((root) => rmSync(join(root, 'src/m.mjs')))).toBeUndefined();
+  });
+
+  it('of a run that walked no regions, answer nothing once any line of a module it loaded changed', async () => {
+    expect(await keptAfter(() => {}, { walked: false })).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')), { walked: false })).toBeUndefined();
+  });
+
+  it('of a module the record holds by two texts, answer by the regions the test read, and by nothing when the run walked none', async () => {
+    const twice = [sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!.sourceDigest, digestString('an earlier text')];
+    expect(await keptAfter(() => {}, { digests: twice })).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter(() => {}, { walked: false, digests: twice })).toBeUndefined();
+  });
+
+  it('answer nothing once a later ask learnt no reads for the test', async () => {
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 });

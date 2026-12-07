@@ -99,7 +99,8 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
 /** One module a test's run loaded, as the run's record holds it: the digest of the text its probes cut, absent when its rows name more than one, the probes, and the identity of each source region the test may have read there — every one but those only other tests entered — absent when the probes cut none. */
 export interface ModuleRead {
   readonly module: string;
-  readonly digest?: string;
+  /** Each text the run's record holds the module by; the module holds by its text only when the checkout's is the one. */
+  readonly digests: readonly string[];
   readonly mode?: WalkMode;
   readonly regions?: readonly NonNullable<Asked['identity']>[];
 }
@@ -110,55 +111,48 @@ export interface TestRead {
   readonly modules: readonly ModuleRead[];
 }
 
-/** What one run's own record, kept in `cacheRoot`, says the asked test read. Undefined when the run recorded no such test, its record does not read, its file's run did not finish, which proves none of what it ran over, or a module the run loaded is named by neither one digest nor its regions. */
+/** What one run's own record, kept in `cacheRoot`, says the asked test read. Undefined when the run recorded no such test, or its file's run did not finish, which proves none of what it ran over. */
 export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): TestRead | undefined {
-  try {
-    const preconditions: TestRead['preconditions'][number][] = [];
-    const modules: ModuleRead[] = [];
-    let read = false;
-    let whole = true;
-    for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
-      if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
-      read = true;
-      askCoverageFile(recording, (coverage) => {
-        const own = findString(coverage, asked.file);
-        const row = Array.from({ length: coverage.testPath.length }, (_, test) => test).find((test) => coverage.testPath.at(test) === own);
-        if (row === undefined || coverage.testComplete.at(row) !== 1) whole = false;
-        else {
-          for (let input = coverage.testPreconditions.at(row); input < coverage.testPreconditions.at(row + 1); input += 1) {
-            preconditions.push({ name: coverage.string(coverage.preconditionName.at(input)), digest: coverage.string(coverage.preconditionDigest.at(input)) });
-          }
+  const preconditions: TestRead['preconditions'][number][] = [];
+  const modules: ModuleRead[] = [];
+  let read = false;
+  let whole = true;
+  for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
+    if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
+    read = true;
+    askCoverageFile(recording, (coverage) => {
+      const own = findString(coverage, asked.file);
+      const row = Array.from({ length: coverage.testPath.length }, (_, test) => test).find((test) => coverage.testPath.at(test) === own);
+      if (row === undefined || coverage.testComplete.at(row) !== 1) whole = false;
+      else {
+        for (let input = coverage.testPreconditions.at(row); input < coverage.testPreconditions.at(row + 1); input += 1) {
+          preconditions.push({ name: coverage.string(coverage.preconditionName.at(input)), digest: coverage.string(coverage.preconditionDigest.at(input)) });
         }
-        const mode = instrumentModeOf(coverage.instrumentation);
-        const walked = mode === 'loads' ? undefined : mode;
-        const ranIn = new Map(ran.modules.map(({ file: module, regions }) => [module, regions]));
-        // Every module the run loaded: its own region and what ran as it loaded are credited to no test, and any test of the file may read them.
-        for (const module of new Set(Array.from(coverage.modulePath.all(), (path) => coverage.string(path)))) {
-          const rows = findModules(coverage, module).filter((at) => coverage.moduleInstrumented.at(at) === 1);
-          if (rows.length === 0) continue;
-          const digests = new Set(rows.map((at) => coverage.string(coverage.moduleSource.at(at))));
-          const digest = digests.size === 1 ? [...digests][0]! : undefined;
-          const blocks = recordedBlocks(coverage, module);
-          const named = (identity: Asked['identity']): string[] => (identity === undefined ? [] : [`${identity.key}\0${identity.digest}`]);
-          const entered = (ranIn.get(module) ?? []).filter((region) => region.source);
-          // A region only other tests entered is theirs; one this test entered, or no test did, is read.
-          const ours = new Set(entered.filter((region) => region.entered || region.others === 0).flatMap((region) => named(identityOf(coverage, blocks, region))));
-          const theirs = new Set(entered.filter((region) => !region.entered && region.others > 0).flatMap((region) => named(identityOf(coverage, blocks, region))).filter((each) => !ours.has(each)));
-          const regions = walked === undefined ? undefined : [...new Map(blocks.filter((block) => coverage.blockSource.at(block) === 1).map((block) => {
-            const key = regionKey({ kind: BLOCK_KINDS[coverage.blockKind.at(block)]!, name: coverage.string(coverage.blockName.at(block)), path: coverage.string(coverage.blockPath.at(block)), source: true });
-            const held = { key, digest: coverage.string(coverage.blockDigest.at(block)) };
-            return [named(held)[0]!, held] as const;
-          })).entries()].filter(([at]) => !theirs.has(at)).map(([, held]) => held);
-          if (digest === undefined && regions === undefined) whole = false;
-          modules.push({ module, ...(digest === undefined ? {} : { digest }), ...(walked === undefined || regions === undefined ? {} : { mode: walked, regions }) });
-        }
-      });
-    }
-    return read && whole ? { preconditions, modules } : undefined;
-  } catch {
-    // A record that does not read says nothing of what the test read.
-    return undefined;
+      }
+      const mode = instrumentModeOf(coverage.instrumentation);
+      const walked = mode === 'loads' ? undefined : mode;
+      const ranIn = new Map(ran.modules.map(({ file: module, regions }) => [module, regions]));
+      const instrumented = (at: number): boolean => coverage.moduleInstrumented.at(at) === 1;
+      // Every module the run loaded with probes: its own region and what ran as it loaded are credited to no test, and any test of the file may read them.
+      for (const module of new Set(Array.from({ length: coverage.modulePath.length }, (_, at) => at).filter(instrumented).map((at) => coverage.string(coverage.modulePath.at(at))))) {
+        // Each text the record holds the module by: one that is not the checkout's alone leaves its regions to say whether it still holds.
+        const digests = [...new Set(findModules(coverage, module).filter(instrumented).map((at) => coverage.string(coverage.moduleSource.at(at))))];
+        const blocks = recordedBlocks(coverage, module);
+        const named = (identity: Asked['identity']): string[] => (identity === undefined ? [] : [`${identity.key}\0${identity.digest}`]);
+        const entered = (ranIn.get(module) ?? []).filter((region) => region.source);
+        // A region only other tests entered is theirs; one this test entered, or no test did, is read.
+        const ours = new Set(entered.filter((region) => region.entered || region.others === 0).flatMap((region) => named(identityOf(coverage, blocks, region))));
+        const theirs = new Set(entered.filter((region) => !region.entered && region.others > 0).flatMap((region) => named(identityOf(coverage, blocks, region))).filter((each) => !ours.has(each)));
+        const regionsOf = (): NonNullable<ModuleRead['regions']> => [...new Map(blocks.filter((block) => coverage.blockSource.at(block) === 1).map((block) => {
+          const key = regionKey({ kind: BLOCK_KINDS[coverage.blockKind.at(block)]!, name: coverage.string(coverage.blockName.at(block)), path: coverage.string(coverage.blockPath.at(block)), source: true });
+          const held = { key, digest: coverage.string(coverage.blockDigest.at(block)) };
+          return [named(held)[0]!, held] as const;
+        })).entries()].filter(([at]) => !theirs.has(at)).map(([, held]) => held);
+        modules.push({ module, digests, ...(walked === undefined ? {} : { mode: walked, regions: regionsOf() }) });
+      }
+    });
   }
+  return read && whole ? { preconditions, modules } : undefined;
 }
 
 /** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */

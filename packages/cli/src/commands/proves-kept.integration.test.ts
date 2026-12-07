@@ -64,6 +64,36 @@ describe('variance proves, asked again', () => {
     expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; 1 not judged\n');
   });
 
+  it('over a test its unbroken run left out, leaves it out again for the same reason, and runs the command not once when asked again', async () => {
+    const root = await recorded();
+    const count = counter();
+    const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', exit: 0, also: [['right', 'test/right.check.mjs']] });
+    changed(root, 'test/right.check.mjs', "import { right } from '../src/halves.mjs';\nright();\nprocess.exit(1);\n", command);
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--', ...counted(count.file, command)];
+    const first = await run(ask);
+    const ran = count.runs();
+
+    const second = await run(ask);
+
+    expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
+    expect(lines(second.out).slice(1)).toEqual(lines(first.out).slice(1));
+    expect(first.out).toContain('\nTests left out of every row:\n  right: it stops with nothing broken');
+  });
+
+  it('over a run whose record says its file did not finish, keeps nothing, and runs the command as many times when asked again', async () => {
+    await recorded();
+    const count = counter();
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...counted(count.file, records('adds', 'test/total.check.mjs', { unfinished: true }))];
+    const first = await run(ask);
+    const ran = count.runs();
+
+    const second = await run(ask);
+
+    expect([first.code, second.code, second.err]).toEqual([EXIT_CLEAN, EXIT_CLEAN, '']);
+    expect(count.runs()).toBe(2 * ran);
+    expect(lines(second.out)).toEqual(lines(first.out));
+  });
+
   it('asked until every break past the cap has a verdict, answers from them all and leaves none untried', async () => {
     await recorded();
     const count = counter();

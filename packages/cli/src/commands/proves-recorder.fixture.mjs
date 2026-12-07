@@ -1,6 +1,6 @@
 // A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
 //
-//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--exit <code>] [--unbroken-only] <check file> [args...]
+//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--exit <code>] [--unbroken-only] [--unfinished] <check file> [args...]
 //
 // It runs the check file, then records into the cache the environment names
 // how that run went, for the test `--file` names (the check file when it does
@@ -10,7 +10,9 @@
 // when it names no such function, and for a callback the one starting on its line. A module the run did not load has no row.
 // The command exits with `--exit` when given, so a test can part the exit code
 // from what its record says, and with `--unbroken-only` records only a run that
-// read every declared file as the checkout's commit holds it. It records each
+// read every declared file as the checkout's commit holds it, and with
+// `--unfinished` records the file's run as one that did not finish, as a
+// runner does for a file some of whose tests it did not run. It records each
 // test's one attempt as a runner does: how it ended and, when the check died on
 // an uncaught error, its message and the first frame inside the checkout.
 
@@ -36,6 +38,9 @@ const exit = take('--exit');
 const unbrokenAt = args.indexOf('--unbroken-only');
 const unbrokenOnly = unbrokenAt !== -1;
 if (unbrokenOnly) args.splice(unbrokenAt, 1);
+const unfinishedAt = args.indexOf('--unfinished');
+const complete = unfinishedAt === -1;
+if (!complete) args.splice(unfinishedAt, 1);
 const asFile = take('--file');
 const [check, ...rest] = args;
 const testFile = asFile ?? check;
@@ -108,7 +113,7 @@ await writeTestCoverage(at, {
   instrumentation: instrumentationId('presence'),
   commit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
   // Each file the run ran under, by the digest of its text, as a runner names them: the test's own file first, then each check.
-  tests: [{ file: testFile, complete: true, preconditions: [...new Set([testFile, ...cases.map(({ check }) => check)])].map((file) => ({ name: file, digest: sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence').sourceDigest })) }],
+  tests: [{ file: testFile, complete, preconditions: [...new Set([testFile, ...cases.map(({ check }) => check)])].map((file) => ({ name: file, digest: sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence').sourceDigest })) }],
   modules: modules.map(({ file, sourceDigest, rows }) => ({
     file,
     sourceDigest,
@@ -124,6 +129,6 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
     blocks: rows.map(({ row: { kind, name, path, startLine, endLine, source }, entered }) => ({ kind, name, path, startLine, endLine, source, crossings: entered.map((test) => ({ test, distance: 0 })) })),
   })),
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
-const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete: true }], attempts: cases.map(({ attempt }) => attempt) } }]);
+const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } }]);
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
 process.exit(exit === undefined ? status ?? 1 : Number(exit));

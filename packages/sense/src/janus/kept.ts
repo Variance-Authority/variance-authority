@@ -125,7 +125,7 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
 
 /** The digest naming what a test read: a module its regions key by those regions, so an edit to a region it did not enter leaves the name, and every other file by its text's digest. */
 function readsDigest({ preconditions, modules }: TestRead): string {
-  return digestString(JSON.stringify([preconditions, modules.map(({ digest, ...read }) => (read.regions === undefined ? { ...read, digest } : read))]));
+  return digestString(JSON.stringify([preconditions, modules.map(({ digests, ...read }) => (read.regions === undefined ? { ...read, digests } : read))]));
 }
 
 /** One file per ask, apart for each probe recipe, since a recipe cuts its own regions and its runs record under its own identity. */
@@ -158,7 +158,7 @@ async function holds(root: string, { preconditions, modules }: TestRead, files: 
   for (const read of modules) {
     const text = await textOf(read.module);
     if (text === undefined) return false;
-    if (digestString(text) === read.digest) continue;
+    if (read.digests.every((each) => each === digestString(text))) continue;
     if (read.regions === undefined || read.mode === undefined) return false;
     const held = heldIn(text, join(root, read.module), read.mode);
     if (held === undefined || read.regions.some(({ key, digest }) => !held.has(`${key}\0${digest}`))) return false;

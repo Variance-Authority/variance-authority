@@ -37,11 +37,12 @@ export function useProvesEnvironment(): void {
  * A command that runs `check` and records how it went as the test `name`
  * (declared in `file` when that is not the check): what a runner under
  * `variance` does. `exit` is the command's own exit code, `unbrokenOnly`
- * has it record only a run that read the files as they were committed, and
- * each of `also` is one more test of the file, by its name and its check.
+ * has it record only a run that read the files as they were committed,
+ * `unfinished` records the file's run as one that did not finish, and each of
+ * `also` is one more test of the file, by its name and its check.
  */
-export function records(name: string, check: string, { file, exit, unbrokenOnly = false, args = [], also = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[] } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[] } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
