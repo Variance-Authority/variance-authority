@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SelectionRun } from './selection-run.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 import { reportedCases, taskCases } from './case-durations.js';
 import type { ReportedModule, RunnerTask } from './finished-files.js';
 
@@ -19,7 +19,7 @@ afterEach(() => {
 
 // A case in a page, as its task's `meta` carries it to the reporter.
 const meta = {
-  [BROWSER_JOURNAL]: {
+  [META_KEY]: {
     story: { tape: [0], taped: 1, visits: 1, notes: [], lines: [], unnoted: 0, held: [], rows: { ids: ['a'], counts: [1], bases: [0] } },
   },
 };

@@ -10,7 +10,7 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 
 /** How one attempt of one case ended. */
 export interface RecordedAttempt {
@@ -36,9 +36,12 @@ export interface RecordedAttempt {
   /**
    * How many `expect` assertions the attempt ran, as its runner counted
    * them: `0` is an attempt that ran none, and absent is one nobody counted,
-   * never zero. Vitest and Rstest count every attempt, failed soft assertions
-   * included, under the setup this seam installs; Jest counts the assertions
-   * that passed, of the last attempt alone and only when it passed.
+   * never zero. Vitest and Rstest count each attempt, failed soft assertions
+   * and what its finish and failure callbacks assert included, under the setup
+   * this seam installs, but not a concurrent case's, nor under Rstest one that
+   * took its context's `expect`, whose count is not the attempt's own; Jest
+   * counts the assertions that passed, of the last attempt alone and only when
+   * it passed.
    */
   readonly assertions?: number;
 }
@@ -85,7 +88,7 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
  * the tries counted are not the attempts the runner reported, one to one.
  */
 export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
-  const left = ((meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as { readonly assertions?: unknown } | undefined)
+  const left = ((meta as Record<string, unknown> | undefined)?.[META_KEY] as { readonly assertions?: unknown } | undefined)
     ?.assertions;
   return Array.isArray(left) && left.length === attempts ? left : undefined;
 }

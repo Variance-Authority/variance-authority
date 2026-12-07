@@ -26,8 +26,12 @@ impl Fixture {
     }
 
     fn publish(&self) -> String {
-        let manifests = manifests::read(Path::new(&self.root)).unwrap();
+        let manifests = self.manifests();
         publish(&self.root, &self.index, timestamp(), &manifests, Tsconfig::Off).unwrap()
+    }
+
+    fn manifests(&self) -> Manifests {
+        manifests::read(Path::new(&self.root), &disk_tree(self.root.clone(), vec![".".to_owned()])).unwrap()
     }
 
     fn carry(&self) {
@@ -156,10 +160,10 @@ fn publication_input_identity_includes_private_target_sets() {
     let fixture = Fixture::new();
     fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/index.ts","workspaces":["packages/*"]}"#).unwrap();
     fixture.publish();
-    let before = manifests::read(Path::new(&fixture.root)).unwrap().digest;
+    let before = fixture.manifests().digest;
     fs::create_dir_all(Path::new(&fixture.root).join("packages/private")).unwrap();
     fs::write(Path::new(&fixture.root).join("packages/private/package.json"), r#"{"name":"@fixture/private","private":true}"#).unwrap();
-    let after = manifests::read(Path::new(&fixture.root)).unwrap();
+    let after = fixture.manifests();
     assert!(after.targets[1].iter().any(|name| name == "@fixture/private"));
     assert_ne!(before, after.digest, "unentered private targets are inputs even when public offerings stay the same");
     assert!(fixture.publish().starts_with("questions: published"));
@@ -382,4 +386,53 @@ fn a_store_whose_layer_cannot_be_read_still_names_its_segments_to_a_writer() {
 
     assert_eq!(files.layer(), Some(layer));
     assert!(crate::help_store_files::StoreFiles::opened(&at).is_err(), "a reader answered from a layer it could not read");
+}
+
+#[test]
+fn manifests_the_native_index_refuses_hand_the_command_back_before_anything_is_reserved() {
+    let root = crate::git_fixture::repository("index-refused-manifests", &[
+        ("variance.config.json", br#"{ "cacheRoot": ".cache" }"#),
+        ("package.json", br#"{ "name": "@fx/a", "exports": { "./*": "./src/*.ts" } }"#),
+        ("src/a.ts", b"export {};\n"),
+    ]);
+    let root = fs::canonicalize(root).unwrap();
+
+    let entered = entry(&root, Asked::Wait, true, &mut |_| {});
+
+    let mut left = Vec::new();
+    let mut dirs = vec![root.join(".cache")];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if entry.path().is_dir() { dirs.push(entry.path()) } else { left.push(entry.path()) }
+        }
+    }
+    let _ = fs::remove_dir_all(&root);
+    assert!(entered.is_none());
+    assert!(!left.iter().any(|path| path.to_string_lossy().contains(".follow-ups")), "{left:?}");
+}
+
+#[test]
+fn a_launcher_lists_again_where_another_writer_published_the_index_while_it_waited() {
+    let root = crate::git_fixture::repository("index-published-while-waiting", &[
+        ("package.json", br#"{ "name": "fx", "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": "./src/a.ts" }"#),
+        ("packages/a/src/a.ts", b"export {};\n"),
+    ]);
+    let at = tempfile::tempdir().unwrap();
+    let (root_text, index) = (root.to_str().unwrap().to_owned(), at.path().join("source-index.bin").to_str().unwrap().to_owned());
+    let names = |listing: &Listing| listing.manifests.members.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
+    let listing = Listing::of(&root, &index).unwrap();
+
+    // Another writer adds a member and publishes the index while this launcher waits.
+    crate::git_fixture::write(&root, "packages/b/package.json", br#"{ "name": "@fx/b", "exports": "./src/b.ts" }"#);
+    crate::git_fixture::write(&root, "packages/b/src/b.ts", b"export {};\n");
+    crate::git_fixture::commit(&root);
+    let tree = change_tree(root_text.clone(), index.clone(), vec![".".to_owned()]).unwrap();
+    source::refresh(&tree, &root_text, &index, &Tsconfig::Off, true, None).unwrap().unwrap();
+    let waited = names(&listing);
+    let current = listing.current(&root, &index).unwrap();
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(waited, ["@fx/a"]);
+    assert_eq!(names(&current), ["@fx/a", "@fx/b"]);
 }

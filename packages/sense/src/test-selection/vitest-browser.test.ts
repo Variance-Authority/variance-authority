@@ -8,7 +8,7 @@ import { keepsCases } from './case-record.js';
 import { decodeTestCoverage } from './format.js';
 import { carriedJournal, type ReportedModule } from './finished-files.js';
 import { withTestSelection } from './vitest.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 import { STORY_VARIABLE } from '../story/asked.js';
 import { storyDirectory } from '../story/directory.js';
 
@@ -115,7 +115,7 @@ describe('a test file that runs in a page', () => {
       run.before();
       run.after({ task: { type: 'test' } }, file);
 
-      expect(file.meta).toHaveProperty(BROWSER_JOURNAL);
+      expect(file.meta).toHaveProperty(META_KEY);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

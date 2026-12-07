@@ -1,4 +1,4 @@
-//! What the standalone publisher names when a member's tsconfig cannot be read.
+//! What the standalone publisher reads of a member's manifest and tsconfig.
 use std::fs;
 use std::path::Path;
 
@@ -10,9 +10,136 @@ fn a_tsconfig_that_does_not_parse_is_named_unreadable_as_the_typescript_reading_
     fs::write(root.join("tsconfig.json"), r#"{ "compilerOptions": "#).unwrap();
     let config = root.join("tsconfig.json");
 
-    let read = super::read(Path::new(&root)).unwrap();
+    let tree = crate::change_tree::disk_tree(root.to_str().unwrap().to_owned(), vec![".".to_owned()]);
+    let read = super::read(Path::new(&root), &tree).unwrap();
 
     let named = |prefix: &str| read.unreadable.iter().any(|row| row.starts_with(&format!("{prefix} — {} is not readable JSON: ", config.display())));
     assert!(named("@fx/a"), "{:?}", read.unreadable);
     assert!(named("@fx/a ."), "{:?}", read.unreadable);
+}
+
+/// What the walk resolves a type import of `@fx/a` in `@fx/b` to, under the
+/// project that owns it, and what `@fx/a .` is published as opening, where
+/// `@fx/a` opens its source under a custom condition and otherwise a build
+/// that is not there, and a base both members' configs extend sets that
+/// condition, git listing the base or not.
+fn walked_and_published(name: &str, base_listed: bool) -> (Option<String>, Vec<String>) {
+    use crate::emitted::Emitted;
+    use crate::git_fixture::{commit, repository, write};
+    use crate::resolve::{ResolutionKind, Resolvers, Tsconfig};
+    let ignore: &[u8] = if base_listed { b"" } else { b"/tsconfig.base.json\n" };
+    let root = repository(name, &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        (".gitignore", ignore),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "@fx/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "extends": "../../tsconfig.base.json" }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+        ("packages/b/package.json", br#"{ "name": "@fx/b", "private": true }"#),
+        ("packages/b/tsconfig.json", br#"{ "extends": "../../tsconfig.base.json" }"#),
+        ("packages/b/src/x.ts", b"import type {} from '@fx/a';\n"),
+    ]);
+    write(&root, "tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#);
+    commit(&root);
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+    let walk = Resolvers::over(Tsconfig::Auto, None, Emitted::walked(&root, tree.listing(), &tree.store));
+    let walked = walk.resolve_from(&root, &root.join("packages/b/src/x.ts"), "@fx/a", None, &ResolutionKind::Type.for_file(), &mut Vec::new());
+
+    let read = super::read(&root, &tree).unwrap();
+
+    let a = read.packages.iter().find(|package| package.name == "@fx/a").unwrap();
+    let published = a.openings.iter().map(|opening| opening.source.clone()).collect();
+    let _ = fs::remove_dir_all(&root);
+    (walked, published)
+}
+
+#[test]
+fn a_member_whose_tsconfig_extends_a_base_git_does_not_list_publishes_what_the_walk_resolves() {
+    let (walked, published) = walked_and_published("manifests-unlisted-base", false);
+
+    assert_eq!(walked, None);
+    assert_eq!(published, Vec::<String>::new());
+}
+
+#[test]
+fn a_member_whose_tsconfig_extends_a_listed_base_publishes_the_condition_it_sets() {
+    let (walked, published) = walked_and_published("manifests-listed-base", true);
+
+    assert_eq!(walked.as_deref(), Some("packages/a/src/index.ts"));
+    assert_eq!(published, ["packages/a/src/index.ts"]);
+}
+
+#[test]
+fn a_sparse_checkout_publishes_from_the_configs_and_sources_it_leaves_out_as_a_full_checkout_does() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("configs/tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "@fx/source": "./src/index.ts", "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "extends": "../../configs/tsconfig.base.json" }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+        ("packages/b/package.json", br#"{ "name": "@fx/b", "private": true }"#),
+    ]);
+    let published = || {
+        let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+        let read = super::read(&root, &tree).unwrap();
+        let a = read.packages.iter().find(|package| package.name == "@fx/a").unwrap();
+        a.openings.iter().map(|opening| opening.source.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(published(), ["packages/a/src/index.ts"]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages/b"]);
+    assert!(!root.join("packages/a/src/index.ts").exists() && !root.join("configs/tsconfig.base.json").exists(), "the cone leaves them out");
+
+    let sparse = published();
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(sparse, ["packages/a/src/index.ts"]);
+}
+
+#[test]
+fn a_config_a_sparse_checkout_leaves_out_and_git_cannot_hand_back_is_named_unreadable() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse-rewritten", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        (".gitattributes", b"configs/*.json ident\n"),
+        ("configs/tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "@fx/source": "./src/index.ts", "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "extends": "../../configs/tsconfig.base.json" }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+    ]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages"]);
+    assert!(!root.join("configs/tsconfig.base.json").exists(), "the cone leaves the base out");
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+
+    let read = super::read(&root, &tree).unwrap();
+
+    let _ = fs::remove_dir_all(&root);
+    let base = root.join("configs/tsconfig.base.json");
+    assert!(read.unreadable.iter().any(|row| row.starts_with("@fx/a — ") && row.contains(&base.display().to_string()) && row.contains("ident")), "{:?}", read.unreadable);
+}
+
+/// What `@fx/a` opens in `root`, read through git's listing.
+fn opened(root: &Path) -> Vec<String> {
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+    let read = super::read(root, &tree).unwrap();
+    let a = read.packages.iter().find(|package| package.name == "@fx/a").unwrap();
+    a.openings.iter().map(|opening| opening.source.clone()).collect()
+}
+
+#[test]
+fn a_root_dir_above_the_package_that_a_sparse_checkout_leaves_out_maps_to_its_source() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse-root-dir", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "../../shared" } }"#),
+        ("shared/index.ts", b"export {};\n"),
+    ]);
+    assert_eq!(opened(&root), ["shared/index.ts"]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages"]);
+    assert!(!root.join("shared/index.ts").exists(), "the cone leaves the source out");
+
+    let sparse = opened(&root);
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(sparse, ["shared/index.ts"]);
 }

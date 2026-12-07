@@ -11,8 +11,8 @@
  */
 
 import { CASE_SCOPE } from './cases.js';
+import { assertionSlotSource } from './assertion-slot-source.js';
 import { scopeGlobalsSource } from './precondition-source.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
 
 /** The realm key {@link CASE_SCOPE} is, as the generated source has to spell it. */
 const CASE_SCOPE_KEY = Symbol.keyFor(CASE_SCOPE) ?? '';
@@ -95,6 +95,7 @@ export function attendingSource(api: string): string {
 {
   const attended = globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})];
   const shared = globalThis[Symbol.for('expect-global')];
+  ${assertionSlotSource()}
   // Rstest calls the root's \`beforeEach\` hooks at the start of every attempt,
   // retries included, and this one is registered before any of the project's,
   // so a journal opened in theirs is already attended. The attempt's
@@ -107,8 +108,7 @@ export function attendingSource(api: string): string {
     }
     const meta = context.task?.meta;
     if (meta === undefined) return;
-    const counts = ((meta[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
-    const slot = counts.push(null) - 1;
+    const fill = openAssertionSlot(meta);
     // Every attempt gets a fresh context and starts the shared expect again,
     // so a try that used only the shared one counts what it holds. Once a try
     // that used the context's own passes, Rstest adds the own count into the
@@ -116,10 +116,18 @@ export function attendingSource(api: string): string {
     // try's count: its slot stays empty, as a concurrent case's does, whose
     // shared expect its neighbours share.
     const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
-    context.onTestFinished(() => {
+    // A try that used the context's own expect by the time it is counted
+    // empties a slot an earlier count filled.
+    const count = () => {
       const calls = shared?.getState?.().assertionCalls;
-      if (!concurrent && context._useLocalExpect !== true && typeof calls === 'number') counts[slot] = calls;
-    });
+      fill(!concurrent && context._useLocalExpect !== true && typeof calls === 'number' ? calls : null);
+    };
+    // A failed try's failure callbacks run after its \`onTestFinished\` ones, the first registered last, so this one counts what they asserted too.
+    context.onTestFailed(count);
+    // \`onTestFinished\` callbacks run in the order they were registered, and
+    // this hook's cleanup runs after every \`afterEach\` hook, so one registered
+    // there counts after those the body and the hooks registered.
+    return () => context.onTestFinished(count);
   });
 }
 `;

@@ -50,11 +50,6 @@ export interface KeptAsk {
   readonly policy: Pick<ExtremePolicy, 'breaks' | 'thrown'>;
 }
 
-/** The key a break's verdicts are kept by: its file, the identity of its region, the region's whole text, and the break. */
-export function breakKey(file: string, identity: { readonly key: string; readonly digest: string }, text: string, operator: string): string {
-  return JSON.stringify([file, identity.key, identity.digest, digestString(text), operator]);
-}
-
 /** The verdicts an earlier ask of `ask` kept for `tests`, each answering only while what its test read holds. */
 export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Promise<Kept> {
   const store = await storeOf(ask);

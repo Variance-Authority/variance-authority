@@ -9,9 +9,11 @@
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
  * 2016; Descartes, ASE 2018). The record chooses the regions, so no coverage
  * pass runs first, and no source file or record is written. Breaks are tried
- * first in shared runs (`repeated.ts`); one they cannot judge gets a run of its
- * own, after a canary shows a failure reaches the record at all. Each verdict
- * is kept under the record's cache root by what its run read (`kept.ts`).
+ * first in shared runs (`repeated.ts`) where the runner's seam can repeat a
+ * case (Vitest's; Jest and Rstest have none yet); one they cannot judge gets a
+ * run of its own, after a canary shows a failure reaches the record at all.
+ * Each verdict is kept under the record's cache root by what its run read
+ * (`kept.ts`).
  */
 
 import type { StdioOptions } from 'node:child_process';
@@ -20,13 +22,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '../checkout-path.js';
+import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
-import { breakKey, keepVerdicts, keptVerdicts } from './kept.js';
+import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
@@ -106,7 +109,7 @@ interface Entering extends Asked {
 }
 
 /** An asked test, the regions it entered, and how many assertions its record counts. */
-type AskedTest = Exclude<ReturnType<typeof enteredRegions>, ExtremeRefusal>;
+type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
 
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
 interface Row {
@@ -134,10 +137,11 @@ interface Plan {
  * recorded attempt with no assertion is predicted instead, and not broken.
  * Refused when
  * the record names no such test, or more than one suite recorded the one
- * asked; when it holds no region the asked tests entered; when the checkout's
- * configuration names a cache root the runs would record into; when the
- * command cannot start; when no asked test ends with nothing broken; and when
- * a test still passes with a file it entered made to throw as it loads.
+ * asked or every test of the file; when it holds no region the asked tests
+ * entered; when the checkout's configuration names a cache root the runs would
+ * record into; when the command cannot start; when no asked test ends with
+ * nothing broken; and when a test still passes with a file it entered made to
+ * throw as it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
@@ -252,7 +256,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const everyTest = [...new Map(plans.flatMap(({ row }) => [...row.each.tests])).entries()];
   const keptAsk = { root, file, command, cwd, policy };
   const kept = await keptVerdicts(keptAsk, everyTest.map(([each]) => each));
-  const keys = plans.map(({ row, cut, identity, block }) => breakKey(row.region.file, identity, cut.source.slice(block.start, block.end), row.operator!));
+  // A break's verdicts are kept by its file, the identity of its region, the region's whole text, and the break.
+  const keys = plans.map(({ row, cut, identity, block }) => JSON.stringify([row.region.file, identity.key, identity.digest, digestString(cut.source.slice(block.start, block.end)), row.operator!]));
   const reuse = reuseOf(kept, everyTest.map(([each]) => each), plans.map(({ row }, id) => ({ key: keys[id]!, tests: [...row.each.tests.keys()] })));
   const judged = new Set<string>();
   const keptOf = (id: number) => keptAnswer(kept, keys[id]!, plans[id]!.row.each.tests.keys(), reuse.needed[id]!, judged);
@@ -267,7 +272,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
     answered.set(row, said(row, verdicts, stops));
   };
-  const toRun = plans.flatMap((plan, id) => (reuse.needed[id]!.size > 0 ? [{ plan, id }] : []));
+  const toRun = reuse.run.map((id) => ({ plan: plans[id]!, id }));
   let runs = 0;
   const verifyStart = performance.now();
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
@@ -288,11 +293,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       }
     });
     repeating.idle(deadline);
-    plans.forEach(({ row }, id) => {
-      if (reuse.needed[id]!.size > 0) return;
-      answered.set(row, said(row, ...keptOf(id)));
-      reused += 1;
-    });
+    for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
+    reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
     toRun.forEach(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
@@ -387,23 +389,23 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
 /**
  * The asked tests with the regions each entered: the one named, refused as
  * `enteredRegions` refuses it, or every test the recording holds for the file,
- * a test it refuses left out with why.
+ * a test it refuses left out with why, and refused with each why when it
+ * leaves them all out.
  */
 function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, name, broken);
+    const entered = enteredRegions(root, file, [name], broken)[0]!;
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
   const tests: AskedTest[] = [];
   const left: string[] = [];
-  for (const each of names) {
-    const entered = enteredRegions(root, file, each, broken);
-    if ('refused' in entered) left.push(`${each}: ${entered.refused}`);
+  enteredRegions(root, file, names, broken).forEach((entered, at) => {
+    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
     else tests.push(entered);
-  }
-  return { tests, left };
+  });
+  return tests.length === 0 ? { refused: `no test of ${file} can be asked: ${left.join('; ')}` } : { tests, left };
 }
 
 /** The names of the tests the record holds for a test file, in every suite. */

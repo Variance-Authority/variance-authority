@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -131,11 +131,13 @@ export function snapshot(root: string): Record<string, string> {
  * cuts each file into: `adds` entered `total` and `log`, `adds again` entered
  * `total` too, `waits` and `stalls` entered `ready`, `calls` entered each of `MANY`, and
  * `signs` entered `sign`, its `if` and what follows it, `maps both` entered `both` and its two callbacks, `calls noop` entered `noop`, and `twins` entered `twin` and its two callbacks. `extra` files are written beside them first.
+ * Given `suites`, the checkout declares them and each holds that same record.
  */
-export async function recorded(extra: Readonly<Record<string, string>> = {}): Promise<string> {
+export async function recorded(extra: Readonly<Record<string, string>> = {}, suites: readonly string[] = []): Promise<string> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-proves-')));
   execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
-  for (const [file, text] of Object.entries({ ...SOURCES, ...extra })) {
+  const declared = suites.length === 0 ? {} : { 'variance.config.json': JSON.stringify({ suites: Object.fromEntries(suites.map((suite) => [suite, { kind: 'unit' }])) }) };
+  for (const [file, text] of Object.entries({ ...SOURCES, ...declared, ...extra })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }
@@ -143,7 +145,7 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}): Pr
   const author = ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com'];
   for (const args of [['add', '.'], [...author, 'commit', '--quiet', '-m', 'recorded']]) git(...args);
   process.chdir(root);
-  const at = testCoverageFile(root);
+  const at = testCoverageFile(root, { suite: suites[0] });
   const tests = [
     { id: 'a', file: 'test/total.check.mjs', name: 'adds' },
     { id: 'o', file: 'test/other.check.mjs', name: 'adds again' },
@@ -188,5 +190,10 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}): Pr
   writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
   const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
+  for (const suite of suites.slice(1)) {
+    const into = testCoverageFile(root, { suite });
+    mkdirSync(dirname(into), { recursive: true });
+    copyFileSync(at, into);
+  }
   return root;
 }

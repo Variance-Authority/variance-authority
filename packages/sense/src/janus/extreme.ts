@@ -11,7 +11,7 @@ import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { testsRan } from '../journeys.js';
+import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion } from '../native-journeys.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import type { RecordedAttempt } from '../test-selection/attempts-record.js';
@@ -151,32 +151,52 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
 }
 
 /**
- * The source regions the asked test entered in every suite that recorded it,
+ * The source regions each asked test entered in every suite that recorded it,
  * once each, fewest other tests first, and how its last recorded attempt
- * ended: absent when the record kept no attempt of it.
+ * ended, absent when the record kept no attempt of it: one answer to a name,
+ * in the order asked, every suite's recording read once for them all.
  */
-export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt } | ExtremeRefusal {
-  const suites = testsRan(root, file, name);
-  const named = suites.filter((suite) => suite.ran.test != null);
-  const test = named[0]?.ran.test;
-  if (test == null) return { refused: suites.map((suite) => suite.ran.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' };
-  if (named.length > 1) return { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' };
+export function enteredRegions(root: string, file: string, names: readonly (string | undefined)[], broken: ReadonlySet<string>): ({ test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt } | ExtremeRefusal)[] {
+  const suites = eachTestRan(root, file, names);
+  const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
+  // Each suite's recording opened once, for the tests it alone recorded.
+  const answered = new Map(
+    suites.flatMap((suite) => {
+      const { ran, recording } = suite;
+      const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
+      if (asked.length === 0) return [];
+      const attempts = recordedAttemptsAt(recording, asked.map((at) => ran[at]!.test!.id));
+      return askCoverageFile(recording, (coverage) => asked.map((at) => {
+        const test = ran[at]!.test!;
+        const last = attempts?.filter((attempt) => attempt.case === test.id).at(-1);
+        return [at, { test, regions: regionsEntered(coverage, ran[at]!.modules, broken), ...(last === undefined ? {} : { last }) }] as const;
+      }));
+    }),
+  );
+  return names.map(
+    (_, at) =>
+      answered.get(at) ??
+      (named[at]!.length === 0
+        ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' }
+        : { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' }),
+  );
+}
+
+/** The breakable regions one test entered in a recording, once each, fewest other tests first. */
+function regionsEntered(coverage: TestCoverageView, modules: readonly NativeRanModule[], broken: ReadonlySet<string>): Asked[] {
+  const mode = instrumentModeOf(coverage.instrumentation);
+  const walked = mode === 'loads' ? undefined : mode;
   const regions = new Map<string, Asked>();
-  for (const { ran, recording } of named) {
-    askCoverageFile(recording, (coverage) => {
-      const mode = instrumentModeOf(coverage.instrumentation);
-      const walked = mode === 'loads' ? undefined : mode;
-      for (const { module, regions: ranRegions } of identified(coverage, ran.modules)) {
-        for (const { region, identity } of ranRegions.filter(({ region }) => breakable(region, broken))) {
-          const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
-          const held = regions.get(key);
-          if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
-        }
-      }
-    });
+  for (const { file: module, regions: ranRegions } of modules) {
+    const blocks = recordedBlocks(coverage, module);
+    for (const region of ranRegions.filter((region) => breakable(region, broken))) {
+      const identity = identityOf(coverage, blocks, region);
+      const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
+      const held = regions.get(key);
+      if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
+    }
   }
-  const last = recordedAttemptsAt(named[0]!.recording, [test.id])?.at(-1);
-  return { test, regions: [...regions.values()].sort(askedOrder), ...(last === undefined ? {} : { last }) };
+  return [...regions.values()].sort(askedOrder);
 }
 
 /** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */

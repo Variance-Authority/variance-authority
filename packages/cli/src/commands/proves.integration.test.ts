@@ -240,6 +240,15 @@ describe('variance proves', () => {
     expect(answered.out).toBe('');
   });
 
+  it('asked for a whole test file whose every test two suites recorded, refuses it and says why of each', async () => {
+    await recorded({}, ['one', 'two']);
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
+
+    expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
+    expect(answered.err).toContain('no test of test/total.check.mjs can be asked: adds: more than one suite recorded the test');
+  });
+
   it('refuses an ask that names no test file, and one that names no command', async () => {
     await recorded();
 

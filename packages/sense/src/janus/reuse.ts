@@ -46,6 +46,10 @@ export interface Reuse {
   readonly unbroken?: Unbroken;
   /** Each break's tests no kept verdict answers: one whose reads changed, one left out before when the unbroken runs run again, and a judged one with no verdict on it. */
   readonly needed: readonly ReadonlySet<string>[];
+  /** The breaks, by index, some test still needs: these run. */
+  readonly run: readonly number[];
+  /** The breaks, by index, the kept verdicts answer whole: these run nothing. */
+  readonly fromKept: readonly number[];
 }
 
 /** What `kept` leaves to run of the asked `tests`, and of each break by its key and the tests that entered its region. */
@@ -56,7 +60,13 @@ export function reuseOf(kept: Kept, tests: readonly string[], breaks: readonly {
     const test = kept.holding.get(each);
     return test === undefined || (test.left === undefined ? kept.verdict(key, each) === undefined : !whole);
   })));
-  return { ...(whole ? { unbroken: { deadline: kept.deadline!, left: held.map((each) => each!.left), learnt: new Map() } } : {}), needed };
+  const ids = needed.map((_, id) => id);
+  return {
+    ...(whole ? { unbroken: { deadline: kept.deadline!, left: held.map((each) => each!.left), learnt: new Map() } } : {}),
+    needed,
+    run: ids.filter((id) => needed[id]!.size > 0),
+    fromKept: ids.filter((id) => needed[id]!.size === 0),
+  };
 }
 
 /** The kept verdicts that answer a break for the tests a run judges and no run of this ask has to, with how each stopped. */
