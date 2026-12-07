@@ -1,8 +1,10 @@
 // compass: variance-authority.reach
 /**
- * What the recorded tests of one test file would not notice broken. Each
- * region an asked test entered is broken in the extreme every way the policy
- * names for its kind, served under a command that runs the tests, and every
+ * What the recorded tests of one test file would not notice broken. A region
+ * every asked test that entered it passed without an assertion is answered
+ * from the record, and none of its breaks is run. Each other region an asked
+ * test entered is broken in the extreme every way the policy names for its
+ * kind, served under a command that runs the tests, and every
  * asked test that entered it is judged by its own record of that run: the
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
  * 2016; Descartes, ASE 2018). The record chooses the regions, so no coverage
@@ -34,12 +36,12 @@ export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
   readonly operator?: BreakOperator;
-  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
+  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`, or was predicted. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
-  /** What the record answers for the region with no break run: every asked test that entered it ran no assertion. */
+  /** What the record answers for the region with no break run: every asked test that entered it passed its last attempt with no assertion. */
   readonly predicted?: 'unnoticedByAssertion';
 }
 
@@ -67,7 +69,7 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
-  /** How many of the tests the recording names carry no assertion count in it, so no region they entered is predicted. */
+  /** How many of the judged tests that entered a region asked carry no assertion count in the record, so no region they entered is predicted. */
   readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
@@ -99,7 +101,7 @@ const CONCURRENCY = 4;
 
 interface Entering extends Asked {
   readonly tests: Map<string, NativeJourneyCase>;
-  /** Whether every test that entered it ran no assertion, as its record counts. */
+  /** Whether every test that entered it passed its last attempt with no assertion, as its record counts. */
   quiet: boolean;
 }
 
@@ -128,7 +130,9 @@ interface Plan {
 /**
  * Break each region an asked test entered, every way the policy names for its
  * kind, under `command`, and judge every asked test that entered it by its own
- * record of that run. Refused when
+ * record of that run. A region whose every entering test passed its last
+ * recorded attempt with no assertion is predicted instead, and not broken.
+ * Refused when
  * the record names no such test, or more than one suite recorded the one
  * asked; when it holds no region the asked tests entered; when the checkout's
  * configuration names a cache root the runs would record into; when the
@@ -145,13 +149,17 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const { left } = asked;
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
-  for (const { test, regions, assertions } of asked.tests) {
+  // A test that failed is not predicted from a count of a failed attempt: some runners count none there.
+  const uncounted = new Set<string>();
+  const leftOut = new Set<string>();
+  for (const { test, regions, last } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map(), quiet: true };
       held.tests.set(test.name, test);
-      held.quiet &&= assertions === 0;
+      held.quiet &&= last?.ended === 'passed' && last.assertions === 0;
       entering.set(each.key, held);
+      if (last?.assertions === undefined) uncounted.add(test.name);
     }
   }
   if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
@@ -229,7 +237,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       repeated,
       runs,
       reused,
-      uncounted: asked.tests.filter(({ assertions }) => assertions === undefined).length,
+      uncounted: [...uncounted].filter((each) => !leftOut.has(each)).length,
       took: { record, verify },
     };
   };
@@ -268,7 +276,10 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     everyTest.forEach(([each], at) => {
       const why = unbroken.left[at];
       if (why === undefined) judged.add(each);
-      else left.push(`${each}: ${why}`);
+      else {
+        left.push(`${each}: ${why}`);
+        leftOut.add(each);
+      }
     });
     repeating.idle(deadline);
     plans.forEach(({ row }, id) => {

@@ -481,10 +481,14 @@ that ran to its deadline says nothing, and the answer says so under its rows.
 
 Each row is one break of a region, named by the break and labelled `verified`:
 how many of the tests that entered it noticed the break, and the names of those
-that survived it. A region entered only by tests whose last recorded run counted
-no assertion is one row labelled `predicted`, `unnoticed by assertion; a crash
-may still notice`, and none of its breaks is run: only a crash could stop such
-a test, and the record cannot say whether one would. A test with no assertion
+that survived it. A region entered only by tests whose last recorded run passed
+with no `expect` assertion counted is one row labelled `predicted`, `unnoticed
+by assertion; a crash may still notice`, and none of its breaks is run: such a
+test stops only by throwing, and the record cannot say whether a break would
+make it throw. The count is of `expect` calls alone, so a test that checks with
+`node:assert` or a helper that throws counts none and is predicted too; its
+check failing is the crash the label leaves open, so the row says no break was
+tried, not that the test checks nothing. A test with no assertion
 count, from a runner that counts none or a record made before it did, leaves
 every region it entered to be broken, and a line under the rows counts those
 tests. `Survived` is a test that

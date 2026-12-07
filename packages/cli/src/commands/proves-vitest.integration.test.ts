@@ -138,6 +138,20 @@ describe('variance proves under Vitest', () => {
     expect(answer.join('\n')).not.toContain('assertion count');
   }, 300_000);
 
+  it('breaks a region its only case entered with no assertion when that case\'s recorded attempt failed, since a failed attempt\'s count says nothing', async () => {
+    const failing = promisify(execFile)(vitest[0], [...vitest.slice(1), `${fixture}/test/failed.case.ts`], { cwd: repository, env: { ...process.env, PROVES_FIXTURE_FAIL: '1' } });
+    await expect(failing).rejects.toThrow();
+
+    const answer = rowsOf(await proves('test/failed.case.ts', 'src/failed.ts'));
+
+    expect(answer.slice(0, 4)).toEqual([
+      'test/failed.case.ts  in src/failed.ts  1 test, 1 region, 2 breaks in shared runs',
+      '',
+      '  src/failed.ts:1  function settle  returns nothing  verified: 0/1 noticed; survived: settles',
+      '  src/failed.ts:1  function settle  throws  verified: 1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
   it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {
     const first = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
 

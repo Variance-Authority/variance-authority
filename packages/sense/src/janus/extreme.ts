@@ -14,7 +14,8 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion } from '../native-journeys.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
-import { caseSectionsAt } from '../test-selection/case-record.js';
+import type { RecordedAttempt } from '../test-selection/attempts-record.js';
+import { caseSectionsAt, recordedAttemptsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
@@ -151,10 +152,10 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
 
 /**
  * The source regions the asked test entered in every suite that recorded it,
- * once each, fewest other tests first, and how many assertions its last
- * recorded attempt ran: absent when its runner counted none.
+ * once each, fewest other tests first, and how its last recorded attempt
+ * ended: absent when the record kept no attempts.
  */
-export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[]; assertions?: number } | ExtremeRefusal {
+export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt } | ExtremeRefusal {
   const suites = testsRan(root, file, name);
   const named = suites.filter((suite) => suite.ran.test != null);
   const test = named[0]?.ran.test;
@@ -174,14 +175,8 @@ export function enteredRegions(root: string, file: string, name: string | undefi
       }
     });
   }
-  const assertions = lastCount(named[0]!.recording, test.id);
-  return { test, regions: [...regions.values()].sort(askedOrder), ...(assertions === undefined ? {} : { assertions }) };
-}
-
-/** How many assertions the case's last attempt in the recording ran, where its runner counted them. */
-function lastCount(recording: string, id: string): number | undefined {
-  const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
-  return keptAttemptsOf(attempts, index, [id])?.at(-1)?.assertions;
+  const last = recordedAttemptsAt(named[0]!.recording, [test.id])?.at(-1);
+  return { test, regions: [...regions.values()].sort(askedOrder), ...(last === undefined ? {} : { last }) };
 }
 
 /** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */
