@@ -10,7 +10,7 @@ fn a_tsconfig_that_does_not_parse_is_named_unreadable_as_the_typescript_reading_
     fs::write(root.join("tsconfig.json"), r#"{ "compilerOptions": "#).unwrap();
     let config = root.join("tsconfig.json");
 
-    let read = super::read(Path::new(&root)).unwrap();
+    let read = super::read(Path::new(&root)).unwrap().0;
 
     let named = |prefix: &str| read.unreadable.iter().any(|row| row.starts_with(&format!("{prefix} — {} is not readable JSON: ", config.display())));
     assert!(named("@fx/a"), "{:?}", read.unreadable);

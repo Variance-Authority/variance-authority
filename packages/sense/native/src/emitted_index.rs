@@ -14,12 +14,39 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use gix_hash::ObjectId;
 
 use super::{declare, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
-use crate::workspace_members::{members, Tracked};
+use crate::workspace_members::{members, named, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
+
+/// Git's objects, which hold the bytes of every file the listing hashed: a
+/// manifest the resolver reads is the blob its id names, as the walk reads a
+/// source, rather than an open of the disk.
+pub(crate) struct Blobs {
+    objects: Arc<crate::git_store::Objects>,
+    /// The readers no thread holds, each with the buffer it inflates into.
+    readers: Mutex<Vec<crate::git_store::Reader>>,
+}
+
+impl Blobs {
+    pub(crate) fn of(objects: Arc<crate::git_store::Objects>) -> Self {
+        Blobs { objects, readers: Mutex::default() }
+    }
+
+    /// The bytes of the blob `oid` names, or `None` for the disk to answer:
+    /// the store holds no blob by it, or a git-LFS pointer.
+    fn bytes(&self, oid: &crate::git::Oid) -> Option<Vec<u8>> {
+        let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let mut reader = held.unwrap_or_else(|| self.objects.reader());
+        let bytes = reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(<[u8]>::to_vec);
+        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        bytes
+    }
+}
 
 /// What the index answers at one path.
 pub(super) enum Indexed {
@@ -49,21 +76,26 @@ pub(crate) struct Links {
 impl Links {
     /// The members of the workspace at `root` that git lists a directory for;
     /// none where the list is refused, as `variance index` then publishes no
-    /// package either. Of two members with one name, the first listed is it.
+    /// package either.
     pub(crate) fn of(root: &Path, listing: &Listing) -> Self {
+        let checkout = Tracked::new(root);
+        let named = members(&checkout).map(|listed| named(&checkout, &listed)).unwrap_or_default();
+        Links::named(listing, &named)
+    }
+
+    /// The members `named` lists, each a name and its directory spelled from
+    /// the root, that git lists a directory for. Of two members with one
+    /// name, the first listed is it.
+    pub(crate) fn named(listing: &Listing, named: &[(String, String)]) -> Self {
         let mut links = Links::default();
-        let Ok(listed) = members(&Tracked::new(root)) else { return links.digested() };
-        for (manifest, value) in listed.manifests.iter().skip(1) {
-            let Some(name) = value.get("name").and_then(|name| name.as_str()) else { continue };
-            let Some(directory) = manifest.parent().and_then(|directory| directory.strip_prefix(root).ok()) else { continue };
-            let Some(directory) = directory.to_str().map(|directory| directory.replace('\\', "/")) else { continue };
-            if listing.spelled(&directory) != Some(Entry::Directory) || links.names.contains_key(name) {
+        for (name, directory) in named {
+            if listing.spelled(directory) != Some(Entry::Directory) || links.names.contains_key(name) {
                 continue;
             }
             if let Some((scope, _)) = name.split_once('/').filter(|(scope, _)| scope.starts_with('@')) {
                 links.scopes.insert(scope.to_owned());
             }
-            links.names.insert(name.to_owned(), directory);
+            links.names.insert(name.clone(), directory.clone());
         }
         links.digested()
     }
@@ -87,16 +119,19 @@ impl Links {
 impl Emitted {
     /// Whether this view answers from the index alone.
     pub(crate) fn indexes(&self) -> bool {
-        self.links.is_some()
+        self.indexes
+    }
+
+    /// The workspace's members by name, where this view answers from the index.
+    pub(super) fn links(&self) -> Option<Arc<Links>> {
+        let (root, listing) = self.listed.as_ref().filter(|_| self.indexes)?;
+        Some(listing.links(root))
     }
 
     /// What the index answers at `path`; [`Indexed::Disk`] where this view
     /// does not answer from it.
     pub(super) fn indexed(&self, path: &Path) -> Indexed {
-        let (Some(links), Some((root, listing))) = (&self.links, &self.listed) else { return Indexed::Disk };
-        if listing.spelled("").is_none() {
-            return Indexed::Disk;
-        }
+        let Some((root, listing)) = self.listed.as_ref().filter(|_| self.indexes) else { return Indexed::Disk };
         let Ok(rest) = path.strip_prefix(root) else {
             // Outside the root only the way down to it is there.
             let known = if root.starts_with(path) { Known::Directory } else { Known::Absent };
@@ -121,7 +156,8 @@ impl Emitted {
         if directory.as_deref().and_then(|directory| listing.spelled(directory)) != Some(Entry::Directory) {
             return Indexed::Known(Known::Absent, None);
         }
-        self.through(links, root, &parts[at + 1..])
+        let Some(links) = self.links() else { return Indexed::Disk };
+        self.through(&links, root, &parts[at + 1..])
     }
 
     /// What `parts`, beneath a `node_modules` in a listed directory, are.
@@ -197,6 +233,19 @@ impl Emitted {
     }
 
     /// The real path a member's link, or a path through one, stands for.
+    /// The view, reading each file the listing hashed from `blobs`.
+    pub(crate) fn with_blobs(self, blobs: Option<Arc<Blobs>>) -> Self {
+        Self { blobs: blobs.filter(|_| self.indexes), ..self }
+    }
+
+    /// The bytes of the file at `path`, where the listing hashed it and the
+    /// store holds its blob.
+    pub(super) fn blob(&self, path: &Path) -> Option<Vec<u8>> {
+        let blobs = self.blobs.as_ref()?;
+        let (root, listing) = self.listed.as_ref()?;
+        blobs.bytes(&listing.blob(path.strip_prefix(root).ok()?)?)
+    }
+
     pub(super) fn linked(&self, path: &Path) -> Option<PathBuf> {
         match self.linked_now(path)? {
             Indexed::Link(real) | Indexed::Through(real) => Some(real),
@@ -216,7 +265,7 @@ impl Emitted {
     /// `extends` reaches in an install: a config is the project's setting,
     /// not a file an import lands on.
     pub(super) fn configs_view(&self) -> Option<Arc<dyn oxc_resolver::FileSystem>> {
-        self.links.as_ref()?;
+        self.indexes.then_some(())?;
         let view = Emitted { listed: self.listed.clone(), left_out: self.left_out.clone(), configs: self.configs.clone(), ..Emitted::default() };
         Some(Arc::new(view))
     }

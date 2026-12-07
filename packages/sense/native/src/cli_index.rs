@@ -38,8 +38,8 @@ enum Asked {
 }
 
 enum Mode {
-    /// A launcher, holding the manifests it read.
-    Launch { detach: bool, manifests: Manifests },
+    /// A launcher, holding the manifests it read, and each member's name and directory.
+    Launch { detach: bool, manifests: Manifests, members: Vec<(String, String)> },
     Worker(handed::Handed),
 }
 
@@ -139,7 +139,10 @@ fn entry(
     // A worker takes the manifests its launcher read; only a launcher reads them.
     let mode = match asked {
         Asked::Worker(handed) => Mode::Worker(handed),
-        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), manifests: manifests::read(root)? },
+        launcher => {
+            let (manifests, members) = manifests::read(root)?;
+            Mode::Launch { detach: matches!(launcher, Asked::Detach), manifests, members }
+        }
     };
     Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers))
 }
@@ -163,13 +166,16 @@ fn run(
         Mode::Worker(handed::Handed { started, describe, tree, manifests }) => {
             (Reservation::received(index)?, None, (tree, started, describe), manifests)
         }
-        Mode::Launch { detach, manifests } => {
+        Mode::Launch { detach, manifests, members } => {
             let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
             let started = timestamp();
             let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
             let listed = ordinary.is_some();
             let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
+            // The walk links the members beneath `node_modules`; they are read already.
+            tree.listing().hold_links(&members);
+            drop(members);
             let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
             let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
                 .ok_or("source index could not read its TypeScript configuration")?

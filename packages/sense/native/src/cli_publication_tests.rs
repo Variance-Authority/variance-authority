@@ -26,7 +26,7 @@ impl Fixture {
     }
 
     fn publish(&self) -> String {
-        let manifests = manifests::read(Path::new(&self.root)).unwrap();
+        let manifests = manifests::read(Path::new(&self.root)).unwrap().0;
         publish(&self.root, &self.index, timestamp(), &manifests, Tsconfig::Off).unwrap()
     }
 
@@ -156,10 +156,10 @@ fn publication_input_identity_includes_private_target_sets() {
     let fixture = Fixture::new();
     fs::write(Path::new(&fixture.root).join("package.json"), r#"{"name":"@fixture/widget","exports":"./src/index.ts","workspaces":["packages/*"]}"#).unwrap();
     fixture.publish();
-    let before = manifests::read(Path::new(&fixture.root)).unwrap().digest;
+    let before = manifests::read(Path::new(&fixture.root)).unwrap().0.digest;
     fs::create_dir_all(Path::new(&fixture.root).join("packages/private")).unwrap();
     fs::write(Path::new(&fixture.root).join("packages/private/package.json"), r#"{"name":"@fixture/private","private":true}"#).unwrap();
-    let after = manifests::read(Path::new(&fixture.root)).unwrap();
+    let after = manifests::read(Path::new(&fixture.root)).unwrap().0;
     assert!(after.targets[1].iter().any(|name| name == "@fixture/private"));
     assert_ne!(before, after.digest, "unentered private targets are inputs even when public offerings stay the same");
     assert!(fixture.publish().starts_with("questions: published"));

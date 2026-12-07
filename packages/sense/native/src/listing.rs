@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 
 use crate::emitted::{is_config, Links};
+use crate::git::Oid;
 
 /// What git lists under the root the tree was read from: every file, which of
 /// them it vouches are regular files, and in every directory it descended, the
@@ -28,6 +29,8 @@ use crate::emitted::{is_config, Links};
 pub struct Listing {
     files: Arc<HashMap<String, u32>>,
     regular: Arc<Vec<bool>>,
+    /// The blob each listed file's bytes are, by its index.
+    oids: Arc<Vec<Oid>>,
     /// The declaration names git lists, by directory under the root.
     pub(crate) directories: HashMap<PathBuf, Vec<OsString>>,
     /// Every directory git lists a file beneath, the root spelled empty.
@@ -92,7 +95,12 @@ impl Listing {
             }
         }
         let unhashed = unhashed.iter().cloned().collect();
-        Self { files, regular, directories, real, unhashed, unhashed_above, links: OnceLock::new() }
+        Self { files, regular, oids: Arc::default(), directories, real, unhashed, unhashed_above, links: OnceLock::new() }
+    }
+
+    /// The listing, holding the blob each file's bytes are, by its index.
+    pub(crate) fn with_blobs(self, oids: Arc<Vec<Oid>>) -> Self {
+        Self { oids, ..self }
     }
 
     /// Whether a path spelled from the root is one git named and could not
@@ -114,6 +122,23 @@ impl Listing {
     /// The members of the workspace at `root`, the checkout this lists.
     pub(crate) fn links(&self, root: &Path) -> Arc<Links> {
         Arc::clone(self.links.get_or_init(|| Arc::new(Links::of(root, self))))
+    }
+
+    /// Holds the members a caller already read, each a name and its
+    /// directory spelled from the root, where nobody has asked for them yet.
+    pub(crate) fn hold_links(&self, named: &[(String, String)]) {
+        let _ = self.links.set(Arc::new(Links::named(self, named)));
+    }
+
+    /// Starts reading the members of the workspace at `root` beside the
+    /// caller, where nobody has: the list reads the disk one manifest after
+    /// another, and the first wave of a walk is read before any of its
+    /// imports asks for a member.
+    pub(crate) fn read_links(self: &Arc<Self>, root: &Path) {
+        if self.links.get().is_none() {
+            let (listing, root) = (Arc::clone(self), root.to_path_buf());
+            std::thread::spawn(move || listing.links(&root));
+        }
     }
 
     /// What is at a path under the root, or `None` where the disk answers:
@@ -167,6 +192,13 @@ impl Listing {
             spelled.push_str(part);
         }
         Some(spelled)
+    }
+
+    /// The blob a regular file git lists at `path` is, where git hashed it.
+    pub(crate) fn blob(&self, path: &Path) -> Option<Oid> {
+        let spelled = self.spelling(path)?;
+        let at = *self.files.get(&spelled)?;
+        (self.regular(at) && !self.unhashed(&spelled)).then(|| self.oids.get(at as usize).copied())?
     }
 
     fn regular(&self, at: u32) -> bool {

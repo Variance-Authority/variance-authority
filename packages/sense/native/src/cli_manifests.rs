@@ -12,7 +12,7 @@ use crate::conditions::{normalize, Configs};
 use crate::help_names::HelpEntry;
 use crate::help_publish::{PublishOpening, PublishPackage};
 use crate::help_usage::requested;
-use crate::workspace_members::{members, Tracked};
+use crate::workspace_members::{members, named, Tracked};
 
 const OFFERED: [&str; 8] = ["type", "main", "types", "exports", "files", "bin", "engines", "sideEffects"];
 
@@ -39,9 +39,12 @@ struct Opening<'a> {
     source: &'a str,
 }
 
-pub(super) fn read(root: &Path) -> Option<Manifests> {
+/// The manifests the Help publisher joins, with each member's name and its
+/// directory spelled from the root, which the walk links beneath `node_modules`.
+pub(super) fn read(root: &Path) -> Option<(Manifests, Vec<(String, String)>)> {
     let checkout = std::sync::Arc::new(Tracked::new(root));
     let listed = members(&checkout).ok()?;
+    let named = named(&checkout, &listed);
     // Workspace roots outside the source index need a scoped index of their own.
     if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| super::physical(dir).starts_with(root))) {
         return None;
@@ -160,7 +163,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
     });
     let entered: Vec<_> = entries.iter().map(|entry| (&entry.key, &entry.file)).collect();
     let digest = crate::digest::of_string(&serde_json::to_string(&(shape, &targets, entered, &unreadable)).ok()?);
-    Some(Manifests { workspaces, packages, entries, targets, digest, unreadable })
+    Some((Manifests { workspaces, packages, entries, targets, digest, unreadable }, named))
 }
 
 fn near(root: &Path, path: &Path) -> Option<String> {

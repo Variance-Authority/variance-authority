@@ -29,17 +29,17 @@
 //! configs that name one `outDir` are both kept, in the order they are read,
 //! and the first whose `rootDir` holds the source answers.
 //!
-//! Git owns which files are there. A scan that carries the tree reads them from
-//! its listing — `HEAD` with the working tree's edits and untracked files over
-//! it — and a path it does not list is not there: an import that would land in
-//! an ignored `dist/`, a generated file or a submodule lands nowhere, as the
-//! index holds none of them. A workspace member is reached by its name through
-//! the member list, not through the link an install leaves, so an import
-//! resolves the same before and after an install (`emitted_index.rs`). A
-//! `tsconfig` is the project's setting rather than a file an import lands on,
-//! and the configs an `extends` reaches are read from the disk where git does
-//! not list them. Without a listing, the disk answers, each directory read
-//! once, and a name it does not hold is not there without a look of its own.
+//! Git owns which files are there and what they hold. A scan that carries the
+//! tree reads them from its listing — `HEAD` with the working tree's edits and
+//! untracked files over it — and a path it does not list is not there: an
+//! ignored `dist/`, a generated file or a submodule is not, as the index holds
+//! none of them. A file it hashed is read from the blob it names. A workspace
+//! member is reached by its name through the member list, not the link an
+//! install leaves, so an import resolves the same before and after an install
+//! (`emitted_index.rs`). A `tsconfig` is the project's setting, and the configs
+//! an `extends` reaches are read from the disk where git does not list them.
+//! Without a listing, the disk answers, each directory read once, and a name it
+//! does not hold is not there without a look of its own.
 //!
 //! `src/emitted.ts` reads output back by the `outDir` rule alone, from what the
 //! resolver found on disk, and `emitted.test.ts` lands both on one fixture.
@@ -144,8 +144,10 @@ pub struct Emitted {
     entries: Memo<Arc<OnceLock<Option<Arc<Names>>>>>,
     /// The configs a layout or a condition set is read from, each read once.
     pub(crate) configs: Configs,
-    /// The workspace's members by name, where the listing is the whole disk.
-    links: Option<Arc<Links>>,
+    /// Whether the listing is the whole disk, members linked in each `node_modules`.
+    indexes: bool,
+    /// The store each file the listing hashed is read from.
+    blobs: Option<Arc<Blobs>>,
     /// Set once this view has noted what the member list was read from.
     links_seen: Arc<OnceLock<()>>,
 }
@@ -156,9 +158,10 @@ impl Emitted {
     /// [`crate::resolve::checkout_root`], the namespace the resolver asks in.
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
         let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
-        let links = listing.as_ref().filter(|listing| listing.spelled("").is_some()).map(|listing| listing.links(root));
+        let indexes = listing.as_ref().is_some_and(|listing| listing.spelled("").is_some());
+        listing.as_ref().filter(|_| indexes).inspect(|listing| listing.read_links(root));
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        let view = Self { listed, left_out, links, ..Self::default() };
+        let view = Self { listed, left_out, indexes, ..Self::default() };
         Self { project_files: view.configs_view(), ..view }
     }
 
@@ -210,8 +213,7 @@ impl Emitted {
         if layout.sources.iter().any(wrote) { Origin::Nowhere } else { Origin::Disk }
     }
 
-    /// What git lists at a path spelled from the listed root, or `None` with
-    /// no listing, or one git did not answer.
+    /// What git lists at a path spelled from the listed root; `None` unanswered.
     pub(crate) fn spelled(&self, spelled: &str) -> Option<Entry> {
         let entry = self.listed.as_ref().and_then(|(_, listing)| listing.spelled(spelled));
         self.saw_spelled(spelled, entry);
@@ -483,7 +485,7 @@ fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Optio
 #[path = "emitted_index.rs"]
 mod index;
 use index::Indexed;
-pub(crate) use index::Links;
+pub(crate) use index::{Blobs, Links};
 
 #[path = "emitted_seen.rs"]
 mod seen;
