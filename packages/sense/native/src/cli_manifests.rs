@@ -54,8 +54,8 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
     // The walk links the members beneath `node_modules`; held before the view asks there.
     tree.listing().hold_links(&members);
     let configs = Emitted::walked(root, tree.listing(), &tree.store).configs;
-    // Workspace roots outside the source index need a scoped index of their own;
-    // each is resolved as the root is, so both are spelled in one namespace.
+    // Workspace roots outside the source index need a scoped index of their own.
+    // Every path here is resolved as the root is, the namespace the view asks in.
     if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| crate::resolve::checkout_root(dir).starts_with(root))) {
         return None;
     }
@@ -134,7 +134,7 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
                     };
                     let source = normalize(&source);
                     let spelling = near(root, &source)?;
-                    let read_from = super::physical(&source);
+                    let read_from = crate::resolve::checkout_root(&source);
                     entries.push(HelpEntry { key: format!("{name} {subpath}"), file: near(root, &read_from)? });
                     openings.push(PublishOpening { subpath: subpath.to_owned(), source: spelling, spec });
                 }

@@ -114,5 +114,5 @@ fn a_config_a_sparse_checkout_leaves_out_and_git_cannot_hand_back_is_named_unrea
 
     let _ = fs::remove_dir_all(&root);
     let base = root.join("configs/tsconfig.base.json");
-    assert!(read.unreadable.iter().any(|row| row.starts_with("@fx/a — ") && row.contains(&base.display().to_string())), "{:?}", read.unreadable);
+    assert!(read.unreadable.iter().any(|row| row.starts_with("@fx/a — ") && row.contains(&base.display().to_string()) && row.contains("ident")), "{:?}", read.unreadable);
 }
