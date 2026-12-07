@@ -32,10 +32,10 @@ export interface OptionedRun extends ServedRun {
   late: boolean;
 }
 
-/** What a served run starts with besides its files: the environment it adds to this one, and, to end it when it has not answered, where its streams go and how many milliseconds it may run. */
+/** What a served run starts with besides its files: the environment it adds to this one, and, to end it when it has not answered, where its streams go, how many milliseconds it may run and what stops it sooner. */
 interface ServedOptions {
   readonly env?: Readonly<Record<string, string>>;
-  readonly supervision?: { readonly stdio: StdioOptions; readonly deadline: number };
+  readonly supervision?: { readonly stdio: StdioOptions; readonly deadline: number; readonly signal?: AbortSignal };
 }
 
 /**
@@ -69,7 +69,7 @@ export async function servedRun(files: Readonly<Record<string, string | null>>, 
     let late = false;
     const exit = await (supervision === undefined
       ? started(program, args, cwd, env)
-      : supervised(program, args, cwd, env, supervision.stdio, { after: supervision.deadline, stopped: () => (late = true) }));
+      : supervised(program, args, cwd, env, supervision.stdio, { after: supervision.deadline, stopped: () => (late = true), ...(supervision.signal === undefined ? {} : { signal: supervision.signal }) }));
     if (exit === undefined) return undefined;
     const read = new Set<string>();
     for (const note of await readdir(notes)) for (const file of (await readFile(join(notes, note), 'utf8')).split('\n')) if (file !== '') read.add(file);

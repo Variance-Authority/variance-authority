@@ -13,10 +13,11 @@ import { constants } from 'node:os';
 /** How long a program stopped at its deadline has to end before it is killed. */
 const GRACE = 5_000;
 
-/** How many milliseconds a program may run, and what is told when it is stopped for running longer. */
+/** How many milliseconds a program may run, and what is told when it is stopped for running longer, or sooner once `signal` aborts. */
 export interface Deadline {
   readonly after: number;
   readonly stopped: () => void;
+  readonly signal?: AbortSignal;
 }
 
 /** Send `signal` to the child's whole group: a test runner's workers outlive a signal to the runner alone. */
@@ -36,7 +37,7 @@ function signalled(child: ChildProcess, signal: NodeJS.Signals): void {
 
 /**
  * The exit of `program` as `started` states it, undefined when there is no such program. `env` is its whole environment and `stdio` is where its streams go.
- * Past `deadline` the program and every process it started are asked to stop, `stopped` is told, and they are killed when they have not after a grace.
+ * Past `deadline`, or once its signal aborts, the program and every process it started are asked to stop, `stopped` is told, and they are killed when they have not after a grace.
  * There are no process groups on Windows, so a run there is refused.
  */
 export function supervised(program: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, stdio: StdioOptions, deadline: Deadline): Promise<number | undefined> {
@@ -63,13 +64,20 @@ export function supervised(program: string, args: readonly string[], cwd: string
     process.on('SIGTERM', forwarded);
     process.on('exit', leaving);
     // A deadline that names a run that never answered, not a wait for one to settle: the run's close is the signal, and these only stop it.
-    timers.push(setTimeout(() => {
+    let ended = false;
+    const stop = (): void => {
+      if (ended) return;
+      ended = true;
       deadline.stopped();
       signalled(child, 'SIGTERM');
       timers.push(setTimeout(() => signalled(child, 'SIGKILL'), GRACE));
-    }, deadline.after));
+    };
+    timers.push(setTimeout(stop, deadline.after));
+    deadline.signal?.addEventListener('abort', stop, { once: true });
+    if (deadline.signal?.aborted === true) stop();
     const settled = (): void => {
       timers.forEach(clearTimeout);
+      deadline.signal?.removeEventListener('abort', stop);
       released();
     };
     child.on('error', (error: NodeJS.ErrnoException) => {

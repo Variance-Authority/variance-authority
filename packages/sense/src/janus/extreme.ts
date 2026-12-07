@@ -188,7 +188,7 @@ export type Broken = { readonly operator: BreakOperator } & ({ readonly text: st
  * carries the recorded region's {@link regionKey} and digest; a region whose
  * digest moved is not broken.
  */
-export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[], thrown: string): { breaks: Broken[]; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
+export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly BreakOperator[], thrown: string): { breaks: Broken[]; block: Block; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
   const named = cut.rows.filter(({ key }) => key === identity.key);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.
@@ -211,5 +211,5 @@ export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>,
     return { operator, ...broken };
   });
   const apart = new Set(named.filter((each) => each !== match).map((each) => each.row.digest));
-  return { breaks, line: row.startLine, endLine: row.endLine, apart };
+  return { breaks, block, line: row.startLine, endLine: row.endLine, apart };
 }

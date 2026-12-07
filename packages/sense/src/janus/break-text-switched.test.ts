@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { breakText, switchedText, type BreakOperator } from './break-text.js';
+import { EXTREME } from './extreme-policy.js';
+
+/** One file whose regions hold a function of each body, a branch with an else, and a handler. */
+const SOURCE = [
+  'export function total(items) {',
+  '  let sum = 0;',
+  '  for (const item of items) sum += item;',
+  '  return sum;',
+  '}',
+  'export const double = (n) =>',
+  '  n * 2;',
+  'export function pick(flag) {',
+  '  if (flag) {',
+  '    return 1;',
+  '  } else {',
+  '    return 2;',
+  '  }',
+  '}',
+  'export function guard(run) {',
+  '  try {',
+  '    return run();',
+  '  } catch (error) {',
+  '    return error.message;',
+  '  }',
+  '}',
+  '',
+].join('\n');
+
+/** How each function of the file ends on inputs that enter every region, each a value or the message it threw. */
+function outcomes(text: string, on: (id: number) => boolean): unknown[] {
+  const made = new Function('on', `${text.replaceAll('export ', '')}\nreturn { total, double, pick, guard };`) as (on: (id: number) => boolean) => Record<string, (...args: unknown[]) => unknown>;
+  const { total, double, pick, guard } = made(on);
+  const calls = [() => total!([1, 2, 3]), () => double!(4), () => pick!(true), () => pick!(false), () => guard!(() => 5), () => guard!(() => { throw new Error('read'); })];
+  return calls.map((call) => {
+    try {
+      return { value: call() };
+    } catch (error) {
+      return { thrown: (error as Error).message };
+    }
+  });
+}
+
+/** Every break the file's cut allows, numbered in order. */
+const breaks = (sourceCut(SOURCE, 'switched.js', 'presence')?.blocks ?? [])
+  .flatMap((block) => ((EXTREME.breaks as Record<string, readonly BreakOperator[]>)[block.kind] ?? []).map((operator) => ({ span: block, operator })))
+  .filter(({ span, operator }) => !('reason' in breakText('switched.js', SOURCE, span, operator, EXTREME.thrown)));
+const switched = switchedText('switched.js', SOURCE, breaks.map((each, id) => ({ ...each, on: `on(${id})` })), EXTREME.thrown);
+
+describe('switchedText', () => {
+  it('makes every break of the file behind its switch, each kind of region among them', () => {
+    expect(new Set(breaks.map(({ span }) => span.kind))).toEqual(new Set(['function', 'continuation', 'branch', 'handler']));
+    expect(switched.made).toEqual(breaks.map(() => true));
+  });
+
+  it('inserts no line, so every line stands where the recording placed it, and the code runs as written with every switch off', () => {
+    expect(switched.text.split('\n')).toHaveLength(SOURCE.split('\n').length);
+    expect(outcomes(switched.text, () => false)).toEqual(outcomes(SOURCE, () => false));
+  });
+
+  it.each(breaks.map(({ span, operator }, id) => [`${span.kind} at ${span.start}, ${operator}`, id] as const))(
+    'does with one switch on what the file broken that way alone does: %s',
+    (_title, id) => {
+      const broken = breakText('switched.js', SOURCE, breaks[id]!.span, breaks[id]!.operator, EXTREME.thrown);
+      if ('reason' in broken) throw new Error(broken.reason);
+
+      expect(outcomes(switched.text, (each) => each === id)).toEqual(outcomes(broken.text, () => false));
+    },
+  );
+
+  it('leaves a span that declares a function unswitched, and says why, the rest switched', () => {
+    const source = ['export function total(items) {', '  let sum = 0;', '  for (const item of items) sum += item;', '  return twice();', '  function twice() { return sum * 2; }', '}', ''].join('\n');
+    const blocks = sourceCut(source, 'twice.js', 'presence')?.blocks ?? [];
+    const continuation = blocks.find(({ kind }) => kind === 'continuation')!;
+    const fn = blocks.find(({ kind }) => kind === 'function')!;
+    const answer = switchedText('twice.js', source, [{ span: continuation, operator: 'skipped', on: 'on(0)' }, { span: fn, operator: 'returnsNothing', on: 'on(1)' }], EXTREME.thrown);
+
+    expect(answer.made).toEqual(['it declares a name the code after it may read, so it cannot be skipped behind a switch', true]);
+  });
+});

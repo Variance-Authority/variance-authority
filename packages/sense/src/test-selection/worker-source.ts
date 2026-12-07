@@ -292,6 +292,11 @@ const phases = (file) => ({
 });
 
 const caseScope = () => globalThis[Symbol.for('variance-authority.test-selection.cases')];
+// The breaks \`variance proves\` names for this run, when it names any: required
+// before any test file loads, so a break a file reaches as it loads is heard.
+const breaks = globalThis.process?.env?.VARIANCE_AUTHORITY_BREAKS
+  ? createRequire(${JSON.stringify(HERE)})('./case-breaks.cjs').caseBreaks()
+  : undefined;
 // The declaration path under the file, which is what a reader recognises a
 // case by. The runner's own \`test.id\` is unique and is carried beside it,
 // because it is positional and moves when a case is inserted above. The
@@ -332,6 +337,7 @@ export default class extends VitestTestRunner {
       if (names !== undefined) skipCut(file, new Set(names), skipped);
     }
     if (skipped.length > 0) await this.onTaskUpdate?.(skipped, []);
+    breaks?.collected(files, testName);
   }
 
   async onBeforeRunSuite(suite) {
@@ -372,13 +378,22 @@ export default class extends VitestTestRunner {
   // \`onFinished\` callbacks, which run once its \`afterEach\` hooks are done.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
+    breaks?.begin(test, options);
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();
     (test.onFinished ??= []).push(() => scope.leave());
   }
 
+  // Before the runner reads how the attempt ended: a break's failure is the
+  // break's, and the case runs its next attempt as it ran its first.
+  async onAfterRetryTask(test, options) {
+    breaks?.end(test, options);
+    await super.onAfterRetryTask?.(test, options);
+  }
+
   runTask(test) {
+    if (breaks?.vacant() === true) return undefined;
     const fn = getFn(test);
     if (!fn) throw new Error('variance-authority: Vitest gave a task with no function');
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];

@@ -18,6 +18,7 @@ describe('protectionText', () => {
       regionCount: 1,
       canary: 'its run was still going at the deadline',
       pastCap: 1,
+      repeated: 0,
       runs: 1,
       took: { record: 100, verify: 400 },
     };
@@ -27,7 +28,7 @@ describe('protectionText', () => {
       '',
       '  src/a.ts:1-3  function  returns nothing  1/5 noticed; 1 hung, 1 not reached, 1 not judged; survived: two',
       '  src/a.ts:1-3  function  throws  not broken: the command could not be started',
-      '  1 more break not tried: one ask runs at most 20, fewest other tests first',
+      '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '',
       'The canary said nothing, so no survivor is vouched for: its run was still going at the deadline.',
       '',
@@ -40,7 +41,7 @@ describe('protectionText', () => {
   });
 
   it('names the asked test, and no source when every file the test entered was asked', () => {
-    const protection: Protection = { file: 'test/a.test.ts', test: 'adds', tests: 1, left: [], regions: [{ region, operator: 'returnsNothing', verdicts: new Map([['adds', 'noticed']]), stops: new Map() }], regionCount: 1, pastCap: 0, runs: 1, took: { record: 0, verify: 0 } };
+    const protection: Protection = { file: 'test/a.test.ts', test: 'adds', tests: 1, left: [], regions: [{ region, operator: 'returnsNothing', verdicts: new Map([['adds', 'noticed']]), stops: new Map() }], regionCount: 1, pastCap: 0, repeated: 0, runs: 1, took: { record: 0, verify: 0 } };
 
     expect(protectionText(protection, 20).split('\n').slice(0, 3)).toEqual(['test/a.test.ts  adds  1 test, 1 region, 1 run in 0.0 s', '', '  src/a.ts:1-3  function  returns nothing  1/1 noticed']);
   });
@@ -48,8 +49,19 @@ describe('protectionText', () => {
   it('counts how the tests that noticed a break stopped, the most first, leaving out a test whose record does not say, and counting together the stops past the hows it names', () => {
     const stops = new Map<string, Stop>([['a', { at: 'test/b.test.ts:9' }], ['b', 'onBreak'], ['c', { at: 'test/a.test.ts:4' }], ['d', { at: 'test/a.test.ts:4' }], ['e', 'timedOut'], ['f', 'onBreak'], ['g', { at: 'test/a.test.ts:4' }]]);
     const verdicts = new Map([...stops.keys(), 'h'].map((name) => [name, 'noticed'] as const));
-    const protection: Protection = { file: 'test/a.test.ts', tests: 8, left: [], regions: [{ region, operator: 'throws', verdicts, stops }], regionCount: 1, pastCap: 0, runs: 1, took: { record: 0, verify: 0 } };
+    const protection: Protection = { file: 'test/a.test.ts', tests: 8, left: [], regions: [{ region, operator: 'throws', verdicts, stops }], regionCount: 1, pastCap: 0, repeated: 0, runs: 1, took: { record: 0, verify: 0 } };
 
     expect(protectionText(protection, 20).split('\n')[2]).toBe('  src/a.ts:1-3  function  throws  8/8 noticed: 3 at test/a.test.ts:4, 2 on the break, 1 at test/b.test.ts:9, and 1 more');
+  });
+
+  it('counts the breaks one run judged apart from those that took a run of their own, and leaves the runs out when none did', () => {
+    const answer = (repeated: number, runs: number): string | undefined =>
+      protectionText({ file: 'test/a.test.ts', tests: 1, left: [], regions: [], regionCount: 1, pastCap: 0, repeated, runs, took: { record: 200, verify: 1500 } }, 20).split('\n')[0];
+
+    expect([answer(42, 2), answer(1, 1), answer(3, 0)]).toEqual([
+      'test/a.test.ts  1 test, 1 region, 42 breaks in one run and 2 in runs of their own, 1.7 s',
+      'test/a.test.ts  1 test, 1 region, 1 break in one run and 1 in a run of its own, 1.7 s',
+      'test/a.test.ts  1 test, 1 region, 3 breaks in one run, 1.7 s',
+    ]);
   });
 });
