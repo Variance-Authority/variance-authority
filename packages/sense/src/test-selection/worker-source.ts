@@ -15,7 +15,6 @@
 
 import { vitestCutSource } from './case-cut.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
-import { ASSERTIONS } from './attempts-record.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
 import type { InstrumentMode } from '../instrument/index.js';
@@ -127,12 +126,25 @@ ${caseWriterSource(caseDirectory)}});`;
 }
 
 /**
- * The key a page puts its file's journal under, on the file task's `meta`.
+ * The key everything the seam leaves on a task's `meta` goes under: a page's
+ * journal on its file's, and on a case's its tape and how many assertions
+ * each of its tries ran.
  *
  * Named for the package rather than for the job, because `meta` is one
  * namespace shared with the project's own tests and every other reporter's.
  */
 export const BROWSER_JOURNAL = 'varianceAuthority';
+
+/**
+ * Each attempt's assertion count, as the seam left them on a case's `meta`
+ * in the order its tries ran: an empty slot is a try nobody counted. None when
+ * the tries counted are not the attempts the runner reported, one to one.
+ */
+export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
+  const left = ((meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as { readonly assertions?: unknown } | undefined)
+    ?.assertions;
+  return Array.isArray(left) && left.length === attempts ? left : undefined;
+}
 
 /** What a page that tapes adds to the setup module: the tape's script, and the runner's hooks that hand each case's tape over. */
 export interface PageStorySource {
@@ -371,19 +383,24 @@ export default class extends VitestTestRunner {
   // An attempt is its hooks as well as its body, and Eyes hands a journal over
   // in \`afterEach\`: the scope attends the case from here until the test's
   // \`onFinished\` callbacks, which run once its \`afterEach\` hooks are done.
-  // Those callbacks also read how many assertions the try ran, from the expect
-  // it ran them on, into the test's meta by retry and repeat, which the
-  // reporter reads for each attempt.
+  //
+  // Each try also leaves how many assertions it ran, read where Vitest's own
+  // \`onAfterTryTask\` reads them: the context's own expect if the try used it,
+  // or the shared one. The shared one starts again at every try and the
+  // context's own counts on across them, so a try's count is what it added.
+  // A concurrent case on the shared one counts its neighbours' too, and its
+  // slot stays empty.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
-    if (options !== undefined) {
-      const at = options.retry + ':' + options.repeats;
-      (test.onFinished ??= []).push(() => {
-        const expect = test.context?._local ? test.context.expect : globalThis[Symbol.for('expect-global')];
-        const calls = expect?.getState?.().assertionCalls;
-        if (typeof calls === 'number') ((test.meta ??= {})[${JSON.stringify(ASSERTIONS)}] ??= {})[at] = calls;
-      });
-    }
+    const counts = (((test.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
+    const slot = counts.push(null) - 1;
+    const base = test.context?._local ? test.context.expect.getState().assertionCalls : 0;
+    (test.onFinished ??= []).push(() => {
+      const local = test.context?._local === true;
+      if (test.concurrent && !local) return;
+      const calls = (local ? test.context.expect : globalThis[Symbol.for('expect-global')])?.getState?.().assertionCalls;
+      if (typeof calls === 'number') counts[slot] = calls - base;
+    });
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();

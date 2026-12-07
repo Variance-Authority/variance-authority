@@ -12,6 +12,7 @@
 
 import { CASE_SCOPE } from './cases.js';
 import { scopeGlobalsSource } from './precondition-source.js';
+import { BROWSER_JOURNAL } from './worker-source.js';
 
 /** The realm key {@link CASE_SCOPE} is, as the generated source has to spell it. */
 const CASE_SCOPE_KEY = Symbol.keyFor(CASE_SCOPE) ?? '';
@@ -92,18 +93,35 @@ ${scopeGlobalsSource(holders)}`;
  * attended. The attempt's `onTestFinished` callbacks run once its `afterEach`
  * hooks are done, which is where the bracket closes.
  *
+ * Each attempt also leaves how many assertions it ran on the case's meta, as
+ * Rstest's own check of `expect.assertions` reads them: every attempt gets a
+ * fresh context and starts the shared expect again, and a case that is not
+ * concurrent counts both. A concurrent case counts only its context's own,
+ * which no neighbour shares, and leaves its slot empty when it used none.
+ *
  * @param api Source for the object that holds `beforeEach`.
  */
 export function attendingSource(api: string): string {
   return `
 {
   const attended = globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})];
-  if (typeof attended?.begin === 'function') {
-    ${api}.beforeEach((context) => {
+  const shared = globalThis[Symbol.for('expect-global')];
+  ${api}.beforeEach((context) => {
+    if (typeof attended?.begin === 'function') {
       attended.begin();
       context.onTestFinished(() => attended.leave());
+    }
+    const meta = context.task?.meta;
+    if (meta === undefined) return;
+    const counts = ((meta[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
+    const slot = counts.push(null) - 1;
+    const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
+    context.onTestFinished(() => {
+      const own = context._useLocalExpect === true ? context.expect.getState().assertionCalls : undefined;
+      const calls = concurrent ? own : shared?.getState?.().assertionCalls;
+      if (typeof calls === 'number') counts[slot] = calls + (concurrent ? 0 : own ?? 0);
     });
-  }
+  });
 }
 `;
 }

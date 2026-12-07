@@ -62,3 +62,21 @@ it('is skipped', (context) => {
   total([1]);
   context.skip();
 });
+
+// Its first try asserts on the context's own expect and fails; its second
+// asserts nothing and passes.
+it('asserts on its own expect and then passes without', { retry: 1 }, ({ expect }) => {
+  if (attempt('own') === 1) expect(total([1])).toBe(2);
+});
+
+// Two cases at once: the shared expect counts both, the context's own only its case.
+it.concurrent('asserts on the shared expect beside another', async () => {
+  expect(total([1])).toBe(1);
+  await new Promise((settle) => setTimeout(settle, 20));
+});
+
+it.concurrent('asserts on its own expect beside another', async ({ expect }) => {
+  await new Promise((settle) => setTimeout(settle, 10));
+  expect(total([1])).toBe(1);
+  expect(total([2])).toBe(2);
+});

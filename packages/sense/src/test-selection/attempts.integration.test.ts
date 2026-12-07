@@ -29,9 +29,12 @@ interface Runner {
   readonly timed: boolean;
   /** Whether a case can skip once it runs: one declared skipped never runs, so the record has no row of it. */
   readonly skips: boolean;
-  /** Which attempts the runner counts the assertions of, and the name of the case whose `afterEach` failed once. */
-  readonly counted: { readonly attempts: 'each' | 'last' | 'none'; readonly hooked: string };
+  /** Which attempts the runner counts the assertions of, and the name of the case whose `afterEach` failed once, where it has one. */
+  readonly counted: { readonly attempts: 'each' | 'last'; readonly hooked?: string };
 }
+
+const own = { 'asserts on its own expect and then passes without': ['failed', 'passed'] };
+const beside = ['asserts on the shared expect beside another', 'asserts on its own expect beside another'];
 
 const stopped = {
   'answers late and then passes': ['failed', 'passed'],
@@ -47,6 +50,7 @@ const runners: Readonly<Record<'vitest' | 'jest' | 'rstest', Runner>> = {
       'fails softly and then passes': ['failed', 'passed'],
       'hooked > fails in afterEach and then passes': ['failed', 'passed'],
       'fails and then skips': ['failed', 'skipped'],
+      ...own,
     },
     timed: true,
     skips: true,
@@ -66,10 +70,10 @@ const runners: Readonly<Record<'vitest' | 'jest' | 'rstest', Runner>> = {
   },
   rstest: {
     args: (fixture) => [bin('@rstest/core/bin/rstest.js'), 'run', '-c', resolve(fixture, 'rstest.config.mjs')],
-    ended: stopped,
+    ended: { ...stopped, ...own },
     timed: false,
     skips: true,
-    counted: { attempts: 'none', hooked: '' },
+    counted: { attempts: 'each' },
   },
 };
 
@@ -114,7 +118,14 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
   });
 
   it('keeps the one end of a case that ran once, and no row of a name two declarations share', () => {
-    const once = ['runs once', 'passes without asserting', 'waits for the late answer', 'fails', ...(runner.skips ? ['is skipped'] : [])];
+    const once = [
+      'runs once',
+      'passes without asserting',
+      'waits for the late answer',
+      'fails',
+      ...(runner.skips ? ['is skipped'] : []),
+      ...(runner.counted.attempts === 'each' ? beside : []),
+    ];
     for (const name of once.slice(0, 3)) expect(rowsOf(name).map(({ attempt, ended }) => [attempt, ended]), name).toEqual([[1, 'passed']]);
     const named = new Set([...Object.keys(runner.ended), ...once].flatMap((name) => rowsOf(name)));
     expect(attempts!.filter((row) => !named.has(row))).toEqual([]);
@@ -135,11 +146,14 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
 
   it('counts the assertions of each attempt its runner counted, a pass that ran none as zero, and leaves the count absent where nobody counted', () => {
     const counts = (name: string) => rowsOf(name).map((row) => row.assertions);
-    if (runner.counted.attempts === 'none') {
-      expect(attempts!.filter((row) => row.assertions !== undefined)).toEqual([]);
-      return;
-    }
     expect({ once: counts('runs once'), none: counts('passes without asserting') }).toEqual({ once: [1], none: [0] });
-    expect(counts(runner.counted.hooked)).toEqual(runner.counted.attempts === 'each' ? [1, 1] : [undefined, 1]);
+    const { attempts: which, hooked } = runner.counted;
+    if (hooked !== undefined) expect(counts(hooked)).toEqual(which === 'each' ? [1, 1] : [undefined, 1]);
+  });
+
+  it.runIf(runner.counted.attempts === 'each')('counts a try on its own expect apart from the tries before it, and no concurrent case on the shared one', () => {
+    const counts = (name: string) => rowsOf(name).map((row) => row.assertions);
+    expect({ own: counts(Object.keys(own)[0]!), shared: counts(beside[0]!), beside: counts(beside[1]!) })
+      .toEqual({ own: [1, 0], shared: [undefined], beside: [2] });
   });
 });

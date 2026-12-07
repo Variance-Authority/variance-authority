@@ -12,7 +12,7 @@ export interface JestAttempts {
   readonly invocations?: number;
   readonly failureMessages?: readonly string[] | null;
   readonly retryReasons?: readonly string[];
-  /** Jest 29.4 and newer: the assertions of the last invocation that passed. */
+  /** The assertions of the last invocation that passed. */
   readonly numPassingAsserts?: number;
 }
 

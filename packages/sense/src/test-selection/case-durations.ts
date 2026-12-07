@@ -16,10 +16,11 @@
  * of the two it is, so neither is timed: fall back, never fake.
  */
 
-import { ASSERTIONS, observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
+import { observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
 import { limitAcross } from './execution-set-columns.js';
 import type { ReportedModule, RunnerTask } from './finished-files.js';
 import { projectPath } from './instrumented-modules.js';
+import { countsLeft } from './worker-source.js';
 
 /** One case a runner reported at the end of a run. */
 export interface FinishedCase {
@@ -156,8 +157,6 @@ export interface VitestAttempt {
   readonly state: string;
   readonly errors?: readonly Failure[] | undefined;
   readonly duration?: number;
-  readonly retryIndex?: number;
-  readonly repeatIndex?: number;
 }
 
 /**
@@ -165,18 +164,17 @@ export interface VitestAttempt {
  * duration, a repeat counted as an attempt like a retry. An attempt its limit
  * stopped is `failed`, told apart only by its message. Absent from a Vitest
  * whose test case has no `attempts()`. Each attempt's assertion count is the
- * one the case runner left in the test's meta under its retry and repeat;
- * a project's own runner leaves none, and the count stays absent.
+ * one the case runner left on the test's meta; a project's own runner leaves
+ * none, and the count stays absent.
  */
 export function vitestAttempts(
   reported: Iterable<VitestAttempt> | undefined,
   meta?: object,
 ): readonly ObservedAttempt[] | undefined {
-  const counted = (meta as { readonly [ASSERTIONS]?: Readonly<Record<string, unknown>> } | undefined)?.[ASSERTIONS];
-  return reported === undefined
-    ? undefined
-    : [...reported].map((one, at) =>
-      observedAttempt(at + 1, one.state, one.errors?.[0], one.duration, counted?.[`${one.retryIndex}:${one.repeatIndex}`]));
+  if (reported === undefined) return undefined;
+  const attempts = [...reported];
+  const counts = countsLeft(meta, attempts.length);
+  return attempts.map((one, at) => observedAttempt(at + 1, one.state, one.errors?.[0], one.duration, counts?.[at]));
 }
 
 /** The cases of a module Vitest 3 or 4 reported, by the id its task carried. */

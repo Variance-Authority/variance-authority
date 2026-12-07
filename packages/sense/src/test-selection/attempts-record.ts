@@ -33,11 +33,11 @@ export interface RecordedAttempt {
   /** The nearest frame of that failure inside the checkout, as `path:line` from its root. */
   readonly frame?: string;
   /**
-   * How many assertions the attempt ran, as its runner counted them: `0` is a
-   * pass that checked nothing, and absent is an attempt nobody counted, never
-   * zero. Vitest counts each attempt's under the case runner this seam
-   * installs; Jest counts the assertions that passed of the last attempt
-   * alone, read only when that attempt passed.
+   * How many `expect` assertions the attempt ran, as its runner counted
+   * them: `0` is an attempt that ran none, and absent is one nobody counted,
+   * never zero. Vitest and Rstest count every attempt, failed soft assertions
+   * included, under the setup this seam installs; Jest counts the assertions
+   * that passed, of the last attempt alone and only when it passed.
    */
   readonly assertions?: number;
 }
@@ -50,16 +50,11 @@ export interface ObservedAttempt {
   readonly message?: string;
   /** The failure's stack, for {@link frameIn} to find the checkout's frame in. */
   readonly stack?: string;
+  /** How many assertions the attempt ran, where its runner counted them. */
   readonly assertions?: number;
 }
 
 /** A failure as a runner serialises it. Jest hands one string, message and stack together. */
-/**
- * The key of the test's meta where the Vitest case runner leaves each try's
- * assertion count, by \`<retry>:<repeat>\`, for the reporter to read.
- */
-export const ASSERTIONS = 'variance-authority.assertions';
-
 export type Failure = string | { readonly message?: unknown; readonly stack?: unknown } | null | undefined;
 
 /** One attempt out of a runner's report: what the report leaves out of it stays absent. */

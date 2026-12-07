@@ -69,7 +69,7 @@ fn attempt(laid: Laid) -> CaseAttempt {
         duration: laid.duration.and_then(|duration| duration.as_f64()),
         message: laid.message,
         frame: laid.frame,
-        assertions: laid.assertions.map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
+        assertions: laid.assertions.and_then(|count| u32::try_from(count).ok()),
     }
 }
 

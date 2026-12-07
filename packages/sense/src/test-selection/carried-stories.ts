@@ -39,7 +39,7 @@ afterEach(function () {
   const task = arguments[0]?.task;
   const story = execution.story?.();
   if (task === undefined || story === undefined) return;
-  (task.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] = { story };
+  ((task.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).story = story;
 });`;
 }
 
