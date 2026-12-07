@@ -1,22 +1,12 @@
 // compass: variance-authority.reach
 /**
- * Every break of a test file judged in a few runs, where the runner's seam can
- * repeat a case: each file is served once with all its breaks behind switches
- * (`switchedText`), the cases are split across as many runs as breaks may run
- * at once, and the runner's seam (Vitest's is `vitest-case-breaks.cts`, on
- * the switch `case-breaks.cts` installs) runs each planned case clean, then
- * once per break its clean attempt reached, that switch on alone, then clean
- * again, and says how each attempt ended. A break that attempts cannot judge
- * is left for a run of its own: one reached as its module loads or in a hook
- * outside any attempt, one a clean attempt reached and its break attempt did
- * not, or a skipped one, a case that failed clean or ended its closing attempt
- * otherwise than its first, a run stopped at its whole deadline, or a runner
- * without the seam. The seam is required in every Node process a run starts,
- * so a break a process the case starts reaches, where no attempt is open, is
- * one reached outside any. The first run goes alone until its seam says what it
- * planned, so a runner without the seam (Jest and Rstest have none yet) costs
- * one run that says nothing; once it says, the rest start whatever it planned,
- * since the cases it declined say nothing of the others'.
+ * Every break of a test file judged in a few shared runs: the file is served
+ * once with each break behind a switch (`switchedText`), its cases are split
+ * across as many runs as breaks go at once, and the runner's seam repeats each
+ * case once per break its clean attempt reached, that switch on alone, then
+ * clean again. A break the attempts cannot judge is left for a run of its own,
+ * as `judge` says. The first run goes alone until its seam says what it
+ * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
  */
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -116,7 +106,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let idleFor: number | undefined;
   let stopped = false;
   const shards: Shard[] = split.length === 0 ? [] : [start(0)];
-  // The rest start once the first run's seam says what it planned: until then, no line says the runner has the seam.
+  // The rest start once the first run's seam says what it planned, nothing included, since the cases it declined say nothing of the others': until then, no line says the runner has the seam.
   const rest = (shards[0]?.seamed ?? Promise.resolve(false)).then((seamed) => {
     if (seamed && !stopped) for (let at = 1; at < split.length; at++) shards.push(start(at));
   });
@@ -237,9 +227,13 @@ async function linesIn(out: string): Promise<Line[]> {
 
 /**
  * Each break's verdicts, test by test, or undefined when a run of its own must
- * judge it: some test it names has no attempt that says. A break one test hung
- * on hangs every test of it, as a run of its own that ran to its deadline says,
- * when the run went quiet under it and nothing but the clean attempt ran before.
+ * judge it: some test it names has no attempt that says, as for a break reached
+ * outside any attempt (as its module loads, in a hook, in a process the case
+ * starts), one a clean attempt reached and its break attempt did not, a skipped
+ * one, a case that failed clean or closed otherwise, or a run stopped at its
+ * whole deadline. A break one test hung on hangs every test of it, as a run
+ * of its own that ran to its deadline says, when the run went quiet under it
+ * and nothing but the clean attempt ran before.
  */
 function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
