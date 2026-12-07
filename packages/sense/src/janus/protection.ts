@@ -131,17 +131,14 @@ interface Plan {
 }
 
 /**
- * Break each region an asked test entered, every way the policy names for its
- * kind, under `command`, and judge every asked test that entered it by its own
- * record of that run. A region whose every entering test passed its last
- * recorded attempt with no assertion is predicted instead, and not broken.
- * Refused when
- * the record names no such test, or more than one suite recorded the one
- * asked or every test of the file; when it holds no region the asked tests
- * entered; when the checkout's configuration names a cache root the runs would
- * record into; when the command cannot start; when no asked test ends with
- * nothing broken; and when a test still passes with a file it entered made to
- * throw as it loads.
+ * Break each region an asked test entered under `command`, every way the
+ * policy names, and judge each entering test by its record of the run; a region
+ * every entering test last passed with no assertion is predicted, not broken.
+ * Refused when the record names no such test, or more than one suite recorded
+ * it or the file; when it holds no region they entered; when the configuration
+ * names a cache root the runs would record into; when the command cannot start;
+ * when no asked test ends with nothing broken; and when a test still passes
+ * with a file it entered made to throw as it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
