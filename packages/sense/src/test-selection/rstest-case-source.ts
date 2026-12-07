@@ -85,19 +85,8 @@ ${scopeGlobalsSource(holders)}`;
 
 /**
  * The attending bracket for a runner that has no runner to replace, as source:
- * the counterpart of `onBeforeTryTask` in `caseRunnerSource` in `worker-source.ts`.
- *
- * Rstest calls the root's `beforeEach` hooks at the start of every attempt,
- * retries included, and the setup module registers this one before any of the
- * project's, so a journal opened in the project's `beforeEach` is already
- * attended. The attempt's `onTestFinished` callbacks run once its `afterEach`
- * hooks are done, which is where the bracket closes.
- *
- * Each attempt also leaves how many assertions it ran on the case's meta, as
- * Rstest's own check of `expect.assertions` reads them: every attempt gets a
- * fresh context and starts the shared expect again, and a case that is not
- * concurrent counts both. A concurrent case counts only its context's own,
- * which no neighbour shares, and leaves its slot empty when it used none.
+ * the counterpart of `onBeforeTryTask` in `caseRunnerSource` in `worker-source.ts`,
+ * which also leaves how many assertions each attempt ran on the case's meta.
  *
  * @param api Source for the object that holds `beforeEach`.
  */
@@ -106,6 +95,11 @@ export function attendingSource(api: string): string {
 {
   const attended = globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})];
   const shared = globalThis[Symbol.for('expect-global')];
+  // Rstest calls the root's \`beforeEach\` hooks at the start of every attempt,
+  // retries included, and this one is registered before any of the project's,
+  // so a journal opened in theirs is already attended. The attempt's
+  // \`onTestFinished\` callbacks run once its \`afterEach\` hooks are done,
+  // which is where the bracket closes.
   ${api}.beforeEach((context) => {
     if (typeof attended?.begin === 'function') {
       attended.begin();
@@ -115,6 +109,11 @@ export function attendingSource(api: string): string {
     if (meta === undefined) return;
     const counts = ((meta[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
     const slot = counts.push(null) - 1;
+    // Counted as Rstest's own check of \`expect.assertions\` reads them: every
+    // attempt gets a fresh context and starts the shared expect again, and a
+    // case that is not concurrent counts both. A concurrent one counts only its
+    // context's own, which no neighbour shares, and leaves its slot empty when
+    // it used none.
     const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
     context.onTestFinished(() => {
       const own = context._useLocalExpect === true ? context.expect.getState().assertionCalls : undefined;
