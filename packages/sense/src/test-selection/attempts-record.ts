@@ -37,10 +37,11 @@ export interface RecordedAttempt {
    * How many `expect` assertions the attempt ran, as its runner counted
    * them: `0` is an attempt that ran none, and absent is one nobody counted,
    * never zero. Vitest and Rstest count each attempt, failed soft assertions
-   * and failure callbacks included, under the setup this seam installs, but
-   * not a concurrent case's, nor under Rstest one that took its context's
-   * `expect`, whose count is not the attempt's own; Jest counts the assertions
-   * that passed, of the last attempt alone and only when it passed.
+   * and what its finish and failure callbacks assert included, under the setup
+   * this seam installs, but not a concurrent case's, nor under Rstest one that
+   * took its context's `expect`, whose count is not the attempt's own; Jest
+   * counts the assertions that passed, of the last attempt alone and only when
+   * it passed.
    */
   readonly assertions?: number;
 }

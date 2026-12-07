@@ -92,3 +92,19 @@ it('asserts again once it failed', (context) => {
   });
   expect(total([1])).toBe(2);
 });
+
+// It passes, and a finish callback it registers asserts once more: both are the try's.
+it('asserts again once it passed', (context) => {
+  context.onTestFinished(() => {
+    expect(total([1])).toBe(1);
+  });
+  expect(total([1])).toBe(1);
+});
+
+// It fails on the shared expect, and its failure callback asserts on the context's own.
+it('fails and then asserts on its own expect', (context) => {
+  context.onTestFailed(() => {
+    context.expect(total([1])).toBe(1);
+  });
+  expect(total([1])).toBe(2);
+});
