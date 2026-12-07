@@ -142,6 +142,14 @@ fn reads_a_section_only_against_an_index_of_its_length_and_its_layout_as_kept() 
 }
 
 #[test]
+fn keeps_an_attempts_assertion_count_where_one_was_laid_and_leaves_it_absent_in_a_section_laid_before_counts() {
+    let rows = read_section(&section(r#"{"version":2,"cases":[[{"attempt":1,"ended":"passed","assertions":0},{"attempt":2,"ended":"passed"}]]}"#), 1).unwrap();
+    let counts: Vec<Option<u64>> = rows.iter().flatten().flatten().map(|row| row.assertions).collect();
+    assert_eq!(counts, vec![Some(0), None]);
+    assert_eq!(text(&encode(&rows).unwrap().unwrap()), "{\"version\":2,\"cases\":[[{\"attempt\":1,\"ended\":\"passed\",\"assertions\":0},{\"attempt\":2,\"ended\":\"passed\"}]]}\n");
+}
+
+#[test]
 fn refuses_a_section_that_decodes_past_the_layout_bound_for_its_cases() {
     let message = "x".repeat(bound(1));
     let long = section(&format!(r#"{{"version":2,"cases":[[{{"attempt":1,"ended":"failed","message":"{message}"}}]]}}"#));
