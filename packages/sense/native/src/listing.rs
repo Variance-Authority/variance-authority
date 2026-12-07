@@ -128,11 +128,12 @@ impl Listing {
     }
 
     /// The members whose names `directory`'s install links, spelled from
-    /// `root`: the root's own, and a workspace's beneath it.
-    pub(crate) fn links_at(&self, root: &Path, directory: &str) -> Option<Arc<Links>> {
+    /// `root`: the root's own, and a workspace's beneath it. `manifest` is
+    /// the bytes of the directory's `package.json` where the index holds them.
+    pub(crate) fn links_at(&self, root: &Path, directory: &str, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<Links>> {
         if directory.is_empty() { return Some(self.links(root)) }
         if let Some(held) = self.beneath.get(directory) { return held.clone() }
-        let links = Links::beneath(root, directory, self).map(Arc::new);
+        let links = Links::beneath(root, directory, self, manifest).map(Arc::new);
         self.beneath.entry(directory.to_owned()).or_insert(links).clone()
     }
 

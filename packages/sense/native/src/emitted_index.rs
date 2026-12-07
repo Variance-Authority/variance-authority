@@ -100,8 +100,14 @@ impl Links {
     /// listing's root; none where it declares no member list, the list is
     /// refused, or it is a member of the root's workspace, since no package
     /// manager nests one workspace in another.
-    pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing) -> Option<Self> {
+    pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Self> {
         if listing.spelled(&format!("{directory}/package.json")) != Some(Entry::File) || listing.links(root).directories.contains(directory) {
+            return None;
+        }
+        // Most manifests beneath the root declare no list: the index answers
+        // that, where reading the checkout would ask git for its configuration.
+        let declares = |bytes: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&bytes).ok().map(|value| value.get("workspaces").is_some());
+        if listing.spelled(&format!("{directory}/pnpm-workspace.yaml")) != Some(Entry::File) && manifest().and_then(declares) == Some(false) {
             return None;
         }
         let listed = members(&Tracked::new(&root.join(directory))).ok().filter(|listed| listed.workspaces)?;
@@ -178,7 +184,7 @@ impl Emitted {
             return Indexed::Known(Known::Absent, None);
         };
         let directory = directory.join("/");
-        let links = listing.links_at(root, &directory);
+        let links = listing.links_at(root, &directory, || self.blob(&root.join(&directory).join("package.json")));
         // Whether a name is a member, and where, is the member list's answer.
         self.saw_links(root, listing, &directory, links.as_deref());
         match links {
@@ -203,7 +209,7 @@ impl Emitted {
         let mut found = Vec::new();
         for depth in (0..=parts.len()).rev() {
             let at = parts[..depth].join("/");
-            let links = listing.links_at(root, &at);
+            let links = listing.links_at(root, &at, || self.blob(&root.join(&at).join("package.json")));
             self.saw_links(root, listing, &at, links.as_deref());
             if let Some(member) = links.as_deref().and_then(|links| links.names.get(name)) {
                 found.push(root.join(member));
