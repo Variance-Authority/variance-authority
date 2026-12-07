@@ -13,5 +13,6 @@ export default withTestSelection(
     root,
     test: { include: ['test/*.case.ts'], environment: 'node' },
   }),
-  { coverageFile, include: (file) => file.startsWith(source) },
+  // Two cases of one file run at once, which only the async context tells apart.
+  { coverageFile, continuations: true, include: (file) => file.startsWith(source) },
 );

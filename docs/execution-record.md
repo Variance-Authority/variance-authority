@@ -628,17 +628,20 @@ one row for each attempt the runner reported, in order, the one attempt of a
 case it ran once included, with how the attempt
 ended and, where the runner says them, how long it ran and, for an attempt that
 did not pass, the failure's message cut at five hundred characters and its
-nearest frame inside the checkout as `path:line`. Every field is the runner's
-own report of the attempt. Nothing watches the case's body, because a runner
-ends an attempt for reasons the body never sees: its limit, a soft assertion, a
-failing hook.
+nearest frame inside the checkout as `path:line`, and how many assertions the
+attempt ran, where its runner counted them. Every field but that count is the
+runner's own report of the attempt; the count is the runner's own `expect`'s:
+under Vitest and Rstest the assertions it ran, and under Jest those that passed.
+A pass that ran none reads `0`, and an attempt nobody counted holds no count. Nothing watches the
+case's body, because a runner ends an attempt for reasons the body never sees:
+its limit, a soft assertion, a failing hook.
 
-| Runner | How an attempt ended | Message and frame | Duration |
-|---|---|---|---|
-| Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt |
-| Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none |
-| Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none |
-| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` and `interrupted` kept as Playwright spells them | `testInfo.error`, unless the attempt passed | `testInfo.duration` |
+| Runner | How an attempt ended | Message and frame | Duration | Assertions |
+|---|---|---|---|---|
+| Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt | every attempt of a case that is not concurrent, under the case runner this package installs |
+| Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none | the last attempt, when it passed and is not `test.failing`; a concurrent case's can hold its neighbours' |
+| Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none | every attempt of a case that is not concurrent, unless that attempt took its context's `expect` |
+| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` and `interrupted` kept as Playwright spells them | `testInfo.error`, unless the attempt passed | `testInfo.duration` | none |
 
 A case declared skipped, with `it.skip` or `test.skip` outside its body, never
 runs and reaches nothing, so the case index has no row of it and the record

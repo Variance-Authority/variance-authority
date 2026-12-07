@@ -14,6 +14,8 @@
  */
 
 import { vitestCutSource } from './case-cut.js';
+import { assertionSlotSource } from './assertion-slot-source.js';
+import { META_KEY } from './meta-key.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
@@ -126,14 +128,6 @@ afterAll(async () => {
 ${caseWriterSource(caseDirectory)}});`;
 }
 
-/**
- * The key a page puts its file's journal under, on the file task's `meta`.
- *
- * Named for the package rather than for the job, because `meta` is one
- * namespace shared with the project's own tests and every other reporter's.
- */
-export const BROWSER_JOURNAL = 'varianceAuthority';
-
 /** What a page that tapes adds to the setup module: the tape's script, and the runner's hooks that hand each case's tape over. */
 export interface PageStorySource {
   readonly tape: string;
@@ -175,7 +169,7 @@ afterAll(function () {
   const file = [...arguments].find((task) =>
     typeof task?.filepath === 'string' && (task.type === 'suite' || typeof task.meta === 'object'));
   if (file === undefined) return;
-  (file.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] = { loaded, ran: execution.drain().modules };
+  (file.meta ??= {})[${JSON.stringify(META_KEY)}] = { loaded, ran: execution.drain().modules };
 });
 `;
 }
@@ -317,6 +311,9 @@ const caseKey = (test) => {
 // runs for. A \`beforeAll\` or an \`afterAll\` runs for no one case, and a call
 // in one throws, as a call while the file collects does.
 const WRAPPED = Symbol('variance-authority.wrapped-hook');
+// Each try's count is filled again once its failure callbacks ran, which Vitest runs after its \`onFinished\` ones.
+const counted = new WeakMap();
+${assertionSlotSource()}
 const hookAt = (kind, depth, args) => {
   if (kind === 'afterEach') return { kind: 'after' };
   if (kind !== 'beforeEach') {
@@ -378,9 +375,26 @@ export default class extends VitestTestRunner {
   // An attempt is its hooks as well as its body, and Eyes hands a journal over
   // in \`afterEach\`: the scope attends the case from here until the test's
   // \`onFinished\` callbacks, which run once its \`afterEach\` hooks are done.
+  //
+  // Each try also leaves how many assertions it ran: the shared expect, which
+  // starts again at every try, and what the try added to the context's own,
+  // which counts on across them. A concurrent case shares the shared one with
+  // its neighbours, and its own misses what a helper asserts on the shared
+  // one, so neither is its count and its slot stays empty.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
     breaks?.begin(test, options);
+    const fill = openAssertionSlot(test.meta ??= {});
+    const own = () => (test.context?._local === true ? test.context.expect.getState().assertionCalls : 0);
+    const base = own();
+    const count = () => {
+      if (test.concurrent) return;
+      const calls = globalThis[Symbol.for('expect-global')]?.getState?.().assertionCalls;
+      const added = own();
+      if (typeof calls === 'number' && typeof added === 'number') fill(calls + added - base);
+    };
+    (test.onFinished ??= []).push(count);
+    counted.set(test, count);
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();
@@ -388,10 +402,13 @@ export default class extends VitestTestRunner {
   }
 
   // Before the runner reads how the attempt ended: a break's failure is the
-  // break's, and the case runs its next attempt as it ran its first.
+  // break's, and the case runs its next attempt as it ran its first. The
+  // try's count is filled again after, once its failure callbacks ran.
   async onAfterRetryTask(test, options) {
     breaks?.end(test, options);
     await super.onAfterRetryTask?.(test, options);
+    counted.get(test)?.();
+    counted.delete(test);
   }
 
   // After every attempt of the case and the hooks around each, whose teardown

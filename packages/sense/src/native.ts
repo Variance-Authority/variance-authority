@@ -153,6 +153,7 @@ export interface NativeCaseAttempt {
   duration?: number | null;
   message?: string | null;
   frame?: string | null;
+  assertions?: number | null;
 }
 
 /** One run of an attempts lay: its section over its own index, and the cases it ran. */

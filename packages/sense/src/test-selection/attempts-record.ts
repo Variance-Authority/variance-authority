@@ -10,6 +10,7 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
+import { META_KEY } from './meta-key.js';
 
 /** How one attempt of one case ended. */
 export interface RecordedAttempt {
@@ -32,6 +33,17 @@ export interface RecordedAttempt {
   readonly message?: string;
   /** The nearest frame of that failure inside the checkout, as `path:line` from its root. */
   readonly frame?: string;
+  /**
+   * How many `expect` assertions the attempt ran, as its runner counted
+   * them: `0` is an attempt that ran none, and absent is one nobody counted,
+   * never zero. Vitest and Rstest count each attempt, failed soft assertions
+   * and what its finish and failure callbacks assert included, under the setup
+   * this seam installs, but not a concurrent case's, nor under Rstest one that
+   * took its context's `expect`, whose count is not the attempt's own; Jest
+   * counts the assertions that passed, of the last attempt alone and only when
+   * it passed.
+   */
+  readonly assertions?: number;
 }
 
 /** One attempt as a producer hands it over, before the run has named the case. */
@@ -42,13 +54,18 @@ export interface ObservedAttempt {
   readonly message?: string;
   /** The failure's stack, for {@link frameIn} to find the checkout's frame in. */
   readonly stack?: string;
+  /** How many assertions the attempt ran, where its runner counted them. */
+  readonly assertions?: number;
 }
 
 /** A failure as a runner serialises it. Jest hands one string, message and stack together. */
 export type Failure = string | { readonly message?: unknown; readonly stack?: unknown } | null | undefined;
 
+/** The largest count the native section lays: it keeps a count in 32 bits. */
+const MOST = 0xffff_ffff;
+
 /** One attempt out of a runner's report: what the report leaves out of it stays absent. */
-export function observedAttempt(attempt: number, ended: string, failure?: Failure, duration?: unknown): ObservedAttempt {
+export function observedAttempt(attempt: number, ended: string, failure?: Failure, duration?: unknown, assertions?: unknown): ObservedAttempt {
   const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
   const stack = typeof failure === 'string' ? failure : text(failure?.stack);
   const lines = typeof failure === 'string' ? failure.split('\n') : [];
@@ -61,7 +78,19 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
     ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? { duration: Math.round(duration) } : {}),
     ...(message === undefined ? {} : { message }),
     ...(stack === undefined ? {} : { stack }),
+    ...(Number.isInteger(assertions) && (assertions as number) >= 0 && (assertions as number) <= MOST ? { assertions: assertions as number } : {}),
   };
+}
+
+/**
+ * Each attempt's assertion count, as the seam left them on a case's `meta`
+ * in the order its tries ran: an empty slot is a try nobody counted. None when
+ * the tries counted are not the attempts the runner reported, one to one.
+ */
+export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
+  const left = ((meta as Record<string, unknown> | undefined)?.[META_KEY] as { readonly assertions?: unknown } | undefined)
+    ?.assertions;
+  return Array.isArray(left) && left.length === attempts ? left : undefined;
 }
 
 /**
@@ -106,7 +135,7 @@ function onDisk(url: string): string {
 
 /** One attempt as the record keeps it: its message without colour and cut, its stack as the checkout's frame. */
 export function recordedAttempt(caseId: string, observed: ObservedAttempt, root: string | undefined): RecordedAttempt {
-  const { attempt, ended, duration } = observed;
+  const { attempt, ended, duration, assertions } = observed;
   // A runner colours an assertion's message for a terminal.
   // eslint-disable-next-line no-control-regex
   const message = observed.message?.replace(/\u001b\[[0-9;]*m/gu, '').trimEnd().slice(0, MESSAGE);
@@ -118,6 +147,7 @@ export function recordedAttempt(caseId: string, observed: ObservedAttempt, root:
     ...(duration === undefined ? {} : { duration }),
     ...(message === undefined || message === '' ? {} : { message }),
     ...(frame === undefined ? {} : { frame }),
+    ...(assertions === undefined ? {} : { assertions }),
   };
 }
 
