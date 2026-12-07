@@ -9,9 +9,9 @@
  * pseudo-tested code (Niedermayr, Juergens & Wagner, CSED 2016; Descartes, ASE
  * 2018): the record chooses the regions, so no coverage pass runs first, and
  * nothing is written to the checkout or its record. Every break is tried
- * first in one run, each behind a switch and each case repeated once per break
- * it entered (`repeated.ts`), where the runner's seam can repeat a case; a
- * break that run cannot judge gets a run of its own, however many tests
+ * first in a few shared runs, each behind a switch and each case repeated once
+ * per break it entered (`repeated.ts`), where the runner's seam can repeat a
+ * case; a break those runs cannot judge gets a run of its own, however many tests
  * entered it, where asking each test apart costs one per break per test.
  * Before any such run, a canary — a file the tests entered, made to throw as it
  * loads — shows whether a failure reaches the record at all.
@@ -29,7 +29,7 @@ import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-lay
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
-import { repeatedRun, type RepeatedVerdict } from './repeated.js';
+import { repeatedRun, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
 
 /** One break of a region, and what each asked test that entered it did under it. */
@@ -62,9 +62,9 @@ export interface Protection {
   readonly canary?: string;
   /** How many more breaks of the regions the asked tests entered there were once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
-  /** How many breaks were judged in the one run that repeats each case per break. */
+  /** How many breaks were judged in the shared runs that repeat each case per break. */
   readonly repeated: number;
-  /** Runs of the command, one per break that run did not judge: the unbroken ones, the one that repeats cases and the canary not counted. */
+  /** Runs of the command, one per break the shared runs did not judge: the unbroken ones, the shared ones and the canary not counted. */
   readonly runs: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
@@ -91,7 +91,7 @@ export interface ProtectionAsk {
 /** What the canary appends to a file: a throw as it loads, which any test that imports the file fails on. */
 const CANARY = "throw new Error('variance proves: canary');";
 
-/** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. */
+/** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. The runs that repeat cases are split as wide. */
 const CONCURRENCY = 4;
 
 interface Entering extends Asked {
@@ -220,8 +220,9 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const verifyStart = performance.now();
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
-  const repeating = repeatedRun(ran, scratch, root, file, plans.map(({ row, cut, block }) => ({ path: cut.path, source: cut.source, span: block, operator: row.operator!, tests: [...row.each.tests.keys()] })), policy);
+  let repeating: Repeating | undefined;
   try {
+    repeating = repeatedRun(ran, scratch, root, file, plans.map(({ row, cut, block }) => ({ path: cut.path, source: cut.source, span: block, operator: row.operator!, tests: [...row.each.tests.keys()] })), policy, CONCURRENCY);
     const everyTest = [...new Map(plans.flatMap(({ row }) => [...row.each.tests])).entries()];
     const width = Math.min(CONCURRENCY, plans.length);
     const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, width);
@@ -287,8 +288,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     }));
   } finally {
     // The run that repeats cases is over before its scratch goes, however this ended.
-    repeating.stop();
-    await repeating.judged(new Set()).catch(() => undefined);
+    repeating?.stop();
+    await repeating?.judged(new Set()).catch(() => undefined);
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);

@@ -126,6 +126,10 @@ interface Insertion {
  * code as written, and every line stands where the recording placed it: a
  * function returns or throws `thrown` first thing, a branch's condition is
  * taken, and a branch, continuation or handler is skipped, when its switch is on.
+ * Not `breakText`'s form: a switch is a branch of its own, so the cut of the
+ * switched text keys the regions apart from the record, and only a run whose
+ * switch says what it reached can read it. A run of its own reads the broken
+ * region by the record's key, which `breakText` keeps.
  */
 export function switchedText(path: string, source: string, switched: readonly SwitchedBreak[], thrown: string): { text: string; made: readonly (string | true)[] } {
   const program = parseSync(path, source).program;

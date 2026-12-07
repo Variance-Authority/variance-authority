@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import seam from './case-breaks.cjs';
 
-type Task = { type: string; name: string; tasks?: Task[]; concurrent?: boolean; repeats?: number; filepath?: string; result?: { state?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined } };
+type Task = { type: string; name: string; tasks?: Task[]; concurrent?: boolean; repeats?: number; filepath?: string; result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined } };
 
 const on = (id: number): boolean => (globalThis as unknown as Record<symbol, ((id: number) => boolean) | undefined>)[Symbol.for(seam.SWITCH)]!(id);
 let dir: string;
@@ -24,8 +24,8 @@ async function planned(cases: Record<string, number[]>, tests: Task[]) {
   await writeFile(file, '');
   await writeFile(join(dir, 'plan.json'), JSON.stringify({ file, out: dir, cases }));
   const hooks = seam.caseBreaks({ [seam.PLAN_VARIABLE]: join(dir, 'plan.json') })!;
-  hooks.collected([{ type: 'suite', name: '', filepath: file, tasks: tests }], (task) => (task as Task).name);
-  return hooks;
+  const shut = hooks.collected([{ type: 'suite', name: '', filepath: file, tasks: tests }], (task) => (task as Task).name);
+  return Object.assign(hooks, { unplanned: shut.map(({ unplanned }) => [...unplanned]) });
 }
 
 /** Every line the hooks wrote, in order. */
@@ -40,14 +40,15 @@ describe('caseBreaks', () => {
     expect((globalThis as unknown as Record<symbol, unknown>)[Symbol.for(seam.SWITCH)]).toBeUndefined();
   });
 
-  it('repeats a planned case once per break, and leaves a concurrent case and an unplanned one as they are', async () => {
+  it('repeats a planned case once per break and once to close on, leaves a concurrent case as it is, and names an unplanned one to skip', async () => {
     const tests: Task[] = [{ type: 'test', name: 'one' }, { type: 'test', name: 'two', concurrent: true }, { type: 'test', name: 'three' }];
-    await planned({ one: [0, 1], two: [0] }, tests);
+    const hooks = await planned({ one: [0, 1], two: [0] }, tests);
 
-    expect(tests.map(({ repeats }) => repeats)).toEqual([2, undefined, undefined]);
+    expect(tests.map(({ repeats }) => repeats)).toEqual([3, undefined, undefined]);
+    expect(hooks.unplanned).toEqual([['three']]);
   });
 
-  it('runs a case clean, then once with each break its clean attempt reached on alone, says how each ended, and leaves a break\'s failure out of the result', async () => {
+  it('runs a case clean, then once with each break its clean attempt reached on alone, then clean again, says how each ended, and leaves a break\'s failure out of the result', async () => {
     const test: Task = { type: 'test', name: 'one' };
     const hooks = await planned({ one: [0, 1, 2] }, [test]);
     // Reached as the module loads, before any attempt.
@@ -69,12 +70,18 @@ describe('caseBreaks', () => {
     test.result = { state: 'pass' };
     hooks.end(test, { repeats: 2 });
 
-    // The third break was never reached clean, so the last attempt runs nothing.
+    // The third break was never reached clean, so the case closes clean at once, and its last attempt runs nothing.
     hooks.begin(test, { retry: 0, repeats: 3 });
-    expect(hooks.vacant()).toBe(true);
+    expect(hooks.vacant()).toBe(false);
+    const closing = [on(0), on(1)];
+    test.result = { state: 'pass' };
     hooks.end(test, { repeats: 3 });
+    hooks.begin(test, { retry: 0, repeats: 4 });
+    expect(hooks.vacant()).toBe(true);
+    hooks.end(test, { repeats: 4 });
 
     expect(reached).toEqual([true, false]);
+    expect(closing).toEqual([false, false]);
     expect(kept).toEqual({ state: 'pass', errors: undefined });
     expect(await lines()).toEqual([
       { outside: 2 },
@@ -83,7 +90,28 @@ describe('caseBreaks', () => {
       { name: 'one', repeat: 1, break: 0, reached: true, failed: true, message: 'broke', stack: 'at a.test.ts:3' },
       { name: 'one', repeat: 2, break: 1, begun: true },
       { name: 'one', repeat: 2, break: 1, reached: false, failed: false },
+      { name: 'one', repeat: 3, control: true, hit: [0, 1], failed: false },
     ]);
+  });
+
+  it('says a break attempt the test skipped was skipped, and runs the next attempt as the first ran', async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0] }, [test]);
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    on(0);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    on(0);
+    test.result = { state: 'skip', pending: true, note: 'not here' };
+    hooks.end(test, { repeats: 1 });
+
+    expect(test.result).toEqual({ state: 'pass', errors: undefined });
+    expect((await lines()).at(-1)).toEqual({ name: 'one', repeat: 1, break: 0, reached: true, failed: false, skipped: true });
+  });
+
+  it('reads back the lines it wrote, and none cut short', () => {
+    expect(seam.linesOf('{"outside":1}\n{"name":"one","rep')).toEqual([{ outside: 1 }]);
   });
 
   it('tries no break on a case that failed clean', async () => {

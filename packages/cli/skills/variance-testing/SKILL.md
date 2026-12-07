@@ -445,14 +445,17 @@ region the record says a test of the file entered every way its kind allows:
 a function returns nothing, and throws; a branch is skipped, and taken always,
 its condition made `true` or `false`; a continuation or handler is skipped.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
-regions of one source file; the two compose. Under Vitest one run tries every
-break: the file is served with each break behind a switch of its own, and each
-test that entered a break is repeated in that run once per break its attempt
-with nothing broken reached, with that switch on alone. A break that run cannot
-judge gets a run of its own, fewest other tests first, up to 20 breaks: one
-reached as its module loads or in a hook outside any test, one whose test
-failed with nothing broken, every break of a file whose tests run `concurrent`,
-and every break under a runner without that seam. A run of its own serves every
+regions of one source file; the two compose. Under Vitest the breaks share a few
+runs: the file is served with each break behind a switch of its own, its tests
+are split across as many runs as go at once, and each test that entered a
+break is repeated in its run once per break its attempt with nothing broken
+reached, with that switch on alone, then once more with nothing broken. A break
+those runs cannot judge gets a run of its own, fewest other tests first, up to
+20 breaks: one reached as its module loads or in a hook outside any test, one
+whose test failed or was skipped with nothing broken or ended its last attempt
+otherwise than its first, one its test did not reach with the switch on, every
+break of a file whose tests run `concurrent`, and every break under a runner
+without that seam. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing
 broken goes as wide, and a test that stops in only some of its copies is left

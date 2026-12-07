@@ -58,7 +58,7 @@ async function proves(file: string, source: string): Promise<string[]> {
 const rowsOf = (answer: readonly string[]): string[] => answer.map((line) => line.replaceAll(`${fixture}/`, '').replace(/(,| in) [\d.]+ s$/, ''));
 
 describe('variance proves under Vitest', () => {
-  it('judges every break a case reached in one run, and the one its module reaches as it loads in a run of its own', async () => {
+  it('judges every break a case reached in shared runs, and the one its module reaches as it loads in a run of its own', async () => {
     const answer = rowsOf(await proves('test/many.case.ts', 'src/many.ts'));
     const first = Array.from({ length: 20 }, (_, at) => {
       const head = `  src/many.ts:${at + 2}  function f${String(at).padStart(2, '0')}`;
@@ -71,7 +71,7 @@ describe('variance proves under Vitest', () => {
     expect(answer.join('\n')).not.toContain('not tried');
     // Each row is what a run of its own per break gives.
     expect(answer.slice(0, 6)).toEqual([
-      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in one run and 2 in runs of their own',
+      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in shared runs and 2 in runs of their own',
       '',
       '  src/many.ts:22  function f20  returns nothing  0/1 noticed; survived: calls every function and reads nothing',
       '  src/many.ts:22  function f20  throws  1/1 noticed: 1 on the break',
@@ -81,17 +81,24 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(6, 46)).toEqual(first);
   }, 300_000);
 
-  it('names a break a case hung on in the one run as hung, and gives each break that run never reached a run of its own', async () => {
+  it('names a break a case hung on as hung, judges the other case\'s breaks in a run apart from it, and gives the break the hung run never reached a run of its own', async () => {
     const answer = rowsOf(await proves('test/loop.case.ts', 'src/loop.ts'));
 
     expect(answer.slice(0, 6)).toEqual([
-      'test/loop.case.ts  in src/loop.ts  2 tests, 2 regions, 1 break in one run and 3 in runs of their own',
+      'test/loop.case.ts  in src/loop.ts  2 tests, 2 regions, 3 breaks in shared runs and 1 in a run of its own',
       '',
       '  src/loop.ts:2  function step  returns nothing  0/1 noticed; 1 hung',
       '  src/loop.ts:2  function step  throws  1/1 noticed: 1 on the break',
       '  src/loop.ts:3  function label  returns nothing  1/1 noticed: 1 at test/loop.case.ts:11',
       '  src/loop.ts:3  function label  throws  1/1 noticed: 1 on the break',
     ]);
+  }, 300_000);
+
+  it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
+    const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
+
+    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 noticed; survived: remembers its first call and doubles without reading it');
+    expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
   }, 300_000);
 
   it('gives each break of a file whose cases run at once a run of its own', async () => {

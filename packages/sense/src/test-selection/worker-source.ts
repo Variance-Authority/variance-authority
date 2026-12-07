@@ -17,6 +17,7 @@ import { vitestCutSource } from './case-cut.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
+import caseBreaks from './case-breaks.cjs';
 import type { InstrumentMode } from '../instrument/index.js';
 
 /**
@@ -294,7 +295,7 @@ const phases = (file) => ({
 const caseScope = () => globalThis[Symbol.for('variance-authority.test-selection.cases')];
 // The breaks \`variance proves\` names for this run, when it names any: required
 // before any test file loads, so a break a file reaches as it loads is heard.
-const breaks = globalThis.process?.env?.VARIANCE_AUTHORITY_BREAKS
+const breaks = globalThis.process?.env?.[${JSON.stringify(caseBreaks.PLAN_VARIABLE)}]
   ? createRequire(${JSON.stringify(HERE)})('./case-breaks.cjs').caseBreaks()
   : undefined;
 // The declaration path under the file, which is what a reader recognises a
@@ -336,8 +337,9 @@ export default class extends VitestTestRunner {
       const names = cutOf(file.filepath);
       if (names !== undefined) skipCut(file, new Set(names), skipped);
     }
+    // A test the breaks plan nothing for here is skipped as a cut skips it: another run tries it, or no break needs it.
+    for (const { file, unplanned } of breaks?.collected(files, testName) ?? []) skipCut(file, unplanned, skipped);
     if (skipped.length > 0) await this.onTaskUpdate?.(skipped, []);
-    breaks?.collected(files, testName);
   }
 
   async onBeforeRunSuite(suite) {

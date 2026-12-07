@@ -4,8 +4,11 @@
  * a file with every planned break behind a switch, and names in the
  * environment which breaks each case is to be tried with. Each planned case
  * runs once clean, then once per break its clean attempt reached, that break's
- * switch on for that attempt alone; what each attempt did goes out as one line
- * of JSON as it ends, so a run stopped halfway still says what it got to.
+ * switch on for that attempt alone, then clean again, so a case that carries
+ * what one attempt left into the next is told apart. What each attempt did
+ * goes out as one line of JSON as it ends, so a run stopped halfway still says
+ * what it got to, and `linesOf` reads them back. A test of the file the plan
+ * names no break for is skipped: another run tries it, or no break needs it.
  *
  * CommonJS for the reason `case-owner.cts` is: the Vitest runner module this
  * package generates requires it, and nothing there is transformed. Without the
@@ -30,12 +33,17 @@ interface BreakPlan {
   readonly cases: Readonly<Record<string, readonly number[]>>;
 }
 
-/** One line the runner writes. */
+/**
+ * One line the runner writes: a break reached outside any attempt, a break
+ * attempt begun, a clean attempt, the first or the closing `control` one, with
+ * the breaks it hit, and a break attempt ended. `skipped` is an attempt the
+ * test skipped itself.
+ */
 type AttemptLine =
   | { readonly outside: number }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
-  | { readonly name: string; readonly repeat: 0; readonly hit: readonly number[]; readonly failed: boolean }
-  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly message?: string; readonly stack?: string };
+  | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
+  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly message?: string; readonly stack?: string };
 
 /** A test as the runner hands it here: only what is read. */
 interface Task {
@@ -47,7 +55,7 @@ interface Task {
   /** A file task's own path. */
   readonly filepath?: string;
   readonly file?: { readonly filepath?: string };
-  readonly result?: { state?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined };
+  readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined };
 }
 
 /** One planned case in this worker: its breaks in plan order, what its clean attempt hit, and how far it got. */
@@ -57,11 +65,14 @@ interface Planned {
   hit?: ReadonlySet<number>;
   cleanFailed?: boolean;
   tried: number;
+  /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
+  broken: boolean;
+  controlled: boolean;
 }
 
-/** The attempt running now: clean, one break's, one that runs nothing, or one this file does not judge. */
+/** The attempt running now: clean, first or closing, one break's, one that runs nothing, or one this file does not judge. */
 type Attempt =
-  | { readonly kind: 'clean'; readonly hit: Set<number>; readonly errors: number }
+  | { readonly kind: 'clean' | 'control'; readonly hit: Set<number>; readonly errors: number }
   | { readonly kind: 'break'; readonly id: number; reached: boolean; readonly errors: number }
   | { readonly kind: 'vacant' }
   | { readonly kind: 'other' };
@@ -86,7 +97,7 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
       outside.add(id);
       return false;
     }
-    if (attempt.kind === 'clean') attempt.hit.add(id);
+    if (attempt.kind === 'clean' || attempt.kind === 'control') attempt.hit.add(id);
     if (attempt.kind !== 'break' || attempt.id !== id) return false;
     attempt.reached = true;
     return true;
@@ -99,25 +110,37 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
     }
   };
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
+  const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
     /**
-     * Give each planned case a repeat per break. A concurrent case is left as it
-     * is, since one switch cannot tell two cases apart; so are a case expected to
-     * fail and one the project repeats itself.
+     * Give each planned case a repeat per break and one to close on. A
+     * concurrent case is left as it is, since one switch cannot tell two cases
+     * apart; so are a case expected to fail and one the project repeats itself.
+     * Gives, per file of the plan, the names of the tests it plans nothing for,
+     * for the runner to skip.
      */
-    collected(files: readonly Task[], testName: (task: Task) => string): void {
-      const visit = (task: Task): void => {
-        task.tasks?.forEach(visit);
-        if (task.type !== 'test' || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0) return;
-        const name = testName(task);
-        const breaks = plan.cases[name];
-        if (breaks === undefined || breaks.length === 0) return;
-        task.repeats = breaks.length;
-        planned.set(task, { name, breaks, tried: 0 });
-      };
-      for (const file of files) if (real(file.filepath) === plan.file) visit(file);
+    collected(files: readonly Task[], testName: (task: Task) => string): { readonly file: Task; readonly unplanned: ReadonlySet<string> }[] {
+      const shut: { file: Task; unplanned: Set<string> }[] = [];
+      for (const file of files) {
+        if (real(file.filepath) !== plan.file) continue;
+        const unplanned = new Set<string>();
+        const visit = (task: Task): void => {
+          task.tasks?.forEach(visit);
+          if (task.type !== 'test') return;
+          const name = testName(task);
+          const breaks = plan.cases[name];
+          if (breaks === undefined || breaks.length === 0) unplanned.add(name);
+          else if (task.concurrent !== true && task.fails !== true && (task.repeats ?? 0) === 0) {
+            task.repeats = breaks.length + 1;
+            planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          }
+        };
+        visit(file);
+        shut.push({ file, unplanned });
+      }
+      return shut;
     },
-    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached. */
+    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, then clean once more. */
     begin(test: Task, { retry, repeats }: { retry: number; repeats: number }): void {
       const own = planned.get(test);
       if (own === undefined || retry > 0) {
@@ -132,12 +155,18 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
         write({ name: own.name, repeat: repeats, break: id, begun: true });
+        own.broken = true;
         attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
+        return;
+      }
+      if (own.broken && !own.controlled) {
+        own.controlled = true;
+        attempt = { kind: 'control', hit: new Set(), errors: errorsOf(test) };
         return;
       }
       attempt = { kind: 'vacant' };
     },
-    /** Whether the attempt open now runs nothing: the clean attempt failed, or reached no break left. */
+    /** Whether the attempt open now runs nothing: the clean attempt failed, or no break or closing attempt is left. */
     vacant(): boolean {
       return attempt?.kind === 'vacant';
     },
@@ -148,15 +177,20 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
       attempt = undefined;
       if (own === undefined || ended === undefined) return;
       const result = test.result;
-      if (ended.kind === 'clean') {
+      if (ended.kind === 'clean' || ended.kind === 'control') {
         const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;
-        own.hit = ended.hit;
-        own.cleanFailed = failed;
-        write({ name: own.name, repeat: 0, hit: [...ended.hit], failed });
+        // A skip ends the case: the runner runs no later attempt of it.
+        const skipped = skippedIn(result);
+        if (ended.kind === 'clean') {
+          own.hit = ended.hit;
+          own.cleanFailed = failed || skipped;
+        }
+        write({ name: own.name, repeat: repeats, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) });
         return;
       }
       if (ended.kind !== 'break' || result === undefined) return;
       const failed = result.state === 'fail' || errorsOf(test) > ended.errors;
+      const skipped = skippedIn(result);
       const first = result.errors?.[ended.errors];
       const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
       const message = text(first?.message);
@@ -167,14 +201,32 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
         break: ended.id,
         reached: ended.reached,
         failed,
+        ...(skipped ? { skipped } : {}),
         ...(message === undefined ? {} : { message }),
         ...(stack === undefined ? {} : { stack }),
       });
+      // A skip under a break is the break's too, so the next attempt runs.
       result.errors?.splice(ended.errors);
       if (result.errors?.length === 0) result.errors = undefined;
       result.state = 'pass';
+      delete result.pending;
+      delete result.note;
     },
   };
 }
 
-export = { PLAN_VARIABLE, SWITCH, caseBreaks };
+/** The lines one file of them holds, in order; a line cut short by a stopped run says nothing. */
+function linesOf(text: string): AttemptLine[] {
+  const lines: AttemptLine[] = [];
+  for (const line of text.split('\n')) {
+    if (line === '') continue;
+    try {
+      lines.push(JSON.parse(line) as AttemptLine);
+    } catch {
+      // Cut short as the run was stopped.
+    }
+  }
+  return lines;
+}
+
+export = { PLAN_VARIABLE, SWITCH, caseBreaks, linesOf };

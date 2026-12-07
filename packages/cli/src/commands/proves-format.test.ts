@@ -59,9 +59,9 @@ describe('protectionText', () => {
       protectionText({ file: 'test/a.test.ts', tests: 1, left: [], regions: [], regionCount: 1, pastCap: 0, repeated, runs, took: { record: 200, verify: 1500 } }, 20).split('\n')[0];
 
     expect([answer(42, 2), answer(1, 1), answer(3, 0)]).toEqual([
-      'test/a.test.ts  1 test, 1 region, 42 breaks in one run and 2 in runs of their own, 1.7 s',
-      'test/a.test.ts  1 test, 1 region, 1 break in one run and 1 in a run of its own, 1.7 s',
-      'test/a.test.ts  1 test, 1 region, 3 breaks in one run, 1.7 s',
+      'test/a.test.ts  1 test, 1 region, 42 breaks in shared runs and 2 in runs of their own, 1.7 s',
+      'test/a.test.ts  1 test, 1 region, 1 break in shared runs and 1 in a run of its own, 1.7 s',
+      'test/a.test.ts  1 test, 1 region, 3 breaks in shared runs, 1.7 s',
     ]);
   });
 });

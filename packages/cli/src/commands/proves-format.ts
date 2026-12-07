@@ -47,8 +47,8 @@ function stopsText(stops: ReadonlyMap<string, Stop>): string {
  */
 export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, repeated, runs, took }: Protection, cap: number): string {
   const seconds = `${((took.record + took.verify) / 1000).toFixed(1)} s`;
-  // The breaks one run judged by repeating its cases, and the runs the rest took, one each.
-  const ran = repeated === 0 ? `${plural(runs, 'run')} in ${seconds}` : `${plural(repeated, 'break')} in one run${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}, ${seconds}`;
+  // The breaks the shared runs judged by repeating their cases, and the runs the rest took, one each.
+  const ran = repeated === 0 ? `${plural(runs, 'run')} in ${seconds}` : `${plural(repeated, 'break')} in shared runs${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}, ${seconds}`;
   const rows = regions.map(({ region, operator, verdicts, stops, unbroken }) => {
     const head = `  ${place(region)}${operator === undefined ? '' : `  ${BROKEN[operator]}`}`;
     if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;
