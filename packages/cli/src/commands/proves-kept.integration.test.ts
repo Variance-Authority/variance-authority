@@ -1,0 +1,93 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { EXIT_CLEAN } from '../exit.js';
+import { run } from './ask-packages.fixture.js';
+import { recorded, records, snapshot, SOURCES, useProvesEnvironment } from './proves.fixture.js';
+
+/** `variance proves` asked again: a verdict is kept by what its run read, and only a break whose reads changed runs again. */
+
+useProvesEnvironment();
+
+/** `command` behind a shell that appends one byte to `count` each time it starts, so a test can say how many times the command ran. */
+function counted(count: string, command: readonly string[]): string[] {
+  return ['sh', '-c', 'printf x >> "$0"; exec "$@"', count, ...command];
+}
+
+/** A fresh file the counted command appends to, and how many times it has run so far. */
+function counter(): { readonly file: string; readonly runs: () => number } {
+  const file = join(mkdtempSync(join(tmpdir(), 'va-proves-count-')), 'runs');
+  return { file, runs: () => (existsSync(file) ? readFileSync(file, 'utf8').length : 0) };
+}
+
+/** The answer's lines, the seconds it took left out. */
+const lines = (out: string): string[] => out.split('\n').map((line) => line.replace(/[\d.]+ s$/, 'N s'));
+
+/** Write `text` to `file` in `root`, commit it, and record the checkout again with `command`, as a person does between two asks. */
+function changed(root: string, file: string, text: string, command: readonly string[]): void {
+  writeFileSync(join(root, file), text);
+  const author = ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com'];
+  execFileSync('git', [...author, 'commit', '--quiet', '-am', `change ${file}`], { cwd: root, stdio: 'pipe' });
+  execFileSync(command[0]!, command.slice(1), { cwd: root, stdio: 'pipe' });
+}
+
+describe('variance proves, asked again', () => {
+  it('over files as they were, answers as it did, runs the command not once, and says it reused the verdicts', async () => {
+    const root = await recorded();
+    const count = counter();
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...counted(count.file, records('adds', 'test/total.check.mjs'))];
+    const first = await run(ask);
+    const ran = count.runs();
+    const before = snapshot(root);
+
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(count.runs()).toBe(ran);
+    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  1 test, 2 regions, 4 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('once one region\'s text changed, runs that region\'s breaks again and reuses the rest', async () => {
+    const root = await recorded();
+    const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right', 'test/right.check.mjs']] });
+    execFileSync(command[0]!, command.slice(1), { cwd: root, stdio: 'pipe' });
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'src/halves.mjs', SOURCES['src/halves.mjs']!.replace('return 2;', 'return 1 + 1;'), command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 2 runs, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+  });
+
+  it('once a region the test entered but that was not broken changed, runs the test\'s breaks again', async () => {
+    const root = await recorded();
+    const command = records('adds', 'test/total.check.mjs');
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/total.mjs', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'src/log.mjs', SOURCES['src/log.mjs']!.replace('line];', 'line, line];'), command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+    expect(lines(first.out)[0]).toBe('test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s');
+  });
+
+  it('once the test file changed, runs its breaks again', async () => {
+    const root = await recorded();
+    const command = records('adds', 'test/total.check.mjs');
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/total.mjs', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'test/total.check.mjs', `// Logs, and asserts only the total.\n${SOURCES['test/total.check.mjs']!}`, command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+  });
+});

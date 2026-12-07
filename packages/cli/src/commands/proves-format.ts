@@ -45,10 +45,14 @@ function stopsText(stops: ReadonlyMap<string, Stop>): string {
  * for a region that could not be broken any way. `cap` is how many breaks one
  * ask gives a run of their own, named where breaks were left untried.
  */
-export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, repeated, runs, took }: Protection, cap: number): string {
+export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, repeated, runs, reused, took }: Protection, cap: number): string {
   const seconds = `${((took.record + took.verify) / 1000).toFixed(1)} s`;
-  // The breaks the shared runs judged by repeating their cases, and the runs the rest took, one each.
-  const ran = repeated === 0 ? `${plural(runs, 'run')} in ${seconds}` : `${plural(repeated, 'break')} in shared runs${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}, ${seconds}`;
+  // The breaks the shared runs judged by repeating their cases, the runs the rest took, one each, and the breaks earlier asks' verdicts answered.
+  const shared = repeated === 0 ? [] : [`${plural(repeated, 'break')} in shared runs${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}`];
+  const own = repeated > 0 || (runs === 0 && reused > 0) ? [] : [plural(runs, 'run')];
+  const kept = reused === 0 ? [] : [`${plural(reused, 'break')} reused from earlier asks`];
+  const parts = [...shared, ...own, ...kept];
+  const ran = repeated === 0 && reused === 0 ? `${parts[0]} in ${seconds}` : `${parts.join(', ')}, ${seconds}`;
   const rows = regions.map(({ region, operator, verdicts, stops, unbroken }) => {
     const head = `  ${place(region)}${operator === undefined ? '' : `  ${BROKEN[operator]}`}`;
     if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;

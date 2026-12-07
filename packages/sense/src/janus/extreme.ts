@@ -96,6 +96,40 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
   }
 }
 
+/** One module a test entered in a run: the probes its record was cut by, and the identity of each source region it entered there, absent when one of them has no one identity, so only the whole text keys it. */
+export interface ModuleRead {
+  readonly module: string;
+  readonly mode?: WalkMode;
+  readonly regions?: readonly NonNullable<Asked['identity']>[];
+}
+
+/** What one run's own record, kept in `cacheRoot`, says the asked test read: each module it entered a region of. Undefined when the run recorded no such test, or its record does not read. */
+export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): ModuleRead[] | undefined {
+  try {
+    let reads: ModuleRead[] | undefined;
+    for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
+      if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
+      askCoverageFile(recording, (coverage) => {
+        const mode = instrumentModeOf(coverage.instrumentation);
+        const walked = mode === 'loads' ? undefined : mode;
+        for (const { file: module, regions } of ran.modules) {
+          const entered = regions.filter((region) => region.entered && region.source);
+          if (entered.length === 0) continue;
+          const blocks = recordedBlocks(coverage, module);
+          const identities = entered.map((region) => identityOf(coverage, blocks, region));
+          const whole = walked === undefined || identities.some((identity) => identity === undefined);
+          (reads ??= []).push({ module, ...(whole ? {} : { mode: walked, regions: identities as NonNullable<Asked['identity']>[] }) });
+        }
+      });
+      reads ??= [];
+    }
+    return reads;
+  } catch {
+    // A record that does not read says nothing of what the test read.
+    return undefined;
+  }
+}
+
 /** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */
 export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
   const suites = testsRan(root, file, name);

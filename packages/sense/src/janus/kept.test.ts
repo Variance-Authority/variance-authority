@@ -1,0 +1,56 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { EXTREME } from './extreme-policy.js';
+import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+
+/** A module whose top line one function reads, beside a function the test never enters. */
+const SOURCE = 'const RATE = 2;\nexport function used(n) {\n  return n * RATE;\n}\nexport function idle() {\n  return 0;\n}\n';
+
+let ask: KeptAsk;
+
+beforeEach(() => {
+  const root = mkdtempSync(join(tmpdir(), 'va-kept-'));
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-kept-cache-')));
+  mkdirSync(join(root, 'src'));
+  mkdirSync(join(root, 'test'));
+  writeFileSync(join(root, 'src/m.mjs'), SOURCE);
+  writeFileSync(join(root, 'test/m.check.mjs'), "import { used } from '../src/m.mjs';\nused(1);\n");
+  ask = { root, file: 'test/m.check.mjs', command: ['node', 'test/m.check.mjs'], cwd: root, policy: EXTREME };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** Keep one verdict of the test `t`, which entered the module and `used`, then edit the module and ask again for it. */
+async function keptAfter(edit: (root: string) => void) {
+  // A run that loads the module enters its own region, which holds the lines outside every function.
+  const entered = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!.rows.filter((row) => row.kind === 'module' || row.name === 'used');
+  const reads = [{ module: 'src/m.mjs', mode: 'presence' as const, regions: entered.map((row) => ({ key: regionKey(row), digest: row.digest! })) }];
+  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: 'onBreak' }] });
+  edit(ask.root);
+  return (await keptVerdicts(ask, ['t'])).verdict('k', 't');
+}
+
+describe('kept verdicts', () => {
+  it('answer from what was written, through the file the next ask reads', async () => {
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+  });
+
+  it('still answer once a region the test did not enter changed', async () => {
+    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')))).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+  });
+
+  it('answer nothing once a line outside every region changed, which runs as the module loads', async () => {
+    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('RATE = 2', 'RATE = 3')))).toBeUndefined();
+  });
+
+  it('answer nothing once a region the test entered changed, the test file changed, or a file it read is gone', async () => {
+    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE')))).toBeUndefined();
+    expect(await keptAfter((root) => writeFileSync(join(root, 'test/m.check.mjs'), 'used(2);\n'))).toBeUndefined();
+    expect(await keptAfter((root) => rmSync(join(root, 'src/m.mjs')))).toBeUndefined();
+  });
+});
