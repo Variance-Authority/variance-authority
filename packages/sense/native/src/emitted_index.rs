@@ -270,6 +270,14 @@ impl Emitted {
         through.then(|| self.indexed(path))
     }
 
+    /// Where a path a resolution landed on is on disk: from the index where
+    /// this view answers from it, else the disk's answer, noted.
+    pub(crate) fn canonical_if_present(&self, path: &Path) -> Option<PathBuf> {
+        if self.indexes { return oxc_resolver::FileSystem::canonicalize(self, path).ok() }
+        self.see(path, crate::publication_inputs::Look::Canonical);
+        std::fs::canonicalize(path).ok()
+    }
+
     /// This view with the configs read through the index as an import is
     /// resolved through it: oxc's own reading of a `tsconfig`, and the
     /// [`Configs`](crate::conditions::Configs) an `extends` is followed in.
