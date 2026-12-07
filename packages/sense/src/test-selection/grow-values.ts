@@ -20,6 +20,9 @@ export interface FunctionGuards {
   readonly generator: boolean;
 }
 
+/** The operators the addon reads a comparison by, with the parameter on its left. */
+export type Operator = '===' | '!==' | '==' | '!=' | '<' | '<=' | '>' | '>=';
+
 /** One test of a parameter in a function's text, as the addon reads it. */
 export interface ParameterGuard {
   /** The parameter's binding, however it is destructured. */
@@ -28,7 +31,8 @@ export interface ParameterGuard {
   readonly subject: 'value' | 'typeof' | 'length' | (string & {});
   /** As a condition, against `undefined` and `null` (`??`, `?.`), or against a literal. */
   readonly test: 'truthy' | 'nullish' | 'compare' | (string & {});
-  readonly operator?: string | null;
+  /** A comparison's; a truthiness or nullish test has none. */
+  readonly operator?: Operator | null;
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
   readonly line: number;
@@ -153,8 +157,7 @@ export function classOf(shown: string): string {
     const number = Number(shown);
     return number === 0 ? '0' : number < 0 ? 'neg' : 'num';
   }
-  const kind = /^ref\d+ (.+)$/.exec(shown)?.[1];
-  if (kind === undefined) return shown;
+  const kind = /^ref\d+ (.+)$/.exec(shown)?.[1] ?? shown;
   const length = /^Array\((\d+)\)$/.exec(kind)?.[1];
   if (length !== undefined) return length === '0' ? 'Array(0)' : length === '1' ? 'Array(1)' : 'Array(n)';
   if (kind.startsWith('function') || kind.startsWith('async ')) return 'function';
@@ -289,10 +292,13 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
     if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
     subject = (value as { readonly length?: unknown }).length;
   } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
-  if (guard.test === 'truthy') return subject ? 'truthy' : 'falsy';
-  if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
+  const operator = guard.operator;
+  if (operator == null) {
+    if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
+    return subject ? 'truthy' : 'falsy';
+  }
   try {
-    return String(compared(subject, guard.operator ?? '', guard.literal == null ? undefined : literalOf(guard.literal)));
+    return String(compared(subject, operator, guard.literal == null ? undefined : literalOf(guard.literal)));
   } catch {
     // A symbol put to `<`, or a bigint to a mixed `<` of no number, throws where the guard is.
     return 'throws';
@@ -304,7 +310,7 @@ function nullishEquality(guard: ParameterGuard): boolean {
   return (guard.literal === 'null' || guard.literal === 'undefined') && EQUALITY.has(guard.operator ?? '');
 }
 
-function compared(a: unknown, operator: string, b: unknown): boolean | undefined {
+function compared(a: unknown, operator: Operator, b: unknown): boolean {
   const [x, y] = [a as number, b as number];
   switch (operator) {
     case '===': return a === b;
@@ -317,7 +323,6 @@ function compared(a: unknown, operator: string, b: unknown): boolean | undefined
     case '<=': return x <= y;
     case '>': return x > y;
     case '>=': return x >= y;
-    default: return undefined;
   }
 }
 
