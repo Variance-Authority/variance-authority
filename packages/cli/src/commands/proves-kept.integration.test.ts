@@ -93,6 +93,19 @@ describe('variance proves, asked again', () => {
     expect(lines(first.out)[0]).toBe('test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s');
   });
 
+  it('once a line outside every region of a module the test loaded changed, runs the test\'s breaks again', async () => {
+    const root = await recorded();
+    const command = records('adds', 'test/total.check.mjs');
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/total.mjs', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'src/log.mjs', `globalThis.lines = ['loaded'];\n${SOURCES['src/log.mjs']!}`, command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+  });
+
   it('once a file the run ran under and entered no region of changed, runs the breaks of the tests it ran under again', async () => {
     const root = await recorded();
     const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right', 'test/right.check.mjs']] });

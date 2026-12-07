@@ -22,7 +22,7 @@ import type { TestRead } from './extreme.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
 
 /** Bumped when what a kept file holds changes shape, so an older one is read as none. */
-const VERSION = 2;
+const VERSION = 1;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {
@@ -31,7 +31,7 @@ interface KeptTest {
   readonly of: string;
 }
 
-/** A verdict a break's run gave, with how the test stopped under it, and the reads of the test it was given on. */
+/** A verdict a break's run gave, with how the test stopped under it. */
 export interface KeptVerdict {
   readonly verdict: Verdict;
   readonly stop?: Stop;

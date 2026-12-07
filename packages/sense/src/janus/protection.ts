@@ -257,14 +257,6 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     if (why === undefined) judged.add(each);
     else left.push(`${each}: ${why}`);
   });
-  if (!fresh && needed.every((tests) => tests.size === 0)) {
-    asKept();
-    settleKept();
-    canary = kept.canary;
-    // Every break answered from what was kept, so none is past the cap.
-    past = 0;
-    return answer(0, 0);
-  }
   const toRun = plans.flatMap((plan, id) => (needed[id]!.size > 0 ? [{ plan, id }] : []));
   let runs = 0;
   const verifyStart = performance.now();
