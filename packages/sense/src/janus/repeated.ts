@@ -3,7 +3,8 @@
  * Every break of a test file judged in a few runs, where the runner's seam can
  * repeat a case: each file is served once with all its breaks behind switches
  * (`switchedText`), the cases are split across as many runs as breaks may run
- * at once, and the seam (`case-breaks.cts`) runs each planned case clean, then
+ * at once, and the runner's seam (Vitest's is `vitest-case-breaks.cts`, on
+ * the switch `case-breaks.cts` installs) runs each planned case clean, then
  * once per break its clean attempt reached, that switch on alone, then clean
  * again, and says how each attempt ended. A break that attempts cannot judge
  * is left for a run of its own: one reached as its module loads or in a hook
@@ -12,17 +13,19 @@
  * otherwise than its first, a run stopped at its whole deadline, or a runner
  * without the seam. The seam is required in every Node process a run starts,
  * so a break a process the case starts reaches, where no attempt is open, is
- * one reached outside any. The first run goes alone until its seam says it planned a
- * case, so a runner without the seam (Jest and Rstest have none yet) and a file
- * whose cases all run at once cost one run that says nothing.
+ * one reached outside any. The first run goes alone until its seam says what it
+ * planned, so a runner without the seam (Jest and Rstest have none yet) costs
+ * one run that says nothing; once it says, the rest start whatever it planned,
+ * since the cases it declined say nothing of the others'.
  */
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { realpathSync, watch } from 'node:fs';
+import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codeUnitOrder } from '@variance-authority/core/segment';
+import { place } from '@variance-authority/core/shard';
 import caseBreaks from '../test-selection/case-breaks.cjs';
+import { physical } from '../physical.js';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
@@ -70,9 +73,9 @@ const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.m
 /** One line the seam writes, as `case-breaks.cts` reads it back. */
 type Line = ReturnType<typeof caseBreaks.linesOf>[number];
 
-/** One run of the split: whether its seam planned a case, what it said once over, or undefined when it says nothing, and how to set its quiet deadline and stop it. */
+/** One run of the split: whether its seam said what it planned, what it said once over, or undefined when it says nothing, and how to set its quiet deadline and stop it. */
 interface Shard {
-  readonly planned: Promise<boolean>;
+  readonly seamed: Promise<boolean>;
   readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean } | undefined>;
   idle(milliseconds: number): void;
   stop(): void;
@@ -103,19 +106,19 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   breaks.forEach(({ tests }, id) => {
     if (made[id]) for (const name of tests) cases.set(name, [...(cases.get(name) ?? []), id]);
   });
-  const real = Object.keys(served).length === 0 ? undefined : realOf(resolve(root, file));
-  const split = real === undefined ? [] : shardsOf(cases, width);
+  const real = physical(resolve(root, file));
+  const split = Object.keys(served).length === 0 ? [] : shardsOf(cases, width);
   const start = (at: number): Shard => {
-    const shard = shardRun(run, join(scratch, `breaks-${at}`), { file: real!, cases: Object.fromEntries(split[at]!) }, served, policy);
+    const shard = shardRun(run, join(scratch, `breaks-${at}`), { file: real, cases: Object.fromEntries(split[at]!) }, served, policy);
     if (idleFor !== undefined) shard.idle(idleFor);
     return shard;
   };
   let idleFor: number | undefined;
   let stopped = false;
   const shards: Shard[] = split.length === 0 ? [] : [start(0)];
-  // The rest start once the first run's seam planned a case: until then, no line says the runner has the seam.
-  const rest = (shards[0]?.planned ?? Promise.resolve(false)).then((planned) => {
-    if (planned && !stopped) for (let at = 1; at < split.length; at++) shards.push(start(at));
+  // The rest start once the first run's seam says what it planned: until then, no line says the runner has the seam.
+  const rest = (shards[0]?.seamed ?? Promise.resolve(false)).then((seamed) => {
+    if (seamed && !stopped) for (let at = 1; at < split.length; at++) shards.push(start(at));
   });
   return {
     idle: (milliseconds) => {
@@ -135,25 +138,13 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   };
 }
 
-/** The file's real path, or undefined when it is gone: the runs of their own say so. */
-function realOf(file: string): string | undefined {
-  try {
-    return realpathSync(file);
-  } catch {
-    return undefined;
-  }
-}
-
 /** The cases split into at most `width` parts with as near as may be as many attempts each, the cases with the most breaks placed first. */
 function shardsOf(cases: ReadonlyMap<string, readonly number[]>, width: number): Map<string, readonly number[]>[] {
-  const shards = Array.from({ length: Math.min(width, cases.size) }, () => ({ cases: new Map<string, readonly number[]>(), attempts: 0 }));
-  const heaviest = [...cases].sort(([a, one], [b, other]) => other.length - one.length || codeUnitOrder(a, b));
-  for (const [name, ids] of heaviest) {
-    const lightest = shards.reduce((least, each) => (each.attempts < least.attempts ? each : least));
-    lightest.cases.set(name, ids);
-    lightest.attempts += ids.length + 2;
-  }
-  return shards.map(({ cases: held }) => held);
+  const held = [...cases];
+  const { owner } = place(held.map(([key, ids]) => ({ key, costs: [ids.length + 2] })), Math.min(width, cases.size));
+  const shards = Array.from({ length: Math.min(width, cases.size) }, () => new Map<string, readonly number[]>());
+  held.forEach(([name, ids], at) => shards[owner[at]! - 1]!.set(name, ids));
+  return shards;
 }
 
 /**
@@ -169,10 +160,10 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   let over = false;
   let idled = false;
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  let plannedSaid: ((planned: boolean) => void) | undefined;
-  const planned = new Promise<boolean>((settle) => (plannedSaid = settle));
-  const heard = (planned: boolean): void => {
-    plannedSaid?.(planned);
+  let plannedSaid: ((seamed: boolean) => void) | undefined;
+  const seamed = new Promise<boolean>((settle) => (plannedSaid = settle));
+  const heard = (seam: boolean): void => {
+    plannedSaid?.(seam);
     plannedSaid = undefined;
   };
   // Read the lines on each change until the seam says how many cases it planned.
@@ -180,9 +171,10 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     rearm();
     if (plannedSaid !== undefined)
       void linesIn(out).then((lines) => {
-        const said = lines.find((line) => 'planned' in line);
-        if (said !== undefined) heard(said.planned > 0);
-      });
+        if (lines.some((line) => 'planned' in line)) heard(true);
+      })
+        // A read that fails is read again on the next change, and once the run is over.
+        .catch(() => undefined);
   };
   // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
@@ -217,13 +209,13 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
       over = true;
       clearTimeout(quiet);
       // A line the watcher had no time to read is still read here.
-      heard((await linesIn(out)).some((line) => 'planned' in line && line.planned > 0));
+      heard((await linesIn(out)).some((line) => 'planned' in line));
     }
   })();
   // Awaited by `judged`; until then a failure here is not unhandled.
   said.catch(() => undefined);
   return {
-    planned,
+    seamed,
     said,
     idle: (milliseconds) => {
       idleFor = milliseconds;

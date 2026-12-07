@@ -42,21 +42,21 @@ function runner(planned: number | undefined): { run: RepeatRun; runs: () => numb
 }
 
 describe('repeatedRun', () => {
-  it('starts the rest of the split once the first run says it planned a case', async () => {
-    const { run, runs } = runner(1);
-    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 4);
-
-    expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
-    expect(runs()).toBe(2);
-  });
-
-  it('runs once when the runner says nothing or plans nothing, and leaves every break to a run of its own', async () => {
-    for (const planned of [undefined, 0]) {
+  it('starts the rest of the split once the first run says what it planned, nothing included, since the cases it declined may not be the others\' kind', async () => {
+    for (const planned of [1, 0]) {
       const { run, runs } = runner(planned);
       const repeating = repeatedRun(run, join(root, `scratch-${planned}`), root, 'a.test.ts', breaks(), EXTREME, 4);
 
       expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
-      expect(runs()).toBe(1);
+      expect(runs()).toBe(2);
     }
+  });
+
+  it('runs once when the runner says nothing, and leaves every break to a run of its own', async () => {
+    const { run, runs } = runner(undefined);
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 4);
+
+    expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
+    expect(runs()).toBe(1);
   });
 });

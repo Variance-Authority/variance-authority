@@ -55,9 +55,9 @@ export const SOURCES: Record<string, string> = {
   'test/broken.check.mjs': 'process.exit(1);\n',
   // A test that waits on `ready`: emptied, it never returns true.
   'test/wait.check.mjs': "import { ready } from '../src/ready.mjs';\nwhile (!ready()) {}\n",
-  // A test that reads `ready` in its first runs, as many as its second argument says, and on every later one stalls before it reads anything.
+  // A test that reads `ready` in its first runs, as many as its second argument says, and on every later one stalls before it reads anything. A shared run, which the plan in its environment names, is not counted: it starts beside the unbroken runs, and which of them came third would decide which stalls.
   'test/stall.check.mjs':
-    "import { openSync } from 'node:fs';\nimport { join } from 'node:path';\nconst [dir, reads] = process.argv.slice(2);\nlet run = 0;\nfor (;; run += 1) {\n  try {\n    openSync(join(dir, String(run)), 'wx');\n    break;\n  } catch {}\n}\nif (run >= Number(reads)) setInterval(() => {}, 1000);\nelse await import('../src/ready.mjs');\n",
+    "import { openSync } from 'node:fs';\nimport { join } from 'node:path';\nconst [dir, reads] = process.argv.slice(2);\nlet run = 0;\nif (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) for (;; run += 1) {\n  try {\n    openSync(join(dir, String(run)), 'wx');\n    break;\n  } catch {}\n}\nif (run >= Number(reads)) setInterval(() => {}, 1000);\nelse await import('../src/ready.mjs');\n",
   // One more function than one ask breaks, each on its own line, and a test that calls them all.
   'src/many.mjs': MANY.map((name) => `export function ${name}() { return 0; }\n`).join(''),
   'test/many.check.mjs': `import * as many from '../src/many.mjs';\n${MANY.map((name) => `many.${name}();\n`).join('')}`,

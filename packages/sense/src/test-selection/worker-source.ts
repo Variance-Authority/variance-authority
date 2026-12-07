@@ -296,7 +296,7 @@ const caseScope = () => globalThis[Symbol.for('variance-authority.test-selection
 // The breaks \`variance proves\` names for this run, when it names any: required
 // before any test file loads, so a break a file reaches as it loads is heard.
 const breaks = globalThis.process?.env?.[${JSON.stringify(caseBreaks.PLAN_VARIABLE)}]
-  ? createRequire(${JSON.stringify(HERE)})('./case-breaks.cjs').caseBreaks()
+  ? createRequire(${JSON.stringify(HERE)})('./vitest-case-breaks.cjs').caseBreaks()
   : undefined;
 // The declaration path under the file, which is what a reader recognises a
 // case by. The runner's own \`test.id\` is unique and is carried beside it,
