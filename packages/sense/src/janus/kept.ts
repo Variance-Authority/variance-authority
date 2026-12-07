@@ -14,12 +14,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '../digest.js';
 import { instrumentationId } from '../instrument/identity.js';
-import type { WalkMode } from '../instrument/spliced.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
 import type { TestRead } from './extreme.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
+import type { RepeatedVerdict } from './repeated.js';
 
 /** Bumped when what a kept file holds changes shape, so an older one is read as none. */
 const VERSION = 1;
@@ -78,6 +78,53 @@ export function breakKey(file: string, identity: { readonly key: string; readonl
   return JSON.stringify([file, identity.key, identity.digest, digestString(text), operator]);
 }
 
+/** How an unbroken run left the asked tests: what a break may take, why each test, in the order asked, was left out of every verdict when it was, and what it read, for {@link keepVerdicts}. */
+export interface Unbroken {
+  readonly deadline: number;
+  readonly left: readonly (string | undefined)[];
+  readonly learnt: Learnt['tests'];
+}
+
+/** What the kept verdicts leave an ask to run. */
+export interface Reuse {
+  /** The unbroken run an earlier ask kept, when it still answers: every test's reads hold and one of them was judged. Absent, the unbroken runs run again. */
+  readonly unbroken?: Unbroken;
+  /** Each break's tests no kept verdict answers: one whose reads changed, one left out before when the unbroken runs run again, and a judged one with no verdict on it. */
+  readonly needed: readonly ReadonlySet<string>[];
+}
+
+/** What `kept` leaves to run of the asked `tests`, and of each break by its key and the tests that entered its region. */
+export function reuseOf(kept: Kept, tests: readonly string[], breaks: readonly { readonly key: string; readonly tests: readonly string[] }[]): Reuse {
+  const held = tests.map((each) => kept.holding.get(each));
+  const whole = kept.deadline !== undefined && held.every((each) => each !== undefined) && held.some((each) => each!.left === undefined);
+  const needed = breaks.map(({ key, tests: entered }) => new Set(entered.filter((each) => {
+    const test = kept.holding.get(each);
+    return test === undefined || (test.left === undefined ? kept.verdict(key, each) === undefined : !whole);
+  })));
+  return { ...(whole ? { unbroken: { deadline: kept.deadline!, left: held.map((each) => each!.left), learnt: new Map() } } : {}), needed };
+}
+
+/** The kept verdicts that answer a break for the tests a run judges and no run of this ask has to, with how each stopped. */
+export function keptAnswer(kept: Kept, key: string, tests: Iterable<string>, needed: ReadonlySet<string>, judged: ReadonlySet<string>): [Map<string, RepeatedVerdict>, Map<string, Stop>] {
+  const verdicts = new Map<string, RepeatedVerdict>();
+  const stops = new Map<string, Stop>();
+  for (const each of tests) {
+    const held = needed.has(each) || !judged.has(each) ? undefined : kept.verdict(key, each);
+    if (held !== undefined) verdicts.set(each, held.verdict);
+    if (held?.stop !== undefined) stops.set(each, held.stop);
+  }
+  return [verdicts, stops];
+}
+
+/** The verdicts a break's run gave that are worth keeping: those of the tests it was run for, save `hung`, which hangs on how long the run took and no read keys. */
+export function learnable(key: string, needed: ReadonlySet<string>, verdicts: ReadonlyMap<string, RepeatedVerdict>, stops: ReadonlyMap<string, Stop>): Learnt['verdicts'] {
+  return [...verdicts].flatMap(([test, verdict]) => {
+    if (!needed.has(test) || verdict === 'hung') return [];
+    const stop = stops.get(test);
+    return [{ key, test, verdict: verdict as Verdict, ...(stop === undefined ? {} : { stop }) }];
+  });
+}
+
 /** The verdicts an earlier ask of `ask` kept for `tests`, each answering only while what its test read holds. */
 export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Promise<Kept> {
   const store = await storeOf(ask);
@@ -108,8 +155,13 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
   const store = await storeOf(ask);
   const tests: Record<string, KeptTest> = { ...store?.tests };
   for (const [test, { reads, left }] of learnt.tests) {
-    if (reads === undefined) delete tests[test];
-    else tests[test] = { reads, ...(left === undefined ? {} : { left }), of: readsDigest(reads) };
+    if (reads === undefined) {
+      delete tests[test];
+      continue;
+    }
+    // The digest naming the reads: a module its regions key by those regions, so an edit to a region the test did not enter leaves the name, and every other file by its text's digest.
+    const of = digestString(JSON.stringify([reads.preconditions, reads.modules.map(({ digests, ...read }) => (read.regions === undefined ? { ...read, digests } : read))]));
+    tests[test] = { reads, ...(left === undefined ? {} : { left }), of };
   }
   const verdicts: Record<string, Record<string, KeptVerdict & { of: string }>> = {};
   for (const [key, byTest] of Object.entries(store?.verdicts ?? {})) {
@@ -121,11 +173,6 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
   }
   const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), tests, verdicts };
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
-}
-
-/** The digest naming what a test read: a module its regions key by those regions, so an edit to a region it did not enter leaves the name, and every other file by its text's digest. */
-function readsDigest({ preconditions, modules }: TestRead): string {
-  return digestString(JSON.stringify([preconditions, modules.map(({ digests, ...read }) => (read.regions === undefined ? { ...read, digests } : read))]));
 }
 
 /** One file per ask, apart for each probe recipe, since a recipe cuts its own regions and its runs record under its own identity. */
@@ -160,14 +207,10 @@ async function holds(root: string, { preconditions, modules }: TestRead, files: 
     if (text === undefined) return false;
     if (read.digests.every((each) => each === digestString(text))) continue;
     if (read.regions === undefined || read.mode === undefined) return false;
-    const held = heldIn(text, join(root, read.module), read.mode);
-    if (held === undefined || read.regions.some(({ key, digest }) => !held.has(`${key}\0${digest}`))) return false;
+    // Each source region of the file cut as the record's probes cut it: the module's own holds its lines outside every other.
+    const cut = sourceCut(text, join(root, read.module), read.mode);
+    const held = new Set(cut?.rows.filter((row) => row.source).map((row) => `${regionKey(row)}\0${row.digest}`));
+    if (cut === undefined || read.regions.some(({ key, digest }) => !held.has(`${key}\0${digest}`))) return false;
   }
   return true;
-}
-
-/** The identity of each source region of a file cut as the record's probes cut it: the module's own region holds its lines outside every other. */
-function heldIn(text: string, path: string, mode: WalkMode): ReadonlySet<string> | undefined {
-  const cut = sourceCut(text, path, mode);
-  return cut === undefined ? undefined : new Set(cut.rows.filter((row) => row.source).map((row) => `${regionKey(row)}\0${row.digest}`));
 }

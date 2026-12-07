@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+import { keepVerdicts, keptVerdicts, reuseOf, type Kept, type KeptAsk } from './kept.js';
 
 /** A module whose top line one function reads, beside a function the test never enters. */
 const SOURCE = 'const RATE = 2;\nexport function used(n) {\n  return n * RATE;\n}\nexport function idle() {\n  return 0;\n}\n';
@@ -83,5 +83,27 @@ describe('kept verdicts', () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: 'onBreak' });
     await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
+  });
+});
+
+describe('what kept verdicts leave an ask to run', () => {
+  /** Tests `a`, judged with a verdict on break `x` alone, and `b`, left out of every verdict, both still reading what they read. */
+  const kept = (deadline: number | undefined, holding: Kept['holding']): Kept =>
+    ({ ...(deadline === undefined ? {} : { deadline }), holding, verdict: (key, test) => (key === 'x' && test === 'a' ? { verdict: 'noticed' } : undefined) });
+  const both = new Map([['a', {}], ['b', { left: 'it stops' }]]);
+  const breaks = [{ key: 'x', tests: ['a', 'b'] }, { key: 'y', tests: ['a'] }];
+
+  it('is the break no verdict answers, with the unbroken run kept, while every test still reads what it read', () => {
+    expect(reuseOf(kept(40, both), ['a', 'b'], breaks)).toEqual({
+      unbroken: { deadline: 40, left: [undefined, 'it stops'], learnt: new Map() },
+      needed: [new Set(), new Set(['a'])],
+    });
+  });
+
+  it('is the unbroken runs again and the tests left out before, once a test reads otherwise, or every test was left out, or nothing was kept', () => {
+    const fresh = { needed: [new Set(['b']), new Set(['a'])] };
+    expect(reuseOf(kept(40, new Map([['a', {}]])), ['a', 'b'], breaks)).toEqual(fresh);
+    expect(reuseOf(kept(40, new Map([['a', { left: 'it stops' }], ['b', { left: 'it stops' }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
+    expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual({ needed: [new Set(['b']), new Set(['a'])] });
   });
 });
