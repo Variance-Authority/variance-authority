@@ -98,7 +98,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let idleFor = Number.POSITIVE_INFINITY;
   let over = false;
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  // A deadline that names a case that never ended: each line the seam writes starts it again, and it stops the run.
+  // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
     clearTimeout(quiet);
     if (!over && Number.isFinite(idleFor)) quiet = setTimeout(() => controller.abort(), idleFor);
