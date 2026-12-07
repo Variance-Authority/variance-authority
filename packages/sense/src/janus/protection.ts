@@ -308,18 +308,17 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
  */
 function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: { test: NativeJourneyCase; regions: Asked[] }[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, name, broken);
+    const entered = enteredRegions(root, file, [name], broken)[0]!;
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
   const tests: { test: NativeJourneyCase; regions: Asked[] }[] = [];
   const left: string[] = [];
-  for (const each of names) {
-    const entered = enteredRegions(root, file, each, broken);
-    if ('refused' in entered) left.push(`${each}: ${entered.refused}`);
+  enteredRegions(root, file, names, broken).forEach((entered, at) => {
+    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
     else tests.push(entered);
-  }
+  });
   return { tests, left };
 }
 

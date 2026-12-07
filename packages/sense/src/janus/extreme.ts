@@ -11,7 +11,7 @@ import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { testsRan } from '../journeys.js';
+import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanRegion } from '../native-journeys.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
@@ -96,30 +96,43 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
   }
 }
 
-/** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */
-export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
-  const suites = testsRan(root, file, name);
-  const named = suites.filter((suite) => suite.ran.test != null);
-  const test = named[0]?.ran.test;
-  if (test == null) return { refused: suites.map((suite) => suite.ran.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' };
-  if (named.length > 1) return { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' };
-  const regions = new Map<string, Asked>();
-  for (const { ran, recording } of named) {
+/**
+ * The source regions each asked test entered in every suite that recorded it,
+ * once each, fewest other tests first: one answer to a name, in the order
+ * asked, every suite's recording read once for them all.
+ */
+export function enteredRegions(root: string, file: string, names: readonly (string | undefined)[], broken: ReadonlySet<string>): ({ test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal)[] {
+  const suites = eachTestRan(root, file, names);
+  const answers = names.map((_, at): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal | undefined => {
+    const named = suites.filter((suite) => suite.ran[at]!.test != null);
+    if (named.length === 0) return { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' };
+    if (named.length > 1) return { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' };
+    return undefined;
+  });
+  for (const { ran, recording } of suites) {
+    const asked = names.flatMap((_, at) => (answers[at] === undefined && ran[at]!.test != null ? [at] : []));
+    if (asked.length === 0) continue;
     askCoverageFile(recording, (coverage) => {
       const mode = instrumentModeOf(coverage.instrumentation);
       const walked = mode === 'loads' ? undefined : mode;
-      for (const { file: module, regions: ranRegions } of ran.modules) {
-        const blocks = recordedBlocks(coverage, module);
-        for (const region of ranRegions.filter((region) => breakable(region, broken))) {
-          const identity = identityOf(coverage, blocks, region);
-          const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
-          const held = regions.get(key);
-          if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
+      const blocksOf = new Map<string, number[]>();
+      for (const at of asked) {
+        const regions = new Map<string, Asked>();
+        for (const { file: module, regions: ranRegions } of ran[at]!.modules) {
+          const blocks = blocksOf.get(module) ?? recordedBlocks(coverage, module);
+          blocksOf.set(module, blocks);
+          for (const region of ranRegions.filter((region) => breakable(region, broken))) {
+            const identity = identityOf(coverage, blocks, region);
+            const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
+            const held = regions.get(key);
+            if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
+          }
         }
+        answers[at] = { test: ran[at]!.test!, regions: [...regions.values()].sort(askedOrder) };
       }
     });
   }
-  return { test, regions: [...regions.values()].sort(askedOrder) };
+  return answers.map((answer) => answer!);
 }
 
 /** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */
