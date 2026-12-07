@@ -577,7 +577,8 @@ the record says ran the function. Each value is read as a class:
 
 The candidates no case handed are:
 - the rest of each handed class's family;
-- the literals the function compares a parameter with;
+- the literals the function compares a parameter with, and the number just
+  across a number that `<`, `<=`, `>` or `>=` compares it with;
 - `undefined` and `null`.
 
 Each candidate is put to the function's guards on its parameters:
