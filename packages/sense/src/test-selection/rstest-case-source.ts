@@ -109,16 +109,16 @@ export function attendingSource(api: string): string {
     if (meta === undefined) return;
     const counts = ((meta[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
     const slot = counts.push(null) - 1;
-    // Counted as Rstest's own check of \`expect.assertions\` reads them: every
-    // attempt gets a fresh context and starts the shared expect again, and a
-    // case that is not concurrent counts both. A concurrent one counts only its
-    // context's own, which no neighbour shares, and leaves its slot empty when
-    // it used none.
+    // Every attempt gets a fresh context and starts the shared expect again,
+    // so a try that used only the shared one counts what it holds. Once a try
+    // that used the context's own passes, Rstest adds the own count into the
+    // shared one, and when it fails it does not, so the two no longer say the
+    // try's count: its slot stays empty, as a concurrent case's does, whose
+    // shared expect its neighbours share.
     const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
     context.onTestFinished(() => {
-      const own = context._useLocalExpect === true ? context.expect.getState().assertionCalls : undefined;
-      const calls = concurrent ? own : shared?.getState?.().assertionCalls;
-      if (typeof calls === 'number') counts[slot] = calls + (concurrent ? 0 : own ?? 0);
+      const calls = shared?.getState?.().assertionCalls;
+      if (!concurrent && context._useLocalExpect !== true && typeof calls === 'number') counts[slot] = calls;
     });
   });
 }

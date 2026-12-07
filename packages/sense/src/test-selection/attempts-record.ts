@@ -10,6 +10,7 @@
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/attribute';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
+import { BROWSER_JOURNAL } from './worker-source.js';
 
 /** How one attempt of one case ended. */
 export interface RecordedAttempt {
@@ -73,6 +74,17 @@ export function observedAttempt(attempt: number, ended: string, failure?: Failur
     ...(stack === undefined ? {} : { stack }),
     ...(Number.isSafeInteger(assertions) && (assertions as number) >= 0 ? { assertions: assertions as number } : {}),
   };
+}
+
+/**
+ * Each attempt's assertion count, as the seam left them on a case's `meta`
+ * in the order its tries ran: an empty slot is a try nobody counted. None when
+ * the tries counted are not the attempts the runner reported, one to one.
+ */
+export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
+  const left = ((meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as { readonly assertions?: unknown } | undefined)
+    ?.assertions;
+  return Array.isArray(left) && left.length === attempts ? left : undefined;
 }
 
 /**

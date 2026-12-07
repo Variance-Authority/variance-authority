@@ -69,7 +69,16 @@ it('asserts on its own expect and then passes without', { retry: 1 }, ({ expect 
   if (attempt('own') === 1) expect(total([1])).toBe(2);
 });
 
-// Two cases at once: the shared expect counts both, the context's own only its case.
+// It asserts once on the context's own expect and once on the shared one, through a helper.
+const sharedCheck = (): void => {
+  expect(total([1])).toBe(1);
+};
+it('asserts on both expects and passes', ({ expect }) => {
+  expect(total([2])).toBe(2);
+  sharedCheck();
+});
+
+// Two cases at once: the shared expect counts both, and the context's own misses what a helper asserts on the shared one.
 it.concurrent('asserts on the shared expect beside another', async () => {
   expect(total([1])).toBe(1);
   await new Promise((settle) => setTimeout(settle, 20));

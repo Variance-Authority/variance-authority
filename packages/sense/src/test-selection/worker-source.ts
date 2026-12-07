@@ -135,17 +135,6 @@ ${caseWriterSource(caseDirectory)}});`;
  */
 export const BROWSER_JOURNAL = 'varianceAuthority';
 
-/**
- * Each attempt's assertion count, as the seam left them on a case's `meta`
- * in the order its tries ran: an empty slot is a try nobody counted. None when
- * the tries counted are not the attempts the runner reported, one to one.
- */
-export function countsLeft(meta: object | undefined, attempts: number): readonly unknown[] | undefined {
-  const left = ((meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as { readonly assertions?: unknown } | undefined)
-    ?.assertions;
-  return Array.isArray(left) && left.length === attempts ? left : undefined;
-}
-
 /** What a page that tapes adds to the setup module: the tape's script, and the runner's hooks that hand each case's tape over. */
 export interface PageStorySource {
   readonly tape: string;
@@ -384,22 +373,22 @@ export default class extends VitestTestRunner {
   // in \`afterEach\`: the scope attends the case from here until the test's
   // \`onFinished\` callbacks, which run once its \`afterEach\` hooks are done.
   //
-  // Each try also leaves how many assertions it ran, read where Vitest's own
-  // \`onAfterTryTask\` reads them: the context's own expect if the try used it,
-  // or the shared one. The shared one starts again at every try and the
-  // context's own counts on across them, so a try's count is what it added.
-  // A concurrent case on the shared one counts its neighbours' too, and its
-  // slot stays empty.
+  // Each try also leaves how many assertions it ran: the shared expect, which
+  // starts again at every try, and what the try added to the context's own,
+  // which counts on across them. A concurrent case shares the shared one with
+  // its neighbours, and its own misses what a helper asserts on the shared
+  // one, so neither is its count and its slot stays empty.
   async onBeforeTryTask(test, options) {
     await super.onBeforeTryTask?.(test, options);
     const counts = (((test.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] ??= {}).assertions ??= []);
     const slot = counts.push(null) - 1;
-    const base = test.context?._local ? test.context.expect.getState().assertionCalls : 0;
+    const own = () => (test.context?._local === true ? test.context.expect.getState().assertionCalls : 0);
+    const base = own();
     (test.onFinished ??= []).push(() => {
-      const local = test.context?._local === true;
-      if (test.concurrent && !local) return;
-      const calls = (local ? test.context.expect : globalThis[Symbol.for('expect-global')])?.getState?.().assertionCalls;
-      if (typeof calls === 'number') counts[slot] = calls - base;
+      if (test.concurrent) return;
+      const calls = globalThis[Symbol.for('expect-global')]?.getState?.().assertionCalls;
+      const added = own();
+      if (typeof calls === 'number' && typeof added === 'number') counts[slot] = calls + added - base;
     });
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;

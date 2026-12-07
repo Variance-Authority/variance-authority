@@ -16,11 +16,10 @@
  * of the two it is, so neither is timed: fall back, never fake.
  */
 
-import { observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
+import { countsLeft, observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
 import { limitAcross } from './execution-set-columns.js';
 import type { ReportedModule, RunnerTask } from './finished-files.js';
 import { projectPath } from './instrumented-modules.js';
-import { countsLeft } from './worker-source.js';
 
 /** One case a runner reported at the end of a run. */
 export interface FinishedCase {
@@ -169,7 +168,7 @@ export interface VitestAttempt {
  */
 export function vitestAttempts(
   reported: Iterable<VitestAttempt> | undefined,
-  meta?: object,
+  meta: object | undefined,
 ): readonly ObservedAttempt[] | undefined {
   if (reported === undefined) return undefined;
   const attempts = [...reported];

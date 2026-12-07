@@ -87,7 +87,7 @@ describe('the attempts Vitest reports', () => {
     expect(vitestAttempts([
       { state: 'failed', errors: [{ message: 'Test timed out in 100ms.', stack: 'Error\n    at /repo/a.test.ts:3:1' }, { message: 'second' }], duration: 104.6 },
       { state: 'skipped', errors: undefined, duration: 0 },
-    ])).toEqual([
+    ], undefined)).toEqual([
       { attempt: 1, ended: 'failed', duration: 105, message: 'Test timed out in 100ms.', stack: 'Error\n    at /repo/a.test.ts:3:1' },
       { attempt: 2, ended: 'skipped', duration: 0 },
     ]);
@@ -103,6 +103,6 @@ describe('the attempts Vitest reports', () => {
   });
 
   it('are absent from a Vitest whose test case counts none', () => {
-    expect(vitestAttempts(undefined)).toBeUndefined();
+    expect(vitestAttempts(undefined, undefined)).toBeUndefined();
   });
 });

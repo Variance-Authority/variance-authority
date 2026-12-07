@@ -3,8 +3,7 @@
  * for its size.
  */
 
-import { observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
-import { countsLeft } from './worker-source.js';
+import { countsLeft, observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
 
 /** The fields of an Rstest test result that count its attempts. */
 export interface RstestAttempts {

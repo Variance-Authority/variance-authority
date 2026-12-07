@@ -25,6 +25,9 @@ export interface JestAttempts {
  * a failure are both `failed`. Jest counts the assertions that passed, of the
  * last invocation alone: read only when it passed, so a failed one's count is
  * absent rather than short by its failure, and no earlier one is counted.
+ * Jest keeps that count on one expect for the whole file, and its report does
+ * not say which tests ran concurrently, so a `test.concurrent` case's count
+ * can hold its neighbours' assertions.
  */
 export function jestAttempts(test: JestAttempts): readonly ObservedAttempt[] | undefined {
   const count = test.invocations;
