@@ -44,8 +44,8 @@ fn typeof_length_and_coalescing_are_each_a_guard_and_a_plain_member_read_is_none
 }
 
 #[test]
-fn a_comparison_with_no_literal_and_a_written_parameter_are_no_guard() {
-    let source = "export function f(a: number, b: number, n?: number) {\n  n = n ?? 0;\n  if (n > 0) return a;\n  return a === b;\n}\n";
+fn a_comparison_with_no_literal_or_an_infinite_one_and_a_written_parameter_are_no_guard() {
+    let source = "export function f(a: number, b: number, n?: number) {\n  n = n ?? 0;\n  if (n > 0) return a;\n  if (a > 1e999) return b;\n  return a === b;\n}\n";
     assert_eq!(guards(source), Vec::<String>::new());
 }
 

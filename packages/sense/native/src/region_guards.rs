@@ -220,9 +220,9 @@ impl<'s> Guards<'s> {
 /// A literal as JSON, or nothing when the expression is none.
 fn literal(expression: &Expression) -> Option<String> {
     match bare(expression) {
-        Expression::NumericLiteral(it) => Some(number(it.value)),
+        Expression::NumericLiteral(it) => number(it.value),
         Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
-            Expression::NumericLiteral(it) => Some(number(-it.value)),
+            Expression::NumericLiteral(it) => number(-it.value),
             _ => None,
         },
         Expression::StringLiteral(it) => it.value.as_str().map(json),
@@ -234,8 +234,10 @@ fn literal(expression: &Expression) -> Option<String> {
     }
 }
 
-fn number(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") }
+/// A number as JSON; none for one JSON cannot hold, such as `1e999`, which overflows to infinity.
+fn number(value: f64) -> Option<String> {
+    if !value.is_finite() { return None; }
+    Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
 }
 
 fn json(text: &str) -> String {

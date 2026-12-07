@@ -26,7 +26,7 @@ describe('a shown value\'s class', () => {
   it.each([
     ['0', '0'], ['-3', 'neg'], ['5', 'num'], ['NaN', 'NaN'], ["''", "''"], ["'a'", 'str'], ['0n', '0n'], ['5n', 'bigint'],
     ['true', 'true'], ['undefined', 'undefined'], ['null', 'null'], ['ref1 Array(0)', 'Array(0)'], ['ref2 Array(7)', 'Array(n)'],
-    ['ref3 function pay', 'function'], ['ref4 Map', 'Map'],
+    ['ref3 function pay', 'function'], ['ref4 Map', 'Map'], ['Symbol(a)', 'symbol'],
   ])('reads %s as %s', (shown, kind) => {
     expect(classOf(shown)).toBe(kind);
   });
@@ -64,6 +64,12 @@ describe('the values of a function\'s parameters', () => {
 
   it('names a parameter no note says, with nothing handed and nothing unhanded', () => {
     expect(valuesOf(['n', 'm'], [], [{ case: 'a', notes: ['handed n=5'] }])[1]).toEqual({ name: 'm', handed: [], unhanded: [] });
+  });
+
+  it('names a symbol no case handed where a typeof guard asks for one', () => {
+    const SYMBOL: ParameterGuard = { name: 'x', subject: 'typeof', test: 'compare', operator: '===', literal: '"symbol"', line: 2 };
+    const [x] = valuesOf(['x'], [SYMBOL], [{ case: 'a', notes: ["handed x='a'"] }]);
+    expect(x!.unhanded).toContainEqual({ class: 'symbol', tier: 1, line: 2, guard: 'typeof x === "symbol"' });
   });
 
   it('reads a handed array by the length the note shows it with', () => {

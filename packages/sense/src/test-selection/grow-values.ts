@@ -86,7 +86,7 @@ const NULLISH: readonly string[] = ['undefined', 'null'];
 /** A value standing for each class no case handed, put to a guard as the case would. */
 const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ['0', 0], ['neg', -1], ['num', 1], ['NaN', Number.NaN], ["''", ''], ['str', 'a'], ['Array(0)', []], ['Array(1)', [0]], ['Array(n)', [0, 0]],
-  ['false', false], ['true', true], ['0n', 0n], ['bigint', 1n], ['undefined', undefined], ['null', null], ['function', () => undefined],
+  ['false', false], ['true', true], ['0n', 0n], ['bigint', 1n], ['undefined', undefined], ['null', null], ['function', () => undefined], ['symbol', Symbol('a')],
 ]);
 /** The class a `typeof` literal names. */
 const TYPE_CLASS: Readonly<Record<string, string>> = {
@@ -128,6 +128,7 @@ export function classOf(shown: string): string {
   if (shown.startsWith("'")) return shown === "''" ? "''" : 'str';
   if (/^-?\d+n$/.test(shown)) return /^-?0n$/.test(shown) ? '0n' : 'bigint';
   if (shown === 'NaN' || SAMPLE.has(shown)) return shown;
+  if (shown.startsWith('Symbol(')) return 'symbol';
   if (/^-?(?:\d|Infinity)/.test(shown) && !Number.isNaN(Number(shown))) {
     const number = Number(shown);
     return number === 0 ? '0' : number < 0 ? 'neg' : 'num';

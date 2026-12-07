@@ -40,7 +40,9 @@ export function valuesRead(
   const functions = [...regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
+  // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
+  const told = functions.filter(([, row]) => guards.has(row.file));
   const stories = listStories(root);
   const routes = new Map<string, Route>();
   const routeOf = (path: string): Route => {
@@ -48,7 +50,7 @@ export function valuesRead(
     if (route === undefined) routes.set(path, route = readRoute(root, path));
     return route;
   };
-  return functions.map(([id, row]) => {
+  return told.map(([id, row]) => {
     const joined = growCallers(readings, id);
     const cases = new Set((joined?.callers ?? []).map((test) => `${test.file}\0${test.name}`));
     const notes = stories
@@ -71,13 +73,18 @@ export function valuesRead(
   });
 }
 
-/** Every `handed` note one story says at the function's stops, joined by the function's file and name: a story's place carries no ordinal. */
+/**
+ * Every `handed` note one story says at the function's stops: a place of its
+ * file and name that starts where the row does, so two declarations of one
+ * name are two. A story told on a text where the function starts elsewhere
+ * says nothing of it.
+ */
 function handedAt(route: Route, row: GrowRegion): readonly string[] {
   const notes: string[] = [];
   const walk = (each: readonly Step<Stop>[]): void => {
     for (const step of each) {
       if ('repeat' in step) walk(step.repeat);
-      else if ('place' in step.token && step.token.place.file === row.file && step.token.place.name === row.name) {
+      else if ('place' in step.token && step.token.place.file === row.file && step.token.place.name === row.name && step.token.place.startLine === row.startLine) {
         for (const said of step.token.said ?? []) if (said.startsWith('handed ')) notes.push(said);
       }
     }
