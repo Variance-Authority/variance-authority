@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn relative_requests_keep_emitted_project_linked_and_unicode_targets() {
+    fn relative_requests_keep_emitted_project_and_unicode_targets_and_find_no_unlisted_one() {
         use crate::resolve::Tsconfig;
         let directory = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(directory.path()).unwrap();
@@ -239,8 +239,8 @@ mod tests {
         std::fs::write(root.join("tsconfig.json"), r#"{"extends":"./base.json","compilerOptions":{"rootDir":"src","outDir":"dist"}}"#).unwrap();
         std::os::unix::fs::symlink("src", root.join("linked")).unwrap();
         let files = Arc::new(["package.json", "base.json", "tsconfig.json", "src/right.ts", "src/Ω/café.ts"].into_iter().map(str::to_owned).zip(0..).collect());
-        // The scan's listing excludes the ignored generated directory; the
-        // filesystem must still decide a request into that existing directory.
+        // The listing holds neither the ignored generated directory nor the
+        // link, so a request into either is not there, whatever the disk holds.
         let listing = Arc::new(Listing::of(files, Arc::new(vec![true; 5]), &[]));
         for project in [Tsconfig::Auto, Tsconfig::Off, Tsconfig::Named(root.join("tsconfig.json"))] {
             let mapped = matches!(project, Tsconfig::Named(_));
@@ -253,14 +253,14 @@ mod tests {
                 ("./src/right.ts", Some("src/right.ts")),
                 ("./dist/right.js", Some("src/right.ts")),
                 ("./missing/right.ts", mapped.then_some("src/right.ts")),
-                ("./linked/right.ts", Some("src/right.ts")),
+                ("./linked/right.ts", None),
                 ("./src/Ω/café.ts", Some("src/Ω/café.ts")),
                 ("./src/Ω/absent/nope", None),
                 ("./src/../src/right.ts", Some("src/right.ts")),
                 ("./src/RIGHT.ts", None),
                 ("./linked/../src/right.ts", Some("src/right.ts")),
                 ("./linked/../absent/nope", None),
-                ("./generated/unlisted.ts", Some("generated/unlisted.ts")),
+                ("./generated/unlisted.ts", None),
                 ("./bad\0dir/nope", None),
             ] {
                 let expected = expected.map(|file| std::fs::canonicalize(root.join(file)).unwrap().strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"));

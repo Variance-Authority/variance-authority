@@ -377,10 +377,7 @@ impl Resolvers {
         if let Some(known) = self.canonical.get(path) {
             return known.clone();
         }
-        self.canonical.entry(path.to_owned()).or_insert_with(|| {
-            self.emitted.see(path, crate::publication_inputs::Look::Canonical);
-            std::fs::canonicalize(path).ok()
-        }).clone()
+        self.canonical.entry(path.to_owned()).or_insert_with(|| self.emitted.canonical_if_present(path)).clone()
     }
 }
 

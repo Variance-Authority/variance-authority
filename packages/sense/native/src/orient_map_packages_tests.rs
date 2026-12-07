@@ -268,7 +268,8 @@ fn an_update_resolves_again_the_entries_of_the_package_whose_reads_moved_and_kee
     let (fixture, root, index, _) = probing("pkg-one-resolved");
     let scanned = wrote(&fixture, &root, "packages/ui/ui1/package.json", r#"{"name": "@t/ui-1", "main": "src/index.ts"}"#);
     fresh(&scanned, &root, &index);
-    assert!(!reads(&index, "packages/ui/ui1").disk.is_empty(), "the resolve of ui1's main read the disk");
+    let first = reads(&index, "packages/ui/ui1");
+    assert!(first.disk.is_empty() && !first.listed.is_empty(), "the resolve of ui1's main asked the listing alone");
     // Emptied by hand, so a record resolved again reads otherwise than one kept.
     let head = crate::orient_map_head::read(&index).unwrap().unwrap();
     let mut basis = crate::orient_map_head::basis(&index, &head).unwrap();
@@ -282,7 +283,7 @@ fn an_update_resolves_again_the_entries_of_the_package_whose_reads_moved_and_kee
     let updated = carried(&scanned, &root, &index).unwrap().unwrap();
 
     assert_eq!((updated.kept, updated.refused.as_deref()), (false, None), "{}", updated.line);
-    assert!(reads(&index, "packages/ui/ui1").disk.is_empty(), "ui1's reads did not move, so its entries were kept");
+    assert!(reads(&index, "packages/ui/ui1").listed.is_empty(), "ui1's reads did not move, so its entries were kept");
     assert!(!reads(&index, "packages/ui/ui4").unlisted.holds("packages/ui/ui4/src/missing.ts.tsx"), "ui4's entries were resolved again");
     as_fresh(&scanned, &root, &index);
 }

@@ -123,8 +123,8 @@ records, in [the table above](#scale).
 
 ### A workspace dependency that resolves through `dist`
 
-`@scope/other` normally resolves through the `node_modules` symlink into that
-package's `dist`. When the package's `tsconfig` names both `outDir` and
+`@scope/other` normally resolves, through the workspace's member list, into
+that package's `dist`. When the package's `tsconfig` names both `outDir` and
 `rootDir` and emits code, the scan reads that target as the source file it is
 emitted from, whether or not `dist` exists. Otherwise the scan never descends
 into `dist`, so the edge is dropped — and a change in one package then reaches nothing in
@@ -143,8 +143,8 @@ is enough, per depended-on package:
   [`typescript.tsconfig`](source.md#resolution).
 
 In automatic mode a matching root `paths` entry can supply the source file
-when the package lookup itself misses. An installed package that resolves to
-its existing `dist` file keeps that target.
+when the package lookup itself misses. A `dist` file Git does not list is not
+there, so the lookup misses whether or not the package was built.
 
 Failing that, seed the selection from a monorepo tool instead: `source.changes`
 takes `nx` or `turbo`, whose affected-project answer crosses the package

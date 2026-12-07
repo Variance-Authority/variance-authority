@@ -273,10 +273,10 @@ fn a_map_kept_over_an_unchanged_checkout_or_a_metadata_refresh_opens_no_segment(
 }
 
 #[test]
-fn a_config_base_git_ignores_updates_the_map_when_it_changes_and_keeps_it_when_only_touched() {
+fn a_config_base_git_ignores_is_not_read_so_changing_it_keeps_the_map() {
     let (fixture, root, index) = indexed("ignored-base");
     let package = fixture.0.join("packages/ui/ui0");
-    // `@t/ui-0` offers its build output; its listed config takes the layout from a base git ignores.
+    // `@t/ui-0` offers its build output; its listed config extends a base git ignores, which is not there.
     std::fs::write(package.join("package.json"), r#"{"name": "@t/ui-0", "exports": {"./*": "./dist/*.js"}}"#).unwrap();
     std::fs::write(package.join("tsconfig.json"), r#"{"extends": "./tsconfig.base.json"}"#).unwrap();
     std::fs::write(package.join(".gitignore"), "tsconfig.base.json\n").unwrap();
@@ -291,20 +291,9 @@ fn a_config_base_git_ignores_updates_the_map_when_it_changes_and_keeps_it_when_o
     };
     assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
     assert!(undeclared(&index), "no outDir, so the output maps to nothing");
-    // The same bytes written again keep the map.
-    std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src"}}"#).unwrap();
-    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the base's bytes did not change");
     std::fs::write(&base, r#"{"compilerOptions": {"rootDir": "src", "outDir": "dist"}}"#).unwrap();
-    let updated = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(!updated.kept, "the base now maps the output to the source");
-    // Only the entries read the base, so the update resolves them again rather than folding whole.
-    assert!(updated.line.contains("updated from what moved"), "{}", updated.line);
-    assert!(!undeclared(&index));
-    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "the update noted the base as it reads now");
-    let folded = payload(&index);
-    std::fs::remove_file(map_path(&index)).unwrap();
-    carried(&scanned, &root, &index).unwrap().unwrap();
-    assert_eq!(payload(&index), folded, "the map folded again is the one a fresh fold makes");
+    assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "a base git does not list is not read");
+    assert!(undeclared(&index), "the ignored base declares nothing");
 }
 
 #[test]

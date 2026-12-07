@@ -82,21 +82,21 @@ impl Unread {
 pub(crate) fn committed(objects: &Objects, rewrites: &Rewrites, root: &Path, asked: &[(&str, gix_hash::ObjectId)], largest: u64) -> Vec<Committed> {
     let files: Vec<&str> = asked.iter().map(|(file, _)| *file).collect();
     let mut reader = objects.reader();
-    asked
-        .iter()
-        .zip(rewrites.of(root, &files))
-        .map(|((_, id), why)| {
-            if let Some(why) = why {
-                return Committed::Rewritten(why);
-            }
-            match reader.size(id) {
-                None => Committed::NotHeld,
-                Some(size) if size > largest => Committed::Large(size),
-                // `blob` refuses an LFS pointer.
-                Some(_) => reader.blob(id).map_or(Committed::Pointer, |bytes| Committed::Blob(bytes.to_vec())),
-            }
-        })
-        .collect()
+    asked.iter().zip(rewrites.of(root, &files)).map(|((_, id), why)| committed_by(&mut reader, why, id, largest)).collect()
+}
+
+/// [`committed`] of one blob, through `reader`, which checkout rewrites as
+/// `rewritten` says.
+pub(crate) fn committed_by(reader: &mut super::Reader, rewritten: Option<String>, id: &gix_hash::ObjectId, largest: u64) -> Committed {
+    if let Some(why) = rewritten {
+        return Committed::Rewritten(why);
+    }
+    match reader.size(id) {
+        None => Committed::NotHeld,
+        Some(size) if size > largest => Committed::Large(size),
+        // `blob` refuses an LFS pointer.
+        Some(_) => reader.blob(id).map_or(Committed::Pointer, |bytes| Committed::Blob(bytes.to_vec())),
+    }
 }
 
 /// Why a file the checkout leaves out is not read: git holds no blob for it.

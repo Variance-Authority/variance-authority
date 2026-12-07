@@ -43,7 +43,7 @@ pub(super) fn write(
         bytes.list(&tree.seeds, |bytes, seed| bytes.str(seed));
     });
     // Every field is named, so one added to the manifests is handed or refused by the compiler.
-    let Manifests { workspaces, packages, entries, targets, digest, unreadable } = manifests;
+    let Manifests { workspaces, packages, entries, targets, digest, unreadable, members } = manifests;
     bytes.u8(u8::from(*workspaces));
     bytes.list(packages, |bytes, package| {
         bytes.str(&package.name);
@@ -61,6 +61,10 @@ pub(super) fn write(
     targets.iter().for_each(|names| bytes.list(names, |bytes, name| bytes.str(name)));
     bytes.str(digest);
     bytes.list(unreadable, |bytes, why| bytes.str(why));
+    bytes.list(members, |bytes, (name, dir)| {
+        bytes.str(name);
+        bytes.str(dir);
+    });
     out.write_all(&bytes.bytes)?;
     out.flush()
 }
@@ -102,7 +106,8 @@ fn decode(bytes: &mut In) -> Option<Handed> {
     let targets = [bytes.list(|bytes| bytes.string())?, bytes.list(|bytes| bytes.string())?, bytes.list(|bytes| bytes.string())?];
     let digest = bytes.string()?;
     let unreadable = bytes.list(|bytes| bytes.string())?;
-    let manifests = Manifests { workspaces, packages, entries, targets, digest, unreadable };
+    let members = bytes.list(|bytes| Some((bytes.string()?, bytes.string()?)))?;
+    let manifests = Manifests { workspaces, packages, entries, targets, digest, unreadable, members };
     bytes.done().then_some(Handed { started, describe, tree, manifests })
 }
 

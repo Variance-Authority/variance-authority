@@ -112,6 +112,19 @@ pub(crate) fn members(checkout: &Tracked) -> Result<Members, String> {
     Ok(Members { workspaces: true, manifests })
 }
 
+/// Each member's name and its directory spelled from `from` with `/`, in
+/// the order the list holds them, the root's own manifest left out: the
+/// names an install links beneath `node_modules`. A member outside `from`
+/// is left out.
+pub(crate) fn named(from: &Path, members: &Members) -> Vec<(String, String)> {
+    let named = members.manifests.iter().skip(1).filter_map(|(manifest, value)| {
+        let name = value.get("name")?.as_str()?;
+        let directory = manifest.parent()?.strip_prefix(from).ok()?.to_str()?;
+        Some((name.to_owned(), directory.replace(std::path::MAIN_SEPARATOR, "/")))
+    });
+    named.collect()
+}
+
 /// The entries a root manifest's `workspaces` lists, as an array or as yarn's
 /// `{ packages }`; none where it has no such field.
 fn workspaces_of(file: &Path, workspaces: Option<&Value>) -> Result<Vec<String>, String> {

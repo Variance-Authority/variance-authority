@@ -161,7 +161,10 @@ pub(crate) fn walk_settled<S: Send>(
     } = options;
     let root_path = crate::resolve::checkout_root(Path::new(&root));
     let root_path = root_path.as_path();
-    let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, Some(listing)));
+    // A hashed file checkout writes as committed is read from its blob, as a
+    // source is for the walk past the crossover.
+    let blobs = store.held(root_path).zip(store.rewrites(root_path)).map(|(objects, rewrites)| Arc::new(crate::emitted::Blobs::of(objects, Arc::clone(rewrites))));
+    let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, Some(listing)).with_blobs(blobs));
     let mut files = Vec::new();
     let mut rows = Vec::new();
     let mut queue = Vec::new();

@@ -135,6 +135,14 @@ impl Rewrites {
         self.sparse
     }
 
+    /// Whether checkout writes `file`, relative to `root`, as its blob holds
+    /// it, decided without asking git: the configuration was read, and neither
+    /// it nor an attributes source over the file names what may rewrite it.
+    /// A file that may be rewritten is not asked about; the disk answers it.
+    pub(crate) fn keeps(&self, root: &Path, file: &str) -> bool {
+        !self.unread && !self.may_rewrite(root, &[file])
+    }
+
     /// Whether the configuration was read; where it was not, every file is
     /// rewritten.
     pub(crate) fn read(&self) -> bool {
@@ -194,7 +202,11 @@ impl Rewrites {
     /// words, not the attributes: `autocrlf` in a comment opens nothing, and
     /// `text` alone rewrites nothing without a CRLF default). A source is git's system, global or `info` attributes file, or a
     /// `.gitattributes` in a directory from the top of the worktree down to a
-    /// file asked, tracked or not.
+    /// file asked, tracked or not. Each directory's source is read once its
+    /// answer is missing, with the answers' lock released: every thread that
+    /// reads a blob asks here, and a read under the lock made each one wait
+    /// for another's disk. Two threads may read one source together; they get
+    /// the same answer, and the first kept stands.
     fn may_rewrite(&self, root: &Path, files: &[&str]) -> bool {
         if !self.drivers.is_empty() || self.autocrlf || self.eol.is_some() || self.sparse {
             return true;
@@ -217,8 +229,22 @@ impl Rewrites {
                 at = parent;
             }
         }
-        let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
-        wanted.into_iter().any(|directory| *directories.entry(directory).or_insert_with_key(|directory| names_a_rewrite(&directory.join(".gitattributes"))))
+        let missing: Vec<PathBuf> = {
+            let directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
+            if wanted.iter().any(|directory| directories.get(directory) == Some(&true)) {
+                return true;
+            }
+            wanted.into_iter().filter(|directory| !directories.contains_key(directory)).collect()
+        };
+        let read: Vec<(bool, PathBuf)> = missing.into_iter().map(|directory| (names_a_rewrite(&directory.join(".gitattributes")), directory)).collect();
+        let named = read.iter().any(|(names, _)| *names);
+        if !read.is_empty() {
+            let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
+            for (names, directory) in read {
+                directories.entry(directory).or_insert(names);
+            }
+        }
+        named
     }
 
     fn how(&self, filter: &str, encoding: &str, ident: &str, eol: &str, text: &str) -> Option<Rewrite> {

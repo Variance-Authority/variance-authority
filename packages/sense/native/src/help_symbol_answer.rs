@@ -422,6 +422,8 @@ fn by_path<'a>(layers: &[crate::compact::Layer], rows: &Rows, name: &str, export
         }
         if let Some(held) = export { covered.insert(held.at); }
         let bound = export.and_then(|held| declaration_exported(layers, held.at, held.name));
+        // An export that passes the declaration on is answered by this block too: the declaration's own export would repeat it.
+        if let Some(held) = &bound { covered.extend(named.iter().filter(|other| declaration_exported(layers, other.at, other.name).is_some_and(|one| one.at == held.at && one.line == held.line)).map(|other| other.at)) }
         // The question under a cut list names `--file` only for a declaration this answer reached; without one it asks by name alone.
         let declaring = bound.as_ref().map(|held| held.at.clone());
         let mut lines = vec![bound.as_ref().map_or_else(|| name.to_owned(), |held| format!("{name} [{}]", held.kind))];
