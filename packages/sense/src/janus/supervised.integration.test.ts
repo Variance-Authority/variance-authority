@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, watch } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,8 +29,16 @@ describe('supervised', () => {
     const program = `process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(${JSON.stringify(ready)}, ''); setTimeout(() => {}, 1_500);`;
     const controller = new AbortController();
     let stopped = 0;
+    // Stopped only once it hears the stop: before that, a stop ends it.
+    const heard = new Promise<void>((settle) => {
+      const watcher = watch(root, () => {
+        if (!existsSync(ready)) return;
+        watcher.close();
+        settle();
+      });
+    });
     const running = supervised(process.execPath, ['-e', program], root, process.env, 'ignore', { after: 500, stopped: () => (stopped += 1), signal: controller.signal });
-    while (!existsSync(ready)) await new Promise((settle) => setTimeout(settle, 10));
+    await heard;
     controller.abort();
 
     expect([await running, stopped]).toEqual([0, 1]);

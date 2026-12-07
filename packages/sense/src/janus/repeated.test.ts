@@ -116,8 +116,6 @@ describe('repeatedRun', () => {
     const unread: RepeatRun = async (_files, _deadline, { env }) => {
       const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
       await mkdir(join(out, 'cut.jsonl'));
-      // Long enough for the watcher to read the lines while the run goes.
-      await new Promise((settle) => setTimeout(settle, 200));
       return { served: { late: false, unread: [] } };
     };
     await writeFile(join(root, 'file'), '');
