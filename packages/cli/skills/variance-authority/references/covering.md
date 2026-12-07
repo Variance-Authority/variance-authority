@@ -583,16 +583,15 @@ The candidates no case handed are:
 Each candidate is put to the function's guards on its parameters:
 - a condition (`if (s)`, `!s`, `&&`);
 - `??` and `?.`;
-- a comparison with a literal, of the value, its `typeof` or its `.length`;
-- a member read.
+- a comparison with a literal, of the value, its `typeof` or its `.length`.
 
 A candidate a guard sends where no handed value went is listed first, with
-that guard and its line: it takes a branch no case took. A falsy candidate that
+that guard and its line. A falsy candidate that
 a condition or `??` sends where a handed falsy value of another family went is
 listed after those, as read as that handed class. A candidate no guard tells
 apart is left out, so a parameter no guard reads lists only its handed
-classes. When no story reached the function, the line names each guarded
-parameter as unread. It also names the test files of the cases that ran the
+classes. When no story reached the function, the line names each parameter
+as unread. It also names the test files of the cases that ran the
 function, to run with `VARIANCE_AUTHORITY_STORY=1`. `--format json` keeps all
 of this in `values`.
 

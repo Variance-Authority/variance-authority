@@ -22,7 +22,7 @@ import { whyAbsent } from './native-modules.js';
 import { placeInTexts } from './placed.js';
 import { readTextsAt } from './recorded-text.js';
 import type { RegionEffects } from './grow-area.js';
-import type { ParameterGuard } from './grow-values.js';
+import type { FunctionGuards } from './grow-values.js';
 
 /** The addon's reading of one module, `native/src/region_effects.rs`. */
 export interface NativeRegionEffects {
@@ -34,7 +34,7 @@ export interface NativeRegionEffects {
    */
   regionEffects?(source: string, file: string, own: string[]): RegionEffects[] | null;
   /** Every guard a function of a module tests a parameter with (`native/src/region_guards.rs`), or `null` when it does not parse. */
-  regionGuards?(source: string, file: string): ParameterGuard[] | null;
+  regionGuards?(source: string, file: string): FunctionGuards[] | null;
 }
 
 type Effects = readonly RegionEffects[] | { readonly unread: string };
@@ -63,7 +63,7 @@ export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfR
  * Each module of `asked` under `root` with the guards its functions test their parameters with, read in the text
  * {@link regionEffects} reads, so a guard's line is in the record's numbers; or why they were not read.
  */
-export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly ParameterGuard[] | { readonly unread: string }> {
+export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly FunctionGuards[] | { readonly unread: string }> {
   const read = native()?.regionGuards;
   if (read === undefined) throw new Error(`reading a function's guards requires the Sense native addon: ${whyAbsent('regionGuards')}`);
   return readEach(root, asked, read);

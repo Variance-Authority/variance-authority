@@ -71,7 +71,7 @@ const values = async (root: string) => {
 };
 
 describe('variance grow --function, on what its cases handed', () => {
-  it('names the classes no case handed that a guard sends where no case went, and only what was handed where no guard reads', async () => {
+  it('names the classes no case handed that a guard sends where no handed value went, and only what was handed where no guard reads', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]], [USES, ["handed n=7, s='bc', note='y'"]]]);
     const answer = await values(root);
@@ -99,19 +99,19 @@ describe('variance grow --function, on what its cases handed', () => {
       'Values: what each case\'s story says the function was handed, and what none handed that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
       '    n: handed num ×2',
-      '      not handed, takes a branch no case took at line 2 (n > 0): 0, neg, NaN, undefined, null',
+      '      not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',
       '    s: handed str ×2',
-      '      not handed, takes a branch no case took at line 3 (s as a condition): \'\', undefined, null',
+      '      not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
       '    note: handed str ×2',
     ].join('\n'));
   });
 
-  it('names each guarded parameter as unread when no story reached the function, with the test files to record one from', async () => {
+  it('names each parameter as unread when no story reached the function, with the test files to record one from', async () => {
     const root = await charged();
     told.stories = new Map();
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: n, s unread: no story says what it was handed; run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record one\n');
+    expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: n, s, note unread: no story says what it was handed; run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record one\n');
     expect(out).not.toContain('Values:');
   });
 

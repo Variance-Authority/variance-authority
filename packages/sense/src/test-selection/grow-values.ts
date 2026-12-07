@@ -10,27 +10,34 @@
  * classes no case handed are the rest of each handed class's family, the
  * literals a guard compares with, and `undefined` and `null`. Each is put to
  * the function's guards (`native/src/region_guards.rs`) beside what was
- * handed: one that a guard sends where nothing handed went takes a branch no
- * case took, and ranks first; a falsy one a truthiness or nullish guard sends
- * where a handed falsy value of another family went is conflated with it, and
- * ranks second. One no guard tells apart is left out: nothing in the code says
- * it matters. Nothing here reads a file.
+ * handed: one that a guard sends where no handed value went ranks first; a
+ * falsy one a truthiness or nullish guard sends where a handed falsy value of
+ * another family went is conflated with it, and ranks second. One no guard
+ * tells apart is left out: nothing in the code says it matters. Nothing here
+ * reads a file.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 
+/** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
+export interface FunctionGuards {
+  /** As the case index carries the function's region: `name\0path\0n`. */
+  readonly address: string;
+  /** Its parameter bindings, in the order the story tap hands them; none for a generator, whose calls the tap hands nothing of. */
+  readonly parameters: readonly string[];
+  readonly guards: readonly ParameterGuard[];
+}
+
 /** One test of a parameter in a function's text, as the addon reads it. */
 export interface ParameterGuard {
-  /** The address of the function whose parameter it is, as the case index carries it: `name\0path\0n`. */
-  readonly address: string;
   /** The parameter's binding, however it is destructured. */
   readonly name: string;
   /** What is tested: the value, its `typeof`, or its `.length`. */
   readonly subject: 'value' | 'typeof' | 'length' | (string & {});
-  /** As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, or read as an object (a member read). */
-  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | (string & {});
+  /** As a condition, against `undefined` and `null` (`??`, `?.`), or against a literal. */
+  readonly test: 'truthy' | 'nullish' | 'compare' | (string & {});
   readonly operator?: string | null;
-  /** The literal compared with, as JSON, or `undefined`. */
+  /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
   readonly line: number;
 }
@@ -85,21 +92,35 @@ const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
 };
-/** Where one `name=value` of a note ends: a value's own `, ` is followed by no name and `=`. */
-const NAME = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*=)/u;
+/** A note's next `name=`. */
+const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*)=/u;
+/** Where a value that is no string ends: at a `, ` the next `name=` follows. */
+const NEXT = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*=)/u;
 
 /** Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. */
 export function handedOf(note: string): ReadonlyMap<string, string> {
   const values = new Map<string, string>();
   if (!note.startsWith('handed ')) return values;
-  const pairs = note.slice('handed '.length).split(NAME);
+  const pairs: [string, string][] = [];
+  let rest = note.slice('handed '.length);
+  for (let name = NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
+    const value = rest.slice(name[0].length);
+    const end = value.startsWith("'") ? quoted(value) : NEXT.exec(value)?.index ?? value.length;
+    pairs.push([name[1]!, value.slice(0, end)]);
+    rest = value.slice(end + ', '.length);
+  }
   // A note cut at the tap's length ends mid-value: its last value is not read.
   if (note.endsWith('…')) pairs.pop();
-  for (const pair of pairs) {
-    const at = pair.indexOf('=');
-    if (at > 0) values.set(pair.slice(0, at), pair.slice(at + 1));
-  }
+  for (const [name, value] of pairs) values.set(name, value);
   return values;
+}
+
+/** Where a shown string ends: at a quote the note's end or its next `name=` follows, since the tap escapes no quote inside it. */
+function quoted(value: string): number {
+  for (let at = value.indexOf("'", 1); at > 0; at = value.indexOf("'", at + 1)) {
+    if (at === value.length - 1 || (value.startsWith(', ', at + 1) && NAME.test(value.slice(at + 3)))) return at + 1;
+  }
+  return value.length;
 }
 
 /** The class of a value as the tap shows it. */
@@ -120,8 +141,11 @@ export function classOf(shown: string): string {
   return kind;
 }
 
-/** Each parameter a function's cases were handed or its guards test, with what was handed and what was not that a guard tells apart. */
-export function valuesOf(guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
+/**
+ * Each parameter of a function, then each other name its cases' notes give a value, with what was handed and what
+ * was not that a guard tells apart.
+ */
+export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
   const shown = new Map<string, Map<string, Set<string>>>();
   for (const { case: one, notes } of handed) {
     for (const note of notes) {
@@ -131,8 +155,7 @@ export function valuesOf(guards: readonly ParameterGuard[], handed: readonly Han
       }
     }
   }
-  const names = [...shown.keys(), ...guards.map((guard) => guard.name).filter((name) => !shown.has(name))];
-  return [...new Set(names)].map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name)));
+  return [...new Set([...parameters, ...shown.keys()])].map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name)));
 }
 
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[]): ParameterValues {
@@ -197,7 +220,7 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
   return undefined;
 }
 
-/** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `read`, or `throws`. */
+/** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, or `throws`. */
 function outcome(guard: ParameterGuard, value: unknown): string {
   let subject: unknown = value;
   if (guard.subject === 'typeof') subject = typeof value;
@@ -207,7 +230,6 @@ function outcome(guard: ParameterGuard, value: unknown): string {
   }
   if (guard.test === 'truthy') return subject ? 'truthy' : 'falsy';
   if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
-  if (guard.test === 'member') return subject === null || subject === undefined ? 'throws' : 'read';
   return String(compared(subject, guard.operator ?? '', guard.literal == null ? undefined : literalOf(guard.literal)));
 }
 
@@ -232,7 +254,6 @@ function guardText(guard: ParameterGuard): string {
   const subject = guard.subject === 'typeof' ? `typeof ${guard.name}` : guard.subject === 'length' ? `${guard.name}.length` : guard.name;
   if (guard.test === 'compare') return `${subject} ${guard.operator ?? ''} ${guard.literal ?? ''}`.trim();
   if (guard.test === 'nullish') return `${subject} ?? …`;
-  if (guard.test === 'member') return `${subject}.…`;
   return `${subject} as a condition`;
 }
 
@@ -253,6 +274,9 @@ function shownOf(value: unknown): string {
 function valueOf(shown: string): unknown {
   if (shown.startsWith("'")) return shown.slice(1, shown.endsWith("'") ? -1 : undefined).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
   if (/^-?\d+n$/.test(shown)) return BigInt(shown.slice(0, -1));
+  // An array's length is shown, and a `.length` guard reads that length.
+  const length = /^ref\d+ Array\((\d+)\)$/.exec(shown)?.[1];
+  if (length !== undefined) return Array.from({ length: Number(length) });
   const kind = classOf(shown);
   if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return Number(shown);
   return SAMPLE.has(kind) ? SAMPLE.get(kind) : {};

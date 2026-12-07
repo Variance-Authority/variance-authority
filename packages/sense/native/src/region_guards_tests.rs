@@ -5,12 +5,23 @@ fn guards(source: &str) -> Vec<String> {
     guards_of(source, "f.ts")
         .expect("it parses")
         .into_iter()
-        .map(|it| {
-            let function = it.address.split('\0').next().unwrap_or_default().to_owned();
-            let operator = it.operator.unwrap_or_default();
-            let literal = it.literal.unwrap_or_default();
-            format!("{function} {} {} {} {operator} {literal} {}", it.name, it.subject, it.test, it.line).split_whitespace().collect::<Vec<_>>().join(" ")
+        .flat_map(|function| {
+            let name = function.address.split('\0').next().unwrap_or_default().to_owned();
+            function.guards.into_iter().map(move |it| {
+                let operator = it.operator.unwrap_or_default();
+                let literal = it.literal.unwrap_or_default();
+                format!("{name} {} {} {} {operator} {literal} {}", it.name, it.subject, it.test, it.line).split_whitespace().collect::<Vec<_>>().join(" ")
+            })
         })
+        .collect()
+}
+
+/// Each function as its address, with `\0` shown as `/`, and its parameters.
+fn parameters(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .map(|function| format!("{} ({})", function.address.replace('\0', "/"), function.parameters.join(", ")))
         .collect()
 }
 
@@ -27,9 +38,22 @@ fn a_literal_on_the_left_is_read_from_the_parameter_s_side() {
 }
 
 #[test]
-fn typeof_length_coalescing_and_a_member_read_are_each_a_guard() {
-    let source = "export function f(a: unknown, b: string[], c?: { x: number }) {\n  if (typeof a === 'string') return b.length;\n  return c?.x ?? b[0];\n}\n";
-    assert_eq!(guards(source), ["f a typeof compare === \"string\" 2", "f b value member 2", "f c value nullish 3", "f b value member 3"]);
+fn typeof_length_and_coalescing_are_each_a_guard_and_a_plain_member_read_is_none() {
+    let source = "export function f(a: unknown, b: string[], c?: { x: number }) {\n  if (typeof a === 'string') return b.length > 1;\n  return c?.x ?? b[0];\n}\n";
+    assert_eq!(guards(source), ["f a typeof compare === \"string\" 2", "f b length compare > 1 2", "f c value nullish 3"]);
+}
+
+#[test]
+fn a_comparison_with_no_literal_and_a_written_parameter_are_no_guard() {
+    let source = "export function f(a: number, b: number, n?: number) {\n  n = n ?? 0;\n  if (n > 0) return a;\n  return a === b;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn every_function_is_named_with_its_parameters_and_a_generator_with_none() {
+    let source = "export function f(a: number, { b }: { b: string }, ...c: number[]) { return a; }\nexport function* g(n: number) { if (n) yield n; }\nexport function h() { return 1; }\n";
+    assert_eq!(parameters(source), ["f/entry/1 (a, b, c)", "g/entry/1 ()", "h/entry/1 ()"]);
+    assert_eq!(guards(source), Vec::<String>::new());
 }
 
 #[test]

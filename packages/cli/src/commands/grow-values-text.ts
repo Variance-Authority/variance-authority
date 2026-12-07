@@ -3,7 +3,7 @@
  * The values section of `variance grow --function` as text: under each
  * function, every parameter with the classes its cases handed, then the
  * classes none handed that a guard tells apart, grouped by the guard and its
- * line, a branch no case took before a conflation.
+ * line, one sent where no handed value went before a conflation.
  */
 
 import { plural } from '@variance-authority/help/tools';
@@ -43,7 +43,7 @@ function grouped(unhanded: readonly UnhandedClass[]): ReadonlyMap<string, string
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1
-      ? `not handed, takes a branch no case took at line ${one.line} (${one.guard})`
+      ? `not handed, sent where no handed value went at line ${one.line} (${one.guard})`
       : `not handed, read as the handed ${one.conflated} at line ${one.line} (${one.guard})`;
     (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
   }

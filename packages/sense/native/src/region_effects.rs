@@ -127,18 +127,28 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
         let Some(block) = innermost_function(&blocks, at16(at)) else { continue };
         found.entry(block).or_default()[site as usize] = true;
     }
-    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
     let mut out = Vec::new();
-    for (ordinal, block) in blocks.iter().enumerate() {
-        let nth = nth.entry((&block.name, &block.path)).or_insert(0);
-        *nth += 1;
-        if block.kind != Kind::Function {
+    for (ordinal, address) in addresses(&blocks).into_iter().enumerate() {
+        if blocks[ordinal].kind != Kind::Function {
             continue;
         }
         let [returns, writes, clock, random, fetch] = found.get(&ordinal).copied().unwrap_or_default();
-        out.push(RegionEffects { address: format!("{}\0{}\0{}", block.name, block.path, nth), returns, writes, clock, random, fetch });
+        out.push(RegionEffects { address, returns, writes, clock, random, fetch });
     }
     Some(out)
+}
+
+/// Each block's address, `name\0path\0n`, by ordinal: the one the case index carries its region by.
+pub(crate) fn addresses(blocks: &[Block]) -> Vec<String> {
+    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
+    blocks
+        .iter()
+        .map(|block| {
+            let nth = nth.entry((&block.name, &block.path)).or_insert(0);
+            *nth += 1;
+            format!("{}\0{}\0{}", block.name, block.path, nth)
+        })
+        .collect()
 }
 
 /// The span of a function node, the key [`Sites::returning`] holds it by.
@@ -221,7 +231,7 @@ fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
 }
 
 /// The function region holding offset `at` most closely.
-fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
+pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
     blocks
         .iter()
         .enumerate()

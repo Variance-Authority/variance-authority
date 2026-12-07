@@ -9,8 +9,8 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { listStories, readRoute, type Step, type Stop } from '@variance-authority/sense/story';
-import { regionGuards, valuesOf, type GrowReading, type GrowRegion, type ParameterValues } from '@variance-authority/sense/test-selection';
+import { listStories, readRoute, type Route, type Step, type Stop } from '@variance-authority/sense/story';
+import { growCallers, regionGuards, valuesOf, type GrowReading, type GrowRegion, type ParameterValues } from '@variance-authority/sense/test-selection';
 
 /** The record a file's rows are said in, as `regionGuards` takes it. */
 type RecordOfRows = NonNullable<Parameters<typeof regionGuards>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
@@ -29,57 +29,50 @@ export interface FunctionValues {
   readonly guardsUnread?: string;
 }
 
-/** Each touched function row of the area with what its cases' stories say it was handed. */
+/** Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed. */
 export function valuesRead(
   root: string,
-  rows: readonly GrowRegion[],
+  regions: ReadonlyMap<string, GrowRegion>,
   readings: readonly GrowReading[],
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
 ): readonly FunctionValues[] {
-  const functions = rows.filter((row) => row.role === 'touched' && row.region === 'function');
-  const files = new Set(functions.map((row) => row.file));
+  // Every row by its id, guarded or not: a region to read says no id of its own.
+  const functions = [...regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+    .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
+  const files = new Set(functions.map(([, row]) => row.file));
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const stories = listStories(root);
-  return functions.map((row) => {
-    const cases = casesOf(row, readings);
+  const routes = new Map<string, Route>();
+  const routeOf = (path: string): Route => {
+    let route = routes.get(path);
+    if (route === undefined) routes.set(path, route = readRoute(root, path));
+    return route;
+  };
+  return functions.map(([id, row]) => {
+    const joined = growCallers(readings, id);
+    const cases = new Set((joined?.callers ?? []).map((test) => `${test.file}\0${test.name}`));
     const notes = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => ({ case: `${entry.file}\0${entry.name}`, notes: handedAt(root, entry.path, row) }))
+      .map((entry) => ({ case: `${entry.file}\0${entry.name}`, notes: handedAt(routeOf(entry.path), row) }))
       .filter((one) => one.notes.length > 0);
     const read = guards.get(row.file);
     const unread = read !== undefined && 'unread' in read ? read.unread : undefined;
-    const own = read === undefined || 'unread' in read ? [] : read.filter((guard) => guard.address.split('\0')[0] === row.name);
+    const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const reached = new Set(notes.map((one) => one.case)).size;
     return {
       file: row.file,
       name: row.name,
       startLine: row.startLine,
       stories: reached,
-      params: valuesOf(own, notes),
+      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], notes),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
     };
   });
 }
 
-/** Every case the readings say called into the function or a part of it, as `file\0name`. */
-function casesOf(row: GrowRegion, readings: readonly GrowReading[]): ReadonlySet<string> {
-  const cases = new Set<string>();
-  for (const reading of readings) {
-    for (const change of reading.changes) {
-      if (change.file !== row.file) continue;
-      for (const region of change.regions) {
-        if (region.name !== row.name && !region.name.startsWith(`${row.name}/`)) continue;
-        for (const test of region.tests) cases.add(`${test.file}\0${test.name}`);
-      }
-    }
-  }
-  return cases;
-}
-
-/** Every `handed` note one story says at the function's stops. */
-function handedAt(root: string, path: string, row: GrowRegion): readonly string[] {
-  const route = readRoute(root, path);
+/** Every `handed` note one story says at the function's stops, joined by the function's file and name: a story's place carries no ordinal. */
+function handedAt(route: Route, row: GrowRegion): readonly string[] {
   const notes: string[] = [];
   const walk = (each: readonly Step<Stop>[]): void => {
     for (const step of each) {

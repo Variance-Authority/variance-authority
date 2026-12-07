@@ -69,8 +69,8 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { read, refused, said, readings, cuts } = await readArea(request);
+  const { read, refused, said, now, readings, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, [...said.unguarded, ...said.toRead], readings, cuts);
+  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts);
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }) };
 }
