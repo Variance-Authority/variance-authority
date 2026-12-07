@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import seam from './case-breaks.cjs';
 
 type Task = { type: string; name: string; tasks?: Task[]; concurrent?: boolean; repeats?: number; filepath?: string; result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined } };
@@ -122,6 +122,14 @@ describe('caseBreaks', () => {
 
     expect(test.result).toEqual({ state: 'pass', errors: undefined });
     expect((await lines()).at(-1)).toEqual({ name: 'one', repeat: 1, break: 0, reached: true, failed: false, skipped: true });
+  });
+
+  it('gives a second copy of itself in the process the hooks the first made, so a copy a test imports does not hide the runner\'s switch', async () => {
+    const hooks = await planned({ one: [0] }, [{ type: 'test', name: 'one' }]);
+    vi.resetModules();
+    const copy = (await import('./case-breaks.cjs')).default;
+
+    expect(copy.caseBreaks({ [seam.PLAN_VARIABLE]: join(dir, 'plan.json') })).toBe(hooks);
   });
 
   it('reads back the lines it wrote, and none cut short', () => {

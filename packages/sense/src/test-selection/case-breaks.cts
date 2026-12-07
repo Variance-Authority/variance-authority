@@ -69,8 +69,11 @@ type Attempt =
   | { readonly kind: 'vacant' }
   | { readonly kind: 'other' };
 
-/** The hooks this process made, by the plan they read, so the runner module and the preload share one switch. */
-const made = new Map<string, Hooks>();
+/** Where this process keeps the hooks it made, by the plan they read. */
+const HOOKS = Symbol.for('variance-authority.proves.hooks');
+
+// On the global, not in this module: a process may load two copies of it — the built one the runner and the preload require, and a source one a test of this repository imports — and a second switch would hide the first.
+const made = ((globalThis as Record<symbol, unknown>)[HOOKS] ??= new Map<string, Hooks>()) as Map<string, Hooks>;
 
 type Hooks = ReturnType<typeof hooksOf>;
 
