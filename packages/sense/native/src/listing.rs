@@ -130,17 +130,6 @@ impl Listing {
         let _ = self.links.set(Arc::new(Links::named(self, named)));
     }
 
-    /// Starts reading the members of the workspace at `root` beside the
-    /// caller, where nobody has: the list reads the disk one manifest after
-    /// another, and the first wave of a walk is read before any of its
-    /// imports asks for a member.
-    pub(crate) fn read_links(self: &Arc<Self>, root: &Path) {
-        if self.links.get().is_none() {
-            let (listing, root) = (Arc::clone(self), root.to_path_buf());
-            std::thread::spawn(move || listing.links(&root));
-        }
-    }
-
     /// What is at a path under the root, or `None` where the disk answers:
     /// a path git does not list may be there all the same. With it, the
     /// path's spelling when the answer is `None` because git lists nothing at

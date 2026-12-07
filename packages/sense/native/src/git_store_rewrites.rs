@@ -135,6 +135,13 @@ impl Rewrites {
         self.sparse
     }
 
+    /// Whether the configuration was read and names no filter, no CRLF line
+    /// ending and no sparse checkout: what checkout may still do to a blob is
+    /// what a `.gitattributes` names for that file alone.
+    pub(crate) fn plain(&self) -> bool {
+        !self.unread && self.drivers.is_empty() && !self.autocrlf && self.eol.is_none() && !self.sparse
+    }
+
     /// Whether the configuration was read; where it was not, every file is
     /// rewritten.
     pub(crate) fn read(&self) -> bool {

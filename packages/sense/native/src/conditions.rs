@@ -25,6 +25,7 @@ use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
 use serde_json::{Map, Value};
 
+use crate::listing::Listing;
 use crate::publication_inputs::{Look, Seen};
 use crate::workspace_members::Tracked;
 
@@ -81,6 +82,9 @@ pub struct Configs {
     /// The checkout a config is read from where a sparse checkout leaves it
     /// out of the disk; the disk alone when none is given.
     pub(crate) tracked: Option<Arc<Tracked>>,
+    /// The listed root, whose member list answers an `extends` that names a
+    /// member, with or without an install.
+    pub(crate) listed: Option<(PathBuf, Arc<Listing>)>,
 }
 
 impl Configs {
@@ -88,6 +92,12 @@ impl Configs {
     /// objects for one a sparse checkout leaves out.
     pub(crate) fn over(tracked: Arc<Tracked>) -> Configs {
         Configs { tracked: Some(tracked), ..Configs::default() }
+    }
+
+    /// A reading of the configs off the disk, an `extends` naming a member
+    /// answered by the member list of `listed` where one is given.
+    pub(crate) fn listed(listed: Option<(PathBuf, Arc<Listing>)>) -> Configs {
+        Configs { listed, ..Configs::default() }
     }
 
     /// What a config chain says about `customConditions`: nothing, or a list,
@@ -139,12 +149,13 @@ impl Configs {
         let cell = known.unwrap_or_else(|| Arc::clone(&self.files.entry(path.to_owned()).or_default()));
         cell.get_or_init(|| {
             if let Some(seen) = &self.seen { seen.disk(path, Look::Whole) }
-            read(path, self.seen.as_deref(), self.tracked.as_deref())
+            read(path, self)
         }).clone()
     }
 }
 
-fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Held {
+fn read(path: &Path, configs: &Configs) -> Held {
+    let tracked = configs.tracked.as_deref();
     let held = match tracked {
         Some(tracked) => tracked.held(path),
         None => match std::fs::read(path) {
@@ -178,7 +189,7 @@ fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Held {
         Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
         _ => Vec::new(),
     };
-    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base, seen, tracked)).collect();
+    let bases = bases.into_iter().rev().filter_map(|base| extended(&directory, base, configs)).collect();
     let options = match config.get_mut("compilerOptions").map(Value::take) {
         Some(Value::Object(options)) => options,
         _ => Map::new(),
@@ -186,9 +197,11 @@ fn read(path: &Path, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Held {
     Held::Config(Arc::new(Config { directory, options, bases }))
 }
 
-/// The file an `extends` entry names: a path, or a package under a
-/// `node_modules` above the config. A `#` import is not followed.
-fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>, tracked: Option<&Tracked>) -> Option<PathBuf> {
+/// The file an `extends` entry names: a path, a workspace member by its name
+/// beneath a listed root, or a package under a `node_modules` above the
+/// config. A `#` import is not followed.
+fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<PathBuf> {
+    let (seen, tracked) = (configs.seen.as_deref(), configs.tracked.as_deref());
     // FIXME: a package `extends` is read as the path `node_modules/<specifier>`
     // and never through the package's `exports`, which `oxc_resolver` follows
     // for the governing module resolver. A base published only behind
@@ -199,6 +212,13 @@ fn extended(directory: &Path, specifier: &str, seen: Option<&Seen>, tracked: Opt
     }
     if specifier.starts_with('#') || specifier.is_empty() {
         return None;
+    }
+    if let Some((root, listing)) = configs.listed.as_ref().filter(|(root, _)| directory.starts_with(root)) {
+        let links = listing.links(root);
+        if let Some(seen) = seen { seen.listed(root, 'm', || links.answer()) }
+        if let Some(member) = links.reached(root, specifier) {
+            return config_file(&member, seen, tracked);
+        }
     }
     directory
         .ancestors()

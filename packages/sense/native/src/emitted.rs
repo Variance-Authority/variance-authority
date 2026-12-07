@@ -36,10 +36,9 @@
 //! none of them. A file it hashed is read from the blob it names. A workspace
 //! member is reached by its name through the member list, not the link an
 //! install leaves, so an import resolves the same before and after an install
-//! (`emitted_index.rs`). A `tsconfig` is the project's setting, and the configs
-//! an `extends` reaches are read from the disk where git does not list them.
-//! Without a listing, the disk answers, each directory read once, and a name it
-//! does not hold is not there without a look of its own.
+//! (`emitted_index.rs`), and so is a member an `extends` names; any other config
+//! an `extends` reaches is read from the disk where git does not list it.
+//! Without a listing, the disk answers, each directory read once.
 //!
 //! `src/emitted.ts` reads output back by the `outDir` rule alone, from what the
 //! resolver found on disk, and `emitted.test.ts` lands both on one fixture.
@@ -146,6 +145,8 @@ pub struct Emitted {
     pub(crate) configs: Configs,
     /// Whether the listing is the whole disk, members linked in each `node_modules`.
     indexes: bool,
+    /// A config's view: where the index answers that a path is absent, the disk answers.
+    complement: bool,
     /// The store each file the listing hashed is read from.
     blobs: Option<Arc<Blobs>>,
     /// Set once this view has noted what the member list was read from.
@@ -159,9 +160,8 @@ impl Emitted {
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
         let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
         let indexes = listing.as_ref().is_some_and(|listing| listing.spelled("").is_some());
-        listing.as_ref().filter(|_| indexes).inspect(|listing| listing.read_links(root));
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        let view = Self { listed, left_out, indexes, ..Self::default() };
+        let view = Self { configs: Configs::listed(listed.clone().filter(|_| indexes)), listed, left_out, indexes, ..Self::default() };
         Self { project_files: view.configs_view(), ..view }
     }
 

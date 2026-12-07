@@ -106,12 +106,24 @@ impl Links {
         names.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
         let mut digest = sha2::Sha256::new();
         names.iter().for_each(|(name, directory)| digest.update(format!("{name}\0{directory}\n")));
-        self.digest = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+        self.digest = crate::digest::of_sha256(&digest.finalize());
         self
     }
 
+    /// The file a package specifier names inside the member it names, as an
+    /// `extends` reaches it from beneath `root`; `None` for no member.
+    pub(crate) fn reached(&self, root: &Path, specifier: &str) -> Option<PathBuf> {
+        let mut parts = specifier.split('/');
+        let name = match specifier.starts_with('@') {
+            true => format!("{}/{}", parts.next()?, parts.next()?),
+            false => parts.next()?.to_owned(),
+        };
+        let directory = self.names.get(&name)?;
+        Some(parts.fold(root.join(directory), |at, part| at.join(part)))
+    }
+
     /// The listing's answer to what the workspace's members are, as a view notes it.
-    pub(super) fn answer(&self) -> String {
+    pub(crate) fn answer(&self) -> String {
         self.digest.clone()
     }
 }
@@ -131,6 +143,13 @@ impl Emitted {
     /// What the index answers at `path`; [`Indexed::Disk`] where this view
     /// does not answer from it.
     pub(super) fn indexed(&self, path: &Path) -> Indexed {
+        match self.indexed_strictly(path) {
+            Indexed::Known(Known::Absent, _) if self.complement => Indexed::Disk,
+            indexed => indexed,
+        }
+    }
+
+    fn indexed_strictly(&self, path: &Path) -> Indexed {
         let Some((root, listing)) = self.listed.as_ref().filter(|_| self.indexes) else { return Indexed::Disk };
         let Ok(rest) = path.strip_prefix(root) else {
             // Outside the root only the way down to it is there.
@@ -165,7 +184,8 @@ impl Emitted {
         // Whether a name is a member, and where, is the member list's answer.
         self.saw_links(root, links);
         let there = |held: bool| Indexed::Known(if held { Known::Directory } else { Known::Absent }, None);
-        let Some(first) = parts.first().and_then(|part| part.to_str()) else { return there(!links.names.is_empty()) };
+        let Some(first) = parts.first() else { return there(!links.names.is_empty()) };
+        let Some(first) = first.to_str() else { return there(false) };
         let (name, rest) = match first.starts_with('@') {
             true => match parts.get(1).and_then(|part| part.to_str()) {
                 Some(second) => (format!("{first}/{second}"), &parts[2..]),
@@ -261,12 +281,13 @@ impl Emitted {
         through.then(|| self.indexed(path))
     }
 
-    /// The same listing read as the disk's complement, for a `tsconfig` an
-    /// `extends` reaches in an install: a config is the project's setting,
-    /// not a file an import lands on.
+    /// The same listing, members linked, read as the disk's complement, for
+    /// a `tsconfig` an `extends` reaches in an install: a config is the
+    /// project's setting, not a file an import lands on.
     pub(super) fn configs_view(&self) -> Option<Arc<dyn oxc_resolver::FileSystem>> {
         self.indexes.then_some(())?;
-        let view = Emitted { listed: self.listed.clone(), left_out: self.left_out.clone(), configs: self.configs.clone(), ..Emitted::default() };
+        let (listed, left_out, configs) = (self.listed.clone(), self.left_out.clone(), self.configs.clone());
+        let view = Emitted { listed, left_out, configs, indexes: true, complement: true, ..Emitted::default() };
         Some(Arc::new(view))
     }
 }

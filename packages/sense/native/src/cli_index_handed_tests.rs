@@ -23,10 +23,11 @@ fn manifests() -> Manifests {
         targets: [vec!["@acme/a".to_owned()], vec!["b".to_owned()], vec!["@acme/a/x".to_owned()]],
         digest: "d1".to_owned(),
         unreadable: vec!["c — no tsconfig".to_owned()],
+        members: vec![("@acme/a".to_owned(), "packages/a".to_owned())],
     }
 }
 
-type Seen = (bool, Vec<(String, bool, Vec<(String, String, String)>)>, Vec<(String, String)>, [Vec<String>; 3], String, Vec<String>);
+type Seen = (bool, Vec<(String, bool, Vec<(String, String, String)>)>, Vec<(String, String)>, [Vec<String>; 3], String, Vec<String>, Vec<(String, String)>);
 
 fn seen(manifests: &Manifests) -> Seen {
     (
@@ -36,6 +37,7 @@ fn seen(manifests: &Manifests) -> Seen {
         manifests.targets.clone(),
         manifests.digest.clone(),
         manifests.unreadable.clone(),
+        manifests.members.clone(),
     )
 }
 

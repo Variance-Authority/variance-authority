@@ -210,6 +210,42 @@ fn a_member_is_reached_by_its_name_with_or_without_an_install() {
     assert_eq!(bare, expected, "not installed");
 }
 
+#[test]
+fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
+    let root = workspace("extends");
+    // `@s/e` builds `lib` into `dist` only by the config it extends from
+    // `@s/cfg`, and `~t` is an alias only by the root's, through a member to
+    // a third-party base, which is read from the install.
+    write(&root, &[
+        ("tsconfig.json", r#"{ "extends": "@s/cfg/paths.json" }"#),
+        ("packages/cfg/paths.json", r#"{ "extends": "@p/alias/tsconfig.json" }"#),
+        ("node_modules/@p/alias/tsconfig.json", r#"{ "compilerOptions": { "paths": { "~t/*": ["${configDir}/packages/e/lib/*"] } } }"#),
+        ("packages/cfg/package.json", r#"{ "name": "@s/cfg" }"#),
+        ("packages/cfg/tsconfig.json", r#"{ "compilerOptions": { "outDir": "${configDir}/dist", "rootDir": "${configDir}/lib" } }"#),
+        ("packages/e/package.json", r#"{ "name": "@s/e", "exports": "./dist/index.js" }"#),
+        ("packages/e/tsconfig.json", r#"{ "extends": "@s/cfg/tsconfig.json" }"#),
+        ("packages/e/lib/index.ts", "export {};\n"),
+    ]);
+    for name in ["cfg", "e"] {
+        std::os::unix::fs::symlink(format!("../../packages/{name}"), root.join("node_modules/@s").join(name)).unwrap();
+    }
+    let listing = listed_without_installs(&root);
+    let from = root.join("packages/a/src/x.ts");
+    let disk = ["@s/e", "~t/index"].map(|request| Resolvers::new(Tsconfig::Auto, None).resolve(&root, &from, request, None));
+    let answer = || {
+        let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::clone(&listing))));
+        ["@s/e", "~t/index"].map(|request| resolvers.resolve(&root, &from, request, None))
+    };
+    let installed = answer();
+    std::fs::remove_dir_all(root.join("node_modules/@s")).unwrap();
+    let bare = answer();
+    let _ = std::fs::remove_dir_all(&root);
+    let expected = [Some("packages/e/lib/index.ts".to_owned()), Some("packages/e/lib/index.ts".to_owned())];
+    assert_eq!(disk, expected, "the disk, installed");
+    assert_eq!(installed, expected, "installed");
+    assert_eq!(bare, expected, "not installed");
+}
+
 /// APFS opens a name through any canonically equivalent spelling: a file git
 /// does not list, stored decomposed, is found through the composed one, as the
 /// disk finds it.
@@ -353,4 +389,32 @@ fn a_path_git_lists_nothing_at_is_vouched_against_as_a_digest_and_any_other_answ
     assert_eq!(rows, [('v', "packages/b/src", "false"), ('v', "packages/b/src/index.ts", "true")]);
     assert!(unlisted.holds("packages/b/missing.ts"), "{unlisted:?}");
     assert!(!unlisted.holds("packages/b/src"), "{unlisted:?}");
+}
+
+#[test]
+fn a_file_the_listing_hashed_is_read_from_its_blob() {
+    use crate::git_fixture::{git, repository, write};
+    let main = |file: &str| format!(r#"{{ "name": "b", "main": "{file}" }}"#);
+    let committed = main("src/index.ts");
+    let root = repository("emitted-blob", &[
+        ("package.json", b"{}"),
+        ("packages/b/package.json", committed.as_bytes()),
+        ("packages/b/src/index.ts", b"export {};\n"),
+        ("packages/b/src/other.ts", b"export {};\n"),
+    ]);
+    // The disk's manifest names another file than the blob the listing holds
+    // for it, so the answer says which of the two the resolver read.
+    write(&root, "packages/b/package.json", main("src/other.ts").as_bytes());
+    let paths = ["package.json", "packages/b/package.json", "packages/b/src/index.ts", "packages/b/src/other.ts"];
+    let oids = paths.map(|path| crate::git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{path}")]).as_bytes()).unwrap());
+    let files = paths.map(str::to_owned).into_iter().zip(0..).collect();
+    let listing = Arc::new(Listing::of(Arc::new(files), Arc::new(vec![true; paths.len()]), &[]).with_blobs(Arc::new(oids.to_vec())));
+    let objects = crate::git_store::Objects::open(&root).map(|objects| Arc::new(super::Blobs::of(Arc::new(objects))));
+    let resolved = |blobs| {
+        let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::clone(&listing))).with_blobs(blobs));
+        resolvers.resolve(&root, &root.join("package.json"), "./packages/b", None)
+    };
+    assert_eq!(resolved(objects), Some("packages/b/src/index.ts".to_owned()));
+    assert_eq!(resolved(None), Some("packages/b/src/other.ts".to_owned()));
+    let _ = std::fs::remove_dir_all(&root);
 }

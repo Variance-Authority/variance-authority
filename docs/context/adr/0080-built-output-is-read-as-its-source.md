@@ -104,8 +104,9 @@ and not a second resolver.
   under it, and a path with a part outside ASCII, which a disk may open under
   another Unicode spelling than git's, are read from the disk, because git did
   not answer for them. A `tsconfig` an `extends` reaches is the project's
-  setting rather than a file an import lands on, and is read from the disk
-  where git does not list it. A scan with no tree reads the disk throughout.
+  setting rather than a file an import lands on: one in a workspace member is
+  reached through the member list, as an import is, and any other is read from
+  the disk where git does not list it. A scan with no tree reads the disk throughout.
 - **A member is reached through the member list.** Beneath any directory git
   lists, `node_modules/<name>` is a link to the directory the workspace's
   member list names for `<name>`, whether or not an install made one, and
