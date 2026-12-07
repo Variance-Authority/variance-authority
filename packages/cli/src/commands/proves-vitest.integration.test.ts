@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -152,17 +152,38 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
-  it('leaves unbroken a region the record predicts when every case that entered it is left out by the run with nothing broken', async () => {
+  it('keeps a region the record predicts predicted when the run with nothing broken leaves out the case that entered it, as when nothing else of its is broken', async () => {
     process.env['PROVES_FIXTURE_LEAVE'] = '1';
     const answer = await proves('test/shared.case.ts', 'src/shared.ts').finally(() => delete process.env['PROVES_FIXTURE_LEAVE']);
 
     expect(rowsOf(answer).slice(0, 5)).toEqual([
       'test/shared.case.ts  in src/shared.ts  2 tests, 2 regions, 2 breaks in shared runs',
       '',
-      '  src/shared.ts:1  function alone  not broken: every test that entered it is left out',
+      '  src/shared.ts:1  function alone  predicted: unnoticed by assertion; a crash may still notice',
       '  src/shared.ts:2  function both  returns nothing  verified: 1/1 noticed: 1 at test/shared.case.ts:6',
       '  src/shared.ts:2  function both  throws  verified: 1/1 noticed: 1 on the break',
     ]);
+  }, 300_000);
+
+  it('breaks a region its only case entered with no assertion once the case\'s file has changed since it was recorded, since the record no longer says what it asserts', async () => {
+    const at = join(repository, fixture, 'test/stale.case.ts');
+    const quiet = "import { it } from 'vitest';\nimport { unchecked } from '../src/quiet.js';\n\nit('only calls', () => {\n  unchecked(1);\n});\n";
+    try {
+      await writeFile(at, quiet);
+      await promisify(execFile)(vitest[0], [...vitest.slice(1), `${fixture}/test/stale.case.ts`], { cwd: repository });
+      await writeFile(at, quiet.replace("import { it }", "import { expect, it }").replace('  unchecked(1);', '  expect(unchecked(1)).toBe(0);'));
+
+      const answer = rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts'));
+
+      expect(answer.slice(0, 4)).toEqual([
+        'test/stale.case.ts  in src/quiet.ts  1 test, 1 region, 2 breaks in shared runs',
+        '',
+        '  src/quiet.ts:2  function unchecked  returns nothing  verified: 1/1 noticed: 1 at test/stale.case.ts:5',
+        '  src/quiet.ts:2  function unchecked  throws  verified: 1/1 noticed: 1 on the break',
+      ]);
+    } finally {
+      await rm(at, { force: true });
+    }
   }, 300_000);
 
   it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {

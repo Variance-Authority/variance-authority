@@ -144,6 +144,6 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n')[0]).toMatch(/^test\/halves\.check\.mjs  in src\/halves\.mjs  2 tests, 1 region, /);
-      expect(answered.out).toContain('2 of 2 tests carry no assertion count in the record');
+      expect(answered.out).toContain('2 of 2 tests carry no assertion count for their last attempt in the record');
     });
 });

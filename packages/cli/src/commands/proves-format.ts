@@ -31,9 +31,9 @@ const PREDICTED: Readonly<Record<NonNullable<Protection['regions'][number]['pred
   unnoticedByAssertion: 'unnoticed by assertion; a crash may still notice',
 };
 
-/** Why `n` of the `of` tests the recording names leave their regions to be broken. */
+/** Why `n` of the `of` asked tests leave their regions to be broken. */
 const uncountedText = (n: number, of: number): string =>
-  `${n} of ${plural(of, 'test')} ${n === 1 ? 'carries no assertion count in the record, so no region it entered is predicted: its' : 'carry no assertion count in the record, so no region they entered is predicted: their'} runner counts none, or the record was made before it did.`;
+  `${n} of ${plural(of, 'test')} ${n === 1 ? 'carries no assertion count for its last attempt in the record, so no region it entered is predicted.' : 'carry no assertion count for their last attempt in the record, so no region they entered is predicted.'}`;
 
 /** How a stop reads in a row. */
 const stopWords = (stop: Stop): string => (stop === 'onBreak' ? 'on the break' : stop === 'timedOut' ? 'timed out' : `at ${stop.at}`);
@@ -83,7 +83,7 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     '',
     ...rows,
     ...(pastCap === 0 ? [] : [`  ${plural(pastCap, 'more break')} not tried: one ask gives at most ${cap} a run of their own, fewest other tests first`]),
-    ...(uncounted === 0 ? [] : ['', uncountedText(uncounted, tests - left.length)]),
+    ...(uncounted === 0 ? [] : ['', uncountedText(uncounted, tests)]),
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
     ...(left.length === 0 ? [] : ['', 'Tests left out of every row:', ...left.map((why) => `  ${why}`)]),
     '',

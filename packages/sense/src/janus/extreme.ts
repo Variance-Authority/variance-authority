@@ -107,8 +107,8 @@ export interface TestRead {
   readonly modules: readonly ModuleRead[];
 }
 
-/** What one run's own record, kept in `cacheRoot`, says the asked test read. Undefined when the run recorded no such test, or its file's run did not finish, which proves none of what it ran over. */
-export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): TestRead | undefined {
+/** What one run's own record, kept in `cacheRoot`, or the checkout's record when none is named, says the asked test read. Undefined when the run recorded no such test, or its file's run did not finish, which proves none of what it ran over. */
+export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot?: string): TestRead | undefined {
   const preconditions: TestRead['preconditions'][number][] = [];
   const modules: ModuleRead[] = [];
   let read = false;
@@ -154,12 +154,13 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
  * The source regions each asked test entered in every suite that recorded it,
  * once each, fewest other tests first, and how its last recorded attempt
  * ended, absent when the record kept no attempt of it: one answer to a name,
- * in the order asked, every suite's recording read once for them all.
+ * in the order asked, every suite's recording read once for their regions and
+ * once for their attempts.
  */
 export function enteredRegions(root: string, file: string, names: readonly (string | undefined)[], broken: ReadonlySet<string>): ({ test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt } | ExtremeRefusal)[] {
   const suites = eachTestRan(root, file, names);
   const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
-  // Each suite's recording opened once, for the tests it alone recorded.
+  // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(
     suites.flatMap((suite) => {
       const { ran, recording } = suite;

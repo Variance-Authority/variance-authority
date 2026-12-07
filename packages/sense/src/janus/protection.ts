@@ -29,7 +29,7 @@ import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-lay
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts } from './kept.js';
+import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
@@ -44,7 +44,7 @@ export interface ProtectedRegion {
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
-  /** What the record answers for the region with no break run, as the policy reads every entering asked test's last attempt. */
+  /** What the record answers for the region with no break run, as the policy reads every entering asked test's last attempt, while what each read holds. */
   readonly predicted?: Prediction;
 }
 
@@ -72,7 +72,7 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
-  /** How many of the asked tests not left out passed with no assertion count in the record, or have no attempt in it, so no region they entered is predicted. */
+  /** How many asked tests the policy's `uncounted` says the record kept too little of to predict from, so no region they entered is predicted. */
   readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
@@ -133,7 +133,8 @@ interface Plan {
 /**
  * Break each region an asked test entered under `command`, every way the
  * policy names, and judge each entering test by its record of the run; a region
- * every entering test last passed with no assertion is predicted, not broken.
+ * every entering test last passed with no assertion is predicted, not broken,
+ * while what each of them read holds.
  * Refused when the record names no such test, or more than one suite recorded
  * it or the file; when it holds no region they entered; when the configuration
  * names a cache root the runs would record into; when the command cannot start;
@@ -151,12 +152,15 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
   const uncounted = new Set<string>();
-  const leftOut = new Set<string>();
+  const files = new Map<string, Promise<string | undefined>>();
   for (const { test, regions, last } of asked.tests) {
-    if (last === undefined || (last.ended === 'passed' && last.assertions === undefined)) uncounted.add(test.name);
+    if (policy.uncounted(last)) uncounted.add(test.name);
+    // A prediction is the record's answer, so it holds only while every file the test read does.
+    const answers = policy.predicted(last);
+    const read = answers === undefined ? undefined : readBy(root, file, test);
+    const predicted = read !== undefined && (await readsHold(root, read, files)) ? answers : undefined;
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const predicted = policy.predicted(last);
       const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
       held.tests.set(test.name, test);
       if (held.predicted !== predicted) held.predicted = undefined;
@@ -225,26 +229,20 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   let canary: string | undefined;
   const answer = (runs: number, verify: number): Protection => {
     const shown = rows.filter((row) => answered.has(row));
-    // A prediction stands on its tests' records: one whose every test the unbroken run left out stands on none.
-    const standing = (row: Row): ProtectedRegion => {
-      const held = answered.get(row)!;
-      if (held.predicted === undefined || ![...row.each.tests.keys()].every((each) => leftOut.has(each))) return held;
-      return said(row, new Map(), new Map(), 'every test that entered it is left out');
-    };
     return {
       file,
       ...(name === undefined ? {} : { test: asked.tests[0]!.test.name }),
       ...(source === undefined ? {} : { source }),
       tests,
       left,
-      regions: shown.map(standing),
+      regions: shown.map((row) => answered.get(row)!),
       regionCount: new Set(shown.map(({ each }) => each)).size,
       ...(canary === undefined ? {} : { canary }),
       pastCap: past,
       repeated,
       runs,
       reused,
-      uncounted: [...uncounted].filter((each) => !leftOut.has(each)).length,
+      uncounted: uncounted.size,
       took: { record, verify },
     };
   };
@@ -284,10 +282,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     everyTest.forEach(([each], at) => {
       const why = unbroken.left[at];
       if (why === undefined) judged.add(each);
-      else {
-        left.push(`${each}: ${why}`);
-        leftOut.add(each);
-      }
+      else left.push(`${each}: ${why}`);
     });
     repeating.idle(deadline);
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));

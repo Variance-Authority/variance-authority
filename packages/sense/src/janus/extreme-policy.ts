@@ -60,6 +60,8 @@ export interface ExtremePolicy {
    * region is broken unless every entering test answers the same.
    */
   readonly predicted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => Prediction | undefined;
+  /** Whether the record kept too little of a test's last attempt for `predicted` to read, so the answer counts it apart. */
+  readonly uncounted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => boolean;
 }
 
 /** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
@@ -98,4 +100,6 @@ export const EXTREME: ExtremePolicy = {
   },
   // The count is of `expect` calls. Vitest and Rstest count every attempt, a failed one up to where it threw, and Jest a passed one alone, so a failed attempt's count is not read.
   predicted: (last) => (last?.ended === 'passed' && last.assertions === 0 ? 'unnoticedByAssertion' : undefined),
+  // No attempt kept, or a passed one nobody counted: a failed attempt's count is not read, so none is missing.
+  uncounted: (last) => last === undefined || (last.ended === 'passed' && last.assertions === undefined),
 };

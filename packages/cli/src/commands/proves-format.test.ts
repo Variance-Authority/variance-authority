@@ -34,7 +34,7 @@ describe('protectionText', () => {
       '  src/a.ts:1-3  function  predicted: unnoticed by assertion; a crash may still notice',
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '',
-      '2 of 4 tests carry no assertion count in the record, so no region they entered is predicted: their runner counts none, or the record was made before it did.',
+      '2 of 5 tests carry no assertion count for their last attempt in the record, so no region they entered is predicted.',
       '',
       'The canary said nothing, so no survivor is vouched for: its run was still going at the deadline.',
       '',
@@ -63,7 +63,7 @@ describe('protectionText', () => {
   it('says one of several tests carries no assertion count in the singular', () => {
     const protection: Protection = { file: 'test/a.test.ts', tests: 3, left: [], regions: [], regionCount: 0, pastCap: 0, repeated: 0, runs: 0, reused: 0, uncounted: 1, took: { record: 0, verify: 0 } };
 
-    expect(protectionText(protection, 20).split('\n')[3]).toBe('1 of 3 tests carries no assertion count in the record, so no region it entered is predicted: its runner counts none, or the record was made before it did.');
+    expect(protectionText(protection, 20).split('\n')[3]).toBe('1 of 3 tests carries no assertion count for its last attempt in the record, so no region it entered is predicted.');
   });
 
   it('counts the breaks one run judged apart from those that took a run of their own and those earlier asks answered, and leaves the runs out when none did', () => {
