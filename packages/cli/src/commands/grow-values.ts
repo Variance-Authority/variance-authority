@@ -37,7 +37,6 @@ export function valuesRead(
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
 ): readonly FunctionValues[] {
   const functions = rows.filter((row) => row.role === 'touched' && row.region === 'function');
-  if (functions.length === 0) return [];
   const files = new Set(functions.map((row) => row.file));
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const stories = listStories(root);

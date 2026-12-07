@@ -55,10 +55,10 @@ const USES = 'packages/b/src/use.test.ts\0uses fee';
 const { checkout, grow } = growFixture();
 
 /** The checkout with `charge.ts` recorded beside `pay.ts`, entered by both cases. */
-const charged = () => checkout({
+const charged = (text = CHARGE_TEXT) => checkout({
   later: {
     pay: PAY,
-    add: { [CHARGE]: CHARGE_TEXT },
+    add: { [CHARGE]: text },
     suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 6, [0, 1])] }] } },
   },
 });
@@ -113,5 +113,13 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: n, s unread: no story says what it was handed; run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record one\n');
     expect(out).not.toContain('Values:');
+  });
+
+  it('says why the guards were not read, and names no class unhanded, when the text the rows were cut from does not parse', async () => {
+    const root = await charged(`${CHARGE_TEXT}}\n`);
+    told.stories = new Map([[CHARGES, ['handed n=5']]]);
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: it does not parse\n    n: handed num ×1\n\n');
   });
 });
