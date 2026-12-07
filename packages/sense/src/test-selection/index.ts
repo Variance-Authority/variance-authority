@@ -40,6 +40,7 @@ export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, ty
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
 export { regionEffects, regionGuards } from './region-effects.js';
+export { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 export { valuesOf, type FunctionGuards, type HandedNotes, type ParameterGuard, type ParameterValues, type UnhandedClass } from './grow-values.js';
 export { framesOf } from './grow-rows.js';
 export {

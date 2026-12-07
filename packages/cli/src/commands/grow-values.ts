@@ -10,7 +10,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { listStories, readRoute, type Route, type Step, type Stop } from '@variance-authority/sense/story';
-import { growCallers, regionGuards, valuesOf, type GrowReading, type GrowRegion, type ParameterValues } from '@variance-authority/sense/test-selection';
+import { growCallers, regionGuards, statesOf, valuesOf, type GrowReading, type GrowRegion, type ParameterValues, type StateAxis, type StateOutcomes } from '@variance-authority/sense/test-selection';
 
 /** The record a file's rows are said in, as `regionGuards` takes it. */
 type RecordOfRows = NonNullable<Parameters<typeof regionGuards>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
@@ -31,6 +31,21 @@ export interface FunctionValues {
   readonly generator?: true;
   /** How many of the stories that reached it kept only part of what was recorded: a class handed in what they dropped is not listed. */
   readonly incomplete?: number;
+  /** Its calls as states of its guards, when a story reached it and a guard reads a parameter: `statesOf`'s, with each case named. */
+  readonly states?: FunctionStates;
+}
+
+/** A case, by its test file and its name. */
+export interface CaseName {
+  readonly file: string;
+  readonly name: string;
+}
+
+/** The states a function's calls reached, and those its guards allow that none did, each said with the case nearest it. */
+export interface FunctionStates {
+  readonly axes: readonly StateAxis[];
+  readonly reached: readonly { readonly outcomes: StateOutcomes; readonly cases: readonly CaseName[] }[];
+  readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly class: string }[] }[];
 }
 
 /** Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed. */
@@ -71,6 +86,7 @@ export function valuesRead(
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
     const incomplete = reaching.filter(({ route }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true).length;
     const reached = new Set(reaching.map((one) => one.case)).size;
+    const states = statesOf(own?.guards ?? [], reaching);
     return [{
       ...at,
       stories: reached,
@@ -78,6 +94,13 @@ export function valuesRead(
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),
+      ...(states.reached.length === 0 ? {} : {
+        states: {
+          axes: states.axes,
+          reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
+          missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
+        },
+      }),
     }];
   });
 }
@@ -101,4 +124,10 @@ function handedAt(route: Route, row: GrowRegion): readonly string[] {
   walk(route.before);
   walk(route.route);
   return notes;
+}
+
+/** A case as the stories key it, `file\0name`, by its file and its name. */
+function caseName(key: string): CaseName {
+  const at = key.indexOf('\0');
+  return { file: key.slice(0, at), name: key.slice(at + 1) };
 }

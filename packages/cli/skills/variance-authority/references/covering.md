@@ -592,8 +592,21 @@ listed after those, as read as that handed class. A candidate no guard tells
 apart is left out, so a parameter no guard reads lists only its handed
 classes. When no story reached the function, the line names each parameter
 as unread. It also names the test files of the cases that ran the
-function, to run with `VARIANCE_AUTHORITY_STORY=1`. `--format json` keeps all
-of this in `values`.
+function, to run with `VARIANCE_AUTHORITY_STORY=1`.
+
+Then the function's calls are read as states. A call is one `handed` note, and
+its state is where each guard, in line order, sent what it was handed: `truthy`
+or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unread` where
+the note does not show what the guard reads. Each state a call reached is
+listed with its cases. The possible states are every combination of the ways
+one parameter's guards can go together, as a handed value or a candidate sends
+them. Each possible state no call reached is listed after them, fewest changed
+parameters first. It names the reached case it is nearest and the class to
+hand it otherwise, such as `like charges, but n=0`. That is the next case to
+write. The guards are read one by one, not by what encloses them, so a state
+past an early return, such as a guard that never runs once an earlier one
+returned, is listed although no call can reach it. `--format json` keeps all
+of this in `values`, and the states in each function's `states`.
 
 `grow` runs no test: run `covering` or the suite after you write one.
 

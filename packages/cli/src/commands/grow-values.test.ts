@@ -53,6 +53,8 @@ const CHARGES = 'packages/a/src/pay.test.ts\0charges';
 const USES = 'packages/b/src/use.test.ts\0uses fee';
 
 const { checkout, grow } = growFixture();
+const charges = { file: 'packages/a/src/pay.test.ts', name: 'charges' };
+const usesFee = { file: 'packages/b/src/use.test.ts', name: 'uses fee' };
 
 /** The checkout with `charge.ts` recorded beside `pay.ts`, entered by both cases. */
 const charged = (text = CHARGE_TEXT) => checkout({
@@ -91,6 +93,15 @@ describe('variance grow --function, on what its cases handed', () => {
         { name: 's', handed: [{ class: 'str', cases: 2 }], unhanded: at(3, 's as a condition', "''", 'undefined', 'null') },
         { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
       ],
+      states: {
+        axes: [{ line: 2, guard: 'n > 0' }, { line: 3, guard: 's as a condition' }],
+        reached: [{ outcomes: ['true', 'truthy'], cases: [charges, usesFee] }],
+        missing: [
+          { outcomes: ['false', 'truthy'], like: charges, but: [{ name: 'n', class: '0' }] },
+          { outcomes: ['true', 'falsy'], like: charges, but: [{ name: 's', class: "''" }] },
+          { outcomes: ['false', 'falsy'], like: charges, but: [{ name: 'n', class: '0' }, { name: 's', class: "''" }] },
+        ],
+      },
     }]);
     expect(took).toBeLessThan(1000);
 
@@ -103,6 +114,11 @@ describe('variance grow --function, on what its cases handed', () => {
       '    s: handed str ×2',
       '      not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
       '    note: handed str ×2',
+      '    states, by n > 0 (line 2), s as a condition (line 3):',
+      '      reached true, truthy: charges, uses fee',
+      '      not reached false, truthy: like charges, but n=0',
+      '      not reached true, falsy: like charges, but s=\'\'',
+      '      not reached false, falsy: like charges, but n=0, s=\'\'',
     ].join('\n'));
   });
 

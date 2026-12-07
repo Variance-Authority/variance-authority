@@ -178,7 +178,8 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
 }
 
-interface Candidate {
+/** A value put to a parameter's guards: a handed one, or a class's sample. */
+export interface Candidate {
   readonly class: string;
   readonly value: unknown;
   /** `ref`: the note shows only the object's kind (and an array's length). `clipped`: it shows only a string's start. */
@@ -186,7 +187,7 @@ interface Candidate {
 }
 
 /** The classes no case handed: the rest of each handed family, then the literals a guard compares with, then `undefined` and `null`. */
-function candidates(handed: ReadonlyMap<string, unknown>, guards: readonly ParameterGuard[]): readonly Candidate[] {
+export function candidates(handed: ReadonlyMap<string, unknown>, guards: readonly ParameterGuard[]): readonly Candidate[] {
   const out: Candidate[] = [];
   const add = (kind: string, value: unknown): void => {
     if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
@@ -239,7 +240,7 @@ function kin(a: string, b: string): boolean {
 }
 
 /** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */
-function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
+export function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
   let subject: unknown = value;
   if (guard.subject === 'typeof') subject = typeof value;
   else if (guard.subject === 'length') {
@@ -274,7 +275,8 @@ function compared(a: unknown, operator: string, b: unknown): boolean | undefined
   }
 }
 
-function guardText(guard: ParameterGuard): string {
+/** A guard as its line reads it, near enough. */
+export function guardText(guard: ParameterGuard): string {
   const subject = guard.subject === 'typeof' ? `typeof ${guard.name}` : guard.subject === 'length' ? `${guard.name}.length` : guard.name;
   if (guard.test === 'compare') return `${subject} ${guard.operator ?? ''} ${guard.literal ?? ''}`.trim();
   if (guard.test === 'nullish') return `${subject} ?? …`;
@@ -291,7 +293,7 @@ function shownOf(value: unknown): string {
 }
 
 /** A handed value as the case handed it, where the note says it; a sample of its class, said to be known only partly, where it shows only a ref or a string's start. */
-function valueOf(shown: string): Omit<Candidate, 'class'> {
+export function valueOf(shown: string): Omit<Candidate, 'class'> {
   if (shown.startsWith("'")) {
     const text = shown.slice(1, shown.endsWith("'") ? -1 : undefined).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
     return text.endsWith('…') ? { value: text.slice(0, -1), partly: 'clipped' } : { value: text };
