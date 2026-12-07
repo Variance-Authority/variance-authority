@@ -38,8 +38,9 @@ enum Asked {
 }
 
 enum Mode {
-    /// A launcher, holding the manifests it read, and each member's name and directory.
-    Launch { detach: bool, manifests: Manifests },
+    /// A launcher, holding the tree it listed, whether git listed it, when it
+    /// began, and the manifests it read through that listing.
+    Launch { detach: bool, tree: crate::GitTree, listed: bool, started: String, manifests: Manifests },
     Worker(handed::Handed),
 }
 
@@ -140,7 +141,15 @@ fn entry(
     let mode = match asked {
         Asked::Worker(handed) => Mode::Worker(handed),
         launcher => {
-            Mode::Launch { detach: matches!(launcher, Asked::Detach), manifests: manifests::read(root)? }
+            // The manifests are read through the listing the walk resolves over, so the
+            // checkout is listed first; one they refuse is handed back before anything is
+            // reserved. Listing takes no lock and writes nothing.
+            let started = timestamp();
+            let ordinary = change_tree(root_text.to_owned(), index.to_owned(), vec![".".to_owned()]);
+            let listed = ordinary.is_some();
+            let tree = ordinary.unwrap_or_else(|| disk_tree(root_text.to_owned(), vec![".".to_owned()]));
+            let manifests = manifests::read(root, &tree)?;
+            Mode::Launch { detach: matches!(launcher, Asked::Detach), tree, listed, started, manifests }
         }
     };
     Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers))
@@ -167,15 +176,9 @@ fn run(
             if let Some(tree) = &tree { tree.listing().hold_links(&manifests.members); }
             (Reservation::received(index)?, None, (tree, started, describe), manifests)
         }
-        Mode::Launch { detach, manifests } => {
+        Mode::Launch { detach, tree, listed, started, manifests } => {
             let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
-            let started = timestamp();
-            let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
-            let listed = ordinary.is_some();
-            let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
-            // The walk links the members beneath `node_modules`; they are read already.
-            tree.listing().hold_links(&manifests.members);
             let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
             let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
                 .ok_or("source index could not read its TypeScript configuration")?

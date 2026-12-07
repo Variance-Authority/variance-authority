@@ -300,6 +300,14 @@ impl Emitted {
         (!unhashed).then(Vec::new)
     }
 
+    /// The view a walk over `listing` resolves through: git's listing of
+    /// `root`, each file it hashed read from `store`'s blob where checkout
+    /// writes it as committed.
+    pub(crate) fn walked(root: &Path, listing: Arc<Listing>, store: &crate::acquire::TreeObjects) -> Self {
+        let blobs = store.held(root).zip(store.rewrites(root)).map(|(objects, rewrites)| Arc::new(Blobs::of(objects, Arc::clone(rewrites))));
+        Self::listed(root, Some(listing)).with_blobs(blobs)
+    }
+
     /// The view, reading each file the listing hashed from `blobs`.
     pub(crate) fn with_blobs(self, blobs: Option<Arc<Blobs>>) -> Self {
         Self { blobs: blobs.filter(|_| self.indexes), ..self }.with_configs_view()
