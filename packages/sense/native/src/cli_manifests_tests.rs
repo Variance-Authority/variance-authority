@@ -67,3 +67,30 @@ fn a_member_whose_tsconfig_extends_a_listed_base_publishes_the_condition_it_sets
     assert_eq!(walked.as_deref(), Some("packages/a/src/index.ts"));
     assert_eq!(published, ["packages/a/src/index.ts"]);
 }
+
+#[test]
+fn a_sparse_checkout_publishes_from_the_configs_and_sources_it_leaves_out_as_a_full_checkout_does() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("configs/tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "@fx/source": "./src/index.ts", "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "extends": "../../configs/tsconfig.base.json" }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+        ("packages/b/package.json", br#"{ "name": "@fx/b", "private": true }"#),
+    ]);
+    let published = || {
+        let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+        let read = super::read(&root, &tree).unwrap();
+        let a = read.packages.iter().find(|package| package.name == "@fx/a").unwrap();
+        a.openings.iter().map(|opening| opening.source.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(published(), ["packages/a/src/index.ts"]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages/b"]);
+    assert!(!root.join("packages/a/src/index.ts").exists() && !root.join("configs/tsconfig.base.json").exists(), "the cone leaves them out");
+
+    let sparse = published();
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(sparse, ["packages/a/src/index.ts"]);
+}
