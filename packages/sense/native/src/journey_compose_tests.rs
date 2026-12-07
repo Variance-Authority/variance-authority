@@ -242,6 +242,17 @@ fn tests_ran_together_answer_each_name_as_it_is_answered_alone_in_the_order_aske
 }
 
 #[test]
+fn tests_ran_together_give_a_read_failure_only_to_the_names_that_chose_a_case() {
+    let mut masks = recorded_in(|_| "s.test.ts".to_owned());
+    let damaged = masks.bits.iter().position(|bit| bit.shape != Shape::Module).unwrap();
+    masks.bits[damaged].called = u32::MAX;
+    let answers = ran_each(&mut masks, "s.test.ts", &[Some("absent"), Some("a unit")]).unwrap();
+    let reasons: Vec<&str> = answers.iter().map(|answer| answer.not_recorded.as_deref().unwrap()).collect();
+    assert!(reasons[0].starts_with("No recorded test in s.test.ts has absent in its name."), "{}", reasons[0]);
+    assert!(reasons[1].starts_with("the recording did not read ("), "{}", reasons[1]);
+}
+
+#[test]
 fn a_test_ran_refuses_a_test_the_recording_cannot_choose() {
     let mut masks = recorded();
     assert_eq!(ran_each(&mut masks, "absent.test.ts", &[None]).unwrap().remove(0).not_recorded.unwrap(), "The recording holds no test declared in absent.test.ts.");

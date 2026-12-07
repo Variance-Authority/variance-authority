@@ -266,19 +266,20 @@ pub(crate) fn ran_each(masks: &mut JourneyMasks, file: &str, names: &[Option<&st
         return Ok(choices.into_iter().filter_map(Result::err).map(unran).collect());
     }
     let suite = masks.journey.tests();
-    let sizes = masks.sizes()?;
     let mut wanted = vec![false; suite];
     for &case in choices.iter().flatten() {
         wanted[case as usize] = true;
     }
-    let journeys = masks.masks(&wanted)?;
+    // A read that fails answers the names that chose a case; one that chose none keeps its refusal.
+    let read = masks.sizes().and_then(|sizes| masks.masks(&wanted).map(|journeys| (sizes, journeys)));
     let mut answers = Vec::with_capacity(choices.len());
     for choice in choices {
-        answers.push(match choice {
+        answers.push(match (choice, &read) {
             // A region of this case that does not read refuses this name, not the others asked beside it.
-            Ok(asked) => ran(masks, asked, journeys.get(&asked).map(Vec::as_slice).unwrap_or_default(), &sizes)
+            (Ok(asked), Ok((sizes, journeys))) => ran(masks, asked, journeys.get(&asked).map(Vec::as_slice).unwrap_or_default(), sizes)
                 .unwrap_or_else(|error| unran(format!("the recording did not read ({error})"))),
-            Err(reason) => unran(reason),
+            (Ok(_), Err(error)) => unran(format!("the recording did not read ({error})")),
+            (Err(reason), _) => unran(reason),
         });
     }
     Ok(answers)
