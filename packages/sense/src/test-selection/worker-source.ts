@@ -17,6 +17,7 @@ import { vitestCutSource } from './case-cut.js';
 import { runnerHelpersSource } from './runner-helpers-source.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 import { executionCollectorSource } from './probes.js';
+import caseBreaks from './case-breaks.cjs';
 import type { InstrumentMode } from '../instrument/index.js';
 
 /**
@@ -294,6 +295,11 @@ const phases = (file) => ({
 });
 
 const caseScope = () => globalThis[Symbol.for('variance-authority.test-selection.cases')];
+// The breaks \`variance proves\` names for this run, when it names any: required
+// before any test file loads, so a break a file reaches as it loads is heard.
+const breaks = globalThis.process?.env?.[${JSON.stringify(caseBreaks.PLAN_VARIABLE)}]
+  ? createRequire(${JSON.stringify(HERE)})('./vitest-case-breaks.cjs').caseBreaks()
+  : undefined;
 // The declaration path under the file, which is what a reader recognises a
 // case by. The runner's own \`test.id\` is unique and is carried beside it,
 // because it is positional and moves when a case is inserted above. The
@@ -333,6 +339,8 @@ export default class extends VitestTestRunner {
       const names = cutOf(file.filepath);
       if (names !== undefined) skipCut(file, new Set(names), skipped);
     }
+    // A test the breaks plan nothing for here is skipped as a cut skips it: another run tries it, or no break needs it.
+    for (const { file, unplanned } of breaks?.collected(files, testName) ?? []) skipCut(file, unplanned, skipped);
     if (skipped.length > 0) await this.onTaskUpdate?.(skipped, []);
   }
 
@@ -390,13 +398,29 @@ export default class extends VitestTestRunner {
       const added = own();
       if (typeof calls === 'number' && typeof added === 'number') counts[slot] = calls + added - base;
     });
+    breaks?.begin(test, options);
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();
     (test.onFinished ??= []).push(() => scope.leave());
   }
 
+  // Before the runner reads how the attempt ended: a break's failure is the
+  // break's, and the case runs its next attempt as it ran its first.
+  async onAfterRetryTask(test, options) {
+    breaks?.end(test, options);
+    await super.onAfterRetryTask?.(test, options);
+  }
+
+  // After every attempt of the case and the hooks around each, whose teardown
+  // runs after \`onAfterRetryTask\`: a failure there is the closing attempt's.
+  async onAfterRunTask(test) {
+    breaks?.finished(test);
+    await super.onAfterRunTask?.(test);
+  }
+
   runTask(test) {
+    if (breaks?.vacant() === true) return undefined;
     const fn = getFn(test);
     if (!fn) throw new Error('variance-authority: Vitest gave a task with no function');
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];

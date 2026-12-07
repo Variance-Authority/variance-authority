@@ -43,9 +43,16 @@ function stopsText(stops: ReadonlyMap<string, Stop>): string {
  * The answer, one row per break of a region: how many of the asked tests that
  * entered it noticed the break, and the names of those that did not; one row
  * for a region that could not be broken any way. `cap` is how many breaks one
- * ask runs, named where breaks were left untried.
+ * ask gives a run of their own, named where breaks were left untried.
  */
-export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, runs, took }: Protection, cap: number): string {
+export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, repeated, runs, reused, took }: Protection, cap: number): string {
+  const seconds = `${((took.record + took.verify) / 1000).toFixed(1)} s`;
+  // The breaks the shared runs judged by repeating their cases, the runs the rest took, one each, and the breaks earlier asks' verdicts answered.
+  const shared = repeated === 0 ? [] : [`${plural(repeated, 'break')} in shared runs${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}`];
+  const own = repeated > 0 || (runs === 0 && reused > 0) ? [] : [plural(runs, 'run')];
+  const kept = reused === 0 ? [] : [`${plural(reused, 'break')} reused from earlier asks`];
+  const parts = [...shared, ...own, ...kept];
+  const ran = repeated === 0 && reused === 0 ? `${parts[0]} in ${seconds}` : `${parts.join(', ')}, ${seconds}`;
   const rows = regions.map(({ region, operator, verdicts, stops, unbroken }) => {
     const head = `  ${place(region)}${operator === undefined ? '' : `  ${BROKEN[operator]}`}`;
     if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;
@@ -60,10 +67,10 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     return `${head}  ${noticed}/${all.length} noticed${stopsText(stops)}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
   });
   return [
-    `${[file, ...(test === undefined ? [] : [test]), ...(source === undefined ? [] : [`in ${source}`])].join('  ')}  ${plural(tests, 'test')}, ${plural(regionCount, 'region')}, ${plural(runs, 'run')} in ${((took.record + took.verify) / 1000).toFixed(1)} s`,
+    `${[file, ...(test === undefined ? [] : [test]), ...(source === undefined ? [] : [`in ${source}`])].join('  ')}  ${plural(tests, 'test')}, ${plural(regionCount, 'region')}, ${ran}`,
     '',
     ...rows,
-    ...(pastCap === 0 ? [] : [`  ${plural(pastCap, 'more break')} not tried: one ask runs at most ${cap}, fewest other tests first`]),
+    ...(pastCap === 0 ? [] : [`  ${plural(pastCap, 'more break')} not tried: one ask gives at most ${cap} a run of their own, fewest other tests first`]),
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
     ...(left.length === 0 ? [] : ['', 'Tests left out of every row:', ...left.map((why) => `  ${why}`)]),
     '',
