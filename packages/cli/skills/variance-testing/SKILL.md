@@ -451,10 +451,11 @@ are split across as many runs as go at once, and each test that entered a
 break is repeated in its run once per break its attempt with nothing broken
 reached, with that switch on alone, then once more with nothing broken. A break
 those runs cannot judge gets a run of its own, fewest other tests first, up to
-20 breaks: one reached as its module loads or in a hook outside any test, one
+20 breaks: one reached as its module loads, in a hook outside any test or in a
+process the test starts, one
 whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
-break of a file whose tests run `concurrent`, and every break under a runner
+break a test running `concurrent` entered, and every break under a runner
 without that seam. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing

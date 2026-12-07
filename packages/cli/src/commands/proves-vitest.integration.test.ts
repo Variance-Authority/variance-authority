@@ -101,6 +101,17 @@ describe('variance proves under Vitest', () => {
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
   }, 300_000);
 
+  it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {
+    const answer = rowsOf(await proves('test/child.case.ts', 'src/child.mjs'));
+
+    expect(answer.slice(0, 4)).toEqual([
+      'test/child.case.ts  in src/child.mjs  1 test, 1 region, 2 runs',
+      '',
+      '  src/child.mjs:1-3  function greet  returns nothing  1/1 noticed: 1 at test/child.case.ts:9',
+      '  src/child.mjs:1-3  function greet  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
   it('gives each break of a file whose cases run at once a run of its own', async () => {
     const [header] = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
 

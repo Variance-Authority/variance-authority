@@ -11,9 +11,12 @@
  * names no break for is skipped: another run tries it, or no break needs it.
  *
  * CommonJS for the reason `case-owner.cts` is: the Vitest runner module this
- * package generates requires it, and nothing there is transformed. Without the
- * environment it is never required, and the switch is undefined, so served
- * code behaves as written.
+ * package generates requires it, and nothing there is transformed. `proves`
+ * also requires it first in every Node process the run starts, where it
+ * installs the switch as it loads: a process that opens no attempt, such as
+ * one a case starts, names each break it reaches as reached outside any.
+ * Without the environment it installs nothing, and the switch is undefined, so
+ * served code behaves as written.
  */
 
 import fs = require('node:fs');
@@ -34,13 +37,14 @@ interface BreakPlan {
 }
 
 /**
- * One line the runner writes: a break reached outside any attempt, a break
- * attempt begun, a clean attempt, the first or the closing `control` one, with
+ * One line the runner writes: a break reached outside any attempt, how many
+ * cases the file's collection planned, a break attempt begun, a clean attempt, the first or the closing `control` one, with
  * the breaks it hit, and a break attempt ended. `skipped` is an attempt the
  * test skipped itself.
  */
 type AttemptLine =
   | { readonly outside: number }
+  | { readonly planned: number }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly message?: string; readonly stack?: string };
@@ -77,14 +81,25 @@ type Attempt =
   | { readonly kind: 'vacant' }
   | { readonly kind: 'other' };
 
+/** The hooks this process made, by the plan they read, so the runner module and the preload share one switch. */
+const made = new Map<string, Hooks>();
+
+type Hooks = ReturnType<typeof hooksOf>;
+
 /**
  * The hooks the runner calls, or undefined when no plan is named. Reading the
  * plan installs the switch, so a break the file reaches as it loads is heard,
  * and named as reached outside any attempt.
  */
-function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
+function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
   const named = env[PLAN_VARIABLE];
   if (named === undefined || named === '') return undefined;
+  const held = made.get(named) ?? hooksOf(named);
+  made.set(named, held);
+  return held;
+}
+
+function hooksOf(named: string) {
   const plan = JSON.parse(fs.readFileSync(named, 'utf8')) as BreakPlan;
   const lines = path.join(plan.out, `${process.pid}-${crypto.randomUUID()}.jsonl`);
   const write = (line: AttemptLine): void => fs.appendFileSync(lines, `${JSON.stringify(line)}\n`);
@@ -113,29 +128,35 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env) {
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
     /**
-     * Give each planned case a repeat per break and one to close on. A
-     * concurrent case is left as it is, since one switch cannot tell two cases
-     * apart; so are a case expected to fail and one the project repeats itself.
-     * Gives, per file of the plan, the names of the tests it plans nothing for,
-     * for the runner to skip.
+     * Give each planned case a repeat per break and one to close on, and say
+     * how many there are. A concurrent case is declined, and so is one in a
+     * concurrent suite, which runs beside its siblings, since one switch
+     * cannot tell two cases apart; so are a case expected to fail and one the
+     * project repeats itself. Gives, per file of the plan, the names of the
+     * tests it plans nothing for or declines, for the runner to skip: a run of
+     * its own tries a declined case's breaks.
      */
     collected(files: readonly Task[], testName: (task: Task) => string): { readonly file: Task; readonly unplanned: ReadonlySet<string> }[] {
       const shut: { file: Task; unplanned: Set<string> }[] = [];
       for (const file of files) {
         if (real(file.filepath) !== plan.file) continue;
         const unplanned = new Set<string>();
-        const visit = (task: Task): void => {
-          task.tasks?.forEach(visit);
+        let count = 0;
+        const visit = (task: Task, beside: boolean): void => {
+          task.tasks?.forEach((each) => visit(each, beside || task.concurrent === true));
           if (task.type !== 'test') return;
           const name = testName(task);
           const breaks = plan.cases[name];
-          if (breaks === undefined || breaks.length === 0) unplanned.add(name);
-          else if (task.concurrent !== true && task.fails !== true && (task.repeats ?? 0) === 0) {
-            task.repeats = breaks.length + 1;
-            planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          if (breaks === undefined || breaks.length === 0 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0) {
+            unplanned.add(name);
+            return;
           }
+          task.repeats = breaks.length + 1;
+          planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          count += 1;
         };
-        visit(file);
+        visit(file, false);
+        write({ planned: count });
         shut.push({ file, unplanned });
       }
       return shut;
@@ -228,5 +249,7 @@ function linesOf(text: string): AttemptLine[] {
   }
   return lines;
 }
+
+caseBreaks();
 
 export = { PLAN_VARIABLE, SWITCH, caseBreaks, linesOf };

@@ -32,9 +32,10 @@ export interface OptionedRun extends ServedRun {
   late: boolean;
 }
 
-/** What a served run starts with besides its files: the environment it adds to this one, and, to end it when it has not answered, where its streams go, how many milliseconds it may run and what stops it sooner. */
+/** What a served run starts with besides its files: the environment it adds to this one, a CommonJS module every Node process it starts requires first, and, to end it when it has not answered, where its streams go, how many milliseconds it may run and what stops it sooner. */
 interface ServedOptions {
   readonly env?: Readonly<Record<string, string>>;
+  readonly preload?: string;
   readonly supervision?: { readonly stdio: StdioOptions; readonly deadline: number; readonly signal?: AbortSignal };
 }
 
@@ -51,7 +52,7 @@ export function serveBase(files: Readonly<Record<string, string | null>>, delete
 }
 
 /** {@link serveBase}, started with `options` besides its files. */
-export async function servedRun(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string, { env: added = {}, supervision }: ServedOptions = {}): Promise<OptionedRun | undefined> {
+export async function servedRun(files: Readonly<Record<string, string | null>>, deleted: ReadonlySet<string>, command: readonly [string, ...string[]], cwd: string, { env: added = {}, preload, supervision }: ServedOptions = {}): Promise<OptionedRun | undefined> {
   const [program, ...args] = command;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-janus-'));
   try {
@@ -62,7 +63,7 @@ export async function servedRun(files: Readonly<Record<string, string | null>>, 
     const env = {
       ...process.env,
       ...added,
-      NODE_OPTIONS: [process.env.NODE_OPTIONS, PRELOAD].filter(Boolean).join(' '),
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, PRELOAD, preload === undefined ? undefined : `--require ${JSON.stringify(preload)}`].filter(Boolean).join(' '),
       VARIANCE_JANUS_MANIFEST: manifest,
       VARIANCE_JANUS_READS: notes,
     };

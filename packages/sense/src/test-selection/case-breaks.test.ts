@@ -40,12 +40,25 @@ describe('caseBreaks', () => {
     expect((globalThis as unknown as Record<symbol, unknown>)[Symbol.for(seam.SWITCH)]).toBeUndefined();
   });
 
-  it('repeats a planned case once per break and once to close on, leaves a concurrent case as it is, and names an unplanned one to skip', async () => {
+  it('repeats a planned case once per break and once to close on, names a concurrent case and an unplanned one to skip, and says how many it planned', async () => {
     const tests: Task[] = [{ type: 'test', name: 'one' }, { type: 'test', name: 'two', concurrent: true }, { type: 'test', name: 'three' }];
     const hooks = await planned({ one: [0, 1], two: [0] }, tests);
 
     expect(tests.map(({ repeats }) => repeats)).toEqual([3, undefined, undefined]);
-    expect(hooks.unplanned).toEqual([['three']]);
+    expect(hooks.unplanned).toEqual([['two', 'three']]);
+    expect(await lines()).toEqual([{ planned: 1 }]);
+  });
+
+  it('names a sequential case to skip when a suite it sits in runs at once beside another', async () => {
+    const hooks = await planned({ one: [0] }, [{ type: 'suite', name: 'side', concurrent: true, tasks: [{ type: 'test', name: 'one' }] }]);
+
+    expect(hooks.unplanned).toEqual([['one']]);
+  });
+
+  it('says it planned nothing when every case of the file runs at once', async () => {
+    await planned({ one: [0] }, [{ type: 'test', name: 'one', concurrent: true }]);
+
+    expect(await lines()).toEqual([{ planned: 0 }]);
   });
 
   it('runs a case clean, then once with each break its clean attempt reached on alone, then clean again, says how each ended, and leaves a break\'s failure out of the result', async () => {
@@ -84,6 +97,7 @@ describe('caseBreaks', () => {
     expect(closing).toEqual([false, false]);
     expect(kept).toEqual({ state: 'pass', errors: undefined });
     expect(await lines()).toEqual([
+      { planned: 1 },
       { outside: 2 },
       { name: 'one', repeat: 0, hit: [0, 1], failed: false },
       { name: 'one', repeat: 1, break: 0, begun: true },

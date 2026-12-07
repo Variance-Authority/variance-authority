@@ -11,7 +11,7 @@
  * nothing is written to the checkout or its record. Every break is tried
  * first in a few shared runs, each behind a switch and each case repeated once
  * per break it entered (`repeated.ts`), where the runner's seam can repeat a
- * case; a break those runs cannot judge gets a run of its own, however many tests
+ * case (Vitest's; Jest and Rstest have none yet); a break those runs cannot judge gets a run of its own, however many tests
  * entered it, where asking each test apart costs one per break per test.
  * Before any such run, a canary — a file the tests entered, made to throw as it
  * loads — shows whether a failure reaches the record at all.
@@ -383,10 +383,10 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
  */
 function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
   const stdio: StdioOptions = ['ignore', 2, 2];
-  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly signal?: AbortSignal } = {}) => {
+  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal } = {}) => {
     const cache = await mkdtemp(join(scratch, 'run-'));
     const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
-    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, [CACHE_VARIABLE]: cache }, supervision });
+    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
     return { served, cache };
   };
 }
