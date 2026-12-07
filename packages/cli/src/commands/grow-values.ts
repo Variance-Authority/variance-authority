@@ -45,7 +45,10 @@ export interface CaseName {
 export interface FunctionStates {
   readonly axes: readonly StateAxis[];
   readonly reached: readonly { readonly outcomes: StateOutcomes; readonly cases: readonly CaseName[] }[];
+  /** The nearest, no more than `--limit` of them. */
   readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly class: string }[] }[];
+  /** How many states none reached, those `missing` leaves out counted. */
+  readonly unreached: number;
 }
 
 /** Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed. */
@@ -54,6 +57,7 @@ export function valuesRead(
   regions: ReadonlyMap<string, GrowRegion>,
   readings: readonly GrowReading[],
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
+  limit: number,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
   const functions = [...regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
@@ -98,7 +102,8 @@ export function valuesRead(
         states: {
           axes: states.axes,
           reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
-          missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
+          missing: states.missing.slice(0, limit).map((state) => ({ ...state, like: caseName(state.like) })),
+          unreached: states.missing.length,
         },
       }),
     }];

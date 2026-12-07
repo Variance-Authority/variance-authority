@@ -71,6 +71,6 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const { read, refused, said, now, readings, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts);
+  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts, request.limit);
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }) };
 }

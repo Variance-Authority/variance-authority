@@ -48,12 +48,13 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
 }
 
 /** The states under their guards, each reached one with its cases, then each one none reached with the case nearest it. */
-function statesText({ axes, reached, missing }: FunctionStates): readonly string[] {
+function statesText({ axes, reached, missing, unreached }: FunctionStates): readonly string[] {
   const said = (outcomes: StateOutcomes): string => outcomes.map((went) => went ?? 'unread').join(', ');
   return [
     `    states, by ${axes.map((axis) => `${axis.guard} (line ${axis.line})`).join(', ')}:`,
     ...reached.map((state) => `      reached ${said(state.outcomes)}: ${state.cases.map((one) => one.name).join(', ')}`),
     ...missing.map((state) => `      not reached ${said(state.outcomes)}: like ${state.like.name}, but ${state.but.map((one) => `${one.name}=${one.class}`).join(', ')}`),
+    ...(unreached > missing.length ? [`      and ${unreached - missing.length} more not reached; --limit widens it`] : []),
   ];
 }
 

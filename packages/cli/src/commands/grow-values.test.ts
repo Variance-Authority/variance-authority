@@ -101,6 +101,7 @@ describe('variance grow --function, on what its cases handed', () => {
           { outcomes: ['true', 'falsy'], like: charges, but: [{ name: 's', class: "''" }] },
           { outcomes: ['false', 'falsy'], like: charges, but: [{ name: 'n', class: '0' }, { name: 's', class: "''" }] },
         ],
+        unreached: 3,
       },
     }]);
     expect(took).toBeLessThan(1000);
@@ -120,6 +121,20 @@ describe('variance grow --function, on what its cases handed', () => {
       '      not reached true, falsy: like charges, but s=\'\'',
       '      not reached false, falsy: like charges, but n=0, s=\'\'',
     ].join('\n'));
+  });
+
+  it('names no more states none reached than its limit, nearest first, and counts the rest', async () => {
+    const root = await charged();
+    told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]]]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge', '--limit', '1');
+    expect(out).toContain([
+      '      reached true, truthy: charges',
+      '      not reached false, truthy: like charges, but n=0',
+      '      and 2 more not reached; --limit widens it',
+    ].join('\n'));
+    const cut = await grow(root, '--file', CHARGE, '--function', 'charge', '--limit', '1', '--format', 'json');
+    const [one] = (JSON.parse(cut.out) as { values: { states: { missing: unknown[]; unreached: number } }[] }).values;
+    expect([one!.states.missing.length, one!.states.unreached]).toEqual([1, 3]);
   });
 
   it('names each parameter as unread when no story reached the function, with the test files to record one from', async () => {
