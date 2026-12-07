@@ -16,6 +16,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { realpathSync, watch } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
@@ -110,7 +111,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
 /** The cases split into at most `width` parts with as near as may be as many attempts each, the cases with the most breaks placed first. */
 function shardsOf(cases: ReadonlyMap<string, readonly number[]>, width: number): Map<string, readonly number[]>[] {
   const shards = Array.from({ length: Math.min(width, cases.size) }, () => ({ cases: new Map<string, readonly number[]>(), attempts: 0 }));
-  const heaviest = [...cases].sort(([a, one], [b, other]) => other.length - one.length || (a < b ? -1 : a > b ? 1 : 0));
+  const heaviest = [...cases].sort(([a, one], [b, other]) => other.length - one.length || codeUnitOrder(a, b));
   for (const [name, ids] of heaviest) {
     const lightest = shards.reduce((least, each) => (each.attempts < least.attempts ? each : least));
     lightest.cases.set(name, ids);
