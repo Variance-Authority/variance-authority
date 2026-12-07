@@ -41,7 +41,7 @@ fn walked_and_published(name: &str, base_listed: bool) -> (Option<String>, Vec<S
     write(&root, "tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#);
     commit(&root);
     let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
-    let walk = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(tree.listing())));
+    let walk = Resolvers::over(Tsconfig::Auto, None, Emitted::walked(&root, tree.listing(), &tree.store));
     let walked = walk.resolve_from(&root, &root.join("packages/b/src/x.ts"), "@fx/a", None, &ResolutionKind::Type.for_file(), &mut Vec::new());
 
     let read = super::read(&root, &tree).unwrap();
@@ -93,4 +93,26 @@ fn a_sparse_checkout_publishes_from_the_configs_and_sources_it_leaves_out_as_a_f
 
     let _ = fs::remove_dir_all(&root);
     assert_eq!(sparse, ["packages/a/src/index.ts"]);
+}
+
+#[test]
+fn a_config_a_sparse_checkout_leaves_out_and_git_cannot_hand_back_is_named_unreadable() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse-rewritten", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        (".gitattributes", b"configs/*.json ident\n"),
+        ("configs/tsconfig.base.json", br#"{ "compilerOptions": { "customConditions": ["@fx/source"] } }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "@fx/source": "./src/index.ts", "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "extends": "../../configs/tsconfig.base.json" }"#),
+        ("packages/a/src/index.ts", b"export {};\n"),
+    ]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages"]);
+    assert!(!root.join("configs/tsconfig.base.json").exists(), "the cone leaves the base out");
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+
+    let read = super::read(&root, &tree).unwrap();
+
+    let _ = fs::remove_dir_all(&root);
+    let base = root.join("configs/tsconfig.base.json");
+    assert!(read.unreadable.iter().any(|row| row.starts_with("@fx/a — ") && row.contains(&base.display().to_string())), "{:?}", read.unreadable);
 }

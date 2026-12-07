@@ -159,7 +159,8 @@ fn read(path: &Path, configs: &Configs) -> Held {
     };
     let held = match bytes {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        // A listed config the view cannot hand back is named, never absent.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && !configs.is_file(path) => Ok(None),
         Err(error) => Err(format!("{} could not be read: {error}", path.display())),
     };
     let mut bytes = match held {

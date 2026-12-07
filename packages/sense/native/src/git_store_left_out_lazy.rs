@@ -110,9 +110,17 @@ impl Lazy {
 
     /// The bytes of the file at `path` under the root: off the disk, or, where
     /// the disk does not hold it, the blob the checkout left out; the disk's
-    /// error where git holds no blob checkout writes as committed.
+    /// error where git holds nothing of it, and a not-found error carrying why
+    /// where git's blob is not the file checkout writes.
     pub(crate) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        self.held(path).map_err(|(Miss::Missing(error, _) | Miss::Refused(error))| error)
+        let file = || path.strip_prefix(&self.root).ok().and_then(Path::to_str).map(index_spelling).unwrap_or_default();
+        self.held(path).map_err(|miss| match miss {
+            Miss::Missing(_, Some(committed)) => match committed.bytes(&file(), u64::MAX) {
+                Err(declined) => std::io::Error::new(std::io::ErrorKind::NotFound, declined.why()),
+                Ok(_) => std::io::Error::from(std::io::ErrorKind::NotFound),
+            },
+            Miss::Missing(error, None) | Miss::Refused(error) => error,
+        })
     }
 
     /// The one disk-first read by path: the bytes at `path` off the disk, or,
