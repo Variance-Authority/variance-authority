@@ -1,0 +1,144 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { updateSourceIndex } from '@variance-authority/sense';
+import { cacheRootFor, declaredSuites, mainlineReadRoot } from '@variance-authority/sense/test-selection';
+import { EXIT_CLEAN } from '../exit.js';
+import { writeMissedMainline } from './mainline-missed.js';
+import { runProves } from './proves.js';
+
+// `variance proves` over a suite recorded through the real Vitest seam, into a
+// cache of its own, and asked with the command that runs it.
+const here = dirname(fileURLToPath(import.meta.url));
+const repository = resolve(here, '../../../..');
+const fixture = 'packages/sense/test/fixtures/proves-vitest';
+const vitest = [process.execPath, resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(repository, fixture, 'vitest.config.ts')] as const;
+const suite = declaredSuites(repository)?.[0]?.name;
+let cache: string;
+let previous: string | undefined;
+
+beforeAll(async () => {
+  cache = await mkdtemp(join(tmpdir(), 'variance-proves-vitest-'));
+  previous = process.env['VARIANCE_AUTHORITY_CACHE'];
+  process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
+  await promisify(execFile)(vitest[0], vitest.slice(1), { cwd: repository });
+  await updateSourceIndex(repository);
+  // The root is this repository, whose share is its real remote: its line is noted as having given nothing, so the
+  // questions read the run above and the network plays no part.
+  await writeMissedMainline(mainlineReadRoot(cacheRootFor(repository), suite!), {
+    mainline: 'main',
+    at: new Date().toISOString(),
+    miss: { kind: 'unreadable', detail: 'not asked here' },
+  });
+}, 120_000);
+
+afterAll(async () => {
+  if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
+  else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
+  await rm(cache, { recursive: true, force: true });
+});
+
+/** What `variance proves` prints for `file` and `source`, run by Vitest on that file alone. */
+async function proves(file: string, source: string): Promise<string[]> {
+  let out = '';
+  const code = await runProves(
+    { command: 'proves', file: `${fixture}/${file}`, source: `${fixture}/${source}`, run: [...vitest, `${fixture}/${file}`] },
+    { out: (text) => { out += text; } },
+    repository,
+  );
+  expect(code).toBe(EXIT_CLEAN);
+  return out.split('\n');
+}
+
+/** The rows of `answer`, the fixture's folder left off and its seconds left out. */
+const rowsOf = (answer: readonly string[]): string[] => answer.map((line) => line.replaceAll(`${fixture}/`, '').replace(/(,| in) [\d.]+ s$/, ''));
+
+describe('variance proves under Vitest', () => {
+  it('judges every break a case reached in shared runs, and the one its module reaches as it loads in a run of its own', async () => {
+    const answer = rowsOf(await proves('test/many.case.ts', 'src/many.ts'));
+    const first = Array.from({ length: 20 }, (_, at) => {
+      const head = `  src/many.ts:${at + 2}  function f${String(at).padStart(2, '0')}`;
+      return [
+        `${head}  returns nothing  1/2 noticed: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
+        `${head}  throws  2/2 noticed: 2 on the break`,
+      ];
+    }).flat();
+
+    expect(answer.join('\n')).not.toContain('not tried');
+    // Each row is what a run of its own per break gives.
+    expect(answer.slice(0, 6)).toEqual([
+      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in shared runs and 2 in runs of their own',
+      '',
+      '  src/many.ts:22  function f20  returns nothing  0/1 noticed; survived: calls every function and reads nothing',
+      '  src/many.ts:22  function f20  throws  1/1 noticed: 1 on the break',
+      '  src/many.ts:23  function boot  returns nothing  1/1 noticed: 1 at test/many.case.ts:15',
+      '  src/many.ts:23  function boot  throws  0/1 noticed; 1 not judged',
+    ]);
+    expect(answer.slice(6, 46)).toEqual(first);
+  }, 300_000);
+
+  it('names a break a case hung on as hung, judges the other case\'s breaks in a run apart from it, and gives the break the hung run never reached a run of its own', async () => {
+    const answer = rowsOf(await proves('test/loop.case.ts', 'src/loop.ts'));
+
+    expect(answer.slice(0, 6)).toEqual([
+      'test/loop.case.ts  in src/loop.ts  2 tests, 2 regions, 3 breaks in shared runs and 1 in a run of its own',
+      '',
+      '  src/loop.ts:2  function step  returns nothing  0/1 noticed; 1 hung',
+      '  src/loop.ts:2  function step  throws  1/1 noticed: 1 on the break',
+      '  src/loop.ts:3  function label  returns nothing  1/1 noticed: 1 at test/loop.case.ts:11',
+      '  src/loop.ts:3  function label  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
+  it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
+    const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
+
+    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 noticed; survived: remembers its first call and doubles without reading it');
+    expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
+  }, 300_000);
+
+  it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {
+    const answer = rowsOf(await proves('test/child.case.ts', 'src/child.mjs'));
+
+    expect(answer.slice(0, 4)).toEqual([
+      'test/child.case.ts  in src/child.mjs  1 test, 1 region, 2 runs',
+      '',
+      '  src/child.mjs:1-3  function greet  returns nothing  1/1 noticed: 1 at test/child.case.ts:9',
+      '  src/child.mjs:1-3  function greet  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
+  it('starts no run of its own when the shared runs judged every break of the file', async () => {
+    const answer = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
+
+    expect(answer.slice(0, 6)).toEqual([
+      'test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks in shared runs',
+      '',
+      '  src/pair.ts:1  function left  returns nothing  1/1 noticed: 1 at test/pair.case.ts:6',
+      '  src/pair.ts:1  function left  throws  1/1 noticed: 1 on the break',
+      '  src/pair.ts:2  function right  returns nothing  1/1 noticed: 1 at test/pair.case.ts:10',
+      '  src/pair.ts:2  function right  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
+  it('gives a break a run of its own when its case fails after its closing attempt ended, in the teardown of a hook around it', async () => {
+    const answer = rowsOf(await proves('test/around.case.ts', 'src/around.ts'));
+
+    expect(answer.slice(0, 4)).toEqual([
+      'test/around.case.ts  in src/around.ts  1 test, 1 region, 2 runs',
+      '',
+      '  src/around.ts:1  function less  returns nothing  1/1 noticed: 1 at test/around.case.ts:13',
+      '  src/around.ts:1  function less  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
+  it('gives each break of a file whose cases run at once a run of its own', async () => {
+    const [header] = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
+
+    expect(header).toBe('test/concurrent.case.ts  in src/pair.ts  2 tests, 2 regions, 4 runs');
+  }, 300_000);
+});
