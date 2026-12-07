@@ -35,7 +35,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     lines.push(`${head}, ${plural(one.stories, 'story', 'stories')}`);
     if (one.guardsUnread !== undefined) lines.push(`    guards not read: ${one.guardsUnread}`);
     if (one.incomplete !== undefined) {
-      lines.push(`    ${plural(one.incomplete, 'story', 'stories')} kept only part of what was recorded: a class handed in what ${one.incomplete === 1 ? 'it' : 'they'} dropped is not listed`);
+      lines.push(`    ${plural(one.incomplete, 'story', 'stories')} kept only part of what was recorded: a class handed or a state reached in what ${one.incomplete === 1 ? 'it' : 'they'} dropped is not listed`);
     }
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
@@ -53,7 +53,7 @@ function statesText({ axes, reached, missing, unreached }: FunctionStates): read
   return [
     `    states, by ${axes.map((axis) => `${axis.guard} (line ${axis.line})`).join(', ')}:`,
     ...reached.map((state) => `      reached ${said(state.outcomes)}: ${state.cases.map((one) => one.name).join(', ')}`),
-    ...missing.map((state) => `      not reached ${said(state.outcomes)}: like ${state.like.name}, but ${state.but.map((one) => `${one.name}=${one.class}`).join(', ')}`),
+    ...missing.map((state) => `      not reached ${said(state.outcomes)}: like ${state.like.name}, but ${state.but.map((one) => `${one.name}=${one.value}`).join(', ')}`),
     ...(unreached > missing.length ? [`      and ${unreached - missing.length} more not reached; --limit widens it`] : []),
   ];
 }

@@ -97,9 +97,9 @@ describe('variance grow --function, on what its cases handed', () => {
         axes: [{ line: 2, guard: 'n > 0' }, { line: 3, guard: 's as a condition' }],
         reached: [{ outcomes: ['true', 'truthy'], cases: [charges, usesFee] }],
         missing: [
-          { outcomes: ['false', 'truthy'], like: charges, but: [{ name: 'n', class: '0' }] },
-          { outcomes: ['true', 'falsy'], like: charges, but: [{ name: 's', class: "''" }] },
-          { outcomes: ['false', 'falsy'], like: charges, but: [{ name: 'n', class: '0' }, { name: 's', class: "''" }] },
+          { outcomes: ['false', 'truthy'], like: charges, but: [{ name: 'n', value: '0' }] },
+          { outcomes: ['true', 'falsy'], like: charges, but: [{ name: 's', value: "''" }] },
+          { outcomes: ['false', 'falsy'], like: charges, but: [{ name: 'n', value: '0' }, { name: 's', value: "''" }] },
         ],
         unreached: 3,
       },
@@ -162,13 +162,13 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: a generator, whose calls the story tap hands nothing of\n');
   });
 
-  it('says how many stories kept only part of what was recorded, since a class handed in what they dropped is not listed', async () => {
+  it('says how many stories kept only part of what was recorded, since a class handed or a state reached in what they dropped is not listed', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ['handed n=5']]]);
     told.untaped = 3;
     try {
       const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: a class handed in what it dropped is not listed\n');
+      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: a class handed or a state reached in what it dropped is not listed\n');
     } finally {
       told.untaped = 0;
     }

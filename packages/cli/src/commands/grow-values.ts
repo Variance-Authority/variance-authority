@@ -29,7 +29,7 @@ export interface FunctionValues {
   readonly guardsUnread?: string;
   /** A generator: the story tap hands nothing of its calls. */
   readonly generator?: true;
-  /** How many of the stories that reached it kept only part of what was recorded: a class handed in what they dropped is not listed. */
+  /** How many of the stories that reached it kept only part of what was recorded: a class handed or a state reached in what they dropped is not listed. */
   readonly incomplete?: number;
   /** Its calls as states of its guards, when a story reached it and a guard reads a parameter: `statesOf`'s, with each case named. */
   readonly states?: FunctionStates;
@@ -46,7 +46,7 @@ export interface FunctionStates {
   readonly axes: readonly StateAxis[];
   readonly reached: readonly { readonly outcomes: StateOutcomes; readonly cases: readonly CaseName[] }[];
   /** The nearest, no more than `--limit` of them. */
-  readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly class: string }[] }[];
+  readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly value: string }[] }[];
   /** How many states none reached, those `missing` leaves out counted. */
   readonly unreached: number;
 }
@@ -90,7 +90,7 @@ export function valuesRead(
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
     const incomplete = reaching.filter(({ route }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true).length;
     const reached = new Set(reaching.map((one) => one.case)).size;
-    const states = statesOf(own?.guards ?? [], reaching);
+    const states = statesOf(own?.guards ?? [], reaching, limit);
     return [{
       ...at,
       stories: reached,
@@ -102,8 +102,8 @@ export function valuesRead(
         states: {
           axes: states.axes,
           reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
-          missing: states.missing.slice(0, limit).map((state) => ({ ...state, like: caseName(state.like) })),
-          unreached: states.missing.length,
+          missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
+          unreached: states.unreached,
         },
       }),
     }];

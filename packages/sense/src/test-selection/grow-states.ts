@@ -2,12 +2,12 @@
 /**
  * A function's arguments as a state machine, read from its cases' stories:
  * the states section of `variance grow --function`. A call's state is where
- * each of the function's guards sent what it was handed, guards in line order;
- * the states its calls reached are the existing ones. The possible ones are
- * every combination of the ways each parameter's guards can go together, as a
- * handed value or a class no case handed (`candidates`) sends them; each one no
- * call reached is a gap, named with the reached case it is fewest parameters
- * from and the class that would take that case there. Nothing here reads a file.
+ * each of the function's guards would send what it was handed, guards in line
+ * order; the states its calls reached are the existing ones. The possible ones
+ * are every combination of the ways each parameter's guards can go together, as
+ * a handed value or a class no case handed (`candidates`) sends them; each one
+ * no call reached is a gap, named with the reached case it is fewest parameters
+ * from and what to hand that case to take it there. Nothing here reads a file.
  */
 
 import { candidates, classOf, guardText, handedOf, outcome, valueOf, type HandedNotes, type ParameterGuard } from './grow-values.js';
@@ -19,7 +19,7 @@ export interface StateAxis {
 }
 
 /**
- * Where each axis's guard sent a call, in the axes' order: `truthy` or `falsy`, `nullish` or `held`, `true` or
+ * Where each axis's guard would send a call, in the axes' order: `truthy` or `falsy`, `nullish` or `held`, `true` or
  * `false`, `throws`; `null` where the call's note does not show what the guard reads.
  */
 export type StateOutcomes = readonly (string | null)[];
@@ -30,12 +30,15 @@ export interface ReachedState {
   readonly cases: readonly string[];
 }
 
-/** A state the guards allow that no call reached: `like` the first case of the nearest reached state, `but` handed these classes. */
+/** A state the guards allow that no call reached: `like` the first case of the nearest reached state, `but` handed these. */
 export interface MissingState {
   readonly outcomes: StateOutcomes;
   readonly like: string;
-  /** The parameters to hand otherwise, in the axes' order, each with a class that sends its guards this state's way. */
-  readonly but: readonly { readonly name: string; readonly class: string }[];
+  /**
+   * The parameters to hand otherwise, in the axes' order, each with what sends its guards this state's way: a class
+   * that sends them no other way, else a value a case handed, as its note shows it.
+   */
+  readonly but: readonly { readonly name: string; readonly value: string }[];
 }
 
 export interface ArgumentStates {
@@ -43,27 +46,34 @@ export interface ArgumentStates {
   readonly axes: readonly StateAxis[];
   /** In the order their first call was read. */
   readonly reached: readonly ReachedState[];
-  /** Nearest a reached state first, then by the line of the first guard they differ at. */
+  /**
+   * No more than the limit, nearest a reached state first; at one distance, by the reached state they are near in
+   * reading order, then by the parameters that differ in guard order.
+   */
   readonly missing: readonly MissingState[];
+  /** How many states the guards allow that no call reached, those `missing` leaves out counted. */
+  readonly unreached: number;
 }
 
-/** A way one parameter's guards go together, and the first class that sends them so. */
+/** A way one parameter's guards go together, and what to hand to send them so. */
 interface Way {
-  readonly class: string;
+  readonly value: string;
   readonly outcomes: StateOutcomes;
 }
 
 /**
  * A function's calls as states of its guards: each call one `handed` note of a case, read by every guard in line
- * order. Gives the states reached, with their cases, and each state the guards allow that no call reached, with the
- * reached case nearest it and the class to hand each parameter that differs. No guard gives no states.
+ * order. Gives the states reached, with their cases; up to `limit` of the states the guards allow that no call
+ * reached, nearest first, each with the reached case nearest it and what to hand each parameter that differs; and how
+ * many of those there are in all. They are found outward from the states reached and the search stops at the limit,
+ * so the limit bounds the work and not only the answer. No guard gives no states.
  */
-export function statesOf(guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): ArgumentStates {
+export function statesOf(guards: readonly ParameterGuard[], handed: readonly HandedNotes[], limit = Infinity): ArgumentStates {
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
-  if (ordered.length === 0) return { axes, reached: [], missing: [] };
+  if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const names = [...new Set(ordered.map((guard) => guard.name))];
-  const at = (name: string): readonly number[] => ordered.flatMap((guard, index) => (guard.name === name ? [index] : []));
+  const at = names.map((name) => ordered.flatMap((guard, index) => (guard.name === name ? [index] : [])));
 
   const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
   const shown = new Map<string, Set<string>>();
@@ -81,50 +91,65 @@ export function statesOf(guards: readonly ParameterGuard[], handed: readonly Han
       if (!state.cases.includes(one)) state.cases.push(one);
     }
   }
-
-  // Each parameter's ways: what its handed values send its guards, then what each class no case handed does.
-  const ways = names.map((name) => {
-    const own = ordered.filter((guard) => guard.name === name);
-    const values = [...(shown.get(name) ?? [])];
-    const offered = [
-      ...values.map((value) => ({ class: classOf(value), ...valueOf(value) })),
-      ...(values.length === 0 ? [] : candidates(new Map(values.map((value) => [classOf(value), undefined])), own)),
-    ];
-    const found = new Map<string, Way>();
-    for (const candidate of offered) {
-      const outcomes = own.map((guard) => read(guard, candidate));
-      // A way the note does not show the whole of says nothing of where the guards go.
-      if (outcomes.includes(null)) continue;
-      const key = JSON.stringify(outcomes);
-      if (!found.has(key)) found.set(key, { class: candidate.class, outcomes });
-    }
-    return found.size === 0 ? [{ class: '', outcomes: own.map(() => null) }] : [...found.values()];
-  });
-
   const states = [...reached.values()];
-  const missing: (MissingState & { readonly far: number; readonly first: number })[] = [];
-  for (const choice of product(ways)) {
-    const outcomes: (string | null)[] = Array.from({ length: ordered.length }, () => null);
-    names.forEach((name, index) => at(name).forEach((axis, k) => { outcomes[axis] = choice[index]!.outcomes[k]!; }));
-    const key = JSON.stringify(outcomes);
-    if (reached.has(key)) continue;
-    let nearest: { state: ReachedState; differ: number[] } | undefined;
-    for (const state of states) {
-      const differ = names.flatMap((name, index) => (at(name).some((axis) => state.outcomes[axis] !== outcomes[axis]) ? [index] : []));
-      if (nearest === undefined || differ.length < nearest.differ.length) nearest = { state, differ };
+  if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
+
+  const ways = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
+  const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
+  // The way each reached state went for each parameter, or -1 where its note shows no whole way of it.
+  const went = states.map((state) => names.map((_, k) => ways[k]!.findIndex((way) => JSON.stringify(way.outcomes) === slice(state.outcomes, k))));
+  const possible = ways.reduce((count, own) => count * own.length, 1);
+  const unreached = possible - went.filter((own) => own.every((index) => index >= 0)).length;
+
+  const missing: MissingState[] = [];
+  const seen = new Set(reached.keys());
+  const wanted = Math.min(limit, unreached);
+  for (let far = 1; far <= names.length && missing.length < wanted; far++) {
+    for (const [s, state] of states.entries()) {
+      // A parameter whose way this state's note does not show is one the gap must hand.
+      const must = went[s]!.flatMap((index, k) => (index < 0 ? [k] : []));
+      for (const differ of choose(names.length, far)) {
+        if (!must.every((k) => differ.includes(k))) continue;
+        for (const picks of product(differ.map((k) => ways[k]!.filter((_, index) => index !== went[s]![k])))) {
+          const outcomes = [...state.outcomes];
+          differ.forEach((k, i) => at[k]!.forEach((axis, j) => { outcomes[axis] = picks[i]!.outcomes[j]!; }));
+          const key = JSON.stringify(outcomes);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          missing.push({ outcomes, like: state.cases[0]!, but: differ.map((k, i) => ({ name: names[k]!, value: picks[i]!.value })) });
+          if (missing.length >= wanted) return { axes, reached: states, missing, unreached };
+        }
+      }
     }
-    if (nearest === undefined) continue;
-    const first = outcomes.findIndex((outcome_, axis) => nearest.state.outcomes[axis] !== outcome_);
-    missing.push({
-      outcomes,
-      like: nearest.state.cases[0]!,
-      but: nearest.differ.map((index) => ({ name: names[index]!, class: choice[index]!.class })),
-      far: nearest.differ.length,
-      first,
-    });
   }
-  missing.sort((a, b) => a.far - b.far || a.first - b.first);
-  return { axes, reached: states, missing: missing.map(({ far: _far, first: _first, ...state }) => state) };
+  return { axes, reached: states, missing, unreached };
+}
+
+/**
+ * One parameter's ways: what its handed values send its guards, then what each class no case handed does. A way is
+ * said by a class that sends the guards no other way, else by a value handed that sends them so, as its note shows
+ * it. A parameter no whole way is shown of has one way, which reads nothing.
+ */
+function waysOf(own: readonly ParameterGuard[], values: readonly string[]): readonly Way[] {
+  const offered = [
+    ...values.map((value) => ({ shown: value as string | undefined, class: classOf(value), ...valueOf(value) })),
+    ...(values.length === 0 ? [] : candidates(new Map(values.map((value) => [classOf(value), undefined])), own)).map((one) => ({ shown: undefined, ...one })),
+  ];
+  const found = new Map<string, { outcomes: StateOutcomes; sending: (typeof offered)[number][] }>();
+  const classes = new Map<string, Set<string>>();
+  for (const candidate of offered) {
+    const outcomes = own.map((guard) => read(guard, candidate));
+    // A way the note does not show the whole of says nothing of where the guards go.
+    if (outcomes.includes(null)) continue;
+    const key = JSON.stringify(outcomes);
+    (found.get(key) ?? found.set(key, { outcomes, sending: [] }).get(key)!).sending.push(candidate);
+    (classes.get(candidate.class) ?? classes.set(candidate.class, new Set()).get(candidate.class)!).add(key);
+  }
+  if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
+  return [...found.values()].map(({ outcomes, sending }) => {
+    const alone = sending.find((one) => classes.get(one.class)!.size === 1);
+    return { value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class, outcomes };
+  });
 }
 
 /** Where a guard sends a value, or `null` where the note does not show it. */
@@ -133,7 +158,20 @@ function read(guard: ParameterGuard, candidate: Parameters<typeof outcome>[1]): 
   return went === 'unknown' ? null : went;
 }
 
-/** Every choice of one way per parameter, the first parameter's ways varying slowest. */
-function product(ways: readonly (readonly Way[])[]): readonly (readonly Way[])[] {
-  return ways.reduce<readonly (readonly Way[])[]>((choices, own) => choices.flatMap((choice) => own.map((way) => [...choice, way])), [[]]);
+/** Every choice of one way per parameter, the first parameter's ways varying slowest, one at a time. */
+function* product(ways: readonly (readonly Way[])[], from = 0): Generator<readonly Way[]> {
+  if (from === ways.length) {
+    yield [];
+    return;
+  }
+  for (const way of ways[from]!) for (const rest of product(ways, from + 1)) yield [way, ...rest];
+}
+
+/** Every `size` of the indexes below `count`, each ascending, in lexicographic order, one at a time. */
+function* choose(count: number, size: number, from = 0): Generator<readonly number[]> {
+  if (size === 0) {
+    yield [];
+    return;
+  }
+  for (let index = from; index <= count - size; index++) for (const rest of choose(count, size - 1, index + 1)) yield [index, ...rest];
 }
