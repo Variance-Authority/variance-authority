@@ -194,6 +194,7 @@ describe('a story tap', () => {
 
     const tape = tap.read();
     expect([tape.taped, tape.visits]).toEqual([4, 9]);
+    expect(presence(engine, bucket)).toEqual(presence(plain, plainCase));
   });
 
   it('is found by whoever looks for the engine behind a realm', () => {
@@ -480,7 +481,6 @@ function keep(d) { return d }`;
     ]);
     expect(tap.read().taped - before).toBe(1);
     expect(runInContext('trapped', context)).toBe(0);
-    expect(presence(engine, bucket)).toEqual(presence(plain, plainCase));
   });
 
   it('asks nothing of a module when no story listens', () => {
