@@ -56,9 +56,15 @@ describe('kept verdicts', () => {
     expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('RATE = 2', 'RATE = 3')))).toBeUndefined();
   });
 
-  it('answer nothing once a region the test entered changed, the test file changed, or a file it read is gone', async () => {
+  it('answer nothing once a region the test entered changed', async () => {
     expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE')))).toBeUndefined();
+  });
+
+  it('answer nothing once the test file changed', async () => {
     expect(await keptAfter((root) => writeFileSync(join(root, 'test/m.check.mjs'), 'used(2);\n'))).toBeUndefined();
+  });
+
+  it('answer nothing once a module the test read is gone', async () => {
     expect(await keptAfter((root) => rmSync(join(root, 'src/m.mjs')))).toBeUndefined();
   });
 
