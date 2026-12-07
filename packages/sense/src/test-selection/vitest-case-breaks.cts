@@ -1,0 +1,197 @@
+// compass: variance-authority.reach
+/**
+ * Vitest's seam for a case repeated once per break: each planned case runs
+ * clean, then once per break its clean attempt reached with that break's switch
+ * on alone, then clean again, through the case's own `repeats`, and each
+ * attempt ends in one line on the switchboard. A test the plan names no break
+ * for is skipped. CommonJS for the reason `case-owner.cts` is: the Vitest
+ * runner module requires it.
+ */
+
+import fs = require('node:fs');
+import seam = require('./case-breaks.cjs');
+
+type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
+
+/** A test as the runner hands it here: only what is read. */
+interface Task {
+  readonly type?: string;
+  readonly tasks?: readonly Task[];
+  readonly concurrent?: boolean;
+  readonly fails?: boolean;
+  repeats?: number;
+  /** As the project sets it: a count, or an object whose `count` is one. */
+  readonly retry?: number | { readonly count?: number };
+  /** A file task's own path. */
+  readonly filepath?: string;
+  readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined };
+}
+
+/** One planned case in this worker: its breaks in plan order, what its clean attempt hit, and how far it got. */
+interface Planned {
+  readonly name: string;
+  readonly breaks: readonly number[];
+  hit?: ReadonlySet<number>;
+  cleanFailed?: boolean;
+  tried: number;
+  /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
+  broken: boolean;
+  controlled: boolean;
+  /** How many errors the case held as its closing attempt ended. */
+  closedWith?: number;
+}
+
+/** How many times the runner retries a failed attempt of `task`, read as Vitest reads it. */
+function retries(task: Task): number {
+  return typeof task.retry === 'number' ? task.retry : (task.retry?.count ?? 0);
+}
+
+type Hooks = ReturnType<typeof hooksOf>;
+
+const made = new WeakMap<Board, Hooks>();
+
+/** The hooks the runner calls, or undefined when no plan is named. */
+function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
+  const board = seam.switchboard(env);
+  if (board === undefined) return undefined;
+  const held = made.get(board) ?? hooksOf(board);
+  made.set(board, held);
+  return held;
+}
+
+function hooksOf(board: Board) {
+  const { plan, write } = board;
+  const planned = new WeakMap<object, Planned>();
+  // The native call, as `physical` makes when `proves` names the file: only it corrects case.
+  const real = (file: string | undefined): string | undefined => {
+    try {
+      return file === undefined ? undefined : fs.realpathSync.native(file);
+    } catch {
+      return undefined;
+    }
+  };
+  const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
+  const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
+  return {
+    /**
+     * Give each planned case a repeat per break and one to close on, and say
+     * how many there are. A concurrent case is declined, and so is one in a
+     * concurrent suite, which runs beside its siblings, since one switch
+     * cannot tell two cases apart; so are a case expected to fail and one the
+     * project repeats or retries itself, whose retry would run the attempt again
+     * under the next break. Gives, per file of the plan, the names of the
+     * tests it plans nothing for or declines, for the runner to skip: a run of
+     * its own tries a declined case's breaks.
+     */
+    collected(files: readonly Task[], testName: (task: Task) => string): { readonly file: Task; readonly unplanned: ReadonlySet<string> }[] {
+      const shut: { file: Task; unplanned: Set<string> }[] = [];
+      for (const file of files) {
+        if (real(file.filepath) !== plan.file) continue;
+        const unplanned = new Set<string>();
+        let count = 0;
+        const visit = (task: Task, beside: boolean): void => {
+          task.tasks?.forEach((each) => visit(each, beside || task.concurrent === true));
+          if (task.type !== 'test') return;
+          const name = testName(task);
+          const breaks = plan.cases[name];
+          if (breaks === undefined || breaks.length === 0 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0 || retries(task) > 0) {
+            unplanned.add(name);
+            return;
+          }
+          task.repeats = breaks.length + 1;
+          planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          count += 1;
+        };
+        visit(file, false);
+        write({ planned: count });
+        shut.push({ file, unplanned });
+      }
+      return shut;
+    },
+    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, then clean once more. */
+    begin(test: Task, { retry, repeats }: { retry: number; repeats: number }): void {
+      const own = planned.get(test);
+      if (own === undefined || retry > 0) {
+        board.attempt = { kind: 'other' };
+        return;
+      }
+      if (repeats === 0) {
+        board.attempt = { kind: 'clean', hit: new Set(), errors: errorsOf(test) };
+        return;
+      }
+      while (own.cleanFailed !== true && own.tried < own.breaks.length) {
+        const id = own.breaks[own.tried++]!;
+        if (own.hit?.has(id) !== true) continue;
+        write({ name: own.name, repeat: repeats, break: id, begun: true });
+        own.broken = true;
+        board.attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
+        return;
+      }
+      if (own.broken && !own.controlled) {
+        own.controlled = true;
+        board.attempt = { kind: 'control', hit: new Set(), errors: errorsOf(test) };
+        return;
+      }
+      board.attempt = { kind: 'vacant' };
+    },
+    /** Whether the attempt open now runs nothing: the clean attempt failed, or no break or closing attempt is left. */
+    vacant(): boolean {
+      return board.attempt?.kind === 'vacant';
+    },
+    /** Close the attempt: say how it ended, and leave a break's failure out of the case's result so the next attempt runs as the first did. */
+    end(test: Task, { repeats }: { repeats: number }): void {
+      const own = planned.get(test);
+      const ended = board.attempt;
+      board.attempt = undefined;
+      if (own === undefined || ended === undefined) return;
+      const result = test.result;
+      if (ended.kind === 'clean' || ended.kind === 'control') {
+        const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;
+        // A skip ends the case: the runner runs no later attempt of it.
+        const skipped = skippedIn(result);
+        if (ended.kind === 'clean') {
+          own.hit = ended.hit;
+          own.cleanFailed = failed || skipped;
+        } else own.closedWith = errorsOf(test);
+        write({ name: own.name, repeat: repeats, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) });
+        return;
+      }
+      if (ended.kind !== 'break' || result === undefined) return;
+      const failed = result.state === 'fail' || errorsOf(test) > ended.errors;
+      const skipped = skippedIn(result);
+      const first = result.errors?.[ended.errors];
+      const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+      const message = text(first?.message);
+      const stack = text(first?.stack);
+      write({
+        name: own.name,
+        repeat: repeats,
+        break: ended.id,
+        reached: ended.reached,
+        failed,
+        ...(skipped ? { skipped } : {}),
+        ...(message === undefined ? {} : { message }),
+        ...(stack === undefined ? {} : { stack }),
+      });
+      // A skip under a break is the break's too, so the next attempt runs.
+      result.errors?.splice(ended.errors);
+      if (result.errors?.length === 0) result.errors = undefined;
+      result.state = 'pass';
+      delete result.pending;
+      delete result.note;
+    },
+    /**
+     * Once every attempt of the case has run with the hooks around each: say
+     * the case failed late when it failed after its closing attempt ended, as
+     * the teardown of an `aroundEach` hook does, which runs after the attempt
+     * closes, so the case did not close as it opened.
+     */
+    finished(test: Task): void {
+      const own = planned.get(test);
+      if (own?.closedWith === undefined) return;
+      if (test.result?.state === 'fail' || errorsOf(test) > own.closedWith) write({ name: own.name, late: true });
+    },
+  };
+}
+
+export = { caseBreaks };

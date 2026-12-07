@@ -236,6 +236,15 @@ describe('variance proves', () => {
     expect(answered.out).toBe('');
   });
 
+  it('asked for a whole test file whose every test two suites recorded, refuses it and says why of each', async () => {
+    await recorded({}, ['one', 'two']);
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
+
+    expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
+    expect(answered.err).toContain('no test of test/total.check.mjs can be asked: adds: more than one suite recorded the test');
+  });
+
   it('refuses an ask that names no test file, and one that names no command', async () => {
     await recorded();
 
@@ -261,7 +270,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...records('calls', 'test/many.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed: 1 on the break\n  22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
+    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed: 1 on the break\n  22 more breaks not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
   });
 
   it('refuses a checkout whose configuration names a cache root, which the runs would record into', async () => {
