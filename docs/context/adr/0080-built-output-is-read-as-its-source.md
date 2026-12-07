@@ -116,7 +116,10 @@ and not a second resolver.
   itself a member: a walk rooted above the workspace, to reach a member beside
   it, still links its members. Every importer's walk up its ancestors reaches
   its workspace's directory, so all of them share one answer per member rather
-  than a link beneath each directory they sit in. Which directory a name is belongs to the
+  than a link beneath each directory they sit in. The resolver asks the
+  member lists for a bare name's directories, nearest first, in place of that
+  walk: no path in a `node_modules` is asked, and a name no member holds is
+  answered without one. Which directory a name is belongs to the
   workspace's declaration, not to what an installer left, so an index does not
   move when somebody installs. Of two members with one name, the first listed
   is it, and a list the index refuses links nothing, as it then publishes no

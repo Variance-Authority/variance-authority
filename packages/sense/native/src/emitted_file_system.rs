@@ -124,6 +124,10 @@ impl FileSystem for Emitted {
         self.project_files.clone()
     }
 
+    fn package_directories(&self, directory: &Path, package_name: &str) -> Option<Vec<PathBuf>> {
+        Emitted::package_directories(self, directory, package_name)
+    }
+
     fn new() -> Self {
         Self::default()
     }

@@ -133,9 +133,13 @@ zstd = "0.14"
 # broken config for every file (216k reads of 1,585 configs on Kibana). And
 # `resolve_file_with_context` asks as `resolve_file` does while collecting what
 # it found missing, as `resolve_with_context` does, so a witnessed request keeps
-# the importer's project. Resolution answers are the upstream ones; the deltas
-# are re-applied on an upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`;
-# `src/lib.rs`: `resolve_file_with_context`).
+# the importer's project. A file system may name a bare package's directories
+# (`package_directories`), as the index does from the member lists, and the
+# resolver loads each in place of walking every ancestor's `node_modules`.
+# Resolution answers are the upstream ones; the deltas are re-applied on an
+# upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`; `src/file_system.rs`:
+# `package_directories`; `src/lib.rs`: `resolve_file_with_context`,
+# `load_package_at`).
 # TODO: drop the patch once upstream shares an inherited `paths` map, caches a
 # failed load and collects dependencies for `resolve_file`.
 [patch.crates-io]

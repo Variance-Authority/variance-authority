@@ -187,6 +187,31 @@ impl Emitted {
         }
     }
 
+    /// The directories a member `name` is linked as in a `node_modules` of
+    /// `directory` or any directory above it, nearest first, as the walk up
+    /// them would find each: the member lists answer, so no path in a
+    /// `node_modules` is asked. `None`, for the walk, where this view does not
+    /// answer from the index or `directory` is not a listed one under the root.
+    pub(super) fn package_directories(&self, directory: &Path, name: &str) -> Option<Vec<PathBuf>> {
+        let (root, listing) = self.listed.as_ref().filter(|_| self.indexes)?;
+        let mut parts = Vec::new();
+        for part in directory.strip_prefix(root).ok()?.components() {
+            let Component::Normal(part) = part else { return None };
+            let part = part.to_str().filter(|part| *part != ".git" && *part != "node_modules")?;
+            parts.push(part);
+        }
+        let mut found = Vec::new();
+        for depth in (0..=parts.len()).rev() {
+            let at = parts[..depth].join("/");
+            let links = listing.links_at(root, &at);
+            self.saw_links(root, listing, &at, links.as_deref());
+            if let Some(member) = links.as_deref().and_then(|links| links.names.get(name)) {
+                found.push(root.join(member));
+            }
+        }
+        Some(found)
+    }
+
     /// What `parts`, beneath a `node_modules` in a workspace's directory, are.
     fn through(&self, links: &Links, root: &Path, parts: &[&OsStr]) -> Indexed {
         let there = |held: bool| Indexed::Known(if held { Known::Directory } else { Known::Absent }, None);
@@ -320,3 +345,7 @@ impl Emitted {
         self
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "emitted_packages_tests.rs"]
+mod tests;

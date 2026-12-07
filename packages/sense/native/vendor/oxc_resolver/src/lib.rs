@@ -992,6 +992,28 @@ impl ResolverImpl {
         // 1. let DIRS = NODE_MODULES_PATHS(START)
         // 2. for each DIR in DIRS:
         for module_name in &self.options.modules {
+            // A file system that knows each package directory answers in place
+            // of the walk; links are followed, so the real directory resolves
+            // to what the link would.
+            if module_name == "node_modules"
+                && self.options.symlinks
+                && !self.options.resolve_to_context
+                && !package_name.is_empty()
+                && !package_name.starts_with('.')
+                && !subpath.split('/').any(|part| part == "..")
+                && let Some(packages) =
+                    self.cache.fs().package_directories(cached_path.path(), package_name)
+            {
+                for package in packages {
+                    let package = self.cache.value(&package);
+                    if let Some(path) =
+                        self.load_package_at(&package, specifier, package_name, subpath, tsconfig, ctx)?
+                    {
+                        return Ok(Some(path));
+                    }
+                }
+                continue;
+            }
             for cached_path in
                 std::iter::successors(Some(cached_path.clone()), |cp| cp.parent(&self.cache))
             {
@@ -1073,6 +1095,44 @@ impl ResolverImpl {
             }
         }
         Ok(None)
+    }
+
+    /// What `load_node_modules` finds in one package directory, as it does
+    /// at `DIR/node_modules/<package_name>` when that is a directory.
+    fn load_package_at(
+        &self,
+        package: &CachedPath,
+        specifier: &str,
+        package_name: &str,
+        subpath: &str,
+        tsconfig: Option<&TsConfig>,
+        ctx: &mut Ctx,
+    ) -> ResolveResult {
+        if !self.is_dir(package, ctx) {
+            return Ok(None);
+        }
+        // a. LOAD_PACKAGE_EXPORTS(X, DIR)
+        if let Some(path) = self.load_package_exports(specifier, subpath, package, tsconfig, ctx)? {
+            return Ok(Some(path));
+        }
+        // b. LOAD_AS_FILE(DIR/X)
+        // c. LOAD_AS_DIRECTORY(DIR/X)
+        let inner = subpath.trim_start_matches('/');
+        let cached_path =
+            if inner.is_empty() { package.clone() } else { package.normalize_with(inner, &self.cache) };
+        if specifier != package_name
+            && !specifier.ends_with('/')
+            && let Some(path) = self.load_as_file(&cached_path, tsconfig, ctx)?
+        {
+            return Ok(Some(path));
+        }
+        if self.is_dir(&cached_path, ctx) {
+            if let Some(path) = self.load_browser_field_or_alias(&cached_path, tsconfig, ctx)? {
+                return Ok(Some(path));
+            }
+            return self.load_as_directory(&cached_path, tsconfig, ctx);
+        }
+        self.load_as_file(&cached_path, tsconfig, ctx)
     }
 
     #[cfg(feature = "yarn_pnp")]
