@@ -18,13 +18,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '../checkout-path.js';
+import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
-import { breakKey, keepVerdicts, keptVerdicts } from './kept.js';
+import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
@@ -221,7 +222,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const everyTest = [...new Map(plans.flatMap(({ row }) => [...row.each.tests])).entries()];
   const keptAsk = { root, file, command, cwd, policy };
   const kept = await keptVerdicts(keptAsk, everyTest.map(([each]) => each));
-  const keys = plans.map(({ row, cut, identity, block }) => breakKey(row.region.file, identity, cut.source.slice(block.start, block.end), row.operator!));
+  // A break's verdicts are kept by its file, the identity of its region, the region's whole text, and the break.
+  const keys = plans.map(({ row, cut, identity, block }) => JSON.stringify([row.region.file, identity.key, identity.digest, digestString(cut.source.slice(block.start, block.end)), row.operator!]));
   const reuse = reuseOf(kept, everyTest.map(([each]) => each), plans.map(({ row }, id) => ({ key: keys[id]!, tests: [...row.each.tests.keys()] })));
   const judged = new Set<string>();
   const keptOf = (id: number) => keptAnswer(kept, keys[id]!, plans[id]!.row.each.tests.keys(), reuse.needed[id]!, judged);
