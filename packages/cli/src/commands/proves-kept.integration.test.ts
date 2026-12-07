@@ -177,4 +177,18 @@ describe('variance proves, asked again', () => {
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(lines(second.out)).toEqual(lines(first.out));
   });
+
+  it('over a test whose runs recorded only another whose name holds its own, keeps none of its verdicts from that one\'s reads, and runs its breaks again when asked again', async () => {
+    const root = await recorded();
+    const count = counter();
+    changed(root, 'test/halves.check.mjs', `// Both halves.\n${SOURCES['test/halves.check.mjs']!}`, records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right', 'test/right.check.mjs']] }));
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--', ...counted(count.file, records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right twice', 'test/right.check.mjs']] }))];
+    const first = await run(ask);
+
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 2 runs, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(first.out).toContain('\nTests left out of every row:\n  right: the command leaves no record of how it ended');
+  });
 });
