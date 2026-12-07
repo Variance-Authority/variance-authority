@@ -1,5 +1,6 @@
 //! A bare name, resolved through the index, is answered from the member
-//! lists: no path in a `node_modules` is asked, member or not.
+//! lists, the nearest workspace's first: no path in a `node_modules` is
+//! asked, member or not.
 
 use std::collections::HashMap;
 use std::io;
@@ -38,10 +39,8 @@ impl FileSystem for Asked {
 
 #[test]
 fn a_bare_name_asks_nothing_in_a_node_modules() {
-    let root = std::env::temp_dir().join(format!("sense-emitted-packages-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let root = std::fs::canonicalize(root).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
     let files = [
         ("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#),
         ("packages/a/package.json", r#"{ "name": "@s/a" }"#),
@@ -55,6 +54,10 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         ("app/package.json", r#"{ "private": true, "workspaces": ["packages/*", "../shared"] }"#),
         ("app/packages/c/package.json", r#"{ "name": "@t/c" }"#),
         ("app/packages/c/src/y.ts", "export {};\n"),
+        ("app/packages/dup/package.json", r#"{ "name": "@s/dup" }"#),
+        ("app/packages/dup/index.ts", "export {};\n"),
+        ("packages/dup/package.json", r#"{ "name": "@s/dup" }"#),
+        ("packages/dup/index.ts", "export {};\n"),
         ("shared/package.json", r#"{ "name": "@t/shared" }"#),
         ("shared/index.ts", "export {};\n"),
     ];
@@ -79,11 +82,12 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         answer("packages/a/src/deep", "m/lib/other"),
         answer("app/packages/c/src", "@t/shared"),
         answer("app/packages/c/src", "@s/b"),
+        answer("app/packages/c/src", "@s/dup"),
+        answer("packages/a/src/deep", "@s/dup"),
         answer("packages/a/src/deep", "@t/shared"),
         answer("packages/a/src/deep", "@s/gone"),
         answer("packages/a/src/deep", "left-pad"),
     ];
-    let _ = std::fs::remove_dir_all(&root);
     let found = |path: &str| Some(path.to_owned());
     assert_eq!(answers, [
         found("packages/b/src/index.ts"),
@@ -92,6 +96,8 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         found("packages/m/lib/other.ts"),
         found("shared/index.ts"),
         found("packages/b/src/index.ts"),
+        found("app/packages/dup/index.ts"),
+        found("packages/dup/index.ts"),
         None,
         None,
         None,

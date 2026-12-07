@@ -184,7 +184,7 @@ impl Emitted {
             return Indexed::Known(Known::Absent, None);
         };
         let directory = directory.join("/");
-        let links = listing.links_at(root, &directory, || self.blob(&root.join(&directory).join("package.json")));
+        let links = listing.links_at(root, &directory, || self.manifest(&root.join(&directory)));
         // Whether a name is a member, and where, is the member list's answer.
         self.saw_links(root, listing, &directory, links.as_deref());
         match links {
@@ -209,7 +209,7 @@ impl Emitted {
         let mut found = Vec::new();
         for depth in (0..=parts.len()).rev() {
             let at = parts[..depth].join("/");
-            let links = listing.links_at(root, &at, || self.blob(&root.join(&at).join("package.json")));
+            let links = listing.links_at(root, &at, || self.manifest(&root.join(&at)));
             self.saw_links(root, listing, &at, links.as_deref());
             if let Some(member) = links.as_deref().and_then(|links| links.names.get(name)) {
                 found.push(root.join(member));
@@ -310,6 +310,15 @@ impl Emitted {
         let (root, listing) = self.listed.as_ref()?;
         let relative = path.strip_prefix(root).ok()?;
         blobs.bytes(root, relative.to_str()?, &listing.blob(relative)?)
+    }
+
+    /// The bytes of the listed `package.json` in `directory`: its blob, or the
+    /// disk where checkout rewrites it or the view holds no blobs. Whether it
+    /// declares `workspaces` is the same either way, and the disk is one read
+    /// where the rewrite check is a `git config` per directory.
+    pub(super) fn manifest(&self, directory: &Path) -> Option<Vec<u8>> {
+        let path = directory.join("package.json");
+        self.blob(&path).or_else(|| std::fs::read(&path).ok())
     }
 
     /// The real path a member's link, or a path through one, stands for.

@@ -36,7 +36,7 @@ impl Emitted {
             'm' => {
                 let (root, listing) = root.zip(listing)?;
                 let directory = path.strip_prefix(root).ok()?.to_str()?;
-                listing.links_at(root, directory, || self.blob(&path.join("package.json"))).map_or_else(|| super::index::NO_MEMBERS.to_owned(), |links| links.answer())
+                listing.links_at(root, directory, || self.manifest(path)).map_or_else(|| super::index::NO_MEMBERS.to_owned(), |links| links.answer())
             }
             _ => return None,
         })

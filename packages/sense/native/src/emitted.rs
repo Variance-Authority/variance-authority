@@ -36,8 +36,8 @@
 //! none of them. A file it hashed is read from the blob it names. A workspace
 //! member is reached by its name through the member list, not the link an
 //! install leaves, so an import resolves the same before and after an install
-//! (`emitted_index.rs`), and so is a member an `extends` names; any other config
-//! an `extends` reaches is read from the disk where git does not list it.
+//! (`emitted_index.rs`), and so is a member an `extends` names; a config an
+//! `extends` reaches that git does not list is not there.
 //! Without a listing, the disk answers, each directory read once.
 //!
 //! `src/emitted.ts` reads output back by the `outDir` rule alone, from what the
