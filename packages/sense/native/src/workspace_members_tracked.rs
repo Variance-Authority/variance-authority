@@ -39,6 +39,11 @@ impl Tracked {
         Tracked { left_out: LeftOutLazily::new(&root), root, seen: None }
     }
 
+    /// The checkout's root, as every path it reads is spelled from.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// The checkout at `root`, as [`Tracked::new`], noting every look it takes at the disk.
     pub(crate) fn observed(root: &Path) -> Tracked {
         Tracked { seen: Some(Mutex::new(Vec::new())), ..Tracked::new(root) }

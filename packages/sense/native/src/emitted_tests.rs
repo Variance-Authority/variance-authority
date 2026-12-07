@@ -229,6 +229,33 @@ fn a_member_is_linked_from_the_root_install_alone() {
 }
 
 #[test]
+fn a_workspace_beneath_the_root_links_its_members_beside_it_too() {
+    use oxc_resolver::FileSystem;
+    // A scan of a workspace whose member list reaches beside it is rooted at
+    // the top of the checkout, which declares no workspace of its own.
+    let root = std::env::temp_dir().join(format!("sense-emitted-beneath-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    write(&root, &[
+        ("app/package.json", r#"{ "private": true, "workspaces": ["packages/*", "../shared"] }"#),
+        ("app/packages/a/package.json", r#"{ "name": "@t/a" }"#),
+        ("app/packages/a/src/x.ts", "export {};\n"),
+        ("app/packages/b/package.json", r#"{ "name": "@t/b" }"#),
+        ("app/packages/b/index.ts", "export {};\n"),
+        ("shared/package.json", r#"{ "name": "@t/shared" }"#),
+        ("shared/index.ts", "export {};\n"),
+    ]);
+    let view = || Emitted::listed(&root, Some(listed_without_installs(&root)));
+    let resolvers = Resolvers::over(Tsconfig::Auto, None, view());
+    let answers = ["@t/b", "@t/shared"].map(|request| resolvers.resolve(&root, &root.join("app/packages/a/src/x.ts"), request, None));
+    let member = view().metadata(&root.join("app/packages/a/node_modules/@t/b")).is_ok();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(answers, [Some("app/packages/b/index.ts".to_owned()), Some("shared/index.ts".to_owned())]);
+    assert!(!member, "a member's directory links nothing");
+}
+
+#[test]
 fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
     let root = workspace("extends");
     // `@s/e` builds `lib` into `dist` only by the config it extends from

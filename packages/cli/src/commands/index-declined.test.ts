@@ -163,7 +163,7 @@ describe('variance index, over a file it declines', () => {
     expect(await updated(root)).toBe('source index updated: 4 files, 0 read again,');
   });
 
-  it('opens an ignored file it declined for its size on every update, because Git names no object for it', async () => {
+  it('leaves out an ignored file an import reaches, because Git does not list it', async () => {
     const root = checkout({
       '.gitignore': 'src/generated/\n',
       'src/app.ts': "import { bundle } from './generated/bundle.js';\nexport const app = bundle;\n",
@@ -171,11 +171,10 @@ describe('variance index, over a file it declines', () => {
     mkdirSync(join(root, 'src/generated'));
     writeFileSync(join(root, 'src/generated/bundle.js'), bundle('a'));
 
-    // `src/app.ts` reaches the ignored bundle, so it is indexed beside the
-    // three tracked modules; `.gitignore` is not a module.
-    expect(await indexed(root)).toBe('source index built: 4 files,');
-    expect(await updated(root)).toBe('source index updated: 4 files, 1 read again,');
-    expect(await updated(root)).toBe('source index updated: 4 files, 1 read again,');
+    // The three tracked modules alone: `.gitignore` is not a module, and the
+    // import of the ignored bundle resolves to nothing.
+    expect(await indexed(root)).toBe('source index built: 3 files,');
+    expect(await updated(root)).toBe('source index updated: 3 files, 0 read again,');
   });
 
   it('opens every file on every update outside a Git checkout, the one it declined included, because nothing names the bytes', async () => {

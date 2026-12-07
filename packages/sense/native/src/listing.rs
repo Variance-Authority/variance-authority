@@ -40,6 +40,9 @@ pub struct Listing {
     unhashed_above: HashSet<String, FxBuildHasher>,
     /// The workspace's members by name, read the first time one is asked for.
     links: OnceLock<Arc<Links>>,
+    /// The members of each workspace beneath the root, by its directory
+    /// spelled from the root, and none for a directory that declares none.
+    beneath: dashmap::DashMap<String, Option<Arc<Links>>, FxBuildHasher>,
 }
 
 /// What the listing says is at a path.
@@ -95,7 +98,7 @@ impl Listing {
             }
         }
         let unhashed = unhashed.iter().cloned().collect();
-        Self { files, regular, oids: Arc::default(), directories, real, unhashed, unhashed_above, links: OnceLock::new() }
+        Self { files, regular, oids: Arc::default(), directories, real, unhashed, unhashed_above, links: OnceLock::new(), beneath: Default::default() }
     }
 
     /// The listing, holding the blob each file's bytes are, by its index.
@@ -122,6 +125,15 @@ impl Listing {
     /// The members of the workspace at `root`, the checkout this lists.
     pub(crate) fn links(&self, root: &Path) -> Arc<Links> {
         Arc::clone(self.links.get_or_init(|| Arc::new(Links::of(root, self))))
+    }
+
+    /// The members whose names `directory`'s install links, spelled from
+    /// `root`: the root's own, and a workspace's beneath it.
+    pub(crate) fn links_at(&self, root: &Path, directory: &str) -> Option<Arc<Links>> {
+        if directory.is_empty() { return Some(self.links(root)) }
+        if let Some(held) = self.beneath.get(directory) { return held.clone() }
+        let links = Links::beneath(root, directory, self).map(Arc::new);
+        self.beneath.entry(directory.to_owned()).or_insert(links).clone()
     }
 
     /// Holds the members a caller already read, each a name and its

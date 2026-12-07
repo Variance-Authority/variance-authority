@@ -46,7 +46,7 @@ struct Opening<'a> {
 pub(super) fn read(root: &Path) -> Option<Manifests> {
     let checkout = std::sync::Arc::new(Tracked::new(root));
     let listed = members(&checkout).ok()?;
-    let members = named(&checkout, &listed);
+    let members = named(checkout.root(), &listed);
     // Workspace roots outside the source index need a scoped index of their own.
     if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| super::physical(dir).starts_with(root))) {
         return None;

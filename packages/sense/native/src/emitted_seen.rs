@@ -33,7 +33,11 @@ impl Emitted {
             'v' => self.vouched_now(path).0.to_string(),
             'd' => spelled_names(names_listed(root.zip(listing), path)),
             's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
-            'm' => self.links()?.answer(),
+            'm' => {
+                let (root, listing) = root.zip(listing)?;
+                let directory = path.strip_prefix(root).ok()?.to_str()?;
+                listing.links_at(root, directory).map_or_else(|| super::index::NO_MEMBERS.to_owned(), |links| links.answer())
+            }
             _ => return None,
         })
     }

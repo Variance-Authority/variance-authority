@@ -1,9 +1,10 @@
 //! The index as the resolver's whole disk: under a root git answered for,
 //! every path is what the listing says, and a path it does not hold is not
 //! there. A request for a workspace member by its name reaches the member's
-//! directory through the workspace's member list, so `node_modules/<name>` at
-//! the root is a link to the member, installed or not, and any other path in a
-//! `node_modules` is not there.
+//! directory through the workspace's member list, so `node_modules/<name>` in
+//! the workspace's directory is a link to the member, installed or not, and
+//! any other path in a `node_modules` is not there. The workspace is the
+//! root's, and any other whose directory beneath it declares a member list.
 //!
 //! The disk still answers where the listing cannot: a path git named and could
 //! not hash, a path through a link git lists, and a part outside ASCII, which a
@@ -22,6 +23,9 @@ use super::{declare, names_listed, spelled_names, Emitted, Entry, Known, Layout,
 use crate::workspace_members::{members, named, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
+
+/// The answer noted for a directory that declares no member list.
+pub(super) const NO_MEMBERS: &str = "none";
 
 /// Git's objects, which hold the bytes of every file the listing hashed: a
 /// manifest the resolver reads is the blob its id names, as the walk reads a
@@ -73,6 +77,8 @@ pub(super) enum Indexed {
 pub(crate) struct Links {
     /// Each member's directory, spelled from the root, by its name.
     names: HashMap<String, String>,
+    /// The members' directories.
+    directories: HashSet<String>,
     /// The scopes the members' names are in.
     scopes: HashSet<String>,
     /// The digest of every name and its directory, which a view notes as
@@ -86,8 +92,20 @@ impl Links {
     /// package either.
     pub(crate) fn of(root: &Path, listing: &Listing) -> Self {
         let checkout = Tracked::new(root);
-        let named = members(&checkout).map(|listed| named(&checkout, &listed)).unwrap_or_default();
+        let named = members(&checkout).map(|listed| named(checkout.root(), &listed)).unwrap_or_default();
         Links::named(listing, &named)
+    }
+
+    /// The members of the workspace in `directory`, spelled from `root`, the
+    /// listing's root; none where it declares no member list, the list is
+    /// refused, or it is a member of the root's workspace, since no package
+    /// manager nests one workspace in another.
+    pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing) -> Option<Self> {
+        if listing.spelled(&format!("{directory}/package.json")) != Some(Entry::File) || listing.links(root).directories.contains(directory) {
+            return None;
+        }
+        let listed = members(&Tracked::new(&root.join(directory))).ok().filter(|listed| listed.workspaces)?;
+        Some(Links::named(listing, &named(root, &listed)))
     }
 
     /// The members `named` lists, each a name and its directory spelled from
@@ -103,6 +121,7 @@ impl Links {
                 links.scopes.insert(scope.to_owned());
             }
             links.names.insert(name.clone(), directory.clone());
+            links.directories.insert(directory.clone());
         }
         links.digested()
     }
@@ -129,12 +148,6 @@ impl Emitted {
         self.indexes
     }
 
-    /// The workspace's members by name, where this view answers from the index.
-    pub(super) fn links(&self) -> Option<Arc<Links>> {
-        let (root, listing) = self.listed.as_ref().filter(|_| self.indexes)?;
-        Some(listing.links(root))
-    }
-
     /// What the index answers at `path`; [`Indexed::Disk`] where this view
     /// does not answer from it.
     pub(super) fn indexed(&self, path: &Path) -> Indexed {
@@ -159,19 +172,23 @@ impl Emitted {
                 (None, _) => Indexed::Disk,
             };
         };
-        // Only the root's install links the members: every importer's walk up
-        // its ancestors reaches it, and shares its answers.
-        if at != 0 {
+        // Only a workspace's install links its members: every importer's walk
+        // up its ancestors reaches it, and shares its answers.
+        let Some(directory) = parts[..at].iter().map(|part| part.to_str()).collect::<Option<Vec<_>>>() else {
             return Indexed::Known(Known::Absent, None);
+        };
+        let directory = directory.join("/");
+        let links = listing.links_at(root, &directory);
+        // Whether a name is a member, and where, is the member list's answer.
+        self.saw_links(root, listing, &directory, links.as_deref());
+        match links {
+            Some(links) => self.through(&links, root, &parts[at + 1..]),
+            None => Indexed::Known(Known::Absent, None),
         }
-        let Some(links) = self.links() else { return Indexed::Disk };
-        self.through(&links, root, &parts[at + 1..])
     }
 
-    /// What `parts`, beneath a `node_modules` in a listed directory, are.
+    /// What `parts`, beneath a `node_modules` in a workspace's directory, are.
     fn through(&self, links: &Links, root: &Path, parts: &[&OsStr]) -> Indexed {
-        // Whether a name is a member, and where, is the member list's answer.
-        self.saw_links(root, links);
         let there = |held: bool| Indexed::Known(if held { Known::Directory } else { Known::Absent }, None);
         let Some(first) = parts.first() else { return there(!links.names.is_empty()) };
         let Some(first) = first.to_str() else { return there(false) };
@@ -190,10 +207,19 @@ impl Emitted {
         }
     }
 
-    /// Note, once a view first asks a `node_modules`, the member list it answers from.
-    fn saw_links(&self, root: &Path, links: &Links) {
-        if let Some(seen) = self.configs.seen.as_deref() {
-            self.links_seen.get_or_init(|| seen.listed(root, 'm', || links.answer()));
+    /// Note, once a view first asks a directory's `node_modules`, what
+    /// answered which members it links: the root's member list, asked most and
+    /// noted the cheapest, which also answers for a directory it lists; that
+    /// git lists no manifest in the directory; or the directory's own list.
+    fn saw_links(&self, root: &Path, listing: &Listing, directory: &str, links: Option<&Links>) {
+        let Some(seen) = self.configs.seen.as_deref() else { return };
+        let rooted = || { self.links_seen.get_or_init(|| seen.listed(root, 'm', || listing.links(root).answer())); };
+        if directory.is_empty() { return rooted() }
+        let manifest = format!("{directory}/package.json");
+        match listing.spelled(&manifest) {
+            Some(Entry::Unlisted) => seen.unlisted(&manifest),
+            Some(_) if listing.links(root).directories.contains(directory) => rooted(),
+            _ => seen.listed(&root.join(directory), 'm', || links.map_or_else(|| NO_MEMBERS.to_owned(), Links::answer)),
         }
     }
 
