@@ -378,6 +378,9 @@ impl Resolvers {
             return known.clone();
         }
         self.canonical.entry(path.to_owned()).or_insert_with(|| {
+            if self.emitted.indexes() {
+                return oxc_resolver::FileSystem::canonicalize(&self.emitted, path).ok();
+            }
             self.emitted.see(path, crate::publication_inputs::Look::Canonical);
             std::fs::canonicalize(path).ok()
         }).clone()

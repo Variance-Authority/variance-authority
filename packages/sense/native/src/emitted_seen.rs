@@ -16,6 +16,8 @@ impl Emitted {
     /// git's listing, before it uses the answer.
     pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
         self.configs.seen = Some(seen);
+        self.links_seen = Arc::default();
+        if self.indexes() { self.project_files = self.configs_view() }
         self
     }
 

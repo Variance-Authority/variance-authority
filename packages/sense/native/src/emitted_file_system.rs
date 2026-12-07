@@ -14,7 +14,7 @@ use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
 use rustc_hash::FxBuildHasher;
 
-use super::{Emitted, Known, Origin};
+use super::{Emitted, Indexed, Known, Origin};
 use crate::publication_inputs::Look;
 
 pub(super) fn not_found() -> io::Error {
@@ -129,6 +129,7 @@ impl FileSystem for Emitted {
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        if let Some(real) = self.linked(path) { return self.read(&real) }
         match self.origin(path) {
             Origin::Disk if self.known(path).map_or_else(|| self.absent(path), |known| known != Known::File) => Err(not_found()),
             Origin::Disk => {
@@ -151,6 +152,7 @@ impl FileSystem for Emitted {
     }
 
     fn metadata(&self, path: &Path) -> io::Result<FileMetadata> {
+        if let Some(real) = self.linked(path) { return self.metadata(&real) }
         match self.origin(path) {
             Origin::Disk => self.stat(path),
             Origin::Directory => Ok(FileMetadata::new(false, true, false)),
@@ -160,6 +162,11 @@ impl FileSystem for Emitted {
     }
 
     fn symlink_metadata(&self, path: &Path) -> io::Result<FileMetadata> {
+        match self.linked_now(path) {
+            Some(Indexed::Link(_)) => return Ok(FileMetadata::new(false, false, true)),
+            Some(Indexed::Through(real)) => return self.symlink_metadata(&real),
+            _ => {}
+        }
         match self.origin(path) {
             Origin::Disk => match self.known(path) {
                 Some(known) => listed(known),
@@ -174,6 +181,11 @@ impl FileSystem for Emitted {
     }
 
     fn read_link(&self, path: &Path) -> Result<PathBuf, ResolveError> {
+        match self.linked_now(path) {
+            Some(Indexed::Link(real)) => return Ok(real),
+            Some(Indexed::Through(real)) => return self.read_link(&real),
+            _ => {}
+        }
         match self.origin(path) {
             Origin::Disk => match self.known(path) {
                 None if self.absent(path) => Err(not_found().into()),
@@ -189,6 +201,7 @@ impl FileSystem for Emitted {
     }
 
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        if let Some(real) = self.linked(path) { return self.canonicalize(&real) }
         match self.origin(path) {
             // A listed path is spelled under the canonical root with no link in it.
             Origin::Disk => match self.known(path) {

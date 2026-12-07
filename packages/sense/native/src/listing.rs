@@ -3,20 +3,21 @@
 //! The resolver looks for a `package.json` beside every source file, and a
 //! package directory can hold twenty thousand files: answered from git's
 //! listing, a look costs a hash lookup and opens nothing. A path git does not
-//! list is the disk's: an ignored `dist/`, a generated file, the inside of a
-//! submodule and a file not hashed yet are all there without git naming them.
+//! list is not in the index: an ignored `dist/`, a generated file and the
+//! inside of a submodule are not answered as there. A path git named and could
+//! not hash is the disk's.
 
 // compass: variance-authority.reach.source-scan
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 
-use crate::emitted::is_config;
+use crate::emitted::{is_config, Links};
 
 /// What git lists under the root the tree was read from: every file, which of
 /// them it vouches are regular files, and in every directory it descended, the
@@ -31,6 +32,11 @@ pub struct Listing {
     pub(crate) directories: HashMap<PathBuf, Vec<OsString>>,
     /// Every directory git lists a file beneath, the root spelled empty.
     real: HashSet<String, FxBuildHasher>,
+    /// The paths git named and could not hash, and every directory above one.
+    unhashed: HashSet<String, FxBuildHasher>,
+    unhashed_above: HashSet<String, FxBuildHasher>,
+    /// The workspace's members by name, read the first time one is asked for.
+    links: OnceLock<Arc<Links>>,
 }
 
 /// What the listing says is at a path.
@@ -73,13 +79,41 @@ impl Listing {
             }
         }
         let real = directories.keys().filter_map(|at| Some(at.to_str()?.to_owned())).collect();
+        let mut unhashed_above = HashSet::default();
         for path in unhashed {
             let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
             if name == "package.json" || is_config(name.as_ref()) {
                 directories.remove(Path::new(directory));
             }
+            let mut above = path.as_str();
+            while let Some((parent, _)) = above.rsplit_once('/') {
+                if !unhashed_above.insert(parent.to_owned()) { break }
+                above = parent;
+            }
         }
-        Self { files, regular, directories, real }
+        let unhashed = unhashed.iter().cloned().collect();
+        Self { files, regular, directories, real, unhashed, unhashed_above, links: OnceLock::new() }
+    }
+
+    /// Whether a path spelled from the root is one git named and could not
+    /// hash, beneath one, or a directory above one: the disk answers for it.
+    pub(crate) fn unhashed(&self, spelled: &str) -> bool {
+        if self.unhashed.is_empty() || self.unhashed_above.contains(spelled) {
+            return !self.unhashed.is_empty();
+        }
+        let mut at = spelled;
+        loop {
+            if self.unhashed.contains(at) {
+                return true;
+            }
+            let Some((parent, _)) = at.rsplit_once('/') else { return false };
+            at = parent;
+        }
+    }
+
+    /// The members of the workspace at `root`, the checkout this lists.
+    pub(crate) fn links(&self, root: &Path) -> Arc<Links> {
+        Arc::clone(self.links.get_or_init(|| Arc::new(Links::of(root, self))))
     }
 
     /// What is at a path under the root, or `None` where the disk answers:

@@ -29,17 +29,17 @@
 //! configs that name one `outDir` are both kept, in the order they are read,
 //! and the first whose `rootDir` holds the source answers.
 //!
-//! Git owns which configs a directory holds. A scan that carries the tree reads
-//! them from its listing — `HEAD` with the working tree's edits and untracked
-//! files over it — and the disk only for a directory git did not descend: no
-//! tree, outside the root, ignored, or a repository of its own. Which files
-//! are there is the disk's: an import may land in an ignored `dist/`, a
-//! generated file or a submodule, none of which git lists. The listing answers
-//! for what it does list, and beneath a regular file, where nothing is; for the
-//! rest, each directory is read once, and a name it does not hold is not there
-//! without a look of its own. A package directory can hold twenty thousand
-//! files, and every `package.json` the resolver looks for beside a source file
-//! was most of what resolving cost.
+//! Git owns which files are there. A scan that carries the tree reads them from
+//! its listing — `HEAD` with the working tree's edits and untracked files over
+//! it — and a path it does not list is not there: an import that would land in
+//! an ignored `dist/`, a generated file or a submodule lands nowhere, as the
+//! index holds none of them. A workspace member is reached by its name through
+//! the member list, not through the link an install leaves, so an import
+//! resolves the same before and after an install (`emitted_index.rs`). A
+//! `tsconfig` is the project's setting rather than a file an import lands on,
+//! and the configs an `extends` reaches are read from the disk where git does
+//! not list them. Without a listing, the disk answers, each directory read
+//! once, and a name it does not hold is not there without a look of its own.
 //!
 //! `src/emitted.ts` reads output back by the `outDir` rule alone, from what the
 //! resolver found on disk, and `emitted.test.ts` lands both on one fixture.
@@ -144,17 +144,22 @@ pub struct Emitted {
     entries: Memo<Arc<OnceLock<Option<Arc<Names>>>>>,
     /// The configs a layout or a condition set is read from, each read once.
     pub(crate) configs: Configs,
+    /// The workspace's members by name, where the listing is the whole disk.
+    links: Option<Arc<Links>>,
+    /// Set once this view has noted what the member list was read from.
+    links_seen: Arc<OnceLock<()>>,
 }
 
 impl Emitted {
-    /// A file system that reads which configs a directory holds from git's
-    /// listing of `root`, and from the disk where git has none. `root` is the
-    /// entry's [`crate::resolve::checkout_root`], the namespace the resolver
-    /// asks in.
+    /// A file system that answers from git's listing of `root`, and from the
+    /// disk where git did not answer. `root` is the entry's
+    /// [`crate::resolve::checkout_root`], the namespace the resolver asks in.
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
         let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
+        let links = listing.as_ref().filter(|listing| listing.spelled("").is_some()).map(|listing| listing.links(root));
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        Self { listed, left_out, ..Self::default() }
+        let view = Self { listed, left_out, links, ..Self::default() };
+        Self { project_files: view.configs_view(), ..view }
     }
 
     pub(crate) fn exact_names(&self, root: &Path) -> Self {
@@ -276,6 +281,7 @@ impl Emitted {
     /// The listing's answer at `path`, with its spelling when git lists
     /// nothing there nor any file above it.
     fn known_now(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        if let Some(known) = self.known_indexed(path) { return known }
         let Some((root, listing)) = self.listed.as_ref() else { return (None, None) };
         path.strip_prefix(root).map_or((None, None), |path| listing.known_or_unlisted(path))
     }
@@ -333,6 +339,7 @@ impl Emitted {
     /// Whether git vouches the path is a regular file, with its spelling
     /// when git lists nothing at it.
     fn vouched_now(&self, path: &Path) -> (bool, Option<String>) {
+        if let Some(vouched) = self.vouched_indexed(path) { return vouched }
         let Some((root, listing)) = self.listed.as_ref() else { return (false, None) };
         path.strip_prefix(root).map_or((false, None), |path| listing.vouched_or_unlisted(path))
     }
@@ -343,7 +350,8 @@ impl Emitted {
         let known = self.declared.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.declared.entry(directory.to_owned()).or_default()));
         let listed = self.listed.as_ref().map(|(root, listing)| (root.as_path(), listing.as_ref()));
-        Arc::clone(cell.get_or_init(|| layouts_of(&self.configs, directory, listed).into_iter().map(Arc::new).collect()))
+        let layouts = || self.indexed_layouts(directory).unwrap_or_else(|| layouts_of(&self.configs, directory, listed));
+        Arc::clone(cell.get_or_init(|| layouts().into_iter().map(Arc::new).collect()))
     }
 
     /// The directory a mapped path would be in on disk: its nearest ancestor
@@ -354,6 +362,10 @@ impl Emitted {
             real = real.parent().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         }
         let rest = path.strip_prefix(real).map_err(|_| io::Error::from(io::ErrorKind::NotFound))?;
+        // A path git lists has no link in it: the root it is spelled under is canonical.
+        if matches!(self.known(real), Some(Known::File | Known::Directory)) {
+            return Ok(path.to_owned());
+        }
         self.see(real, Look::Canonical);
         Ok(FileSystemOs::canonicalize(real)?.join(rest))
     }
@@ -467,6 +479,11 @@ fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Optio
         None => directory.join(value),
     }))
 }
+
+#[path = "emitted_index.rs"]
+mod index;
+use index::Indexed;
+pub(crate) use index::Links;
 
 #[path = "emitted_seen.rs"]
 mod seen;
