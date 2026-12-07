@@ -50,6 +50,20 @@ describe('variance proves, asked again', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  it('over a break whose run left no record of the test, keeps it not judged, and runs the command not once when asked again', async () => {
+    await recorded();
+    const count = counter();
+    const ask = ['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/log.mjs', '--', ...counted(count.file, records('adds', 'test/total.check.mjs', { unbrokenOnly: true }))];
+    const first = await run(ask);
+    const ran = count.runs();
+
+    const second = await run(ask);
+
+    expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
+    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  in src/log.mjs  1 test, 1 region, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; 1 not judged\n');
+  });
+
   it('asked until every break past the cap has a verdict, answers from them all and leaves none untried', async () => {
     await recorded();
     const count = counter();

@@ -241,7 +241,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const learnt: Learnt['verdicts'][number][] = [];
   const learn = (id: number, verdicts: ReadonlyMap<string, RepeatedVerdict>, stops: ReadonlyMap<string, Stop>): void => {
     for (const [test, verdict] of verdicts) {
-      if (!needed[id]!.has(test) || verdict === 'hung' || verdict === 'unjudged') continue;
+      // A hung verdict hangs on how long the run took, which no read keys; every other one, `unjudged` among them, is what the same reads give again.
+      if (!needed[id]!.has(test) || verdict === 'hung') continue;
       const stop = stops.get(test);
       learnt.push({ key: keys[id]!, test, verdict, ...(stop === undefined ? {} : { stop }) });
     }
