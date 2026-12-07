@@ -9,12 +9,14 @@
  * in the text the reading that frames the file was cut from, as its record's
  * snapshot proves it,
  * `areaOf` decides what each region licenses, `growRefusal` whether the
- * area licenses nothing, and `citedTests` says where each cited test is
- * declared. This file reads the arguments and calls them, and `grow --closes`
+ * area licenses nothing, `citedTests` says where each cited test is
+ * declared, and under `--function` `valuesRead` says what each function's
+ * cases handed it. This file reads the arguments and calls them, and `grow --closes`
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { areaOf, framesOf, regionEffects, type GrowArea, type GrowAreaOf, type GrowAsk } from '@variance-authority/sense/test-selection';
+import { listStories, readRoute } from '@variance-authority/sense/story';
+import { areaOf, framesOf, regionEffects, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
@@ -28,6 +30,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly tests: readonly GrowTest[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  /** Under `--function`: each function named, with what its cases' stories say it was handed and what none handed that a guard tells apart. */
+  readonly values?: readonly FunctionValues[];
 }
 
 /** The area as every record the question names reads it, what `areaOf` was asked, and what it says. */
@@ -36,6 +40,8 @@ export interface AreaRead extends GrowReadings {
   readonly said: GrowArea;
   /** Every region `said` holds, by id, folded parts apart: what `--closes` reads the change's standing from. */
   readonly now: GrowAreaOf;
+  /** The record each asked file's rows are said in: the text its functions are read in. */
+  readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
 }
 
 /** Every suite's reading of the area, and what `areaOf` says of it, refused as `grow` refuses it. */
@@ -58,12 +64,16 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
   const said = now.area;
   const refusal = growRefusal(said, area, readings, records);
   if (refusal !== undefined) throw refusal;
-  return { ...read, ask, said, now };
+  return { ...read, ask, said, now, cuts };
 }
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { read, refused, said } = await readArea(request);
+  const { read, refused, said, now, readings, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  return { read, ...rest, tests: citedTests(request.root, tests), refused };
+  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts, request.limit, {
+    entries: listStories(request.root),
+    route: (path) => readRoute(request.root, path),
+  });
+  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }) };
 }
