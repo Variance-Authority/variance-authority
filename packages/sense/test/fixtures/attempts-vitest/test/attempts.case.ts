@@ -89,3 +89,11 @@ it.concurrent('asserts on its own expect beside another', async ({ expect }) => 
   expect(total([1])).toBe(1);
   expect(total([2])).toBe(2);
 });
+
+// It fails one assertion, and its failure callback asserts once more: both are the try's.
+it('asserts again once it failed', (context) => {
+  context.onTestFailed(() => {
+    expect(total([1])).toBe(1);
+  });
+  expect(total([1])).toBe(2);
+});

@@ -313,6 +313,8 @@ const caseKey = (test) => {
 // runs for. A \`beforeAll\` or an \`afterAll\` runs for no one case, and a call
 // in one throws, as a call while the file collects does.
 const WRAPPED = Symbol('variance-authority.wrapped-hook');
+// Each try's count is filled again once its failure callbacks ran, which Vitest runs after its \`onFinished\` ones.
+const counted = new WeakMap();
 const hookAt = (kind, depth, args) => {
   if (kind === 'afterEach') return { kind: 'after' };
   if (kind !== 'beforeEach') {
@@ -384,16 +386,24 @@ export default class extends VitestTestRunner {
     const slot = counts.push(null) - 1;
     const own = () => (test.context?._local === true ? test.context.expect.getState().assertionCalls : 0);
     const base = own();
-    (test.onFinished ??= []).push(() => {
+    const count = () => {
       if (test.concurrent) return;
       const calls = globalThis[Symbol.for('expect-global')]?.getState?.().assertionCalls;
       const added = own();
       if (typeof calls === 'number' && typeof added === 'number') counts[slot] = calls + added - base;
-    });
+    };
+    (test.onFinished ??= []).push(count);
+    counted.set(test, count);
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
     if (typeof scope?.begin !== 'function') return;
     scope.begin();
     (test.onFinished ??= []).push(() => scope.leave());
+  }
+
+  async onAfterRetryTask(test, options) {
+    await super.onAfterRetryTask?.(test, options);
+    counted.get(test)?.();
+    counted.delete(test);
   }
 
   runTask(test) {

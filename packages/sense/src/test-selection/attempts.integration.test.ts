@@ -136,7 +136,7 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
       'waits for the late answer',
       'fails',
       ...(runner.skips ? ['is skipped'] : []),
-      ...(runner.counted.attempts === 'each' ? ['asserts on both expects and passes', ...beside] : []),
+      ...(runner.counted.attempts === 'each' ? ['asserts on both expects and passes', ...beside, 'asserts again once it failed'] : []),
     ];
     for (const name of once.slice(0, 3)) expect(rowsOf(name).map(({ attempt, ended }) => [attempt, ended]), name).toEqual([[1, 'passed']]);
     const named = new Set([...Object.keys(runner.ended), ...once].flatMap((name) => rowsOf(name)));
@@ -162,6 +162,10 @@ describe.each(Object.entries(runners))('the attempts %s reports', (runnerName, r
     const { attempts: which, hooked } = runner.counted;
     if (hooked !== undefined) expect(counts(hooked)).toEqual(which === 'each' ? [1, 1] : [undefined, 1]);
     expect(counts('fails twice')).toEqual(which === 'each' ? [1, 1] : [undefined, undefined]);
+  });
+
+  it.runIf(runner.counted.attempts === 'each')('counts what a failed try\'s failure callbacks assert as the try\'s', () => {
+    expect(rowsOf('asserts again once it failed').map((row) => row.assertions)).toEqual([2]);
   });
 
   it.runIf(runner.counted.attempts === 'each')('counts a try on both expects apart from the tries before it, and no concurrent case', () => {

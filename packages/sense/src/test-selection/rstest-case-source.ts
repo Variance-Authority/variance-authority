@@ -116,10 +116,13 @@ export function attendingSource(api: string): string {
     // try's count: its slot stays empty, as a concurrent case's does, whose
     // shared expect its neighbours share.
     const concurrent = shared?.getState?.().rstestCurrentTestConcurrent === true;
-    context.onTestFinished(() => {
+    const count = () => {
       const calls = shared?.getState?.().assertionCalls;
       if (!concurrent && context._useLocalExpect !== true && typeof calls === 'number') counts[slot] = calls;
-    });
+    };
+    // A failed try's failure callbacks run after its \`onTestFinished\` ones, the first registered last, so this one counts what they asserted too.
+    context.onTestFinished(count);
+    context.onTestFailed(count);
   });
 }
 `;
