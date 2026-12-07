@@ -99,14 +99,16 @@ describe('what kept verdicts leave an ask to run', () => {
     expect(reuseOf(kept(40, both), ['a', 'b'], breaks)).toEqual({
       unbroken: { deadline: 40, left: [undefined, 'it stops'], learnt: new Map() },
       needed: [new Set(), new Set(['a'])],
+      run: [1],
+      fromKept: [0],
     });
   });
 
   it('is the unbroken runs again and the tests left out before, once a test reads otherwise, or every test was left out, or nothing was kept', () => {
-    const fresh = { needed: [new Set(['b']), new Set(['a'])] };
+    const fresh = { needed: [new Set(['b']), new Set(['a'])], run: [0, 1], fromKept: [] };
     expect(reuseOf(kept(40, new Map([['a', {}]])), ['a', 'b'], breaks)).toEqual(fresh);
     expect(reuseOf(kept(40, new Map([['a', { left: 'it stops' }], ['b', { left: 'it stops' }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
-    expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual({ needed: [new Set(['b']), new Set(['a'])] });
+    expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual(fresh);
   });
 
   it('answers a break from its kept verdicts only for a judged test no run of this ask has to', () => {

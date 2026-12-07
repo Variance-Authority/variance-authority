@@ -236,7 +236,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
     answered.set(row, said(row, verdicts, stops));
   };
-  const toRun = plans.flatMap((plan, id) => (reuse.needed[id]!.size > 0 ? [{ plan, id }] : []));
+  const toRun = reuse.run.map((id) => ({ plan: plans[id]!, id }));
   let runs = 0;
   const verifyStart = performance.now();
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
@@ -254,11 +254,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       else left.push(`${each}: ${why}`);
     });
     repeating.idle(deadline);
-    plans.forEach(({ row }, id) => {
-      if (reuse.needed[id]!.size > 0) return;
-      answered.set(row, said(row, ...keptOf(id)));
-      reused += 1;
-    });
+    for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
+    reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
     toRun.forEach(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
