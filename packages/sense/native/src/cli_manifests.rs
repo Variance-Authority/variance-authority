@@ -9,10 +9,11 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::conditions::{normalize, Configs};
+use crate::emitted::Emitted;
 use crate::help_names::HelpEntry;
 use crate::help_publish::{PublishOpening, PublishPackage};
 use crate::help_usage::requested;
-use crate::workspace_members::{members, Tracked};
+use crate::workspace_members::{members, named, Tracked};
 
 const OFFERED: [&str; 8] = ["type", "main", "types", "exports", "files", "bin", "engines", "sideEffects"];
 
@@ -23,6 +24,9 @@ pub(super) struct Manifests {
     pub(super) targets: [Vec<String>; 3],
     pub(super) digest: String,
     pub(super) unreadable: Vec<String>,
+    /// Each member's name and its directory spelled from the root, which the walk
+    /// links beneath `node_modules`.
+    pub(super) members: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -39,11 +43,20 @@ struct Opening<'a> {
     source: &'a str,
 }
 
-pub(super) fn read(root: &Path) -> Option<Manifests> {
-    let checkout = std::sync::Arc::new(Tracked::new(root));
+/// The manifests the Help publisher joins, and the members the walk links,
+/// read through the view the walk over `tree` resolves through: a config, a
+/// target or a source the listing does not hold is not there.
+pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
+    let root = &crate::resolve::checkout_root(root);
+    let checkout = Tracked::new(root);
     let listed = members(&checkout).ok()?;
+    let members = named(checkout.root(), &listed);
+    // The walk links the members beneath `node_modules`; held before the view asks there.
+    tree.listing().hold_links(&members);
+    let configs = Emitted::walked(root, tree.listing(), &tree.store).configs;
     // Workspace roots outside the source index need a scoped index of their own.
-    if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| super::physical(dir).starts_with(root))) {
+    // Every path here is resolved as the root is, the namespace the view asks in.
+    if listed.manifests.iter().any(|(path, _)| !path.parent().is_some_and(|dir| crate::resolve::checkout_root(dir).starts_with(root))) {
         return None;
     }
     let workspaces = listed.workspaces;
@@ -52,7 +65,6 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
     let mut entries = Vec::new();
     let [mut published, mut unentered, mut declared] = std::array::from_fn(|_| HashSet::new());
     let mut unreadable = Vec::new();
-    let configs = Configs::over(std::sync::Arc::clone(&checkout));
     for (path, manifest) in listed.manifests {
         let Some(name) = manifest.get("name").and_then(Value::as_str) else { continue };
         let entry = ["exports", "main", "types", "typings"]
@@ -86,7 +98,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                         declared.insert(requested(&spec).1);
                     }
                     let unread = |why: String, unreadable: &mut Vec<String>| unreadable.push(format!("{name} {subpath} — {why}"));
-                    let condition = match followed(&checkout, directory, value, &custom, &configs) {
+                    let condition = match followed(directory, value, &custom, &configs) {
                         Ok(Some(condition)) => condition,
                         Ok(None) => continue,
                         Err(why) => {
@@ -97,7 +109,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                     if rest.contains('*') || condition.as_str().is_some_and(|value| value.contains('*')) {
                         return None;
                     }
-                    let authored = match beside(&checkout, directory, condition, &configs) {
+                    let authored = match beside(directory, condition, &configs) {
                         Ok(authored) => authored,
                         Err(why) => {
                             unread(why, &mut unreadable);
@@ -110,7 +122,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                         if types.contains('*') {
                             return None;
                         }
-                        match source_of(&checkout, directory, types, &configs) {
+                        match source_of(directory, types, &configs) {
                             Ok(source) => source,
                             Err(why) => {
                                 unread(why, &mut unreadable);
@@ -122,7 +134,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
                     };
                     let source = normalize(&source);
                     let spelling = near(root, &source)?;
-                    let read_from = super::physical(&source);
+                    let read_from = crate::resolve::checkout_root(&source);
                     entries.push(HelpEntry { key: format!("{name} {subpath}"), file: near(root, &read_from)? });
                     openings.push(PublishOpening { subpath: subpath.to_owned(), source: spelling, spec });
                 }
@@ -160,7 +172,7 @@ pub(super) fn read(root: &Path) -> Option<Manifests> {
     });
     let entered: Vec<_> = entries.iter().map(|entry| (&entry.key, &entry.file)).collect();
     let digest = crate::digest::of_string(&serde_json::to_string(&(shape, &targets, entered, &unreadable)).ok()?);
-    Some(Manifests { workspaces, packages, entries, targets, digest, unreadable })
+    Some(Manifests { workspaces, packages, entries, targets, digest, unreadable, members })
 }
 
 fn near(root: &Path, path: &Path) -> Option<String> {
@@ -188,7 +200,6 @@ fn subpaths(manifest: &Value) -> Result<Vec<(&str, &Value)>, Vec<&str>> {
 /// The branch of `condition` TypeScript takes under the `custom` conditions;
 /// why not, where the package's tsconfig is held and not read.
 fn followed<'a>(
-    checkout: &Tracked,
     dir: &Path,
     condition: &'a Value,
     custom: &[String],
@@ -197,8 +208,8 @@ fn followed<'a>(
     match condition {
         Value::Array(entries) => {
             for entry in entries {
-                let Some(entry) = followed(checkout, dir, entry, custom, configs)? else { continue };
-                if beside(checkout, dir, entry, configs)?.is_some() || declarations_of(entry).is_some() {
+                let Some(entry) = followed(dir, entry, custom, configs)? else { continue };
+                if beside(dir, entry, configs)?.is_some() || declarations_of(entry).is_some() {
                     return Ok(Some(entry));
                 }
             }
@@ -210,7 +221,7 @@ fn followed<'a>(
                     break;
                 }
                 if custom.contains(key) {
-                    return followed(checkout, dir, value, custom, configs);
+                    return followed(dir, value, custom, configs);
                 }
             }
             Ok(Some(condition))
@@ -240,7 +251,7 @@ fn under_output<'a>(target: &'a Path, output: &str) -> Option<&'a Path> {
     target.strip_prefix(out).ok().filter(|rest| !rest.as_os_str().is_empty())
 }
 
-fn beside(checkout: &Tracked, dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<PathBuf>, String> {
+fn beside(dir: &Path, condition: &Value, configs: &Configs) -> Result<Option<PathBuf>, String> {
     let Some((stem, suffix)) = condition.as_str().and_then(|target| target.rsplit_once('.')) else { return Ok(None) };
     let extensions: &[&str] = match suffix {
         "js" => &["d.ts", "ts", "tsx"],
@@ -254,22 +265,22 @@ fn beside(checkout: &Tracked, dir: &Path, condition: &Value, configs: &Configs) 
     {
         return Ok(None);
     }
-    Ok(extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| checkout.is_file(path)))
+    Ok(extensions.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|path| configs.is_file(path)))
 }
 
-fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
+fn source_of(dir: &Path, types: &str, configs: &Configs) -> Result<PathBuf, String> {
     let emitted = dir.join(types);
-    if !types.ends_with(".d.ts") && checkout.is_file(&emitted) {
+    if !types.ends_with(".d.ts") && configs.is_file(&emitted) {
         return Ok(emitted);
     }
     let config = dir.join("tsconfig.json");
-    if !checkout.is_file(&config) {
+    if !configs.is_file(&config) {
         return Err(format!(
             "`{types}` is not a source file, and `{}` is not there to say what produced it",
             config.display()
         ));
     }
-    let over_emitted = |why| if checkout.is_file(&emitted) { Ok(emitted.clone()) } else { Err(why) };
+    let over_emitted = |why| if configs.is_file(&emitted) { Ok(emitted.clone()) } else { Err(why) };
     let (Some(out), Some(source)) = (own_setting(configs, &config, "outDir")?, own_setting(configs, &config, "rootDir")?)
     else {
         return over_emitted(format!(
@@ -285,7 +296,7 @@ fn source_of(checkout: &Tracked, dir: &Path, types: &str, configs: &Configs) -> 
     let stem = dir.join(source).join(relative.strip_suffix(".d.ts").unwrap_or(&relative));
     let typed = PathBuf::from(format!("{}.ts", stem.display()));
     for path in [typed.clone(), PathBuf::from(format!("{}.tsx", stem.display()))] {
-        if checkout.is_file(&path) {
+        if configs.is_file(&path) {
             return Ok(path);
         }
     }

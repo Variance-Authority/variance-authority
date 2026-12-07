@@ -105,10 +105,11 @@ fn output_answers_from_its_source_built_or_not() {
 fn a_directory_git_lists_is_read_from_the_listing() {
     let root = workspace("listed");
     // Git lists `packages/b` without its second config, and nothing under
-    // `packages/d`, which is then read from the disk. A config git could not
-    // hash leaves its directory to the disk as well.
+    // `packages/d`, which is then not there, whatever the disk holds. A config
+    // git could not hash leaves its directory to the disk.
     let paths = [
         "package.json",
+        "tsconfig.base.json",
         "packages/a/package.json",
         "packages/a/src/x.ts",
         "packages/b/package.json",
@@ -124,20 +125,20 @@ fn a_directory_git_lists_is_read_from_the_listing() {
         let from = root.join("packages/a/src/x.ts");
         ["@s/b", "@s/b/esm", "@s/d"].map(|request| resolvers.resolve(&root, &from, request, None))
     };
-    let (b, d) = (Some("packages/b/src/index.ts".to_owned()), Some("packages/d/src/index.ts".to_owned()));
-    assert_eq!(answers(&[]), [b.clone(), None, d.clone()]);
-    assert_eq!(answers(&["packages/b/tsconfig.esm.json".to_owned()]), [b.clone(), b, d]);
+    let b = Some("packages/b/src/index.ts".to_owned());
+    assert_eq!(answers(&[]), [b.clone(), None, None]);
+    assert_eq!(answers(&["packages/b/tsconfig.esm.json".to_owned()]), [b.clone(), b, None]);
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn a_file_git_does_not_list_is_read_from_the_disk() {
+fn a_file_git_does_not_list_is_not_there() {
     let root = workspace("unlisted");
     write(&root, &[("packages/b/src/newdir/index.ts", "export {};\n")]);
     // `tool.tsx` and `sub/index.ts` are on the disk, in a directory git lists,
     // and git lists neither, as it lists no ignored or generated file: the
-    // disk answers for them. So it does for `newdir`, which holds only a file
-    // git has not hashed yet.
+    // index holds neither, so an import of them reaches nothing. A file git
+    // named and could not hash yet is the disk's, and so is what is under it.
     let paths = ["package.json", "packages/b/package.json", "packages/b/src/index.ts"].map(str::to_owned);
     let answers = |unhashed: &[String]| {
         let files = paths.iter().cloned().zip(0..).collect();
@@ -146,13 +147,150 @@ fn a_file_git_does_not_list_is_read_from_the_disk() {
         let from = root.join("packages/b/src/index.ts");
         ["./tool", "./sub", "./newdir", "./index", "./gone"].map(|request| resolvers.resolve(&root, &from, request, None))
     };
-    let on_disk = ["tool.tsx", "sub/index.ts", "newdir/index.ts", "index.ts"].map(|path| Some(format!("packages/b/src/{path}")));
-    let [tool, sub, newdir, index] = on_disk;
-    let expected = [tool, sub, newdir, index, None];
-    assert_eq!(answers(&[]), expected);
+    let index = Some("packages/b/src/index.ts".to_owned());
+    assert_eq!(answers(&[]), [None, None, None, index.clone(), None]);
     let unhashed = ["packages/b/src/tool.tsx".to_owned(), "packages/b/src/newdir/index.ts".to_owned()];
-    assert_eq!(answers(&unhashed), expected);
+    let found = |path: &str| Some(format!("packages/b/src/{path}"));
+    assert_eq!(answers(&unhashed), [found("tool.tsx"), None, found("newdir/index.ts"), index, None]);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Every file under `root` but those in `node_modules`, as git lists a
+/// checkout that ignores it.
+fn listed_without_installs(root: &Path) -> Arc<Listing> {
+    fn walk(root: &Path, at: &Path, paths: &mut Vec<String>) {
+        for entry in std::fs::read_dir(at).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if entry.file_name() == "node_modules" {
+                continue;
+            }
+            if entry.file_type().unwrap().is_dir() {
+                walk(root, &path, paths);
+            } else {
+                paths.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    walk(root, root, &mut paths);
+    let regular = vec![true; paths.len()];
+    Arc::new(Listing::of(Arc::new(paths.into_iter().zip(0..).collect()), Arc::new(regular), &[]))
+}
+
+#[test]
+fn a_member_is_reached_by_its_name_with_or_without_an_install() {
+    let root = workspace("members");
+    // A third-party tsconfig base is read from the install, which the index
+    // does not hold, and the import still reaches the member.
+    write(&root, &[
+        ("node_modules/@p/base/tsconfig.json", r#"{ "compilerOptions": { "strict": true } }"#),
+        ("packages/a/tsconfig.json", r#"{ "extends": "@p/base/tsconfig.json" }"#),
+    ]);
+    let listing = listed_without_installs(&root);
+    let from = root.join("packages/a/src/x.ts");
+    let answers = || {
+        let seen = Arc::new(crate::publication_inputs::Seen::default());
+        let view = Emitted::listed(&root, Some(Arc::clone(&listing))).seeing(Arc::clone(&seen));
+        let resolvers = Resolvers::over(Tsconfig::Auto, None, view);
+        let answers = ["@s/b", "@s/b/sub", "@s/d", "@p/lib", "@s/gone"].map(|request| resolvers.resolve(&root, &from, request, None));
+        let (disk, asked) = seen.taken(&root);
+        // The member list is one answer, not the manifest of every member: `c` is asked for by nobody.
+        assert_eq!(asked.iter().filter(|asked| asked.question == 'm').count(), 1, "the member list, noted once");
+        let installed: Vec<String> = disk.into_iter().map(|input| input.path)
+            .filter(|path| path.contains("node_modules/@s") || path == "packages/c/package.json").collect();
+        (answers, installed)
+    };
+    let found = |path: &str| Some(path.to_owned());
+    let expected = [found("packages/b/src/index.ts"), found("packages/b/src/sub/index.ts"), found("packages/d/src/index.ts"), None, None];
+    let (installed, read) = answers();
+    std::fs::remove_dir_all(root.join("node_modules/@s")).unwrap();
+    let (bare, _) = answers();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(installed, expected, "installed");
+    assert_eq!(read, Vec::<String>::new(), "the install's links are not read");
+    assert_eq!(bare, expected, "not installed");
+}
+
+#[test]
+fn a_member_is_linked_from_the_root_install_alone() {
+    use oxc_resolver::FileSystem;
+    let root = workspace("rooted");
+    // Every importer's walk up its ancestors reaches the root's link, so they
+    // share its answers rather than one link of their own each.
+    write(&root, &[("packages/a/src/deep/y.ts", "export {};\n")]);
+    let view = || Emitted::listed(&root, Some(listed_without_installs(&root)));
+    let rooted = view().metadata(&root.join("node_modules/@s/b/package.json")).is_ok_and(|meta| meta.is_file());
+    let nested = view().metadata(&root.join("packages/a/node_modules/@s/b")).is_ok();
+    let answer = Resolvers::over(Tsconfig::Auto, None, view()).resolve(&root, &root.join("packages/a/src/deep/y.ts"), "@s/b", None);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(rooted, "the root's install links the member");
+    assert!(!nested, "a member's directory links nothing");
+    assert_eq!(answer, Some("packages/b/src/index.ts".to_owned()));
+}
+
+#[test]
+fn a_workspace_beneath_the_root_links_its_members_beside_it_too() {
+    use oxc_resolver::FileSystem;
+    // A scan of a workspace whose member list reaches beside it is rooted at
+    // the top of the checkout, which declares no workspace of its own.
+    let root = std::env::temp_dir().join(format!("sense-emitted-beneath-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    write(&root, &[
+        ("app/package.json", r#"{ "private": true, "workspaces": ["packages/*", "../shared"] }"#),
+        ("app/packages/a/package.json", r#"{ "name": "@t/a" }"#),
+        ("app/packages/a/src/x.ts", "export {};\n"),
+        ("app/packages/b/package.json", r#"{ "name": "@t/b" }"#),
+        ("app/packages/b/index.ts", "export {};\n"),
+        ("shared/package.json", r#"{ "name": "@t/shared" }"#),
+        ("shared/index.ts", "export {};\n"),
+    ]);
+    let view = || Emitted::listed(&root, Some(listed_without_installs(&root)));
+    let resolvers = Resolvers::over(Tsconfig::Auto, None, view());
+    let answers = ["@t/b", "@t/shared"].map(|request| resolvers.resolve(&root, &root.join("app/packages/a/src/x.ts"), request, None));
+    let member = view().metadata(&root.join("app/packages/a/node_modules/@t/b")).is_ok();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(answers, [Some("app/packages/b/index.ts".to_owned()), Some("shared/index.ts".to_owned())]);
+    assert!(!member, "a member's directory links nothing");
+}
+
+#[test]
+fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
+    let root = workspace("extends");
+    // `@s/e` builds `lib` into `dist` only by the config it extends from
+    // `@s/cfg`, and `~t` is an alias only by the root's, through a member to
+    // a third-party base git does not list, which is not there: the disk
+    // finds it, the index does not, installed or not.
+    write(&root, &[
+        ("tsconfig.json", r#"{ "extends": "@s/cfg/paths.json" }"#),
+        ("packages/cfg/paths.json", r#"{ "extends": "@p/alias/tsconfig.json" }"#),
+        ("node_modules/@p/alias/tsconfig.json", r#"{ "compilerOptions": { "paths": { "~t/*": ["${configDir}/packages/e/lib/*"] } } }"#),
+        ("packages/cfg/package.json", r#"{ "name": "@s/cfg" }"#),
+        ("packages/cfg/tsconfig.json", r#"{ "compilerOptions": { "outDir": "${configDir}/dist", "rootDir": "${configDir}/lib" } }"#),
+        ("packages/e/package.json", r#"{ "name": "@s/e", "exports": "./dist/index.js" }"#),
+        ("packages/e/tsconfig.json", r#"{ "extends": "@s/cfg/tsconfig.json" }"#),
+        ("packages/e/lib/index.ts", "export {};\n"),
+    ]);
+    for name in ["cfg", "e"] {
+        std::os::unix::fs::symlink(format!("../../packages/{name}"), root.join("node_modules/@s").join(name)).unwrap();
+    }
+    let listing = listed_without_installs(&root);
+    let from = root.join("packages/a/src/x.ts");
+    let disk = ["@s/e", "~t/index"].map(|request| Resolvers::new(Tsconfig::Auto, None).resolve(&root, &from, request, None));
+    let answer = || {
+        let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::clone(&listing))));
+        ["@s/e", "~t/index"].map(|request| resolvers.resolve(&root, &from, request, None))
+    };
+    let installed = answer();
+    std::fs::remove_dir_all(root.join("node_modules/@s")).unwrap();
+    let bare = answer();
+    let _ = std::fs::remove_dir_all(&root);
+    let lib = Some("packages/e/lib/index.ts".to_owned());
+    assert_eq!(disk, [lib.clone(), lib.clone()], "the disk, installed");
+    let expected = [lib, None];
+    assert_eq!(installed, expected, "installed");
+    assert_eq!(bare, expected, "not installed");
 }
 
 /// APFS opens a name through any canonically equivalent spelling: a file git
@@ -182,8 +320,8 @@ fn a_path_git_vouches_is_a_file_holds_nothing() {
     // a regular file declares nothing without the disk being asked, and a
     // symbolic link, which git lists as a blob too, is asked of the disk.
     let answer = |regular: bool| {
-        let files = HashMap::from([("packages/b".to_owned(), 0)]);
-        let listing = Listing::of(Arc::new(files), Arc::new(vec![regular]), &[]);
+        let files = HashMap::from([("packages/b".to_owned(), 0), ("tsconfig.base.json".to_owned(), 1)]);
+        let listing = Listing::of(Arc::new(files), Arc::new(vec![regular, true]), &[]);
         let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::new(listing))));
         resolvers.resolve(&root, &root.join("packages/a/src/x.ts"), "../../b/dist/index.js", None)
     };
@@ -298,4 +436,38 @@ fn a_path_git_lists_nothing_at_is_vouched_against_as_a_digest_and_any_other_answ
     assert_eq!(rows, [('v', "packages/b/src", "false"), ('v', "packages/b/src/index.ts", "true")]);
     assert!(unlisted.holds("packages/b/missing.ts"), "{unlisted:?}");
     assert!(!unlisted.holds("packages/b/src"), "{unlisted:?}");
+}
+
+#[test]
+fn a_file_the_listing_hashed_is_read_from_its_blob() {
+    use crate::git_fixture::{git, repository, write};
+    let main = |file: &str| format!(r#"{{ "name": "b", "main": "{file}" }}"#);
+    let committed = main("src/index.ts");
+    let root = repository("emitted-blob", &[
+        ("package.json", b"{}"),
+        ("packages/b/package.json", committed.as_bytes()),
+        ("packages/b/src/index.ts", b"export {};\n"),
+        ("packages/b/src/other.ts", b"export {};\n"),
+    ]);
+    // The disk's manifest names another file than the blob the listing holds
+    // for it, so the answer says which of the two the resolver read.
+    write(&root, "packages/b/package.json", main("src/other.ts").as_bytes());
+    let paths = ["package.json", "packages/b/package.json", "packages/b/src/index.ts", "packages/b/src/other.ts"];
+    let oids = paths.map(|path| crate::git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{path}")]).as_bytes()).unwrap());
+    let files = paths.map(str::to_owned).into_iter().zip(0..).collect();
+    let listing = Arc::new(Listing::of(Arc::new(files), Arc::new(vec![true; paths.len()]), &[]).with_blobs(Arc::new(oids.to_vec())));
+    let blobs = || {
+        let rewrites = Arc::new(crate::git_store::Rewrites::asked(&root));
+        crate::git_store::Objects::open(&root).map(|objects| Arc::new(super::Blobs::of(Arc::new(objects), rewrites)))
+    };
+    let resolved = |blobs| {
+        let resolvers = Resolvers::over(Tsconfig::Auto, None, Emitted::listed(&root, Some(Arc::clone(&listing))).with_blobs(blobs));
+        resolvers.resolve(&root, &root.join("package.json"), "./packages/b", None)
+    };
+    assert_eq!(resolved(blobs()), Some("packages/b/src/index.ts".to_owned()));
+    assert_eq!(resolved(None), Some("packages/b/src/other.ts".to_owned()));
+    // A file checkout may rewrite is read from the disk, as checkout wrote it.
+    write(&root, ".gitattributes", b"packages/b/package.json ident\n");
+    assert_eq!(resolved(blobs()), Some("packages/b/src/other.ts".to_owned()));
+    let _ = std::fs::remove_dir_all(&root);
 }

@@ -16,6 +16,8 @@ impl Emitted {
     /// git's listing, before it uses the answer.
     pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
         self.configs.seen = Some(seen);
+        self.links_seen = Arc::default();
+        if self.indexes() { return self.with_configs_view() }
         self
     }
 
@@ -31,6 +33,11 @@ impl Emitted {
             'v' => self.vouched_now(path).0.to_string(),
             'd' => spelled_names(names_listed(root.zip(listing), path)),
             's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
+            'm' => {
+                let (root, listing) = root.zip(listing)?;
+                let directory = path.strip_prefix(root).ok()?.to_str()?;
+                listing.links_at(root, directory, || self.manifest(path)).map_or_else(|| super::index::NO_MEMBERS.to_owned(), |links| links.answer())
+            }
             _ => return None,
         })
     }

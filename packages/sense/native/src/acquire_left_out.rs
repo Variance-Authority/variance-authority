@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use gix_hash::ObjectId;
 
@@ -17,9 +18,9 @@ use crate::read::Read;
 impl TreeObjects {
     /// What the checkout under `root` may rewrite, asked once; `None` where
     /// no store opens.
-    pub(crate) fn rewrites(&self, root: &Path) -> Option<&Rewrites> {
+    pub(crate) fn rewrites(&self, root: &Path) -> Option<&Arc<Rewrites>> {
         self.held(root)?;
-        Some(self.rewrites.get_or_init(|| Rewrites::asked(root)))
+        Some(self.rewrites.get_or_init(|| Arc::new(Rewrites::asked(root))))
     }
 }
 

@@ -47,7 +47,7 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out).toContain('20 runs');
-      expect(answered.out).toContain('22 more breaks not tried: one ask runs at most 20, fewest other tests first\n');
+      expect(answered.out).toContain('22 more breaks not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
     });
 
     it('refuses a source file no test of the file entered, a test file the record does not hold, and either outside the checkout', async () => {

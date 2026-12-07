@@ -74,7 +74,7 @@ impl GitTree {
     pub(crate) fn listing(&self) -> Arc<emitted::Listing> {
         let made = || {
             let (at, regular) = (Arc::clone(&self.at), Arc::clone(&self.regular));
-            Arc::new(emitted::Listing::of(at, regular, &self.unhashed))
+            Arc::new(emitted::Listing::of(at, regular, &self.unhashed).with_blobs(Arc::new(self.oids.clone())))
         };
         Arc::clone(self.listing.get_or_init(made))
     }

@@ -145,7 +145,7 @@ export function nativeFiles(question: readonly string[]): Readonly<Record<string
       'apps/app/src/beach.ts': "import { wave } from '@acme/sea';\nexport const beach = wave();\n",
       'apps/app/src/surf.ts': "import { wave } from '@acme/sea/src/wave';\nexport const surf = wave();\n",
     } : {}),
-    // Kibana's shape, uninstalled: a package with no entry, nested where nothing links it, so the index resolves no file for its name.
+    // Kibana's shape, uninstalled: a package with no entry, nested, reached by its name through the member list alone.
     ...(question[2] === 'Schedule' || question[2] === 'Cadence' ? {
       'package.json': JSON.stringify({ private: true, workspaces: ['packages/*', 'packages/reporting/server', 'apps/*'] }),
       'packages/reporting/server/package.json': JSON.stringify({ name: '@acme/reporting-server' }),

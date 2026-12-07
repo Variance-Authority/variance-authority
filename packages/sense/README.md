@@ -1657,7 +1657,7 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-Install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
+In a Git checkout, a bare import of a workspace member resolves through the member list with no install, and a bare import of anything else reaches only a file Git lists, so an install adds no edge. Outside a Git checkout, install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
 text and a file id. An alias declared only in a bundler's configuration, such as
 webpack's or Vite's `resolve.alias`, is not read.
 

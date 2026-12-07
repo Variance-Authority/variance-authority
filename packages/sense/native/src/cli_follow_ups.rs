@@ -162,6 +162,11 @@ impl Reservation {
         reserved.map(|()| held)
     }
 
+    /// Gives the reservation up unused, as the command is handed back.
+    pub(super) fn handed_back(self) -> Result<(), String> {
+        self.release(std::process::id())
+    }
+
     pub(super) fn readied(&self) -> Result<(), String> {
         if self.owner().is_some_and(|owner| owner.pid == std::process::id()) {
             crate::journey_output::replace(&self.path, &self.marker(std::process::id(), true, &[]))?;

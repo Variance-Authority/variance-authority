@@ -86,8 +86,10 @@ an explicit [path mapping](#resolution). A file larger than one mebibyte is not 
 `dirs` hold and reach, the same walk an index seeded from `dirs` makes, so one
 index answers every scope.
 
-The scan needs a readable checkout and the native addon. Install dependencies
-to follow bare imports through `node_modules`.
+The scan needs a readable checkout and the native addon. In a Git checkout it
+needs no install: a bare import of a package in the same repository reaches
+that package through the workspace's member list, as
+[Workspace packages](#workspace-packages) says.
 
 ### Extensions
 
@@ -230,9 +232,13 @@ become file edges.
 
 ### Workspace packages
 
-A bare request for a package in the same repository resolves through the
-`node_modules` symlink onto that package's real directory, and the package's own
-manifest decides which file it lands on. When that file is built output, the
+A bare request for a package in the same repository resolves to the directory
+the workspace's member list names for it — `workspaces` in the root
+`package.json`, or `pnpm-workspace.yaml` — whether or not an install linked it
+into `node_modules`, and the package's own manifest decides which file it lands
+on. A workspace nested in a directory the root does not list as a member
+has its member list read the same way; a root member's own `workspaces` is
+not read, since no package manager nests one workspace in another. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
 package's `tsconfig` decides which source file it is. A target under `outDir` is
 read as the file under `rootDir` that TypeScript emits it from:
 
@@ -253,7 +259,7 @@ such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
 import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
-values `tsc` would use: `extends` is followed, a relative path is relative to the
+values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists or a path outside ASCII, which the disk answers, a relative path is relative to the
 config that writes it, and `${configDir}` is expanded. `tsconfig.json` is read
 first and the rest in name order. When several configs write into one
 `outDir`, each `rootDir` is tried in that order and the first that holds the
@@ -306,8 +312,8 @@ continues through that package's files like any other.
 **A top-level `source` field**, for a package with no `exports`. The main fields
 are read as `source`, `module`, `main`.
 
-**A project with a `paths` mapping** can give source priority over an installed
-package's `dist` target. If your harness uses this mapping, name the project in
+**A project with a `paths` mapping** can give source priority over a package's
+`dist` target. If your harness uses this mapping, name the project in
 [`typescript.tsconfig`](#resolution), including when it is the root `tsconfig.json`.
 For example, a workspace can map its package names to source directories.
 
@@ -557,19 +563,23 @@ unresolved package request. Supply the relationship through supported
 configuration, a project-graph seed, or a taint rather than treating a quiet
 record as build equivalence.
 
-**A Git-ignored generated file can shadow resolution.** The scan learns the
-tree's layout from Git, and Git does not report ignored files. A generated file
-your `.gitignore` covers can appear or disappear without the scan
-noticing, even though it changes which path a request resolves to, and a reused
-record then names the wrong target. Track the file.
+**A file Git does not list is not a target.** In a Git checkout the scan
+resolves against the files Git lists, tracked and untracked, and a path it does
+not list is not there, whatever the disk holds. The disk answers only what Git
+could not: a file it could not hash, a path through a symbolic link it lists,
+and a path outside ASCII. An import of a generated file your `.gitignore`
+covers, of a build Git does not list and no `tsconfig` maps, or of a file inside
+a submodule yields no edge, whether or not the file was generated. Track the
+file outside the directories the scan declines, or map the build to its source.
 
 **Package edges are conditional.** Built output that the package's `tsconfig`
 maps to a source file, a `source` export condition, a `source` main field or a
 matching root path mapping can keep a workspace edge inside the repository.
 Built output that none of them maps does not, and the workspace tool's affected-project answer
-supplies that boundary at project granularity. Under an excluded directory such
-unmapped output produces no edge, and under one that is not, such as `lib/`, the
-edge lands on the build. See [Workspace packages](#workspace-packages).
+supplies that boundary at project granularity. Unmapped output under an
+excluded directory, or that Git does not list, produces no edge; a build Git
+tracks under a directory the scan does not exclude, such as `lib/`, is where the
+edge lands. See [Workspace packages](#workspace-packages).
 
 **Large files become unknown.** The one-mebibyte cap prevents generated
 barrels and bundles from consuming a scan's memory budget.

@@ -38,9 +38,36 @@ enum Asked {
 }
 
 enum Mode {
-    /// A launcher, holding the manifests it read.
-    Launch { detach: bool, manifests: Manifests },
+    /// A launcher, holding what it listed and read before it waited.
+    Launch { detach: bool, listing: Listing },
     Worker(handed::Handed),
+}
+
+/// What a launcher read before it waited: the index as it stood, when listing
+/// began, the tree, whether git listed it, and the manifests read through it.
+struct Listing { before: Option<crate::file_stamp::Stamp>, started: String, tree: crate::GitTree, listed: bool, manifests: Manifests }
+
+impl Listing {
+    /// The checkout listed and its manifests read through that listing; `None`
+    /// where the manifests refuse, and the command is handed back. Listing takes
+    /// no lock and writes nothing.
+    fn of(root: &Path, index: &str) -> Option<Self> {
+        let root_text = root.to_str()?;
+        let before = crate::file_stamp::stamp(Path::new(index));
+        let started = timestamp();
+        let ordinary = change_tree(root_text.to_owned(), index.to_owned(), vec![".".to_owned()]);
+        let listed = ordinary.is_some();
+        let tree = ordinary.unwrap_or_else(|| disk_tree(root_text.to_owned(), vec![".".to_owned()]));
+        let manifests = manifests::read(root, &tree)?;
+        Some(Self { before, started, tree, listed, manifests })
+    }
+
+    /// This listing, or, where another writer published the index since it began,
+    /// the checkout listed again: an update never runs over a tree older than the
+    /// index it replaces.
+    fn current(self, root: &Path, index: &str) -> Option<Self> {
+        if crate::file_stamp::stamp(Path::new(index)) == self.before { Some(self) } else { Self::of(root, index) }
+    }
 }
 
 fn ci() -> bool {
@@ -139,9 +166,11 @@ fn entry(
     // A worker takes the manifests its launcher read; only a launcher reads them.
     let mode = match asked {
         Asked::Worker(handed) => Mode::Worker(handed),
-        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), manifests: manifests::read(root)? },
+        // The manifests are read through the listing the walk resolves over, so the
+        // checkout is listed first; one they refuse is handed back before anything is reserved.
+        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), listing: Listing::of(root, index)? },
     };
-    Some(run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers))
+    run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers).transpose()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -155,21 +184,23 @@ fn run(
     mode: Mode,
     waiting: &mut impl FnMut(&str),
     layers: Layers,
-) -> Result<(String, bool), String> {
+) -> Result<Option<(String, bool)>, String> {
     let mut alone = Vec::new();
     // The worker's follow-ups are made over the tree and the index its launcher wrote,
     // so it neither lists the checkout nor refreshes the index again.
     let (reservation, launching, (tree, started, describe), manifests) = match mode {
         Mode::Worker(handed::Handed { started, describe, tree, manifests }) => {
+            // The walk links the members beneath `node_modules`; the launcher read them.
+            if let Some(tree) = &tree { tree.listing().hold_links(&manifests.members); }
             (Reservation::received(index)?, None, (tree, started, describe), manifests)
         }
-        Mode::Launch { detach, manifests } => {
+        Mode::Launch { detach, listing } => {
             let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
-            let started = timestamp();
-            let ordinary = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]);
-            let listed = ordinary.is_some();
-            let tree = ordinary.unwrap_or_else(|| disk_tree(root.to_owned(), vec![".".to_owned()]));
+            let Some(Listing { started, tree, listed, manifests, .. }) = listing.current(Path::new(root), index) else {
+                reservation.handed_back()?;
+                return Ok(None);
+            };
             let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
             let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
                 .ok_or("source index could not read its TypeScript configuration")?
@@ -188,7 +219,7 @@ fn run(
             let log = reservation.log();
             if detached {
                 let line = format!("follow-ups: nothing has failed; process {pid} is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if git could not read a walk. Its lines are written to {log}");
-                return Ok((report(describe, alone, [line]), false));
+                return Ok(Some((report(describe, alone, [line]), false)));
             }
             drop(tree);
             drop(manifests);
@@ -208,7 +239,7 @@ fn run(
             // A refused index turn may be the same on both sides of the hand-off.
             let duplicate = |line: &str| line.starts_with("no index turn at ") && alone.iter().any(|one| one == line);
             let lines: Vec<_> = lines.filter(|line| !duplicate(line)).collect();
-            return Ok((report(describe, alone, lines), failed));
+            return Ok(Some((report(describe, alone, lines), failed)));
         }
     }
     let _turn = turn(turn_path, root, &mut alone, waiting);
@@ -236,7 +267,7 @@ fn run(
     );
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
-    Ok((complete, !failed.is_empty()))
+    Ok(Some((complete, !failed.is_empty())))
 }
 
 fn report(describe: String, alone: Vec<String>, follow_ups: impl IntoIterator<Item = String>) -> String {
