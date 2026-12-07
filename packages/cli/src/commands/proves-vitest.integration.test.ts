@@ -125,6 +125,14 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {
+    const first = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
+
+    const second = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
+
+    expect(second).toEqual(['test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks reused from earlier asks', ...first.slice(1)]);
+  }, 300_000);
+
   it('gives a break a run of its own when its case fails after its closing attempt ended, in the teardown of a hook around it', async () => {
     const answer = rowsOf(await proves('test/around.case.ts', 'src/around.ts'));
 

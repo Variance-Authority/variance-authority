@@ -2,12 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { digestString } from '../digest.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
 import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
 
 /** A module whose top line one function reads, beside a function the test never enters. */
 const SOURCE = 'const RATE = 2;\nexport function used(n) {\n  return n * RATE;\n}\nexport function idle() {\n  return 0;\n}\n';
+
+const CHECK = "import { used } from '../src/m.mjs';\nused(1);\n";
 
 let ask: KeptAsk;
 
@@ -17,7 +20,7 @@ beforeEach(() => {
   mkdirSync(join(root, 'src'));
   mkdirSync(join(root, 'test'));
   writeFileSync(join(root, 'src/m.mjs'), SOURCE);
-  writeFileSync(join(root, 'test/m.check.mjs'), "import { used } from '../src/m.mjs';\nused(1);\n");
+  writeFileSync(join(root, 'test/m.check.mjs'), CHECK);
   ask = { root, file: 'test/m.check.mjs', command: ['node', 'test/m.check.mjs'], cwd: root, policy: EXTREME };
 });
 
@@ -25,11 +28,15 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Keep one verdict of the test `t`, which entered the module and `used`, then edit the module and ask again for it. */
+/** Keep one verdict of the test `t`, which ran under its own file and entered the module and `used`, as a record says, then edit the checkout and ask again for it. */
 async function keptAfter(edit: (root: string) => void) {
+  const cut = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!;
   // A run that loads the module enters its own region, which holds the lines outside every function.
-  const entered = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!.rows.filter((row) => row.kind === 'module' || row.name === 'used');
-  const reads = [{ module: 'src/m.mjs', mode: 'presence' as const, regions: entered.map((row) => ({ key: regionKey(row), digest: row.digest! })) }];
+  const entered = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used');
+  const reads = {
+    preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }],
+    modules: [{ module: 'src/m.mjs', digest: cut.sourceDigest, mode: 'presence' as const, regions: entered.map((row) => ({ key: regionKey(row), digest: row.digest! })) }],
+  };
   await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: 'onBreak' }] });
   edit(ask.root);
   return (await keptVerdicts(ask, ['t'])).verdict('k', 't');

@@ -107,7 +107,8 @@ await writeTestCoverage(at, {
   version: 3,
   instrumentation: instrumentationId('presence'),
   commit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
-  tests: [{ file: testFile, complete: true, preconditions: [] }],
+  // Each file the run ran under, by the digest of its text, as a runner names them: the test's own file first, then each check.
+  tests: [{ file: testFile, complete: true, preconditions: [...new Set([testFile, ...cases.map(({ check }) => check)])].map((file) => ({ name: file, digest: sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence').sourceDigest })) }],
   modules: modules.map(({ file, sourceDigest, rows }) => ({
     file,
     sourceDigest,

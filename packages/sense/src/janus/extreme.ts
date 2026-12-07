@@ -21,7 +21,7 @@ import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
-import { findModules } from '../test-selection/lookup.js';
+import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type BreakOperator } from './break-text.js';
 import type { RunEnd } from './extreme-policy.js';
 
@@ -96,34 +96,56 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
   }
 }
 
-/** One module a test entered in a run: the probes its record was cut by, and the identity of each source region it entered there, absent when one of them has no one identity, so only the whole text keys it. */
+/** One module a test entered in a run, as the run's record holds it: the digest of the text its probes cut, absent when its rows name more than one, the probes, and the identity of each source region the test entered there, absent when one has no one identity. */
 export interface ModuleRead {
   readonly module: string;
+  readonly digest?: string;
   readonly mode?: WalkMode;
   readonly regions?: readonly NonNullable<Asked['identity']>[];
 }
 
-/** What one run's own record, kept in `cacheRoot`, says the asked test read: each module it entered a region of. Undefined when the run recorded no such test, or its record does not read. */
-export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): ModuleRead[] | undefined {
+/** What a test read in one run, as the run's record says: each file it ran under by the digest of the text it ran over — its own file, what it declared, and each module it loaded that carried no probes — and each module it entered a region of. */
+export interface TestRead {
+  readonly preconditions: readonly { readonly name: string; readonly digest: string }[];
+  readonly modules: readonly ModuleRead[];
+}
+
+/** What one run's own record, kept in `cacheRoot`, says the asked test read. Undefined when the run recorded no such test, its record does not read, its file's run did not finish, which proves none of what it ran over, or a module it entered is named by neither one digest nor its regions. */
+export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): TestRead | undefined {
   try {
-    let reads: ModuleRead[] | undefined;
+    const preconditions: TestRead['preconditions'][number][] = [];
+    const modules: ModuleRead[] = [];
+    let read = false;
+    let whole = true;
     for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
       if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
+      read = true;
       askCoverageFile(recording, (coverage) => {
+        const own = findString(coverage, asked.file);
+        const row = Array.from({ length: coverage.testPath.length }, (_, test) => test).find((test) => coverage.testPath.at(test) === own);
+        if (row === undefined || coverage.testComplete.at(row) !== 1) whole = false;
+        else {
+          for (let input = coverage.testPreconditions.at(row); input < coverage.testPreconditions.at(row + 1); input += 1) {
+            preconditions.push({ name: coverage.string(coverage.preconditionName.at(input)), digest: coverage.string(coverage.preconditionDigest.at(input)) });
+          }
+        }
         const mode = instrumentModeOf(coverage.instrumentation);
         const walked = mode === 'loads' ? undefined : mode;
         for (const { file: module, regions } of ran.modules) {
           const entered = regions.filter((region) => region.entered && region.source);
           if (entered.length === 0) continue;
+          const rows = findModules(coverage, module).filter((at) => coverage.moduleInstrumented.at(at) === 1);
+          const digests = new Set(rows.map((at) => coverage.string(coverage.moduleSource.at(at))));
+          const digest = digests.size === 1 ? [...digests][0]! : undefined;
           const blocks = recordedBlocks(coverage, module);
           const identities = entered.map((region) => identityOf(coverage, blocks, region));
-          const whole = walked === undefined || identities.some((identity) => identity === undefined);
-          (reads ??= []).push({ module, ...(whole ? {} : { mode: walked, regions: identities as NonNullable<Asked['identity']>[] }) });
+          const regioned = walked !== undefined && identities.every((identity) => identity !== undefined);
+          if (digest === undefined && !regioned) whole = false;
+          modules.push({ module, ...(digest === undefined ? {} : { digest }), ...(regioned ? { mode: walked, regions: identities as NonNullable<Asked['identity']>[] } : {}) });
         }
       });
-      reads ??= [];
     }
-    return reads;
+    return read && whole ? { preconditions, modules } : undefined;
   } catch {
     // A record that does not read says nothing of what the test read.
     return undefined;

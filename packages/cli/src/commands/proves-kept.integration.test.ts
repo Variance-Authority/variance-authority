@@ -50,6 +50,21 @@ describe('variance proves, asked again', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  it('asked until every break past the cap has a verdict, answers from them all and leaves none untried', async () => {
+    await recorded();
+    const count = counter();
+    const ask = ['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...counted(count.file, records('calls', 'test/many.check.mjs'))];
+    const asked = [await run(ask), await run(ask), await run(ask)];
+    const ran = count.runs();
+
+    const last = await run(ask);
+
+    expect(asked.map(({ out }) => /(\d+) more breaks? not tried/.exec(out)?.[1])).toEqual(['22', '2', undefined]);
+    expect([last.code, last.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
+    expect(lines(last.out)[0]).toBe('test/many.check.mjs  calls  1 test, 21 regions, 42 breaks reused from earlier asks, N s');
+    expect(last.out).not.toContain('not tried');
+  });
+
   it('once one region\'s text changed, runs that region\'s breaks again and reuses the rest', async () => {
     const root = await recorded();
     const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right', 'test/right.check.mjs']] });
@@ -76,6 +91,21 @@ describe('variance proves, asked again', () => {
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(lines(second.out)).toEqual(lines(first.out));
     expect(lines(first.out)[0]).toBe('test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s');
+  });
+
+  it('once a file the run ran under and entered no region of changed, runs the breaks of the tests it ran under again', async () => {
+    const root = await recorded();
+    const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['right', 'test/right.check.mjs']] });
+    execFileSync(command[0]!, command.slice(1), { cwd: root, stdio: 'pipe' });
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'test/left.check.mjs', `// Asserts what left returns.\n${SOURCES['test/left.check.mjs']!}`, command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+    expect(lines(first.out)[0]).toBe('test/halves.check.mjs  2 tests, 2 regions, 4 runs in N s');
   });
 
   it('once the test file changed, runs its breaks again', async () => {

@@ -1,35 +1,32 @@
 // compass: variance-authority.reach
 /**
  * The verdicts `protectionOf` keeps between asks of one test file under one
- * command, each by what the run that gave it read: the broken region's text,
- * and the judged test's reads in the unbroken run — the text of every region
- * it entered there, the module's own among them, and the test file's text. A kept verdict answers an ask only while each of those still
- * holds, so a region edited that no test entered keeps every verdict, and one a
- * test entered runs that test's breaks again. They live under the record's
- * cache root, beside the record they are read with.
+ * command, each by what the run that gave it read, as that run's record says:
+ * the broken region's text, and the judged test's reads in the unbroken run —
+ * each file it ran under by its digest, and each region it entered, the
+ * module's own among them. A kept verdict answers an ask only while each read
+ * still holds, so a region edited that no test entered keeps every verdict, and
+ * one a test entered runs that test's breaks again. They live under the
+ * record's cache root, beside the record they are read with.
  */
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '../digest.js';
+import { instrumentationId } from '../instrument/identity.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
-import type { ModuleRead } from './extreme.js';
+import type { TestRead } from './extreme.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
 
 /** Bumped when what a kept file holds changes shape, so an older one is read as none. */
-const VERSION = 1;
-
-/** One module as a test read it: the regions it entered there, and its whole text's digest, which answers first. */
-interface KeptRead extends ModuleRead {
-  readonly text: string;
-}
+const VERSION = 2;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {
-  readonly reads: readonly KeptRead[];
+  readonly reads: TestRead;
   readonly left?: string;
   readonly of: string;
 }
@@ -72,7 +69,7 @@ export interface Kept {
 export interface Learnt {
   readonly deadline: number;
   readonly canary?: string;
-  readonly tests: ReadonlyMap<string, { readonly reads: readonly ModuleRead[] | undefined; readonly left?: string }>;
+  readonly tests: ReadonlyMap<string, { readonly reads: TestRead | undefined; readonly left?: string }>;
   readonly verdicts: readonly { readonly key: string; readonly test: string; readonly verdict: Verdict; readonly stop?: Stop }[];
 }
 
@@ -103,17 +100,16 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
 
 /**
  * Keep what one ask learnt beside what earlier asks kept: a test with fresh
- * reads replaces its kept ones, and only while each read file still holds what
- * the run read; a verdict is kept on the reads of its test, and one whose test
- * read otherwise since is dropped.
+ * reads replaces its kept ones, and one whose run's record did not say what it
+ * read is dropped; a verdict is kept on the reads of its test, and one whose
+ * test read otherwise since is dropped.
  */
 export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> {
   const store = await storeOf(ask);
   const tests: Record<string, KeptTest> = { ...store?.tests };
   for (const [test, { reads, left }] of learnt.tests) {
-    const kept = reads === undefined ? undefined : await keptReads(ask, reads);
-    if (kept === undefined) delete tests[test];
-    else tests[test] = { reads: kept, ...(left === undefined ? {} : { left }), of: readsDigest(kept) };
+    if (reads === undefined) delete tests[test];
+    else tests[test] = { reads, ...(left === undefined ? {} : { left }), of: readsDigest(reads) };
   }
   const verdicts: Record<string, Record<string, KeptVerdict & { of: string }>> = {};
   for (const [key, byTest] of Object.entries(store?.verdicts ?? {})) {
@@ -127,13 +123,15 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 
-/** The digest naming what a test read: a file its regions key by those regions, so an edit to a region it did not enter leaves the name, and any other by its whole text. */
-function readsDigest(reads: readonly KeptRead[]): string {
-  return digestString(JSON.stringify(reads.map(({ text, ...read }) => (read.regions === undefined ? { ...read, text } : read))));
+/** The digest naming what a test read: a module its regions key by those regions, so an edit to a region it did not enter leaves the name, and every other file by its text's digest. */
+function readsDigest({ preconditions, modules }: TestRead): string {
+  return digestString(JSON.stringify([preconditions, modules.map(({ digest, ...read }) => (read.regions === undefined ? { ...read, digest } : read))]));
 }
 
+/** One file per ask, apart for each probe recipe, since a recipe cuts its own regions and its runs record under its own identity. */
 function storePath({ root, file, command, cwd, policy }: KeptAsk): string {
-  return join(cacheRootFor(root), 'proves', `${digestString(JSON.stringify([VERSION, file, command, cwd, policy.breaks, policy.thrown])).replaceAll(':', '-')}.json`);
+  const key = [VERSION, instrumentationId('presence'), instrumentationId('entries'), instrumentationId('loads'), file, command, cwd, policy.breaks, policy.thrown];
+  return join(cacheRootFor(root), 'proves', `${digestString(JSON.stringify(key)).replaceAll(':', '-')}.json`);
 }
 
 async function storeOf(ask: KeptAsk): Promise<Store | undefined> {
@@ -146,33 +144,23 @@ async function storeOf(ask: KeptAsk): Promise<Store | undefined> {
   }
 }
 
-/** The test file and every module a test entered, as each reads now: undefined when a region the run entered is no longer in its file, as when the file was edited while the run read it. */
-async function keptReads({ root, file }: KeptAsk, reads: readonly ModuleRead[]): Promise<KeptRead[] | undefined> {
-  const kept: KeptRead[] = [];
-  for (const read of [{ module: file }, ...reads.filter(({ module }) => module !== file)]) {
-    const text = await readFile(join(root, read.module), 'utf8').catch(() => undefined);
-    if (text === undefined) return undefined;
-    if (read.regions === undefined || read.mode === undefined) {
-      kept.push({ module: read.module, text: digestString(text) });
-      continue;
-    }
-    const held = heldIn(text, join(root, read.module), read.mode);
-    if (held === undefined || read.regions.some(({ key, digest }) => !held.has(`${key}\0${digest}`))) return undefined;
-    kept.push({ ...read, text: digestString(text) });
-  }
-  return kept;
-}
-
-/** Whether each read still holds: the file's whole text is as it was, or every region the test entered is still in it. */
-async function holds(root: string, reads: readonly KeptRead[], files: Map<string, Promise<string | undefined>>): Promise<boolean> {
-  for (const read of reads) {
-    const at = join(root, read.module);
+/** Whether each read still holds in the checkout: every file the test ran under has the text it ran over — the digest is the text's as `readFile` reads it, as a record's is — and every module it entered has its text, or every region the test entered in it. */
+async function holds(root: string, { preconditions, modules }: TestRead, files: Map<string, Promise<string | undefined>>): Promise<boolean> {
+  const textOf = (name: string): Promise<string | undefined> => {
+    const at = join(root, name);
     if (!files.has(at)) files.set(at, readFile(at, 'utf8').catch(() => undefined));
-    const text = await files.get(at)!;
+    return files.get(at)!;
+  };
+  for (const { name, digest } of preconditions) {
+    const text = await textOf(name);
+    if (text === undefined || digestString(text) !== digest) return false;
+  }
+  for (const read of modules) {
+    const text = await textOf(read.module);
     if (text === undefined) return false;
-    if (digestString(text) === read.text) continue;
+    if (digestString(text) === read.digest) continue;
     if (read.regions === undefined || read.mode === undefined) return false;
-    const held = heldIn(text, at, read.mode);
+    const held = heldIn(text, join(root, read.module), read.mode);
     if (held === undefined || read.regions.some(({ key, digest }) => !held.has(`${key}\0${digest}`))) return false;
   }
   return true;

@@ -6,10 +6,10 @@
  * asked test that entered it is judged by its own record of that run: the
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
  * 2016; Descartes, ASE 2018). The record chooses the regions, so no coverage
- * pass runs first, and nothing is written to the checkout or its record.
- * Breaks are tried first in shared runs (`repeated.ts`); one they cannot judge
- * gets a run of its own, after a canary shows a failure reaches the record at
- * all. A verdict is kept for the next ask by what its run read (`kept.ts`).
+ * pass runs first, and no source file or record is written. Breaks are tried
+ * first in shared runs (`repeated.ts`); one they cannot judge gets a run of its
+ * own, after a canary shows a failure reaches the record at all. Each verdict
+ * is kept under the record's cache root by what its run read (`kept.ts`).
  */
 
 import type { StdioOptions } from 'node:child_process';
@@ -21,7 +21,7 @@ import { checkoutPath } from '../checkout-path.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type ModuleRead } from './extreme.js';
+import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { breakKey, keepVerdicts, keptVerdicts, type Learnt } from './kept.js';
@@ -261,6 +261,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     asKept();
     settleKept();
     canary = kept.canary;
+    // Every break answered from what was kept, so none is past the cap.
+    past = 0;
     return answer(0, 0);
   }
   const toRun = plans.flatMap((plan, id) => (needed[id]!.size > 0 ? [{ plan, id }] : []));
@@ -271,7 +273,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   let repeating: Repeating | undefined;
   try {
     repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: block, operator: row.operator!, tests: [...needed[id]!] })), policy, CONCURRENCY);
-    const learntTests = new Map<string, { reads: readonly ModuleRead[] | undefined; left?: string }>();
+    const learntTests = new Map<string, { reads: TestRead | undefined; left?: string }>();
     let deadline = kept.deadline ?? 0;
     if (fresh) {
       const base = await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length));
@@ -458,7 +460,7 @@ function runIn(scratch: string, command: readonly [string, ...string[]], cwd: st
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
-async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ deadline: number; exit: number; stopped: (boolean | undefined)[][]; reads: (ModuleRead[] | undefined)[] } | ExtremeRefusal> {
+async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ deadline: number; exit: number; stopped: (boolean | undefined)[][]; reads: (TestRead | undefined)[] } | ExtremeRefusal> {
   const begun = performance.now();
   const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
   const elapsed = performance.now() - begun;
@@ -468,7 +470,7 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     const stopped = tests.map((test) => runs.map(({ cache }) => judgedBy(root, file, test, cache).stopped));
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
     // What each test read, from the first run whose record says.
-    const reads = tests.map((test) => runs.reduce<ModuleRead[] | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined));
+    const reads = tests.map((test) => runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined));
     return { deadline: policy.deadlineAfter(elapsed), exit, stopped, reads };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
