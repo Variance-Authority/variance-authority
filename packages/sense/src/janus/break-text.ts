@@ -103,7 +103,7 @@ function taken(source: string, { guard }: BrokenSpan): { text: string } | { reas
   return { text: `${source.slice(0, start)}${value}${newlines}${source.slice(end)}` };
 }
 
-/** One break made behind a switch: the span and how it is broken, and the expression that is true when its switch is on. */
+/** One break made behind a switch: the span and how it is broken, as `breakText` made it, so an `alwaysTaken` names its `if` and a function's span ends where its body does, and the expression that is true when its switch is on. */
 export interface SwitchedBreak {
   readonly span: BrokenSpan;
   readonly operator: BreakOperator;
@@ -142,9 +142,8 @@ export function switchedText(path: string, source: string, switched: readonly Sw
     made.push(typeof alone === 'string' ? alone : true);
     if (typeof alone !== 'string') kept.push(alone);
   }
-  const text = applied(source, kept.flat());
-  if (parseSync(path, text).errors.length === 0) return { text, made };
-  return { text: source, made: made.map((each) => (each === true ? 'the breaks of its file do not parse behind their switches together' : each)) };
+  // Breaks that parse alone nest as their spans do, so together they parse too; a text that did not would fail the clean attempt, and leave every break to a run of its own.
+  return { text: applied(source, kept.flat()), made };
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
@@ -156,12 +155,11 @@ function insertionsOf(program: unknown, source: string, { span, operator, on }: 
   ];
   const throws = `throw new Error(${JSON.stringify(thrown)})`;
   if (operator === 'alwaysTaken') {
-    if (span.guard === undefined) return 'the cut names no `if` it is a side of, so it cannot be taken always';
-    return around(span.guard.start, span.guard.end, `((${on}) ? ${span.guard.taken} : (`, '))');
+    const guard = span.guard!;
+    return around(guard.start, guard.end, `((${on}) ? ${guard.taken} : (`, '))');
   }
   if (span.kind === 'function') {
-    const body = bodyOf(program, start, end);
-    if (body === undefined) return 'no function of the file ends where the region does';
+    const body = bodyOf(program, start, end)!;
     if (!body.block) return around(body.start, end, `((${on}) ? ${operator === 'throws' ? `(() => { ${throws}; })()` : 'undefined'} : (`, '))');
     const at = body.directives ?? body.start + 1;
     return [{ at, text: ` if (${on}) ${operator === 'throws' ? `${throws};` : 'return;'}`, side: 'point', start: at, end: at }];

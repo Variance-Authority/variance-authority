@@ -112,6 +112,19 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('starts no run of its own when the shared runs judged every break of the file', async () => {
+    const answer = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
+
+    expect(answer.slice(0, 6)).toEqual([
+      'test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks in shared runs',
+      '',
+      '  src/pair.ts:1  function left  returns nothing  1/1 noticed: 1 at test/pair.case.ts:6',
+      '  src/pair.ts:1  function left  throws  1/1 noticed: 1 on the break',
+      '  src/pair.ts:2  function right  returns nothing  1/1 noticed: 1 at test/pair.case.ts:10',
+      '  src/pair.ts:2  function right  throws  1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
   it('gives each break of a file whose cases run at once a run of its own', async () => {
     const [header] = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
 

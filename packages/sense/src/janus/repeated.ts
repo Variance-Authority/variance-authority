@@ -47,13 +47,14 @@ export interface RepeatedEnd {
 
 /**
  * The run going: `idle` sets how long it may go without a case ending before
- * it is stopped, `stop` stops it, and `judged` waits for it to end and gives
+ * it is stopped, `stop` stops it and settles once it has ended however it
+ * ended, and `judged` waits for it to end and gives
  * each break's verdicts for the tests named, undefined for a break a run of its
  * own must judge.
  */
 export interface Repeating {
   idle(milliseconds: number): void;
-  stop(): void;
+  stop(): Promise<void>;
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
 }
 
@@ -115,9 +116,11 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       idleFor = milliseconds;
       shards.forEach((shard) => shard.idle(milliseconds));
     },
-    stop: () => {
+    stop: async () => {
       stopped = true;
       shards.forEach((shard) => shard.stop());
+      await rest;
+      await Promise.allSettled(shards.map((shard) => shard.said));
     },
     judged: async (tests) => {
       await rest;
@@ -162,9 +165,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     if (plannedSaid !== undefined)
       void linesIn(out).then((lines) => {
         if (lines.some((line) => 'planned' in line)) heard(true);
-      })
-        // A read that fails is read again on the next change, and once the run is over.
-        .catch(() => undefined);
+      });
   };
   // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
@@ -219,9 +220,10 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   };
 }
 
+/** The lines every file in `out` holds; a file that cannot be read, as one that is not there yet, says nothing, as a line cut short does. */
 async function linesIn(out: string): Promise<Line[]> {
   const lines: Line[] = [];
-  for (const name of await readdir(out).catch(() => [])) lines.push(...caseBreaks.linesOf(await readFile(join(out, name), 'utf8')));
+  for (const name of await readdir(out).catch(() => [])) lines.push(...caseBreaks.linesOf(await readFile(join(out, name), 'utf8').catch(() => '')));
   return lines;
 }
 

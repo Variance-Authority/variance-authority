@@ -288,8 +288,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     }));
   } finally {
     // The run that repeats cases is over before its scratch goes, however this ended.
-    repeating?.stop();
-    await repeating?.judged(new Set()).catch(() => undefined);
+    await repeating?.stop();
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);

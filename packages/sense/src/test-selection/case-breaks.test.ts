@@ -39,6 +39,21 @@ describe('switchboard', () => {
     expect(seam.linesOf(text)).toEqual([{ outside: 0 }, { outside: 1 }]);
   });
 
+  it('turns on only the break its attempt names, and says it was reached, while a clean attempt turns none on and holds each it hit', async () => {
+    const board = seam.switchboard(await plan())!;
+    const hit = new Set<number>();
+    board.attempt = { kind: 'clean', hit, errors: 0 };
+    expect([on(0), on(1)]).toEqual([false, false]);
+    expect([...hit]).toEqual([0, 1]);
+
+    const broken = { kind: 'break' as const, id: 1, reached: false, errors: 0 };
+    board.attempt = broken;
+    expect(on(0)).toBe(false);
+    expect(broken.reached).toBe(false);
+    expect(on(1)).toBe(true);
+    expect(broken.reached).toBe(true);
+  });
+
   it('gives a second copy of itself in the process the board the first made, so a copy a test imports does not hide the runner\'s switch', async () => {
     const env = await plan();
     const board = seam.switchboard(env);
