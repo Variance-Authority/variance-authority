@@ -312,13 +312,24 @@ impl Emitted {
         blobs.bytes(root, relative.to_str()?, &listing.blob(relative)?)
     }
 
-    /// The bytes of the listed `package.json` in `directory`: its blob, or the
-    /// disk where checkout rewrites it or the view holds no blobs. Whether it
-    /// declares `workspaces` is the same either way, and the disk is one read
-    /// where the rewrite check is a `git config` per directory.
+    /// The bytes of the listed file at `path`: its blob, else the disk, else
+    /// the blob a checkout that leaves it out did not write.
+    pub(super) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        if let Some(bytes) = self.blob(path) {
+            return Ok(bytes);
+        }
+        match &self.left_out {
+            Some(left_out) => left_out.bytes(path),
+            None => std::fs::read(path),
+        }
+    }
+
+    /// The bytes of the listed `package.json` in `directory`, read as every
+    /// listed file is. Whether it declares `workspaces` is the same whichever
+    /// source answers, and one read is cheaper than the rewrite check's `git
+    /// config` per directory.
     pub(super) fn manifest(&self, directory: &Path) -> Option<Vec<u8>> {
-        let path = directory.join("package.json");
-        self.blob(&path).or_else(|| std::fs::read(&path).ok())
+        self.bytes(&directory.join("package.json")).ok()
     }
 
     /// The real path a member's link, or a path through one, stands for.
