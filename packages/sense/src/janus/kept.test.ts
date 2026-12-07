@@ -6,7 +6,8 @@ import { digestString } from '../digest.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
 import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
-import { reuseOf, type Kept } from './reuse.js';
+import type { RepeatedVerdict } from './repeated.js';
+import { keptAnswer, learnable, reuseOf, type Kept } from './reuse.js';
 
 /** A module whose top line one function reads, beside a function the test never enters. */
 const SOURCE = 'const RATE = 2;\nexport function used(n) {\n  return n * RATE;\n}\nexport function idle() {\n  return 0;\n}\n';
@@ -106,5 +107,15 @@ describe('what kept verdicts leave an ask to run', () => {
     expect(reuseOf(kept(40, new Map([['a', {}]])), ['a', 'b'], breaks)).toEqual(fresh);
     expect(reuseOf(kept(40, new Map([['a', { left: 'it stops' }], ['b', { left: 'it stops' }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
     expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual({ needed: [new Set(['b']), new Set(['a'])] });
+  });
+
+  it('answers a break from its kept verdicts only for a judged test no run of this ask has to', () => {
+    const store: Kept = { holding: new Map(), verdict: (_, test) => (test === 'c' ? undefined : { verdict: 'noticed', ...(test === 'b' ? { stop: 'onBreak' as const } : {}) }) };
+    expect(keptAnswer(store, 'x', ['a', 'b', 'c', 'd'], new Set(['a']), new Set(['a', 'b', 'c']))).toEqual([new Map([['b', 'noticed']]), new Map([['b', 'onBreak']])]);
+  });
+
+  it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
+    const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
+    expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', 'onBreak' as const]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: 'onBreak' }]);
   });
 });
