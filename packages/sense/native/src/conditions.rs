@@ -92,6 +92,8 @@ impl Configs {
     }
 
     fn is(&self, path: &Path, file: bool) -> bool {
+        // The view answers a path as the listing spells it, with no `..` in it.
+        let path = &normalize(path);
         match self.view.as_deref() {
             Some(view) => view.metadata(path).is_ok_and(|meta| if file { meta.is_file() } else { meta.is_dir() }),
             None => if file { path.is_file() } else { path.is_dir() },

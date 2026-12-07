@@ -116,3 +116,30 @@ fn a_config_a_sparse_checkout_leaves_out_and_git_cannot_hand_back_is_named_unrea
     let base = root.join("configs/tsconfig.base.json");
     assert!(read.unreadable.iter().any(|row| row.starts_with("@fx/a — ") && row.contains(&base.display().to_string()) && row.contains("ident")), "{:?}", read.unreadable);
 }
+
+/// What `@fx/a` opens in `root`, read through git's listing.
+fn opened(root: &Path) -> Vec<String> {
+    let tree = crate::git_tree::git_tree_for(root.to_str().unwrap().to_owned(), vec![".".to_owned()]).unwrap();
+    let read = super::read(root, &tree).unwrap();
+    let a = read.packages.iter().find(|package| package.name == "@fx/a").unwrap();
+    a.openings.iter().map(|opening| opening.source.clone()).collect()
+}
+
+#[test]
+fn a_root_dir_above_the_package_that_a_sparse_checkout_leaves_out_maps_to_its_source() {
+    use crate::git_fixture::{git, repository};
+    let root = repository("manifests-sparse-root-dir", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { ".": { "types": "./dist/index.d.ts" } } }"#),
+        ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "../../shared" } }"#),
+        ("shared/index.ts", b"export {};\n"),
+    ]);
+    assert_eq!(opened(&root), ["shared/index.ts"]);
+    git(&root, &["sparse-checkout", "set", "--cone", "packages"]);
+    assert!(!root.join("shared/index.ts").exists(), "the cone leaves the source out");
+
+    let sparse = opened(&root);
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(sparse, ["shared/index.ts"]);
+}
