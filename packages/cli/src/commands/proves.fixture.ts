@@ -36,11 +36,13 @@ export function useProvesEnvironment(): void {
 /**
  * A command that runs `check` and records how it went as the test `name`
  * (declared in `file` when that is not the check): what a runner under
- * `variance` does. `exit` is the command's own exit code, and `unbrokenOnly`
- * has it record only a run that read the files as they were committed.
+ * `variance` does. `exit` is the command's own exit code, `unbrokenOnly`
+ * has it record only a run that read the files as they were committed,
+ * `unfinished` records the file's run as one that did not finish, and each of
+ * `also` is one more test of the file, by its name and its check.
  */
-export function records(name: string, check: string, { file, exit, unbrokenOnly = false, args = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; args?: readonly string[] } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[] } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
@@ -71,6 +73,11 @@ export const SOURCES: Record<string, string> = {
   'src/pair.mjs': 'export function pair(xs, again) {\n  const up = again ? [] : xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return down.length + up.length;\n}\n',
   'test/pair.check.mjs':
     "import { existsSync, writeFileSync } from 'node:fs';\nimport { pair } from '../src/pair.mjs';\nconst again = existsSync(process.argv[2]);\nwriteFileSync(process.argv[2], '');\nif (pair([1], again) < 1) process.exit(1);\n",
+  // Two functions, and a test file of two tests whose checks each call one of them.
+  'src/halves.mjs': 'export function left() {\n  return 1;\n}\nexport function right() {\n  return 2;\n}\n',
+  'test/halves.check.mjs': '// The tests of src/halves.mjs, each run by a check of its own.\n',
+  'test/left.check.mjs': "import { left } from '../src/halves.mjs';\nif (left() !== 1) process.exit(1);\n",
+  'test/right.check.mjs': "import { right } from '../src/halves.mjs';\nif (right() !== 2) process.exit(1);\n",
   // A function with nothing in it to break.
   'src/noop.mjs': 'export function noop() {}\n',
   'test/noop.check.mjs': "import { noop } from '../src/noop.mjs';\nnoop();\n",
@@ -88,6 +95,8 @@ const pick = ({ kind, name, path, startLine, endLine, source }: { kind: string; 
 /** The tests that entered each region, by the region's name and path as the walk cuts the file. */
 const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> = {
   'src/both.mjs': { 'both entry': [5], 'both/map.arg0 entry': [5] },
+  // Recorded by the run of the command that runs both its tests, not here.
+  'src/halves.mjs': { 'left entry': [], 'right entry': [] },
   'src/log.mjs': { 'log entry': [0] },
   'src/noop.mjs': { 'noop entry': [7] },
   'src/mirror.mjs': { 'mirror entry': [10], 'mirror/map.arg0 entry': [10] },
@@ -99,13 +108,15 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/total.mjs': { 'total entry': [0, 1] },
 };
 
-/** Every file under `root` with its text, the record among them. */
+/** Every file under `root` with its text, the record among them; the verdicts `proves` keeps are left out, as what it writes on purpose. */
 export function snapshot(root: string): Record<string, string> {
   const files: Record<string, string> = {};
+  const kept = join(process.env['VARIANCE_AUTHORITY_CACHE'] ?? '', 'proves');
   const walk = (at: string): void => {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.name === '.git') continue;
       const path = join(at, entry.name);
+      if (path === kept) continue;
       if (entry.isDirectory()) walk(path);
       else files[path] = readFileSync(path, 'latin1');
     }
