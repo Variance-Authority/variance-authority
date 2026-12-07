@@ -9,7 +9,7 @@
 
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { FunctionStates, FunctionValues, StateOutcomes, UnhandedClass } from '@variance-authority/sense/test-selection';
+import type { FunctionStates, FunctionValues } from '@variance-authority/sense/test-selection';
 
 export function valuesText(values: readonly FunctionValues[]): readonly string[] {
   // A function no story reached says so on a line of its own; the heading names what only a story can say.
@@ -48,7 +48,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
 
 /** The states under their guards, each reached one with its cases, then each one none reached with the case nearest it. */
 function statesText({ axes, reached, missing, unreached }: FunctionStates): readonly string[] {
-  const said = (outcomes: StateOutcomes): string => outcomes.map((went) => went ?? 'unread').join(', ');
+  const said = (outcomes: FunctionStates['reached'][number]['outcomes']): string => outcomes.map((went) => went ?? 'unread').join(', ');
   return [
     `    states, by ${axes.map((axis) => `${axis.guard} (line ${axis.line})`).join(', ')}:`,
     ...reached.map((state) => `      reached ${said(state.outcomes)}: ${state.cases.map((one) => one.name).join(', ')}`),
@@ -58,7 +58,7 @@ function statesText({ axes, reached, missing, unreached }: FunctionStates): read
 }
 
 /** The unhanded classes by the guard that tells them apart, in their order. */
-function grouped(unhanded: readonly UnhandedClass[]): ReadonlyMap<string, string[]> {
+function grouped(unhanded: FunctionValues['params'][number]['unhanded']): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1
