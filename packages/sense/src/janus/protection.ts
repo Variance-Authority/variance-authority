@@ -24,7 +24,8 @@ import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-lay
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
-import { breakKey, keepVerdicts, keptAnswer, keptVerdicts, learnable, reuseOf, type Learnt, type Unbroken } from './kept.js';
+import { breakKey, keepVerdicts, keptVerdicts } from './kept.js';
+import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
 

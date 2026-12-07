@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts, reuseOf, type Kept, type KeptAsk } from './kept.js';
+import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+import { reuseOf, type Kept } from './reuse.js';
 
 /** A module whose top line one function reads, beside a function the test never enters. */
 const SOURCE = 'const RATE = 2;\nexport function used(n) {\n  return n * RATE;\n}\nexport function idle() {\n  return 0;\n}\n';
