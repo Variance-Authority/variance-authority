@@ -468,7 +468,7 @@ is judged by the record it leaves of how each test ended, in a scratch record
 directory of its own, never by the command's exit code, so the command is one
 that records, such as the runner under `variance`. A test that stops with
 nothing broken, or leaves no record of how it ended, is left out with why; when
-none is left to judge, the ask is refused, and so is a checkout whose
+a region is to be broken and none is left to judge, the ask is refused, and so is a checkout whose
 `variance.config.json` names a `cacheRoot`: the runs would record into it. On
 Windows it is refused too: a run stopped there leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
@@ -491,7 +491,9 @@ check failing is the crash the label leaves open, so the row says no break was
 tried, not that the test checks nothing. A test with no assertion
 count, from a runner that counts none or a record made before it did, leaves
 every region it entered to be broken, and a line under the rows counts those
-tests. `Survived` is a test that
+tests: Vitest and Rstest count, and Jest counts a passed attempt. A predicted
+region whose every test the run with nothing broken leaves out is `not broken`
+instead, since no record it stood on still holds. `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to

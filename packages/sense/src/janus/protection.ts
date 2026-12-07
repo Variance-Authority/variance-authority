@@ -25,7 +25,7 @@ import { recordedCaseNames } from '../recorded-case-names.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
-import type { ExtremePolicy, Stop } from './extreme-policy.js';
+import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
 import { breakKey, keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
@@ -41,8 +41,8 @@ export interface ProtectedRegion {
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
-  /** What the record answers for the region with no break run: every asked test that entered it passed its last attempt with no assertion. */
-  readonly predicted?: 'unnoticedByAssertion';
+  /** What the record answers for the region with no break run, as the policy reads every entering asked test's last attempt. */
+  readonly predicted?: Prediction;
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -69,7 +69,7 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
-  /** How many of the judged tests that entered a region asked carry no assertion count in the record, so no region they entered is predicted. */
+  /** How many of the asked tests not left out passed with no assertion count in the record, or have no attempt in it, so no region they entered is predicted. */
   readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
@@ -101,8 +101,8 @@ const CONCURRENCY = 4;
 
 interface Entering extends Asked {
   readonly tests: Map<string, NativeJourneyCase>;
-  /** Whether every test that entered it passed its last attempt with no assertion, as its record counts. */
-  quiet: boolean;
+  /** What every test that entered it answers alike from its last attempt, as the policy reads it; undefined when one answers nothing or they differ. */
+  predicted: Prediction | undefined;
 }
 
 /** An asked test, the regions it entered, and how many assertions its record counts. */
@@ -149,17 +149,17 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const { left } = asked;
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
-  // A test that failed is not predicted from a count of a failed attempt: some runners count none there.
   const uncounted = new Set<string>();
   const leftOut = new Set<string>();
   for (const { test, regions, last } of asked.tests) {
+    if (last === undefined || (last.ended === 'passed' && last.assertions === undefined)) uncounted.add(test.name);
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const held = entering.get(each.key) ?? { ...each, tests: new Map(), quiet: true };
+      const predicted = policy.predicted(last);
+      const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
       held.tests.set(test.name, test);
-      held.quiet &&= last?.ended === 'passed' && last.assertions === 0;
+      if (held.predicted !== predicted) held.predicted = undefined;
       entering.set(each.key, held);
-      if (last?.assertions === undefined) uncounted.add(test.name);
     }
   }
   if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
@@ -201,10 +201,10 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     }
     const placed = { ...region, line: located.line, end: located.endLine };
     // A break no assertion reads is answered by the record: one row for the region, and no run.
-    if (each.quiet) {
+    if (each.predicted !== undefined) {
       const row = { each, region: placed };
       rows.push(row);
-      answered.set(row, { ...said(row, new Map(), new Map()), predicted: 'unnoticedByAssertion' });
+      answered.set(row, { ...said(row, new Map(), new Map()), predicted: each.predicted });
       continue;
     }
     for (const broken of located.breaks) {
@@ -224,13 +224,19 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   let canary: string | undefined;
   const answer = (runs: number, verify: number): Protection => {
     const shown = rows.filter((row) => answered.has(row));
+    // A prediction stands on its tests' records: one whose every test the unbroken run left out stands on none.
+    const standing = (row: Row): ProtectedRegion => {
+      const held = answered.get(row)!;
+      if (held.predicted === undefined || ![...row.each.tests.keys()].every((each) => leftOut.has(each))) return held;
+      return said(row, new Map(), new Map(), 'every test that entered it is left out');
+    };
     return {
       file,
       ...(name === undefined ? {} : { test: asked.tests[0]!.test.name }),
       ...(source === undefined ? {} : { source }),
       tests,
       left,
-      regions: shown.map((row) => answered.get(row)!),
+      regions: shown.map(standing),
       regionCount: new Set(shown.map(({ each }) => each)).size,
       ...(canary === undefined ? {} : { canary }),
       pastCap: past,

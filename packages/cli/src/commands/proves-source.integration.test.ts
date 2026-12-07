@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,5 +133,17 @@ describe('variance proves --source', () => {
 
       expect([missing.code, missing.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`no-such-command-for-proves` could not be started: no such command')]);
       expect([configured.code, configured.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('names a cache root')]);
+    });
+
+    it('counts every asked test with no assertion count against every asked test, a test that entered no region of the file included', async () => {
+      await recorded();
+      const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['signs', 'test/sign.check.mjs']] });
+      execFileSync(command[0]!, command.slice(1), { stdio: 'pipe' });
+
+      const answered = await asks('test/halves.check.mjs', 'src/halves.mjs', command);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out.split('\n')[0]).toMatch(/^test\/halves\.check\.mjs  in src\/halves\.mjs  2 tests, 1 region, /);
+      expect(answered.out).toContain('2 of 2 tests carry no assertion count in the record');
     });
 });

@@ -152,6 +152,19 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('leaves unbroken a region the record predicts when every case that entered it is left out by the run with nothing broken', async () => {
+    process.env['PROVES_FIXTURE_LEAVE'] = '1';
+    const answer = await proves('test/shared.case.ts', 'src/shared.ts').finally(() => delete process.env['PROVES_FIXTURE_LEAVE']);
+
+    expect(rowsOf(answer).slice(0, 5)).toEqual([
+      'test/shared.case.ts  in src/shared.ts  2 tests, 2 regions, 2 breaks in shared runs',
+      '',
+      '  src/shared.ts:1  function alone  not broken: every test that entered it is left out',
+      '  src/shared.ts:2  function both  returns nothing  verified: 1/1 noticed: 1 at test/shared.case.ts:6',
+      '  src/shared.ts:2  function both  throws  verified: 1/1 noticed: 1 on the break',
+    ]);
+  }, 300_000);
+
   it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {
     const first = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
 

@@ -29,6 +29,9 @@ export interface RunEnd {
  */
 export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
 
+/** What the record answers for a region with no break run: no assertion of an entering test can notice its break. */
+export type Prediction = 'unnoticedByAssertion';
+
 /** What the test did under a break that ran and was judged. */
 export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
 
@@ -51,6 +54,12 @@ export interface ExtremePolicy {
    * can be.
    */
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
+  /**
+   * What a test's last recorded attempt answers for a region it entered, with
+   * no break of it run; undefined when the attempt answers nothing, so the
+   * region is broken unless every entering test answers the same.
+   */
+  readonly predicted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => Prediction | undefined;
 }
 
 /** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
@@ -87,4 +96,6 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
+  // The count is of `expect` calls. Vitest and Rstest count every attempt, a failed one up to where it threw, and Jest a passed one alone, so a failed attempt's count is not read.
+  predicted: (last) => (last?.ended === 'passed' && last.assertions === 0 ? 'unnoticedByAssertion' : undefined),
 };

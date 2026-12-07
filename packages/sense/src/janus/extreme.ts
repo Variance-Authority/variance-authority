@@ -153,7 +153,7 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
 /**
  * The source regions the asked test entered in every suite that recorded it,
  * once each, fewest other tests first, and how its last recorded attempt
- * ended: absent when the record kept no attempts.
+ * ended: absent when the record kept no attempt of it.
  */
 export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt } | ExtremeRefusal {
   const suites = testsRan(root, file, name);
