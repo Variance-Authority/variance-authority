@@ -120,7 +120,7 @@ pub(crate) fn named(from: &Path, members: &Members) -> Vec<(String, String)> {
     let named = members.manifests.iter().skip(1).filter_map(|(manifest, value)| {
         let name = value.get("name")?.as_str()?;
         let directory = manifest.parent()?.strip_prefix(from).ok()?.to_str()?;
-        Some((name.to_owned(), directory.replace('\\', "/")))
+        Some((name.to_owned(), directory.replace(std::path::MAIN_SEPARATOR, "/")))
     });
     named.collect()
 }

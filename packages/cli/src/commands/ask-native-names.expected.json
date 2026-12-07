@@ -531,7 +531,7 @@
   ],
   "symbol --name Cadence": [
     0,
-    "Cadence [const]\nimport { Cadence } from '@acme/reporting-server';\ndeclared at packages/reporting/server/cadence.ts:1\nnot published: @acme/reporting-server declares no entry, so every import of it names a file.\nconst Cadence\n\nImported by path in 1 place:\n  apps/app/src/cadence.ts:1 — @acme/app, by path from @acme/reporting-server\n\nCadence [const]\nexported, without being published, at packages/reporting/server/cadence.ts:1 by @acme/reporting-server\nconst Cadence\nImported in 2 places; `variance ask uses` lists them, nearest to a file you name first.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "Cadence [const]\nimport { Cadence } from '@acme/reporting-server';\ndeclared at packages/reporting/server/cadence.ts:1\nnot published: @acme/reporting-server declares no entry, so every import of it names a file.\nconst Cadence\n\nImported by path in 1 place:\n  apps/app/src/cadence.ts:1 — @acme/app, by path from @acme/reporting-server\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "uses --name unbound --file packages/kit/src/relay.ts": [

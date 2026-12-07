@@ -236,7 +236,9 @@ A bare request for a package in the same repository resolves to the directory
 the workspace's member list names for it — `workspaces` in the root
 `package.json`, or `pnpm-workspace.yaml` — whether or not an install linked it
 into `node_modules`, and the package's own manifest decides which file it lands
-on. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
+on. A workspace nested in a directory the root does not list as a member
+has its member list read the same way; a root member's own `workspaces` is
+not read, since no package manager nests one workspace in another. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
 package's `tsconfig` decides which source file it is. A target under `outDir` is
 read as the file under `rootDir` that TypeScript emits it from:
 
@@ -257,7 +259,7 @@ such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
 import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
-values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists, a relative path is relative to the
+values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists or a path outside ASCII, which the disk answers, a relative path is relative to the
 config that writes it, and `${configDir}` is expanded. `tsconfig.json` is read
 first and the rest in name order. When several configs write into one
 `outDir`, each `rootDir` is tried in that order and the first that holds the
@@ -563,10 +565,12 @@ record as build equivalence.
 
 **A file Git does not list is not a target.** In a Git checkout the scan
 resolves against the files Git lists, tracked and untracked, and a path it does
-not list is not there, whatever the disk holds. An import of a generated file
-your `.gitignore` covers, of a build no `tsconfig` maps, or of a file inside a
-submodule yields no edge, whether or not the file was generated. Track the
-file, or map the build to its source.
+not list is not there, whatever the disk holds. The disk answers only what Git
+could not: a file it could not hash, a path through a symbolic link it lists,
+and a path outside ASCII. An import of a generated file your `.gitignore`
+covers, of a build Git does not list and no `tsconfig` maps, or of a file inside
+a submodule yields no edge, whether or not the file was generated. Track the
+file outside the directories the scan declines, or map the build to its source.
 
 **Package edges are conditional.** Built output that the package's `tsconfig`
 maps to a source file, a `source` export condition, a `source` main field or a

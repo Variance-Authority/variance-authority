@@ -101,13 +101,15 @@ impl Links {
     /// refused, or it is a member of the root's workspace, since no package
     /// manager nests one workspace in another.
     pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Self> {
-        if listing.spelled(&format!("{directory}/package.json")) != Some(Entry::File) || listing.links(root).directories.contains(directory) {
+        // Git lists an edited manifest without vouching it is a regular file, so a listed path is enough.
+        let listed = |file: &str| matches!(listing.spelled(&format!("{directory}/{file}")), Some(Entry::File | Entry::Linked));
+        if !listed("package.json") || listing.links(root).directories.contains(directory) {
             return None;
         }
         // Most manifests beneath the root declare no list: the index answers
         // that, where reading the checkout would ask git for its configuration.
         let declares = |bytes: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&bytes).ok().map(|value| value.get("workspaces").is_some());
-        if listing.spelled(&format!("{directory}/pnpm-workspace.yaml")) != Some(Entry::File) && manifest().and_then(declares) == Some(false) {
+        if !listed("pnpm-workspace.yaml") && manifest().and_then(declares) == Some(false) {
             return None;
         }
         let listed = members(&Tracked::new(&root.join(directory))).ok().filter(|listed| listed.workspaces)?;

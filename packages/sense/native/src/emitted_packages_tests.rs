@@ -107,3 +107,29 @@ fn a_bare_name_asks_nothing_in_a_node_modules() {
         .cloned().collect();
     assert_eq!(installed, Vec::<PathBuf>::new(), "no path in a node_modules is asked");
 }
+
+#[test]
+fn a_nested_workspace_whose_manifest_is_edited_keeps_its_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let files = [
+        ("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("app/package.json", r#"{ "private": true, "version": "2.0.0", "workspaces": ["packages/*"] }"#),
+        ("app/packages/c/package.json", r#"{ "name": "@t/c" }"#),
+        ("app/packages/c/src/y.ts", "export {};\n"),
+        ("app/packages/d/package.json", r#"{ "name": "@t/d" }"#),
+        ("app/packages/d/index.ts", "export {};\n"),
+    ];
+    for (path, text) in files {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    let paths: HashMap<String, u32> = files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    // Git lists an edited file without vouching what it is now, as it lists a symbolic link.
+    let regular = files.iter().map(|(path, _)| *path != "app/package.json").collect();
+    let listing = Arc::new(Listing::of(Arc::new(paths), Arc::new(regular), &[]));
+    let options = ResolveOptions { extensions: vec![".ts".into()], ..ResolveOptions::default() };
+    let resolver = ResolverGeneric::new_with_file_system(Asked { view: Emitted::listed(&root, Some(listing)), ..Asked::default() }, options);
+    let found = resolver.resolve(root.join("app/packages/c/src"), "@t/d").ok();
+    assert_eq!(found.map(|found| found.path().strip_prefix(&root).unwrap().to_string_lossy().into_owned()), Some("app/packages/d/index.ts".to_owned()));
+}
