@@ -212,6 +212,23 @@ fn a_member_is_reached_by_its_name_with_or_without_an_install() {
 }
 
 #[test]
+fn a_member_is_linked_from_the_root_install_alone() {
+    use oxc_resolver::FileSystem;
+    let root = workspace("rooted");
+    // Every importer's walk up its ancestors reaches the root's link, so they
+    // share its answers rather than one link of their own each.
+    write(&root, &[("packages/a/src/deep/y.ts", "export {};\n")]);
+    let view = || Emitted::listed(&root, Some(listed_without_installs(&root)));
+    let rooted = view().metadata(&root.join("node_modules/@s/b/package.json")).is_ok_and(|meta| meta.is_file());
+    let nested = view().metadata(&root.join("packages/a/node_modules/@s/b")).is_ok();
+    let answer = Resolvers::over(Tsconfig::Auto, None, view()).resolve(&root, &root.join("packages/a/src/deep/y.ts"), "@s/b", None);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(rooted, "the root's install links the member");
+    assert!(!nested, "a member's directory links nothing");
+    assert_eq!(answer, Some("packages/b/src/index.ts".to_owned()));
+}
+
+#[test]
 fn a_config_extended_by_a_member_name_is_read_with_or_without_an_install() {
     let root = workspace("extends");
     // `@s/e` builds `lib` into `dist` only by the config it extends from

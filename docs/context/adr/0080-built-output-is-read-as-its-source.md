@@ -107,11 +107,13 @@ and not a second resolver.
   is: one in a workspace member is reached through the member list, and one git
   does not list, from an install or under `.gitignore`, is not there. A scan
   with no tree reads the disk throughout.
-- **A member is reached through the member list.** Beneath any directory git
-  lists, `node_modules/<name>` is a link to the directory the workspace's
-  member list names for `<name>`, whether or not an install made one, and
-  `node_modules` and a scope holding a member are directories; any other path
-  in a `node_modules` is not there. Which directory a name is belongs to the
+- **A member is reached through the member list.** At the checkout's root,
+  `node_modules/<name>` is a link to the directory the workspace's member list
+  names for `<name>`, whether or not an install made one, and `node_modules`
+  and a scope holding a member are directories; any other path in a
+  `node_modules` is not there. Every importer's walk up its ancestors reaches
+  the root, so all of them share one answer per member rather than a link
+  beneath each directory they sit in. Which directory a name is belongs to the
   workspace's declaration, not to what an installer left, so an index does not
   move when somebody installs. Of two members with one name, the first listed
   is it, and a list the index refuses links nothing, as it then publishes no

@@ -1,9 +1,9 @@
 //! The index as the resolver's whole disk: under a root git answered for,
 //! every path is what the listing says, and a path it does not hold is not
 //! there. A request for a workspace member by its name reaches the member's
-//! directory through the workspace's member list, so `<dir>/node_modules/<name>`
-//! is a link to the member wherever `<dir>` is a directory git lists, installed
-//! or not, and any other path in a `node_modules` is not there.
+//! directory through the workspace's member list, so `node_modules/<name>` at
+//! the root is a link to the member, installed or not, and any other path in a
+//! `node_modules` is not there.
 //!
 //! The disk still answers where the listing cannot: a path git named and could
 //! not hash, a path through a link git lists, and a part outside ASCII, which a
@@ -159,8 +159,9 @@ impl Emitted {
                 (None, _) => Indexed::Disk,
             };
         };
-        let directory = spell(&parts[..at]);
-        if directory.as_deref().and_then(|directory| listing.spelled(directory)) != Some(Entry::Directory) {
+        // Only the root's install links the members: every importer's walk up
+        // its ancestors reaches it, and shares its answers.
+        if at != 0 {
             return Indexed::Known(Known::Absent, None);
         }
         let Some(links) = self.links() else { return Indexed::Disk };
@@ -243,7 +244,7 @@ impl Emitted {
     /// The real path a member's link, or a path through one, stands for.
     /// The view, reading each file the listing hashed from `blobs`.
     pub(crate) fn with_blobs(self, blobs: Option<Arc<Blobs>>) -> Self {
-        Self { blobs: blobs.filter(|_| self.indexes), ..self }
+        Self { blobs: blobs.filter(|_| self.indexes), ..self }.with_configs_view()
     }
 
     /// The bytes of the file at `path`, where the listing hashed it, checkout
@@ -284,18 +285,12 @@ impl Emitted {
     /// A config git does not list is not there, with or without an install.
     pub(super) fn with_configs_view(mut self) -> Self {
         if !self.indexes { return self }
-        let (listed, left_out) = (self.listed.clone(), self.left_out.clone());
+        let (listed, left_out, blobs) = (self.listed.clone(), self.left_out.clone(), self.blobs.clone());
         let mut configs = self.configs.clone();
         configs.view = None;
-        let view: Arc<dyn oxc_resolver::FileSystem> = Arc::new(Emitted { listed, left_out, configs, indexes: true, sources: true, ..Emitted::default() });
+        let view: Arc<dyn oxc_resolver::FileSystem> = Arc::new(Emitted { listed, left_out, blobs, configs, indexes: true, sources: true, ..Emitted::default() });
         self.configs.view = Some(Arc::clone(&view));
         self.project_files = Some(view);
         self
     }
-}
-
-/// Parts spelled from the root as git lists them; `None` for one outside UTF-8.
-fn spell(parts: &[&OsStr]) -> Option<String> {
-    let parts: Option<Vec<&str>> = parts.iter().map(|part| part.to_str()).collect();
-    Some(parts?.join("/"))
 }
