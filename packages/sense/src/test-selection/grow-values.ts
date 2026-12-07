@@ -53,6 +53,7 @@ export interface UnhandedClass {
   readonly conflated?: string;
 }
 
+/** One parameter of a function: the classes its cases handed it, and those none handed that a guard tells apart. */
 export interface ParameterValues {
   readonly name: string;
   /** Most cases first. */
