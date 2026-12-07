@@ -39,6 +39,8 @@ export interface ProtectedRegion {
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
+  /** What the record answers for the region with no break run: every asked test that entered it ran no assertion. */
+  readonly predicted?: 'unnoticedByAssertion';
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -65,6 +67,8 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
+  /** How many of the tests the recording names carry no assertion count in it, so no region they entered is predicted. */
+  readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
 }
@@ -95,7 +99,12 @@ const CONCURRENCY = 4;
 
 interface Entering extends Asked {
   readonly tests: Map<string, NativeJourneyCase>;
+  /** Whether every test that entered it ran no assertion, as its record counts. */
+  quiet: boolean;
 }
+
+/** An asked test, the regions it entered, and how many assertions its record counts. */
+type AskedTest = Exclude<ReturnType<typeof enteredRegions>, ExtremeRefusal>;
 
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
 interface Row {
@@ -136,11 +145,12 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const { left } = asked;
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
-  for (const { test, regions } of asked.tests) {
+  for (const { test, regions, assertions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const held = entering.get(each.key) ?? { ...each, tests: new Map() };
+      const held = entering.get(each.key) ?? { ...each, tests: new Map(), quiet: true };
       held.tests.set(test.name, test);
+      held.quiet &&= assertions === 0;
       entering.set(each.key, held);
     }
   }
@@ -182,6 +192,13 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       continue;
     }
     const placed = { ...region, line: located.line, end: located.endLine };
+    // A break no assertion reads is answered by the record: one row for the region, and no run.
+    if (each.quiet) {
+      const row = { each, region: placed };
+      rows.push(row);
+      answered.set(row, { ...said(row, new Map(), new Map()), predicted: 'unnoticedByAssertion' });
+      continue;
+    }
     for (const broken of located.breaks) {
       const row = { each, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
@@ -212,6 +229,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       repeated,
       runs,
       reused,
+      uncounted: asked.tests.filter(({ assertions }) => assertions === undefined).length,
       took: { record, verify },
     };
   };
@@ -354,14 +372,14 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
  * `enteredRegions` refuses it, or every test the recording holds for the file,
  * a test it refuses left out with why.
  */
-function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: { test: NativeJourneyCase; regions: Asked[] }[]; left: string[] } | ExtremeRefusal {
+function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
     const entered = enteredRegions(root, file, name, broken);
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
-  const tests: { test: NativeJourneyCase; regions: Asked[] }[] = [];
+  const tests: AskedTest[] = [];
   const left: string[] = [];
   for (const each of names) {
     const entered = enteredRegions(root, file, each, broken);

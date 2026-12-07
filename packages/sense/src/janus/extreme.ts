@@ -149,8 +149,12 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
   return read && whole ? { preconditions, modules } : undefined;
 }
 
-/** The source regions the asked test entered in every suite that recorded it, once each, fewest other tests first. */
-export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal {
+/**
+ * The source regions the asked test entered in every suite that recorded it,
+ * once each, fewest other tests first, and how many assertions its last
+ * recorded attempt ran: absent when its runner counted none.
+ */
+export function enteredRegions(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { test: NativeJourneyCase; regions: Asked[]; assertions?: number } | ExtremeRefusal {
   const suites = testsRan(root, file, name);
   const named = suites.filter((suite) => suite.ran.test != null);
   const test = named[0]?.ran.test;
@@ -170,7 +174,14 @@ export function enteredRegions(root: string, file: string, name: string | undefi
       }
     });
   }
-  return { test, regions: [...regions.values()].sort(askedOrder) };
+  const assertions = lastCount(named[0]!.recording, test.id);
+  return { test, regions: [...regions.values()].sort(askedOrder), ...(assertions === undefined ? {} : { assertions }) };
+}
+
+/** How many assertions the case's last attempt in the recording ran, where its runner counted them. */
+function lastCount(recording: string, id: string): number | undefined {
+  const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
+  return keptAttemptsOf(attempts, index, [id])?.at(-1)?.assertions;
 }
 
 /** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */

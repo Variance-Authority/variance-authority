@@ -63,22 +63,22 @@ describe('variance proves under Vitest', () => {
     const first = Array.from({ length: 20 }, (_, at) => {
       const head = `  src/many.ts:${at + 2}  function f${String(at).padStart(2, '0')}`;
       return [
-        `${head}  returns nothing  1/2 noticed: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
-        `${head}  throws  2/2 noticed: 2 on the break`,
+        `${head}  returns nothing  verified: 1/2 noticed: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
+        `${head}  throws  verified: 2/2 noticed: 2 on the break`,
       ];
     }).flat();
 
     expect(answer.join('\n')).not.toContain('not tried');
     // Each row is what a run of its own per break gives.
-    expect(answer.slice(0, 6)).toEqual([
-      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in shared runs and 2 in runs of their own',
+    // f20 is entered only by the case that runs no assertion, so the record answers it and none of its breaks is run.
+    expect(answer.slice(0, 5)).toEqual([
+      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 40 breaks in shared runs and 2 in runs of their own',
       '',
-      '  src/many.ts:22  function f20  returns nothing  0/1 noticed; survived: calls every function and reads nothing',
-      '  src/many.ts:22  function f20  throws  1/1 noticed: 1 on the break',
-      '  src/many.ts:23  function boot  returns nothing  1/1 noticed: 1 at test/many.case.ts:15',
-      '  src/many.ts:23  function boot  throws  0/1 noticed; 1 not judged',
+      '  src/many.ts:22  function f20  predicted: unnoticed by assertion; a crash may still notice',
+      '  src/many.ts:23  function boot  returns nothing  verified: 1/1 noticed: 1 at test/many.case.ts:15',
+      '  src/many.ts:23  function boot  throws  verified: 0/1 noticed; 1 not judged',
     ]);
-    expect(answer.slice(6, 46)).toEqual(first);
+    expect(answer.slice(5, 45)).toEqual(first);
   }, 300_000);
 
   it('names a break a case hung on as hung, judges the other case\'s breaks in a run apart from it, and gives the break the hung run never reached a run of its own', async () => {
@@ -87,17 +87,17 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 6)).toEqual([
       'test/loop.case.ts  in src/loop.ts  2 tests, 2 regions, 3 breaks in shared runs and 1 in a run of its own',
       '',
-      '  src/loop.ts:2  function step  returns nothing  0/1 noticed; 1 hung',
-      '  src/loop.ts:2  function step  throws  1/1 noticed: 1 on the break',
-      '  src/loop.ts:3  function label  returns nothing  1/1 noticed: 1 at test/loop.case.ts:11',
-      '  src/loop.ts:3  function label  throws  1/1 noticed: 1 on the break',
+      '  src/loop.ts:2  function step  returns nothing  verified: 0/1 noticed; 1 hung',
+      '  src/loop.ts:2  function step  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/loop.ts:3  function label  returns nothing  verified: 1/1 noticed: 1 at test/loop.case.ts:11',
+      '  src/loop.ts:3  function label  throws  verified: 1/1 noticed: 1 on the break',
     ]);
   }, 300_000);
 
   it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
     const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
 
-    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 noticed; survived: remembers its first call and doubles without reading it');
+    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  verified: 0/1 noticed; survived: remembers its first call and doubles without reading it');
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
   }, 300_000);
 
@@ -107,8 +107,8 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 4)).toEqual([
       'test/child.case.ts  in src/child.mjs  1 test, 1 region, 2 runs',
       '',
-      '  src/child.mjs:1-3  function greet  returns nothing  1/1 noticed: 1 at test/child.case.ts:9',
-      '  src/child.mjs:1-3  function greet  throws  1/1 noticed: 1 on the break',
+      '  src/child.mjs:1-3  function greet  returns nothing  verified: 1/1 noticed: 1 at test/child.case.ts:9',
+      '  src/child.mjs:1-3  function greet  throws  verified: 1/1 noticed: 1 on the break',
     ]);
   }, 300_000);
 
@@ -118,11 +118,24 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 6)).toEqual([
       'test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks in shared runs',
       '',
-      '  src/pair.ts:1  function left  returns nothing  1/1 noticed: 1 at test/pair.case.ts:6',
-      '  src/pair.ts:1  function left  throws  1/1 noticed: 1 on the break',
-      '  src/pair.ts:2  function right  returns nothing  1/1 noticed: 1 at test/pair.case.ts:10',
-      '  src/pair.ts:2  function right  throws  1/1 noticed: 1 on the break',
+      '  src/pair.ts:1  function left  returns nothing  verified: 1/1 noticed: 1 at test/pair.case.ts:6',
+      '  src/pair.ts:1  function left  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/pair.ts:2  function right  returns nothing  verified: 1/1 noticed: 1 at test/pair.case.ts:10',
+      '  src/pair.ts:2  function right  throws  verified: 1/1 noticed: 1 on the break',
     ]);
+  }, 300_000);
+
+  it('answers a region only a case that ran no assertion entered as predicted, with no break of it run, and verifies the region an asserting case entered', async () => {
+    const answer = rowsOf(await proves('test/quiet.case.ts', 'src/quiet.ts'));
+
+    expect(answer.slice(0, 5)).toEqual([
+      'test/quiet.case.ts  in src/quiet.ts  2 tests, 2 regions, 2 breaks in shared runs',
+      '',
+      '  src/quiet.ts:1  function checked  returns nothing  verified: 1/1 noticed: 1 at test/quiet.case.ts:6',
+      '  src/quiet.ts:1  function checked  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/quiet.ts:2  function unchecked  predicted: unnoticed by assertion; a crash may still notice',
+    ]);
+    expect(answer.join('\n')).not.toContain('assertion count');
   }, 300_000);
 
   it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {
@@ -139,8 +152,8 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 4)).toEqual([
       'test/around.case.ts  in src/around.ts  1 test, 1 region, 2 runs',
       '',
-      '  src/around.ts:1  function less  returns nothing  1/1 noticed: 1 at test/around.case.ts:13',
-      '  src/around.ts:1  function less  throws  1/1 noticed: 1 on the break',
+      '  src/around.ts:1  function less  returns nothing  verified: 1/1 noticed: 1 at test/around.case.ts:13',
+      '  src/around.ts:1  function less  throws  verified: 1/1 noticed: 1 on the break',
     ]);
   }, 300_000);
 

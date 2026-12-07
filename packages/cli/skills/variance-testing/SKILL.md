@@ -479,8 +479,15 @@ failure from the record, and the ask is refused, since no break it survives
 could say anything. A canary run that could not start, that no process read, or
 that ran to its deadline says nothing, and the answer says so under its rows.
 
-Each row is one break of a region, named by the break: how many of the tests
-that entered it noticed the break, and the names of those that survived it. `Survived` is a test that
+Each row is one break of a region, named by the break and labelled `verified`:
+how many of the tests that entered it noticed the break, and the names of those
+that survived it. A region entered only by tests whose last recorded run counted
+no assertion is one row labelled `predicted`, `unnoticed by assertion; a crash
+may still notice`, and none of its breaks is run: only a crash could stop such
+a test, and the record cannot say whether one would. A test with no assertion
+count, from a runner that counts none or a record made before it did, leaves
+every region it entered to be broken, and a line under the rows counts those
+tests. `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to

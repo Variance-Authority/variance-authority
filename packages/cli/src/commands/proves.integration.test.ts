@@ -21,10 +21,12 @@ describe('variance proves', () => {
     expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
       'test/total.check.mjs  adds  1 test, 2 regions, 4 runs in N s',
       '',
-      '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
-      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
-      '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
-      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
+      '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  verified: 1/1 noticed: 1 on the break',
+      '',
+      '1 of 1 test carries no assertion count in the record, so no region it entered is predicted: its runner counts none, or the record was made before it did.',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -40,10 +42,10 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').slice(2, 6)).toEqual([
-      '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
-      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
-      '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed: 1 at test/asserts.check.mjs:5',
-      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
+      '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 noticed: 1 at test/asserts.check.mjs:5',
+      '  src/total.mjs:1-3  function total  throws  verified: 1/1 noticed: 1 on the break',
     ]);
   });
 
@@ -57,8 +59,10 @@ describe('variance proves', () => {
     expect(answered.out.split('\n').map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
       'test/total.check.mjs  in src/log.mjs  1 test, 1 region, 2 runs in N s',
       '',
-      '  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds',
-      '  src/log.mjs:1-3  function log  throws  1/1 noticed: 1 on the break',
+      '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; survived: adds',
+      '  src/log.mjs:1-3  function log  throws  verified: 1/1 noticed: 1 on the break',
+      '',
+      '1 of 1 test carries no assertion count in the record, so no region it entered is predicted: its runner counts none, or the record was made before it did.',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -85,8 +89,8 @@ describe('variance proves', () => {
     expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
       'test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s',
       '',
-      '  src/total.mjs:1-3  function total  returns nothing  1/1 noticed',
-      '  src/total.mjs:1-3  function total  throws  1/1 noticed: 1 on the break',
+      '  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 noticed',
+      '  src/total.mjs:1-3  function total  throws  verified: 1/1 noticed: 1 on the break',
       '',
     ]);
   });
@@ -98,7 +102,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/total.mjs:3-5  function total  returns nothing  1/1 noticed\n');
+    expect(answered.out).toContain('\n  src/total.mjs:3-5  function total  returns nothing  verified: 1/1 noticed\n');
   });
 
   it('leaves unbroken a region whose source changed since the recording, which the record says nothing about', async () => {
@@ -119,11 +123,11 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').slice(2, 7)).toEqual([
-      '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
-      '  src/sign.mjs:1-6  function sign  throws  1/1 noticed: 1 on the break',
-      '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
-      '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
-      '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
+      '  src/sign.mjs:1-6  function sign  returns nothing  verified: 1/1 noticed',
+      '  src/sign.mjs:1-6  function sign  throws  verified: 1/1 noticed: 1 on the break',
+      '  src/sign.mjs:2-4  branch in sign  skipped  verified: 0/1 noticed; survived: signs',
+      '  src/sign.mjs:2-4  branch in sign  always taken  verified: 1/1 noticed',
+      '  src/sign.mjs:5  continuation in sign  skipped  verified: 1/1 noticed',
     ]);
   });
 
@@ -142,8 +146,8 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/both.check.mjs', '--name', 'maps both', '--', ...records('maps both', 'test/both.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/both\.mjs:3 [^\n]*returns nothing {2}0\/1 noticed; survived: maps both\n/);
-    expect(answered.out).toMatch(/\n {2}src\/both\.mjs:2 [^\n]*returns nothing {2}1\/1 noticed\n/);
+    expect(answered.out).toMatch(/\n {2}src\/both\.mjs:3 [^\n]*returns nothing {2}verified: 0\/1 noticed; survived: maps both\n/);
+    expect(answered.out).toMatch(/\n {2}src\/both\.mjs:2 [^\n]*returns nothing {2}verified: 1\/1 noticed\n/);
     expect(answered.out).not.toContain('not broken');
   });
 
@@ -153,7 +157,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/wait.check.mjs', '--name', 'waits', '--', ...records('waits', 'test/wait.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  0/1 noticed; 1 hung\n');
+    expect(answered.out).toContain('\n  src/ready.mjs:1-3  function ready  returns nothing  verified: 0/1 noticed; 1 hung\n');
   });
 
   it('names a break still running at its deadline that read no broken file as not broken, not hung', async () => {
@@ -175,7 +179,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/pair.check.mjs', '--name', 'pairs', '--', ...records('pairs', 'test/pair.check.mjs', { args: [marker] })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}0\/1 noticed; 1 not reached\n/);
+    expect(answered.out).toMatch(/\n {2}src\/pair\.mjs:2 [^\n]*returns nothing {2}verified: 0\/1 noticed; 1 not reached\n/);
   });
 
   it('leaves unbroken a region whose break is the form a callback the walk names alike already holds, which the record cannot tell apart', async () => {
@@ -204,7 +208,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/calls.check.mjs', { file: 'test/total.check.mjs' })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 noticed; survived: adds\n');
+    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 noticed; survived: adds\n');
     expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  not broken: the checkout no longer holds the file, or the instrumenter does not cut it\n');
   });
 
@@ -223,7 +227,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/twin.check.mjs', '--name', 'twins', '--', ...records('twins', 'test/twin.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\n  src/twin.mjs:1-3  function twin  returns nothing  1/1 noticed\n');
+    expect(answered.out).toContain('\n  src/twin.mjs:1-3  function twin  returns nothing  verified: 1/1 noticed\n');
     expect(answered.out).toContain('\n  src/twin.mjs:2  function twin/map.arg0  not broken: more than one region of the file is the one the record holds, so which to break cannot be told\n');
   });
 
@@ -261,7 +265,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...records('calls', 'test/many.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  1/1 noticed: 1 on the break\n  22 more breaks not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
+    expect(answered.out).toContain('  src/many.mjs:10  function f09  throws  verified: 1/1 noticed: 1 on the break\n  22 more breaks not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
   });
 
   it('refuses a checkout whose configuration names a cache root, which the runs would record into', async () => {
@@ -313,8 +317,8 @@ describe('variance proves', () => {
 
     for (const answered of [failing, passing]) {
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-      expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; survived: adds\n');
-      expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  1/1 noticed\n');
+      expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; survived: adds\n');
+      expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 noticed\n');
     }
   });
 
@@ -326,7 +330,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 noticed; 1 not reached\n');
+    expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 noticed; 1 not reached\n');
   });
 
   it('names a break whose run left no record as not judged, and a canary whose run left none as saying nothing, and does not guess from the exit code', async () => {
@@ -336,7 +340,7 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).not.toContain('survived');
-    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 noticed; 1 not judged\n');
+    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; 1 not judged\n');
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
   });
 });
