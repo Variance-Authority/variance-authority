@@ -261,6 +261,10 @@ pub(crate) fn ran_each(masks: &mut JourneyMasks, file: &str, names: &[Option<&st
     for &name in names {
         choices.push(chosen(masks, file, name)?);
     }
+    // Names that choose no case are refused before the masks are read, as each is alone.
+    if choices.iter().all(Result::is_err) {
+        return Ok(choices.into_iter().filter_map(Result::err).map(unran).collect());
+    }
     let suite = masks.journey.tests();
     let sizes = masks.sizes()?;
     let mut wanted = vec![false; suite];
@@ -271,7 +275,9 @@ pub(crate) fn ran_each(masks: &mut JourneyMasks, file: &str, names: &[Option<&st
     let mut answers = Vec::with_capacity(choices.len());
     for choice in choices {
         answers.push(match choice {
-            Ok(asked) => ran(masks, asked, journeys.get(&asked).map(Vec::as_slice).unwrap_or_default(), &sizes)?,
+            // A region of this case that does not read refuses this name, not the others asked beside it.
+            Ok(asked) => ran(masks, asked, journeys.get(&asked).map(Vec::as_slice).unwrap_or_default(), &sizes)
+                .unwrap_or_else(|error| unran(format!("the recording did not read ({error})"))),
             Err(reason) => unran(reason),
         });
     }
