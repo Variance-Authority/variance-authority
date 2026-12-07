@@ -17,7 +17,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use super::{declare, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
-use crate::publication_inputs::Look;
 use crate::workspace_members::{members, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
@@ -42,8 +41,9 @@ pub(crate) struct Links {
     names: HashMap<String, String>,
     /// The scopes the members' names are in.
     scopes: HashSet<String>,
-    /// The files the member list was read from.
-    read: Vec<PathBuf>,
+    /// The digest of every name and its directory, which a view notes as
+    /// one answer of the listing rather than every manifest it was read from.
+    digest: String,
 }
 
 impl Links {
@@ -51,10 +51,9 @@ impl Links {
     /// none where the list is refused, as `variance index` then publishes no
     /// package either. Of two members with one name, the first listed is it.
     pub(crate) fn of(root: &Path, listing: &Listing) -> Self {
-        let mut links = Links { read: vec![root.join("package.json"), root.join("pnpm-workspace.yaml")], ..Links::default() };
-        let Ok(listed) = members(&Tracked::new(root)) else { return links };
+        let mut links = Links::default();
+        let Ok(listed) = members(&Tracked::new(root)) else { return links.digested() };
         for (manifest, value) in listed.manifests.iter().skip(1) {
-            links.read.push(manifest.clone());
             let Some(name) = value.get("name").and_then(|name| name.as_str()) else { continue };
             let Some(directory) = manifest.parent().and_then(|directory| directory.strip_prefix(root).ok()) else { continue };
             let Some(directory) = directory.to_str().map(|directory| directory.replace('\\', "/")) else { continue };
@@ -66,7 +65,22 @@ impl Links {
             }
             links.names.insert(name.to_owned(), directory);
         }
-        links
+        links.digested()
+    }
+
+    fn digested(mut self) -> Self {
+        use sha2::Digest;
+        let mut names: Vec<(&String, &String)> = self.names.iter().collect();
+        names.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+        let mut digest = sha2::Sha256::new();
+        names.iter().for_each(|(name, directory)| digest.update(format!("{name}\0{directory}\n")));
+        self.digest = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+        self
+    }
+
+    /// The listing's answer to what the workspace's members are, as a view notes it.
+    pub(super) fn answer(&self) -> String {
+        self.digest.clone()
     }
 }
 
@@ -112,6 +126,8 @@ impl Emitted {
 
     /// What `parts`, beneath a `node_modules` in a listed directory, are.
     fn through(&self, links: &Links, root: &Path, parts: &[&OsStr]) -> Indexed {
+        // Whether a name is a member, and where, is the member list's answer.
+        self.saw_links(root, links);
         let there = |held: bool| Indexed::Known(if held { Known::Directory } else { Known::Absent }, None);
         let Some(first) = parts.first().and_then(|part| part.to_str()) else { return there(!links.names.is_empty()) };
         let (name, rest) = match first.starts_with('@') {
@@ -122,7 +138,6 @@ impl Emitted {
             false => (first.to_owned(), &parts[1..]),
         };
         let Some(directory) = links.names.get(&name) else { return there(false) };
-        self.saw_links(links);
         let member = root.join(directory);
         match rest.is_empty() {
             true => Indexed::Link(member),
@@ -130,11 +145,10 @@ impl Emitted {
         }
     }
 
-    /// Note, once a view first follows a member's link, the files the
-    /// member list was read from.
-    fn saw_links(&self, links: &Links) {
-        if self.configs.seen.is_some() {
-            self.links_seen.get_or_init(|| links.read.iter().for_each(|file| self.see(file, Look::Whole)));
+    /// Note, once a view first asks a `node_modules`, the member list it answers from.
+    fn saw_links(&self, root: &Path, links: &Links) {
+        if let Some(seen) = self.configs.seen.as_deref() {
+            self.links_seen.get_or_init(|| seen.listed(root, 'm', || links.answer()));
         }
     }
 

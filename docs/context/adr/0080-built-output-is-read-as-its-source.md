@@ -1,7 +1,8 @@
 # ADR-0080 — built output is read as the source it is built from
 
 **Status:** accepted
-**Date:** 2026-09-26
+**Date:** 2026-09-26, amended 2026-12-07: resolution reads only git's listing,
+and a member is reached through the member list
 **Amends:** [ADR-0038](0038-a-change-reaches-a-component-through-files.md) — its
 package boundary, and what `nx` and `turbo` are asked for
 **Relates to:** [ADR-0069](0069-every-answer-has-an-owner.md) (the configuration
@@ -61,8 +62,9 @@ and not a second resolver.
   `.cts .cjs .d.cts`; `.js` from `.ts .tsx .js .jsx`; `.jsx` from `.tsx .jsx`;
   `.mjs` from `.mts .mjs`; `.cjs` from `.cts .cjs`; `.json` from `.json`. Any
   other file under `outDir` — a stylesheet a build step copied — is read from
-  the disk as itself: under an excluded directory such as `dist/` it is
-  dropped, and under one that is not, such as `lib/`, it is the edge's target.
+  the listing as itself: under an excluded directory such as `dist/`, or where
+  git does not list it, it is dropped, and a file git lists under one that is
+  not, such as `lib/`, is the edge's target.
 - **Who declares.** A directory holding a `package.json` whose real path has no
   `node_modules` component. It reads its `tsconfig*.json` files, `tsconfig.json`
   first and the rest in code-unit order, and takes a layout from each whose
@@ -88,17 +90,31 @@ and not a second resolver.
   `src/index.ts`, and the first config alone would look for `index.ts` at the
   package root. The deepest output directory wins, at any depth inside
   another, and a directory inside one declares nothing.
-- **Git lists the configs.** A scan that carries git's tree reads which
-  manifests and configs a directory holds from that listing, tracked and
-  untracked alike, and asks the disk only for a directory git did not descend:
-  outside the root, ignored, or a repository of its own. A path git vouches is
-  a regular file — committed with a file mode, and unchanged since — holds
-  nothing, so the `<file>/tsconfig.json` that oxc probes for every importer is
-  answered without a system call. A symbolic link is a blob to git as well and
-  may name a package directory, so it is never vouched for; nor is anything the
-  working tree moved. A directory holding a manifest or a config git could not
-  hash is read from the disk, because git did not answer for it. A scan with
-  no tree reads the disk throughout.
+- **Git lists the files.** A scan that carries git's tree resolves against
+  that listing, tracked and untracked alike: a path under the root it does not
+  list is not there, whatever the disk holds, and neither is a path outside the
+  root but the directories down to it. An import that would land in an ignored
+  `dist/`, a generated file or a submodule lands nowhere, the same before and
+  after a build. A path git vouches is a regular file — committed with a file
+  mode, and unchanged since — holds nothing, so the `<file>/tsconfig.json` that
+  oxc probes for every importer is answered without a system call. A symbolic
+  link is a blob to git as well and may name a package directory, so it is
+  never vouched for, and a path through one is read from the disk; nor is
+  anything the working tree moved. A path git named and could not hash, what is
+  under it, and a path with a part outside ASCII, which a disk may open under
+  another Unicode spelling than git's, are read from the disk, because git did
+  not answer for them. A `tsconfig` an `extends` reaches is the project's
+  setting rather than a file an import lands on, and is read from the disk
+  where git does not list it. A scan with no tree reads the disk throughout.
+- **A member is reached through the member list.** Beneath any directory git
+  lists, `node_modules/<name>` is a link to the directory the workspace's
+  member list names for `<name>`, whether or not an install made one, and
+  `node_modules` and a scope holding a member are directories; any other path
+  in a `node_modules` is not there. Which directory a name is belongs to the
+  workspace's declaration, not to what an installer left, so an index does not
+  move when somebody installs. Of two members with one name, the first listed
+  is it, and a list the index refuses links nothing, as it then publishes no
+  package either.
 - **A source is read where it points.** The resolver never saw the source, so
   a mapped source git does not vouch is canonicalized before it is compared
   with the tree, and a committed link inside `rootDir` lands on the file an

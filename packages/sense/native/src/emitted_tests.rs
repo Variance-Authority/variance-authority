@@ -192,8 +192,11 @@ fn a_member_is_reached_by_its_name_with_or_without_an_install() {
         let view = Emitted::listed(&root, Some(Arc::clone(&listing))).seeing(Arc::clone(&seen));
         let resolvers = Resolvers::over(Tsconfig::Auto, None, view);
         let answers = ["@s/b", "@s/b/sub", "@s/d", "@p/lib", "@s/gone"].map(|request| resolvers.resolve(&root, &from, request, None));
-        let (disk, _) = seen.taken(&root);
-        let installed: Vec<String> = disk.into_iter().map(|input| input.path).filter(|path| path.contains("node_modules/@s")).collect();
+        let (disk, asked) = seen.taken(&root);
+        // The member list is one answer, not the manifest of every member: `c` is asked for by nobody.
+        assert_eq!(asked.iter().filter(|asked| asked.question == 'm').count(), 1, "the member list, noted once");
+        let installed: Vec<String> = disk.into_iter().map(|input| input.path)
+            .filter(|path| path.contains("node_modules/@s") || path == "packages/c/package.json").collect();
         (answers, installed)
     };
     let found = |path: &str| Some(path.to_owned());

@@ -33,6 +33,7 @@ impl Emitted {
             'v' => self.vouched_now(path).0.to_string(),
             'd' => spelled_names(names_listed(root.zip(listing), path)),
             's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
+            'm' => self.links.as_ref()?.answer(),
             _ => return None,
         })
     }
