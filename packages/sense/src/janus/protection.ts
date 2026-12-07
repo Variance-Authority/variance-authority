@@ -121,10 +121,11 @@ interface Plan {
  * kind, under `command`, and judge every asked test that entered it by its own
  * record of that run. Refused when
  * the record names no such test, or more than one suite recorded the one
- * asked; when it holds no region the asked tests entered; when the checkout's
- * configuration names a cache root the runs would record into; when the
- * command cannot start; when no asked test ends with nothing broken; and when
- * a test still passes with a file it entered made to throw as it loads.
+ * asked or every test of the file; when it holds no region the asked tests
+ * entered; when the checkout's configuration names a cache root the runs would
+ * record into; when the command cannot start; when no asked test ends with
+ * nothing broken; and when a test still passes with a file it entered made to
+ * throw as it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
@@ -352,23 +353,23 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
 /**
  * The asked tests with the regions each entered: the one named, refused as
  * `enteredRegions` refuses it, or every test the recording holds for the file,
- * a test it refuses left out with why.
+ * a test it refuses left out with why, and refused with each why when it
+ * leaves them all out.
  */
 function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: { test: NativeJourneyCase; regions: Asked[] }[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, name, broken);
+    const entered = enteredRegions(root, file, [name], broken)[0]!;
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
   const tests: { test: NativeJourneyCase; regions: Asked[] }[] = [];
   const left: string[] = [];
-  for (const each of names) {
-    const entered = enteredRegions(root, file, each, broken);
-    if ('refused' in entered) left.push(`${each}: ${entered.refused}`);
+  enteredRegions(root, file, names, broken).forEach((entered, at) => {
+    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
     else tests.push(entered);
-  }
-  return { tests, left };
+  });
+  return tests.length === 0 ? { refused: `no test of ${file} can be asked: ${left.join('; ')}` } : { tests, left };
 }
 
 /** The names of the tests the record holds for a test file, in every suite. */

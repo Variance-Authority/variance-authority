@@ -450,8 +450,8 @@ export interface NativeJourneys {
   journeyMap?(recording: string, file: string, terms?: string[] | null, known?: NativeJourneyMapFile | null): NativeJourneyMap;
   /** What the test declared in `file`, chosen by `name` among several, is made of. */
   testComposition?(recording: string, file: string, name?: string | null): NativeTestComposition;
-  /** Which regions the test declared in `file`, chosen by `name` among several, entered, in every module it entered. */
-  testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
+  /** Which regions each test declared in `file`, chosen by its name among several or the file's one test for `null`, entered, in every module it entered: one answer to a name, in order, read in one pass. */
+  testsRan?(recording: string, file: string, names: (string | null)[]): NativeTestRan[];
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
   /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it, or why that file is not read. */
