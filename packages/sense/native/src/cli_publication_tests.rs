@@ -410,3 +410,29 @@ fn manifests_the_native_index_refuses_hand_the_command_back_before_anything_is_r
     assert!(entered.is_none());
     assert!(!left.iter().any(|path| path.to_string_lossy().contains(".follow-ups")), "{left:?}");
 }
+
+#[test]
+fn a_launcher_lists_again_where_another_writer_published_the_index_while_it_waited() {
+    let root = crate::git_fixture::repository("index-published-while-waiting", &[
+        ("package.json", br#"{ "name": "fx", "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": "./src/a.ts" }"#),
+        ("packages/a/src/a.ts", b"export {};\n"),
+    ]);
+    let at = tempfile::tempdir().unwrap();
+    let (root_text, index) = (root.to_str().unwrap().to_owned(), at.path().join("source-index.bin").to_str().unwrap().to_owned());
+    let names = |listing: &Listing| listing.manifests.members.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
+    let listing = Listing::of(&root, &index).unwrap();
+
+    // Another writer adds a member and publishes the index while this launcher waits.
+    crate::git_fixture::write(&root, "packages/b/package.json", br#"{ "name": "@fx/b", "exports": "./src/b.ts" }"#);
+    crate::git_fixture::write(&root, "packages/b/src/b.ts", b"export {};\n");
+    crate::git_fixture::commit(&root);
+    let tree = change_tree(root_text.clone(), index.clone(), vec![".".to_owned()]).unwrap();
+    source::refresh(&tree, &root_text, &index, &Tsconfig::Off, true, None).unwrap().unwrap();
+    let waited = names(&listing);
+    let current = listing.current(&root, &index).unwrap();
+
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(waited, ["@fx/a"]);
+    assert_eq!(names(&current), ["@fx/a", "@fx/b"]);
+}
