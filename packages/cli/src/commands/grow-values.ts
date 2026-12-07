@@ -90,7 +90,7 @@ export function valuesRead(
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
     const incomplete = reaching.filter(({ route }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true).length;
     const reached = new Set(reaching.map((one) => one.case)).size;
-    const states = statesOf(own?.guards ?? [], reaching, limit);
+    const states = statesOf(own?.parameters ?? [], own?.guards ?? [], reaching, limit);
     return [{
       ...at,
       stories: reached,

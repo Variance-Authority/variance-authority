@@ -9,7 +9,7 @@ const NOT_S: ParameterGuard = { name: 's', subject: 'value', test: 'truthy', lin
 
 describe('the states a function\'s calls reached, and those its guards allow that none did', () => {
   it('names each call\'s state by where every guard sent it, and a state no call reached with the case it is one value from', () => {
-    const states = statesOf([LOADING, ERROR], [
+    const states = statesOf(['loading', 'error'], [LOADING, ERROR], [
       { case: 'shows the spinner', notes: ['handed loading=true, error=undefined'] },
       { case: 'shows the list', notes: ['handed loading=false, error=undefined'] },
       { case: 'shows the failure', notes: ["handed loading=false, error=ref1 Error"] },
@@ -28,7 +28,7 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('fills a gap with a class no case handed where no handed value reaches it', () => {
-    const states = statesOf([ABOVE_ZERO, NOT_S], [
+    const states = statesOf([], [ABOVE_ZERO, NOT_S], [
       { case: 'a', notes: ["handed n=5, s='a'"] },
       { case: 'b', notes: ["handed n=7, s='bc'"] },
     ]);
@@ -41,23 +41,23 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('reads each call of a case apart, so one case that reaches two states reaches both', () => {
-    const states = statesOf([NOT_S], [{ case: 'a', notes: ["handed s='a'", "handed s=''"] }]);
+    const states = statesOf([], [NOT_S], [{ case: 'a', notes: ["handed s='a'", "handed s=''"] }]);
     expect(states.reached).toEqual([{ outcomes: ['truthy'], cases: ['a'] }, { outcomes: ['falsy'], cases: ['a'] }]);
     expect(states.missing).toEqual([]);
   });
 
   it('leaves a guard whose parameter a call\'s note does not show unread for that call, and asks nothing of it', () => {
-    const states = statesOf([ABOVE_ZERO, NOT_S], [{ case: 'a', notes: ['handed n=5'] }]);
+    const states = statesOf([], [ABOVE_ZERO, NOT_S], [{ case: 'a', notes: ['handed n=5'] }]);
     expect(states.reached).toEqual([{ outcomes: ['true', null], cases: ['a'] }]);
     expect(states.missing).toEqual([{ outcomes: ['false', null], like: 'a', but: [{ name: 'n', value: '0' }] }]);
   });
 
   it('has no states for a function no guard reads a parameter of', () => {
-    expect(statesOf([], [{ case: 'a', notes: ['handed n=5'] }])).toEqual({ axes: [], reached: [], missing: [], unreached: 0 });
+    expect(statesOf([], [], [{ case: 'a', notes: ['handed n=5'] }])).toEqual({ axes: [], reached: [], missing: [], unreached: 0 });
   });
 
   it('names a way a handed value took by that value where its class goes both ways, not by a class the case already holds', () => {
-    const states = statesOf([{ ...ABOVE_ZERO, literal: '5' }, NOT_S], [
+    const states = statesOf([], [{ ...ABOVE_ZERO, literal: '5' }, NOT_S], [
       { case: 'A', notes: ["handed n=3, s='a'"] },
       { case: 'B', notes: ["handed n=7, s=''"] },
     ]);
@@ -68,7 +68,7 @@ describe('the states a function\'s calls reached, and those its guards allow tha
     const props = Array.from({ length: 24 }, (_, index): ParameterGuard => ({ name: `p${index}`, subject: 'value', test: 'truthy', line: index + 1 }));
     const note = `handed ${props.map((prop) => `${prop.name}=1`).join(', ')}`;
     const started = performance.now();
-    const states = statesOf(props, [{ case: 'all set', notes: [note] }], 3);
+    const states = statesOf([], props, [{ case: 'all set', notes: [note] }], 3);
     expect(performance.now() - started).toBeLessThan(1000);
     expect(states.unreached).toBe(2 ** 24 - 1);
     expect(states.missing.map((state) => state.but)).toEqual([

@@ -93,13 +93,27 @@ const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*)=/u;
 /** Where a value that is no string ends: at a `, ` the next `name=` follows. */
 const NEXT = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*=)/u;
 
-/** Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. */
-export function handedOf(note: string): ReadonlyMap<string, string> {
+/**
+ * Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. Given the
+ * names the function binds, in the order the tap writes them, a value runs to the next of them, so a string holding a
+ * quote and a `name=` starts no other parameter; without them, a value runs to the next `name=`.
+ */
+export function handedOf(note: string, names: readonly string[] = []): ReadonlyMap<string, string> {
   const values = new Map<string, string>();
   if (!note.startsWith('handed ')) return values;
   const pairs: [string, string][] = [];
   let rest = note.slice('handed '.length);
-  for (let name = NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
+  for (const [index, name] of names.entries()) {
+    if (!rest.startsWith(`${name}=`)) break;
+    const value = rest.slice(name.length + 1);
+    const next = names[index + 1];
+    const marker = `, ${next}=`;
+    const found = next === undefined ? -1 : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
+    const end = found < 0 ? value.length : found;
+    pairs.push([name, value.slice(0, end)]);
+    rest = value.slice(end + ', '.length);
+  }
+  for (let name = names.length > 0 ? null : NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
     const value = rest.slice(name[0].length);
     const end = value.startsWith("'") ? quoted(value) : NEXT.exec(value)?.index ?? value.length;
     pairs.push([name[1]!, value.slice(0, end)]);
@@ -150,7 +164,7 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   const shown = new Map<string, Map<string, Set<string>>>();
   for (const { case: one, notes } of handed) {
     for (const note of notes) {
-      for (const [name, value] of handedOf(note)) {
+      for (const [name, value] of handedOf(note, parameters)) {
         const byValue = shown.get(name) ?? shown.set(name, new Map()).get(name)!;
         (byValue.get(value) ?? byValue.set(value, new Set()).get(value)!).add(one);
       }

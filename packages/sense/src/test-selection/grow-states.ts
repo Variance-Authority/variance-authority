@@ -62,13 +62,18 @@ interface Way {
 }
 
 /**
- * A function's calls as states of its guards: each call one `handed` note of a case, read by every guard in line
- * order. Gives the states reached, with their cases; up to `limit` of the states the guards allow that no call
+ * A function's calls as states of its guards: each call one `handed` note of a case, split by the function's
+ * `parameters`, read by every guard in line order. Gives the states reached, with their cases; up to `limit` of the states the guards allow that no call
  * reached, nearest first, each with the reached case nearest it and what to hand each parameter that differs; and how
  * many of those there are in all. They are found outward from the states reached and the search stops at the limit,
  * so the limit bounds the work and not only the answer. No guard gives no states.
  */
-export function statesOf(guards: readonly ParameterGuard[], handed: readonly HandedNotes[], limit = Infinity): ArgumentStates {
+export function statesOf(
+  parameters: readonly string[],
+  guards: readonly ParameterGuard[],
+  handed: readonly HandedNotes[],
+  limit = Infinity,
+): ArgumentStates {
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
   if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
@@ -79,7 +84,7 @@ export function statesOf(guards: readonly ParameterGuard[], handed: readonly Han
   const shown = new Map<string, Set<string>>();
   for (const { case: one, notes } of handed) {
     for (const note of notes) {
-      const call = handedOf(note);
+      const call = handedOf(note, parameters);
       if (call.size === 0) continue;
       for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
       const outcomes = ordered.map((guard) => {

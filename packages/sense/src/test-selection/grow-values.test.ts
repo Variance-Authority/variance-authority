@@ -20,6 +20,10 @@ describe('a handed note', () => {
   it('gives nothing for a note of another kind', () => {
     expect(handedOf('returned 5').size).toBe(0);
   });
+
+  it('splits by the names the function binds, so a quote and a name inside a string start no other parameter', () => {
+    expect([...handedOf("handed s='a', b=1', t=2", ['s', 't'])]).toEqual([['s', "'a', b=1'"], ['t', '2']]);
+  });
 });
 
 describe('a shown value\'s class', () => {
