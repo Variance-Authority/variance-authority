@@ -333,7 +333,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       if (row.site !== undefined && !hanging.has(at)) {
         // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
         if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
-        else if (seamed) answered.set(row, said(row, new Map(), new Map(), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
+        // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
+        else if (seamed !== false) answered.set(row, said(row, new Map(), new Map(), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
         else unrepeated += 1;
       }
       return row.site === undefined || hanging.has(at);

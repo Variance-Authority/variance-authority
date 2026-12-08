@@ -59,7 +59,7 @@ export interface Repeating {
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
   /** Once `judged` has settled, the breaks a run went quiet under that no pass judged, each of which a run of its own must judge. */
   hung(): ReadonlySet<number>;
-  /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started: a runner without the seam repeats no case in place. */
+  /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
 
@@ -69,9 +69,9 @@ const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.m
 /** One line the seam writes, as `case-breaks.cts` reads it back. */
 type Line = ReturnType<typeof caseBreaks.linesOf>[number];
 
-/** One run of the split: whether its seam said what it planned, what it said once over, or undefined when it says nothing, and how to set its quiet deadline and stop it. */
+/** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
 interface Shard {
-  readonly seamed: Promise<boolean>;
+  readonly seamed: Promise<boolean | undefined>;
   readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean } | undefined>;
   idle(milliseconds: number): void;
   stop(): void;
@@ -218,9 +218,11 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   // A run with no watcher hears no line until it ends, so it has no quiet deadline.
   let deaf = false;
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  let plannedSaid: ((seamed: boolean) => void) | undefined;
-  const seamed = new Promise<boolean>((settle) => (plannedSaid = settle));
-  const heard = (seam: boolean): void => {
+  let plannedSaid: ((seamed: boolean | undefined) => void) | undefined;
+  const seamed = new Promise<boolean | undefined>((settle) => (plannedSaid = settle));
+  // Whether the run ended on its own and served: only then does a run whose seam said nothing say the runner has none.
+  let finished = false;
+  const heard = (seam: boolean | undefined): void => {
     plannedSaid?.(seam);
     plannedSaid = undefined;
   };
@@ -261,6 +263,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
       try {
         rearm();
         const { served: ended } = await run(served, policy.unbrokenDeadline, { env: { [caseBreaks.PLAN_VARIABLE]: planFile }, preload: SEAM, signal: controller.signal });
+        finished = ended !== undefined && !controller.signal.aborted;
         if (ended === undefined || ended.unread.length > 0) return undefined;
         return { lines: await linesIn(out), idled };
       } finally {
@@ -270,7 +273,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
       over = true;
       clearTimeout(quiet);
       // A line the watcher had no time to read is still read here.
-      heard((await linesIn(out)).some((line) => 'planned' in line));
+      heard((await linesIn(out)).some((line) => 'planned' in line) || (finished ? false : undefined));
     }
   })();
   // Awaited by `judged`; until then a failure here is not unhandled.

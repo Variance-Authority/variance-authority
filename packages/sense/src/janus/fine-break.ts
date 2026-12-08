@@ -44,7 +44,8 @@ type Span = { readonly start: number; readonly end: number };
  * regions, holds is its own region with its own breaks, and a type is no code.
  */
 export function fineSites(path: string, source: string, block: Span, functions: readonly Span[]): readonly FineSite[] {
-  const program = parseSync(path, source).program as unknown as Node;
+  const parsed = parseSync(path, source);
+  const program = parsed.program as unknown as Node;
   // The cut's function regions and this parse agree on every function, so it is always found.
   const fn = (functionAt(program, block.start, block.end) as Node | undefined)!;
   const nested = functions.filter(({ start, end }) => start > block.start && end <= block.end);
@@ -57,6 +58,12 @@ export function fineSites(path: string, source: string, block: Span, functions: 
   const place = (offset: number) => {
     const line = source.slice(0, offset).split('\n').length;
     return { line, column: offset - source.lastIndexOf('\n', offset - 1) };
+  };
+  // An operator's token after its left side, past any comment between that spells it.
+  const operatorAt = (op: string, from: number): number => {
+    let at = source.indexOf(op, from);
+    while (parsed.comments.some(({ start, end }) => at >= start && at < end)) at = source.indexOf(op, at + 1);
+    return at;
   };
   const add = (operator: FineOperator, at: number, change: string, node: Node, insert: (on: string) => Insertion[] | string) => {
     sites.push({ kind: 'fine', operator, ...place(at), change, start: node.start, end: node.end, switched: insert });
@@ -86,29 +93,29 @@ export function fineSites(path: string, source: string, block: Span, functions: 
       add('negated', test.start, 'condition negated', test, (on) => around(test.start, test.end, `(!(${on}) !== !(`, '))'));
     }
     if (node.type === 'UnaryExpression' && node.operator === '!') {
-      // The `!` itself becomes the switch, so text opening at the same offset for a wider break stays outside it.
+      // The `!` itself becomes the switch, so text opening at the same offset for a wider break stays outside it; on, it gives the operand itself.
       add('negated', node.start, '`!` dropped', node, (on) => [
-        { at: node.start, text: `(!(${on}) === !(`, side: 'open', start: node.start, end: node.end, cut: 1 },
-        { at: node.end, text: '))', side: 'close', start: node.start, end: node.end },
+        { at: node.start, text: `((v) => (${on}) ? v : !v)(`, side: 'open', start: node.start, end: node.end, cut: 1 },
+        { at: node.end, text: ')', side: 'close', start: node.start, end: node.end },
       ]);
     }
     if (node.type === 'BinaryExpression' && SWAPS[node.operator as string] !== undefined) {
       const { left, right } = node as unknown as { left: Node; right: Node };
       const op = node.operator as string;
-      const at = source.indexOf(op, left.end);
+      const at = operatorAt(op, left.end);
       add('swapped', at, `\`${op}\` → \`${SWAPS[op]}\``, node, (on) =>
         around(left.start, right.end, `((l, r) => (${on}) ? l ${SWAPS[op]} r : l ${op} r)(`, ')', { at, length: op.length, text: ',' }));
     }
     if (node.type === 'LogicalExpression' && LOGICAL[node.operator as string] !== undefined) {
       const { left, right } = node as unknown as { left: Node; right: Node };
       const op = node.operator as string;
-      const at = source.indexOf(op, left.end);
+      const at = operatorAt(op, left.end);
       add('swapped', at, `\`${op}\` → \`${LOGICAL[op]}\``, node, (on) =>
         suspends(right)
           ? 'its right side awaits or yields, which a switch cannot hold back'
           : around(left.start, right.end, `((l, r) => (${on}) ? l ${LOGICAL[op]} r() : l ${op} r())(`, '))', { at, length: op.length, text: ', () => (' }));
     }
-    if (node.type === 'Literal' && typeof node.value === 'number' && !(parent?.type === 'Property' && parent.key === node)) {
+    if (node.type === 'Literal' && typeof node.value === 'number' && !(parent?.type === 'Property' && parent.key === node && !parent.computed)) {
       const raw = source.slice(node.start, node.end);
       const bumped = String((node.value as number) + 1);
       add('bumped', node.start, `\`${raw}\` → \`${bumped}\``, node, (on) => around(node.start, node.end, `((${on}) ? ${bumped} : `, ')'));

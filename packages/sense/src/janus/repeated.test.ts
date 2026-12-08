@@ -79,6 +79,22 @@ describe('repeatedRun', () => {
     expect([runs(), repeating.seamed()]).toEqual([1, false]);
   });
 
+  it('says nothing of the seam when the run ends served nothing or is stopped quiet before its seam could say what it planned', async () => {
+    const unserved: RepeatRun = async () => ({ served: undefined });
+    const quiet: RepeatRun = async (_files, _deadline, { signal }) => {
+      await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+      return { served: { late: false, unread: [] } };
+    };
+    const seamOf = async (run: RepeatRun, dir: string) => {
+      const repeating = repeatedRun(run, join(root, dir), root, 'a.test.ts', breaks(), EXTREME, 4);
+      repeating.idle(50);
+      await repeating.judged(new Set(['one', 'two']));
+      return repeating.seamed();
+    };
+
+    expect([await seamOf(unserved, 'unserved'), await seamOf(quiet, 'quiet')]).toEqual([undefined, undefined]);
+  });
+
   it('starts the rest of the split once the first run ends when no watcher can be had, or the one it has fails, and judges as with one', async () => {
     for (const as of ['throws', 'errs'] as const) {
       watching.as = as;

@@ -81,6 +81,32 @@ describe('fineSites', () => {
     expect(changed.filter((each) => JSON.stringify(each) !== JSON.stringify(clean)).length).toBeGreaterThan(8);
   });
 
+  it('bumps a computed key\'s number and no written key\'s, swaps the operator and not its spelling in a comment beside it, and gives the operand itself when its `!` is dropped', () => {
+    const source = 'export function pick(a, b, items) {\n  return [{ [0]: a /* < */ < b, 1: 2 }, !items];\n}\n';
+    const functions = (sourceCut(source, 'pick.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('pick.js', source, functions[0]!, functions);
+    const switched = switchedText('pick.js', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const pick = (on: (id: number) => boolean) =>
+      (new Function('on', `${switched.text.replaceAll('export ', '')}\nreturn pick;`) as (on: (id: number) => boolean) => (a: number, b: number, items: number[]) => unknown)(on);
+    const at = (change: string) => sites.findIndex((site) => site.change === change);
+
+    expect(sites.map(({ line, column, change }) => `${line}:${column} ${change}`)).toEqual([
+      '2:13 property `0` removed',
+      '2:14 `0` → `1`',
+      '2:28 `<` → `<=`',
+      '2:33 property `1` removed',
+      '2:36 `2` → `3`',
+      '2:41 `!` dropped',
+    ]);
+    expect(switched.made.every((each) => each === true)).toBe(true);
+    expect(switched.text).toContain('/* < */');
+    expect(pick(() => false)(1, 1, [7])).toEqual([{ 0: false, 1: 2 }, false]);
+    // `[1]` is then written over by the key `1`.
+    expect(pick((id) => id === at('`0` → `1`'))(1, 1, [7])).toEqual([{ 1: 2 }, false]);
+    expect(pick((id) => id === at('`<` → `<=`'))(1, 1, [7])).toEqual([{ 0: true, 1: 2 }, false]);
+    expect(pick((id) => id === at('`!` dropped'))(1, 1, [7])).toEqual([{ 0: false, 1: 2 }, [7]]);
+  });
+
   it('nests a fine break inside a branch taken always whose condition it changes, so with every switch off the condition reads as written and the branch\'s switch alone takes it', () => {
     const source = 'export function step(n) {\n  if (n < 3) return n + 1;\n  return n;\n}\n';
     const blocks = sourceCut(source, 'step.js', 'presence')?.blocks ?? [];
