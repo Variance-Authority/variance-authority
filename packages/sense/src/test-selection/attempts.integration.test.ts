@@ -79,7 +79,7 @@ const runners: Readonly<Record<'vitest' | 'jest' | 'rstest', Runner>> = {
     },
     timed: false,
     skips: false,
-    beside: [beside[0]!, 'beside another asserts and ends first'],
+    beside: [`at once ${beside[0]!}`, 'at once asserts and ends first'],
     counted: { attempts: 'last', hooked: 'hooked fails in afterEach and then passes' },
   },
   rstest: {

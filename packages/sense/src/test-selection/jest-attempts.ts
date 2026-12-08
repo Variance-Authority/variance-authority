@@ -17,7 +17,8 @@ export interface JestAttempts {
   /**
    * The assertions that passed, of the last invocation, on one expect for the
    * whole file: read only when it passed, so a failed one is absent rather than
-   * short, and never for a case run at once, whose count is its neighbours' too.
+   * short, and never for a case declared concurrent, whose count the cases run
+   * beside it share.
    */
   readonly numPassingAsserts?: number;
   /** A `test.failing` case, which passes when an assertion fails, so its count is not read. */

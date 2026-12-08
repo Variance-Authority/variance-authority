@@ -25,6 +25,7 @@ import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
+import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
@@ -108,7 +109,7 @@ interface Entering extends Asked {
   predicted: Prediction | undefined;
 }
 
-/** An asked test, the regions it entered, and how many assertions its record counts. */
+/** An asked test, the regions it entered, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
 type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
 
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
@@ -137,28 +138,28 @@ interface Plan {
  * while what each of them read holds.
  * Refused when the record names no such test, or more than one suite recorded
  * it or the file; when it holds no region they entered; when the configuration
- * names a cache root the runs would record into; when the command cannot start;
- * when no asked test ends with nothing broken; and when a test still passes
- * with a file it entered made to throw as it loads.
+ * names a cache root the runs would record into; and, with a region left to
+ * break, when the command cannot start, when no asked test ends with nothing
+ * broken, and when a test still passes with a file it entered made to throw as
+ * it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
-  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)));
+  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)), (last) => policy.predicted(last) !== undefined);
   if ('refused' in asked) return asked;
   const { left } = asked;
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
   const uncounted = new Set<string>();
   const files = new Map<string, Promise<string | undefined>>();
-  for (const { test, regions, last } of asked.tests) {
+  for (const { test, regions, last, read } of asked.tests) {
     if (policy.uncounted(last)) uncounted.add(test.name);
     // A prediction is the record's answer, so it holds only while every file the test read does.
     const answers = policy.predicted(last);
-    const read = answers === undefined ? undefined : readBy(root, file, test);
-    const predicted = read !== undefined && (await readsHold(root, read, files)) ? answers : undefined;
+    const predicted = answers !== undefined && read !== undefined && (await readsHold(root, read, files)) ? answers : undefined;
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
@@ -379,21 +380,22 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
 }
 
 /**
- * The asked tests with the regions each entered: the one named, refused as
+ * The asked tests with the regions each entered, and what each read where
+ * `reads` asks for it from its last attempt: the one named, refused as
  * `enteredRegions` refuses it, or every test the recording holds for the file,
  * a test it refuses left out with why, and refused with each why when it
  * leaves them all out.
  */
-function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
+function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>, reads: (last: RecordedAttempt | undefined) => boolean): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, [name], broken)[0]!;
+    const entered = enteredRegions(root, file, [name], broken, reads)[0]!;
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
   const tests: AskedTest[] = [];
   const left: string[] = [];
-  enteredRegions(root, file, names, broken).forEach((entered, at) => {
+  enteredRegions(root, file, names, broken, reads).forEach((entered, at) => {
     if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
     else tests.push(entered);
   });

@@ -164,6 +164,9 @@ function openCaseScopes(): void {
 /** A case whose body is already enclosed, so the second route leaves it alone. */
 const bracketed = new WeakSet<CaseBody>();
 
+/** The full name of the case each enclosed body runs for, as `test_fn_start` hands the case over: see `scopeCase`. */
+const runnerNames = new WeakMap<CaseBody, string>();
+
 /** A describe block as jest-circus holds it: its name and the block it nests in. */
 interface CircusBlock {
   readonly name: string;
@@ -308,7 +311,7 @@ function bracketEveryCase(nextId: () => string): void {
       attempting = false;
       attempt('leave');
     }
-    // Jest's count of a case run at once is its neighbours' too, so the reporter is told to leave it unread.
+    // Jest counts a case declared concurrent on the one `expect` the cases beside it share, so the reporter is told to leave its count unread.
     if (event.name === 'test_done' && event.test?.concurrent === true) concurrent.add(fullName(event.test));
     if (event.name !== 'test_fn_start') return;
     const held = event.test;
@@ -316,8 +319,9 @@ function bracketEveryCase(nextId: () => string): void {
     // As jest-circus resolves it, for which a timeout of 0 is no timeout given.
     heldTo = held.timeout || state.testTimeout;
     const body = held.fn;
-    if (typeof body !== 'function' || bracketed.has(body as CaseBody)) return;
-    held.fn = scopeCase(body as CaseBody, held.name, nextId);
+    if (typeof body !== 'function') return;
+    if (!bracketed.has(body as CaseBody)) held.fn = scopeCase(body as CaseBody, held.name, nextId);
+    runnerNames.set(held.fn as CaseBody, fullName(held));
   });
 }
 
@@ -422,9 +426,11 @@ let heldTo: number | undefined;
  *
  * The name is the one the runner resolved — `describe > case`, with whatever a
  * table substituted into it — because that is the coordinate a reader
- * recognises a case by, and the declared name is kept as the fallback for the
- * one case that cannot be asked: `test.concurrent` starts its body outside the
- * runner's own bracket, so the state it would read there is somebody else's.
+ * recognises a case by. It is read from the case `test_fn_start` hands over,
+ * since Jest's `currentTestName` is one for every case of the file, and names
+ * another case by the time a `test.concurrent` body starts beside it. Where no
+ * event handed the case over, `currentTestName` answers when it ends with the
+ * declared name, and the declared name otherwise.
  * The id beside it is positional and exists only to tell two cases of one name
  * apart. It is taken when the case first runs and kept for its retries, which
  * are the same case.
@@ -442,9 +448,9 @@ function scopeCase(body: CaseBody, declared: unknown, nextId: () => string): Cas
     if (enclosingCase > 0) return body.apply(this, args);
     id ??= nextId();
     const { currentTestName: running, testPath } = expect.getState();
-    const name = typeof declared === 'string' && typeof running === 'string' && running.endsWith(declared)
+    const name = runnerNames.get(run) ?? (typeof declared === 'string' && typeof running === 'string' && running.endsWith(declared)
       ? running
-      : String(declared);
+      : String(declared));
     enclosingCase += 1;
     try {
       return scope.enter(caseOwner.packCase(testPath ?? '', name, id, project, heldTo), () => body.apply(this, args));

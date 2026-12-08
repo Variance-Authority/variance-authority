@@ -32,7 +32,7 @@ describe('the attempts Jest reports', () => {
     expect(jestAttempts({ status: 'passed', invocations: 1, numPassingAsserts: 0, failing: true }, false)![0]!.assertions).toBeUndefined();
   });
 
-  it('count none of a case run at once, whose count is its neighbours\' too', () => {
+  it('count none of a case declared concurrent, whose count the cases beside it share', () => {
     expect(jestAttempts({ status: 'passed', invocations: 1, numPassingAsserts: 2 }, true)![0]!.assertions).toBeUndefined();
   });
 
