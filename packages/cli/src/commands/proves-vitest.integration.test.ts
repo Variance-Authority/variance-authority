@@ -173,6 +173,12 @@ describe('variance proves under Vitest', () => {
     try {
       await writeFile(at, quiet);
       await promisify(execFile)(vitest[0], [...vitest.slice(1), `${fixture}/test/stale.case.ts`], { cwd: repository });
+      // Recorded and unchanged, the region is predicted and the ask runs nothing.
+      expect(rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts')).slice(0, 3)).toEqual([
+        'test/stale.case.ts  in src/quiet.ts  1 test, 1 region, 0 runs',
+        '',
+        '  src/quiet.ts:2  function unchecked  predicted: unnoticed by assertion; a crash may still notice',
+      ]);
       await writeFile(at, quiet.replace("import { it }", "import { expect, it }").replace('  unchecked(1);', '  expect(unchecked(1)).toBe(0);'));
 
       const answer = rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts'));
