@@ -215,12 +215,9 @@ impl Keep<'_> {
         if let Some((_, setting)) = settings.iter().find(|(same, _)| !same) {
             return Stands::Not(format!("{setting} is not the one the last fold read"));
         }
-        // While no file git reads its configuration from moved, no setting did, and git is not asked.
-        if !inputs.configs.as_ref().is_some_and(|configs| publication_inputs::all_hold(self.checkout, configs)) {
-            let Some((now, _)) = crate::orient_map_inputs::Attributes::of(self.checkout, self.root) else { return Stands::Not("git did not say what it reads attributes under".to_owned()) };
-            if let Some(why) = inputs.marked_otherwise(&now) {
-                return Stands::Not(why);
-            }
+        let Some((now, _)) = crate::orient_map_inputs::Attributes::of(self.checkout, self.root) else { return Stands::Not("git did not say what it reads attributes under".to_owned()) };
+        if let Some(why) = inputs.marked_otherwise(&now) {
+            return Stands::Not(why);
         }
         if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
             return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));

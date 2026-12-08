@@ -240,22 +240,6 @@ fn a_configuration_rewritten_without_a_setting_attributes_are_read_under_keeps_t
 }
 
 #[test]
-fn a_keep_whose_configuration_stands_asks_git_nothing_of_it() {
-    let (_fixture, root, index) = indexed("config-stands");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "-A"]);
-    let scanned = crate::git_tree(root.clone()).unwrap();
-    carried(&scanned, &root, &index).unwrap().unwrap();
-    let asked = crate::held_listing::asked();
-    let kept = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(kept.kept, "{}", kept.line);
-    assert_eq!(crate::held_listing::asked(), asked, "no configuration file moved, so no setting did");
-    git(&root, &["config", "branch.probe.remote", "origin"]);
-    let again = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(again.kept && crate::held_listing::asked() > asked, "a configuration that moved is asked what it sets: {}", again.line);
-}
-
-#[test]
 fn a_setting_named_with_no_value_and_one_set_to_nothing_are_two_settings() {
     let (_fixture, root, index) = indexed("config-bare");
     git(&root, &["init", "-q"]);

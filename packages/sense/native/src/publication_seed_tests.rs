@@ -39,7 +39,7 @@ fn basis(checkout: &Path, alike: bool, settings: Settings) -> Vec<u8> {
         Settings::Unnoted => None,
     };
     let inputs = crate::orient_map_inputs::Inputs {
-        env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, settings, configs: None, packages: Some(Vec::new()),
+        env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, settings, packages: Some(Vec::new()),
     };
     let basis = crate::orient_map_head::Basis {
         index: String::new(), inputs: Some(inputs), manifests: None, tracked: None, unlisted: Vec::new(), base: None, rows: Vec::new(),

@@ -10,7 +10,7 @@ use crate::compact::Layer;
 use crate::emitted::{Emitted, Listing};
 use crate::package_graph::Crossing;
 use crate::package_owners::{owners, shown, NO_OWNER};
-use crate::publication_inputs::{Input, Look, Seen};
+use crate::publication_inputs::{Look, Seen};
 use serde::{Deserialize, Serialize};
 use crate::resolve::{Resolvers, Tsconfig};
 
@@ -127,15 +127,9 @@ impl<'a> Notes<'a> {
     /// `None` when nothing is noted or git did not answer.
     pub(crate) fn attributes(&self, root: &str) -> Option<Attributes> {
         let seen = self.seen.as_ref()?;
-        let (asked, files) = Attributes::of(self.checkout, root)?;
-        // Stamped before git is asked again, so a configuration rewritten between the two is a miss, never a keep.
-        let mut stamps: Vec<Input> = asked.configs.iter().map(|config| Input { path: config.to_string_lossy().into_owned(), state: crate::publication_inputs::observed(config) }).collect();
-        let (attributes, _) = Attributes::of(self.checkout, root)?;
-        if attributes.settings != asked.settings || attributes.configs != asked.configs {
-            stamps.iter_mut().for_each(|stamp| stamp.state = crate::publication_inputs::State::Unknown);
-        }
+        let (attributes, files) = Attributes::of(self.checkout, root)?;
         files.iter().for_each(|file| seen.disk(file, Look::Whole));
-        Some(Attributes { stamps, ..attributes })
+        Some(attributes)
     }
 
     /// What was noted, as the inputs a keep checks: the `attributes` sources
@@ -144,10 +138,10 @@ impl<'a> Notes<'a> {
     /// vouched for, which no `attributes` says.
     pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String, mut packages: Vec<Reads>) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
-        let Attributes { sources, settings, stamps, .. } = attributes?;
+        let Attributes { sources, settings } = attributes?;
         let (disk, _) = seen.taken(self.checkout);
         packages.par_sort_unstable_by(|a, b| crate::order::code_unit(&a.directory, &b.directory));
-        Some(Inputs { env, tsconfig, disk, attributes: sources, settings: Some(settings), configs: Some(stamps), packages: Some(packages) })
+        Some(Inputs { env, tsconfig, disk, attributes: sources, settings: Some(settings), packages: Some(packages) })
     }
 }
 
@@ -157,18 +151,14 @@ pub(crate) struct Attributes {
     pub(crate) sources: Vec<String>,
     /// The settings it reads them under (`Inputs::settings`).
     pub(crate) settings: Vec<(String, Option<String>)>,
-    /// The files it reads `settings` from (`held_listing::AttributeInputs`).
-    pub(crate) configs: Vec<std::path::PathBuf>,
-    /// Those files as they lay before git was asked what they set, when noted (`Inputs::configs`).
-    pub(crate) stamps: Vec<Input>,
 }
 
 impl Attributes {
     /// What git in the checkout at `root`, whose top is `checkout`, reads the marks under, and the files it reads
     /// them from as they lie (`held_listing::attribute_inputs`); `None` when git did not answer.
     pub(crate) fn of(checkout: &Path, root: &str) -> Option<(Self, Vec<std::path::PathBuf>)> {
-        let crate::held_listing::AttributeInputs { files, settings, configs } = crate::held_listing::attribute_inputs(root)?;
-        Some((Attributes { sources: crate::held_listing::attribute_sources(checkout, &files), settings, configs, stamps: Vec::new() }, files))
+        let crate::held_listing::AttributeInputs { files, settings } = crate::held_listing::attribute_inputs(root)?;
+        Some((Attributes { sources: crate::held_listing::attribute_sources(checkout, &files), settings }, files))
     }
 }
 
@@ -189,10 +179,6 @@ pub(crate) struct Inputs {
     /// `None` in a basis that noted the configuration files' bytes instead.
     #[serde(default)]
     pub(crate) settings: Option<Vec<(String, Option<String>)>>,
-    /// The files git read `settings` from, stamped before it was asked: while every one holds, so do the
-    /// settings, and a keep asks git nothing of them. `None` in a basis that did not stamp them.
-    #[serde(default)]
-    pub(crate) configs: Option<Vec<crate::publication_inputs::Input>>,
     /// What each package's entries read, in code-unit order of directory;
     /// `None` in a basis that noted the reads of every package as one.
     #[serde(default)]
