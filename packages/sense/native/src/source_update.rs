@@ -265,8 +265,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     };
     let recording = crate::stages::start("records", &crate::stages::NONE);
     // The runs, opened in place: every parse this update writes is copied from them.
-    // Each is its own slice of the mapped file, so they are opened, and checked, across the cores.
-    let opened: Vec<Layer> = runs.runs().into_par_iter().map(Layer::open).collect::<Result<_, _>>().map_err(fail)?;
+    let opened = crate::compact::opened(&runs.runs(), "parse run").map_err(fail)?;
 
     // Records: what the walk built and the index does not already say, and what nothing reaches.
     let mut puts: Vec<(&str, &Indexed)> = Vec::new();
