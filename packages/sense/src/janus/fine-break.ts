@@ -123,7 +123,7 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     if (node.type === 'ExpressionStatement' && called(node.expression as Node)) {
       add('callRemoved', node.start, 'call removed', node, (on) => around(node.start, node.end, `{if (!(${on})) {`, '}}'));
     }
-    if (parent?.type === 'ObjectExpression' && node.type === 'Property' && node.kind === 'init' && !node.method && named(node.key as Node) !== '__proto__') {
+    if (parent?.type === 'ObjectExpression' && node.type === 'Property' && node.kind === 'init' && !node.method && !(named(node.key as Node) === '__proto__' && !node.computed && !node.shorthand)) {
       add('propertyRemoved', node.start, `property \`${short(source.slice((node.key as Node).start, (node.key as Node).end))}\` removed`, node, (on) =>
         around(node.start, node.end, `...((${on}) ? {} : {`, '})'));
     }
@@ -142,9 +142,10 @@ function unwrapped(node: Node): Node {
   return node.type === 'ParenthesizedExpression' ? unwrapped(node.expression as Node) : node;
 }
 
-/** Whether a statement's expression is a call: awaited, chained or bare. */
+/** Whether a statement's expression is a call: awaited, chained, typed or bare. */
 function called(expression: Node): boolean {
   const inner = unwrapped(expression);
+  if (TYPED.has(inner.type)) return called(inner.expression as Node);
   if (inner.type === 'AwaitExpression') return called(inner.argument as Node);
   if (inner.type === 'ChainExpression') return called(inner.expression as Node);
   return inner.type === 'CallExpression';

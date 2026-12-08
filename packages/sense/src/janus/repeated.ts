@@ -183,10 +183,11 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
         if (said[at]?.idled !== true) return;
         const lines = said[at].lines;
         const ended = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
+        // A case the run never began is left as unjudged as the one it hung on.
+        for (const name of shard.keys()) stalled.cases.add(name);
         for (const line of lines) {
           if (!('begun' in line) || !shard.has(line.name) || ended.has(`${line.name}\0${line.break}`)) continue;
           stalled.breaks.add(line.break);
-          stalled.cases.add(line.name);
         }
       });
       return stalled;

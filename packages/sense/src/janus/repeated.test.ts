@@ -207,6 +207,30 @@ describe('repeatedRun', () => {
     expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['failed', undefined, [1], 2]);
   });
 
+  it('judges in another pass the breaks of a case a quiet run never began, beside the case it hung on', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      passes += 1;
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const write = (lines: object[]) => appendFileSync(join(out, `${passes}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      // The first pass hangs on `one`'s break before `two` begins; the second is given `two` alone.
+      if (passes === 1) {
+        write([{ planned: 2 }, { name: 'one', repeat: 0, hit: cases.one, failed: false }, { name: 'one', repeat: 1, break: cases.one![0], begun: true }]);
+        await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+      } else {
+        const ids = cases.two!;
+        write([{ planned: 1 }, { name: 'two', repeat: 0, hit: ids, failed: false }, { name: 'two', repeat: 1, break: ids[0], begun: true }]);
+        write([{ name: 'two', repeat: 1, break: ids[0], reached: true, failed: true, message: 'broke' }, { name: 'two', repeat: 2, control: true, hit: ids, failed: false }]);
+      }
+      return { served: { late: false, unread: [] } };
+    };
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 1);
+    repeating.idle(50);
+    const ends = await repeating.judged(new Set(['one', 'two']));
+
+    expect([ends[0]?.get('one')?.verdict, ends[1]?.get('two')?.verdict, passes]).toEqual(['hung', 'failed', 2]);
+  });
+
   it('starts no other pass when the only break a quiet run left unjudged is the one it hung on', async () => {
     let passes = 0;
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {

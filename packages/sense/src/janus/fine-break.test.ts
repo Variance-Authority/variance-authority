@@ -107,6 +107,28 @@ describe('fineSites', () => {
     expect(pick((id) => id === at('`!` dropped'))(1, 1, [7])).toEqual([{ 0: false, 1: 2 }, [7]]);
   });
 
+  it('removes a property named `__proto__` only where it defines one, computed or shorthand, and never where it sets the prototype', () => {
+    const source = "export function make(a, __proto__) {\n  return [{ __proto__: a }, { ['__proto__']: a }, { __proto__ }];\n}\n";
+    const functions = (sourceCut(source, 'make.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(fineSites('make.js', source, functions[0]!, functions).map(({ line, column, change }) => `${line}:${column} ${change}`)).toEqual([
+      "2:31 property `'__proto__'` removed",
+      '2:53 property `__proto__` removed',
+    ]);
+  });
+
+  it('removes a call statement whose call a type wraps', () => {
+    const source = 'export function go(run: () => void) {\n  run() as void;\n  run()!;\n  run() satisfies void;\n  <void>run();\n}\n';
+    const functions = (sourceCut(source, 'go.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(fineSites('go.ts', source, functions[0]!, functions).map(({ line, change }) => `${line} ${change}`)).toEqual([
+      '2 call removed',
+      '3 call removed',
+      '4 call removed',
+      '5 call removed',
+    ]);
+  });
+
   it('nests a fine break inside a branch taken always whose condition it changes, so with every switch off the condition reads as written and the branch\'s switch alone takes it', () => {
     const source = 'export function step(n) {\n  if (n < 3) return n + 1;\n  return n;\n}\n';
     const blocks = sourceCut(source, 'step.js', 'presence')?.blocks ?? [];
