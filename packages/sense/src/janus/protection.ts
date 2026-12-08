@@ -27,7 +27,7 @@ import type { NativeJourneyCase } from '../native-journeys.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests } from './asked-tests.js';
-import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
+import { enteredThrows, switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
@@ -101,8 +101,8 @@ export interface ProtectionAsk {
   readonly policy: ExtremePolicy;
 }
 
-/** What the canary appends to a file: a throw as it loads, which any test that imports the file fails on. */
-const CANARY = "throw new Error('variance proves: canary');";
+/** What the canary throws where a judged test enters the file: a failure inside the test's own run, which any test whose failures reach the record stops on. */
+const CANARY = 'variance proves: canary';
 
 /** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. The runs that repeat cases are split as wide. */
 const CONCURRENCY = 4;
@@ -144,7 +144,7 @@ interface Plan {
  * to break, when the configuration names a cache root the runs would record
  * into, on Windows, when the command cannot start, when no asked test ends with
  * nothing broken, and when a test still passes with a file it entered made to
- * throw as it loads.
+ * throw where it entered it.
  */
 export async function protectionOf({ root, file: asking, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
@@ -388,11 +388,12 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
 
 /**
  * What the canary says: the file the most judged tests entered is made to
- * throw as it loads, and a run where one of them survives that, by the
- * policy's verdict, refuses every break, since that test or its runner keeps a failure
- * from its record. A canary that could not start, no process read, or one
- * still running at its deadline, or whose run left no record of a test's end,
- * says nothing either way: the breaks run, and why it said nothing is returned
+ * throw at each region of it a planned break stands in, as it is entered, and
+ * a run where one of them survives that, by the policy's verdict, refuses
+ * every break, since that test or its runner keeps a failure from its record.
+ * A canary whose text does not parse, one that could not start, no process
+ * read, or one still running at its deadline, or whose run left no record of
+ * a test's end, says nothing either way: the breaks run, and why it said nothing is returned
  * for the answer to name. Undefined when it vouched for the record: every
  * test it judged stopped.
  */
@@ -405,7 +406,10 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
   }
   // Every judged test entered a planned break's file: the judged are drawn from the planned rows.
   const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
-  const { served, cache } = await ran({ [chosen.cut.path]: `${chosen.cut.source}\n${CANARY}\n` }, deadline);
+  // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run.
+  const thrown = enteredThrows(chosen.cut.path, chosen.cut.source, planned.filter(({ cut }) => cut.path === chosen.cut.path).map(({ block }) => block), CANARY);
+  if ('reason' in thrown) return thrown.reason;
+  const { served, cache } = await ran({ [chosen.cut.path]: thrown.text }, deadline);
   try {
     if (served === undefined) return 'the command could not be started';
     if (served.late) return 'its run was still going at the deadline';
@@ -418,7 +422,7 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
       const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
       return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
     }
-    return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };
+    return { refused: `with ${chosen.module} made to throw where they entered it, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when the code they run throws` };
   } finally {
     await rm(cache, { recursive: true, force: true });
   }

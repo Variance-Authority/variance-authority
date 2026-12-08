@@ -104,6 +104,18 @@ describe('variance proves under Vitest', () => {
 
     expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  verified: 0/1 proven; survived: remembers its first call and doubles without reading it');
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 2 runs');
+    // The canary throws where the case enters the file, inside the case's own run, which stops it: its survivor is vouched for.
+    expect(answer.filter((line) => line.startsWith('The canary'))).toEqual([]);
+  }, 300_000);
+
+  it('refuses every break when a case catches what the code it calls throws, and passes all the same', async () => {
+    const asked = runProves(
+      { command: 'proves', file: `${fixture}/test/caught.case.ts`, source: `${fixture}/src/caught.ts`, run: [...vitest, `${fixture}/test/caught.case.ts`] },
+      { out: () => undefined },
+      repository,
+    );
+
+    await expect(asked).rejects.toThrow(`with ${fixture}/src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping`);
   }, 300_000);
 
   it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {

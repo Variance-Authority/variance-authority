@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText, switchedText, type RegionOperator } from './break-text.js';
+import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
 /** One file whose regions hold a function of each body, a branch with an else, and a handler. */
@@ -107,5 +107,40 @@ describe('switchedText', () => {
     const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped')))!;
 
     expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }]).made).toEqual([true]);
+  });
+});
+
+describe('enteredThrows', () => {
+  // A break is planned only in a region of a kind the policy breaks.
+  const spans = (sourceCut(SOURCE, 'switched.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
+  const thrown = (text: string): unknown[] => outcomes(text, () => false).map((each) => ((each as { thrown?: string }).thrown === 'canary' ? 'canary' : each));
+
+  it('loads as written and inserts no line, with every kind of region made to throw', () => {
+    const made = enteredThrows('switched.js', SOURCE, spans, 'canary');
+    if ('reason' in made) throw new Error(made.reason);
+
+    expect([new Set(spans.map(({ kind }) => kind)), made.text.split('\n').length]).toEqual([new Set(['function', 'continuation', 'branch', 'handler']), SOURCE.split('\n').length]);
+    expect(thrown(made.text)).toEqual(outcomes(SOURCE, () => false).map(() => 'canary'));
+  });
+
+  it.each(spans.filter(({ kind }) => kind !== 'function').map((span) => [`${span.kind} at ${span.start}`, span] as const))(
+    'throws once the code enters the region, and runs as written where it does not: %s',
+    (_title, span) => {
+      const made = enteredThrows('switched.js', SOURCE, [span], 'canary');
+      if ('reason' in made) throw new Error(made.reason);
+      const before = outcomes(SOURCE, () => false);
+      const after = thrown(made.text);
+
+      expect(after).toContain('canary');
+      expect(after.filter((each) => each !== 'canary')).toEqual(before.filter((_each, at) => after[at] !== 'canary'));
+    },
+  );
+
+  it('throws as an unbraced branch is entered', () => {
+    const source = ['export function sign(n) {', '  if (n < 0) return -1;', '  return 1;', '}', ''].join('\n');
+    const branch = (sourceCut(source, 'sign.js', 'presence')?.blocks ?? []).find(({ kind }) => kind === 'branch')!;
+    const made = enteredThrows('sign.js', source, [branch], 'canary');
+
+    expect('text' in made && made.text.split('\n')[1]).toBe('  if (n < 0) { throw new Error("canary"); return -1; }');
   });
 });
