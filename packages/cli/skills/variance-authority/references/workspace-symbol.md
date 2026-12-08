@@ -70,6 +70,10 @@ that passes it on exports without declaring, is said after it. A name a file
 declares and does not export, at its top level or inside a function, is answered
 from the source index, as below, after any export of the same name in another
 file; one inside a function is answered with the function that holds it. A
+Rust item written in a macro call's arguments where an item may stand, as
+`self_cell!` and `thread_local!` take one, is declared on its own line, with the
+doc written above it inside the call; only arguments that parse as Rust items
+count, so a name a macro builds from its tokens, as `paste!` does, is not. A
 top-level name a file destructures out of a value, whatever the value is, or
 sets to a whole module with `const x = require('m')`, is kind `[binding]`:
 unless the file exports it, the file binds the name and does not declare it.

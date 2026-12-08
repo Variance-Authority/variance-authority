@@ -7,11 +7,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use tree_sitter::{Node, Tree};
+use tree_sitter::{Node, Range, Tree};
 
 use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
+use crate::grammar::{self, Grammar};
 use crate::harvest::SourceSymbol;
 
 struct Gathering {
@@ -62,6 +63,10 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &m
     let children = named_children(node);
     for at in 0..children.len() {
         let node = children[at];
+        if let Some(written) = written_in(node, source) {
+            declared_in(written.root_node(), source, prefix, open, held);
+            continue;
+        }
         let Some(name) = (match node.rust_kind() {
             "mod_item" | "macro_definition" => node.child_by_field_name("name").map(|name| text_of(name, source).to_string()),
             _ => named(node, source),
@@ -89,6 +94,34 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &m
             declared_in(body, source, &path, open && shared, held);
         }
     }
+}
+
+/// The items a macro call written in an item's place writes, parsed from its
+/// arguments as if nothing else were written, each keeping its line in the
+/// file: `self_cell!( … struct Opened … )`, `thread_local! { static … }`. A
+/// macro may take any tokens and expand them to anything, so only arguments
+/// that parse cleanly as Rust count, and a call such as `paste!` that reshapes
+/// its tokens writes nothing here.
+pub(super) fn written_in(node: Node, source: &str) -> Option<Tree> {
+    let call = match node.rust_kind() {
+        "macro_invocation" => node,
+        "expression_statement" => node.named_child(0).filter(|call| call.rust_kind() == "macro_invocation")?,
+        _ => return None,
+    };
+    let tokens = named_children(call).into_iter().find(|child| child.rust_kind() == "token_tree")?;
+    let (open, close) = (tokens.child(0)?, tokens.child(tokens.child_count().checked_sub(1)?)?);
+    if open.end_byte() >= close.start_byte() {
+        return None;
+    }
+    let range = Range {
+        start_byte: open.end_byte(),
+        end_byte: close.start_byte(),
+        start_point: open.end_position(),
+        end_point: close.start_position(),
+    };
+    let written = grammar::parse_within(Grammar::Rust, source, range)?;
+    let root = written.root_node();
+    (!root.has_error() && named_children(root).iter().any(|item| kind_of(item.rust_kind()).is_some())).then_some(written)
 }
 
 /// What rustdoc attaches a doc across: an attribute, and a plain comment, which
@@ -262,6 +295,20 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 if !top {
                     continue;
                 }
+                if let Some(written) = written_in(*child, source) {
+                    for item in named_children(written.root_node()) {
+                        if let Some(name) = named(item, source).filter(|_| published(item, source)) {
+                            held.exports.push(Export {
+                                exported: Some(name.clone()),
+                                local: Some(name),
+                                type_only: false,
+                                line: line_of(item),
+                                ..Export::default()
+                            });
+                        }
+                    }
+                    continue;
+                }
                 if let Some(name) = named(*child, source) {
                     if published(*child, source) {
                         held.exports.push(Export {
@@ -403,3 +450,7 @@ fn unquoted(text: &str) -> String {
     };
     rest.strip_suffix('"').unwrap_or(rest).to_string()
 }
+
+#[cfg(test)]
+#[path = "rust_tests.rs"]
+mod tests;

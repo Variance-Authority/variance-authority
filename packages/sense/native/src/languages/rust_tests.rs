@@ -1,0 +1,69 @@
+//! What a Rust file declares, as `ask symbol` finds it.
+
+use super::declarations;
+use crate::grammar::{self, Grammar};
+
+fn declared(text: &str) -> Vec<(String, &'static str, u32, Option<String>)> {
+    let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+    declarations(&tree, text)
+        .into_iter()
+        .map(|symbol| (symbol.name, symbol.kind, symbol.line, symbol.doc.map(|doc| text[doc.start as usize..doc.end as usize].to_owned())))
+        .collect()
+}
+
+fn one(name: &str, kind: &'static str, line: u32, doc: Option<&str>) -> (String, &'static str, u32, Option<String>) {
+    (name.to_owned(), kind, line, doc.map(str::to_owned))
+}
+
+#[test]
+fn an_item_written_in_a_macro_call_at_item_level_is_declared_with_its_doc() {
+    let found = declared(concat!(
+        "self_cell::self_cell!(\n",
+        "    /// The bytes and what borrows them.\n",
+        "    pub(crate) struct Opened {\n",
+        "        owner: Vec<u8>,\n",
+        "        #[covariant]\n",
+        "        dependent: Borrowed,\n",
+        "    }\n",
+        ");\n",
+        "thread_local! {\n",
+        "    static SCRATCH: Cell<u32> = const { Cell::new(0) };\n",
+        "}\n",
+        "mod inner {\n",
+        "    thread_local! { static DEEP: u32 = 0; }\n",
+        "}\n",
+        "fn plain() {}\n",
+    ));
+    assert_eq!(found, vec![
+        one("Opened", "struct", 3, Some("/// The bytes and what borrows them.")),
+        one("SCRATCH", "static", 10, None),
+        one("inner", "module", 12, None),
+        one("inner::DEEP", "static", 13, None),
+        one("plain", "function", 15, None),
+    ]);
+}
+
+#[test]
+fn a_macro_call_whose_arguments_are_no_items_declares_nothing() {
+    let found = declared("println!(\"{}\", 1);\nmy_macro!(a => b, c);\nfn plain() {}\n");
+    assert_eq!(found, vec![one("plain", "function", 3, None)]);
+}
+
+#[test]
+fn a_pub_item_written_in_a_macro_call_is_exported() {
+    let text = concat!(
+        "self_cell::self_cell!(\n",
+        "    pub(crate) struct Opened {\n",
+        "        owner: Vec<u8>,\n",
+        "        #[covariant]\n",
+        "        dependent: Borrowed,\n",
+        "    }\n",
+        ");\n",
+        "thread_local! { static HIDDEN: u32 = 0; }\n",
+        "pub struct Plain;\n",
+    );
+    let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+    let exported: Vec<(Option<String>, u32)> =
+        super::read(text, &tree).exports.unwrap_or_default().into_iter().map(|export| (export.exported, export.line)).collect();
+    assert_eq!(exported, vec![(Some("Opened".to_owned()), 2), (Some("Plain".to_owned()), 9)]);
+}

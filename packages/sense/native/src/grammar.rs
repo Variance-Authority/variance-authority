@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use tree_sitter::{Language, Node, Parser, Tree};
+use tree_sitter::{Language, Node, Parser, Range, Tree};
 
 /// Every language read through tree-sitter here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,5 +89,14 @@ impl Kinds {
 pub fn parse(grammar: Grammar, source: &str) -> Option<Tree> {
     let mut parser = Parser::new();
     parser.set_language(&grammar.language()).ok()?;
+    parser.parse(source, None)
+}
+
+/// Parse only the bytes of `source` that `range` covers, as if nothing else
+/// were written, each node keeping its offset and line in the whole of `source`.
+pub fn parse_within(grammar: Grammar, source: &str, range: Range) -> Option<Tree> {
+    let mut parser = Parser::new();
+    parser.set_language(&grammar.language()).ok()?;
+    parser.set_included_ranges(&[range]).ok()?;
     parser.parse(source, None)
 }
