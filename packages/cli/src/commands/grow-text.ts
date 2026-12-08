@@ -15,6 +15,7 @@ import { OperatorError } from '../exit.js';
 import { addedSince, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
+import { valuesText } from './grow-values-text.js';
 
 /** Say the answer as asked. */
 export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
@@ -83,6 +84,7 @@ function growText(answer: Grow): readonly string[] {
     lines.push('', 'Tests:');
     for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
+  if (answer.values !== undefined && answer.values.length > 0) lines.push('', ...valuesText(answer.values));
   if (answer.unrecorded.length > 0) {
     // Bounded by the files asked, so every one is named.
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);

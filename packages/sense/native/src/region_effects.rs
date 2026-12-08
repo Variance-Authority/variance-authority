@@ -36,7 +36,7 @@ use oxc_ast::ast::*;
 use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
-use oxc_semantic::{AstNodes, NodeId, Scoping, SemanticBuilder};
+use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
@@ -81,7 +81,14 @@ enum Site {
 }
 
 pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec<RegionEffects>> {
-    // Only a file the instrument reads in a dialect of its own: another language's regions are another cut's.
+    parsed(source, file, |blocks, program, semantic, at16| effects(blocks, program, semantic, at16, own))
+}
+
+/// A module's text as each reader of its functions takes it: its regions, its program, its semantic, and the UTF-16
+/// offset of a byte offset, since block offsets are UTF-16 code units and the parse's are bytes. None for a file in
+/// no dialect the instrument reads, since another language's regions are another cut's, or one that does not parse.
+/// Each reader walks the program for its own question; this is what they share before it.
+pub(crate) fn parsed<T>(source: &str, file: &str, read: impl for<'a> FnOnce(&[Block], &Program<'a>, &Semantic<'a>, &dyn Fn(u32) -> u32) -> T) -> Option<T> {
     let source_type = dialect(file)?;
     let blocks = cut(source, file, false)?.blocks;
     let allocator = Allocator::default();
@@ -90,13 +97,19 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
         return None;
     }
     let built = SemanticBuilder::new().with_build_nodes(true).build(&parsed.program);
-    let (scoping, nodes) = (built.semantic.scoping(), built.semantic.nodes());
-    let handed = handed_imports(&parsed.program, own);
-    let exported = exported_symbols(&parsed.program, scoping);
+    let table = (!source.is_ascii()).then(|| Utf16::new(source));
+    let at16 = |at: u32| table.as_ref().map_or(at, |table| table.at(at));
+    Some(read(&blocks, &parsed.program, &built.semantic, &at16))
+}
+
+fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn Fn(u32) -> u32, own: &[String]) -> Vec<RegionEffects> {
+    let (scoping, nodes) = (semantic.scoping(), semantic.nodes());
+    let handed = handed_imports(program, own);
+    let exported = exported_symbols(program, scoping);
     let mut visit = Sites {
         scoping, nodes, handed: &handed, handing: 0, sites: Vec::new(), written: Vec::new(), kept: Vec::new(), functions: Vec::new(), returning: HashSet::new(),
     };
-    visit.visit_program(&parsed.program);
+    visit.visit_program(program);
 
     // A read kept in a local is handed on when the local is handed to a call a story records.
     let handed_on: HashSet<u32> = visit.kept.iter().filter(|(_, local)| visit.handed_on(*local)).map(|(at, _)| *at).collect();
@@ -118,27 +131,34 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
     };
     let unseen: HashMap<SymbolId, bool> = visit.written.iter().map(|(_, symbol)| *symbol).collect::<HashSet<_>>().into_iter().map(|symbol| (symbol, !seen(symbol))).collect();
 
-    // Block offsets are UTF-16 code units; the parse's are bytes.
-    let table = (!source.is_ascii()).then(|| Utf16::new(source));
-    let at16 = |at: u32| table.as_ref().map_or(at, |table| table.at(at));
     let mut found: HashMap<usize, [bool; 5]> = HashMap::new();
     let writes = visit.written.iter().filter(|(_, symbol)| unseen[symbol]).map(|(at, _)| (*at, Site::Writes));
     for (at, site) in visit.sites.iter().copied().chain(writes) {
         let Some(block) = innermost_function(&blocks, at16(at)) else { continue };
         found.entry(block).or_default()[site as usize] = true;
     }
-    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
     let mut out = Vec::new();
-    for (ordinal, block) in blocks.iter().enumerate() {
-        let nth = nth.entry((&block.name, &block.path)).or_insert(0);
-        *nth += 1;
-        if block.kind != Kind::Function {
+    for (ordinal, address) in addresses(&blocks).into_iter().enumerate() {
+        if blocks[ordinal].kind != Kind::Function {
             continue;
         }
         let [returns, writes, clock, random, fetch] = found.get(&ordinal).copied().unwrap_or_default();
-        out.push(RegionEffects { address: format!("{}\0{}\0{}", block.name, block.path, nth), returns, writes, clock, random, fetch });
+        out.push(RegionEffects { address, returns, writes, clock, random, fetch });
     }
-    Some(out)
+    out
+}
+
+/// Each block's address, `name\0path\0n`, by ordinal: the one the case index carries its region by.
+pub(crate) fn addresses(blocks: &[Block]) -> Vec<String> {
+    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
+    blocks
+        .iter()
+        .map(|block| {
+            let nth = nth.entry((&block.name, &block.path)).or_insert(0);
+            *nth += 1;
+            format!("{}\0{}\0{}", block.name, block.path, nth)
+        })
+        .collect()
 }
 
 /// The span of a function node, the key [`Sites::returning`] holds it by.
@@ -221,7 +241,7 @@ fn exported_symbols(program: &Program, scoping: &Scoping) -> HashSet<SymbolId> {
 }
 
 /// The function region holding offset `at` most closely.
-fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
+pub(crate) fn innermost_function(blocks: &[Block], at: u32) -> Option<usize> {
     blocks
         .iter()
         .enumerate()

@@ -562,6 +562,57 @@ declares, and has no row. When no record holds any asked file, `grow` refuses as
 file, it refuses naming the file. `grow` reads no run history: it prints no comparison,
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
+
+Under `--function`, a "Values" section follows the tests. It covers each
+touched function, and for each one it says what its cases were handed and
+which classes of value none handed that the function's own code tells apart.
+The handed values come from the `handed` notes in the stories of the cases
+the record says ran the function. Each value is read as a class:
+- numbers: `0`, `neg`, `num` and `NaN`;
+- strings: `''` and `str`;
+- arrays: `Array(0)`, `Array(1)` and `Array(n)`;
+- `true`, `false`, `0n` and `bigint`;
+- `undefined` and `null`;
+- for any other object, its kind.
+
+The candidates no case handed are:
+- the rest of each handed class's family;
+- the literals the function compares a parameter with, and the number just
+  across a number that `<`, `<=`, `>` or `>=` compares it with;
+- `undefined` and `null`.
+
+Each candidate is put to the function's guards on its parameters:
+- a condition (`if (s)`, `!s`, `&&`);
+- `??` and `?.`;
+- a comparison with a literal, of the value, its `typeof` or its `.length`.
+
+A candidate a guard sends where no handed value went is listed first, with
+that guard and its line. A falsy candidate that
+a condition or `??` sends where a handed falsy value of another family went is
+listed after those, as read as that handed class. A candidate no guard tells
+apart is left out, so a parameter no guard reads lists only its handed
+classes. When no story reached the function, the line names each parameter
+as unread. It also names the test files of the cases that ran the
+function, to run with `VARIANCE_AUTHORITY_STORY=1`.
+
+Then the function's calls are read as states. A call is one `handed` note, and
+its state is where each guard, in line order, would send what it was handed: `truthy`
+or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unread` where
+the note does not show what the guard reads. Each state a call reached is
+listed with its cases. The possible states are every combination of the ways
+one parameter's guards can go together, as a handed value or a candidate sends
+them. Each possible state no call reached is listed after them, fewest changed
+parameters first. It names the reached case it is nearest and the class to
+hand it otherwise, such as `like charges, but n=0`: a class that sends the
+guards no other way, else a value a case handed. No more are named than
+`--limit`, and the rest are counted. Each is a candidate for the next case, to
+confirm against the code: the guards are read on the values handed, not on the
+path the call ran, and one by one, not by what encloses them. So a guard past
+an early return or a throw is read for a call that never reached it, in a state
+reached and in one listed as not reached, which no call may be able to reach.
+`--format json` keeps all of this in `values`, and the states in each
+function's `states`.
+
 `grow` runs no test: run `covering` or the suite after you write one.
 
 ### Does the test close the region?
