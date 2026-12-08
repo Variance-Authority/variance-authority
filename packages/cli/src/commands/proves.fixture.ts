@@ -132,8 +132,9 @@ export function snapshot(root: string): Record<string, string> {
  * `total` too, `waits` and `stalls` entered `ready`, `calls` entered each of `MANY`, and
  * `signs` entered `sign`, its `if` and what follows it, `maps both` entered `both` and its two callbacks, `calls noop` entered `noop`, and `twins` entered `twin` and its two callbacks. `extra` files are written beside them first.
  * Given `suites`, the checkout declares them and each holds that same record.
+ * Each test `unasserted` names holds one attempt, a pass that ran no `expect`.
  */
-export async function recorded(extra: Readonly<Record<string, string>> = {}, suites: readonly string[] = []): Promise<string> {
+export async function recorded(extra: Readonly<Record<string, string>> = {}, suites: readonly string[] = [], unasserted: readonly string[] = []): Promise<string> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-proves-')));
   execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
   const declared = suites.length === 0 ? {} : { 'variance.config.json': JSON.stringify({ suites: Object.fromEntries(suites.map((suite) => [suite, { kind: 'unit' }])) }) };
@@ -188,7 +189,8 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     })),
   }, owners);
   writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
+  const attempts = tests.filter(({ name }) => unasserted.includes(name)).map(({ id }) => ({ case: id, attempt: 1, ended: 'passed' as const, assertions: 0 }));
+  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })), attempts } }]);
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   for (const suite of suites.slice(1)) {
     const into = testCoverageFile(root, { suite });

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,11 +23,11 @@ describe('variance proves --source', () => {
       expect(answered.out.split('\n').slice(0, 7).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
         'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 5 runs in N s',
         '',
-        '  src/sign.mjs:1-6  function sign  returns nothing  1/1 noticed',
-        '  src/sign.mjs:1-6  function sign  throws  1/1 noticed: 1 on the break',
-        '  src/sign.mjs:2-4  branch in sign  skipped  0/1 noticed; survived: signs',
-        '  src/sign.mjs:2-4  branch in sign  always taken  1/1 noticed',
-        '  src/sign.mjs:5  continuation in sign  skipped  1/1 noticed',
+        '  src/sign.mjs:1-6  function sign  returns nothing  verified: 1/1 noticed',
+        '  src/sign.mjs:1-6  function sign  throws  verified: 1/1 noticed: 1 on the break',
+        '  src/sign.mjs:2-4  branch in sign  skipped  verified: 0/1 noticed; survived: signs',
+        '  src/sign.mjs:2-4  branch in sign  always taken  verified: 1/1 noticed',
+        '  src/sign.mjs:5  continuation in sign  skipped  verified: 1/1 noticed',
       ]);
     });
 
@@ -120,7 +121,7 @@ describe('variance proves --source', () => {
       // Its two breaks run two unbroken runs at once, which read `ready`; every run after them stalls.
       const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] }));
 
-      expect(hung.out).toContain('0/1 noticed; 1 hung');
+      expect(hung.out).toContain('verified: 0/1 noticed; 1 hung');
       expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
     });
 
@@ -132,5 +133,17 @@ describe('variance proves --source', () => {
 
       expect([missing.code, missing.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`no-such-command-for-proves` could not be started: no such command')]);
       expect([configured.code, configured.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('names a cache root')]);
+    });
+
+    it('counts every asked test with no assertion count against every asked test, a test that entered no region of the file included', async () => {
+      await recorded();
+      const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['signs', 'test/sign.check.mjs']] });
+      execFileSync(command[0]!, command.slice(1), { stdio: 'pipe' });
+
+      const answered = await asks('test/halves.check.mjs', 'src/halves.mjs', command);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out.split('\n')[0]).toMatch(/^test\/halves\.check\.mjs  in src\/halves\.mjs  2 tests, 1 region, /);
+      expect(answered.out).toContain('2 of 2 tests carry no assertion count for their last attempt in the record');
     });
 });

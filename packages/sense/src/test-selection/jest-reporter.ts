@@ -28,6 +28,7 @@ import { CUT_VARIABLE, cutFiles, removeCut } from './case-cut.js';
 import { foldCases, freshCases } from './case-fold.js';
 import { caseAttempts } from './case-attempts.js';
 import { jestAttempts, type JestAttempts } from './jest-attempts.js';
+import concurrentCases from './jest-concurrent.cjs';
 import { caseDurations, finishedCase } from './case-durations.js';
 import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
@@ -224,6 +225,7 @@ class JestCoverageReporter {
         ...(mode === undefined ? {} : { mode }),
         parts: this.#config.parts ?? [],
       });
+      await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
       return;
     }
 
@@ -265,9 +267,13 @@ class JestCoverageReporter {
     // In the record, with the coverage, in one write. A run that recorded no
     // case and finished no file has none to lay, and the record's cases stay
     // as they were.
+    const concurrent = concurrentCases.readConcurrent(runDirectory);
     const reported = results.testResults.map((result) => ({
       filepath: result.testFilePath,
-      cases: result.testResults.map((test) => finishedCase(test.fullName ?? '', undefined, test.duration, undefined, jestAttempts(test))),
+      cases: result.testResults.map((test) => {
+        const name = test.fullName ?? '';
+        return finishedCase(name, undefined, test.duration, undefined, jestAttempts(test, concurrent.get(result.testFilePath)?.has(name) === true));
+      }),
     }));
     const cases = caseDirectory === undefined
       ? undefined
@@ -293,6 +299,7 @@ class JestCoverageReporter {
     else noteABusyIndex(coverageFile);
     if (caseDirectory !== undefined) await rm(caseDirectory, { recursive: true, force: true });
     await rm(runDirectory, { recursive: true, force: true });
+    await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
   }
 }
 

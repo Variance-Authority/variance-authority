@@ -2623,8 +2623,9 @@ Which registrar declared the case does not come into it: a file that imported
 `it` from `@jest/globals` — what `injectGlobals: false` forces, and what any
 file may do regardless — is bracketed like any other. The realm's `test` and
 `it` are wrapped as well, for a project that replaced the runner. A
-`test.concurrent` case is named by its declared name rather than the resolved
-one, because its body starts outside the runner's own bracket.
+`test.concurrent` case, whose body starts outside the runner's own bracket, is
+named by the full name Jest reports for it, read off the case `test_fn_start`
+hands over.
 
 Every crossing has `distance: 0`: the recording holds which case covered a
 region, not how it got there, so every answer is ordered by identity rather

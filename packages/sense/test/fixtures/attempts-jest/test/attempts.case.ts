@@ -73,3 +73,19 @@ it('fails', () => {
 it.skip('is skipped', () => {
   expect(total([1])).toBe(1);
 });
+
+// Two cases at once on the one expect Jest keeps: the first to end reads what
+// both asserted and clears it, so the other would read none. Jest runs cases at
+// once only beside others of their own describe, and the describe makes each
+// case's full name more than its own.
+describe('at once', () => {
+  it.concurrent('asserts on the shared expect beside another', async () => {
+    expect(total([1])).toBe(1);
+    await new Promise((settle) => setTimeout(settle, 20));
+  });
+
+  it.concurrent('asserts and ends first', async () => {
+    expect(total([2])).toBe(2);
+    await new Promise((settle) => setTimeout(settle, 10));
+  });
+});

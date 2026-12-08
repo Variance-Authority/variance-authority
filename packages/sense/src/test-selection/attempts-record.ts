@@ -41,7 +41,8 @@ export interface RecordedAttempt {
    * this seam installs, but not a concurrent case's, nor under Rstest one that
    * took its context's `expect`, whose count is not the attempt's own; Jest
    * counts the assertions that passed, of the last attempt alone and only when
-   * it passed.
+   * it passed, and not a concurrent case's, which shares one count with the
+   * cases run beside it.
    */
   readonly assertions?: number;
 }

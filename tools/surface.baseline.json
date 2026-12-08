@@ -3494,6 +3494,7 @@
         "PassedOver": "interface",
         "Placement": "interface",
         "Precision": "type",
+        "Prediction": "type",
         "Protection": "interface",
         "ProtectionAsk": "interface",
         "PruneEntry": "interface",

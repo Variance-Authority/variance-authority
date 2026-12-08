@@ -1,8 +1,10 @@
 // compass: variance-authority.reach
 /**
- * What the recorded tests of one test file would not notice broken. Each
- * region an asked test entered is broken in the extreme every way the policy
- * names for its kind, served under a command that runs the tests, and every
+ * What the recorded tests of one test file would not notice broken. A region
+ * every asked test that entered it passed without an assertion is answered
+ * from the record, and none of its breaks is run. Each other region an asked
+ * test entered is broken in the extreme every way the policy names for its
+ * kind, served under a command that runs the tests, and every
  * asked test that entered it is judged by its own record of that run: the
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
  * 2016; Descartes, ASE 2018). The record chooses the regions, so no coverage
@@ -23,11 +25,12 @@ import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
+import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import type { BreakOperator, BrokenSpan } from './break-text.js';
-import type { ExtremePolicy, Stop } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts } from './kept.js';
+import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
+import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
@@ -37,11 +40,13 @@ export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
   readonly operator?: BreakOperator;
-  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
+  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`, or was predicted. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
+  /** What the record answers for the region with no break run, as the policy reads every entering asked test's last attempt, while what each read holds. */
+  readonly predicted?: Prediction;
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -68,6 +73,8 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
+  /** How many asked tests the policy's `uncounted` says the record kept too little of to predict from, so no region they entered is predicted. */
+  readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
 }
@@ -98,7 +105,12 @@ const CONCURRENCY = 4;
 
 interface Entering extends Asked {
   readonly tests: Map<string, NativeJourneyCase>;
+  /** What every test that entered it answers alike from its last attempt, as the policy reads it; undefined when one answers nothing or they differ. */
+  predicted: Prediction | undefined;
 }
+
+/** An asked test, the regions it entered, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
+type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
 
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
 interface Row {
@@ -120,14 +132,15 @@ interface Plan {
 }
 
 /**
- * Break each region an asked test entered, every way the policy names for its
- * kind, under `command`, and judge every asked test that entered it by its own
- * record of that run. Refused when
- * the record names no such test, or more than one suite recorded the one
- * asked or every test of the file; when it holds no region the asked tests
- * entered; when the checkout's configuration names a cache root the runs would
- * record into; when the command cannot start; when no asked test ends with
- * nothing broken; and when a test still passes with a file it entered made to
+ * Break each region an asked test entered under `command`, every way the
+ * policy names, and judge each entering test by its record of the run; a region
+ * every entering test last passed with no assertion is predicted, not broken,
+ * while what each of them read holds.
+ * Refused when the record names no such test, or more than one suite recorded
+ * it or the file; when it holds no region they entered; and, with a region left
+ * to break, when the configuration names a cache root the runs would record
+ * into, on Windows, when the command cannot start, when no asked test ends with
+ * nothing broken, and when a test still passes with a file it entered made to
  * throw as it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
@@ -135,22 +148,28 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
-  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)));
+  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)), (last) => policy.predicted(last) !== undefined);
   if ('refused' in asked) return asked;
   const { left } = asked;
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
-  for (const { test, regions } of asked.tests) {
+  const uncounted = new Set<string>();
+  const files = new Map<string, Promise<string | undefined>>();
+  for (const { test, regions, last, read } of asked.tests) {
+    if (policy.uncounted(last)) uncounted.add(test.name);
+    // A prediction is the record's answer, so it holds only while every file the test read does.
+    const answers = policy.predicted(last);
+    const predicted = answers !== undefined && read !== undefined && (await readsHold(root, read, files)) ? answers : undefined;
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const held = entering.get(each.key) ?? { ...each, tests: new Map() };
+      const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
       held.tests.set(test.name, test);
+      // A region is predicted only when every entering test gives the same defined answer.
+      if (held.predicted !== predicted) held.predicted = undefined;
       entering.set(each.key, held);
     }
   }
   if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
-  const unsafe = refusedBeforeRuns(root);
-  if (unsafe !== undefined) return unsafe;
   const cuts = new Map<string, Cut | undefined>();
   for (const { mode, region } of entering.values()) {
     const key = `${mode}\0${region.file}`;
@@ -186,6 +205,13 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       continue;
     }
     const placed = { ...region, line: located.line, end: located.endLine };
+    // A break no assertion reads is answered by the record: one row for the region, and no run.
+    if (each.predicted !== undefined) {
+      const row = { each, region: placed };
+      rows.push(row);
+      answered.set(row, { ...said(row, new Map(), new Map()), predicted: each.predicted });
+      continue;
+    }
     for (const broken of located.breaks) {
       const row = { each, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
@@ -216,6 +242,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       repeated,
       runs,
       reused,
+      uncounted: uncounted.size,
       took: { record, verify },
     };
   };
@@ -243,6 +270,9 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const toRun = reuse.run.map((id) => ({ plan: plans[id]!, id }));
   let runs = 0;
   const verifyStart = performance.now();
+  // Refused only where a run would start: an answer the record gives runs nothing, wherever it is asked.
+  const unsafe = refusedBeforeRuns(root);
+  if (unsafe !== undefined) return unsafe;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
@@ -352,21 +382,22 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
 }
 
 /**
- * The asked tests with the regions each entered: the one named, refused as
+ * The asked tests with the regions each entered, and what each read where
+ * `reads` asks for it from its last attempt: the one named, refused as
  * `enteredRegions` refuses it, or every test the recording holds for the file,
  * a test it refuses left out with why, and refused with each why when it
  * leaves them all out.
  */
-function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>): { tests: { test: NativeJourneyCase; regions: Asked[] }[]; left: string[] } | ExtremeRefusal {
+function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>, reads: (last: RecordedAttempt | undefined) => boolean): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, [name], broken)[0]!;
+    const entered = enteredRegions(root, file, [name], broken, reads)[0]!;
     return 'refused' in entered ? entered : { tests: [entered], left: [] };
   }
   const names = testNames(root, file);
   if ('refused' in names) return names;
-  const tests: { test: NativeJourneyCase; regions: Asked[] }[] = [];
+  const tests: AskedTest[] = [];
   const left: string[] = [];
-  enteredRegions(root, file, names, broken).forEach((entered, at) => {
+  enteredRegions(root, file, names, broken, reads).forEach((entered, at) => {
     if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
     else tests.push(entered);
   });

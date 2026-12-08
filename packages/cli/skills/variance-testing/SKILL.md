@@ -441,7 +441,8 @@ variance proves --file src/permissions.test.ts -- <command>...
 ```
 
 With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered every way its kind allows:
+region the record says a test of the file entered, and does not already answer,
+every way its kind allows:
 a function returns nothing, and throws; a branch is skipped, and taken always,
 its condition made `true` or `false`; a continuation or handler is skipped.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
@@ -468,9 +469,9 @@ is judged by the record it leaves of how each test ended, in a scratch record
 directory of its own, never by the command's exit code, so the command is one
 that records, such as the runner under `variance`. A test that stops with
 nothing broken, or leaves no record of how it ended, is left out with why; when
-none is left to judge, the ask is refused, and so is a checkout whose
-`variance.config.json` names a `cacheRoot`: the runs would record into it. On
-Windows it is refused too: a run stopped there leaves what it started running.
+a region is to be broken, the ask is refused when none is left to judge, in a
+checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
+record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before any break, one run serves the file the
 most of those tests entered with a throw added at its end, so it fails as it
@@ -479,8 +480,26 @@ failure from the record, and the ask is refused, since no break it survives
 could say anything. A canary run that could not start, that no process read, or
 that ran to its deadline says nothing, and the answer says so under its rows.
 
-Each row is one break of a region, named by the break: how many of the tests
-that entered it noticed the break, and the names of those that survived it. `Survived` is a test that
+Each row is one break of a region, named by the break and labelled `verified`:
+how many of the tests that entered it noticed the break, and the names of those
+that survived it. A region entered only by tests whose last recorded attempt passed
+with no `expect` assertion counted is one row labelled `predicted`, `no expect
+ran on the last pass; a crash may still notice`, and none of its breaks is run: no
+`expect` ran on that pass, and the record cannot say whether a break would make
+the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
+`catch` or a callback, and fail it. So the row is predicted, not verified.
+The count is of `expect` calls alone, so a test that checks with
+`node:assert` or a helper that throws counts none and is predicted too; its
+check failing is the crash the label leaves open, so the row says no break was
+tried, not that the test checks nothing. A test the record kept no attempt
+of, or whose last attempt passed with no count, from a runner that counts none
+or a record made before it did, leaves every region it entered to be broken,
+and a line under the rows counts those tests: Vitest and Rstest count every
+attempt and Jest a passed one, but none counts a case run `concurrent`, nor
+Rstest one that took its context's `expect`. A test predicts nothing until it is
+recorded again when its file or a file it ran under has changed since, or a
+module it loaded has changed in a region it entered or that no test entered.
+`Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
