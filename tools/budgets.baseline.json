@@ -2564,9 +2564,6 @@
   "packages/sense/src/test-selection/coverage-distance.ts overview": [
     16
   ],
-  "packages/sense/src/test-selection/coverage-file.ts docblock": [
-    13
-  ],
   "packages/sense/src/test-selection/coverage-rows.ts block": [
     10
   ],
