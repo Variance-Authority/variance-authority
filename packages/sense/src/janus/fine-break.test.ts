@@ -152,12 +152,13 @@ describe('fineSites', () => {
     expect(made('  go(a); // done')).toEqual([true]);
   });
 
-  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and holds back no logical\'s right side that awaits, even after a function inside it', () => {
+  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and holds back no logical\'s right side that awaits, even after a function inside it, where one that awaits only inside a function is broken', () => {
     const source = [
       'export async function go(a: number, load: () => Promise<number>) {',
       '  type Five = 5;',
       '  await load();',
       '  load?.();',
+      '  const later = a < 1 && (async () => await load());',
       '  return (a > 0) as boolean && [await load(), () => a];',
       '}',
       '',
@@ -168,9 +169,12 @@ describe('fineSites', () => {
     expect(sites.map(({ line, column, change, switched }) => [`${line}:${column} ${change}`, typeof switched('on') === 'string' ? switched('on') : true])).toEqual([
       ['3:3 call removed', true],
       ['4:3 call removed', true],
-      ['5:13 `>` → `>=`', true],
-      ['5:15 `0` → `1`', true],
-      ['5:29 `&&` → `||`', 'its right side awaits or yields, which a switch cannot hold back'],
+      ['5:19 `<` → `<=`', true],
+      ['5:21 `1` → `2`', true],
+      ['5:23 `&&` → `||`', true],
+      ['6:13 `>` → `>=`', true],
+      ['6:15 `0` → `1`', true],
+      ['6:29 `&&` → `||`', 'its right side awaits or yields, which a switch cannot hold back'],
     ]);
   });
 });
