@@ -77,7 +77,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
     expect(lines(second.out).slice(1)).toEqual(lines(first.out).slice(1));
-    expect(first.out).toContain('\nTests left out of every row:\n  right: it stops with nothing broken');
+    expect(first.out).toContain('\nTests left out of every break:\n  right: it stops with nothing broken');
   });
 
   it('over a run whose record says its file did not finish, keeps nothing, and runs the command as many times when asked again', async () => {
@@ -189,6 +189,6 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 2 runs, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
-    expect(first.out).toContain('\nTests left out of every row:\n  right: the command leaves no record of how it ended');
+    expect(first.out).toContain('\nTests left out of every break:\n  right: the command leaves no record of how it ended');
   });
 });

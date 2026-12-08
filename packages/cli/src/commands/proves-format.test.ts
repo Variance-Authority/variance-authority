@@ -38,7 +38,7 @@ describe('protectionText', () => {
       '',
       'The canary said nothing, so no survivor is vouched for: its run was still going at the deadline.',
       '',
-      'Tests left out of every row:',
+      'Tests left out of every break:',
       '  fails: it stops with nothing broken (exit 1)',
       '',
       expect.stringContaining('A survivor is an assertion'),

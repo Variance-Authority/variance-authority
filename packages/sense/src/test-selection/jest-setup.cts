@@ -248,7 +248,7 @@ function cutIn(file: string): Record<string, readonly string[]> {
 /** What jest-circus hands a handler: the case, with the body about to be called. */
 interface CircusEvent {
   readonly name: string;
-  readonly test?: { fn?: unknown; name?: unknown; timeout?: number } | undefined;
+  readonly test?: { fn?: unknown; name?: unknown; timeout?: number; concurrent?: boolean; numPassingAsserts?: number } | undefined;
   readonly hook?: { readonly type: string; readonly parent: CircusBlock } | undefined;
 }
 
@@ -306,6 +306,9 @@ function bracketEveryCase(nextId: () => string): void {
       attempting = false;
       attempt('leave');
     }
+    // Jest counts every case on one expect and clears it as each ends, so a case run at once beside others reads what
+    // they asserted, or none once one ended first: its count is left unread, as Vitest and Rstest leave one's.
+    if (event.name === 'test_done' && event.test?.concurrent === true) delete event.test.numPassingAsserts;
     if (event.name !== 'test_fn_start') return;
     const held = event.test;
     if (held === undefined) return;

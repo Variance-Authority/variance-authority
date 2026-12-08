@@ -163,6 +163,8 @@ describe('variance proves under Vitest', () => {
       '  src/shared.ts:2  function both  returns nothing  verified: 1/1 noticed: 1 at test/shared.case.ts:6',
       '  src/shared.ts:2  function both  throws  verified: 1/1 noticed: 1 on the break',
     ]);
+    // The case the predicted row stands on is left out of the breaks alone.
+    expect(rowsOf(answer).join('\n')).toContain('\nTests left out of every break:\n  only calls:');
   }, 300_000);
 
   it('breaks a region its only case entered with no assertion once the case\'s file has changed since it was recorded, since the record no longer says what it asserts', async () => {

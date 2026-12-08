@@ -85,7 +85,7 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     ...(pastCap === 0 ? [] : [`  ${plural(pastCap, 'more break')} not tried: one ask gives at most ${cap} a run of their own, fewest other tests first`]),
     ...(uncounted === 0 ? [] : ['', uncountedText(uncounted, tests)]),
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
-    ...(left.length === 0 ? [] : ['', 'Tests left out of every row:', ...left.map((why) => `  ${why}`)]),
+    ...(left.length === 0 ? [] : ['', 'Tests left out of every break:', ...left.map((why) => `  ${why}`)]),
     '',
     LIMIT,
     '',

@@ -56,8 +56,8 @@ export interface ExtremePolicy {
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
   /**
    * What a test's last recorded attempt answers for a region it entered, with
-   * no break of it run; undefined when the attempt answers nothing, so the
-   * region is broken unless every entering test answers the same.
+   * no break of it run; undefined when the attempt answers nothing. A region
+   * is predicted only when every entering test gives the same defined answer.
    */
   readonly predicted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => Prediction | undefined;
   /** Whether the record kept too little of a test's last attempt for `predicted` to read, so the answer counts it apart. */
