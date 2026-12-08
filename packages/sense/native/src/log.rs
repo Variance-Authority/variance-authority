@@ -167,13 +167,35 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
     let Some(held) = Locked::at(path, over)? else { return Ok(None) };
-    let added: Vec<LogSegment> = segments
+    let mut scratch_files = Scratch(Vec::new());
+    // A segment is named by its digest: it is written under a scratch name on a
+    // thread of its own while it is hashed here, and renamed once named. Not the
+    // pool's: a worker waiting on it runs other jobs while this lock is held.
+    // A held segment has the length of a file here, and only a segment of such
+    // a length is hashed before it is written, so a held one is not written.
+    // A publish that adds no segment lists nothing.
+    let lengths: HashSet<u64> = if segments.is_empty() {
+        HashSet::new()
+    } else {
+        fs::read_dir(&directory)?.filter_map(|entry| entry.ok()?.metadata().ok()).map(|metadata| metadata.len()).collect()
+    };
+    let digest = |bytes: &[u8]| crate::digest::of_sha256(Sha256::digest(bytes).as_slice());
+    let temporaries: Vec<String> = segments.iter().map(|_| scratch_files.name(&format!("{directory}/segment"))).collect();
+    let (added, wrote): (Vec<LogSegment>, Vec<Option<io::Result<()>>>) = segments
         .iter()
-        .map(|bytes| LogSegment {
-            digest: crate::digest::of_sha256(Sha256::digest(bytes).as_slice()),
-            length: bytes.len() as i64,
+        .zip(&temporaries)
+        .map(|(bytes, temporary)| {
+            let length = bytes.len() as i64;
+            if lengths.contains(&(bytes.len() as u64)) {
+                return (LogSegment { digest: digest(bytes), length }, None);
+            }
+            let (digest, wrote) = std::thread::scope(|scope| {
+                let wrote = scope.spawn(|| durable(temporary, bytes));
+                (digest(bytes), wrote.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            });
+            (LogSegment { digest, length }, Some(wrote))
         })
-        .collect();
+        .unzip();
     let next: Vec<LogSegment> = kept.iter().chain(&added).cloned().collect();
     let manifest = serde_json::to_vec(&Manifest {
         format: "variance-authority-immutable-log",
@@ -184,8 +206,7 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
         content,
     })
     .map_err(io::Error::other)?;
-    let mut scratch_files = Scratch(Vec::new());
-    for (reference, bytes) in added.iter().zip(segments) {
+    for (((reference, bytes), temporary), wrote) in added.iter().zip(segments).zip(&temporaries).zip(wrote) {
         let name = file_name(&directory, &reference.digest);
         let reference_of = Reference { digest: reference.digest.clone(), length: bytes.len() as u64 };
         // Kept only when it holds these bytes: one of the same length may be damaged, and the update publishing it again heals it.
@@ -194,9 +215,11 @@ fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replac
         if held && File::options().write(true).open(&name).and_then(|file| file.set_modified(SystemTime::now())).is_ok() {
             continue;
         }
-        let temporary = scratch_files.name(&name);
-        durable(&temporary, bytes)?;
-        fs::rename(&temporary, &name)?;
+        match wrote {
+            Some(wrote) => wrote?,
+            None => durable(temporary, bytes)?,
+        }
+        fs::rename(temporary, &name)?;
     }
     if !added.is_empty() {
         synced_directory(&directory)?;
@@ -245,14 +268,13 @@ impl Store<'_> {
     /// again.
     pub(crate) fn rewritten(&self, whole: &[u8]) -> io::Result<bool> {
         let oldest = self.references.iter().filter_map(|reference| self.written_at(reference)).min();
-        let wrote = written(self.path, self.over(), &[], &[whole], &self.named(), 0)?;
-        if let (true, Some(oldest)) = (wrote, oldest) {
-            let name = file_name(&format!("{}.segments", self.path), &crate::digest::of_sha256(Sha256::digest(whole).as_slice()));
-            if let Ok(file) = File::options().write(true).open(name) {
+        let added = write(self.path, self.over(), &[], &[whole], &self.named(), 0, None)?;
+        if let (Some([segment]), Some(oldest)) = (added.as_deref(), oldest) {
+            if let Ok(file) = File::options().write(true).open(file_name(&format!("{}.segments", self.path), &segment.digest)) {
                 let _ = file.set_modified(oldest);
             }
         }
-        Ok(wrote)
+        Ok(added.is_some())
     }
 
     /// Whether the segment `reference` names was written less than `grace`

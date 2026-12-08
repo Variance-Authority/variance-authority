@@ -33,22 +33,22 @@ fn segments_land_under_their_digest_and_the_manifest_names_them() {
 
 #[test]
 fn a_publish_that_fails_leaves_no_scratch_file() {
-    let directory = std::env::temp_dir().join(format!("va-log-failed-{}", std::process::id()));
-    // The manifest's rename lands on a directory that is not empty, so the
-    // publish fails after every scratch name has been handed out.
-    let path = directory.join("index.bin");
-    std::fs::create_dir_all(path.join("occupied")).unwrap();
-    let path_text = path.to_str().unwrap();
-    assert!(publish(path_text, &[], &[b"one"], &[]).is_err());
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("index.bin");
+    let path = path.to_str().unwrap();
+    // The segment's name is a directory that is not empty, so its scratch file
+    // is written whole and the rename onto that name fails.
+    let name = format!("{path}.segments/{}.bin", named(b"one").digest.replacen(':', "-", 1));
+    std::fs::create_dir_all(format!("{name}/occupied")).unwrap();
+    assert!(publish(path, &[], &[b"one"], &[]).is_err());
     let scratch = |entry: &std::fs::DirEntry| entry.file_name().to_string_lossy().ends_with(".tmp");
-    let left: Vec<_> = std::fs::read_dir(&directory)
+    let left: Vec<_> = std::fs::read_dir(root.path())
         .unwrap()
-        .chain(std::fs::read_dir(format!("{path_text}.segments")).unwrap())
+        .chain(std::fs::read_dir(format!("{path}.segments")).unwrap())
         .flatten()
         .filter(scratch)
         .collect();
     assert!(left.is_empty(), "scratch files left: {left:?}");
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 fn named(bytes: &[u8]) -> LogSegment {
@@ -192,4 +192,19 @@ fn a_segment_whose_time_cannot_be_set_is_written_again() {
     publish(path, &[], &[b"one"], &[]).unwrap();
     assert!(std::fs::metadata(&file).unwrap().modified().unwrap() > old, "the segment is written as of now");
     assert_eq!(std::fs::read(&file).unwrap(), b"one");
+}
+
+/// A segment already held costs no write of its bytes, not even to a scratch
+/// file that is then dropped: no entry comes or goes in its directory.
+#[test]
+fn a_segment_already_held_is_not_written_to_a_scratch_file() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("index.bin");
+    let path = path.to_str().unwrap();
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    let segments = format!("{path}.segments");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    std::fs::File::open(&segments).unwrap().set_modified(old).unwrap();
+    publish(path, &[], &[b"one"], &[]).unwrap();
+    assert_eq!(std::fs::metadata(&segments).unwrap().modified().unwrap(), old, "no entry came or went in the segments directory");
 }
