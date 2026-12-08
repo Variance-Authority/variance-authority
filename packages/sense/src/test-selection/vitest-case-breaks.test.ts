@@ -23,10 +23,10 @@ afterEach(async () => {
 });
 
 /** The hooks for a plan of `cases` over a file in `dir`, and the file's task holding `tests`. */
-async function planned(cases: Record<string, number[]>, tests: Task[]) {
+async function planned(cases: Record<string, number[]>, tests: Task[], deadline = { factor: 5, floor: 2_000 }) {
   const file = join(dir, 'a.test.ts');
   await writeFile(file, '');
-  await writeFile(join(dir, 'plan.json'), JSON.stringify({ file, out: dir, cases }));
+  await writeFile(join(dir, 'plan.json'), JSON.stringify({ file, out: dir, cases, deadline }));
   const hooks = vitestSeam.caseBreaks({ [seam.PLAN_VARIABLE]: join(dir, 'plan.json') })!;
   const shut = hooks.collected([{ type: 'suite', name: '', filepath: file, tasks: tests }], (task) => (task as Task).name);
   return Object.assign(hooks, { unplanned: shut.map(({ unplanned }) => [...unplanned]) });
@@ -133,6 +133,31 @@ describe('caseBreaks', () => {
 
     expect(test.result).toEqual({ state: 'pass', errors: undefined });
     expect((await lines()).at(-1)).toEqual({ name: 'one', repeat: 1, break: 0, reached: true, failed: false, skipped: true });
+  });
+
+  it('stops a break attempt still running past the deadline its clean attempt gives, says it hung, and runs the next attempt', async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const stopped = await Promise.resolve(hooks.within(test, () => (on(0), new Promise(() => undefined)))).catch((error: Error) => error.message);
+    test.result = { state: 'fail', errors: [{ message: stopped }] };
+    hooks.end(test, { repeats: 1 });
+
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    const next = await hooks.within(test, async () => (on(1), 'ran'));
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 2 });
+
+    expect([stopped, next]).toEqual([expect.stringContaining('20 ms'), 'ran']);
+    expect((await lines()).filter((line) => 'reached' in (line as object))).toEqual([
+      { name: 'one', repeat: 1, break: 0, reached: true, failed: true, message: stopped, hung: true },
+      { name: 'one', repeat: 2, break: 1, reached: true, failed: false },
+    ]);
   });
 
   it('tries no break on a case that failed clean', async () => {

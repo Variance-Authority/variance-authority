@@ -24,6 +24,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
+import caseBreaks from '../test-selection/case-breaks.cjs';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests } from './asked-tests.js';
@@ -474,7 +475,7 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
       const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined);
       return [test.name, { reads, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
-    return { deadline: policy.deadlineAfter(elapsed), left, learnt };
+    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, learnt };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }

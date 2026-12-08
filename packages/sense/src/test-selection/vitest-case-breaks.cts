@@ -9,7 +9,13 @@
  */
 
 import fs = require('node:fs');
+import perf = require('node:perf_hooks');
+import timers = require('node:timers');
 import seam = require('./case-breaks.cjs');
+
+// Taken as this module loads, before a test can fake the clock: an attempt's deadline is real time.
+const now = perf.performance.now.bind(perf.performance);
+const { setTimeout: later, clearTimeout: unlater } = timers;
 
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
@@ -33,12 +39,19 @@ interface Planned {
   readonly breaks: readonly number[];
   hit?: ReadonlySet<number>;
   cleanFailed?: boolean;
+  /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
+  took?: number;
   tried: number;
   /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
   broken: boolean;
   controlled: boolean;
   /** How many errors the case held as its closing attempt ended. */
   closedWith?: number;
+}
+
+/** Whether a test function's result is a promise to wait on. */
+function thenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as { then?: unknown } | null)?.then === 'function';
 }
 
 /** How many times the runner retries a failed attempt of `task`, read as Vitest reads it. */
@@ -138,6 +151,46 @@ function hooksOf(board: Board) {
     vacant(): boolean {
       return board.attempt?.kind === 'vacant';
     },
+    /**
+     * Run the test function of the attempt open now: time it on the clean
+     * attempt, and stop it on a break attempt once it has run past the deadline
+     * that time gives, as hung. A case repeated in place has loaded already, so
+     * its own time is what an attempt of it costs, not a whole run's. Code that
+     * never yields cannot be stopped from here, and is left to the run's deadline.
+     */
+    within(test: Task, run: () => unknown): unknown {
+      const own = planned.get(test);
+      const attempt = board.attempt;
+      if (own === undefined || attempt === undefined) return run();
+      if (attempt.kind === 'clean') {
+        const started = now();
+        const timed = (): void => void (own.took = now() - started);
+        const ran = run();
+        if (!thenable(ran)) timed();
+        else ran.then(timed, timed);
+        return ran;
+      }
+      if (attempt.kind !== 'break' || own.took === undefined) return run();
+      const ran = run();
+      if (!thenable(ran)) return ran;
+      const after = seam.deadlineAfter(plan.deadline, own.took);
+      return new Promise((resolve, reject) => {
+        const timer = later(() => {
+          attempt.hung = true;
+          reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
+        }, after);
+        ran.then(
+          (value) => {
+            unlater(timer);
+            resolve(value);
+          },
+          (error: unknown) => {
+            unlater(timer);
+            reject(error);
+          },
+        );
+      });
+    },
     /** Close the attempt: say how it ended, and leave a break's failure out of the case's result so the next attempt runs as the first did. */
     end(test: Task, { repeats }: { repeats: number }): void {
       const own = planned.get(test);
@@ -171,6 +224,7 @@ function hooksOf(board: Board) {
         reached: ended.reached,
         failed,
         ...(skipped ? { skipped } : {}),
+        ...(ended.hung === true ? { hung: ended.hung } : {}),
         ...(error === undefined ? {} : { error }),
         ...(message === undefined ? {} : { message }),
         ...(stack === undefined ? {} : { stack }),

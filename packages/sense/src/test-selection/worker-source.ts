@@ -423,8 +423,8 @@ export default class extends VitestTestRunner {
     const fn = getFn(test);
     if (!fn) throw new Error('variance-authority: Vitest gave a task with no function');
     const scope = globalThis[Symbol.for('variance-authority.test-selection.cases')];
-    if (scope === undefined) return fn();
-    return scope.enter(caseKey(test), fn);
+    const run = scope === undefined ? fn : () => scope.enter(caseKey(test), fn);
+    return breaks === undefined ? run() : breaks.within(test, run);
   }
 }
 `;

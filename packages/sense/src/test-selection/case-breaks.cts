@@ -16,31 +16,44 @@ const PLAN_VARIABLE = 'VARIANCE_AUTHORITY_BREAKS';
 /** The global the served code asks whether its break is on: `globalThis[Symbol.for(SWITCH)]?.(id)`. */
 const SWITCH = 'variance-authority.proves.break';
 
-/** What `proves` hands the runner: the test file by its real path, where the lines go, and each case's breaks by its recorded name. */
+/** How long a break may take: this many times as long as the same thing ran with nothing broken, and never less than `floor` milliseconds. */
+interface Deadline {
+  readonly factor: number;
+  readonly floor: number;
+}
+
+/** The milliseconds a break may take under `deadline`, given how long the same thing ran with nothing broken: a whole run, or one case's clean attempt. */
+function deadlineAfter({ factor, floor }: Deadline, unbroken: number): number {
+  return Math.max(floor, Math.ceil(unbroken * factor));
+}
+
+/** What `proves` hands the runner: the test file by its real path, where the lines go, each case's breaks by its recorded name, and the deadline a break attempt has. */
 interface BreakPlan {
   readonly file: string;
   readonly out: string;
   readonly cases: Readonly<Record<string, readonly number[]>>;
+  readonly deadline: Deadline;
 }
 
 /**
  * One line a seam writes: a break reached outside any attempt, how many
  * cases the file's collection planned, a break attempt begun, a clean attempt, the first or the closing `control` one, with
  * the breaks it hit, a break attempt ended, and a case that failed after its
- * closing attempt ended. `skipped` is an attempt the test skipped itself.
+ * closing attempt ended. `skipped` is an attempt the test skipped itself, and
+ * `hung` a break attempt the seam stopped at its deadline.
  */
 type AttemptLine =
   | { readonly outside: number }
   | { readonly planned: number }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
-  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly error?: string; readonly message?: string; readonly stack?: string }
+  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly hung?: true; readonly error?: string; readonly message?: string; readonly stack?: string }
   | { readonly name: string; readonly late: true };
 
 /** The attempt open now: clean, first or closing, one break's, one that runs nothing, or one the plan does not judge. */
 type Attempt =
   | { readonly kind: 'clean' | 'control'; readonly hit: Set<number>; readonly errors: number }
-  | { readonly kind: 'break'; readonly id: number; reached: boolean; readonly errors: number }
+  | { readonly kind: 'break'; readonly id: number; reached: boolean; hung?: true; readonly errors: number }
   | { readonly kind: 'vacant' }
   | { readonly kind: 'other' };
 
@@ -107,4 +120,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, deadlineAfter, switchboard, linesOf };
