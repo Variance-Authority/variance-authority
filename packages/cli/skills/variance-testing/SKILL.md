@@ -443,8 +443,11 @@ variance proves --file src/permissions.test.ts -- <command>...
 With `<command>` the command that runs the tests of that file, it breaks each
 region the record says a test of the file entered, and does not already answer,
 every way its kind allows:
-a function returns nothing, and throws; a branch is skipped, and taken always,
-its condition made `true` or `false`; a continuation or handler is skipped.
+a function returns nothing; a branch is skipped, and taken always, its
+condition made `true` or `false`; a continuation or handler is skipped. Each
+condition, operator and value of a function's own code is broken on its own
+too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
+its edge, a number bumped, a call statement or an object's property removed.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
 regions of one source file; the two compose. Under Vitest the breaks share a few
 runs: the file is served with each break behind a switch of its own, its tests
@@ -457,7 +460,11 @@ process the test starts, one
 whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
-retried by the project, and every break under a runner without that seam. A run of its own serves every
+retried by the project, and every break under a runner without that seam. A
+fine break gets no run of its own unless a shared run hung on it: one those
+runs could not judge says so, and
+under a runner without the seam a line under the rows counts the fine breaks
+not tried. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing
 broken goes as wide, and a test that stops in only some of its copies is left
@@ -481,10 +488,10 @@ could say anything. A canary run that could not start, that no process read, or
 that ran to its deadline says nothing, and the answer says so under its rows.
 
 Each row is one break of a region, named by the break and labelled `verified`:
-how many of the tests that entered it noticed the break, and the names of those
+how many of the tests that entered it proved the break, and the names of those
 that survived it. A region entered only by tests whose last recorded attempt passed
 with no `expect` assertion counted is one row labelled `predicted`, `no expect
-ran on the last pass; a crash may still notice`, and none of its breaks is run: no
+ran on its tests' last pass, so nothing proves it`, and none of its breaks is run: no
 `expect` ran on that pass, and the record cannot say whether a break would make
 the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
 `catch` or a callback, and fail it. So the row is predicted, not verified.
@@ -504,12 +511,16 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Noticed` is a test that stopped under the break, and after the
-count the row says how each stopped, where its run's record says: `on the
-break` is the error the break throws, which a test meets by calling the region,
-not by checking what it gives; `at <path:line>` is the nearest line of the
-checkout its failure stopped at, most often the assertion that read what the
-break changed; `timed out` is the runner's own limit, from a runner that records a limit
+the assertion. `Proven` is a test that failed at an assertion in the asked test file: an
+assertion read what the break changed. `Noticed by code` is a test that failed
+anywhere else, as the source crashing on what the break gave or an assertion in
+a helper: the break was felt, but no assertion of the file names it. `Failed
+with no error named` is a test that failed where its runner named no error,
+as a process exit or any failure under Jest and Playwright, which hand over
+none: nothing says what stopped it, so no row reads proven there. After each
+count the row says how those tests stopped, where its run's record says:
+`at <path:line>` is the nearest line of the checkout the failure stopped at;
+`timed out` is the runner's own limit, from a runner that records a limit
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
@@ -521,7 +532,7 @@ pass nor a failure. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a
-line of their own. A region no test of the file noticed is one the file does
+line of their own. A break no test of the file proved is one the file does
 not protect; it is the file's answer, so a test of another file may.
 
 ## Rules

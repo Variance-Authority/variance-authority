@@ -186,7 +186,7 @@ fn lays_nothing_when_a_run_kept_no_attempts_or_the_record_it_leans_on_did_not() 
 
 #[test]
 fn lays_a_runs_named_rows_over_the_index_and_none_past_what_the_record_keeps() {
-    let row = |attempt: u64, message: &str| Laid { attempt, ended: "failed".to_owned(), duration: None, message: Some(message.to_owned()), frame: None, assertions: None };
+    let row = |attempt: u64, message: &str| Laid { attempt, ended: "failed".to_owned(), duration: None, message: Some(message.to_owned()), frame: None, error: None, assertions: None };
     let ran = ids(&["a", "b"]);
     let run = |rows: Vec<Laid>| Run { name: "run", held: Held::Named(vec![("a".to_owned(), rows)]), ran: ran.iter().map(String::as_str).collect(), renames: None };
     let Lay::Kept(bytes) = lay(Base::Record(None), &[run(vec![row(2, "no"), row(1, "no")])], &ran, Unreadable::NotKept).unwrap() else { panic!("not kept") };
@@ -199,7 +199,7 @@ fn lays_a_runs_named_rows_over_the_index_and_none_past_what_the_record_keeps() {
 #[test]
 fn refuses_a_runs_named_row_of_a_case_the_index_does_not_record() {
     let ran = ids(&["a"]);
-    let gone = Laid { attempt: 1, ended: "failed".to_owned(), duration: None, message: None, frame: None, assertions: None };
+    let gone = Laid { attempt: 1, ended: "failed".to_owned(), duration: None, message: None, frame: None, error: None, assertions: None };
     let run = Run { name: "run", held: Held::Named(vec![("gone".to_owned(), vec![gone])]), ran: ran.iter().map(String::as_str).collect(), renames: None };
     let message = lay(Base::Record(None), &[run], &ran, Unreadable::NotKept).err().unwrap();
     assert_eq!(message, "an attempt names a case the run did not record: gone");

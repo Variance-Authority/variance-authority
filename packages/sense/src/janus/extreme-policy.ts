@@ -6,10 +6,11 @@
  */
 
 import type { RecordedAttempt } from '../test-selection/attempts-record.js';
-import type { BreakOperator } from './break-text.js';
+import type { RegionOperator } from './break-text.js';
+import type { FineOperator } from './fine-break.js';
 
-/** What a function broken to throw throws: a message a reader of the run's output, and of its record, can tell from the code's own. */
-const BROKEN = 'variance proves: broken';
+/** The name of the error an assertion throws, as Vitest's `expect`, Chai and Node's `assert` name it. */
+const ASSERTION = /AssertionError$/u;
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
@@ -18,16 +19,18 @@ export interface RunEnd {
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
-  readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame'>;
+  readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
+  /** The asked test file, from the checkout's root, as a frame names it. */
+  readonly asked?: string;
 }
 
 /**
- * How a test that noticed a break stopped: on the error the break throws, at
- * the runner's limit where the runner records one as its own, or at the nearest line of the checkout that failed,
- * which is the test's assertion or the code that crashed on what the break
- * gave.
+ * How a test that stopped under a break stopped: at the runner's limit where
+ * the runner records one as its own, or at the nearest line of the checkout
+ * that failed, which is the test's assertion or the code that crashed on what
+ * the break gave.
  */
-export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
+export type Stop = 'timedOut' | { readonly at: string };
 
 /**
  * What the record answers for a region with no break run: no `expect` ran on the recorded pass of any test that
@@ -35,21 +38,27 @@ export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
  */
 export type Prediction = 'noExpectRan';
 
-/** What the test did under a break that ran and was judged. */
-export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
+/**
+ * What the test did under a break that ran and was judged: `proven` when it
+ * failed in the asked test file at an error its runner names an assertion,
+ * `noticed` when it failed at any other error its runner names, such as code
+ * that crashed on what the break gave, and `failed` when its runner names no
+ * error, so the failure is neither an assertion nor shown to be none.
+ */
+export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached' | 'unjudged';
 
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
-  readonly breaks: Readonly<Record<string, readonly BreakOperator[]>>;
-  /** The message a function broken to throw throws. */
-  readonly thrown: string;
+  readonly breaks: Readonly<Record<string, readonly RegionOperator[]>>;
+  /** The fine breaks made in a function's own code, beside its region's. */
+  readonly fine: readonly FineOperator[];
   /** Milliseconds the run with nothing broken may take before it is stopped. */
   readonly unbrokenDeadline: number;
   /** Milliseconds a break may take, given how long the run with nothing broken took. */
   readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
-  /** How the test stopped, for a run end whose verdict is `noticed`; undefined when its record does not say. */
+  /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
   readonly stop: (end: RunEnd) => Stop | undefined;
   /**
    * Why a test's breaks cannot be judged, given whether it stopped in each run
@@ -70,26 +79,31 @@ export interface ExtremePolicy {
 const DEADLINE_FACTOR = 5;
 const DEADLINE_FLOOR = 2_000;
 
-/** The policy `variance proves` asks with: the four kinds of region whose break ends the test or skips code, each broken every way its kind allows, five times the unbroken run's time to answer, and the run's own record for a verdict. */
+/** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
   breaks: {
-    function: ['returnsNothing', 'throws'],
+    // Not to throw: every failure under it would be the break itself.
+    function: ['returnsNothing'],
     branch: ['skipped', 'alwaysTaken'],
     continuation: ['skipped'],
     handler: ['skipped'],
   },
-  thrown: BROKEN,
+  fine: ['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved'],
   unbrokenDeadline: 600_000,
   deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered }) => (stopped === undefined ? 'unjudged' : stopped ? 'noticed' : entered ? 'survived' : 'notReached'),
+  verdict: ({ stopped, entered, last, asked }) => {
+    if (stopped === undefined) return 'unjudged';
+    if (!stopped) return entered ? 'survived' : 'notReached';
+    if (last?.error === undefined) return 'failed';
+    // An assertion of a helper, or of the code itself, is not the asked test's.
+    return ASSERTION.test(last.error) && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';
+  },
   stop: ({ last }) => {
     if (last === undefined) return undefined;
     // Only a runner that tells a limit from a failure records `timedOut`, Playwright among the four; elsewhere a limit reads as the line its error names.
     if (last.ended === 'timedOut') return 'timedOut';
-    // The break's own error is told by its message: its frame is the broken region's, which also holds lines a test can fail at.
-    if (last.message?.includes(BROKEN) === true) return 'onBreak';
     return last.frame === undefined ? undefined : { at: last.frame };
   },
   leftOut: (stopped, exit) => {

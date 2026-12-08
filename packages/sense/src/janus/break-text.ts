@@ -1,15 +1,20 @@
 // compass: variance-authority.reach
 /**
  * The text of one file with one region broken in the extreme: a function
- * returns nothing or throws, a branch is skipped or taken always, a
- * continuation or handler is skipped. Or the file with many such breaks, each
- * behind a switch that turns it on, for a run that repeats a case once per break.
+ * returns nothing, a branch is skipped or taken always, a continuation or
+ * handler is skipped. Or the file with many breaks, those and the fine breaks
+ * of `fine-break.ts`, each behind a switch that turns it on, for a run that
+ * repeats a case once per break.
  */
 
 import { parseSync } from 'oxc-parser';
+import type { FineOperator, FineSite } from './fine-break.js';
 
-/** One way a region is broken. */
-export type BreakOperator = 'returnsNothing' | 'throws' | 'skipped' | 'alwaysTaken';
+/** One way a whole region is broken. */
+export type RegionOperator = 'returnsNothing' | 'skipped' | 'alwaysTaken';
+
+/** One way a region, or an expression of a function's own code, is broken. */
+export type BreakOperator = RegionOperator | FineOperator;
 
 /** The span of the file a region cuts out, as the instrumenter's block holds it. */
 export interface BrokenSpan {
@@ -21,23 +26,32 @@ export interface BrokenSpan {
 }
 
 /**
- * Where the body of the function that ends at `end` begins, and whether it is
- * a block: a function's span runs from its parameters to the end of its body,
- * so what lies before the body, its parameters and an arrow, stays as written.
- * The body begins after the span does: a curried arrow's outer body is the
- * inner arrow, which begins where the inner span does.
+ * The function whose span runs from `start` to `end`: a function's span runs
+ * from its parameters to the end of its body, and its body begins after the
+ * span does. A curried arrow's outer body is the inner arrow, which begins
+ * where the inner span does, so the outer is the one found.
+ */
+export function functionAt(program: unknown, start: number, end: number): { readonly start: number; readonly body: { readonly type: string; readonly start: number; readonly end: number } } | undefined {
+  return firstNode(program, (found) => {
+    const node = found as { start: number; body?: { type: string; start: number; end: number } };
+    const { body } = node;
+    return body?.end === end && body.start > start && 'params' in node ? { start: node.start, body } : undefined;
+  });
+}
+
+/**
+ * Where the body of that function begins, and whether it is a block, so
+ * what lies before the body, its parameters and an arrow, stays as written.
  */
 function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
-  return firstNode(program, (node) => {
-    const { body } = node as { body?: { type?: string; start: number; end: number; body?: readonly { directive?: unknown; end: number }[] } };
-    if (body?.end !== end || body.start <= start || !('params' in node)) return undefined;
-    const block = body.type === 'BlockStatement';
-    // A directive, such as `'use strict'`, is one only before every other statement.
-    const statements = block ? body.body ?? [] : [];
-    const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
-    const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
-    return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
-  });
+  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly { directive?: unknown; end: number }[] } | undefined;
+  if (body === undefined) return undefined;
+  const block = body.type === 'BlockStatement';
+  // A directive, such as `'use strict'`, is one only before every other statement.
+  const statements = block ? body.body ?? [] : [];
+  const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
+  const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
+  return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
 }
 
 /** What `found` answers for the first node of the parsed program it answers for, depth first. */
@@ -59,39 +73,35 @@ function firstNode<T>(program: unknown, found: (node: object) => T | undefined):
 
 /**
  * What a function's span is replaced with: its parameters as they were, so its
- * length and defaults stand, then a body that is empty or throws. A branch,
+ * length and defaults stand, then a body that is empty. A branch,
  * continuation or handler is skipped with an empty block or a statement. Each
  * carries the span's newlines, inside its brackets where it has them, so every
  * line after the span stands where the recording placed it.
  */
-const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan, operator: BreakOperator, thrown: string, newlines: string): string | undefined => {
+const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan, newlines: string): string | undefined => {
   if (kind !== 'function') return source[start] === '{' ? `{${newlines}}` : `;${newlines}`;
   const body = bodyOf(parseSync(path, source).program, start, end);
   if (body === undefined) return undefined;
   const head = source.slice(start, body.start);
   const rest = newlines.slice(head.split('\n').length - 1);
-  // A JSON string is a JavaScript string literal, whatever the message holds.
-  const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  if (operator === 'throws') return body.block ? `${head}{ ${throws}${rest}}` : `${head}(${rest}(() => { ${throws} })())`;
   return body.block ? `${head}{${rest}}` : `${head}(${rest}undefined)`;
 };
 
 /**
- * The file's text with the span broken by `operator`, a function broken to
- * throw throwing `thrown`, or why it cannot be. The
+ * The file's text with the span broken by `operator`, or why it cannot be. The
  * text parses, has as many lines as the file, and differs from it only inside
  * the span; a branch taken always differs only in the condition that guards it.
  */
-export function breakText(path: string, source: string, span: BrokenSpan, operator: BreakOperator, thrown: string): { text: string } | { reason: string } {
-  const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span, operator, thrown);
+export function breakText(path: string, source: string, span: BrokenSpan, operator: RegionOperator): { text: string } | { reason: string } {
+  const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span);
   if ('reason' in text) return text;
   if (text.text === source) return { reason: operator === 'alwaysTaken' ? 'its condition takes it already, so taking it always changes nothing' : 'it is empty already, so breaking it changes nothing' };
   return parseSync(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
 }
 
-function spanBroken(path: string, source: string, span: BrokenSpan, operator: BreakOperator, thrown: string): { text: string } | { reason: string } {
+function spanBroken(path: string, source: string, span: BrokenSpan): { text: string } | { reason: string } {
   const newlines = '\n'.repeat(source.slice(span.start, span.end).split('\n').length - 1);
-  const replaced = emptied(source, path, span, operator, thrown, newlines);
+  const replaced = emptied(source, path, span, newlines);
   if (replaced === undefined) return { reason: 'no function of the file ends where the region does' };
   return { text: source.slice(0, span.start) + replaced + source.slice(span.end) };
 }
@@ -105,42 +115,52 @@ function taken(source: string, { guard }: BrokenSpan): { text: string } | { reas
   return { text: `${source.slice(0, start)}${value}${newlines}${source.slice(end)}` };
 }
 
-/** One break made behind a switch: the span and how it is broken, as `breakText` made it, so an `alwaysTaken` names its `if` and a function's span ends where its body does, and the expression that is true when its switch is on. */
+/** One break made behind a switch: the span and how it is broken, as `breakText` made it, so an `alwaysTaken` names its `if` and a function's span ends where its body does, or a fine site, and the expression that is true when its switch is on. */
 export interface SwitchedBreak {
-  readonly span: BrokenSpan;
+  readonly span: BrokenSpan | FineSite;
   readonly operator: BreakOperator;
   readonly on: string;
 }
 
-/** Text inserted at an offset: a bracket that opens or closes around a span, or a statement at a point. */
-interface Insertion {
+/** Text inserted at an offset: a bracket that opens or closes around a span, or a statement at a point, in place of the `cut` characters there. */
+export interface Insertion {
   readonly at: number;
   readonly text: string;
   readonly side: 'close' | 'point' | 'open';
   readonly start: number;
   readonly end: number;
+  readonly cut?: number;
+  /** Where its break nests among the breaks of one span, lower outside: region breaks first, each kind in the file's order. */
+  readonly seq?: number;
+}
+
+/** Brackets that open at `start` and close at `end`, and between them `cut`, the characters at an offset replaced by a text. */
+export function around(start: number, end: number, before: string, after: string, cut?: { at: number; length: number; text: string }): Insertion[] {
+  return [
+    { at: start, text: before, side: 'open', start, end },
+    ...(cut === undefined ? [] : [{ at: cut.at, text: cut.text, side: 'point' as const, start: cut.at, end: cut.at, cut: cut.length }]),
+    { at: end, text: after, side: 'close', start, end },
+  ];
 }
 
 /**
- * The file's text with every break of `switched` made behind its switch, and
- * which of them could be, each that could not with why. Nothing of the file is
- * replaced and no newline is inserted, so with every switch off the code is the
- * code as written, and every line stands where the recording placed it: a
- * function returns or throws `thrown` first thing, a branch's condition is
- * taken, and a branch, continuation or handler is skipped, when its switch is on.
- * Not `breakText`'s form: a switch is a branch of its own, so the cut of the
- * switched text keys the regions apart from the record, and only a run whose
- * switch says what it reached can read it. A run of its own reads the broken
- * region by the record's key, which `breakText` keeps.
+ * The file's text with every break of `switched` behind its switch, and which
+ * could be made. With every switch off it is the code as written, line for
+ * line; only an operator a fine break switches is replaced. Unlike
+ * `breakText`, only a run whose switch says what it reached can read it.
  */
-export function switchedText(path: string, source: string, switched: readonly SwitchedBreak[], thrown: string): { text: string; made: readonly (string | true)[] } {
+export function switchedText(path: string, source: string, switched: readonly SwitchedBreak[]): { text: string; made: readonly (string | true)[] } {
   const program = parseSync(path, source).program;
+  const statements = statementStarts(program, 'ExpressionStatement');
   const made: (string | true)[] = [];
-  const kept: Insertion[][] = [];
-  for (const each of switched) {
-    const inserted = insertionsOf(program, source, each, thrown);
+  const kept: (readonly Insertion[])[] = [];
+  for (const [seq, each] of switched.entries()) {
+    const found = insertionsOf(program, each);
+    // A region break outside every fine one of its span: the fine break changes text inside it, which a region break replaces whole.
+    const order = 'switched' in each.span ? switched.length + seq : seq;
+    const inserted = typeof found === 'string' ? found : found.map((insertion) => ({ ...insertion, seq: order }));
     // Each alone first: one that does not parse leaves the others switched.
-    const alone = typeof inserted === 'string' || parseSync(path, applied(source, inserted)).errors.length === 0 ? inserted : 'the break does not parse behind its switch';
+    const alone = typeof inserted === 'string' ? inserted : aloneOf(path, source, inserted, statements);
     made.push(typeof alone === 'string' ? alone : true);
     if (typeof alone !== 'string') kept.push(alone);
   }
@@ -148,39 +168,63 @@ export function switchedText(path: string, source: string, switched: readonly Sw
   return { text: applied(source, kept.flat()), made };
 }
 
+/** The starts of the program's statements, of `type` alone when it is given. */
+function statementStarts(program: unknown, type?: string): ReadonlySet<number> {
+  const starts = new Set<number>();
+  firstNode(program, (node) => {
+    const each = node as { type?: string; start: number };
+    if (type === undefined ? each.type?.endsWith('Statement') === true : each.type === type) starts.add(each.start);
+    return undefined;
+  });
+  return starts;
+}
+
+/**
+ * One break's insertions, when its switched text parses and a statement still
+ * starts where each expression statement its switch opens in front of did: a
+ * `(` there can join the line before, which the parse says and no token does.
+ */
+function aloneOf(path: string, source: string, inserted: readonly Insertion[], statements: ReadonlySet<number>): readonly Insertion[] | string {
+  const parsed = parseSync(path, applied(source, inserted));
+  if (parsed.errors.length > 0) return 'the break does not parse behind its switch';
+  const opened = inserted.filter(({ side, at }) => side === 'open' && statements.has(at)).map(({ at }) => at);
+  if (opened.length === 0) return inserted;
+  const after = statementStarts(parsed.program);
+  return opened.every((at) => after.has(at)) ? inserted : 'it starts a statement after a line it could join, so its switch cannot go in front of it';
+}
+
 /** Where one break's switch goes, or why it cannot go in. */
-function insertionsOf(program: unknown, source: string, { span, operator, on }: SwitchedBreak, thrown: string): Insertion[] | string {
+function insertionsOf(program: unknown, { span, operator, on }: SwitchedBreak): readonly Insertion[] | string {
+  if ('switched' in span) return span.switched(on);
   const { start, end } = span;
-  const around = (open: number, close: number, before: string, after: string): Insertion[] => [
-    { at: open, text: before, side: 'open', start: open, end: close },
-    { at: close, text: after, side: 'close', start: open, end: close },
-  ];
-  const throws = `throw new Error(${JSON.stringify(thrown)})`;
   if (operator === 'alwaysTaken') {
     const guard = span.guard!;
     return around(guard.start, guard.end, `((${on}) ? ${guard.taken} : (`, '))');
   }
   if (span.kind === 'function') {
     const body = bodyOf(program, start, end)!;
-    if (!body.block) return around(body.start, end, `((${on}) ? ${operator === 'throws' ? `(() => { ${throws}; })()` : 'undefined'} : (`, '))');
+    if (!body.block) return around(body.start, end, `((${on}) ? undefined : (`, '))');
     const at = body.directives ?? body.start + 1;
-    return [{ at, text: ` if (${on}) ${operator === 'throws' ? `${throws};` : 'return;'}`, side: 'point', start: at, end: at }];
+    return [{ at, text: ` if (${on}) return;`, side: 'point', start: at, end: at }];
   }
   if (declaresPast(program, start, end)) return 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
   // Two braces, so an `else` after the span stays the `if`'s it was.
   return around(start, end, `{if (!(${on})) {`, '}}');
 }
 
-/** The source with each insertion made, those at one offset closing inner first, then points, then opening outer first. */
+/** The source with each insertion made, those at one offset closing inner first, then points, then opening outer first; of one span, the earlier break outside. */
 function applied(source: string, insertions: readonly Insertion[]): string {
   const rank = { close: 0, point: 1, open: 2 } as const;
   const sorted = [...insertions].sort((a, b) =>
-    a.at - b.at || rank[a.side] - rank[b.side] || (a.side === 'close' ? b.start - a.start : b.end - b.start - (a.end - a.start)));
+    a.at - b.at
+    || rank[a.side] - rank[b.side]
+    || (a.side === 'close' ? b.start - a.start : b.end - b.start - (a.end - a.start))
+    || (a.side === 'close' ? (b.seq ?? 0) - (a.seq ?? 0) : (a.seq ?? 0) - (b.seq ?? 0)));
   let text = '';
   let from = 0;
-  for (const { at, text: inserted } of sorted) {
+  for (const { at, text: inserted, cut } of sorted) {
     text += source.slice(from, at) + inserted;
-    from = at;
+    from = Math.max(from, at + (cut ?? 0));
   }
   return text + source.slice(from);
 }

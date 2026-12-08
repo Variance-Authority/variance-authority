@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { keptAttemptsOf } from './attempts-kept.js';
-import { attemptsOfCases, endedDifferently, frameIn, type RecordedAttempt } from './attempts-record.js';
+import { attemptsOfCases, endedDifferently, frameIn, observedAttempt, type RecordedAttempt } from './attempts-record.js';
 import { attemptsSection } from './__fixtures__/attempts.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 
 const failed = (id: string, attempt: number): RecordedAttempt =>
-  ({ case: id, attempt, ended: 'failed', duration: 12, message: 'expected 1 to be 2', frame: 'test/a.test.ts:7' });
+  ({ case: id, attempt, ended: 'failed', duration: 12, message: 'expected 1 to be 2', error: 'AssertionError', frame: 'test/a.test.ts:7' });
 const passed = (id: string, attempt: number): RecordedAttempt => ({ case: id, attempt, ended: 'passed', duration: 3 });
 const index = ['a', 'b', 'c', 'gone'];
 /** A case index of `cases`, in row order. */
@@ -84,6 +84,13 @@ describe('the attempts of a run\'s cases, as a driver observed them', () => {
       { case: 'tests/a.spec.ts > retried', attempt: 1, ended: 'timedOut', duration: 30_000, message: 'boom\nmore', frame: 'tests/a.spec.ts:3' },
       { case: 'tests/a.spec.ts > once', attempt: 1, ended: 'passed', duration: 5 },
     ]);
+  });
+});
+
+describe('one attempt out of a runner\'s report', () => {
+  it('keeps the name of the error it failed with apart from its message, and none of a failure the report gives as text alone', () => {
+    expect(observedAttempt(1, 'failed', { name: 'AssertionError', message: 'expected 1 to be 2' })).toEqual({ attempt: 1, ended: 'failed', message: 'expected 1 to be 2', error: 'AssertionError' });
+    expect(observedAttempt(1, 'failed', 'AssertionError: expected 1 to be 2\n    at /repo/a.test.ts:1:1')).not.toHaveProperty('error');
   });
 });
 

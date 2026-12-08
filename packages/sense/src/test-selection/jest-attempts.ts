@@ -36,6 +36,7 @@ export function jestAttempts(test: JestAttempts, concurrent: boolean): readonly 
   const count = test.invocations;
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return undefined;
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
+  // TODO: an attempt keeps no error name, so no break reads proven under Jest; `failureDetails[]` holds the error, and `matcherResult` marks an `expect` that failed.
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
     observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined),

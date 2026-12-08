@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText, switchedText, type BreakOperator } from './break-text.js';
+import { breakText, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
 /** One file whose regions hold a function of each body, a branch with an else, and a handler. */
@@ -49,9 +49,9 @@ function outcomes(text: string, on: (id: number) => boolean): unknown[] {
 
 /** Every break the file's cut allows, numbered in order. */
 const breaks = (sourceCut(SOURCE, 'switched.js', 'presence')?.blocks ?? [])
-  .flatMap((block) => ((EXTREME.breaks as Record<string, readonly BreakOperator[]>)[block.kind] ?? []).map((operator) => ({ span: block, operator })))
-  .filter(({ span, operator }) => !('reason' in breakText('switched.js', SOURCE, span, operator, EXTREME.thrown)));
-const switched = switchedText('switched.js', SOURCE, breaks.map((each, id) => ({ ...each, on: `on(${id})` })), EXTREME.thrown);
+  .flatMap((block) => ((EXTREME.breaks as Record<string, readonly RegionOperator[]>)[block.kind] ?? []).map((operator) => ({ span: block, operator })))
+  .filter(({ span, operator }) => !('reason' in breakText('switched.js', SOURCE, span, operator)));
+const switched = switchedText('switched.js', SOURCE, breaks.map((each, id) => ({ ...each, on: `on(${id})` })));
 
 describe('switchedText', () => {
   it('makes every break of the file behind its switch, each kind of region among them', () => {
@@ -67,7 +67,7 @@ describe('switchedText', () => {
   it.each(breaks.map(({ span, operator }, id) => [`${span.kind} at ${span.start}, ${operator}`, id] as const))(
     'does with one switch on what the file broken that way alone does: %s',
     (_title, id) => {
-      const broken = breakText('switched.js', SOURCE, breaks[id]!.span, breaks[id]!.operator, EXTREME.thrown);
+      const broken = breakText('switched.js', SOURCE, breaks[id]!.span, breaks[id]!.operator);
       if ('reason' in broken) throw new Error(broken.reason);
 
       expect(outcomes(switched.text, (each) => each === id)).toEqual(outcomes(broken.text, () => false));
@@ -79,14 +79,14 @@ describe('switchedText', () => {
     const blocks = sourceCut(source, 'twice.js', 'presence')?.blocks ?? [];
     const continuation = blocks.find(({ kind }) => kind === 'continuation')!;
     const fn = blocks.find(({ kind }) => kind === 'function')!;
-    const answer = switchedText('twice.js', source, [{ span: continuation, operator: 'skipped', on: 'on(0)' }, { span: fn, operator: 'returnsNothing', on: 'on(1)' }], EXTREME.thrown);
+    const answer = switchedText('twice.js', source, [{ span: continuation, operator: 'skipped', on: 'on(0)' }, { span: fn, operator: 'returnsNothing', on: 'on(1)' }]);
 
     expect(answer.made).toEqual([REASON, true]);
   });
 
   it('breaks the inner function of a curried arrow, not the outer one that returns it', () => {
     const inner = breaks.find(({ span, operator }) => span.kind === 'function' && SOURCE.slice(span.start).startsWith('(b)') && operator === 'returnsNothing')!;
-    const broken = breakText('switched.js', SOURCE, inner.span, inner.operator, EXTREME.thrown);
+    const broken = breakText('switched.js', SOURCE, inner.span, inner.operator);
 
     expect('text' in broken && broken.text.split('\n')[7]).toBe('export const add = (a) => (b) => (undefined);');
   });
@@ -94,9 +94,9 @@ describe('switchedText', () => {
   it('leaves a continuation unswitched when a closure before it reads a name it declares, and a branch when it declares a `var` the code after it reads', () => {
     const late = ['export function late(skip) {', '  const read = () => state;', '  if (skip) return null;', '  const state = 2;', '  return read();', '}', ''].join('\n');
     const seed = ['export function seed(flag) {', '  if (flag) {', '    var state = 1;', '  }', '  return state;', '}', ''].join('\n');
-    const made = (source: string, kind: string, operator: BreakOperator): readonly (string | true)[] => {
-      const span = (sourceCut(source, 'declares.js', 'presence')?.blocks ?? []).find((block) => block.kind === kind && !('reason' in breakText('declares.js', source, block, operator, EXTREME.thrown)))!;
-      return switchedText('declares.js', source, [{ span, operator, on: 'on(0)' }], EXTREME.thrown).made;
+    const made = (source: string, kind: string, operator: RegionOperator): readonly (string | true)[] => {
+      const span = (sourceCut(source, 'declares.js', 'presence')?.blocks ?? []).find((block) => block.kind === kind && !('reason' in breakText('declares.js', source, block, operator)))!;
+      return switchedText('declares.js', source, [{ span, operator, on: 'on(0)' }]).made;
     };
 
     expect([made(late, 'continuation', 'skipped'), made(seed, 'branch', 'skipped')]).toEqual([[REASON], [REASON]]);
@@ -104,8 +104,8 @@ describe('switchedText', () => {
 
   it('reads a name a span declares in the function nearest around it, so an outer function reading a name of its own spelt alike leaves the span switched', () => {
     const source = ['export function outer(flag) {', '  const state = 0;', '  function inner() {', '    if (flag) {', '      const state = 1;', '      void state;', '    }', '    return 2;', '  }', '  return inner() + state;', '}', ''].join('\n');
-    const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped', EXTREME.thrown)))!;
+    const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped')))!;
 
-    expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }], EXTREME.thrown).made).toEqual([true]);
+    expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }]).made).toEqual([true]);
   });
 });

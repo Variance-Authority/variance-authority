@@ -14,7 +14,7 @@
 // `--unfinished` records the file's run as one that did not finish, as a
 // runner does for a file some of whose tests it did not run. It records each
 // test's one attempt as a runner does: how it ended and, when the check died on
-// an uncaught error, its message and the first frame inside the checkout.
+// an uncaught error, its name, its message and the first frame inside the checkout.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -54,11 +54,11 @@ function ranCase({ check, rest }, id) {
   const stopped = ran.status !== 0;
 
   // Node prints an uncaught error as `Name: message`, whose message can run over lines, then its stack.
-  const failure = /^\w*Error\b[^:\n]*: (?<message>.*)$(?<stack>[^]*)/mu.exec(ran.stderr);
+  const failure = /^(?<name>\w*Error)\b[^:\n]*: (?<message>.*)$(?<stack>[^]*)/mu.exec(ran.stderr);
   const frame = [...(failure?.groups.stack.match(/^ +at .*$/gmu) ?? []).join('\n').matchAll(/(file:\/\/[^\s)]+):(\d+):\d+/gu)]
     .map(([, url, line]) => `${relative(root, fileURLToPath(url))}:${line}`)
     .find((path) => !path.startsWith('..') && !path.split('/').includes('node_modules'));
-  const attempt = { case: id, attempt: 1, ended: stopped ? 'failed' : 'passed', ...(stopped && failure ? { message: failure.groups.message } : {}), ...(stopped && frame ? { frame } : {}) };
+  const attempt = { case: id, attempt: 1, ended: stopped ? 'failed' : 'passed', ...(stopped && failure ? { message: failure.groups.message, error: failure.groups.name } : {}), ...(stopped && frame ? { frame } : {}) };
 
   // What V8 saw of each script the check ran: the functions it named, and whether each was called.
   const seen = new Map();

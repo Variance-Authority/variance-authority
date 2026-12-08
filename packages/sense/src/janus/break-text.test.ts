@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText, type BreakOperator } from './break-text.js';
+import { breakText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
 /** Parseable files whose regions span several lines, each written to hold every kind a break is made in. */
@@ -26,7 +26,7 @@ describe('breakText', () => {
     const cut = sourceCut(source, 'params.js', 'presence');
     const [declared, arrow] = (cut?.blocks ?? []).filter(({ kind }) => kind === 'function');
     const brokenOf = (block: NonNullable<typeof declared>): string => {
-      const broken = breakText('params.js', source, block, 'returnsNothing', EXTREME.thrown);
+      const broken = breakText('params.js', source, block, 'returnsNothing');
       if ('reason' in broken) throw new Error(broken.reason);
       return broken.text.slice(block.start);
     };
@@ -35,24 +35,11 @@ describe('breakText', () => {
     expect(brokenOf(arrow!)).toMatch(/^\(a, b = 1\) => \(/);
   });
 
-  it('makes a function throw, keeping its parameters, whether its body is a block or an expression', () => {
-    const source = SOURCES.params!;
-    const [declared, arrow] = (sourceCut(source, 'params.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
-    const thrown = (block: NonNullable<typeof declared>): string => {
-      const broken = breakText('params.js', source, block, 'throws', EXTREME.thrown);
-      if ('reason' in broken) throw new Error(broken.reason);
-      return broken.text.slice(block.start, block.end + broken.text.length - source.length);
-    };
-
-    expect(thrown(declared!)).toBe("(err, req, res = {}, next) { throw new Error(\"variance proves: broken\");\n\n}");
-    expect(thrown(arrow!)).toBe("(a, b = 1) => ((() => { throw new Error(\"variance proves: broken\"); })())");
-  });
-
   it('takes a branch always by its condition, leaving what the branch holds as it was', () => {
     const source = SOURCES.branch!;
     const [then, otherwise] = blocksOf(source, 'branch.js').filter(({ kind }) => kind === 'branch');
     const taken = (block: NonNullable<typeof then>): string => {
-      const broken = breakText('branch.js', source, block, 'alwaysTaken', EXTREME.thrown);
+      const broken = breakText('branch.js', source, block, 'alwaysTaken');
       if ('reason' in broken) throw new Error(broken.reason);
       return broken.text;
     };
@@ -65,7 +52,7 @@ describe('breakText', () => {
     const source = ['export function both(a, b, x) {', '  if (a) if (b) x();', '}', ''].join('\n');
     const implicit = blocksOf(source, 'nested.js').filter(({ kind, start, end }) => kind === 'branch' && start === end);
     const taken = (block: (typeof implicit)[number]): string => {
-      const broken = breakText('nested.js', source, block, 'alwaysTaken', EXTREME.thrown);
+      const broken = breakText('nested.js', source, block, 'alwaysTaken');
       if ('reason' in broken) throw new Error(broken.reason);
       return broken.text;
     };
@@ -79,28 +66,28 @@ describe('breakText', () => {
     const source = ['export function on(x) {', '  if (true) {', '    x();', '  }', '}', ''].join('\n');
     const [then] = blocksOf(source, 'on.js').filter(({ kind }) => kind === 'branch');
 
-    expect(breakText('on.js', source, then!, 'alwaysTaken', EXTREME.thrown)).toEqual({ reason: 'its condition takes it already, so taking it always changes nothing' });
+    expect(breakText('on.js', source, then!, 'alwaysTaken')).toEqual({ reason: 'its condition takes it already, so taking it always changes nothing' });
   });
 
   it('leaves untaken a span the cut names as no side of an if', () => {
     const source = SOURCES.handler!;
     const [caught] = blocksOf(source, 'handler.js').filter(({ kind }) => kind === 'handler');
 
-    expect(breakText('handler.js', source, { ...caught!, kind: 'branch' }, 'alwaysTaken', EXTREME.thrown)).toEqual({ reason: 'the cut names no `if` it is a side of, so it cannot be taken always' });
+    expect(breakText('handler.js', source, { ...caught!, kind: 'branch' }, 'alwaysTaken')).toEqual({ reason: 'the cut names no `if` it is a side of, so it cannot be taken always' });
   });
 
   const spans = Object.entries(SOURCES).flatMap(([name, source]) => {
-    return blocksOf(source, `${name}.js`).flatMap((block) => (EXTREME.breaks[block.kind] ?? []).map((operator: BreakOperator) => ({ name, source, block, operator })));
+    return blocksOf(source, `${name}.js`).flatMap((block) => (EXTREME.breaks[block.kind] ?? []).map((operator: RegionOperator) => ({ name, source, block, operator })));
   });
   const title = ({ name, block, operator }: (typeof spans)[number]): string => `${name} ${block.kind} at ${block.start}, ${operator}`;
 
   it('is run over every kind a break is made in, and every break each kind allows', () => {
     const kinds = new Set(spans.map(({ block }) => block.kind));
     for (const kind of ['function', 'branch', 'continuation', 'handler']) expect(kinds).toContain(kind);
-    expect(new Set(spans.map(({ operator }) => operator))).toEqual(new Set(['returnsNothing', 'throws', 'skipped', 'alwaysTaken']));
+    expect(new Set(spans.map(({ operator }) => operator))).toEqual(new Set(['returnsNothing', 'skipped', 'alwaysTaken']));
   });
 
-  const breakable = spans.filter(({ name, source, block, operator }) => !('reason' in breakText(`${name}.js`, source, block, operator, EXTREME.thrown)));
+  const breakable = spans.filter(({ name, source, block, operator }) => !('reason' in breakText(`${name}.js`, source, block, operator)));
 
   it('breaks some span of every kind every way the kind allows, so the cases below run over each break', () => {
     const made = new Set(breakable.map(({ block, operator }) => `${block.kind} ${operator}`));
@@ -110,7 +97,7 @@ describe('breakText', () => {
   it.each(breakable.map((span) => [title(span), span] as const))(
     'keeps the line count and every line after the span: %s',
     (_title, { name, source, block, operator }) => {
-      const broken = breakText(`${name}.js`, source, block, operator, EXTREME.thrown);
+      const broken = breakText(`${name}.js`, source, block, operator);
       if ('reason' in broken) throw new Error(broken.reason);
       const before = lines(source.slice(0, block.start));
       const spanned = lines(source.slice(block.start, block.end)).length - 1;
@@ -127,7 +114,7 @@ describe('breakText', () => {
   it.each(breakable.map((span) => [title(span), span] as const))(
     'leaves the cut of the file a row with the broken region\'s key at its lines, and the lines of every other region as they were: %s',
     (_title, { name, source, block, operator }) => {
-      const broken = breakText(`${name}.js`, source, block, operator, EXTREME.thrown);
+      const broken = breakText(`${name}.js`, source, block, operator);
       if ('reason' in broken) throw new Error(broken.reason);
       const rows = (text: string) => sourceCut(text, `${name}.js`, 'presence')?.rows ?? [];
       const key = regionKey(rows(source).find((row) => row.startLine === lineOf(source, block.start))!);

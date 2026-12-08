@@ -24,12 +24,12 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
-import { recordedCaseNames } from '../recorded-case-names.js';
-import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, enteredRegions, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
-import type { BreakOperator, BrokenSpan } from './break-text.js';
+import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
+import { askedTests } from './asked-tests.js';
+import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
+import { fineSites, type FineSite } from './fine-break.js';
 import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
@@ -40,6 +40,8 @@ export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
   readonly operator?: BreakOperator;
+  /** What a fine break changes, as a reader names it, and the column of the token it changes; the region then stands at the token's line. */
+  readonly change?: { readonly text: string; readonly column: number };
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`, or was predicted. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
@@ -67,6 +69,8 @@ export interface Protection {
   readonly canary?: string;
   /** How many more breaks of the regions the asked tests entered there were once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
+  /** How many fine breaks were not tried because the runner has no seam to repeat a case in place, the only run a fine break gets: counted, not listed. */
+  readonly unrepeated: number;
   /** How many breaks were judged in the shared runs that repeat each case per break. */
   readonly repeated: number;
   /** Runs of the command, one per break the shared runs did not judge: the unbroken ones, the shared ones and the canary not counted. */
@@ -109,15 +113,14 @@ interface Entering extends Asked {
   predicted: Prediction | undefined;
 }
 
-/** An asked test, the regions it entered, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
-type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
-
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
 interface Row {
   readonly each: Entering;
   readonly operator?: BreakOperator;
   /** The region where it stands now, once the cut located it; where the recording placed it until then. */
   readonly region: ExtremeRegion;
+  /** The fine break the row is for, which only the shared runs judge. */
+  readonly site?: FineSite;
 }
 
 /** A break to run: the row it answers, and the file's text with the break made. */
@@ -143,8 +146,12 @@ interface Plan {
  * nothing broken, and when a test still passes with a file it entered made to
  * throw as it loads.
  */
-export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
+export async function protectionOf({ root, file: asking, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
+  // The record's spelling of the test file, which a failure's frame is read against.
+  const testPlace = checkoutPath(root, asking);
+  if ('outside' in testPlace) return { refused: testPlace.outside };
+  const file = testPlace.path;
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
@@ -180,8 +187,10 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const all = [...entering.values()].sort(askedOrder);
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
-  const said = ({ region, operator }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion =>
-    ({ region, ...(operator === undefined ? {} : { operator }), verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }) });
+  const said = ({ region, operator, site }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion => ({
+    region, ...(operator === undefined ? {} : { operator }), ...(site === undefined ? {} : { change: { text: site.change, column: site.column } }),
+    verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }),
+  });
   const unbroken = (row: Row, reason: string): void => {
     rows.push(row);
     answered.set(row, said(row, new Map(), new Map(), reason));
@@ -199,7 +208,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       unbroken({ each, region }, reason ?? '');
       continue;
     }
-    const located = extremeBreak(cut, identity, policy.breaks[region.kind] ?? [], policy.thrown);
+    const located = extremeBreak(cut, identity, policy.breaks[region.kind] ?? []);
     if ('reason' in located) {
       unbroken({ each, region }, located.reason);
       continue;
@@ -220,11 +229,24 @@ export async function protectionOf({ root, file, name, source: spelled, command,
         plans.push({ row, cut, identity, text: broken.text, block: located.block, at: located });
       }
     }
+    // A function's own code, each piece broken alone: tried only where the shared runs repeat cases.
+    // TODO: only Vitest repeats a case in place (`vitest-case-breaks.cts`); Jest and Rstest have no such seam, so no fine break is tried under them.
+    const fine = region.kind === 'function' ? fineSites(cut.path, cut.source, located.block, cut.rows.map(({ block }) => block).filter(({ kind }) => kind === 'function')).filter(({ operator }) => policy.fine.includes(operator)) : [];
+    for (const site of fine) {
+      const row = { each, operator: site.operator, region: { ...placed, line: site.line, end: site.line }, site };
+      const refused = site.switched('true');
+      if (typeof refused === 'string') unbroken(row, refused);
+      else {
+        rows.push(row);
+        plans.push({ row, cut, identity, text: '', block: located.block, at: located });
+      }
+    }
   }
   // The breaks given a run of their own: every one until the run that repeats cases says which it judged.
   let planned = plans.slice(0, limit);
   let past = plans.length - planned.length;
   let repeated = 0;
+  let unrepeated = 0;
   let reused = 0;
   let canary: string | undefined;
   const answer = (runs: number, verify: number): Protection => {
@@ -239,6 +261,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       regionCount: new Set(shown.map(({ each }) => each)).size,
       ...(canary === undefined ? {} : { canary }),
       pastCap: past,
+      unrepeated,
       repeated,
       runs,
       reused,
@@ -251,8 +274,11 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const everyTest = [...new Map(plans.flatMap(({ row }) => [...row.each.tests])).entries()];
   const keptAsk = { root, file, command, cwd, policy };
   const kept = await keptVerdicts(keptAsk, everyTest.map(([each]) => each));
-  // A break's verdicts are kept by its file, the identity of its region, the region's whole text, and the break.
-  const keys = plans.map(({ row, cut, identity, block }) => JSON.stringify([row.region.file, identity.key, identity.digest, digestString(cut.source.slice(block.start, block.end)), row.operator!]));
+  // A break's verdicts are kept by its file, the identity of its region, the region's whole text, and the break: a fine one by where in the region it stands.
+  const keys = plans.map(({ row, cut, identity, block }) => JSON.stringify([
+    row.region.file, identity.key, identity.digest, digestString(cut.source.slice(block.start, block.end)), row.operator!,
+    ...(row.site === undefined ? [] : [row.site.start - block.start, row.site.end - block.start, row.site.change]),
+  ]));
   const reuse = reuseOf(kept, everyTest.map(([each]) => each), plans.map(({ row }, id) => ({ key: keys[id]!, tests: [...row.each.tests.keys()] })));
   const judged = new Set<string>();
   const keptOf = (id: number) => keptAnswer(kept, keys[id]!, plans[id]!.row.each.tests.keys(), reuse.needed[id]!, judged);
@@ -267,7 +293,10 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     learnt.push(...learnable(keys[id]!, reuse.needed[id]!, verdicts, stops));
     answered.set(row, said(row, verdicts, stops));
   };
-  const toRun = reuse.run.map((id) => ({ plan: plans[id]!, id }));
+  // A runner an earlier ask found without the seam tries no fine break, while the reads of the tests that entered it hold: no run is started to learn that again.
+  const unseamed = (id: number): boolean => kept.seamless === true && plans[id]!.row.site !== undefined && [...reuse.needed[id]!].every((each) => kept.holding.has(each));
+  unrepeated = reuse.run.filter(unseamed).length;
+  const toRun = reuse.run.filter((id) => !unseamed(id)).map((id) => ({ plan: plans[id]!, id }));
   let runs = 0;
   const verifyStart = performance.now();
   // Refused only where a run would start: an answer the record gives runs nothing, wherever it is asked.
@@ -277,7 +306,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: block, operator: row.operator!, tests: [...reuse.needed[id]!] })), policy, CONCURRENCY);
+    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), policy, CONCURRENCY);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
     const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
     if ('refused' in unbroken) return unbroken;
@@ -291,14 +320,25 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
     reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
+    const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
     toRun.forEach(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
       if (ends === undefined) return;
       conclude(id, row, ends);
       repeated += 1;
     });
-    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
-    const apart = toRun.filter((_, at) => inRun[at] === undefined);
+    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
+    const apart = toRun.filter(({ plan: { row }, id }, at) => {
+      if (inRun[at] !== undefined) return false;
+      if (row.site !== undefined && !hanging.has(at)) {
+        // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
+        if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
+        // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
+        else if (seamed !== false) answered.set(row, said(row, ...keptOf(id), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
+        else unrepeated += 1;
+      }
+      return row.site === undefined || hanging.has(at);
+    });
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
@@ -311,7 +351,9 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       const { each } = row;
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
-      const { served, cache } = await ran({ [cut.path]: text }, deadline);
+      // A fine break's text is made only for the run of its own a hang gives it: its switch, on.
+      const broken = row.site === undefined ? text : switchedText(cut.path, cut.source, [{ span: row.site, operator: row.operator!, on: 'true' }]).text;
+      const { served, cache } = await ran({ [cut.path]: broken }, deadline);
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
@@ -320,7 +362,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           const verdict = policy.verdict(end);
-          const stop = verdict === 'noticed' ? policy.stop(end) : undefined;
+          const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
         conclude(id, row, ends);
@@ -334,7 +376,8 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     await Promise.all(Array.from({ length: pool }, async () => {
       while (next < settling.length) await settle(settling[next++]!);
     }));
-    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), tests: unbroken.learnt, verdicts: learnt });
+    const seamless = seamed === undefined ? kept.seamless === true : !seamed;
+    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), ...(seamless ? { seamless } : {}), tests: unbroken.learnt, verdicts: learnt });
   } finally {
     // The run that repeats cases is over before its scratch goes, however this ended.
     await repeating?.stop();
@@ -372,47 +415,13 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
     const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
     if (passed.length === 0) {
       // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
-      const silent = said.filter(([, verdict]) => verdict !== 'noticed').map(([testName]) => testName);
+      const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
       return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
     }
     return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };
   } finally {
     await rm(cache, { recursive: true, force: true });
   }
-}
-
-/**
- * The asked tests with the regions each entered, and what each read where
- * `reads` asks for it from its last attempt: the one named, refused as
- * `enteredRegions` refuses it, or every test the recording holds for the file,
- * a test it refuses left out with why, and refused with each why when it
- * leaves them all out.
- */
-function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>, reads: (last: RecordedAttempt | undefined) => boolean): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
-  if (name !== undefined) {
-    const entered = enteredRegions(root, file, [name], broken, reads)[0]!;
-    return 'refused' in entered ? entered : { tests: [entered], left: [] };
-  }
-  const names = testNames(root, file);
-  if ('refused' in names) return names;
-  const tests: AskedTest[] = [];
-  const left: string[] = [];
-  enteredRegions(root, file, names, broken, reads).forEach((entered, at) => {
-    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
-    else tests.push(entered);
-  });
-  return tests.length === 0 ? { refused: `no test of ${file} can be asked: ${left.join('; ')}` } : { tests, left };
-}
-
-/** The names of the tests the record holds for a test file, in every suite. */
-function testNames(root: string, file: string): string[] | ExtremeRefusal {
-  const place = checkoutPath(root, file);
-  if ('outside' in place) return { refused: place.outside };
-  const found = new Set<string>();
-  for (const suite of recordedCaseNames(root)) {
-    if ('cases' in suite) for (const each of suite.cases) if (each.file === place.path) found.add(each.name);
-  }
-  return found.size === 0 ? { refused: `the recording holds no test declared in ${file}` } : [...found];
 }
 
 /** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
