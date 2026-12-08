@@ -146,8 +146,12 @@ interface Plan {
  * nothing broken, and when a test still passes with a file it entered made to
  * throw as it loads.
  */
-export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
+export async function protectionOf({ root, file: asking, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
+  // The record's spelling of the test file, which a failure's frame is read against.
+  const testPlace = checkoutPath(root, asking);
+  if ('outside' in testPlace) return { refused: testPlace.outside };
+  const file = testPlace.path;
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;

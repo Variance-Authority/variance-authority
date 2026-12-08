@@ -95,8 +95,8 @@ export const EXTREME: ExtremePolicy = {
   verdict: ({ stopped, entered, last, asked }) => {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return entered ? 'survived' : 'notReached';
-    // An assertion of a helper, or of the code itself, is not the asked test's; a runner that names no error, such as Jest, is judged by the frame alone.
-    const assertion = last?.error === undefined || ASSERTION.test(last.error);
+    // An assertion of a helper, or of the code itself, is not the asked test's; a failure with no error named is no assertion.
+    const assertion = last?.error !== undefined && ASSERTION.test(last.error);
     return assertion && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';
   },
   stop: ({ last }) => {

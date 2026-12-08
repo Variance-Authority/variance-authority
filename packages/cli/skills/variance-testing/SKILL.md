@@ -513,8 +513,9 @@ its break. The run cannot tell those apart, so read the region before you write
 the assertion. `Proven` is a test that failed at an assertion in the asked test file: an
 assertion read what the break changed. `Noticed by code` is a test that failed
 anywhere else, as the source crashing on what the break gave or an assertion in
-a helper: the break was felt, but no assertion of the file names it. A runner
-that names no error, such as Jest, is judged by the frame alone. After each
+a helper: the break was felt, but no assertion of the file names it. A failure
+whose runner names no error is no assertion, so under Playwright no row reads
+proven. After each
 count the row says how those tests stopped, where its run's record says:
 `at <path:line>` is the nearest line of the checkout the failure stopped at;
 `timed out` is the runner's own limit, from a runner that records a limit

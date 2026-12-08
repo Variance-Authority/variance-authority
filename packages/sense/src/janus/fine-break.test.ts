@@ -108,4 +108,20 @@ describe('fineSites', () => {
       'it starts a statement after a line it could join, so its switch cannot go in front of it',
     ]);
   });
+
+  it('reads the line before by its code, not by a `}` of a function inside it or a comment\'s `;`, and lets a block\'s own `}` end it', () => {
+    const made = (before: string) => {
+      const source = `export function go(a, b) {\n${before}\n  a < b ? a : b\n}\n`;
+      const block = sourceCut(source, 'go.js', 'presence')?.blocks.find(({ kind }) => kind === 'function');
+      const lessThan = fineSites('go.js', source, block!).find(({ change }) => change === '`<` → `<=`')!;
+      return switchedText('go.js', source, [{ span: lessThan, operator: lessThan.operator, on: 'on(0)' }]).made;
+    };
+    const joins = ['it starts a statement after a line it could join, so its switch cannot go in front of it'];
+
+    expect(made('  const f = function () {}')).toEqual(joins);
+    expect(made('  if (a) b = () => {}')).toEqual(joins);
+    expect(made('  go(a) // done;')).toEqual(joins);
+    expect(made('  if (a) {}')).toEqual([true]);
+    expect(made('  go(a); // done')).toEqual([true]);
+  });
 });

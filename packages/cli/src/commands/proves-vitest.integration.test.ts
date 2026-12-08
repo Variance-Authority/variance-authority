@@ -42,11 +42,11 @@ afterAll(async () => {
   await rm(cache, { recursive: true, force: true });
 });
 
-/** What `variance proves` prints for `file` and `source`, run by Vitest on that file alone. */
-async function proves(file: string, source: string): Promise<string[]> {
+/** What `variance proves` prints for `file` and `source`, run by Vitest on that file alone, the file asked as `spelt`. */
+async function proves(file: string, source: string, spelt = `${fixture}/${file}`): Promise<string[]> {
   let out = '';
   const code = await runProves(
-    { command: 'proves', file: `${fixture}/${file}`, source: `${fixture}/${source}`, run: [...vitest, `${fixture}/${file}`] },
+    { command: 'proves', file: spelt, source: `${fixture}/${source}`, run: [...vitest, `${fixture}/${file}`] },
     { out: (text) => { out += text; } },
     repository,
   );
@@ -145,6 +145,12 @@ describe('variance proves under Vitest', () => {
       '  src/fine.ts:3  function admit  `0` → `1` at column 78  verified: 1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `&&` → `||` at column 80  verified: 0/1 proven; survived: admits a cheap call',
     ]);
+  }, 300_000);
+
+  it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
+    const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
+
+    expect(answer).toContain('  src/fine.ts:2  function cap  returns nothing  verified: 1/1 proven: 1 at test/fine.case.ts:6');
   }, 300_000);
 
   it('answers a region only a case that ran no assertion entered as predicted, with no break of it run, and verifies the region an asserting case entered', async () => {

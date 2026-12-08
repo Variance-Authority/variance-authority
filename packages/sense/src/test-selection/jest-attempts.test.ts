@@ -12,6 +12,15 @@ describe('the attempts Jest reports', () => {
     ]);
   });
 
+  // A worker hands each error over as JSON, which keeps only its own enumerable fields: a `TypeError` arrives as `{}`.
+  it('name the last one an assertion only by the result an expect\'s matcher left, since Jest\'s class keeps the name `Error`', () => {
+    const last = (detail: unknown) => jestAttempts({ status: 'failed', invocations: 1, failureMessages: ['Error: boom'], failureDetails: [detail] }, false)![0]!.error;
+    expect(last({ matcherResult: { pass: false } })).toBe('JestAssertionError');
+    expect(last({ name: 'TypeError', message: 'x is undefined' })).toBe('TypeError');
+    expect(last({})).toBeUndefined();
+    expect(last('thrown')).toBeUndefined();
+  });
+
   it('name what an earlier one failed with only when Jest kept one reason for each', () => {
     const reason = 'Error: thrown: "Exceeded timeout of 100 ms for a test."\n    at /repo/a.test.ts:3:1';
     expect(jestAttempts({ status: 'passed', invocations: 2, retryReasons: [reason] }, false)![0]).toEqual({

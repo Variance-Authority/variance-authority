@@ -12,6 +12,8 @@ export interface JestAttempts {
   readonly status: string;
   readonly invocations?: number;
   readonly failureMessages?: readonly string[] | null;
+  /** The errors themselves, as Jest serialised them, beside their messages. */
+  readonly failureDetails?: readonly unknown[];
   /** Filled only under `logErrorsBeforeRetry`, one entry per error. */
   readonly retryReasons?: readonly string[];
   /**
@@ -38,6 +40,13 @@ export function jestAttempts(test: JestAttempts, concurrent: boolean): readonly 
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
-    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined),
+    named(observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined), test.failureDetails?.[0]),
   ];
+}
+
+/** `attempt` with the name of the error it stopped on: an expect's `JestAssertionError` keeps the name `Error`, so the result its matcher left names it. */
+function named(attempt: ObservedAttempt, detail: unknown): ObservedAttempt {
+  if (typeof detail !== 'object' || detail === null) return attempt;
+  const error = 'matcherResult' in detail ? 'JestAssertionError' : 'name' in detail && typeof detail.name === 'string' && detail.name !== '' ? detail.name : undefined;
+  return error === undefined ? attempt : { ...attempt, error };
 }

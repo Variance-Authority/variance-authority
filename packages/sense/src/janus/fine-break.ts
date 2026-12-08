@@ -36,8 +36,8 @@ const SWAPS: Readonly<Record<string, string>> = {
 const LOGICAL: Readonly<Record<string, string>> = { '&&': '||', '||': '&&', '??': '&&' };
 /** A TypeScript node whose expression is code, and whose type is not. */
 const TYPED = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'TSInstantiationExpression']);
-/** A statement that can end in an expression, so a `(` after its `}` would call or index it. */
-const OPEN_ENDED = new Set(['ExpressionStatement', 'VariableDeclaration', 'ReturnStatement', 'ThrowStatement', 'ExportNamedDeclaration', 'ExportDefaultDeclaration']);
+/** A statement whose own `}` ends it, so a `(` after it starts a statement of its own. */
+const CLOSED = new Set(['BlockStatement', 'FunctionDeclaration', 'ClassDeclaration', 'SwitchStatement', 'TryStatement', 'TSInterfaceDeclaration', 'TSEnumDeclaration', 'TSModuleDeclaration']);
 const JOINS = 'it starts a statement after a line it could join, so its switch cannot go in front of it';
 
 /**
@@ -172,20 +172,29 @@ function short(text: string): string {
  */
 function joining(program: Node, source: string): ReadonlySet<number> {
   const statements: Node[] = [];
-  const ends = new Map<number, string[]>();
+  const ends = new Map<number, Node>();
   firstNode(program, (node) => {
     const each = node as Node;
-    if (typeof each.type === 'string') ends.set(each.end, [...(ends.get(each.end) ?? []), each.type]);
+    // The outermost node to end at an offset is the one the parse reached first.
+    if (typeof each.type === 'string' && !ends.has(each.end)) ends.set(each.end, each);
     if (each.type === 'ExpressionStatement') statements.push(each);
     return undefined;
   });
+  const offsets = [...ends.keys()].sort((a, b) => b - a);
   const joins = new Set<number>();
   for (const { start } of statements) {
-    const before = source.slice(0, start).trimEnd();
-    const last = before.at(-1);
-    if (last === undefined || last === ';' || last === '{' || last === ':') continue;
-    if (last === '}' && (ends.get(before.length) ?? []).some((type) => /(Statement|Declaration)$/.test(type) && !OPEN_ENDED.has(type))) continue;
+    const end = offsets.find((offset) => offset <= start);
+    // Between the code before and the statement: a comment, or a token no node holds, as `{`, `:` or an `if`'s `)`, which no `(` joins.
+    if (end === undefined || source.slice(end, start).replaceAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\//gu, '').trim() !== '') continue;
+    if (source[end - 1] === ';' || (source[end - 1] === '}' && CLOSED.has(tail(ends.get(end)!).type))) continue;
     joins.add(start);
   }
   return joins;
+}
+
+/** The statement `node` ends with: the last body of an `if`, a loop, a label or an export, or itself. */
+function tail(node: Node): Node {
+  if (CLOSED.has(node.type)) return node;
+  const last = (node.type.startsWith('Export') ? node.declaration : (node.alternate ?? node.consequent ?? node.body)) as Node | null | undefined;
+  return last !== null && typeof last?.type === 'string' && /(Statement|Declaration)$/u.test(last.type) ? tail(last) : node;
 }
