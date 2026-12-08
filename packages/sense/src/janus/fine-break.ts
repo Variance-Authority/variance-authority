@@ -8,7 +8,7 @@
  */
 
 import { parseSync } from 'oxc-parser';
-import { around, firstNode, functionAt, type Insertion } from './break-text.js';
+import { around, functionAt, type Insertion } from './break-text.js';
 
 /** One way an expression of a function's own code is broken. */
 export type FineOperator = 'negated' | 'swapped' | 'bumped' | 'callRemoved' | 'propertyRemoved';
@@ -45,8 +45,8 @@ type Span = { readonly start: number; readonly end: number };
  */
 export function fineSites(path: string, source: string, block: Span, functions: readonly Span[]): readonly FineSite[] {
   const program = parseSync(path, source).program as unknown as Node;
-  const fn = functionAt(program, block.start, block.end) as Node | undefined;
-  if (fn === undefined) return [];
+  // The cut's function regions and this parse agree on every function, so it is always found.
+  const fn = (functionAt(program, block.start, block.end) as Node | undefined)!;
   const nested = functions.filter(({ start, end }) => start > block.start && end <= block.end);
   // A region's span runs from its parameters to the end of its body.
   const own = (node: Node) => {
@@ -148,9 +148,13 @@ function named(key: Node): unknown {
   return key.type === 'Identifier' ? key.name : key.value;
 }
 
-/** Whether an expression awaits or yields outside a function within it. */
-function suspends(node: Node): boolean {
-  return firstNode(node, (each) => ('params' in each ? false : (each as Node).type === 'AwaitExpression' || (each as Node).type === 'YieldExpression' ? true : undefined)) === true;
+/** Whether an expression awaits or yields outside a function within it: a function's own `await` suspends that function alone. */
+function suspends(node: unknown): boolean {
+  if (node === null || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(suspends);
+  const each = node as Node;
+  if ('params' in each) return false;
+  return each.type === 'AwaitExpression' || each.type === 'YieldExpression' || Object.values(each).some(suspends);
 }
 
 /** Text to name in a change, on one line and short. */

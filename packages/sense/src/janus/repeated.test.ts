@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { EXTREME } from './extreme-policy.js';
+import { fineSites } from './fine-break.js';
 import { repeatedRun, type RepeatRun } from './repeated.js';
 
 // How `watch` answers here: as written, by throwing, or with a watcher that only errs.
@@ -188,6 +189,39 @@ describe('repeatedRun', () => {
     const ends = await repeating.judged(new Set(['one']));
 
     expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['failed', undefined, [1], 2]);
+  });
+
+  it('starts no other pass when the only break a quiet run left unjudged is the one it hung on', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      passes += 1;
+      const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
+      const said = [{ planned: 1 }, { name: 'one', repeat: 0, hit: [0], failed: false }, { name: 'one', repeat: 1, break: 0, begun: true }];
+      appendFileSync(join(out, '1.jsonl'), said.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+      return { served: { late: false, unread: [] } };
+    };
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks().slice(0, 1), EXTREME, 1);
+    repeating.idle(50);
+    const ends = await repeating.judged(new Set(['one']));
+
+    expect([ends[0]?.get('one')?.verdict, passes]).toEqual(['hung', 1]);
+  });
+
+  it('reads a fine break its case\'s clean attempt did not reach as not reached, where a region break it missed is left to a run of its own', async () => {
+    const [region] = breaks();
+    const fine = { ...region!, span: fineSites('src.js', SOURCE, region!.span, [region!.span])[0]!, operator: 'bumped' as const };
+    const judged = async (each: NonNullable<typeof region> | typeof fine) => {
+      const run: RepeatRun = async (_files, _deadline, { env }) => {
+        const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
+        const said = [{ planned: 1 }, { name: 'one', repeat: 0, hit: [], failed: false }, { name: 'one', repeat: 1, control: true, hit: [], failed: false }];
+        appendFileSync(join(out, '1.jsonl'), said.map((line) => `${JSON.stringify(line)}\n`).join(''));
+        return { served: { late: false, unread: [] } };
+      };
+      return (await repeatedRun(run, join(root, `scratch-${each.operator}`), root, 'a.test.ts', [each], EXTREME, 1).judged(new Set(['one'])))[0];
+    };
+
+    expect([(await judged(fine))?.get('one')?.verdict, await judged(region!)]).toEqual(['notReached', undefined]);
   });
 
   it('fails as its run failed, when its scratch cannot be made and when the runner throws, and reads nothing from a file of lines it cannot read', async () => {

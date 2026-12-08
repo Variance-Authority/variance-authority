@@ -125,4 +125,26 @@ describe('fineSites', () => {
     expect(made('  if (a) {}')).toEqual([true]);
     expect(made('  go(a); // done')).toEqual([true]);
   });
+
+  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and holds back no logical\'s right side that awaits, even after a function inside it', () => {
+    const source = [
+      'export async function go(a: number, load: () => Promise<number>) {',
+      '  type Five = 5;',
+      '  await load();',
+      '  load?.();',
+      '  return (a > 0) as boolean && [await load(), () => a];',
+      '}',
+      '',
+    ].join('\n');
+    const functions = (sourceCut(source, 'go.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('go.ts', source, functions.find(({ start }) => source.slice(start).startsWith('(a:'))!, functions);
+
+    expect(sites.map(({ line, column, change, switched }) => [`${line}:${column} ${change}`, typeof switched('on') === 'string' ? switched('on') : true])).toEqual([
+      ['3:3 call removed', true],
+      ['4:3 call removed', true],
+      ['5:13 `>` → `>=`', true],
+      ['5:15 `0` → `1`', true],
+      ['5:29 `&&` → `||`', 'its right side awaits or yields, which a switch cannot hold back'],
+    ]);
+  });
 });

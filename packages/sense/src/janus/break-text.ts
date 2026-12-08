@@ -54,7 +54,8 @@ function bodyOf(program: unknown, start: number, end: number): { start: number; 
   return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
 }
 
-export function firstNode<T>(program: unknown, found: (node: object) => T | undefined): T | undefined {
+/** What `found` answers for the first node of the parsed program it answers for, depth first. */
+function firstNode<T>(program: unknown, found: (node: object) => T | undefined): T | undefined {
   const stack: unknown[] = [program];
   while (stack.length > 0) {
     const node = stack.pop();

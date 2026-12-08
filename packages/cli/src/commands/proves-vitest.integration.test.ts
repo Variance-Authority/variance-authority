@@ -129,11 +129,11 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
-  it('reads a fine break noticed by code when the source crashes on it before the case\'s assertion, and survived when the case passes under it', async () => {
+  it('reads a fine break noticed by code when the source crashes on it before the case\'s assertion, and survived when the case passes under it, and not broken where its switch cannot go in', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts'));
 
-    expect(answer.slice(0, 11)).toEqual([
-      'test/fine.case.ts  in src/fine.ts  2 tests, 3 regions, 9 breaks in shared runs',
+    expect(answer.slice(0, 13)).toEqual([
+      'test/fine.case.ts  in src/fine.ts  3 tests, 4 regions, 10 breaks in shared runs',
       '',
       '  src/fine.ts:1  function settings  returns nothing  verified: 0/1 proven; 1 noticed by code: 1 at src/fine.ts:2',
       '  src/fine.ts:1  function settings  property `limits` removed at column 39  verified: 0/1 proven; 1 noticed by code: 1 at src/fine.ts:2',
@@ -144,6 +144,8 @@ describe('variance proves under Vitest', () => {
       '  src/fine.ts:3  function admit  `===` → `!==` at column 74  verified: 1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `0` → `1` at column 78  verified: 1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `&&` → `||` at column 80  verified: 0/1 proven; survived: admits a cheap call',
+      '  src/fine.ts:4  function later  returns nothing  verified: 1/1 proven: 1 at test/fine.case.ts:16',
+      '  src/fine.ts:4  function later  `&&` → `||` at column 101  not broken: its right side awaits or yields, which a switch cannot hold back',
     ]);
   }, 300_000);
 
