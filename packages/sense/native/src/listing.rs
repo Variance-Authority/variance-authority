@@ -133,10 +133,8 @@ impl Listing {
     /// the bytes of the directory's `package.json` where the index holds them.
     pub(crate) fn links_at(&self, root: &Path, directory: &str, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<Links>> {
         if directory.is_empty() { return Some(self.links(root)) }
-        let cell = match self.beneath.get(directory) {
-            Some(held) => Arc::clone(&held),
-            None => Arc::clone(&self.beneath.entry(directory.to_owned()).or_default()),
-        };
+        let known = self.beneath.get(directory).map(|cell| Arc::clone(&cell));
+        let cell = known.unwrap_or_else(|| Arc::clone(&self.beneath.entry(directory.to_owned()).or_default()));
         cell.get_or_init(|| Links::beneath(root, directory, self, manifest).map(Arc::new)).clone()
     }
 
