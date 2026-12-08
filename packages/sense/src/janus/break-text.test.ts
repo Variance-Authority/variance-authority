@@ -35,6 +35,47 @@ describe('breakText', () => {
     expect(brokenOf(arrow!)).toMatch(/^\(a, b = 1\) => \(/);
   });
 
+  it('takes a branch always by its condition, leaving what the branch holds as it was', () => {
+    const source = SOURCES.branch!;
+    const [then, otherwise] = blocksOf(source, 'branch.js').filter(({ kind }) => kind === 'branch');
+    const taken = (block: NonNullable<typeof then>): string => {
+      const broken = breakText('branch.js', source, block, 'alwaysTaken');
+      if ('reason' in broken) throw new Error(broken.reason);
+      return broken.text;
+    };
+
+    expect(taken(then!)).toBe(source.replace('if (flag)', 'if (true)'));
+    expect(taken(otherwise!)).toBe(source.replace('if (flag)', 'if (false)'));
+  });
+
+  it('takes each implicit else of nested ifs by its own condition, though they share a place', () => {
+    const source = ['export function both(a, b, x) {', '  if (a) if (b) x();', '}', ''].join('\n');
+    const implicit = blocksOf(source, 'nested.js').filter(({ kind, start, end }) => kind === 'branch' && start === end);
+    const taken = (block: (typeof implicit)[number]): string => {
+      const broken = breakText('nested.js', source, block, 'alwaysTaken');
+      if ('reason' in broken) throw new Error(broken.reason);
+      return broken.text;
+    };
+
+    expect(implicit.map(({ path }) => path).sort()).toEqual(['if#0/else', 'if#0/then/if#0/else']);
+    expect(taken(implicit.find(({ path }) => path === 'if#0/else')!)).toBe(source.replace('if (a)', 'if (false)'));
+    expect(taken(implicit.find(({ path }) => path === 'if#0/then/if#0/else')!)).toBe(source.replace('if (b)', 'if (false)'));
+  });
+
+  it('says a branch its condition already takes is taken already', () => {
+    const source = ['export function on(x) {', '  if (true) {', '    x();', '  }', '}', ''].join('\n');
+    const [then] = blocksOf(source, 'on.js').filter(({ kind }) => kind === 'branch');
+
+    expect(breakText('on.js', source, then!, 'alwaysTaken')).toEqual({ reason: 'its condition takes it already, so taking it always changes nothing' });
+  });
+
+  it('leaves untaken a span the cut names as no side of an if', () => {
+    const source = SOURCES.handler!;
+    const [caught] = blocksOf(source, 'handler.js').filter(({ kind }) => kind === 'handler');
+
+    expect(breakText('handler.js', source, { ...caught!, kind: 'branch' }, 'alwaysTaken')).toEqual({ reason: 'the cut names no `if` it is a side of, so it cannot be taken always' });
+  });
+
   const spans = Object.entries(SOURCES).flatMap(([name, source]) => {
     return blocksOf(source, `${name}.js`).flatMap((block) => (EXTREME.breaks[block.kind] ?? []).map((operator: RegionOperator) => ({ name, source, block, operator })));
   });
