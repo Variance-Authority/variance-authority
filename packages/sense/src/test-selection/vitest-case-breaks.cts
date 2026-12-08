@@ -15,7 +15,7 @@ import seam = require('./case-breaks.cjs');
 
 // Taken as this module loads, before a test can fake the clock: an attempt's deadline is real time.
 const now = perf.performance.now.bind(perf.performance);
-const { setTimeout: later, clearTimeout: unlater } = timers;
+const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
 
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
@@ -26,6 +26,10 @@ interface Task {
   readonly concurrent?: boolean;
   readonly fails?: boolean;
   repeats?: number;
+  /** Milliseconds the runner lets the test function run before it stops it; 0 or absent for no limit. */
+  readonly timeout?: number;
+  /** The signal the runner aborts when that limit stops the test function, one for every attempt of the test. */
+  readonly context?: { readonly signal?: { readonly aborted?: boolean } };
   /** As the project sets it: a count, or an object whose `count` is one. */
   readonly retry?: number | { readonly count?: number };
   /** A file task's own path. */
@@ -41,6 +45,8 @@ interface Planned {
   cleanFailed?: boolean;
   /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
   took?: number;
+  /** A break attempt stopped here, until it settles: the runner's own limit on it is still armed, and would fail whichever attempt of the test runs when it fires. */
+  stopped?: PromiseLike<unknown>;
   tried: number;
   /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
   broken: boolean;
@@ -157,9 +163,13 @@ function hooksOf(board: Board) {
      * that time gives, as hung. A case repeated in place has loaded already, so
      * its own time is what an attempt of it costs, not a whole run's. Code that
      * never yields cannot be stopped from here, and is left to the run's deadline.
+     * The next attempt of a stopped test waits for the runner's own limit on it
+     * to fire, which would otherwise fail that next attempt.
      */
     within(test: Task, run: () => unknown): unknown {
       const own = planned.get(test);
+      const stopped = own?.stopped;
+      if (stopped !== undefined) return Promise.resolve(stopped).then(() => this.within(test, run));
       const attempt = board.attempt;
       if (own === undefined || attempt === undefined) return run();
       if (attempt.kind === 'clean') {
@@ -175,17 +185,23 @@ function hooksOf(board: Board) {
       if (!thenable(ran)) return ran;
       const after = seam.deadlineAfter(plan.deadline, own.took);
       return new Promise((resolve, reject) => {
-        const timer = later(() => {
+        const timer = clock.setTimeout(() => {
           attempt.hung = true;
+          // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
+          const limit = test.timeout ?? 0;
+          if (limit > 0 && limit < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+            const settled = (): void => void delete own.stopped;
+            own.stopped = Promise.resolve(ran).then(settled, settled);
+          }
           reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
         }, after);
         ran.then(
           (value) => {
-            unlater(timer);
+            clock.clearTimeout(timer);
             resolve(value);
           },
           (error: unknown) => {
-            unlater(timer);
+            clock.clearTimeout(timer);
             reject(error);
           },
         );
