@@ -21,6 +21,7 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use napi_derive::napi;
@@ -113,6 +114,61 @@ impl Stores {
         rows.dedup_by(|left, right| left.0 == right.0);
         let rows: Vec<(&str, &P)> = rows.iter().map(|(key, read)| (key.as_str(), read)).collect();
         let _ = self.append(&rows);
+    }
+}
+
+/// Every key of the stores, when they were read to answer an update.
+type Folded<'c> = Option<Opened<'c>>;
+
+self_cell::self_cell!(
+    /// Stores as read, with every key they hold when the read was for an update.
+    pub(crate) struct OpenStores {
+        owner: Stores,
+        #[covariant]
+        dependent: Folded,
+    }
+);
+
+impl OpenStores {
+    /// The stores at `paths`; with `fold`, every key they hold too, as an update asks them.
+    pub(crate) fn read(paths: &[String], fold: bool) -> Self {
+        Self::new(Stores::read(paths), |stores| fold.then(|| stores.open()))
+    }
+
+    pub(crate) fn stores(&self) -> &Stores {
+        self.borrow_owner()
+    }
+
+    /// Every key, when it was folded as the stores were read.
+    pub(crate) fn folded(&self) -> Option<&Opened<'_>> {
+        self.borrow_dependent().as_ref()
+    }
+}
+
+/// The parse stores a tree last read, under the paths they were read at: a
+/// scan reads them once for every frontier, and an update takes the ones its
+/// listing read beside git.
+#[derive(Default)]
+pub(crate) struct TreeStores(Mutex<Option<(Vec<String>, Arc<OpenStores>)>>);
+
+impl TreeStores {
+    /// The stores at `paths`, read now unless they are the ones held.
+    pub(crate) fn at(&self, paths: Vec<String>) -> Arc<OpenStores> {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match held.as_ref() {
+            Some((named, stores)) if *named == paths => Arc::clone(stores),
+            _ => Arc::clone(&held.insert((paths.clone(), Arc::new(OpenStores::read(&paths, false)))).1),
+        }
+    }
+
+    /// Hold `stores`, read at `paths`.
+    pub(crate) fn hold(&self, paths: Vec<String>, stores: OpenStores) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((paths, Arc::new(stores)));
+    }
+
+    /// Hold nothing: the stores were written to since they were read.
+    pub(crate) fn forget(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 

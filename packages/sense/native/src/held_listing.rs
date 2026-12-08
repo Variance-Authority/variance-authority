@@ -258,7 +258,8 @@ fn hides(watch: &Watch, paths: &[String]) -> bool {
 
 /// The tree under `root` for an update of the index at `index`: the held one when
 /// Watchman vouches for it, else git's, with what makes it carried when a watch covers `root`.
-pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String]) -> Option<(Snapshot, Option<Change>)> {
+/// `listing` is called once git is to list, before it does.
+pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: impl FnOnce()) -> Option<(Snapshot, Option<Change>)> {
     let (held, socket) = crate::stages::summed(crate::stages::Sum::Held, || (held(index), watchman::socket(Path::new(&format!("{index}.watchman.json")))));
     // What the update writes, and what git writes as it answers, are left out of what Watchman is asked.
     let below = |dir: &Path| dir.strip_prefix(root).ok().map(|dir| dir.to_string_lossy().into_owned()).filter(|dir| !dir.is_empty());
@@ -286,6 +287,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String]) -> Option<(S
             followed = Some((snapshot, meta.watch, excluded));
         }
     }
+    listing();
     // The clock and the stamps are taken before git lists, so whatever moves while it does is after them.
     let (watch, inputs) = crate::stages::summed(crate::stages::Sum::Held, || {
         std::thread::scope(|scope| {

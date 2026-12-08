@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::change_tree::{change_tree, disk_tree};
+use crate::change_tree::{change_tree_with, disk_tree};
 use crate::help_publish::{self, HelpPublish};
 use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
@@ -45,28 +45,29 @@ enum Mode {
 
 /// What a launcher read before it waited: the index as it stood, when listing
 /// began, the tree, whether git listed it, and the manifests read through it.
-struct Listing { before: Option<crate::file_stamp::Stamp>, started: String, tree: crate::GitTree, listed: bool, manifests: Manifests }
+struct Listing { before: Option<crate::file_stamp::Stamp>, started: String, tree: crate::GitTree, listed: bool, manifests: Manifests, stores: Option<Vec<String>> }
 
 impl Listing {
     /// The checkout listed and its manifests read through that listing; `None`
     /// where the manifests refuse, and the command is handed back. Listing takes
-    /// no lock and writes nothing.
-    fn of(root: &Path, index: &str) -> Option<Self> {
+    /// no lock and writes nothing. The parse stores at `stores` open as git lists,
+    /// for the update to read.
+    fn of(root: &Path, index: &str, stores: Option<Vec<String>>) -> Option<Self> {
         let root_text = root.to_str()?;
         let before = crate::file_stamp::stamp(Path::new(index));
         let started = timestamp();
-        let ordinary = change_tree(root_text.to_owned(), index.to_owned(), vec![".".to_owned()]);
+        let ordinary = change_tree_with(root_text.to_owned(), index.to_owned(), vec![".".to_owned()], stores.clone());
         let listed = ordinary.is_some();
         let tree = ordinary.unwrap_or_else(|| disk_tree(root_text.to_owned(), vec![".".to_owned()]));
         let manifests = manifests::read(root, &tree)?;
-        Some(Self { before, started, tree, listed, manifests })
+        Some(Self { before, started, tree, listed, manifests, stores })
     }
 
     /// This listing, or, where another writer published the index since it began,
     /// the checkout listed again: an update never runs over a tree older than the
     /// index it replaces.
     fn current(self, root: &Path, index: &str) -> Option<Self> {
-        if crate::file_stamp::stamp(Path::new(index)) == self.before { Some(self) } else { Self::of(root, index) }
+        if crate::file_stamp::stamp(Path::new(index)) == self.before { Some(self) } else { Self::of(root, index, self.stores) }
     }
 }
 
@@ -168,7 +169,7 @@ fn entry(
         Asked::Worker(handed) => Mode::Worker(handed),
         // The manifests are read through the listing the walk resolves over, so the
         // checkout is listed first; one they refuse is handed back before anything is reserved.
-        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), listing: Listing::of(root, index)? },
+        launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), listing: Listing::of(root, index, layers.parse_store_paths())? },
     };
     run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers).transpose()
 }
@@ -197,12 +198,12 @@ fn run(
         Mode::Launch { detach, listing } => {
             let reservation = Reservation::take(index, waiting)?;
             let _turn = turn(turn_path, root, &mut alone, waiting);
-            let Some(Listing { started, tree, listed, manifests, .. }) = listing.current(Path::new(root), index) else {
+            let Some(Listing { started, tree, listed, manifests, stores, .. }) = listing.current(Path::new(root), index) else {
                 reservation.handed_back()?;
                 return Ok(None);
             };
             let existed = Path::new(index).try_exists().map_err(|error| format!("{index}: {error}"))?;
-            let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some(&layers)))
+            let update = crate::stages::timed("index/source", || source::refresh(&tree, root, index, &tsconfig, no_git, Some((&layers, stores))))
                 .ok_or("source index could not read its TypeScript configuration")?
                 .map_err(|error| error.reason)?;
             if let Some(why) = &update.refused {
