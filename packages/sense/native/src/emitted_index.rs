@@ -15,11 +15,12 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use gix_hash::ObjectId;
+use rayon::prelude::*;
 
-use super::{declare, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
+use super::{declare, declares_layout, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
 use crate::workspace_members::{members, named, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
@@ -34,13 +35,11 @@ pub(crate) struct Blobs {
     objects: Arc<crate::git_store::Objects>,
     /// What checkout may do to a blob: a file it may rewrite is the disk's.
     rewrites: Arc<crate::git_store::Rewrites>,
-    /// The readers no thread holds, each with the buffer it inflates into.
-    readers: Mutex<Vec<crate::git_store::Reader>>,
 }
 
 impl Blobs {
     pub(crate) fn of(objects: Arc<crate::git_store::Objects>, rewrites: Arc<crate::git_store::Rewrites>) -> Self {
-        Blobs { objects, rewrites, readers: Mutex::default() }
+        Blobs { objects, rewrites }
     }
 
     /// The bytes of `file`, relative to `root`, from the blob `oid` names, read
@@ -51,10 +50,7 @@ impl Blobs {
         if !self.rewrites.keeps(root, file) {
             return None;
         }
-        let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let mut reader = held.unwrap_or_else(|| self.objects.reader());
-        let read = crate::git_store::committed_by(&mut reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX);
-        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        let read = self.objects.with(|reader| crate::git_store::committed_by(reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX));
         match read { crate::git_store::Committed::Blob(bytes) => Some(bytes), _ => None }
     }
 }
@@ -298,6 +294,28 @@ impl Emitted {
         let spelled = real.strip_prefix(root).ok().and_then(Path::to_str);
         let unhashed = spelled.is_some_and(|spelled| listing.spelled(spelled) == Some(Entry::Directory));
         (!unhashed).then(Vec::new)
+    }
+
+    /// Reads the layouts the listing declares in each directory above `files`,
+    /// across the cores, on the resolve's clock. A walk asks a package's layouts
+    /// of every file beneath it, and the first thread to ask read its configs
+    /// while each other thread that met the package waited on that read.
+    pub(crate) fn prewarm(&self, files: &[String]) {
+        let Some((root, listing)) = self.listed.as_ref().filter(|_| !self.sources) else { return };
+        let mut seen: HashSet<&Path> = HashSet::new();
+        let mut declaring = Vec::new();
+        for file in files {
+            let mut above = Path::new(file).parent();
+            while let Some(directory) = above.filter(|directory| seen.insert(directory)) {
+                if listing.directories.get(directory).is_some_and(|names| declares_layout(names)) {
+                    declaring.push(if directory.as_os_str().is_empty() { root.clone() } else { root.join(directory) });
+                }
+                above = directory.parent();
+            }
+        }
+        declaring.par_iter().for_each(|directory| {
+            crate::stages::summed(crate::stages::Sum::Resolve, || self.declared(directory));
+        });
     }
 
     /// The view a walk over `listing` resolves through: git's listing of

@@ -163,67 +163,74 @@ pub(crate) fn walk_settled<S: Send>(
     let root_path = root_path.as_path();
     // A hashed file checkout writes as committed is read from its blob, as a
     // source is for the walk past the crossover.
-    let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::walked(root_path, listing, store));
-    let mut files = Vec::new();
-    let mut rows = Vec::new();
-    let mut queue = Vec::new();
-    let mut seen = HashSet::with_capacity(seeds.len() * 2);
-    for file in seeds {
-        if seen.insert(file.clone()) {
-            queue.push(file);
-        }
-    }
-    let mut head = 0;
-
-    while head < queue.len() {
-        let wave = queue[head..].to_vec();
-        head = queue.len();
-        let oids: Vec<Option<Oid>> = wave
-            .iter()
-            .map(|file| at.get(file).map(|index| tree_oids[*index as usize]))
-            .collect();
-        let wave_identities = oids
-            .iter()
-            .map(|oid| oid.as_ref().map(git::spell))
-            .collect::<Vec<_>>();
-        // The wave's OIDs already name every tracked file's content, so once the
-        // walk has read enough to open the store the blobs come out of the pack
-        // rather than off the disk. `read_git` falls back to opening the file
-        // whenever a blob is missing or unreadable, which is what answers for
-        // the dirty and untracked members of the wave. Declarations
-        // come out of the same parse: `ask symbol` reads them from the rows this
-        // walk publishes, and a walk that left them out answered a checkout of
-        // ten thousand modules as if it declared nothing.
-        crate::stages::summed(crate::stages::Sum::Index, || world.prewarm(wave.iter().filter_map(|file| language_of(file))));
-        let reading = |slice: &[String], oids| {
-            read_by_world.first(slice, oids, |unread, oids| {
-                read_kept(&root, store, unread, oids, largest_file, Some(true), Some(readers.unwrap_or(6).max(1)), kept, from_blob)
-            })
-        };
-        let resolving = |slice: &[String], read: &[Answer]| resolve_all(root_path, slice, read, &resolvers, world, Some(at));
-        // The targets go to `settle` with the slice; the walk keeps only the readable files they reach.
-        let settling = |start: usize, files: &[String], read: Vec<Answer>, kept: &[bool], targets: Vec<Reached>| {
-            let reaches: Vec<String> = targets.iter().flat_map(Reached::all).filter(|target| language_of(target).is_some()).cloned().collect();
-            let identities = wave_identities[start..start + files.len()]
-                .iter()
-                .zip(&read)
-                .map(|(identity, (_, digest, _))| identity.clone().unwrap_or_else(|| digest.clone()))
-                .collect();
-            let rows = settle(Slice { files, identities, read, kept, targets });
-            debug_assert_eq!(rows.len(), files.len(), "settle keeps one row per file");
-            (rows, reaches)
-        };
-        for (settled, reaches) in read_resolved(&wave, SLICE, oids, reading, resolving, settling) {
-            for target in reaches {
-                if !held(&target) && seen.insert(target.clone()) {
-                    queue.push(target);
-                }
+    let emitted = Emitted::walked(root_path, listing, store);
+    let resolvers = Resolvers::over(tsconfig, condition_names, emitted.clone());
+    let emitted = &emitted;
+    std::thread::scope(|scope| {
+        let mut files = Vec::new();
+        let mut rows = Vec::new();
+        let mut queue = Vec::new();
+        let mut seen = HashSet::with_capacity(seeds.len() * 2);
+        for file in seeds {
+            if seen.insert(file.clone()) {
+                queue.push(file);
             }
-            rows.extend(settled);
         }
-        files.extend(wave);
-    }
-    WalkedRows { files, rows }
+        let mut head = 0;
+
+        while head < queue.len() {
+            let wave = queue[head..].to_vec();
+            head = queue.len();
+            // The wave's layouts are read across the cores while its first slice is.
+            let warming = wave.clone();
+            scope.spawn(move || emitted.prewarm(&warming));
+            let oids: Vec<Option<Oid>> = wave
+                .iter()
+                .map(|file| at.get(file).map(|index| tree_oids[*index as usize]))
+                .collect();
+            let wave_identities = oids
+                .iter()
+                .map(|oid| oid.as_ref().map(git::spell))
+                .collect::<Vec<_>>();
+            // The wave's OIDs already name every tracked file's content, so once the
+            // walk has read enough to open the store the blobs come out of the pack
+            // rather than off the disk. `read_git` falls back to opening the file
+            // whenever a blob is missing or unreadable, which is what answers for
+            // the dirty and untracked members of the wave. Declarations
+            // come out of the same parse: `ask symbol` reads them from the rows this
+            // walk publishes, and a walk that left them out answered a checkout of
+            // ten thousand modules as if it declared nothing.
+            crate::stages::summed(crate::stages::Sum::Index, || world.prewarm(wave.iter().filter_map(|file| language_of(file))));
+            let reading = |slice: &[String], oids| {
+                read_by_world.first(slice, oids, |unread, oids| {
+                    read_kept(&root, store, unread, oids, largest_file, Some(true), Some(readers.unwrap_or(6).max(1)), kept, from_blob)
+                })
+            };
+            let resolving = |slice: &[String], read: &[Answer]| resolve_all(root_path, slice, read, &resolvers, world, Some(at));
+            // The targets go to `settle` with the slice; the walk keeps only the readable files they reach.
+            let settling = |start: usize, files: &[String], read: Vec<Answer>, kept: &[bool], targets: Vec<Reached>| {
+                let reaches: Vec<String> = targets.iter().flat_map(Reached::all).filter(|target| language_of(target).is_some()).cloned().collect();
+                let identities = wave_identities[start..start + files.len()]
+                    .iter()
+                    .zip(&read)
+                    .map(|(identity, (_, digest, _))| identity.clone().unwrap_or_else(|| digest.clone()))
+                    .collect();
+                let rows = settle(Slice { files, identities, read, kept, targets });
+                debug_assert_eq!(rows.len(), files.len(), "settle keeps one row per file");
+                (rows, reaches)
+            };
+            for (settled, reaches) in read_resolved(&wave, SLICE, oids, reading, resolving, settling) {
+                for target in reaches {
+                    if !held(&target) && seen.insert(target.clone()) {
+                        queue.push(target);
+                    }
+                }
+                rows.extend(settled);
+            }
+            files.extend(wave);
+        }
+        WalkedRows { files, rows }
+    })
 }
 
 /// Read `files` from Git, answering from `kept` every tracked one whose

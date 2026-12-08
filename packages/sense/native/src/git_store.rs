@@ -26,7 +26,7 @@
 //! a regular file, none of skip-worktree, assume-valid or intent-to-add, and an
 //! lstat that matches the entry strictly and is not racy against the index;
 //! [`Store::fresh`] wants a size no larger than [`STORE_LARGEST`]. [`Reader::checkout_bytes`] then
-//! wants the blob's header size equal to the file's and a blob that is not a
+//! wants the blob's size equal to the file's and a blob that is not a
 //! git-LFS pointer. Whatever fails, or errors, reads the worktree: fall back,
 //! never fake.
 
@@ -34,7 +34,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use gix_hash::ObjectId;
 use gix_index::entry::{stat, Flags, Mode, Stage, Stat};
@@ -67,6 +67,10 @@ const STRICT: stat::Options = stat::Options { trust_ctime: true, check_stat: tru
 /// A repository's object store, opened for one search or for a tree's scans.
 pub(crate) struct Objects {
     store: Arc<gix_odb::Store>,
+    /// The readers no thread holds, each with the buffer it inflates into: the
+    /// walk's reads and the resolver's draw from them for as long as the store
+    /// is open, so a reader's snapshot of the pack indexes outlives a slice.
+    readers: Mutex<Vec<Reader>>,
 }
 
 /// A repository's object store and index, opened for one search.
@@ -117,7 +121,7 @@ impl Objects {
             return None;
         }
         let store = gix_odb::Store::at_opts(objects.to_owned(), gix_hash::Kind::Sha1, &mut std::iter::empty(), Default::default()).ok()?;
-        Some(Objects { store: Arc::new(store) })
+        Some(Objects { store: Arc::new(store), readers: Mutex::default() })
     }
 
     /// A handle for one thread; lookups never re-read the pack directory.
@@ -127,6 +131,16 @@ impl Objects {
         Reader { objects, buffer: Vec::new() }
     }
 
+    /// `read` with a reader no other thread holds: one the store kept, or a
+    /// new one, kept again once `read` returns. The pool's lock is held only
+    /// to take and give back, never across `read`.
+    pub(crate) fn with<T>(&self, read: impl FnOnce(&mut Reader) -> T) -> T {
+        let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let mut reader = held.unwrap_or_else(|| self.reader());
+        let answer = read(&mut reader);
+        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        answer
+    }
 }
 
 /// The checkout's location and index, without reading its history.
@@ -254,8 +268,16 @@ impl Reader {
     /// store holds no blob by it, or holds a git-LFS pointer, which checkout
     /// smudged into other bytes.
     pub(crate) fn blob(&mut self, id: &ObjectId) -> Option<&[u8]> {
+        self.held(id).filter(|bytes| !crate::lfs::pointer(bytes))
+    }
+
+    /// The bytes of the blob `id` names, a git-LFS pointer's included, or
+    /// `None` where the store holds no blob by it. One decode answers a
+    /// blob's size and its bytes: its header first walks the delta chain the
+    /// decode then walks again.
+    fn held(&mut self, id: &ObjectId) -> Option<&[u8]> {
         let data = self.objects.try_find(id, &mut self.buffer).ok()??;
-        (data.kind == Kind::Blob && !crate::lfs::pointer(data.data)).then_some(data.data)
+        (data.kind == Kind::Blob).then_some(data.data)
     }
 
     /// The id and mode `name` has in the tree `id` names, or `None` where the
@@ -289,10 +311,8 @@ impl Reader {
     /// The bytes `fresh` was checked out from, or `None` to read the worktree:
     /// a blob whose size is not the file's is not its bytes.
     pub(crate) fn checkout_bytes(&mut self, fresh: &Fresh) -> Option<&[u8]> {
-        if self.size(&fresh.id)? != fresh.size {
-            return None;
-        }
-        self.blob(&fresh.id)
+        let size = fresh.size;
+        self.blob(&fresh.id).filter(|bytes| bytes.len() as u64 == size)
     }
 }
 

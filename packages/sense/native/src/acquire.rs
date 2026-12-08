@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
 
 use crate::digest;
 use crate::git::Oid;
-use crate::git_store::{Objects, Reader, Rewrites, STORE_CROSSOVER};
+use crate::git_store::{Objects, Rewrites, STORE_CROSSOVER};
 use crate::read::Read;
 use crate::read_any::read_file;
 
@@ -134,18 +134,18 @@ pub(crate) fn read_git(
     // core rather than at the disk reader's width: on Kibana (115,177 files)
     // the whole index took 6.4 s at six threads and 5.7 s at ten or more. The
     // few files the store does not hold open off the disk among them.
+    // A read draws its reader from the store's pool, not one a split: a reader
+    // holds a snapshot of the loaded pack indexes and its inflate buffers, and
+    // rayon splits a read of half a million files thousands of times.
     let mut read = files
         .par_iter()
         .zip(&oids)
-        .map_init(
-            || objects.reader(),
-            |reader, (file, oid)| {
-                crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                    Some(oid) => read_blob(at, file, oid, reader, largest, wanted, symbols),
-                    None => open_and_parse(at, file, None, largest, wanted, symbols),
-                })
-            },
-        )
+        .map(|(file, oid)| {
+            crate::stages::summed(crate::stages::Sum::Read, || match oid {
+                Some(oid) => read_blob(at, file, oid, &objects, largest, wanted, symbols),
+                None => open_and_parse(at, file, None, largest, wanted, symbols),
+            })
+        })
         .collect::<Vec<Named>>();
     // A blob checkout would rewrite is not the file: the disk holds it as
     // checked out, and one it does not hold is declined after (`absent`). A
@@ -170,22 +170,31 @@ fn read_blob(
     root: &Path,
     file: &str,
     oid: &Oid,
-    reader: &mut Reader,
+    objects: &Objects,
     largest: u64,
     digests: bool,
     symbols: bool,
 ) -> Named {
-    let id = ObjectId::from_bytes_or_panic(oid);
-    let Some(size) = reader.size(&id) else {
-        return open_and_parse(root, file, Some(oid), largest, digests, symbols);
+    // One decode answers the size and the bytes: asking the header first walks
+    // the delta chain twice, and on a store of hundreds of packs that walk is
+    // most of the read. A blob the store does not hold, or a pointer git-lfs
+    // smudged, is answered by the disk, as are bytes that are not UTF-8: the
+    // disk holds the content this scan reads, or declines it by its bytes.
+    // The reader goes back to the pool before the parse.
+    let blob = objects.with(|reader| {
+        reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(|bytes| match bytes.len() as u64 {
+            size if size > largest => Err(size),
+            _ => Ok(std::str::from_utf8(bytes).ok().map(str::to_owned)),
+        })
+    });
+    let source = match blob {
+        None => return open_and_parse(root, file, Some(oid), largest, digests, symbols),
+        Some(Err(size)) => {
+            let unknown = Some(too_large(file, size, largest));
+            return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
+        }
+        Some(Ok(source)) => source,
     };
-    if size > largest {
-        let unknown = Some(too_large(file, size, largest));
-        return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
-    }
-    // A pointer git-lfs smudged, or bytes that are not UTF-8, are answered by the
-    // disk, which holds the content this scan reads or declines it by its bytes.
-    let source = reader.blob(&id).and_then(|bytes| std::str::from_utf8(bytes).ok()).map(str::to_owned);
     match source {
         Some(source) => (parsed(file, source, digests, symbols), true),
         None => open_and_parse(root, file, Some(oid), largest, digests, symbols),
