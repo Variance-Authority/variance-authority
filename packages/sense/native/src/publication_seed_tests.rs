@@ -19,11 +19,14 @@ fn head(state: bool, basis: bool) -> Vec<u8> {
 /// A code map's basis, stamped as `head` names it, folded under the files git reads attributes from in `checkout`
 /// when `alike`, and under another file when not.
 fn basis(checkout: &Path, alike: bool) -> Vec<u8> {
+    let (here, _) = crate::orient_map_inputs::Attributes::of(checkout, &checkout.to_string_lossy()).unwrap();
     let attributes = match alike {
-        true => crate::held_listing::attribute_sources(checkout, &crate::held_listing::attribute_inputs(&checkout.to_string_lossy()).unwrap()),
+        true => here.sources,
         false => vec!["elsewhere".to_owned()],
     };
-    let inputs = crate::orient_map_inputs::Inputs { env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, packages: Some(Vec::new()) };
+    let inputs = crate::orient_map_inputs::Inputs {
+        env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, settings: Some(here.settings), packages: Some(Vec::new()),
+    };
     let basis = crate::orient_map_head::Basis {
         index: String::new(), inputs: Some(inputs), manifests: None, tracked: None, unlisted: Vec::new(), base: None, rows: Vec::new(),
     };

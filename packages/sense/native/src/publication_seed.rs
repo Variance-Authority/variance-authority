@@ -22,8 +22,8 @@ use std::path::{Path, PathBuf};
 /// A donor with nothing published beside it is left as it was, its lock not made: an index fetched to stand
 /// on is removed once read, with nothing beside it left behind.
 ///
-/// The code map is taken only where git here reads its marks from the files it was folded under: its keep
-/// checks those files' bytes, not that this checkout reads the same files.
+/// The code map is taken only where git here reads its marks under what it was folded under, the same settings
+/// and the same files: a keep here would fold any other whole.
 pub(crate) fn seeded(from: &str, index: &str, root: &str) {
     if !publishes(from) { return }
     let Ok(Some(_ours)) = crate::log::Locked::at(index, crate::log::Over::Anything) else { return };

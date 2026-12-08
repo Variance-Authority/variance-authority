@@ -227,6 +227,32 @@ fn metadata_only_publication_checks_effective_git_marks() {
 }
 
 #[test]
+fn a_configuration_rewritten_without_a_setting_attributes_are_read_under_keeps_the_map() {
+    let (_fixture, root, index) = indexed("config-rewritten");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    // What pushing a branch, or checking one out that tracks a remote, writes.
+    git(&root, &["config", "branch.probe.remote", "origin"]);
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(again.kept, "{}", again.line);
+}
+
+#[test]
+fn a_setting_attributes_are_matched_under_folds_the_map_whole_and_is_named() {
+    let (_fixture, root, index) = indexed("config-ignorecase");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let flipped = if crate::git::git(&root, &["config", "--bool", "core.ignoreCase"], None).is_some_and(|value| value.starts_with(b"true")) { "false" } else { "true" };
+    git(&root, &["config", "core.ignoreCase", flipped]);
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(refolded.line.contains("folded whole, because core.ignorecase"), "{}", refolded.line);
+}
+
+#[test]
 fn a_deleted_config_that_named_the_attributes_file_folds_the_map_whole() {
     let (_fixture, root, index) = indexed("included-attributes");
     git(&root, &["init", "-q"]);
@@ -243,7 +269,8 @@ fn a_deleted_config_that_named_the_attributes_file_folds_the_map_whole() {
     let before: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     std::fs::remove_file(&included).unwrap();
     let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(refolded.line.contains("folded whole, because") && refolded.line.contains("attributes.gitconfig moved"), "{}", refolded.line);
+    // The configuration that named the file is gone, so git reads attributes from another set of files.
+    assert!(refolded.line.contains("folded whole, because the files git reads attributes from are not the ones the last fold read"), "{}", refolded.line);
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     assert_ne!(before["placed"], after["placed"], "the generated marks are gone, so the map counts the files again");
 }

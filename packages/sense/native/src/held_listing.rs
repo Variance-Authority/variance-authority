@@ -63,6 +63,8 @@ struct Places {
     /// `core.attributesFile` name, each with its lower-cased key, then the defaults beside home.
     configs: Vec<PathBuf>,
     named: Vec<(String, PathBuf)>,
+    /// Each of [`ATTRIBUTE_SETTINGS`] configuration sets, with the value git takes, the last it read.
+    settings: Vec<(String, String)>,
     home: Option<PathBuf>,
     config: Option<PathBuf>,
 }
@@ -88,11 +90,20 @@ fn places(root: &str, head: bool) -> Option<Places> {
     let config = config?;
     let mut fields = config.split(|byte| *byte == 0);
     let mut configs = Vec::new();
-    while let (Some(origin), Some(_)) = (fields.next(), fields.next()) {
+    let mut settings: Vec<(String, String)> = Vec::new();
+    while let (Some(origin), Some(entry)) = (fields.next(), fields.next()) {
         if let Some(file) = String::from_utf8_lossy(origin).strip_prefix("file:") {
             configs.push(Path::new(root).join(file));
         }
+        // `--list` spells the section and the key lower-cased; a key set with no value prints no newline.
+        let entry = String::from_utf8_lossy(entry);
+        let (key, value) = entry.split_once('\n').unwrap_or((&entry, ""));
+        if ATTRIBUTE_SETTINGS.contains(&key) {
+            settings.retain(|(set, _)| set != key);
+            settings.push((key.to_owned(), value.to_owned()));
+        }
     }
+    settings.sort();
     // Exits 1 when neither is set.
     let named = named.unwrap_or_default().split(|byte| *byte == 0).filter_map(|entry| {
         let entry = String::from_utf8_lossy(entry);
@@ -101,14 +112,18 @@ fn places(root: &str, head: bool) -> Option<Places> {
     }).collect();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
-    Some(Places { dir, common, head, configs, named, home, config })
+    Some(Places { dir, common, head, configs, named, home, config, settings })
 }
+
+/// The settings by which git matches the attribute files' patterns, or reads attributes from a tree.
+/// `core.attributesFile` is not one: it names a file, which [`attribute_inputs`] lists.
+const ATTRIBUTE_SETTINGS: [&str; 2] = ["attr.tree", "core.ignorecase"];
 
 /// Git's directories, and the files whose change moves what git lists: HEAD
 /// and what it points at, the index, the exclude and attribute files, and
 /// every configuration file git read.
 fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
-    let Places { dir, common, head, configs, named, home, config } = places(root, true)?;
+    let Places { dir, common, head, configs, named, home, config, .. } = places(root, true)?;
     let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
     inputs.extend(head.map(|reference| common.join(reference)));
     inputs.extend(configs);
@@ -122,25 +137,31 @@ fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     Some((git, inputs))
 }
 
-/// The files outside the checkout's own `.gitattributes` that say what attributes git gives a path:
-/// every configuration file git read, `info/attributes`, and the attributes file configuration names,
-/// or the one beside home where it names none. `None` when git did not answer.
-pub(crate) fn attribute_inputs(root: &str) -> Option<Vec<PathBuf>> {
-    let Places { common, configs, named, home, config, .. } = places(root, false)?;
-    let mut inputs = configs;
-    inputs.push(common.join("info/attributes"));
-    inputs.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
-    inputs.extend(home.map(|home| home.join(".gitconfig")));
-    inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/attributes")]));
-    inputs.sort();
-    inputs.dedup();
-    Some(inputs)
+/// What says, outside the checkout's own `.gitattributes`, what attributes git gives a path.
+pub(crate) struct AttributeInputs {
+    /// The files git reads them from: `info/attributes`, and the attributes file configuration names,
+    /// or the one beside home where it names none.
+    pub files: Vec<PathBuf>,
+    /// The settings it reads them under ([`ATTRIBUTE_SETTINGS`]), each with its value, in key order.
+    /// The configuration files that hold them are not inputs: their other settings decide no attribute,
+    /// and a branch git starts to track rewrites the file.
+    pub settings: Vec<(String, String)>,
 }
 
-/// `inputs`, from [`attribute_inputs`], as checkouts of one repository compare them: each where it resolves, spelled
-/// relative to `checkout` where it lies inside it outside `.git`, absolute otherwise, in code-unit order. A file
-/// named relative to the top of the worktree is then the same source in every checkout, and a worktree's own
-/// configuration is no other checkout's.
+/// What says what attributes git in the checkout at `root` gives a path; `None` when git did not answer.
+pub(crate) fn attribute_inputs(root: &str) -> Option<AttributeInputs> {
+    let Places { common, named, config, settings, .. } = places(root, false)?;
+    let mut files = vec![common.join("info/attributes")];
+    files.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
+    files.extend(config.map(|config| config.join("git/attributes")));
+    files.sort();
+    files.dedup();
+    Some(AttributeInputs { files, settings })
+}
+
+/// `inputs`, the files of [`attribute_inputs`], as checkouts of one repository compare them: each where it resolves,
+/// spelled relative to `checkout` where it lies inside it outside `.git`, absolute otherwise, in code-unit order. A
+/// file named relative to the top of the worktree is then the same source in every checkout.
 pub(crate) fn attribute_sources(checkout: &Path, inputs: &[PathBuf]) -> Vec<String> {
     let real = std::fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_owned());
     let mut sources: Vec<String> = inputs.iter().map(|input| {
