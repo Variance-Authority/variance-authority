@@ -291,7 +291,12 @@ impl GitTree {
         discover(&mut options);
         // The first attempt takes the index the listing opened; a retry, or the rebuild after a panic, opens
         // its own. The stores it opened are held here, where every attempt and scan after reads them.
-        let mut handed = self.opening.take();
+        // An open that panicked has already found the chain it cannot stand on: the update starts from the rebuild.
+        let (mut handed, mut panicked) = match self.opening.take() {
+            Some(Ok(handed)) => (Some(handed), None),
+            Some(Err(message)) => (None, Some(message)),
+            None => (None, None),
+        };
         if let Some((paths, stores)) = handed.as_mut().and_then(source_update::open::Handed::stores) {
             self.stores.hold(paths, stores);
         }
@@ -317,21 +322,24 @@ impl GitTree {
         // the index is then rebuilt from the tree, as any other chain it cannot stand on is. The
         // rebuild reads nothing from the chain, so a panic it repeats is no damage and is the error;
         // the first panic's message is printed, since the rebuild alone cannot name it.
+        let rebuild = |message: String| {
+            self.stores.forget();
+            eprintln!("variance: an update standing on the source index panicked ({message}); rebuilding it from the tree");
+            source_update::update(options.clone(), tree(), false, open(), None)
+        };
         let once = |trusted: bool| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| source_update::update(options.clone(), tree(), trusted, open(), handed.take()))) {
             Ok(done) => done,
-            Err(panic) => {
-                self.stores.forget();
-                let message = panic.downcast_ref::<&str>().map(|text| text.to_string()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default();
-                eprintln!("variance: an update standing on the source index panicked ({message}); rebuilding it from the tree");
-                source_update::update(options.clone(), tree(), false, open(), None)
-            }
+            Err(panic) => rebuild(source_update::open::said(&*panic)),
         };
         // A writer that lost the race reads the chain the winner published and makes its delta
         // against that: each loss is another writer's publication, so a few attempts settle it,
         // and the last loss is reported as refused.
         let mut attempts = 1;
         loop {
-            let (updated, lost) = once(true)?;
+            let (updated, lost) = match panicked.take() {
+                Some(message) => rebuild(message)?,
+                None => once(true)?,
+            };
             // What it parsed was added to the first store, which the stores held were read before.
             if updated.parsed > 0 {
                 self.stores.forget();

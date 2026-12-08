@@ -10,39 +10,22 @@
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 
-use rayon::prelude::*;
-
-use crate::compact::Layer;
-use crate::index_chain::{read_chain, Chain};
+use crate::index_chain::{read_chain, Chain, OpenedChain};
 use crate::parse_store::OpenStores;
 
-type Fitting<'a> = Option<Vec<Layer<'a>>>;
+/// The chain at an index's path as read: opened whole when the update trusts
+/// it and every segment opens, else as it was read.
+pub(crate) type Read = Result<Option<Result<OpenedChain, Chain>>, String>;
 
-self_cell::self_cell!(
-    /// The chain at an index's path as read, and its layers when every segment
-    /// the manifest names was read and opens: an update stands on nothing less.
-    pub(crate) struct OpenIndex {
-        owner: Result<Option<Chain>, String>,
-        #[covariant]
-        dependent: Fitting,
-    }
-);
-
-impl OpenIndex {
-    /// The chain at `path`; with `trusted` false, a read that panicked, no layer is opened.
-    pub(crate) fn at(path: &str, trusted: bool) -> Self {
-        Self::new(read_chain(path), |found| {
-            let fits = |chain: &&Chain| trusted && chain.dropped == 0 && !chain.references.is_empty() && chain.references.len() == chain.segments.len();
-            let chain = found.as_ref().ok()?.as_ref().filter(fits)?;
-            chain.segments.par_iter().map(|bytes| Layer::open(bytes)).collect::<Result<Vec<_>, _>>().ok()
-        })
-    }
+/// The chain at `path`; with `trusted` false, after a read that panicked, none is opened.
+pub(crate) fn read(path: &str, trusted: bool) -> Read {
+    read_chain(path).map(|found| found.map(|chain| if trusted { OpenedChain::whole(chain) } else { Err(chain) }))
 }
 
 /// The source index at `index`, opened, and the parse stores at the paths beside them.
 pub(crate) struct Handed {
     index: String,
-    chain: OpenIndex,
+    chain: Read,
     stores: Option<(Vec<String>, OpenStores)>,
 }
 
@@ -54,10 +37,10 @@ impl Handed {
 }
 
 /// `handed`'s chain when it was opened for `index` and the update trusts it, else the chain opened now, into `own`.
-pub(crate) fn chain<'h>(handed: Option<&'h Handed>, own: &'h mut Option<OpenIndex>, index: &str, trusted: bool) -> &'h OpenIndex {
+pub(crate) fn chain<'h>(handed: Option<&'h Handed>, own: &'h mut Option<Read>, index: &str, trusted: bool) -> &'h Read {
     match handed.filter(|handed| trusted && handed.index == index) {
         Some(handed) => &handed.chain,
-        None => own.insert(OpenIndex::at(index, trusted)),
+        None => own.insert(read(index, trusted)),
     }
 }
 
@@ -71,7 +54,7 @@ enum Pending {
     None,
     Running(JoinHandle<Handed>),
     #[cfg(test)]
-    Done(Handed),
+    Done(Result<Handed, String>),
 }
 
 impl Opening {
@@ -80,7 +63,7 @@ impl Opening {
         let open = move || {
             // Timed on its own line: it runs beside the listing, so the two lines overlap.
             let stage = crate::stages::start("open beside listing", &crate::stages::NONE);
-            let chain = OpenIndex::at(&index, true);
+            let chain = read(&index, true);
             let stores = stores.filter(|paths| !paths.is_empty()).map(|paths| {
                 let opened = OpenStores::read(&paths, true);
                 (paths, opened)
@@ -88,15 +71,20 @@ impl Opening {
             stage.end();
             Handed { index, chain, stores }
         };
+        Self::running(open)
+    }
+
+    /// `open`, running on its own thread; one that could not start opens nothing.
+    pub(crate) fn running(open: impl FnOnce() -> Handed + Send + 'static) -> Self {
         Opening(Mutex::new(std::thread::Builder::new().name("variance-open".into()).spawn(open).map_or(Pending::None, Pending::Running)))
     }
 
     /// What was opened, once: a later update reads the chain again, as a writer
-    /// that lost the race does. An open that panicked hands nothing over.
-    pub(crate) fn take(&self) -> Option<Handed> {
+    /// that lost the race does. An open that panicked hands over what it said.
+    pub(crate) fn take(&self) -> Option<Result<Handed, String>> {
         match std::mem::take(&mut *self.0.lock().ok()?) {
             Pending::None => None,
-            Pending::Running(open) => open.join().ok(),
+            Pending::Running(open) => Some(open.join().map_err(|panic| said(&*panic))),
             #[cfg(test)]
             Pending::Done(handed) => Some(handed),
         }
@@ -109,4 +97,9 @@ impl Opening {
             *self.0.lock().unwrap() = Pending::Done(handed);
         }
     }
+}
+
+/// What a panic said, when it said it as text.
+pub(crate) fn said(panic: &(dyn std::any::Any + Send)) -> String {
+    panic.downcast_ref::<&str>().map(|text| text.to_string()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default()
 }

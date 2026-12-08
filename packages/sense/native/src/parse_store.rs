@@ -152,8 +152,12 @@ impl OpenStores {
 pub(crate) struct TreeStores(Mutex<Option<(Vec<String>, Arc<OpenStores>)>>);
 
 impl TreeStores {
-    /// The stores at `paths`, read now unless they are the ones held.
+    /// The stores at `paths`, read now unless they are the ones held. None named
+    /// leaves the ones held in place.
     pub(crate) fn at(&self, paths: Vec<String>) -> Arc<OpenStores> {
+        if paths.is_empty() {
+            return Arc::new(OpenStores::read(&paths, false));
+        }
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         match held.as_ref() {
             Some((named, stores)) if *named == paths => Arc::clone(stores),

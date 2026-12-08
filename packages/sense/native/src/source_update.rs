@@ -104,9 +104,9 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     // resolved again and only what differs is written, so its base stays.
     let mut own_index = None;
     let index = open::chain(handed.as_ref(), &mut own_index, &o.index, trusted);
-    let unreadable = index.borrow_owner().is_err();
-    let read = index.borrow_owner().as_ref().ok().and_then(Option::as_ref);
-    let opened = index.borrow_dependent().as_deref();
+    let (unreadable, found) = (index.is_err(), index.as_ref().ok().and_then(Option::as_ref).map(Result::as_ref));
+    let read = found.map(|found| found.map_or_else(|chain| chain, crate::index_chain::OpenedChain::chain));
+    let opened = found.and_then(Result::ok).map(crate::index_chain::OpenedChain::layers);
     let configured = opened.as_ref().is_some_and(|layers| layers.last().and_then(|layer| layer.config) == Some(o.config.as_str()));
     // A chain left behind for a segment that does not read is told apart from one
     // that only predates the manifest, and one another release wrote from both.

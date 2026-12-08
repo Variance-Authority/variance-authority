@@ -57,6 +57,17 @@ fn a_chain_the_listing_could_not_open_is_rebuilt() {
     assert_eq!((updated.files, updated.rebuilt.as_deref()), (2, Some("damaged")));
 }
 
+/// An open that panicked already found a chain it cannot stand on: the
+/// update rebuilds the index from the tree rather than read the chain again.
+#[test]
+fn an_open_that_panicked_sends_the_update_to_the_rebuild() {
+    let (root, index) = indexed("open-while-listing-panicked");
+    let mut tree = listed(&root, &index, None);
+    tree.opening = crate::source_update::open::Opening::running(|| panic!("a segment that panics its read"));
+    let updated = tree.update_index(update_options(&root, &index)).unwrap();
+    removed(&root, &index);
+    assert_eq!((updated.files, updated.rebuilt.as_deref()), (2, Some("damaged")));
+}
 
 /// The update reads none of the parse stores the listing opened: with the store
 /// gone once it was opened, a file whose parse it holds is answered from it.

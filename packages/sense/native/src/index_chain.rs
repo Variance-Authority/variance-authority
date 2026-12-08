@@ -173,9 +173,9 @@ pub(crate) fn open_chain<S: Segment>(path: &str) -> Result<Option<Chain<S>>, Str
 type Layers<'a> = Vec<Layer<'a>>;
 
 self_cell::self_cell!(
-    /// The published segments and the layers that borrow their bytes.
+    /// The published chain and the layers that borrow its segments' bytes.
     pub(crate) struct OpenedChain {
-        owner: Vec<Bytes>,
+        owner: Chain,
         #[covariant]
         dependent: Layers,
     }
@@ -184,8 +184,8 @@ self_cell::self_cell!(
 impl OpenedChain {
     /// Open the valid prefix of the published chain for one question.
     pub(crate) fn read(path: &str) -> Result<Option<Self>, String> {
-        let open = |chain: Chain| Self::try_new(chain.segments, |segments| {
-            segments.par_iter().enumerate()
+        let open = |chain: Chain| Self::try_new(chain, |chain| {
+            chain.segments.par_iter().enumerate()
                 .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
                 .collect()
         });
@@ -193,8 +193,21 @@ impl OpenedChain {
             .map_err(|error| format!("the source index at {path} did not read: {error}"))
     }
 
+    /// `chain` with every segment open, when it holds each segment its manifest
+    /// names: an update stands on nothing less. Any other comes back as read.
+    pub(crate) fn whole(chain: Chain) -> Result<Self, Chain> {
+        if chain.dropped > 0 || chain.references.is_empty() || chain.references.len() != chain.segments.len() {
+            return Err(chain);
+        }
+        Self::try_new_or_recover(chain, |chain| chain.segments.par_iter().map(|bytes| Layer::open(bytes)).collect()).map_err(|(chain, _)| chain)
+    }
+
     pub(crate) fn layers(&self) -> &[Layer<'_>] {
         self.borrow_dependent()
+    }
+
+    pub(crate) fn chain(&self) -> &Chain {
+        self.borrow_owner()
     }
 }
 
