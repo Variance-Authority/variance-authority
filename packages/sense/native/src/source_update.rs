@@ -253,7 +253,6 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     }
 
     walking.end();
-    // The runs, opened in place: every parse this update writes is copied from them.
     let files = (reached.old.len() + reached.new.len()) as u32;
     let reread = reached.new.len() as u32;
     let parsed = reached.new.iter().filter(|file| walked[file.as_str()].parsed && !walked[file.as_str()].kept).count() as u32;
@@ -264,8 +263,9 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             return Ok((Updated { files, reread, parsed, published: false, refused: Some(format!("{}: the walk's parse runs: {error}", o.index)), rebuilt, written: version, from }, false));
         }
     };
-    let opened: Vec<Layer> = runs.runs().into_iter().map(Layer::open).collect::<Result<_, _>>().map_err(fail)?;
     let recording = crate::stages::start("records", &crate::stages::NONE);
+    // The runs, opened in place: every parse this update writes is copied from them.
+    let opened = crate::compact::opened(&runs.runs(), "parse run").map_err(fail)?;
 
     // Records: what the walk built and the index does not already say, and what nothing reaches.
     let mut puts: Vec<(&str, &Indexed)> = Vec::new();
