@@ -25,6 +25,11 @@ export interface CoverageFile {
   /** The snapshot, with every column reading through the descriptor. */
   readonly view: TestCoverageView;
   /**
+   * The bytes the view reads through, for a section the view does not carry —
+   * a record's case sections — read off the same open file as the view.
+   */
+  readonly bytes: Bytes;
+  /**
    * Release the descriptor.
    *
    * After this the view answers nothing — a column that has not been read will
@@ -45,7 +50,8 @@ export interface CoverageFile {
 export function openCoverageFile(file: string): CoverageFile {
   const fd = openSync(file, 'r');
   try {
-    return { view: openTestCoverage(descriptor(fd)), close: () => closeSync(fd) };
+    const bytes = descriptor(fd);
+    return { view: openTestCoverage(bytes), bytes, close: () => closeSync(fd) };
   } catch (error) {
     closeSync(fd);
     throw error;
@@ -65,12 +71,16 @@ export function openCoverageFile(file: string): CoverageFile {
  * awaits anything — `deviationOfTests` reads the working tree between two
  * columns — is while the answer is still reading; the descriptor would be shut
  * under a query that had not finished asking.
+ *
+ * `ask` gets the bytes too, so a question that also reads a case section reads
+ * it off the same file as the view, and both are one run's even when a landing
+ * replaces the file between two opens of it.
  */
-export function askCoverageFile<T>(file: string, ask: (view: TestCoverageView) => T): T {
+export function askCoverageFile<T>(file: string, ask: (view: TestCoverageView, bytes: Bytes) => T): T {
   const held = openCoverageFile(file);
   let answer: T;
   try {
-    answer = ask(held.view);
+    answer = ask(held.view, held.bytes);
   } catch (error) {
     held.close();
     throw error;

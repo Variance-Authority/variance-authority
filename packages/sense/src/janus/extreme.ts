@@ -15,7 +15,7 @@ import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import type { RecordedAttempt } from '../test-selection/attempts-record.js';
-import { caseSectionsAt, recordedAttemptsAt } from '../test-selection/case-record.js';
+import { caseSectionsAt, caseSectionsIn } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
@@ -182,13 +182,17 @@ export function enteredRegions(
       const { ran, recording } = suite;
       const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
       if (asked.length === 0) return [];
-      const attempts = recordedAttemptsAt(recording, asked.map((at) => ran[at]!.test!.id));
-      return askCoverageFile(recording, (coverage) => asked.map((at) => {
-        const test = ran[at]!.test!;
-        const last = attempts?.filter((attempt) => attempt.case === test.id).at(-1);
-        const read = reads(last) ? readIn(coverage, ran[at]!, test.file) : undefined;
-        return [at, { test, regions: regionsEntered(coverage, ran[at]!.modules, broken), ...(last === undefined ? {} : { last }), ...(read === undefined ? {} : { read }) }] as const;
-      }));
+      return askCoverageFile(recording, (coverage, bytes) => {
+        // Off the same open file as the coverage, so both are one run's.
+        const { attempts: section, index } = caseSectionsIn(bytes, ['attempts', 'index']);
+        const attempts = keptAttemptsOf(section, index, asked.map((at) => ran[at]!.test!.id));
+        return asked.map((at) => {
+          const test = ran[at]!.test!;
+          const last = attempts?.filter((attempt) => attempt.case === test.id).at(-1);
+          const read = reads(last) ? readIn(coverage, ran[at]!, test.file) : undefined;
+          return [at, { test, regions: regionsEntered(coverage, ran[at]!.modules, broken), ...(last === undefined ? {} : { last }), ...(read === undefined ? {} : { read }) }] as const;
+        });
+      });
     }),
   );
   return names.map(

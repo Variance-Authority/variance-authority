@@ -491,14 +491,14 @@ the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
 The count is of `expect` calls alone, so a test that checks with
 `node:assert` or a helper that throws counts none and is predicted too; its
 check failing is the crash the label leaves open, so the row says no break was
-tried, not that the test checks nothing. A test whose last attempt the record
-holds no count for, from a runner that counts none, a record made before it
-did or a record that kept no attempt, leaves every region it entered to be
-broken, and a line under the rows counts those tests: Vitest and Rstest count
-every attempt and Jest a passed one, but none counts a case run `concurrent`,
-nor Rstest one that took its context's `expect`. A test whose file, a file it ran
-under or a module it entered has changed since it was recorded predicts nothing
-until it is recorded again.
+tried, not that the test checks nothing. A test the record kept no attempt
+of, or whose last attempt passed with no count, from a runner that counts none
+or a record made before it did, leaves every region it entered to be broken,
+and a line under the rows counts those tests: Vitest and Rstest count every
+attempt and Jest a passed one, but none counts a case run `concurrent`, nor
+Rstest one that took its context's `expect`. A test predicts nothing until it is
+recorded again when its file or a file it ran under has changed since, or a
+module it loaded has changed in a region it entered or that no test entered.
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
