@@ -98,6 +98,11 @@ function hooksOf(board: Board) {
       return undefined;
     }
   };
+  // A held attempt says it has begun once its hold is over, or at the latest as it ends.
+  const release = (own: Planned): void => {
+    if (own.held !== undefined) write(own.held);
+    delete own.held;
+  };
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
@@ -180,12 +185,11 @@ function hooksOf(board: Board) {
     within(test: Task, run: () => unknown): unknown {
       const own = planned.get(test);
       const stopped = own?.stopped;
-      if (stopped !== undefined)
-        return Promise.resolve(stopped).then(() => {
-          if (own?.held !== undefined) write(own.held);
-          delete own?.held;
-          return this.within(test, run);
-        });
+      if (stopped !== undefined) {
+        const waiting = board.attempt;
+        // An attempt the runner gave up on while it waited runs nothing once the wait is over.
+        return Promise.resolve(stopped).then(() => (board.attempt === waiting ? this.within(test, run) : undefined));
+      }
       const attempt = board.attempt;
       if (own === undefined || attempt === undefined) return run();
       if (attempt.kind === 'clean') {
@@ -207,7 +211,10 @@ function hooksOf(board: Board) {
           // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
           const limit = test.timeout ?? 0;
           if (limit > 0 && limit < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
-            const settled = (): void => void delete own.stopped;
+            const settled = (): void => {
+              delete own.stopped;
+              release(own);
+            };
             own.stopped = Promise.resolve(ran).then(settled, settled);
           }
           reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
@@ -230,6 +237,7 @@ function hooksOf(board: Board) {
       const ended = board.attempt;
       board.attempt = undefined;
       if (own === undefined || ended === undefined) return;
+      release(own);
       const result = test.result;
       if (ended.kind === 'clean' || ended.kind === 'control') {
         const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;

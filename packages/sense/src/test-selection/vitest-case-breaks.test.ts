@@ -185,7 +185,61 @@ describe('caseBreaks', () => {
     hooks.end(test, { repeats: 2 });
 
     // The next attempt says it began only once it starts, so a run waiting out the runner's limit is not read as hung on a break that has not run.
-    expect([stopped, next, begunWhileHeld, (await lines()).filter((line) => 'begun' in (line as object)).length]).toEqual([expect.stringContaining('20 ms'), true, false, 2]);
+    expect([stopped, next, begunWhileHeld, (await lines()).filter((line) => 'begun' in (line as object)).map((line) => (line as { break: number }).break)]).toEqual([expect.stringContaining('20 ms'), true, false, [0, 1]]);
+  });
+
+  it('says a held attempt has begun before it ends, when the attempt it waited on settles before its test function is called', async () => {
+    const test: Task = { type: 'test', name: 'one', timeout: 60 };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    let limit = (): void => undefined;
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const running = new Promise((_, reject) => void (limit = () => reject(new Error('Test timed out in 60ms'))));
+    const stopped = await Promise.resolve(hooks.within(test, () => (on(0), running))).catch((error: Error) => error.message);
+    test.result = { state: 'fail', errors: [{ message: stopped }] };
+    hooks.end(test, { repeats: 1 });
+
+    // The stopped attempt settles while the next one's `beforeEach` still runs.
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    limit();
+    await new Promise((resolve) => setImmediate(resolve));
+    await hooks.within(test, async () => on(1));
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 2 });
+
+    const said = (await lines()).filter((line) => (line as { break?: number }).break === 1).map((line) => ('begun' in (line as object) ? 'begun' : 'ended'));
+    expect(said).toEqual(['begun', 'ended']);
+  });
+
+  it('runs nothing of a held attempt the runner gave up on before the attempt it waited on settled', async () => {
+    const test: Task = { type: 'test', name: 'one', timeout: 60 };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    let limit = (): void => undefined;
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const running = new Promise((_, reject) => void (limit = () => reject(new Error('Test timed out in 60ms'))));
+    const stopped = await Promise.resolve(hooks.within(test, () => (on(0), running))).catch((error: Error) => error.message);
+    test.result = { state: 'fail', errors: [{ message: stopped }] };
+    hooks.end(test, { repeats: 1 });
+
+    let ran = false;
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    const abandoned = hooks.within(test, async () => void (ran = true));
+    test.result = { state: 'fail', errors: [{ message: 'Test timed out in 60ms' }] };
+    hooks.end(test, { repeats: 2 });
+    hooks.begin(test, { retry: 0, repeats: 3 });
+    limit();
+    await abandoned;
+
+    expect(ran).toBe(false);
   });
 
   it('charges the code a stopped attempt still runs to that attempt, under its own break, and not to the attempt open when it runs', async () => {
