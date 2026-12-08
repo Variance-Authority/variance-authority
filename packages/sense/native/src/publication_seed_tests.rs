@@ -16,14 +16,31 @@ fn head(state: bool, basis: bool) -> Vec<u8> {
     }).unwrap()
 }
 
+/// How the fold a basis names read git's attribute settings, beside those git in the checkout reads.
+#[derive(Clone, Copy)]
+enum Settings { Alike, Otherwise, Unnoted }
+
 /// A code map's basis, stamped as `head` names it, folded under the files git reads attributes from in `checkout`
-/// when `alike`, and under another file when not.
-fn basis(checkout: &Path, alike: bool) -> Vec<u8> {
+/// when `alike`, and under another file when not, and under `settings`.
+fn basis(checkout: &Path, alike: bool, settings: Settings) -> Vec<u8> {
+    let (here, _) = crate::orient_map_inputs::Attributes::of(checkout, &checkout.to_string_lossy()).unwrap();
     let attributes = match alike {
-        true => crate::held_listing::attribute_sources(checkout, &crate::held_listing::attribute_inputs(&checkout.to_string_lossy()).unwrap()),
+        true => here.sources,
         false => vec!["elsewhere".to_owned()],
     };
-    let inputs = crate::orient_map_inputs::Inputs { env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, packages: Some(Vec::new()) };
+    let mut noted = here.settings;
+    let settings = match settings {
+        Settings::Alike => Some(noted),
+        Settings::Otherwise => {
+            noted.retain(|(key, _)| key != "core.ignorecase");
+            noted.push(("core.ignorecase".to_owned(), Some("elsewhere".to_owned())));
+            Some(noted)
+        }
+        Settings::Unnoted => None,
+    };
+    let inputs = crate::orient_map_inputs::Inputs {
+        env: String::new(), tsconfig: String::new(), disk: Vec::new(), attributes, settings, packages: Some(Vec::new()),
+    };
     let basis = crate::orient_map_head::Basis {
         index: String::new(), inputs: Some(inputs), manifests: None, tracked: None, unlisted: Vec::new(), base: None, rows: Vec::new(),
     };
@@ -61,7 +78,7 @@ fn a_checkout_with_no_publications_takes_each_whole_from_beside_the_index_it_sto
     for name in ["index.map", "index.map.state", "index.shipped", "dependency-lexicon.bin", "dependency-lexicon.sites.bin"] {
         fs::write(donor.join(name), name).unwrap();
     }
-    fs::write(donor.join("index.map.basis"), basis(&here, true)).unwrap();
+    fs::write(donor.join("index.map.basis"), basis(&here, true, Settings::Alike)).unwrap();
     fs::write(donor.join("index.map.head"), head(true, true)).unwrap();
 
     seed(&donor, &here);
@@ -78,7 +95,7 @@ fn a_checkout_with_no_publications_takes_each_whole_from_beside_the_index_it_sto
 fn a_map_whose_head_names_no_state_is_taken_without_it() {
     let (_directory, donor, here) = layers();
     for name in ["index.map", "index.shipped", "index.map.state"] { fs::write(donor.join(name), name).unwrap(); }
-    fs::write(donor.join("index.map.basis"), basis(&here, true)).unwrap();
+    fs::write(donor.join("index.map.basis"), basis(&here, true, Settings::Alike)).unwrap();
     fs::write(donor.join("index.map.head"), head(false, true)).unwrap();
 
     seed(&donor, &here);
@@ -88,10 +105,15 @@ fn a_map_whose_head_names_no_state_is_taken_without_it() {
 
 #[test]
 fn a_map_no_checkout_can_keep_here_is_not_taken() {
-    for (named, alike, why) in [(false, true, "a head that names no basis names nothing a keep compares"), (true, false, "git here reads attributes from other files")] {
+    for (named, alike, settings, why) in [
+        (false, true, Settings::Alike, "a head that names no basis names nothing a keep compares"),
+        (true, false, Settings::Alike, "git here reads attributes from other files"),
+        (true, true, Settings::Otherwise, "git here matches attributes under another setting"),
+        (true, true, Settings::Unnoted, "a fold that noted no settings says nothing of the ones here"),
+    ] {
         let (_directory, donor, here) = layers();
         for name in ["index.map", "index.shipped"] { fs::write(donor.join(name), name).unwrap(); }
-        fs::write(donor.join("index.map.basis"), basis(&here, alike)).unwrap();
+        fs::write(donor.join("index.map.basis"), basis(&here, alike, settings)).unwrap();
         fs::write(donor.join("index.map.head"), head(false, named)).unwrap();
 
         seed(&donor, &here);

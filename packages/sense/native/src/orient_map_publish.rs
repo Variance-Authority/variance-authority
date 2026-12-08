@@ -43,7 +43,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, root, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
         if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
             match stands {
@@ -160,6 +160,7 @@ fn readable(path: &str) -> Result<(), String> {
 /// What a kept map is checked against.
 struct Keep<'a> {
     index: &'a str,
+    root: &'a str,
     path: &'a str,
     checkout: &'a Path,
     snapshot: &'a Listed<'a>,
@@ -199,10 +200,11 @@ impl Keep<'_> {
     }
 
     /// Whether the settings and the disk hold what the fold read, and git's
-    /// listing answers each question as it did. Of the files the fold read off
-    /// the disk, git's attributes decide which files are counted, which no
-    /// update asks again; every other one a package's entries read, and moves
-    /// only that package's.
+    /// listing answers each question as it did. Git's attributes decide which
+    /// files are counted, which no update asks again: what git reads them
+    /// under, and the files it reads them from, fold the map whole. Every other
+    /// file the fold read off the disk a package's entries read, and moves only
+    /// that package's.
     fn stands(&self, head: &Head, basis: &Basis) -> Stands {
         let Some(inputs) = basis.inputs.as_ref() else { return Stands::Not("the last fold could not say what it read".to_owned()) };
         let settings = [
@@ -212,6 +214,10 @@ impl Keep<'_> {
         ];
         if let Some((_, setting)) = settings.iter().find(|(same, _)| !same) {
             return Stands::Not(format!("{setting} is not the one the last fold read"));
+        }
+        let Some((now, _)) = crate::orient_map_inputs::Attributes::of(self.checkout, self.root) else { return Stands::Not("git did not say what it reads attributes under".to_owned()) };
+        if let Some(why) = inputs.marked_otherwise(&now) {
+            return Stands::Not(why);
         }
         if let Some(moved) = publication_inputs::moved(self.checkout, &inputs.disk) {
             return Stands::Not(format!("{} moved, which the last fold read outside git's listing", moved.path));

@@ -123,14 +123,13 @@ impl<'a> Notes<'a> {
     }
 
     /// Note the files git reads its attributes from, which decide what it
-    /// marks output, and name them as checkouts of one repository compare
-    /// them (`held_listing::attribute_sources`); `None` when nothing is noted
-    /// or they could not be named.
+    /// marks output, and say what git reads them under ([`Attributes::of`]);
+    /// `None` when nothing is noted or git did not answer.
     pub(crate) fn attributes(&self, root: &str) -> Option<Attributes> {
         let seen = self.seen.as_ref()?;
-        let inputs = crate::held_listing::attribute_inputs(root)?;
-        inputs.iter().for_each(|input| seen.disk(input, Look::Whole));
-        Some(Attributes { sources: crate::held_listing::attribute_sources(self.checkout, &inputs) })
+        let (attributes, files) = Attributes::of(self.checkout, root)?;
+        files.iter().for_each(|file| seen.disk(file, Look::Whole));
+        Some(attributes)
     }
 
     /// What was noted, as the inputs a keep checks: the `attributes` sources
@@ -139,17 +138,28 @@ impl<'a> Notes<'a> {
     /// vouched for, which no `attributes` says.
     pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String, mut packages: Vec<Reads>) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
-        let Attributes { sources } = attributes?;
+        let Attributes { sources, settings } = attributes?;
         let (disk, _) = seen.taken(self.checkout);
         packages.par_sort_unstable_by(|a, b| crate::order::code_unit(&a.directory, &b.directory));
-        Some(Inputs { env, tsconfig, disk, attributes: sources, packages: Some(packages) })
+        Some(Inputs { env, tsconfig, disk, attributes: sources, settings: Some(settings), packages: Some(packages) })
     }
 }
 
-/// The files git read the marks from, as [`Notes::attributes`] noted them.
+/// What git in a checkout reads the marks under, outside its own `.gitattributes`.
 pub(crate) struct Attributes {
-    /// As checkouts of one repository compare them (`Inputs::attributes`).
-    sources: Vec<String>,
+    /// The files it reads them from, as checkouts of one repository compare them (`Inputs::attributes`).
+    pub(crate) sources: Vec<String>,
+    /// The settings it reads them under (`Inputs::settings`).
+    pub(crate) settings: Vec<(String, Option<String>)>,
+}
+
+impl Attributes {
+    /// What git in the checkout at `root`, whose top is `checkout`, reads the marks under, and the files it reads
+    /// them from as they lie (`held_listing::attribute_inputs`); `None` when git did not answer.
+    pub(crate) fn of(checkout: &Path, root: &str) -> Option<(Self, Vec<std::path::PathBuf>)> {
+        let crate::held_listing::AttributeInputs { files, settings } = crate::held_listing::attribute_inputs(root)?;
+        Some((Attributes { sources: crate::held_listing::attribute_sources(checkout, &files), settings }, files))
+    }
 }
 
 /// What a fold read outside the source facts and the manifests git lists: the
@@ -165,10 +175,28 @@ pub(crate) struct Inputs {
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
     pub(crate) attributes: Vec<String>,
+    /// The settings git read the marks under, each with its value (`held_listing::AttributeInputs`);
+    /// `None` in a basis that noted the configuration files' bytes instead.
+    #[serde(default)]
+    pub(crate) settings: Option<Vec<(String, Option<String>)>>,
     /// What each package's entries read, in code-unit order of directory;
     /// `None` in a basis that noted the reads of every package as one.
     #[serde(default)]
     pub(crate) packages: Option<Vec<Reads>>,
+}
+
+impl Inputs {
+    /// Why git, reading the marks under `now`, may mark files the fold that noted these did not, as a clause:
+    /// the first setting whose value differs, or the files it reads them from; `None` when it reads them alike.
+    pub(crate) fn marked_otherwise(&self, now: &Attributes) -> Option<String> {
+        let Some(settings) = self.settings.as_ref() else { return Some("the last fold did not note the settings git reads attributes under".to_owned()) };
+        let value = |settings: &[(String, Option<String>)], key: &str| settings.iter().find(|(set, _)| set == key).map(|(_, value)| value.clone());
+        let moved = settings.iter().chain(&now.settings).map(|(key, _)| key).find(|key| value(settings, key) != value(&now.settings, key));
+        if let Some(key) = moved {
+            return Some(format!("{key} is not the one the last fold read"));
+        }
+        (self.attributes != now.sources).then(|| "the files git reads attributes from are not the ones the last fold read".to_owned())
+    }
 }
 
 /// Every question resolving one package's entries asked of the disk and of
