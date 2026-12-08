@@ -19,17 +19,14 @@ function concurrentDirectory(runDirectory: string): string {
 }
 
 /**
- * Write one test file's concurrent cases, each by Jest's full name; a file with
- * none writes nothing. The file is renamed into place, so a worker stopped
- * while writing leaves nothing the reader takes for a whole one.
+ * Write one test file's concurrent cases, each by Jest's full name, as the setup
+ * writes the file's journal beside it; a file with none writes nothing.
  */
 function writeConcurrent(runDirectory: string, stamp: string, file: string, names: ReadonlySet<string>): void {
   if (names.size === 0) return;
   const directory = concurrentDirectory(runDirectory);
   fs.mkdirSync(directory, { recursive: true });
-  const written = `${directory}/${stamp}.json`;
-  fs.writeFileSync(`${written}.part`, JSON.stringify({ file, names: [...names] }));
-  fs.renameSync(`${written}.part`, written);
+  fs.writeFileSync(`${directory}/${stamp}.json`, JSON.stringify({ file, names: [...names] }));
 }
 
 /** The concurrent cases a run wrote, by test file: no entry for a file that declared none. */
@@ -44,7 +41,6 @@ function readConcurrent(runDirectory: string): ReadonlyMap<string, ReadonlySet<s
     throw error;
   }
   for (const entry of entries) {
-    if (!entry.endsWith('.json')) continue;
     const { file, names } = JSON.parse(fs.readFileSync(`${directory}/${entry}`, 'utf8')) as { file: string; names: readonly string[] };
     const held = byFile.get(file) ?? new Set<string>();
     for (const name of names) held.add(name);

@@ -275,27 +275,10 @@ function circusHandlers<State>(): ((handler: (event: CircusEvent, state: State) 
 }
 
 /**
- * Take the enclosure from the runner rather than from the realm.
- *
- * `test_fn_start` is dispatched by `_callCircusTest` immediately before it
- * reads `test.fn`, so the body assigned here is the body that runs. Later than
- * `test_start` on purpose: a case the runner decided to skip never reaches this
- * event, and a case with no scope is one fewer empty bucket to drop afterwards.
- * A retry re-runs the same case object, whose `fn` is the enclosure from the
- * first attempt; it is left as it is and the attempt takes a fresh ordinal, the
- * same as it did when the declarer was the only route.
- *
- * The same handler brackets each attempt for Eyes: `test_start` opens it, before
- * the attempt's `beforeEach`, and `test_done` closes it, after its `afterEach`,
- * so a journal handed over in teardown still finds the case it belongs to. A
- * case the runner skips or leaves to do ends at `test_skip` or `test_todo`.
- *
- * Doing nothing silently is the failure mode, so the caller does not rely on
- * this alone: the declarer wrapping it installs next covers the injected
- * globals whether the event arrives or not. A host with neither reaches the
- * scope directly — `CASE_SCOPE` and `packCase` are exported from
- * `@variance-authority/sense/test-selection` for it — but no host Jest ships is
- * one of those.
+ * Take the enclosure from the runner rather than from the realm, and bracket each
+ * attempt for Eyes in the same handler. The caller does not rely on this alone:
+ * the declarer wrapping it installs next covers the injected globals whether the
+ * event arrives or not.
  */
 function bracketEveryCase(nextId: () => string): void {
   const register = circusHandlers<{ testTimeout?: number }>();
@@ -303,6 +286,8 @@ function bracketEveryCase(nextId: () => string): void {
 
   register((event, state): void => {
     placeCalls(event);
+    // Opened before the attempt's `beforeEach` and closed after its `afterEach`, so a
+    // journal handed over in teardown still finds its case; a skipped or todo case ends at its own event.
     if (event.name === 'test_start') {
       attempting = true;
       attempt('begin');
@@ -313,6 +298,9 @@ function bracketEveryCase(nextId: () => string): void {
     }
     // Jest counts a case declared concurrent on the one `expect` the cases beside it share, so the reporter is told to leave its count unread.
     if (event.name === 'test_done' && event.test?.concurrent === true) concurrent.add(fullName(event.test));
+    // Dispatched immediately before jest-circus reads `test.fn`, so the body set here is the body
+    // that runs; a case the runner skips never reaches it. A retry re-runs the same case object,
+    // whose `fn` is already enclosed, and the attempt takes a fresh ordinal.
     if (event.name !== 'test_fn_start') return;
     const held = event.test;
     if (held === undefined) return;
@@ -422,21 +410,10 @@ let enclosingCase = 0;
 let heldTo: number | undefined;
 
 /**
- * One case's body, run inside the scope its crossings belong to.
- *
- * The name is the one the runner resolved — `describe > case`, with whatever a
- * table substituted into it — because that is the coordinate a reader
- * recognises a case by. It is read from the case `test_fn_start` hands over,
- * since Jest's `currentTestName` is one for every case of the file, and names
- * another case by the time a `test.concurrent` body starts beside it. Where no
- * event handed the case over, `currentTestName` answers when it ends with the
- * declared name, and the declared name otherwise.
- * The id beside it is positional and exists only to tell two cases of one name
- * apart. It is taken when the case first runs and kept for its retries, which
- * are the same case.
- *
- * The arity is restored because Jest reads it: a body declared with `done` and
- * handed over with none is a callback test the runner would never call back.
+ * One case's body, run inside the scope its crossings belong to, under the name
+ * the runner resolved — its describes, its own, and what a table substituted —
+ * since that is how a reader recognises a case. The id beside it only tells two
+ * cases of one name apart, and is kept for the case's retries.
  */
 function scopeCase(body: CaseBody, declared: unknown, nextId: () => string): CaseBody {
   let id: string | undefined;
@@ -448,6 +425,8 @@ function scopeCase(body: CaseBody, declared: unknown, nextId: () => string): Cas
     if (enclosingCase > 0) return body.apply(this, args);
     id ??= nextId();
     const { currentTestName: running, testPath } = expect.getState();
+    // The case `test_fn_start` handed over, since `currentTestName` names another case once a
+    // concurrent body starts beside it; where no event handed one over, the running or declared name.
     const name = runnerNames.get(run) ?? (typeof declared === 'string' && typeof running === 'string' && running.endsWith(declared)
       ? running
       : String(declared));
@@ -458,6 +437,7 @@ function scopeCase(body: CaseBody, declared: unknown, nextId: () => string): Cas
       enclosingCase -= 1;
     }
   };
+  // Jest reads the arity: a body declared with `done` and handed over with none is never called back.
   Object.defineProperty(run, 'length', { value: body.length, configurable: true });
   bracketed.add(run);
   return run;

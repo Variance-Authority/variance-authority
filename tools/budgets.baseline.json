@@ -2704,10 +2704,6 @@
   "packages/sense/src/test-selection/jest-reporter.ts block": [
     9
   ],
-  "packages/sense/src/test-selection/jest-setup.cts docblock": [
-    18,
-    11
-  ],
   "packages/sense/src/test-selection/jest-setup.cts overview": [
     28
   ],
