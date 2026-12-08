@@ -469,9 +469,9 @@ is judged by the record it leaves of how each test ended, in a scratch record
 directory of its own, never by the command's exit code, so the command is one
 that records, such as the runner under `variance`. A test that stops with
 nothing broken, or leaves no record of how it ended, is left out with why; when
-a region is to be broken and none is left to judge, the ask is refused, and so is a checkout whose
-`variance.config.json` names a `cacheRoot`: the runs would record into it. On
-Windows it is refused too: a run stopped there leaves what it started running.
+a region is to be broken, the ask is refused when none is left to judge, in a
+checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
+record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before any break, one run serves the file the
 most of those tests entered with a throw added at its end, so it fails as it

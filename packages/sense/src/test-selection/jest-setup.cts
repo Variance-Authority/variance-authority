@@ -315,7 +315,7 @@ function bracketEveryCase(nextId: () => string): void {
 /** The full names of this file's cases declared `concurrent` that ended: see `jest-concurrent.cts`. */
 const concurrent = new Set<string>();
 
-/** A case's name as Jest reports it: its describe blocks' names and its own, the root's left out. */
+/** A case's name as Jest reports it, built as jest-circus builds it: its describes' names and its own, the root's left out. */
 function fullName(test: { readonly name?: unknown; readonly parent?: CircusBlock | undefined }): string {
   const names = [String(test.name)];
   for (let block = test.parent; block?.parent !== undefined; block = block.parent) names.unshift(block.name);

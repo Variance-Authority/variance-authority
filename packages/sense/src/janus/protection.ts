@@ -137,11 +137,11 @@ interface Plan {
  * every entering test last passed with no assertion is predicted, not broken,
  * while what each of them read holds.
  * Refused when the record names no such test, or more than one suite recorded
- * it or the file; when it holds no region they entered; when the configuration
- * names a cache root the runs would record into; and, with a region left to
- * break, when the command cannot start, when no asked test ends with nothing
- * broken, and when a test still passes with a file it entered made to throw as
- * it loads.
+ * it or the file; when it holds no region they entered; and, with a region left
+ * to break, when the configuration names a cache root the runs would record
+ * into, on Windows, when the command cannot start, when no asked test ends with
+ * nothing broken, and when a test still passes with a file it entered made to
+ * throw as it loads.
  */
 export async function protectionOf({ root, file, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
@@ -164,6 +164,7 @@ export async function protectionOf({ root, file, name, source: spelled, command,
       if (source !== undefined && each.region.file !== source) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
       held.tests.set(test.name, test);
+      // A region is predicted only when every entering test gives the same defined answer.
       if (held.predicted !== predicted) held.predicted = undefined;
       entering.set(each.key, held);
     }
