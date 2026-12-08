@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
+import { breakText, enteredThrows, switchedText, type BrokenSpan, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
 /** One file whose regions hold a function of each body, a branch with an else, and a handler. */
@@ -112,11 +112,13 @@ describe('switchedText', () => {
 
 describe('enteredThrows', () => {
   // A break is planned only in a region of a kind the policy breaks.
-  const spans = (sourceCut(SOURCE, 'switched.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
+  const planned = (source: string, path: string): BrokenSpan[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
+  const functionsOf = (spans: readonly BrokenSpan[]): BrokenSpan[] => spans.filter(({ kind }) => kind === 'function');
+  const spans = planned(SOURCE, 'switched.js');
   const thrown = (text: string): unknown[] => outcomes(text, () => false).map((each) => ((each as { thrown?: string }).thrown === 'canary' ? 'canary' : each));
 
-  it('loads as written and inserts no line, with every kind of region made to throw', () => {
-    const made = enteredThrows('switched.js', SOURCE, spans, 'canary');
+  it('loads as written and inserts no line, with the function around every kind of region made to throw', () => {
+    const made = enteredThrows('switched.js', SOURCE, functionsOf(spans), spans, 'canary');
     if ('reason' in made) throw new Error(made.reason);
 
     expect([new Set(spans.map(({ kind }) => kind)), made.text.split('\n').length]).toEqual([new Set(['function', 'continuation', 'branch', 'handler']), SOURCE.split('\n').length]);
@@ -124,9 +126,9 @@ describe('enteredThrows', () => {
   });
 
   it.each(spans.filter(({ kind }) => kind !== 'function').map((span) => [`${span.kind} at ${span.start}`, span] as const))(
-    'throws once the code enters the region, and runs as written where it does not: %s',
+    'throws once the code enters the function around the region, and runs as written where it does not: %s',
     (_title, span) => {
-      const made = enteredThrows('switched.js', SOURCE, [span], 'canary');
+      const made = enteredThrows('switched.js', SOURCE, functionsOf(spans), [span], 'canary');
       if ('reason' in made) throw new Error(made.reason);
       const before = outcomes(SOURCE, () => false);
       const after = thrown(made.text);
@@ -136,11 +138,14 @@ describe('enteredThrows', () => {
     },
   );
 
-  it('throws as an unbraced branch is entered', () => {
-    const source = ['export function sign(n) {', '  if (n < 0) return -1;', '  return 1;', '}', ''].join('\n');
-    const branch = (sourceCut(source, 'sign.js', 'presence')?.blocks ?? []).find(({ kind }) => kind === 'branch')!;
-    const made = enteredThrows('sign.js', source, [branch], 'canary');
+  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon, and refuses a region outside every function', () => {
+    const source = ['export function size(n) {', "  'use strict'", '  if (n < 0) n = -n;', '  return n;', '}', 'if (globalThis.reset) globalThis.reset = 0;', ''].join('\n');
+    const all = planned(source, 'size.js');
+    const outside = all.filter(({ start }) => start >= source.indexOf('if (globalThis'));
+    const made = enteredThrows('size.js', source, functionsOf(all), all, 'canary');
 
-    expect('text' in made && made.text.split('\n')[1]).toBe('  if (n < 0) { throw new Error("canary"); return -1; }');
+    expect([all.some(({ kind, start, end }) => kind === 'branch' && start === end), outside.length > 0]).toEqual([true, true]);
+    expect('text' in made && made.text.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
+    expect(enteredThrows('size.js', source, functionsOf(all), outside, 'canary')).toEqual({ reason: 'no region a break is planned in sits in a function, so the file could only throw as it loads' });
   });
 });

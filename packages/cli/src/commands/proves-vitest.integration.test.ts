@@ -108,14 +108,16 @@ describe('variance proves under Vitest', () => {
     expect(answer.filter((line) => line.startsWith('The canary'))).toEqual([]);
   }, 300_000);
 
-  it('refuses every break when a case catches what the code it calls throws, and passes all the same', async () => {
-    const asked = runProves(
-      { command: 'proves', file: `${fixture}/test/caught.case.ts`, source: `${fixture}/src/caught.ts`, run: [...vitest, `${fixture}/test/caught.case.ts`] },
-      { out: () => undefined },
-      repository,
-    );
+  it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
+    const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
 
-    await expect(asked).rejects.toThrow(`with ${fixture}/src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping`);
+    expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping.');
+  }, 300_000);
+
+  it('judges the breaks of a case that asserts the code it calls throws, rather than refusing them', async () => {
+    const answer = rowsOf(await proves('test/checked.case.ts', 'src/checked.ts'));
+
+    expect(answer.join('\n')).toContain('  src/checked.ts:1-4  function checked  returns nothing  verified: 1/1 proven');
   }, 300_000);
 
   it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {

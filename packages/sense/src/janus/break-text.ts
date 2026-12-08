@@ -194,30 +194,28 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
 }
 
 /**
- * The file's text with every span made to throw `thrown` as it is entered: a
- * function first thing in its body, and a branch, continuation or handler
- * first thing in its block. The file loads as written, so a test that enters
- * a span fails inside its own run; no newline is inserted, so every line
- * stands where the recording placed it. Why not, when the text does not parse.
+ * The file's text with the function nearest around each span, of the
+ * `functions` the file's cut holds, made to throw `thrown` first thing in its
+ * body. The file loads as written, so a test that enters a span fails inside
+ * its own run; no newline is inserted, so every line stands where the
+ * recording placed it. Why not, when no span sits in a function: a throw
+ * outside every function is a throw as the file loads.
  */
-export function enteredThrows(path: string, source: string, spans: readonly BrokenSpan[], thrown: string): { text: string } | { reason: string } {
+export function enteredThrows(path: string, source: string, functions: readonly BrokenSpan[], spans: readonly BrokenSpan[], thrown: string): { text: string } | { reason: string } {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  const point = (at: number): Insertion[] => [{ at, text: ` ${throws}`, side: 'point', start: at, end: at }];
-  const inserted: Insertion[] = [];
-  for (const span of new Map(spans.map((span) => [`${span.start}\0${span.end}`, span])).values()) {
-    const { start, end } = span;
-    if (span.kind !== 'function') {
-      inserted.push(...(source[start] === '{' ? point(start + 1) : around(start, end, `{ ${throws} `, ' }')));
-      continue;
-    }
-    const body = bodyOf(program, start, end);
-    if (body === undefined) return { reason: 'no function of the file ends where a region it is made to throw in does' };
+  const nearest = new Set(spans.flatMap(({ start, end }) => functions.filter((fn) => fn.start <= start && end <= fn.end).sort((a, b) => b.start - a.start || a.end - b.end).slice(0, 1)));
+  if (nearest.size === 0) return { reason: 'no region a break is planned in sits in a function, so the file could only throw as it loads' };
+  const inserted = [...nearest].flatMap(({ start, end }): Insertion[] => {
+    // A function of the cut has a body by construction.
+    const body = bodyOf(program, start, end)!;
+    // A directive written without a semicolon ends at the `;` set before the throw.
+    const at = body.directives ?? body.start + 1;
+    if (body.block) return [{ at, text: body.directives === undefined ? ` ${throws}` : `; ${throws}`, side: 'point', start: at, end: at }];
     // An expression body throws before it is read, as a block throws before its first statement.
-    inserted.push(...(body.block ? point(body.directives ?? body.start + 1) : around(body.start, end, `((() => { ${throws} })(), (`, '))')));
-  }
-  const text = applied(source, inserted);
-  return parseSync(path, text).errors.length === 0 ? { text } : { reason: 'its text made to throw where it is entered does not parse' };
+    return around(body.start, end, `((() => { ${throws} })(), (`, '))');
+  });
+  return { text: applied(source, inserted) };
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
