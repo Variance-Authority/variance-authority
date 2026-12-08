@@ -48,6 +48,8 @@ interface Planned {
   took?: number;
   /** A break attempt stopped here, until it settles: the runner's own limit on it is still armed, and would fail whichever attempt of the test runs when it fires. */
   stopped?: PromiseLike<unknown>;
+  /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
+  held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
   tried: number;
   /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
   broken: boolean;
@@ -82,9 +84,12 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
 function hooksOf(board: Board) {
   const { plan, write } = board;
   const planned = new WeakMap<object, Planned>();
-  // A break attempt's code keeps its attempt through every wait, so what it still runs once stopped stays under its own break, not the one open then.
+  // A break attempt's code keeps its attempt through every wait, so what it still runs once stopped stays under its own break, not the one open then. Code an attempt that ended on its own left behind is charged as before, to the attempt open when it runs, where the closing attempt's hits can see it.
   const owner = new async.AsyncLocalStorage<NonNullable<Board['attempt']>>();
-  board.owner = () => owner.getStore();
+  board.owner = () => {
+    const started = owner.getStore();
+    return started?.kind === 'break' && started.hung === true ? started : undefined;
+  };
   // The native call, as `physical` makes when `proves` names the file: only it corrects case.
   const real = (file: string | undefined): string | undefined => {
     try {
@@ -145,7 +150,9 @@ function hooksOf(board: Board) {
       while (own.cleanFailed !== true && own.tried < own.breaks.length) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
-        write({ name: own.name, repeat: repeats, break: id, begun: true });
+        const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;
+        if (own.stopped === undefined) write(begun);
+        else own.held = begun;
         own.broken = true;
         board.attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
         return;
@@ -173,7 +180,12 @@ function hooksOf(board: Board) {
     within(test: Task, run: () => unknown): unknown {
       const own = planned.get(test);
       const stopped = own?.stopped;
-      if (stopped !== undefined) return Promise.resolve(stopped).then(() => this.within(test, run));
+      if (stopped !== undefined)
+        return Promise.resolve(stopped).then(() => {
+          if (own?.held !== undefined) write(own.held);
+          delete own?.held;
+          return this.within(test, run);
+        });
       const attempt = board.attempt;
       if (own === undefined || attempt === undefined) return run();
       if (attempt.kind === 'clean') {

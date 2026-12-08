@@ -62,7 +62,7 @@ interface Board {
   readonly plan: BreakPlan;
   readonly write: (line: AttemptLine) => void;
   attempt: Attempt | undefined;
-  /** The attempt the running code was started in, read before `attempt`: an attempt stopped while its code still runs keeps it, and that code is charged to it. */
+  /** The stopped attempt the running code was started in, read before `attempt`: code an attempt still runs after it was stopped is charged to it. */
   owner?: () => Attempt | undefined;
 }
 
