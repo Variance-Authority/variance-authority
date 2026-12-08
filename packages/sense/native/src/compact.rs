@@ -48,7 +48,7 @@ pub(crate) fn merged(base: &[&[u8]], layers: &[&[u8]]) -> Result<Vec<u8>, String
 
 /// Each segment opened in place, across the cores and in order. A chain reaches
 /// this side only after its reader cut it at the first segment it refused —
-/// `load` in `source-index-file.ts`, or the opening in `source_update.rs` — and
+/// `load` in `source-index-file.ts`, or the chain's opening in `source_update.rs` — and
 /// a walk's parse runs only as its process wrote them, so a segment that does
 /// not open here is refused with its place.
 pub(crate) fn opened<'a>(segments: &[&'a [u8]], what: &str) -> Result<Vec<Layer<'a>>, String> {
