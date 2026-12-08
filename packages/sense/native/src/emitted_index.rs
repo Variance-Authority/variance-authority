@@ -15,7 +15,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use gix_hash::ObjectId;
 use rayon::prelude::*;
@@ -35,13 +35,11 @@ pub(crate) struct Blobs {
     objects: Arc<crate::git_store::Objects>,
     /// What checkout may do to a blob: a file it may rewrite is the disk's.
     rewrites: Arc<crate::git_store::Rewrites>,
-    /// The readers no thread holds, each with the buffer it inflates into.
-    readers: Mutex<Vec<crate::git_store::Reader>>,
 }
 
 impl Blobs {
     pub(crate) fn of(objects: Arc<crate::git_store::Objects>, rewrites: Arc<crate::git_store::Rewrites>) -> Self {
-        Blobs { objects, rewrites, readers: Mutex::default() }
+        Blobs { objects, rewrites }
     }
 
     /// The bytes of `file`, relative to `root`, from the blob `oid` names, read
@@ -52,10 +50,7 @@ impl Blobs {
         if !self.rewrites.keeps(root, file) {
             return None;
         }
-        let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let mut reader = held.unwrap_or_else(|| self.objects.reader());
-        let read = crate::git_store::committed_by(&mut reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX);
-        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        let read = self.objects.with(|reader| crate::git_store::committed_by(reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX));
         match read { crate::git_store::Committed::Blob(bytes) => Some(bytes), _ => None }
     }
 }

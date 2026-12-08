@@ -34,7 +34,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use gix_hash::ObjectId;
 use gix_index::entry::{stat, Flags, Mode, Stage, Stat};
@@ -67,6 +67,10 @@ const STRICT: stat::Options = stat::Options { trust_ctime: true, check_stat: tru
 /// A repository's object store, opened for one search or for a tree's scans.
 pub(crate) struct Objects {
     store: Arc<gix_odb::Store>,
+    /// The readers no thread holds, each with the buffer it inflates into: the
+    /// walk's reads and the resolver's draw from them for as long as the store
+    /// is open, so a reader's snapshot of the pack indexes outlives a slice.
+    readers: Mutex<Vec<Reader>>,
 }
 
 /// A repository's object store and index, opened for one search.
@@ -117,7 +121,7 @@ impl Objects {
             return None;
         }
         let store = gix_odb::Store::at_opts(objects.to_owned(), gix_hash::Kind::Sha1, &mut std::iter::empty(), Default::default()).ok()?;
-        Some(Objects { store: Arc::new(store) })
+        Some(Objects { store: Arc::new(store), readers: Mutex::default() })
     }
 
     /// A handle for one thread; lookups never re-read the pack directory.
@@ -127,6 +131,16 @@ impl Objects {
         Reader { objects, buffer: Vec::new() }
     }
 
+    /// `read` with a reader no other thread holds: one the store kept, or a
+    /// new one, kept again once `read` returns. The pool's lock is held only
+    /// to take and give back, never across `read`.
+    pub(crate) fn with<T>(&self, read: impl FnOnce(&mut Reader) -> T) -> T {
+        let held = self.readers.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let mut reader = held.unwrap_or_else(|| self.reader());
+        let answer = read(&mut reader);
+        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        answer
+    }
 }
 
 /// The checkout's location and index, without reading its history.
