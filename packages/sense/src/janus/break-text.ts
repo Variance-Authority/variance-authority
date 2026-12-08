@@ -207,16 +207,23 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   const enclosing = (block: Block | undefined): Block | undefined => (block === undefined || block.kind === 'function' ? block : enclosing(block.owner === undefined ? undefined : blocks.get(block.owner)));
   const nearest = new Map(spans.flatMap((span) => { const fn = enclosing(span); return fn === undefined ? [] : [[fn.ordinal, fn] as const]; }));
-  const inserted = [...nearest.values()].flatMap(({ start, end }): Insertion[] => {
-    // A function of the cut has a body by construction.
-    const body = bodyOf(program, start, end)!;
-    // A directive written without a semicolon ends at the `;` set before the throw.
-    const at = body.directives ?? body.start + 1;
-    if (body.block) return [{ at, text: body.directives === undefined ? ` ${throws}` : `; ${throws}`, side: 'point', start: at, end: at }];
-    // An expression body throws before it is read, as a block throws before its first statement.
-    return around(body.start, end, `((() => { ${throws} })(), (`, '))');
-  });
+  // An expression body throws before it is read, as a block throws before its first statement.
+  const inserted = [...nearest.values()].flatMap(({ start, end }) => atEntry(program, start, end, throws, `(() => { ${throws} })(), `));
   return applied(source, inserted);
+}
+
+/**
+ * What makes the function at `start`-`end` run `statement` first thing in its
+ * body: after its directives in a block body, and in an expression body as
+ * `expression` written before the value is read.
+ */
+function atEntry(program: unknown, start: number, end: number, statement: string, expression: string): Insertion[] {
+  // A function of the cut has a body by construction.
+  const body = bodyOf(program, start, end)!;
+  if (!body.block) return around(body.start, end, `(${expression}(`, '))');
+  // A directive written without a semicolon ends at the `;` set before the statement.
+  const at = body.directives ?? body.start + 1;
+  return [{ at, text: body.directives === undefined ? ` ${statement}` : `; ${statement}`, side: 'point', start: at, end: at }];
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
@@ -227,12 +234,7 @@ function insertionsOf(program: unknown, { span, operator, on }: SwitchedBreak): 
     const guard = span.guard!;
     return around(guard.start, guard.end, `((${on}) ? ${guard.taken} : (`, '))');
   }
-  if (span.kind === 'function') {
-    const body = bodyOf(program, start, end)!;
-    if (!body.block) return around(body.start, end, `((${on}) ? undefined : (`, '))');
-    const at = body.directives ?? body.start + 1;
-    return [{ at, text: ` if (${on}) return;`, side: 'point', start: at, end: at }];
-  }
+  if (span.kind === 'function') return atEntry(program, start, end, `if (${on}) return;`, `(${on}) ? undefined : `);
   if (declaresPast(program, start, end)) return 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
   // Two braces, so an `else` after the span stays the `if`'s it was.
   return around(start, end, `{if (!(${on})) {`, '}}');

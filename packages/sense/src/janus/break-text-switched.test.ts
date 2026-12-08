@@ -109,6 +109,15 @@ describe('switchedText', () => {
 
     expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }]).made).toEqual([true]);
   });
+
+  it('switches a function whose directive has no semicolon to return nothing, on the directive line', () => {
+    const source = ['export function size(n) {', "  'use strict'", '  return n;', '}', ''].join('\n');
+    const span = (sourceCut(source, 'size.js', 'presence')?.blocks ?? []).find(({ kind }) => kind === 'function')!;
+    const answer = switchedText('size.js', source, [{ span, operator: 'returnsNothing', on: 'on(0)' }]);
+
+    expect(answer.made).toEqual([true]);
+    expect(answer.text.split('\n')).toEqual(['export function size(n) {', "  'use strict'; if (on(0)) return;", ...source.split('\n').slice(2)]);
+  });
 });
 
 describe('enteredThrows', () => {
