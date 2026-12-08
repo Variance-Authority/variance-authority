@@ -18,13 +18,14 @@ import caseBreaks from '../test-selection/case-breaks.cjs';
 import { physical } from '../physical.js';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
+import type { FineSite } from './fine-break.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
 
 /** One break to try in the run: the file it is made in, its span and how it is broken, and the tests that entered it by their recorded names. */
 export interface RepeatedBreak {
   readonly path: string;
   readonly source: string;
-  readonly span: BrokenSpan;
+  readonly span: BrokenSpan | FineSite;
   readonly operator: BreakOperator;
   readonly tests: readonly string[];
 }
@@ -50,12 +51,16 @@ export interface RepeatedEnd {
  * it is stopped, `stop` stops it and settles once it has ended however it
  * ended, and `judged` waits for it to end and gives
  * each break's verdicts for the tests named, undefined for a break a run of its
- * own must judge.
+ * own must judge, and `hung` which of those a run went quiet under.
  */
 export interface Repeating {
   idle(milliseconds: number): void;
   stop(): Promise<void>;
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
+  /** Once `judged` has settled, the breaks a run went quiet under that no pass judged, each of which a run of its own must judge. */
+  hung(): ReadonlySet<number>;
+  /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started: a runner without the seam repeats no case in place. */
+  seamed(): boolean | undefined;
 }
 
 /** The seam, required first in every Node process a shared run starts: one that opens no attempt, as a process the case starts, says each break it reaches was reached outside any. */
@@ -76,9 +81,49 @@ interface Shard {
  * Start the runs that try every break of `breaks` in `file`'s cases, at most
  * `width` of them, in `scratch`. A break whose switch cannot be made is
  * undefined in `judged` from the start, as is every break the runs say nothing
- * of.
+ * of. A case its run went quiet under ran no later break and no closing clean
+ * attempt, so none of its breaks is judged: another pass tries them without the
+ * break it hung on, until no pass goes quiet.
  */
 export function repeatedRun(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Repeating {
+  let current = onePass(run, scratch, root, file, breaks, policy, width);
+  let idleFor: number | undefined;
+  let stopped = false;
+  const hanging = new Set<number>();
+  let seamed: boolean | undefined;
+  return {
+    idle: (milliseconds) => {
+      idleFor = milliseconds;
+      current.idle(milliseconds);
+    },
+    stop: async () => {
+      stopped = true;
+      await current.stop();
+    },
+    hung: () => hanging,
+    seamed: () => seamed,
+    judged: async (tests) => {
+      const ends = [...(await current.judged(tests))];
+      seamed = await current.seamed();
+      let passed = breaks.map((_, id) => id);
+      for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
+        for (const own of stalled.breaks) if (ends[passed[own]!] === undefined) hanging.add(passed[own]!);
+        const again = passed.filter((id) => ends[id] === undefined && !hanging.has(id) && breaks[id]!.tests.some((name) => stalled.cases.has(name)));
+        if (again.length === 0) break;
+        await current.stop();
+        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => breaks[id]!), policy, width);
+        if (idleFor !== undefined) current.idle(idleFor);
+        (await current.judged(tests)).forEach((each, own) => (ends[again[own]!] = each));
+        passed = again;
+        stalled = await current.stalled();
+      }
+      return ends;
+    },
+  };
+}
+
+/** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet was repeating. */
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
@@ -86,10 +131,11 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     files.set(path, held);
   });
   const made = breaks.map(() => false);
+  const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
   const served: Record<string, string> = {};
   const on = (id: number): string => `globalThis[Symbol.for(${JSON.stringify(caseBreaks.SWITCH)})]?.(${id})`;
   for (const [path, { source, ids }] of files) {
-    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: on(id) })), policy.thrown);
+    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: on(id) })));
     switched.made.forEach((each, at) => (made[ids[at]!] = each === true));
     if (switched.made.some((each) => each === true)) served[path] = switched.text;
   }
@@ -112,6 +158,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     if (seamed && !stopped) for (let at = 1; at < split.length; at++) shards.push(start(at));
   });
   return {
+    seamed: () => rest.then(() => shards[0]?.seamed),
     idle: (milliseconds) => {
       idleFor = milliseconds;
       shards.forEach((shard) => shard.idle(milliseconds));
@@ -126,7 +173,23 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       await rest;
       const said = await Promise.all(split.map((_, at) => shards[at]?.said));
       const idled = new Set(split.flatMap((shard, at) => (said[at]?.idled === true ? [...shard.keys()] : [])));
-      return judge(said.flatMap((each) => each?.lines ?? []), breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, policy);
+      return judge(said.flatMap((each) => each?.lines ?? []), breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, policy);
+    },
+    stalled: async () => {
+      await rest;
+      const said = await Promise.all(split.map((_, at) => shards[at]?.said));
+      const stalled = { breaks: new Set<number>(), cases: new Set<string>() };
+      split.forEach((shard, at) => {
+        if (said[at]?.idled !== true) return;
+        const lines = said[at].lines;
+        const ended = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
+        for (const line of lines) {
+          if (!('begun' in line) || !shard.has(line.name) || ended.has(`${line.name}\0${line.break}`)) continue;
+          stalled.breaks.add(line.break);
+          stalled.cases.add(line.name);
+        }
+      });
+      return stalled;
     },
   };
 }
@@ -244,7 +307,7 @@ async function linesIn(out: string): Promise<Line[]> {
  * of its own that ran to its deadline says, when the run went quiet under it
  * and nothing but the clean attempt ran before.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   // What a clean attempt hit, or why it says nothing: it failed or skipped, or the case ran twice.
   type Clean = ReadonlySet<number> | 'failed' | 'twice';
@@ -270,7 +333,13 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     const verdicts = new Map<string, RepeatedEnd>();
     for (const name of tests) {
       const own = clean.get(name);
-      if (!(own instanceof Set) || !own.has(id)) return undefined;
+      if (!(own instanceof Set)) return undefined;
+      if (!own.has(id)) {
+        // A fine break stands inside a region the test entered, where the clean attempt says it was not reached; a region's break is the record's, so a clean attempt that missed it disagrees with the record.
+        if (!fine.has(id)) return undefined;
+        verdicts.set(name, { verdict: 'notReached' });
+        continue;
+      }
       const end = ended.get(key(name, id));
       if (end === undefined) {
         // Begun and never ended: hung, when the run went quiet under it as a run of its own would, and no break ran before it.
@@ -279,10 +348,10 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       }
       // The break attempt must take the path the clean ones took, and the case must close as it opened.
       if (!end.reached || end.skipped === true || !same(own, control.get(name))) return undefined;
-      const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack }), root);
-      const run = { stopped: end.failed, entered: true, last };
+      const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
+      const run = { stopped: end.failed, entered: true, last, asked };
       const verdict = policy.verdict(run);
-      const stop = verdict === 'noticed' ? policy.stop(run) : undefined;
+      const stop = verdict === 'proven' || verdict === 'noticed' ? policy.stop(run) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });
     }
     return verdicts;

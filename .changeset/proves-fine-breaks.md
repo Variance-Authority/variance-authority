@@ -1,0 +1,8 @@
+---
+"@variance-authority/sense": minor
+"@variance-authority/cli": minor
+---
+
+`variance proves` now breaks each condition, operator and value of a function's own code on its own, beside the function's region: a condition negated or its `!` dropped, `&&` and `||` swapped and `??` made `&&`, a comparison or equality operator swapped, as `<` for `<=` and `===` for `!==`, a number bumped by one, a call statement removed, and a property or spread of an object literal removed. Each is a row named by the change and its column, as `` `&&` → `||` at column 80 ``. A fine break is tried only in the shared runs that repeat each case under Vitest; under a runner with no such runs, a line under the rows counts them, as `5 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets`, and an ask asked again while the reads hold starts no run to learn that again. A function no longer throws as one of its breaks.
+
+A test that fails under a break now proves it only when it fails at an assertion in the asked test file: the row reads `verified: 1/1 proven: 1 at test/total.test.ts:5`. A failure anywhere else, such as the source crashing on what the break gave or an assertion in a helper, is counted apart, as `0/1 proven; 1 noticed by code: 1 at src/total.ts:2`. Under a runner that names no error, the frame alone decides. `Verdict` gains `proven`, `RunEnd` carries the `asked` test file and the `error` the last attempt failed with, the policy names its fine breaks in `fine`, and `thrown` and the `onBreak` stop are gone. A recorded attempt keeps the name of the error it failed with, where the runner reports one apart from its message.

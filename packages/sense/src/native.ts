@@ -153,6 +153,7 @@ export interface NativeCaseAttempt {
   duration?: number | null;
   message?: string | null;
   frame?: string | null;
+  error?: string | null;
   assertions?: number | null;
 }
 

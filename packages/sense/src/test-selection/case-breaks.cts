@@ -34,7 +34,7 @@ type AttemptLine =
   | { readonly planned: number }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
-  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly message?: string; readonly stack?: string }
+  | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly error?: string; readonly message?: string; readonly stack?: string }
   | { readonly name: string; readonly late: true };
 
 /** The attempt open now: clean, first or closing, one break's, one that runs nothing, or one the plan does not judge. */

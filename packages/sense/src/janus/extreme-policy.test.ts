@@ -11,14 +11,35 @@ describe('EXTREME.leftOut', () => {
 });
 
 describe('EXTREME.stop', () => {
-  it('names a stop on the break by its message, a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
+  it('names a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
     const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, entered: true, ...(last === undefined ? {} : { last }) });
 
-    expect(stopped({ ended: 'failed', message: 'variance proves: broken', frame: 'src/total.ts:2' })).toBe('onBreak');
+    expect(stopped({ ended: 'failed', message: 'Cannot read properties of undefined', frame: 'src/total.ts:2' })).toEqual({ at: 'src/total.ts:2' });
     expect(stopped({ ended: 'timedOut', frame: 'test/total.test.ts:4' })).toBe('timedOut');
     expect(stopped({ ended: 'failed', message: 'expected undefined to be 5', frame: 'test/total.test.ts:5' })).toEqual({ at: 'test/total.test.ts:5' });
     expect(stopped({ ended: 'failed', message: 'expected undefined to be 5' })).toBeUndefined();
     expect(stopped()).toBeUndefined();
+  });
+});
+
+describe('EXTREME.verdict', () => {
+  it('reads proven only from a failure in the asked test file that is an assertion, or that its runner names no error for, noticed by code from any other stop, and survived or not reached from a test that passed', () => {
+    const ended = (error: string | undefined, frame: string | undefined) =>
+      EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
+
+    expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
+    expect(ended('AssertionError', 'test/total.test.tsx:5')).toBe('noticed');
+    // An assertion in a helper, or in the code itself, is not the asked test's.
+    expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('noticed');
+    expect(ended('TypeError', 'test/total.test.ts:5')).toBe('noticed');
+    expect(ended('TypeError', 'src/total.ts:2')).toBe('noticed');
+    // A runner that names no error is judged by where it failed alone.
+    expect(ended(undefined, 'test/total.test.ts:5')).toBe('proven');
+    expect(ended(undefined, 'src/total.ts:2')).toBe('noticed');
+    expect(ended('AssertionError', undefined)).toBe('noticed');
+    expect(EXTREME.verdict({ stopped: false, entered: true })).toBe('survived');
+    expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
   });
 });
 

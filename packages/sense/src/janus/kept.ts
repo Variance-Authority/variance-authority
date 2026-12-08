@@ -37,6 +37,8 @@ interface Store {
   readonly deadline: number;
   /** Why the last canary said nothing, when it did not. */
   readonly canary?: string;
+  /** Whether the last run that repeats cases said no plan: the runner has no seam. */
+  readonly seamless?: true;
   readonly tests: Readonly<Record<string, KeptTest>>;
   readonly verdicts: Readonly<Record<string, Readonly<Record<string, KeptVerdict & { readonly of: string }>>>>;
 }
@@ -47,7 +49,7 @@ export interface KeptAsk {
   readonly file: string;
   readonly command: readonly string[];
   readonly cwd: string;
-  readonly policy: Pick<ExtremePolicy, 'breaks' | 'thrown'>;
+  readonly policy: Pick<ExtremePolicy, 'breaks' | 'fine'>;
 }
 
 /** The verdicts an earlier ask of `ask` kept for `tests`, each answering only while what its test read holds. */
@@ -60,7 +62,7 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
     if (kept !== undefined && (await readsHold(ask.root, kept.reads, files))) holding.set(test, kept.left === undefined ? {} : { left: kept.left });
   }
   return {
-    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }) }),
+    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}) }),
     holding,
     verdict: (key, test) => {
       const kept = store?.verdicts[key]?.[test];
@@ -96,13 +98,13 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
     const of = tests[test]?.of;
     if (of !== undefined) (verdicts[key] ??= {})[test] = { verdict, ...(stop === undefined ? {} : { stop }), of };
   }
-  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), tests, verdicts };
+  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), tests, verdicts };
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 
 /** One file per ask, apart for each probe recipe, since a recipe cuts its own regions and its runs record under its own identity. */
 function storePath({ root, file, command, cwd, policy }: KeptAsk): string {
-  const key = [VERSION, instrumentationId('presence'), instrumentationId('entries'), instrumentationId('loads'), file, command, cwd, policy.breaks, policy.thrown];
+  const key = [VERSION, instrumentationId('presence'), instrumentationId('entries'), instrumentationId('loads'), file, command, cwd, policy.breaks, policy.fine];
   return join(cacheRootFor(root), 'proves', `${digestString(JSON.stringify(key)).replaceAll(':', '-')}.json`);
 }
 

@@ -46,7 +46,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(count.runs()).toBe(ran);
-    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  1 test, 2 regions, 4 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  1 test, 2 regions, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -60,8 +60,8 @@ describe('variance proves, asked again', () => {
     const second = await run(ask);
 
     expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
-    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  in src/log.mjs  1 test, 1 region, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
-    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 noticed; 1 not judged\n');
+    expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  in src/log.mjs  1 test, 1 region, 1 break reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 proven; 1 not judged\n');
   });
 
   it('over a test its unbroken run left out, leaves it out again for the same reason, and runs the command not once when asked again', async () => {
@@ -98,15 +98,15 @@ describe('variance proves, asked again', () => {
     await recorded();
     const count = counter();
     const ask = ['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...counted(count.file, records('calls', 'test/many.check.mjs'))];
-    const asked = [await run(ask), await run(ask), await run(ask)];
+    const asked = [await run(ask), await run(ask)];
     const ran = count.runs();
 
     const last = await run(ask);
 
-    expect(asked.map(({ out }) => /(\d+) more breaks? not tried/.exec(out)?.[1])).toEqual(['22', '2', undefined]);
+    expect(asked.map(({ out }) => /(\d+) more breaks? not tried/.exec(out)?.[1])).toEqual(['1', undefined]);
     expect([last.code, last.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
-    expect(lines(last.out)[0]).toBe('test/many.check.mjs  calls  1 test, 21 regions, 42 breaks reused from earlier asks, N s');
-    expect(last.out).not.toContain('not tried');
+    expect(lines(last.out)[0]).toBe('test/many.check.mjs  calls  1 test, 21 regions, 21 breaks reused from earlier asks, N s');
+    expect(last.out).not.toMatch(/more breaks? not tried/);
   });
 
   it('once one region\'s text changed, runs that region\'s breaks again and reuses the rest', async () => {
@@ -119,8 +119,13 @@ describe('variance proves, asked again', () => {
     changed(root, 'src/halves.mjs', SOURCES['src/halves.mjs']!.replace('return 2;', 'return 1 + 1;'), command);
     const second = await run(ask);
 
+    // The changed region holds two literals where it held one, so one fine break more is counted.
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
-    expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 2 runs, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(lines(second.out)).toEqual([
+      'test/halves.check.mjs  2 tests, 2 regions, 1 run, 1 break reused from earlier asks, N s',
+      ...lines(first.out).slice(1).map((line) => line.replace(/^ {2}2 fine breaks/, '  3 fine breaks')),
+    ]);
+    expect(first.out).toContain('\n  2 fine breaks not tried');
   });
 
   it('once a region the test entered but that was not broken changed, runs the test\'s breaks again', async () => {
@@ -134,7 +139,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(lines(second.out)).toEqual(lines(first.out));
-    expect(lines(first.out)[0]).toBe('test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 2 runs in N s');
+    expect(lines(first.out)[0]).toBe('test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 1 run in N s');
   });
 
   it('once a line outside every region of a module the test loaded changed, runs the test\'s breaks again', async () => {
@@ -162,7 +167,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
     expect(lines(second.out)).toEqual(lines(first.out));
-    expect(lines(first.out)[0]).toBe('test/halves.check.mjs  2 tests, 2 regions, 4 runs in N s');
+    expect(lines(first.out)[0]).toBe('test/halves.check.mjs  2 tests, 2 regions, 2 runs in N s');
   });
 
   it('once the test file changed, runs its breaks again', async () => {
@@ -188,7 +193,7 @@ describe('variance proves, asked again', () => {
     const second = await run(ask);
 
     expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
-    expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 2 runs, 2 breaks reused from earlier asks, N s', ...lines(first.out).slice(1)]);
+    expect(lines(second.out)).toEqual(['test/halves.check.mjs  2 tests, 2 regions, 1 run, 1 break reused from earlier asks, N s', ...lines(first.out).slice(1)]);
     expect(first.out).toContain('\nTests left out of every break:\n  right: the command leaves no record of how it ended');
   });
 });

@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { switchedText } from './break-text.js';
+import { fineSites } from './fine-break.js';
+
+/** Two functions whose own code holds a site of every fine break, and one nested function whose code is its own. */
+const SOURCE = [
+  'export function admit(cut, cheap, spent) {',
+  '  if (cut > 0) log.push(cut);',
+  '  return cut === 0 && (cheap || spent < 2) && !log.length;',
+  '}',
+  'export function summary(items) {',
+  '  const total = items.reduce((sum, n) => sum + n * 2, 0);',
+  '  return { total, ...extra, count: items.length };',
+  '}',
+  '',
+].join('\n');
+
+const blocks = (sourceCut(SOURCE, 'fine.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+const admitBlock = blocks.find(({ start }) => SOURCE.slice(start).startsWith('(cut'))!;
+const summaryBlock = blocks.find(({ start }) => SOURCE.slice(start).startsWith('(items'))!;
+
+/** What the functions return on inputs that reach every site, with each switch as `on` says. */
+function outcomes(text: string, on: (id: number) => boolean): unknown {
+  const made = new Function('on', 'log', 'extra', `${text.replaceAll('export ', '')}\nreturn { admit, summary };`) as (
+    on: (id: number) => boolean,
+    log: number[],
+    extra: object,
+  ) => { admit: (cut: number, cheap: boolean, spent: number) => boolean; summary: (items: number[]) => object };
+  const log: number[] = [];
+  const { admit, summary } = made(on, log, { more: 1 });
+  return { admitted: [admit(0, true, 5), admit(0, false, 5), admit(1, false, 5)], log, summary: summary([1, 2]) };
+}
+
+describe('fineSites', () => {
+  it('names each condition, operator, literal, call statement and property of a function\'s own code, by where its change stands, and nothing of a function nested in it', () => {
+    const said = (block: typeof admitBlock) => fineSites('fine.js', SOURCE, block).map(({ line, column, change }) => `${line}:${column} ${change}`);
+
+    expect(said(admitBlock)).toEqual([
+      '2:7 condition negated',
+      '2:11 `>` → `>=`',
+      '2:13 `0` → `1`',
+      '2:16 call removed',
+      '3:14 `===` → `!==`',
+      '3:18 `0` → `1`',
+      '3:20 `&&` → `||`',
+      '3:30 `||` → `&&`',
+      '3:39 `<` → `<=`',
+      '3:41 `2` → `3`',
+      '3:44 `&&` → `||`',
+      '3:47 `!` dropped',
+    ]);
+    // The reducer's `* 2` is the arrow's own code, a region of its own.
+    expect(said(summaryBlock)).toEqual([
+      '6:55 `0` → `1`',
+      '7:12 property `total` removed',
+      '7:19 spread `...extra` removed',
+      '7:29 property `count` removed',
+    ]);
+  });
+
+  it('makes every site behind its switch, so with every switch off the code is the code as written, and each switch on alone changes only its own site', () => {
+    const sites = [...fineSites('fine.js', SOURCE, admitBlock), ...fineSites('fine.js', SOURCE, summaryBlock)];
+    const switched = switchedText('fine.js', SOURCE, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const clean = outcomes(SOURCE, () => false);
+
+    expect(switched.made).toEqual(sites.map(() => true));
+    expect(switched.text.split('\n')).toHaveLength(SOURCE.split('\n').length);
+    expect(outcomes(switched.text, () => false)).toEqual(clean);
+    const changed = sites.map((_, id) => outcomes(switched.text, (each) => each === id));
+    const at = (change: string, line: number) => changed[sites.findIndex((site) => site.change === change && site.line === line)];
+
+    // `cut === 0 || (…)` admits a call with nothing cheap and nothing cut.
+    expect(at('`&&` → `||`', 3)).toEqual({ ...(clean as object), admitted: [true, true, false] });
+    expect(clean).toEqual({ admitted: [true, false, false], log: [1], summary: { total: 6, more: 1, count: 2 } });
+    expect(at('call removed', 2)).toEqual({ admitted: [true, false, false], log: [], summary: { total: 6, more: 1, count: 2 } });
+    expect(at('property `total` removed', 7)).toEqual({ admitted: [true, false, false], log: [1], summary: { more: 1, count: 2 } });
+    expect(at('spread `...extra` removed', 7)).toEqual({ admitted: [true, false, false], log: [1], summary: { total: 6, count: 2 } });
+    expect(at('`0` → `1`', 6)).toEqual({ admitted: [true, false, false], log: [1], summary: { total: 7, more: 1, count: 2 } });
+    expect(at('condition negated', 2)).toEqual({ admitted: [false, false, false], log: [0, 0], summary: { total: 6, more: 1, count: 2 } });
+    expect(changed.filter((each) => JSON.stringify(each) !== JSON.stringify(clean)).length).toBeGreaterThan(8);
+  });
+
+  it('nests a fine break inside a branch taken always whose condition it changes, so with every switch off the condition reads as written and the branch\'s switch alone takes it', () => {
+    const source = 'export function step(n) {\n  if (n < 3) return n + 1;\n  return n;\n}\n';
+    const blocks = sourceCut(source, 'step.js', 'presence')?.blocks ?? [];
+    const branch = blocks.find(({ kind, guard }) => kind === 'branch' && guard?.taken === true)!;
+    const sites = fineSites('step.js', source, blocks.find(({ kind }) => kind === 'function')!);
+    const switched = switchedText('step.js', source, [
+      ...sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })),
+      { span: branch, operator: 'alwaysTaken' as const, on: `on(${sites.length})` },
+    ]);
+    const step = (on: (id: number) => boolean) =>
+      (new Function('on', `${switched.text.replaceAll('export ', '')}\nreturn step;`) as (on: (id: number) => boolean) => (n: number) => number)(on);
+
+    expect(switched.made.every((each) => each === true)).toBe(true);
+    expect([0, 3, 5].map(step(() => false))).toEqual([1, 3, 5]);
+    expect([0, 3, 5].map(step((id) => id === sites.length))).toEqual([1, 4, 6]);
+  });
+
+  it('leaves out a site whose switch would start a statement after a line it could join', () => {
+    const source = 'export function go(a, b) {\n  const x = a\n  a < b ? x : b\n}\n';
+    const [block] = (sourceCut(source, 'go.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('go.js', source, block!);
+    const lessThan = sites.find(({ change }) => change === '`<` → `<=`')!;
+
+    expect(switchedText('go.js', source, [{ span: lessThan, operator: lessThan.operator, on: 'on(0)' }]).made).toEqual([
+      'it starts a statement after a line it could join, so its switch cannot go in front of it',
+    ]);
+  });
+});

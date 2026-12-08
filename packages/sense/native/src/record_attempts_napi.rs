@@ -19,6 +19,7 @@ pub struct CaseAttempt {
     pub duration: Option<f64>,
     pub message: Option<String>,
     pub frame: Option<String>,
+    pub error: Option<String>,
     pub assertions: Option<u32>,
 }
 
@@ -59,7 +60,7 @@ fn laid(attempt: CaseAttempt) -> Laid {
     let duration = attempt.duration.and_then(|duration| {
         if duration.fract() == 0.0 && duration.abs() < 9_007_199_254_740_992.0 { Some(serde_json::Number::from(duration as i64)) } else { serde_json::Number::from_f64(duration) }
     });
-    Laid { attempt: u64::from(attempt.attempt), ended: attempt.ended, duration, message: attempt.message, frame: attempt.frame, assertions: attempt.assertions.map(u64::from) }
+    Laid { attempt: u64::from(attempt.attempt), ended: attempt.ended, duration, message: attempt.message, frame: attempt.frame, error: attempt.error, assertions: attempt.assertions.map(u64::from) }
 }
 
 fn attempt(laid: Laid) -> CaseAttempt {
@@ -69,6 +70,7 @@ fn attempt(laid: Laid) -> CaseAttempt {
         duration: laid.duration.and_then(|duration| duration.as_f64()),
         message: laid.message,
         frame: laid.frame,
+        error: laid.error,
         assertions: laid.assertions.and_then(|count| u32::try_from(count).ok()),
     }
 }

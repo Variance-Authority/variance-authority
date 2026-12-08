@@ -40,18 +40,18 @@ async function keptAfter(edit: (root: string) => void, { walked = true, digests 
     preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }],
     modules: [{ module: 'src/m.mjs', digests: digests ?? [cut.sourceDigest], ...(walked ? { mode: 'presence' as const, regions } : {}) }],
   };
-  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: 'onBreak' }] });
+  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }] });
   edit(ask.root);
   return (await keptVerdicts(ask, ['t'])).verdict('k', 't');
 }
 
 describe('kept verdicts', () => {
   it('answer from what was written, through the file the next ask reads', async () => {
-    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
   });
 
   it('still answer once a region the test did not enter changed', async () => {
-    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')))).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')))).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
   });
 
   it('answer nothing once a line outside every region changed, which runs as the module loads', async () => {
@@ -71,20 +71,27 @@ describe('kept verdicts', () => {
   });
 
   it('of a run that walked no regions, answer nothing once any line of a module it loaded changed', async () => {
-    expect(await keptAfter(() => {}, { walked: false })).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter(() => {}, { walked: false })).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')), { walked: false })).toBeUndefined();
   });
 
   it('of a module the record holds by two texts, answer by the regions the test read, and by nothing when the run walked none', async () => {
     const twice = [sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!.sourceDigest, digestString('an earlier text')];
-    expect(await keptAfter(() => {}, { digests: twice })).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter(() => {}, { digests: twice })).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     expect(await keptAfter(() => {}, { walked: false, digests: twice })).toBeUndefined();
   });
 
   it('answer nothing once a later ask learnt no reads for the test', async () => {
-    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: 'onBreak' });
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
+  });
+
+  it('say the runner has no seam once an ask found it without one, and no longer once a later ask did not', async () => {
+    await keepVerdicts(ask, { deadline: 1000, seamless: true, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).seamless).toBe(true);
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).seamless).toBeUndefined();
   });
 });
 
@@ -112,12 +119,12 @@ describe('what kept verdicts leave an ask to run', () => {
   });
 
   it('answers a break from its kept verdicts only for a judged test no run of this ask has to', () => {
-    const store: Kept = { holding: new Map(), verdict: (_, test) => (test === 'c' ? undefined : { verdict: 'noticed', ...(test === 'b' ? { stop: 'onBreak' as const } : {}) }) };
-    expect(keptAnswer(store, 'x', ['a', 'b', 'c', 'd'], new Set(['a']), new Set(['a', 'b', 'c']))).toEqual([new Map([['b', 'noticed']]), new Map([['b', 'onBreak']])]);
+    const store: Kept = { holding: new Map(), verdict: (_, test) => (test === 'c' ? undefined : { verdict: 'noticed', ...(test === 'b' ? { stop: { at: 'test/m.check.mjs:2' } } : {}) }) };
+    expect(keptAnswer(store, 'x', ['a', 'b', 'c', 'd'], new Set(['a']), new Set(['a', 'b', 'c']))).toEqual([new Map([['b', 'noticed']]), new Map([['b', { at: 'test/m.check.mjs:2' }]])]);
   });
 
   it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
     const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
-    expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', 'onBreak' as const]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: 'onBreak' }]);
+    expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
   });
 });

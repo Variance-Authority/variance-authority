@@ -20,6 +20,8 @@ export interface KeptVerdict {
 export interface Kept {
   readonly deadline?: number;
   readonly canary?: string;
+  /** Whether the last run that repeats cases found the runner without the seam, so it tries no fine break. */
+  readonly seamless?: boolean;
   readonly holding: ReadonlyMap<string, { readonly left?: string }>;
   /** The test's kept verdict on the break `key` names, while its reads hold. */
   verdict(key: string, test: string): KeptVerdict | undefined;
@@ -29,6 +31,7 @@ export interface Kept {
 export interface Learnt {
   readonly deadline: number;
   readonly canary?: string;
+  readonly seamless?: boolean;
   readonly tests: ReadonlyMap<string, { readonly reads: TestRead | undefined; readonly left?: string }>;
   readonly verdicts: readonly { readonly key: string; readonly test: string; readonly verdict: Verdict; readonly stop?: Stop }[];
 }

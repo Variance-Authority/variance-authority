@@ -24,7 +24,7 @@ interface Task {
   readonly retry?: number | { readonly count?: number };
   /** A file task's own path. */
   readonly filepath?: string;
-  readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined };
+  readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { name?: unknown; message?: unknown; stack?: unknown }[] | undefined };
 }
 
 /** One planned case in this worker: its breaks in plan order, what its clean attempt hit, and how far it got. */
@@ -161,6 +161,7 @@ function hooksOf(board: Board) {
       const skipped = skippedIn(result);
       const first = result.errors?.[ended.errors];
       const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+      const error = text(first?.name);
       const message = text(first?.message);
       const stack = text(first?.stack);
       write({
@@ -170,6 +171,7 @@ function hooksOf(board: Board) {
         reached: ended.reached,
         failed,
         ...(skipped ? { skipped } : {}),
+        ...(error === undefined ? {} : { error }),
         ...(message === undefined ? {} : { message }),
         ...(stack === undefined ? {} : { stack }),
       });

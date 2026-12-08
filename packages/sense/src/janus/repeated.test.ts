@@ -60,22 +60,22 @@ function runner(planned: number | undefined): { run: RepeatRun; runs: () => numb
 }
 
 describe('repeatedRun', () => {
-  it('starts the rest of the split once the first run says what it planned, nothing included, since the cases it declined may not be the others\' kind', async () => {
+  it('starts the rest of the split once the first run says what it planned, nothing included, and says its runner has the seam, since the cases it declined may not be the others\' kind', async () => {
     for (const planned of [1, 0]) {
       const { run, runs } = runner(planned);
       const repeating = repeatedRun(run, join(root, `scratch-${planned}`), root, 'a.test.ts', breaks(), EXTREME, 4);
 
       expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
-      expect(runs()).toBe(2);
+      expect([runs(), repeating.seamed()]).toEqual([2, true]);
     }
   });
 
-  it('runs once when the runner says nothing, and leaves every break to a run of its own', async () => {
+  it('runs once when the runner says nothing, says its runner has no seam, and leaves every break to a run of its own', async () => {
     const { run, runs } = runner(undefined);
     const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 4);
 
     expect(await repeating.judged(new Set(['one', 'two']))).toEqual([undefined, undefined]);
-    expect(runs()).toBe(1);
+    expect([runs(), repeating.seamed()]).toEqual([1, false]);
   });
 
   it('starts the rest of the split once the first run ends when no watcher can be had, or the one it has fails, and judges as with one', async () => {
@@ -164,6 +164,30 @@ describe('repeatedRun', () => {
 
     expect(await judged(true)).toBeUndefined();
     expect((await judged(false))?.get('one')?.verdict).toBe('noticed');
+  });
+
+  it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      passes += 1;
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const ids = cases.one!;
+      const write = (lines: object[]) => appendFileSync(join(out, `${passes}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      write([{ planned: 1 }, { name: 'one', repeat: 0, hit: ids, failed: false }, { name: 'one', repeat: 1, break: ids[0], begun: true }]);
+      write([{ name: 'one', repeat: 1, break: ids[0], reached: true, failed: true, message: 'broke' }]);
+      // The first pass hangs on its second break, so neither is judged; the second pass is given the first alone.
+      if (passes === 1) {
+        write([{ name: 'one', repeat: 2, break: ids[1], begun: true }]);
+        await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+      } else write([{ name: 'one', repeat: 2, control: true, hit: ids, failed: false }]);
+      return { served: { late: false, unread: [] } };
+    };
+    const both = breaks().map((each) => ({ ...each, tests: ['one'] }));
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', both, EXTREME, 1);
+    repeating.idle(50);
+    const ends = await repeating.judged(new Set(['one']));
+
+    expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['noticed', undefined, [1], 2]);
   });
 
   it('fails as its run failed, when its scratch cannot be made and when the runner throws, and reads nothing from a file of lines it cannot read', async () => {
