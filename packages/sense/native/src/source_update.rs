@@ -34,11 +34,10 @@ use crate::emitted::Listing;
 use crate::generation::{encode_generation, encode_generation_carrying, Deleted, Generation};
 use crate::git::Oid;
 use crate::index::way;
-use crate::index_chain::{read_chain, Chain};
 use crate::log::{written, LogSegment, Over};
 use crate::order::code_unit;
 use crate::package_graph::names_object;
-use crate::parse_store::{self, Parse, Stores};
+use crate::parse_store::{self, Parse};
 use crate::read::Read;
 use crate::record::{Indexed, Settling};
 use crate::world::World;
@@ -48,7 +47,8 @@ mod reach;
 use reach::Reached;
 #[path = "source_update_seed.rs"]
 mod seed;
-
+#[path = "source_update_open.rs"]
+pub(crate) mod open;
 #[path = "source_update_runs.rs"]
 mod runs;
 use runs::{Place, Runs};
@@ -72,6 +72,8 @@ pub(crate) struct Tree<'t> {
     pub from_blob: &'t crate::parse_origin::FromBlob,
     /// The object store every round's walk reads from.
     pub store: &'t crate::acquire::TreeObjects,
+    /// The parse stores the tree holds, read through so the ones its listing opened are not read again.
+    pub stores: &'t parse_store::TreeStores,
     /// What makes this tree carried by the segment the update writes, when a watch covers it.
     #[cfg(unix)]
     pub carry: Option<crate::held_listing::Meta>,
@@ -92,18 +94,19 @@ struct Row {
 
 /// The update, and whether it lost the race: another writer published between
 /// the read of the chain and this update's publication, which wrote nothing.
-/// `opening` is the open stage, started by the caller before it read the carry.
-pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate::stages::Stage) -> napi::Result<(Updated, bool)> {
+/// `opening` is the open stage, started by the caller before it read the carry;
+/// `handed` the chain the listing opened, taken where it is the one this update would open.
+pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate::stages::Stage, handed: Option<open::Handed>) -> napi::Result<(Updated, bool)> {
     let fail = |error: String| napi::Error::from_reason(format!("the source index at {} did not update: {error}", o.index));
     // A chain this update cannot stand on — unreadable, legacy, damaged, or one whose
     // read panicked (`trusted` false) — is replaced as a missing one is. One made under
     // another configuration is stood on with none of its records trusted: every file is
     // resolved again and only what differs is written, so its base stays.
-    let found = read_chain(&o.index);
-    let unreadable = found.is_err();
-    let read = found.ok().flatten();
-    let fits = |chain: &&Chain| trusted && chain.dropped == 0 && !chain.references.is_empty() && chain.references.len() == chain.segments.len();
-    let opened = read.as_ref().filter(fits).and_then(|chain| chain.segments.par_iter().map(|bytes| Layer::open(bytes)).collect::<Result<Vec<_>, _>>().ok());
+    let mut own_index = None;
+    let index = open::chain(handed.as_ref(), &mut own_index, &o.index, trusted);
+    let (unreadable, found) = (index.is_err(), index.as_ref().ok().and_then(Option::as_ref).map(Result::as_ref));
+    let read = found.map(|found| found.map_or_else(|chain| chain, crate::index_chain::OpenedChain::chain));
+    let opened = found.and_then(Result::ok).map(crate::index_chain::OpenedChain::layers);
     let configured = opened.as_ref().is_some_and(|layers| layers.last().and_then(|layer| layer.config) == Some(o.config.as_str()));
     // A chain left behind for a segment that does not read is told apart from one
     // that only predates the manifest, and one another release wrote from both.
@@ -124,21 +127,23 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         _ => (None, false, None),
     };
     let opened = if other.is_some() { None } else { opened };
-    let chain = if opened.is_some() { read.as_ref() } else { None };
+    let chain = if opened.is_some() { read } else { None };
     let seeded = other.is_some();
     // `base`: how many of `segments` are the base, the rest the working layer.
-    let (layers, segments, base): (Vec<Layer>, &[crate::index_chain::Bytes], usize) = match (opened, chain, &other) {
+    let other_layers: Vec<Layer>;
+    let (layers, segments, base): (&[Layer], &[crate::index_chain::Bytes], usize) = match (opened, chain, &other) {
         (Some(layers), Some(chain), _) => (layers, &chain.segments, chain.segments.len() - chain.working),
         // `seed::other` opened every one of its segments: the same bytes open again.
-        (_, _, Some((_, other))) => (seed::opened(other).ok_or_else(|| fail("another checkout's index it had opened did not open again".into()))?, &other.segments, other.segments.len() - other.working),
-        _ => (Vec::new(), &[], 0),
+        (_, _, Some((_, other))) => {
+            other_layers = seed::opened(other).ok_or_else(|| fail("another checkout's index it had opened did not open again".into()))?;
+            (&other_layers, &other.segments, other.segments.len() - other.working)
+        }
+        _ => (&[], &[], 0),
     };
     let configured = configured || (seeded && !layers.is_empty());
-    // The other checkout's store, and the signatures beside it, are read after this one's and never
-    // written: its parses prove its records here, and answer a file read again as its own would.
-    // The caller lists `stores` before the update chooses whose index it starts from, so it joins here,
-    // and is recorded beside this one's own store, where every later reader of the checkout lists it.
-    // With no store of its own to write first, there is none to read after.
+    // The other checkout's store, and the signatures beside it, are read after this one's and never written: its parses
+    // prove its records here and answer a file read again. Listed before the update chose whose index it starts from, it
+    // joins here and is recorded beside this one's store for every later reader; with none of its own, none is read after.
     let mut looked: Vec<String> = o.stores.clone().unwrap_or_default();
     if let Some(store) = beside.filter(|store| !looked.is_empty() && !looked.contains(store)) {
         crate::checkout_layers::started_from(&looked[0], &store);
@@ -147,13 +152,14 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     // A donor that was itself seeded holds its records' parses where its own record points, the
     // primary's donor among them, whose store the caller listed already.
     crate::checkout_layers::started_through(&mut looked);
-    let stores = Stores::read(&looked);
-    let store = stores.open();
+    // Stores the listing opened come with every key folded; any others are folded here.
+    let (held, own) = (tree.stores.at(looked.clone()), std::cell::OnceCell::new());
+    let (stores, store) = (held.stores(), held.folded().unwrap_or_else(|| own.get_or_init(|| held.stores().open())));
     let unsigned = crate::grep_signatures::Unsigned::beside(&looked);
     let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
     let mut held_directories: HashMap<&str, &str> = HashMap::new();
-    for layer in &layers {
+    for layer in layers {
         let (stored, directories) = (&layer.stored, &layer.directories);
         for row in 0..directories.deleted.len() {
             held_directories.remove(stored.text(directories.deleted.at(row)));
@@ -181,7 +187,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             let Some(digest) = stored.optional(records.digest.at(row)) else { return false };
             let Some(&index) = tree.at.get(**file) else { return false };
             names_object(digest, &tree.oids[index as usize])
-                && (!seeded || clean || seed::proven(&layers, &store, file, digest))
+                && (!seeded || clean || seed::proven(&layers, store, file, digest))
                 // A file added or removed beside the ones a record listed can change what it resolves
                 // to, so a record that listed a moved directory is resolved again, its parse kept.
                 && (moved.is_empty() || !records.witnesses_of(stored, row).any(|directory| moved.contains(directory)))
@@ -305,8 +311,8 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
         .iter()
         .map(|file| (file, &walked[file.as_str()]))
         .filter_map(|(file, row)| match row.parse {
-            Some(place) => Parse::of(Some(&store), &row.identity, file, false, Some(Parse::View(runs::view(&opened, place)))),
-            None if row.kept && row.parsed && !row.identity.is_empty() => Parse::of(Some(&store), &row.identity, file, true, None),
+            Some(place) => Parse::of(Some(store), &row.identity, file, false, Some(Parse::View(runs::view(&opened, place)))),
+            None if row.kept && row.parsed && !row.identity.is_empty() => Parse::of(Some(store), &row.identity, file, true, None),
             None => None,
         })
         .collect();
@@ -317,7 +323,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     // The store serves the next root and the index this one. Neither reads the other, but each encodes all it holds at once: written side by side, their peaks add, so the store is written first.
     recording.end();
     crate::stages::timed("store", || {
-        stores.add_unheld(&store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
+        stores.add_unheld(store, parsed_here.clone().filter_map(|(file, row)| Some((row.identity.as_str(), way(file), runs::view(&opened, row.parse?)))));
         crate::grep_signatures::add_parsed(o.stores.as_deref(), parsed_here.map(|(_, row)| (row.identity.as_str(), row.signature.as_deref())));
     });
     let recording = crate::stages::start("records", &crate::stages::NONE);

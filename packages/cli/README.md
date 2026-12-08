@@ -2403,6 +2403,11 @@ and Kotlin resolve through, before it resolved anything:
 variance stage walk: 1.644 s, peak 2.13 GB (thread time: read 2.310 s, parse 15.255 s, resolve 12.482 s; wall: index 0.083 s)
 ```
 
+The index and the parse stores start opening as git starts listing, and the
+update takes them opened. That open writes its own line, `open beside listing`,
+which overlaps the listing's, so it is not added to the others. The update's
+`open` still holds what it does before the walk.
+
 The listing's line names its parts, each with its wall time, always in the
 order below, and leaves out a part that did not run:
 
