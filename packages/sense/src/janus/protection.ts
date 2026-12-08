@@ -230,7 +230,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
     }
     // A function's own code, each piece broken alone: tried only where the shared runs repeat cases.
-    const fine = region.kind === 'function' ? fineSites(cut.path, cut.source, located.block).filter(({ operator }) => policy.fine.includes(operator)) : [];
+    const fine = region.kind === 'function' ? fineSites(cut.path, cut.source, located.block, cut.rows.map(({ block }) => block).filter(({ kind }) => kind === 'function')).filter(({ operator }) => policy.fine.includes(operator)) : [];
     for (const site of fine) {
       const row = { each, operator: site.operator, region: { ...placed, line: site.line, end: site.line }, site };
       const refused = site.switched('true');

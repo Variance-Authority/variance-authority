@@ -34,7 +34,7 @@ function outcomes(text: string, on: (id: number) => boolean): unknown {
 
 describe('fineSites', () => {
   it('names each condition, operator, literal, call statement and property of a function\'s own code, by where its change stands, and nothing of a function nested in it', () => {
-    const said = (block: typeof admitBlock) => fineSites('fine.js', SOURCE, block).map(({ line, column, change }) => `${line}:${column} ${change}`);
+    const said = (block: typeof admitBlock) => fineSites('fine.js', SOURCE, block, blocks).map(({ line, column, change }) => `${line}:${column} ${change}`);
 
     expect(said(admitBlock)).toEqual([
       '2:7 condition negated',
@@ -60,7 +60,7 @@ describe('fineSites', () => {
   });
 
   it('makes every site behind its switch, so with every switch off the code is the code as written, and each switch on alone changes only its own site', () => {
-    const sites = [...fineSites('fine.js', SOURCE, admitBlock), ...fineSites('fine.js', SOURCE, summaryBlock)];
+    const sites = [...fineSites('fine.js', SOURCE, admitBlock, blocks), ...fineSites('fine.js', SOURCE, summaryBlock, blocks)];
     const switched = switchedText('fine.js', SOURCE, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
     const clean = outcomes(SOURCE, () => false);
 
@@ -85,7 +85,7 @@ describe('fineSites', () => {
     const source = 'export function step(n) {\n  if (n < 3) return n + 1;\n  return n;\n}\n';
     const blocks = sourceCut(source, 'step.js', 'presence')?.blocks ?? [];
     const branch = blocks.find(({ kind, guard }) => kind === 'branch' && guard?.taken === true)!;
-    const sites = fineSites('step.js', source, blocks.find(({ kind }) => kind === 'function')!);
+    const sites = fineSites('step.js', source, blocks.find(({ kind }) => kind === 'function')!, blocks.filter(({ kind }) => kind === 'function'));
     const switched = switchedText('step.js', source, [
       ...sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })),
       { span: branch, operator: 'alwaysTaken' as const, on: `on(${sites.length})` },
@@ -100,8 +100,8 @@ describe('fineSites', () => {
 
   it('leaves out a site whose switch would start a statement after a line it could join', () => {
     const source = 'export function go(a, b) {\n  const x = a\n  a < b ? x : b\n}\n';
-    const [block] = (sourceCut(source, 'go.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
-    const sites = fineSites('go.js', source, block!);
+    const functions = (sourceCut(source, 'go.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('go.js', source, functions[0]!, functions);
     const lessThan = sites.find(({ change }) => change === '`<` → `<=`')!;
 
     expect(switchedText('go.js', source, [{ span: lessThan, operator: lessThan.operator, on: 'on(0)' }]).made).toEqual([
@@ -112,8 +112,8 @@ describe('fineSites', () => {
   it('reads the line before by its code, not by a `}` of a function inside it or a comment\'s `;`, and lets a block\'s own `}` end it', () => {
     const made = (before: string) => {
       const source = `export function go(a, b) {\n${before}\n  a < b ? a : b\n}\n`;
-      const block = sourceCut(source, 'go.js', 'presence')?.blocks.find(({ kind }) => kind === 'function');
-      const lessThan = fineSites('go.js', source, block!).find(({ change }) => change === '`<` → `<=`')!;
+      const functions = (sourceCut(source, 'go.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+      const lessThan = fineSites('go.js', source, functions[0]!, functions).find(({ change }) => change === '`<` → `<=`')!;
       return switchedText('go.js', source, [{ span: lessThan, operator: lessThan.operator, on: 'on(0)' }]).made;
     };
     const joins = ['it starts a statement after a line it could join, so its switch cannot go in front of it'];

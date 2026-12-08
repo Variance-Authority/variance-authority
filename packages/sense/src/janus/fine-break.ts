@@ -8,7 +8,7 @@
  */
 
 import { parseSync } from 'oxc-parser';
-import { around, firstNode, type Insertion } from './break-text.js';
+import { around, firstNode, functionAt, type Insertion } from './break-text.js';
 
 /** One way an expression of a function's own code is broken. */
 export type FineOperator = 'negated' | 'swapped' | 'bumped' | 'callRemoved' | 'propertyRemoved';
@@ -38,21 +38,24 @@ const LOGICAL: Readonly<Record<string, string>> = { '&&': '||', '||': '&&', '??'
 const TYPED = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'TSInstantiationExpression']);
 /** A statement whose own `}` ends it, so a `(` after it starts a statement of its own. */
 const CLOSED = new Set(['BlockStatement', 'FunctionDeclaration', 'ClassDeclaration', 'SwitchStatement', 'TryStatement', 'TSInterfaceDeclaration', 'TSEnumDeclaration', 'TSModuleDeclaration']);
+type Span = { readonly start: number; readonly end: number };
 const JOINS = 'it starts a statement after a line it could join, so its switch cannot go in front of it';
 
 /**
  * The fine breaks of the function whose span is `block`, ordered by line and
- * column. A function nested in it is its own region with its own breaks, and
- * a type is no code.
+ * column. A function nested in it that `functions`, the cut's function
+ * regions, holds is its own region with its own breaks, and a type is no code.
  */
-export function fineSites(path: string, source: string, block: { readonly start: number; readonly end: number }): readonly FineSite[] {
+export function fineSites(path: string, source: string, block: Span, functions: readonly Span[]): readonly FineSite[] {
   const program = parseSync(path, source).program as unknown as Node;
-  const fn = firstNode(program, (found) => {
-    const node = found as Node;
-    const body = node.body as Node | undefined;
-    return 'params' in node && body?.end === block.end && body.start > block.start && node.start <= block.start ? node : undefined;
-  });
+  const fn = functionAt(program, block.start, block.end) as Node | undefined;
   if (fn === undefined) return [];
+  const nested = functions.filter(({ start, end }) => start > block.start && end <= block.end);
+  // A region's span runs from its parameters to the end of its body.
+  const own = (node: Node) => {
+    const body = node.body as Node | undefined;
+    return body !== undefined && nested.some(({ start, end }) => body.end === end && node.start <= start && start < body.start);
+  };
   const sites: FineSite[] = [];
   const joins = joining(program, source);
   const place = (offset: number) => {
@@ -74,7 +77,7 @@ export function fineSites(path: string, source: string, block: { readonly start:
     }
     const each = node as Node;
     if (typeof each.type !== 'string') return;
-    if ('params' in each) return;
+    if ('params' in each && own(each)) return;
     if (TYPED.has(each.type)) return visit(each.expression, each);
     if (each.type.startsWith('TS')) return;
     sited(each, parent);

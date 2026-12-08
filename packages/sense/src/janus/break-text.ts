@@ -26,26 +26,34 @@ export interface BrokenSpan {
 }
 
 /**
- * Where the body of the function that ends at `end` begins, and whether it is
- * a block: a function's span runs from its parameters to the end of its body,
- * so what lies before the body, its parameters and an arrow, stays as written.
- * The body begins after the span does: a curried arrow's outer body is the
- * inner arrow, which begins where the inner span does.
+ * The function whose span runs from `start` to `end`: a function's span runs
+ * from its parameters to the end of its body, and its body begins after the
+ * span does. A curried arrow's outer body is the inner arrow, which begins
+ * where the inner span does, so the outer is the one found.
  */
-function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
-  return firstNode(program, (node) => {
-    const { body } = node as { body?: { type?: string; start: number; end: number; body?: readonly { directive?: unknown; end: number }[] } };
-    if (body?.end !== end || body.start <= start || !('params' in node)) return undefined;
-    const block = body.type === 'BlockStatement';
-    // A directive, such as `'use strict'`, is one only before every other statement.
-    const statements = block ? body.body ?? [] : [];
-    const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
-    const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
-    return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
+export function functionAt(program: unknown, start: number, end: number): { readonly start: number; readonly body: { readonly type: string; readonly start: number; readonly end: number } } | undefined {
+  return firstNode(program, (found) => {
+    const node = found as { start: number; body?: { type: string; start: number; end: number } };
+    const { body } = node;
+    return body?.end === end && body.start > start && 'params' in node ? { start: node.start, body } : undefined;
   });
 }
 
-/** What `found` answers for the first node of the parsed program it answers for, depth first. */
+/**
+ * Where the body of that function begins, and whether it is a block, so
+ * what lies before the body, its parameters and an arrow, stays as written.
+ */
+function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
+  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly { directive?: unknown; end: number }[] } | undefined;
+  if (body === undefined) return undefined;
+  const block = body.type === 'BlockStatement';
+  // A directive, such as `'use strict'`, is one only before every other statement.
+  const statements = block ? body.body ?? [] : [];
+  const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
+  const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
+  return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
+}
+
 export function firstNode<T>(program: unknown, found: (node: object) => T | undefined): T | undefined {
   const stack: unknown[] = [program];
   while (stack.length > 0) {

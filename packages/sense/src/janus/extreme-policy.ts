@@ -40,9 +40,9 @@ export type Prediction = 'noExpectRan';
 
 /**
  * What the test did under a break that ran and was judged: `proven` when it
- * failed in the asked test file at an assertion, or at an error its runner
- * names no kind of, `noticed` when it failed on anything else, such as code
- * that crashed on what the break gave.
+ * failed in the asked test file at an error its runner names an assertion,
+ * `noticed` when it failed on anything else, such as code that crashed on
+ * what the break gave, or at an error its runner names nothing.
  */
 export type Verdict = 'proven' | 'noticed' | 'survived' | 'notReached' | 'unjudged';
 
