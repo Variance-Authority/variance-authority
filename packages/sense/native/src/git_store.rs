@@ -26,7 +26,7 @@
 //! a regular file, none of skip-worktree, assume-valid or intent-to-add, and an
 //! lstat that matches the entry strictly and is not racy against the index;
 //! [`Store::fresh`] wants a size no larger than [`STORE_LARGEST`]. [`Reader::checkout_bytes`] then
-//! wants the blob's header size equal to the file's and a blob that is not a
+//! wants the blob's size equal to the file's and a blob that is not a
 //! git-LFS pointer. Whatever fails, or errors, reads the worktree: fall back,
 //! never fake.
 
@@ -254,8 +254,16 @@ impl Reader {
     /// store holds no blob by it, or holds a git-LFS pointer, which checkout
     /// smudged into other bytes.
     pub(crate) fn blob(&mut self, id: &ObjectId) -> Option<&[u8]> {
+        self.held(id).filter(|bytes| !crate::lfs::pointer(bytes))
+    }
+
+    /// The bytes of the blob `id` names, a git-LFS pointer's included, or
+    /// `None` where the store holds no blob by it. One decode answers a
+    /// blob's size and its bytes: its header first walks the delta chain the
+    /// decode then walks again.
+    fn held(&mut self, id: &ObjectId) -> Option<&[u8]> {
         let data = self.objects.try_find(id, &mut self.buffer).ok()??;
-        (data.kind == Kind::Blob && !crate::lfs::pointer(data.data)).then_some(data.data)
+        (data.kind == Kind::Blob).then_some(data.data)
     }
 
     /// The id and mode `name` has in the tree `id` names, or `None` where the
@@ -289,10 +297,8 @@ impl Reader {
     /// The bytes `fresh` was checked out from, or `None` to read the worktree:
     /// a blob whose size is not the file's is not its bytes.
     pub(crate) fn checkout_bytes(&mut self, fresh: &Fresh) -> Option<&[u8]> {
-        if self.size(&fresh.id)? != fresh.size {
-            return None;
-        }
-        self.blob(&fresh.id)
+        let size = fresh.size;
+        self.blob(&fresh.id).filter(|bytes| bytes.len() as u64 == size)
     }
 }
 

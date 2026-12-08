@@ -18,8 +18,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gix_hash::ObjectId;
+use rayon::prelude::*;
 
-use super::{declare, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
+use super::{declare, declares_layout, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
 use crate::workspace_members::{members, named, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
@@ -298,6 +299,28 @@ impl Emitted {
         let spelled = real.strip_prefix(root).ok().and_then(Path::to_str);
         let unhashed = spelled.is_some_and(|spelled| listing.spelled(spelled) == Some(Entry::Directory));
         (!unhashed).then(Vec::new)
+    }
+
+    /// Reads the layouts the listing declares in each directory above `files`,
+    /// across the cores, on the resolve's clock. A walk asks a package's layouts
+    /// of every file beneath it, and the first thread to ask read its configs
+    /// while each other thread that met the package waited on that read.
+    pub(crate) fn prewarm(&self, files: &[String]) {
+        let Some((root, listing)) = self.listed.as_ref().filter(|_| !self.sources) else { return };
+        let mut seen: HashSet<&Path> = HashSet::new();
+        let mut declaring = Vec::new();
+        for file in files {
+            let mut above = Path::new(file).parent();
+            while let Some(directory) = above.filter(|directory| seen.insert(directory)) {
+                if listing.directories.get(directory).is_some_and(|names| declares_layout(names)) {
+                    declaring.push(if directory.as_os_str().is_empty() { root.clone() } else { root.join(directory) });
+                }
+                above = directory.parent();
+            }
+        }
+        declaring.par_iter().for_each(|directory| {
+            crate::stages::summed(crate::stages::Sum::Resolve, || self.declared(directory));
+        });
     }
 
     /// The view a walk over `listing` resolves through: git's listing of

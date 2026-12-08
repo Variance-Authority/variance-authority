@@ -134,18 +134,23 @@ pub(crate) fn read_git(
     // core rather than at the disk reader's width: on Kibana (115,177 files)
     // the whole index took 6.4 s at six threads and 5.7 s at ten or more. The
     // few files the store does not hold open off the disk among them.
+    // One reader a worker, not one a split: a reader holds a snapshot of the
+    // loaded pack indexes and its inflate buffers, and rayon splits a read of
+    // half a million files thousands of times. A worker's reader is made when
+    // it first reads, so a slice of one file makes one.
+    let workers: Vec<Mutex<Option<Reader>>> = (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect();
     let mut read = files
         .par_iter()
         .zip(&oids)
-        .map_init(
-            || objects.reader(),
-            |reader, (file, oid)| {
-                crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                    Some(oid) => read_blob(at, file, oid, reader, largest, wanted, symbols),
-                    None => open_and_parse(at, file, None, largest, wanted, symbols),
-                })
-            },
-        )
+        .map(|(file, oid)| {
+            crate::stages::summed(crate::stages::Sum::Read, || match oid {
+                Some(oid) => {
+                    let worker = &workers[rayon::current_thread_index().unwrap_or(0) % workers.len()];
+                    read_blob(at, file, oid, (worker, &objects), largest, wanted, symbols)
+                }
+                None => open_and_parse(at, file, None, largest, wanted, symbols),
+            })
+        })
         .collect::<Vec<Named>>();
     // A blob checkout would rewrite is not the file: the disk holds it as
     // checked out, and one it does not hold is declined after (`absent`). A
@@ -170,22 +175,34 @@ fn read_blob(
     root: &Path,
     file: &str,
     oid: &Oid,
-    reader: &mut Reader,
+    (worker, objects): (&Mutex<Option<Reader>>, &Objects),
     largest: u64,
     digests: bool,
     symbols: bool,
 ) -> Named {
-    let id = ObjectId::from_bytes_or_panic(oid);
-    let Some(size) = reader.size(&id) else {
-        return open_and_parse(root, file, Some(oid), largest, digests, symbols);
+    // One decode answers the size and the bytes: asking the header first walks
+    // the delta chain twice, and on a store of hundreds of packs that walk is
+    // most of the read. A blob the store does not hold, or a pointer git-lfs
+    // smudged, is answered by the disk, as are bytes that are not UTF-8: the
+    // disk holds the content this scan reads, or declines it by its bytes.
+    // The lock is the worker's own, and is let go before the parse, which may
+    // hand the worker another file.
+    let blob = {
+        let mut worker = worker.lock().unwrap_or_else(PoisonError::into_inner);
+        let reader = worker.get_or_insert_with(|| objects.reader());
+        reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(|bytes| match bytes.len() as u64 {
+            size if size > largest => Err(size),
+            _ => Ok(std::str::from_utf8(bytes).ok().map(str::to_owned)),
+        })
     };
-    if size > largest {
-        let unknown = Some(too_large(file, size, largest));
-        return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
-    }
-    // A pointer git-lfs smudged, or bytes that are not UTF-8, are answered by the
-    // disk, which holds the content this scan reads or declines it by its bytes.
-    let source = reader.blob(&id).and_then(|bytes| std::str::from_utf8(bytes).ok()).map(str::to_owned);
+    let source = match blob {
+        None => return open_and_parse(root, file, Some(oid), largest, digests, symbols),
+        Some(Err(size)) => {
+            let unknown = Some(too_large(file, size, largest));
+            return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
+        }
+        Some(Ok(source)) => source,
+    };
     match source {
         Some(source) => (parsed(file, source, digests, symbols), true),
         None => open_and_parse(root, file, Some(oid), largest, digests, symbols),

@@ -91,11 +91,11 @@ pub(crate) fn committed_by(reader: &mut super::Reader, rewritten: Option<String>
     if let Some(why) = rewritten {
         return Committed::Rewritten(why);
     }
-    match reader.size(id) {
+    match reader.held(id) {
         None => Committed::NotHeld,
-        Some(size) if size > largest => Committed::Large(size),
-        // `blob` refuses an LFS pointer.
-        Some(_) => reader.blob(id).map_or(Committed::Pointer, |bytes| Committed::Blob(bytes.to_vec())),
+        Some(bytes) if bytes.len() as u64 > largest => Committed::Large(bytes.len() as u64),
+        Some(bytes) if crate::lfs::pointer(bytes) => Committed::Pointer,
+        Some(bytes) => Committed::Blob(bytes.to_vec()),
     }
 }
 
