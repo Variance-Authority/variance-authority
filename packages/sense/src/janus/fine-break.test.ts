@@ -109,7 +109,7 @@ describe('fineSites', () => {
     ]);
   });
 
-  it('reads the line before by its code, not by a `}` of a function inside it or a comment\'s `;`, and lets a block\'s own `}` end it', () => {
+  it('reads the line before by its code, not by a `}` of a function inside it or a comment\'s `;`, and lets a block\'s or an arrow\'s own `}` end it', () => {
     const made = (before: string) => {
       const source = `export function go(a, b) {\n${before}\n  a < b ? a : b\n}\n`;
       const functions = (sourceCut(source, 'go.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
@@ -119,8 +119,9 @@ describe('fineSites', () => {
     const joins = ['it starts a statement after a line it could join, so its switch cannot go in front of it'];
 
     expect(made('  const f = function () {}')).toEqual(joins);
-    expect(made('  if (a) b = () => {}')).toEqual(joins);
     expect(made('  go(a) // done;')).toEqual(joins);
+    // An arrow function is never called on the line after it, so its `}` ends the statement.
+    expect(made('  if (a) b = () => {}')).toEqual([true]);
     expect(made('  if (a) {}')).toEqual([true]);
     expect(made('  go(a); // done')).toEqual([true]);
   });

@@ -150,6 +150,7 @@ export function around(start: number, end: number, before: string, after: string
  */
 export function switchedText(path: string, source: string, switched: readonly SwitchedBreak[]): { text: string; made: readonly (string | true)[] } {
   const program = parseSync(path, source).program;
+  const statements = statementStarts(program, 'ExpressionStatement');
   const made: (string | true)[] = [];
   const kept: (readonly Insertion[])[] = [];
   for (const [seq, each] of switched.entries()) {
@@ -158,12 +159,37 @@ export function switchedText(path: string, source: string, switched: readonly Sw
     const order = 'switched' in each.span ? switched.length + seq : seq;
     const inserted = typeof found === 'string' ? found : found.map((insertion) => ({ ...insertion, seq: order }));
     // Each alone first: one that does not parse leaves the others switched.
-    const alone = typeof inserted === 'string' || parseSync(path, applied(source, inserted)).errors.length === 0 ? inserted : 'the break does not parse behind its switch';
+    const alone = typeof inserted === 'string' ? inserted : aloneOf(path, source, inserted, statements);
     made.push(typeof alone === 'string' ? alone : true);
     if (typeof alone !== 'string') kept.push(alone);
   }
   // Breaks that parse alone nest as their spans do, so together they parse too; a text that did not would fail the clean attempt, and leave every break to a run of its own.
   return { text: applied(source, kept.flat()), made };
+}
+
+/** The starts of the program's statements, of `type` alone when it is given. */
+function statementStarts(program: unknown, type?: string): ReadonlySet<number> {
+  const starts = new Set<number>();
+  firstNode(program, (node) => {
+    const each = node as { type?: string; start: number };
+    if (type === undefined ? each.type?.endsWith('Statement') === true : each.type === type) starts.add(each.start);
+    return undefined;
+  });
+  return starts;
+}
+
+/**
+ * One break's insertions, when its switched text parses and a statement still
+ * starts where each expression statement its switch opens in front of did: a
+ * `(` there can join the line before, which the parse says and no token does.
+ */
+function aloneOf(path: string, source: string, inserted: readonly Insertion[], statements: ReadonlySet<number>): readonly Insertion[] | string {
+  const parsed = parseSync(path, applied(source, inserted));
+  if (parsed.errors.length > 0) return 'the break does not parse behind its switch';
+  const opened = inserted.filter(({ side, at }) => side === 'open' && statements.has(at)).map(({ at }) => at);
+  if (opened.length === 0) return inserted;
+  const after = statementStarts(parsed.program);
+  return opened.every((at) => after.has(at)) ? inserted : 'it starts a statement after a line it could join, so its switch cannot go in front of it';
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
