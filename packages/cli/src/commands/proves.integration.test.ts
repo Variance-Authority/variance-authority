@@ -134,7 +134,7 @@ describe('variance proves', () => {
   });
 
   it('vouches for no survivor when a test still passes with a file it entered made to throw where it entered it, and judges the breaks all the same', async () => {
-    await recorded({ 'test/swallow.check.mjs': "try {\n  await import('../src/log.mjs');\n  await import('../src/total.mjs');\n} catch {}\n" });
+    await recorded({ 'test/swallow.check.mjs': "try {\n  (await import('../src/log.mjs')).log('adding');\n  (await import('../src/total.mjs')).total(2, 3);\n} catch {}\n" });
 
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/swallow.check.mjs', { file: 'test/total.check.mjs' })]);
 

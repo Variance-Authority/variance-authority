@@ -27,7 +27,8 @@ import type { NativeJourneyCase } from '../native-journeys.js';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests } from './asked-tests.js';
-import { enteredThrows, switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
+import type { Block } from '../instrument/index.js';
+import { enteredThrows, switchedText, type BreakOperator } from './break-text.js';
 import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
@@ -130,7 +131,7 @@ interface Plan {
   readonly identity: NonNullable<Entering['identity']>;
   readonly text: string;
   /** The span the break is made in, for its switch. */
-  readonly block: BrokenSpan;
+  readonly block: Block;
   readonly at: { readonly line: number; readonly endLine: number; readonly apart: ReadonlySet<string> };
 }
 
@@ -404,8 +405,7 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
   // Every judged test entered a planned break's file: the judged are drawn from the planned rows.
   const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
   // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered.
-  const functions = chosen.cut.rows.map(({ block }) => block).filter(({ kind }) => kind === 'function');
-  const thrown = enteredThrows(chosen.cut.path, chosen.cut.source, functions, planned.filter(({ cut }) => cut.path === chosen.cut.path).map(({ block }) => block), CANARY);
+  const thrown = enteredThrows(chosen.cut.path, chosen.cut.source, chosen.cut.blocks, planned.filter(({ cut }) => cut.path === chosen.cut.path).map(({ block }) => block), CANARY);
   if ('reason' in thrown) return thrown.reason;
   const { served, cache } = await ran({ [chosen.cut.path]: thrown.text }, deadline);
   try {

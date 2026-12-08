@@ -481,11 +481,12 @@ checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
 record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before any break, one run serves the file the
-most of those tests entered with a throw added at its end, so it fails as it
-loads: when a test that entered it still passes, it or its runner keeps a
-failure from the record, and the ask is refused, since no break it survives
-could say anything. A canary run that could not start, that no process read, or
-that ran to its deadline says nothing, and the answer says so under its rows.
+most of those tests entered with a throw first thing in each function a break
+is planned in, so each test fails inside its own run. A test that still passes,
+because it expects a throw or the code it calls catches one, leaves the canary
+saying nothing: no survivor is vouched for, and every break is judged all the
+same. So does a canary run that could not start, that no process read, or that
+ran to its deadline, and the answer says so under its rows.
 
 Each row is one break of a region, named by the break and labelled `verified`:
 how many of the tests that entered it proved the break, and the names of those

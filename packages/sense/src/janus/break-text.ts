@@ -8,6 +8,7 @@
  */
 
 import { parseSync } from 'oxc-parser';
+import type { Block } from '../instrument/index.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
 /** One way a whole region is broken. */
@@ -194,19 +195,20 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
 }
 
 /**
- * The file's text with the function nearest around each span, of the
- * `functions` the file's cut holds, made to throw `thrown` first thing in its
- * body. The file loads as written, so a test that enters a span fails inside
- * its own run; no newline is inserted, so every line stands where the
- * recording placed it. Why not, when no span sits in a function: a throw
- * outside every function is a throw as the file loads.
+ * The file's text with the function nearest around each of `spans`, read up
+ * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
+ * first thing in its body. The file loads as written, so a test that enters a
+ * span fails inside its own run; no newline is inserted, so every line stands
+ * where the recording placed it. Why not, when no span sits in a function: a
+ * throw outside every function is a throw as the file loads.
  */
-export function enteredThrows(path: string, source: string, functions: readonly BrokenSpan[], spans: readonly BrokenSpan[], thrown: string): { text: string } | { reason: string } {
+export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): { text: string } | { reason: string } {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  const nearest = new Set(spans.flatMap(({ start, end }) => functions.filter((fn) => fn.start <= start && end <= fn.end).sort((a, b) => b.start - a.start || a.end - b.end).slice(0, 1)));
+  const enclosing = (block: Block | undefined): Block | undefined => (block === undefined || block.kind === 'function' ? block : enclosing(block.owner === undefined ? undefined : blocks.get(block.owner)));
+  const nearest = new Map(spans.flatMap((span) => { const fn = enclosing(span); return fn === undefined ? [] : [[fn.ordinal, fn] as const]; }));
   if (nearest.size === 0) return { reason: 'no region a break is planned in sits in a function, so the file could only throw as it loads' };
-  const inserted = [...nearest].flatMap(({ start, end }): Insertion[] => {
+  const inserted = [...nearest.values()].flatMap(({ start, end }): Insertion[] => {
     // A function of the cut has a body by construction.
     const body = bodyOf(program, start, end)!;
     // A directive written without a semicolon ends at the `;` set before the throw.
