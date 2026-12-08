@@ -8,6 +8,7 @@
  * runner module requires it.
  */
 
+import async = require('node:async_hooks');
 import fs = require('node:fs');
 import perf = require('node:perf_hooks');
 import timers = require('node:timers');
@@ -81,6 +82,9 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
 function hooksOf(board: Board) {
   const { plan, write } = board;
   const planned = new WeakMap<object, Planned>();
+  // A break attempt's code keeps its attempt through every wait, so what it still runs once stopped stays under its own break, not the one open then.
+  const owner = new async.AsyncLocalStorage<NonNullable<Board['attempt']>>();
+  board.owner = () => owner.getStore();
   // The native call, as `physical` makes when `proves` names the file: only it corrects case.
   const real = (file: string | undefined): string | undefined => {
     try {
@@ -180,8 +184,9 @@ function hooksOf(board: Board) {
         else ran.then(timed, timed);
         return ran;
       }
-      if (attempt.kind !== 'break' || own.took === undefined) return run();
-      const ran = run();
+      if (attempt.kind !== 'break') return run();
+      const ran = owner.run(attempt, run);
+      if (own.took === undefined) return ran;
       if (!thenable(ran)) return ran;
       const after = seam.deadlineAfter(plan.deadline, own.took);
       return new Promise((resolve, reject) => {

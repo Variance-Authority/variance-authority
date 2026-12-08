@@ -57,11 +57,13 @@ type Attempt =
   | { readonly kind: 'vacant' }
   | { readonly kind: 'other' };
 
-/** The plan this process read, how it writes a line, and the attempt a seam has open. */
+/** The plan this process read, how it writes a line, the attempt a seam has open, and the attempt whose code runs now, where a seam can tell. */
 interface Board {
   readonly plan: BreakPlan;
   readonly write: (line: AttemptLine) => void;
   attempt: Attempt | undefined;
+  /** The attempt the running code was started in, read before `attempt`: an attempt stopped while its code still runs keeps it, and that code is charged to it. */
+  owner?: () => Attempt | undefined;
 }
 
 /** Where this process keeps the boards it made, by the plan they read. */
@@ -89,7 +91,7 @@ function boardOf(named: string): Board {
   const board: Board = { plan, write: (line) => fs.appendFileSync(lines, `${JSON.stringify(line)}\n`), attempt: undefined };
   const outside = new Set<number>();
   (globalThis as Record<symbol, unknown>)[Symbol.for(SWITCH)] = (id: number): boolean => {
-    const attempt = board.attempt;
+    const attempt = board.owner?.() ?? board.attempt;
     if (attempt === undefined) {
       if (!outside.has(id)) board.write({ outside: id });
       outside.add(id);

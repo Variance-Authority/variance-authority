@@ -186,6 +186,41 @@ describe('caseBreaks', () => {
     expect([stopped, next]).toEqual([expect.stringContaining('20 ms'), true]);
   });
 
+  it('charges the code a stopped attempt still runs to that attempt, under its own break, and not to the attempt open when it runs', async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    let wake = (): void => undefined;
+    const woke = new Promise<void>((resolve) => void (wake = resolve));
+    let late: boolean[] = [];
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const stopped = await Promise.resolve(
+      hooks.within(test, () => {
+        on(0);
+        return woke.then(() => {
+          late = [on(0), on(1)];
+          return new Promise(() => undefined);
+        });
+      }),
+    ).catch((error: Error) => error.message);
+    test.result = { state: 'fail', errors: [{ message: stopped }] };
+    hooks.end(test, { repeats: 1 });
+
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    await hooks.within(test, async () => {
+      wake();
+      await woke;
+    });
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 2 });
+
+    expect([late, (await lines()).at(-1)]).toEqual([[true, false], expect.objectContaining({ break: 1, reached: false })]);
+  });
+
   it('tries no break on a case that failed clean', async () => {
     const test: Task = { type: 'test', name: 'one' };
     const hooks = await planned({ one: [0] }, [test]);
