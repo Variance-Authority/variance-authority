@@ -38,6 +38,7 @@ import fs = require('node:fs');
 import crypto = require('node:crypto');
 import install = require('./jest-globals.cjs');
 import journalNames = require('./jest-journal-name.cjs');
+import concurrentCases = require('./jest-concurrent.cjs');
 import caseOwner = require('./case-owner.cjs');
 import journals = require('./journal-format.cjs');
 import registry = require('./jest-registry.cjs');
@@ -108,6 +109,7 @@ afterAll(() => {
   heldAgainstRegistry(testFile, modules);
   fs.mkdirSync(runDirectory, { recursive: true });
   fs.writeFileSync(`${runDirectory}/${journalNames.journalName(stamp, project)}`, journals.encodeJournal(testFile, modules, loaded, collected.at));
+  concurrentCases.writeConcurrent(runDirectory, stamp, testFile, concurrent);
 
   const outlived = collector.runaways();
   if (outlived.length > 0) {
@@ -248,7 +250,7 @@ function cutIn(file: string): Record<string, readonly string[]> {
 /** What jest-circus hands a handler: the case, with the body about to be called. */
 interface CircusEvent {
   readonly name: string;
-  readonly test?: { fn?: unknown; name?: unknown; timeout?: number; concurrent?: boolean; numPassingAsserts?: number } | undefined;
+  readonly test?: { fn?: unknown; name?: unknown; timeout?: number; concurrent?: boolean; parent?: CircusBlock } | undefined;
   readonly hook?: { readonly type: string; readonly parent: CircusBlock } | undefined;
 }
 
@@ -306,9 +308,8 @@ function bracketEveryCase(nextId: () => string): void {
       attempting = false;
       attempt('leave');
     }
-    // Jest counts every case on one expect and clears it as each ends, so a case run at once beside others reads what
-    // they asserted, or none once one ended first: its count is left unread, as Vitest and Rstest leave one's.
-    if (event.name === 'test_done' && event.test?.concurrent === true) delete event.test.numPassingAsserts;
+    // Jest's count of a case run at once is its neighbours' too, so the reporter is told to leave it unread.
+    if (event.name === 'test_done' && event.test?.concurrent === true) concurrent.add(fullName(event.test));
     if (event.name !== 'test_fn_start') return;
     const held = event.test;
     if (held === undefined) return;
@@ -318,6 +319,16 @@ function bracketEveryCase(nextId: () => string): void {
     if (typeof body !== 'function' || bracketed.has(body as CaseBody)) return;
     held.fn = scopeCase(body as CaseBody, held.name, nextId);
   });
+}
+
+/** The full names of this file's cases declared `concurrent` that ended: see `jest-concurrent.cts`. */
+const concurrent = new Set<string>();
+
+/** A case's name as Jest reports it: its describe blocks' names and its own, the root's left out. */
+function fullName(test: { readonly name?: unknown; readonly parent?: CircusBlock | undefined }): string {
+  const names = [String(test.name)];
+  for (let block = test.parent; block?.parent !== undefined; block = block.parent) names.unshift(block.name);
+  return names.join(' ');
 }
 
 /** Whether the runner's own event opened an attempt that it has not closed yet. */

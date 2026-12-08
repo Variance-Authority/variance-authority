@@ -31,3 +31,12 @@ describe('EXTREME.predicted', () => {
     expect(EXTREME.predicted(undefined)).toBeUndefined();
   });
 });
+
+describe('EXTREME.uncounted', () => {
+  it('counts apart a test with no kept attempt or a passed one nobody counted, and not one that failed or was counted', () => {
+    expect(EXTREME.uncounted(undefined)).toBe(true);
+    expect(EXTREME.uncounted({ ended: 'passed' })).toBe(true);
+    expect(EXTREME.uncounted({ ended: 'passed', assertions: 0 })).toBe(false);
+    expect(EXTREME.uncounted({ ended: 'failed' })).toBe(false);
+  });
+});

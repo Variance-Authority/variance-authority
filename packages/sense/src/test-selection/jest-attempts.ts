@@ -17,8 +17,7 @@ export interface JestAttempts {
   /**
    * The assertions that passed, of the last invocation, on one expect for the
    * whole file: read only when it passed, so a failed one is absent rather than
-   * short, and a `test.concurrent` case's is absent: the setup clears it,
-   * since Jest counts the cases run at once on that one expect.
+   * short, and never for a case run at once, whose count is its neighbours' too.
    */
   readonly numPassingAsserts?: number;
   /** A `test.failing` case, which passes when an assertion fails, so its count is not read. */
@@ -29,14 +28,15 @@ export interface JestAttempts {
  * Jest counts a case's `invocations` and reports the last one. An earlier one
  * failed, because Jest retries nothing else, and it timed none of them apart:
  * `duration` is the last invocation's. An earlier one's message is kept when
- * `retryReasons` holds one to an attempt.
+ * `retryReasons` holds one to an attempt. A `concurrent` case, which the setup
+ * names since Jest's result does not, has its count left unread.
  */
-export function jestAttempts(test: JestAttempts): readonly ObservedAttempt[] | undefined {
+export function jestAttempts(test: JestAttempts, concurrent: boolean): readonly ObservedAttempt[] | undefined {
   const count = test.invocations;
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return undefined;
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
-    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true ? test.numPassingAsserts : undefined),
+    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined),
   ];
 }

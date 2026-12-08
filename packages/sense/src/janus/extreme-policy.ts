@@ -29,7 +29,10 @@ export interface RunEnd {
  */
 export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
 
-/** What the record answers for a region with no break run: no assertion of an entering test can notice its break. */
+/**
+ * What the record answers for a region with no break run: no `expect` ran on the recorded pass of any test that
+ * entered it, so a break is noticed only by a crash, or by an `expect` that pass did not reach.
+ */
 export type Prediction = 'unnoticedByAssertion';
 
 /** What the test did under a break that ran and was judged. */

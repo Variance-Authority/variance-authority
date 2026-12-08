@@ -441,7 +441,8 @@ variance proves --file src/permissions.test.ts -- <command>...
 ```
 
 With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered every way its kind allows:
+region the record says a test of the file entered, and does not already answer,
+every way its kind allows:
 a function returns nothing, and throws; a branch is skipped, and taken always,
 its condition made `true` or `false`; a continuation or handler is skipped.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
@@ -483,9 +484,10 @@ Each row is one break of a region, named by the break and labelled `verified`:
 how many of the tests that entered it noticed the break, and the names of those
 that survived it. A region entered only by tests whose last recorded run passed
 with no `expect` assertion counted is one row labelled `predicted`, `unnoticed
-by assertion; a crash may still notice`, and none of its breaks is run: such a
-test can notice a break only by crashing, and the record cannot say whether a
-break would make it crash. The count is of `expect` calls alone, so a test that checks with
+by assertion; a crash may still notice`, and none of its breaks is run: no
+`expect` ran on that pass, and the record cannot say whether a break would make
+the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
+`catch` or a callback, and fail it. So the row is predicted, not verified. The count is of `expect` calls alone, so a test that checks with
 `node:assert` or a helper that throws counts none and is predicted too; its
 check failing is the crash the label leaves open, so the row says no break was
 tried, not that the test checks nothing. A test whose last attempt the record
