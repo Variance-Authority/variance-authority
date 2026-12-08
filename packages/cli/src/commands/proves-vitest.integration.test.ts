@@ -74,7 +74,7 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 5)).toEqual([
       'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 40 breaks in shared runs and 2 in runs of their own',
       '',
-      '  src/many.ts:22  function f20  predicted: unnoticed by assertion; a crash may still notice',
+      '  src/many.ts:22  function f20  predicted: no expect ran on the last pass; a crash may still notice',
       '  src/many.ts:23  function boot  returns nothing  verified: 1/1 noticed: 1 at test/many.case.ts:15',
       '  src/many.ts:23  function boot  throws  verified: 0/1 noticed; 1 not judged',
     ]);
@@ -133,7 +133,7 @@ describe('variance proves under Vitest', () => {
       '',
       '  src/quiet.ts:1  function checked  returns nothing  verified: 1/1 noticed: 1 at test/quiet.case.ts:6',
       '  src/quiet.ts:1  function checked  throws  verified: 1/1 noticed: 1 on the break',
-      '  src/quiet.ts:2  function unchecked  predicted: unnoticed by assertion; a crash may still notice',
+      '  src/quiet.ts:2  function unchecked  predicted: no expect ran on the last pass; a crash may still notice',
     ]);
     expect(answer.join('\n')).not.toContain('assertion count');
   }, 300_000);
@@ -159,7 +159,7 @@ describe('variance proves under Vitest', () => {
     expect(rowsOf(answer).slice(0, 5)).toEqual([
       'test/shared.case.ts  in src/shared.ts  2 tests, 2 regions, 2 breaks in shared runs',
       '',
-      '  src/shared.ts:1  function alone  predicted: unnoticed by assertion; a crash may still notice',
+      '  src/shared.ts:1  function alone  predicted: no expect ran on the last pass; a crash may still notice',
       '  src/shared.ts:2  function both  returns nothing  verified: 1/1 noticed: 1 at test/shared.case.ts:6',
       '  src/shared.ts:2  function both  throws  verified: 1/1 noticed: 1 on the break',
     ]);
@@ -177,7 +177,7 @@ describe('variance proves under Vitest', () => {
       expect(rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts')).slice(0, 3)).toEqual([
         'test/stale.case.ts  in src/quiet.ts  1 test, 1 region, 0 runs',
         '',
-        '  src/quiet.ts:2  function unchecked  predicted: unnoticed by assertion; a crash may still notice',
+        '  src/quiet.ts:2  function unchecked  predicted: no expect ran on the last pass; a crash may still notice',
       ]);
       await writeFile(at, quiet.replace("import { it }", "import { expect, it }").replace('  unchecked(1);', '  expect(unchecked(1)).toBe(0);'));
 

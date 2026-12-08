@@ -169,8 +169,6 @@ export async function protectionOf({ root, file, name, source: spelled, command,
     }
   }
   if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
-  const unsafe = refusedBeforeRuns(root);
-  if (unsafe !== undefined) return unsafe;
   const cuts = new Map<string, Cut | undefined>();
   for (const { mode, region } of entering.values()) {
     const key = `${mode}\0${region.file}`;
@@ -271,6 +269,9 @@ export async function protectionOf({ root, file, name, source: spelled, command,
   const toRun = reuse.run.map((id) => ({ plan: plans[id]!, id }));
   let runs = 0;
   const verifyStart = performance.now();
+  // Refused only where a run would start: an answer the record gives runs nothing, wherever it is asked.
+  const unsafe = refusedBeforeRuns(root);
+  if (unsafe !== undefined) return unsafe;
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;

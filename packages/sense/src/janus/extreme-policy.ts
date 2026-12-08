@@ -33,7 +33,7 @@ export type Stop = 'onBreak' | 'timedOut' | { readonly at: string };
  * What the record answers for a region with no break run: no `expect` ran on the recorded pass of any test that
  * entered it, so a break is noticed only by a crash, or by an `expect` that pass did not reach.
  */
-export type Prediction = 'unnoticedByAssertion';
+export type Prediction = 'noExpectRan';
 
 /** What the test did under a break that ran and was judged. */
 export type Verdict = 'noticed' | 'survived' | 'notReached' | 'unjudged';
@@ -102,7 +102,7 @@ export const EXTREME: ExtremePolicy = {
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
   // The count is of `expect` calls. Vitest and Rstest count every attempt, a failed one up to where it threw, and Jest a passed one alone, so a failed attempt's count is not read.
-  predicted: (last) => (last?.ended === 'passed' && last.assertions === 0 ? 'unnoticedByAssertion' : undefined),
+  predicted: (last) => (last?.ended === 'passed' && last.assertions === 0 ? 'noExpectRan' : undefined),
   // No attempt kept, or a passed one nobody counted: a failed attempt's count is not read, so none is missing.
   uncounted: (last) => last === undefined || (last.ended === 'passed' && last.assertions === undefined),
 };

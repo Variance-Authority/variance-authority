@@ -288,6 +288,17 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  it('answers from the record, with no run to refuse, in a checkout whose configuration names a cache root', async () => {
+    const root = await recorded({ 'variance.config.json': JSON.stringify({ cacheRoot: '.variance/cache' }) }, [], ['adds']);
+    const before = snapshot(root);
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toMatch(/^test\/total\.check\.mjs  adds  1 test, 2 regions, 0 runs in [\d.]+ s\n/);
+    expect(snapshot(root)).toEqual(before);
+  });
+
   it('refuses a command whose test stops with nothing broken, by what its record says', async () => {
     await recorded({ 'test/broken.check.mjs': 'process.exit(1);\n' });
 

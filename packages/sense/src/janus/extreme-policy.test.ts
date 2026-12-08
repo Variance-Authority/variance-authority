@@ -24,7 +24,7 @@ describe('EXTREME.stop', () => {
 
 describe('EXTREME.predicted', () => {
   it('predicts a region from a passed attempt that counted no assertion, and from nothing else', () => {
-    expect(EXTREME.predicted({ ended: 'passed', assertions: 0 })).toBe('unnoticedByAssertion');
+    expect(EXTREME.predicted({ ended: 'passed', assertions: 0 })).toBe('noExpectRan');
     expect(EXTREME.predicted({ ended: 'passed', assertions: 1 })).toBeUndefined();
     expect(EXTREME.predicted({ ended: 'passed' })).toBeUndefined();
     expect(EXTREME.predicted({ ended: 'failed', assertions: 0 })).toBeUndefined();

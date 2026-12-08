@@ -28,7 +28,7 @@ const BROKEN: Readonly<Record<NonNullable<Protection['regions'][number]['operato
 
 /** What a predicted row says the record answers for its region. */
 const PREDICTED: Readonly<Record<NonNullable<Protection['regions'][number]['predicted']>, string>> = {
-  unnoticedByAssertion: 'unnoticed by assertion; a crash may still notice',
+  noExpectRan: 'no expect ran on the last pass; a crash may still notice',
 };
 
 /** Why `n` of the `of` asked tests leave their regions to be broken. */

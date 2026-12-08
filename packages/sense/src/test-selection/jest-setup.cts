@@ -178,6 +178,7 @@ interface CircusNode {
   readonly type: string;
   readonly name: string;
   mode?: string | undefined;
+  readonly parent?: CircusBlock | undefined;
   readonly children?: readonly CircusNode[];
 }
 
@@ -204,15 +205,13 @@ function skipTheCut(): void {
       const names = testFile === undefined ? undefined : cutIn(cutFile)[testFile];
       if (names === undefined) return;
       const cut = new Set(names);
-      const walk = (block: CircusNode, path: readonly string[]): void => {
+      const walk = (block: CircusNode): void => {
         for (const child of block.children ?? []) {
-          const at = [...path, child.name];
-          if (child.type === 'test') {
-            if (child.mode === undefined && cut.has(at.join(' '))) child.mode = 'skip';
-          } else walk(child, at);
+          if (child.type !== 'test') walk(child);
+          else if (child.mode === undefined && cut.has(fullName(child))) child.mode = 'skip';
         }
       };
-      walk(state.rootDescribeBlock, []);
+      walk(state.rootDescribeBlock);
     },
   );
 }

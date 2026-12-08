@@ -483,8 +483,8 @@ that ran to its deadline says nothing, and the answer says so under its rows.
 Each row is one break of a region, named by the break and labelled `verified`:
 how many of the tests that entered it noticed the break, and the names of those
 that survived it. A region entered only by tests whose last recorded attempt passed
-with no `expect` assertion counted is one row labelled `predicted`, `unnoticed
-by assertion; a crash may still notice`, and none of its breaks is run: no
+with no `expect` assertion counted is one row labelled `predicted`, `no expect
+ran on the last pass; a crash may still notice`, and none of its breaks is run: no
 `expect` ran on that pass, and the record cannot say whether a break would make
 the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
 `catch` or a callback, and fail it. So the row is predicted, not verified.
@@ -493,12 +493,12 @@ The count is of `expect` calls alone, so a test that checks with
 check failing is the crash the label leaves open, so the row says no break was
 tried, not that the test checks nothing. A test whose last attempt the record
 holds no count for, from a runner that counts none, a record made before it
-did or an attempt that never settled, leaves every region it entered to be
+did or a record that kept no attempt, leaves every region it entered to be
 broken, and a line under the rows counts those tests: Vitest and Rstest count
 every attempt and Jest a passed one, but none counts a case run `concurrent`,
-nor Rstest one that took its context's `expect`. A test whose file, or any code
-it read, has changed since it was recorded predicts nothing until it is
-recorded again.
+nor Rstest one that took its context's `expect`. A test whose file, a file it ran
+under or a module it entered has changed since it was recorded predicts nothing
+until it is recorded again.
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or

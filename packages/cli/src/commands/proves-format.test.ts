@@ -14,7 +14,7 @@ describe('protectionText', () => {
       regions: [
         { region, operator: 'returnsNothing', verdicts: new Map([['one', 'noticed'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['five', 'unjudged']]), stops: new Map() },
         { region, operator: 'throws', verdicts: new Map(), stops: new Map(), unbroken: 'the command could not be started' },
-        { region, verdicts: new Map(), stops: new Map(), predicted: 'unnoticedByAssertion' },
+        { region, verdicts: new Map(), stops: new Map(), predicted: 'noExpectRan' },
       ],
       regionCount: 1,
       canary: 'its run was still going at the deadline',
@@ -31,7 +31,7 @@ describe('protectionText', () => {
       '',
       '  src/a.ts:1-3  function  returns nothing  verified: 1/5 noticed; 1 hung, 1 not reached, 1 not judged; survived: two',
       '  src/a.ts:1-3  function  throws  not broken: the command could not be started',
-      '  src/a.ts:1-3  function  predicted: unnoticed by assertion; a crash may still notice',
+      '  src/a.ts:1-3  function  predicted: no expect ran on the last pass; a crash may still notice',
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '',
       '2 of 5 tests carry no assertion count for their last attempt in the record, so no region they entered is predicted.',
