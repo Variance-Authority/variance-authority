@@ -360,7 +360,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           const verdict = policy.verdict(end);
-          const stop = verdict === 'proven' || verdict === 'noticed' ? policy.stop(end) : undefined;
+          const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
         conclude(id, row, ends);
@@ -413,7 +413,7 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
     const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
     if (passed.length === 0) {
       // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
-      const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven').map(([testName]) => testName);
+      const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
       return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
     }
     return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };

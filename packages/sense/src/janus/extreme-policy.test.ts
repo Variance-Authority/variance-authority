@@ -23,7 +23,7 @@ describe('EXTREME.stop', () => {
 });
 
 describe('EXTREME.verdict', () => {
-  it('reads proven only from a failure in the asked test file that its runner names an assertion, noticed by code from any other stop, and survived or not reached from a test that passed', () => {
+  it('reads proven only from a failure in the asked test file that its runner names an assertion, noticed by code from any other named stop, failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
     const ended = (error: string | undefined, frame: string | undefined) =>
       EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
@@ -33,9 +33,9 @@ describe('EXTREME.verdict', () => {
     expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('noticed');
     expect(ended('TypeError', 'test/total.test.ts:5')).toBe('noticed');
     expect(ended('TypeError', 'src/total.ts:2')).toBe('noticed');
-    // A failure its runner names no error for, as a crash under Jest, is no assertion.
-    expect(ended(undefined, 'test/total.test.ts:5')).toBe('noticed');
-    expect(ended(undefined, 'src/total.ts:2')).toBe('noticed');
+    // A failure its runner names no error for, as every failure under Playwright, is neither an assertion nor shown to be none.
+    expect(ended(undefined, 'test/total.test.ts:5')).toBe('failed');
+    expect(ended(undefined, 'src/total.ts:2')).toBe('failed');
     expect(ended('AssertionError', undefined)).toBe('noticed');
     expect(EXTREME.verdict({ stopped: false, entered: true })).toBe('survived');
     expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');

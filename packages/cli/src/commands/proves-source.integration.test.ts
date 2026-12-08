@@ -23,10 +23,10 @@ describe('variance proves --source', () => {
       expect(answered.out.split('\n').slice(0, 7).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
         'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 4 runs in N s',
         '',
-        '  src/sign.mjs:1-6  function sign  returns nothing  verified: 0/1 proven; 1 noticed by code',
+        '  src/sign.mjs:1-6  function sign  returns nothing  verified: 0/1 proven; 1 failed with no error named',
         '  src/sign.mjs:2-4  branch in sign  skipped  verified: 0/1 proven; survived: signs',
-        '  src/sign.mjs:2-4  branch in sign  always taken  verified: 0/1 proven; 1 noticed by code',
-        '  src/sign.mjs:5  continuation in sign  skipped  verified: 0/1 proven; 1 noticed by code',
+        '  src/sign.mjs:2-4  branch in sign  always taken  verified: 0/1 proven; 1 failed with no error named',
+        '  src/sign.mjs:5  continuation in sign  skipped  verified: 0/1 proven; 1 failed with no error named',
         '  5 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       ]);
     });

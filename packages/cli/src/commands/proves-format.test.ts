@@ -5,14 +5,14 @@ import { protectionText } from './proves-format.js';
 const region = { file: 'src/a.ts', line: 1, end: 3, kind: 'function', key: 'a', name: 'a', others: 0 } as unknown as Protection['regions'][number]['region'];
 
 describe('protectionText', () => {
-  it('counts the tests that proved a break apart from those that noticed it by code, names each break of a region on its own row by its change where it has one, labels a predicted region, counts the region once, names the breaks past the cap, counts the fine breaks a runner without the seam could not try, the tests with no assertion count, a canary that said nothing, and the tests left out', () => {
+  it('counts the tests that proved a break apart from those that noticed it by code and those that failed with no error named, names each break of a region on its own row by its change where it has one, labels a predicted region, counts the region once, names the breaks past the cap, counts the fine breaks a runner without the seam could not try, the tests with no assertion count, a canary that said nothing, and the tests left out', () => {
     const protection: Protection = {
       file: 'test/a.test.ts',
       source: 'src/a.ts',
       tests: 6,
       left: ['fails: it stops with nothing broken (exit 1)'],
       regions: [
-        { region, operator: 'returnsNothing', verdicts: new Map([['one', 'proven'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['five', 'noticed'], ['six', 'unjudged']]), stops: new Map() },
+        { region, operator: 'returnsNothing', verdicts: new Map([['one', 'proven'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['five', 'noticed'], ['six', 'unjudged'], ['seven', 'failed']]), stops: new Map([['seven', { at: 'src/a.ts:2' }]]) },
         { region: { ...region, line: 2, end: 2 }, operator: 'swapped', change: { text: '`&&` → `||`', column: 9 }, verdicts: new Map([['one', 'survived']]), stops: new Map() },
         { region, operator: 'skipped', verdicts: new Map(), stops: new Map(), unbroken: 'the command could not be started' },
         { region, verdicts: new Map(), stops: new Map(), predicted: 'noExpectRan' },
@@ -31,7 +31,7 @@ describe('protectionText', () => {
     expect(protectionText(protection, 20).split('\n')).toEqual([
       'test/a.test.ts  in src/a.ts  6 tests, 1 region, 1 run in 0.5 s',
       '',
-      '  src/a.ts:1-3  function  returns nothing  verified: 1/6 proven; 1 noticed by code; 1 hung, 1 not reached, 1 not judged; survived: two',
+      '  src/a.ts:1-3  function  returns nothing  verified: 1/7 proven; 1 noticed by code; 1 failed with no error named: 1 at src/a.ts:2; 1 hung, 1 not reached, 1 not judged; survived: two',
       '  src/a.ts:2  function  `&&` → `||` at column 9  verified: 0/1 proven; survived: one',
       '  src/a.ts:1-3  function  skipped  not broken: the command could not be started',
       "  src/a.ts:1-3  function  predicted: no expect ran on its tests' last pass, so nothing proves it",

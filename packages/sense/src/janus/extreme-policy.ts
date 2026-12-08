@@ -41,10 +41,11 @@ export type Prediction = 'noExpectRan';
 /**
  * What the test did under a break that ran and was judged: `proven` when it
  * failed in the asked test file at an error its runner names an assertion,
- * `noticed` when it failed on anything else, such as code that crashed on
- * what the break gave, or at an error its runner names nothing.
+ * `noticed` when it failed at any other error its runner names, such as code
+ * that crashed on what the break gave, and `failed` when its runner names no
+ * error, so the failure is neither an assertion nor shown to be none.
  */
-export type Verdict = 'proven' | 'noticed' | 'survived' | 'notReached' | 'unjudged';
+export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached' | 'unjudged';
 
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
@@ -57,7 +58,7 @@ export interface ExtremePolicy {
   readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
-  /** How the test stopped, for a run end whose verdict is `proven` or `noticed`; undefined when its record does not say. */
+  /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
   readonly stop: (end: RunEnd) => Stop | undefined;
   /**
    * Why a test's breaks cannot be judged, given whether it stopped in each run
@@ -95,9 +96,9 @@ export const EXTREME: ExtremePolicy = {
   verdict: ({ stopped, entered, last, asked }) => {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return entered ? 'survived' : 'notReached';
-    // An assertion of a helper, or of the code itself, is not the asked test's; a failure with no error named is no assertion.
-    const assertion = last?.error !== undefined && ASSERTION.test(last.error);
-    return assertion && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';
+    if (last?.error === undefined) return 'failed';
+    // An assertion of a helper, or of the code itself, is not the asked test's.
+    return ASSERTION.test(last.error) && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';
   },
   stop: ({ last }) => {
     if (last === undefined) return undefined;

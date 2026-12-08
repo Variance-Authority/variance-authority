@@ -351,7 +351,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       const run = { stopped: end.failed, entered: true, last, asked };
       const verdict = policy.verdict(run);
-      const stop = verdict === 'proven' || verdict === 'noticed' ? policy.stop(run) : undefined;
+      const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(run) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });
     }
     return verdicts;

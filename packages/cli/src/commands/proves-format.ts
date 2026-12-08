@@ -50,8 +50,9 @@ function stopsText(stops: ReadonlyMap<string, Stop>, of: ReadonlySet<string>): s
 /**
  * The answer, one row per break of a region, labelled verified: how many of
  * the asked tests that entered it proved the break by failing at an assertion
- * of the test file, how many noticed it by failing on anything else, and the
- * names of those that did not; one row labelled predicted for a region the record answers
+ * of the test file, how many noticed it by failing at any other error, how
+ * many failed at an error their runner names nothing of, and the names of
+ * those that did not; one row labelled predicted for a region the record answers
  * with no break run; one row for a region that could not be broken any way.
  * `cap` is how many breaks one ask gives a run of their own, named where
  * breaks were left untried; the tests with no assertion count are counted.
@@ -73,13 +74,14 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     const named = (verdict: string): ReadonlySet<string> => new Set(all.filter(([, each]) => each === verdict).map(([name]) => name));
     const proven = named('proven');
     const noticed = named('noticed');
+    const failed = named('failed');
     const survivors = all.filter(([, verdict]) => verdict === 'survived').map(([name]) => name);
     const count = (verdict: string, words: string): string[] => {
       const n = all.filter(([, each]) => each === verdict).length;
       return n === 0 ? [] : [`${n} ${words}`];
     };
     const unsaid = [...count('hung', 'hung'), ...count('notReached', 'not reached'), ...count('unjudged', 'not judged')];
-    const byCode = noticed.size === 0 ? '' : `; ${noticed.size} noticed by code${stopsText(stops, noticed)}`;
+    const byCode = `${noticed.size === 0 ? '' : `; ${noticed.size} noticed by code${stopsText(stops, noticed)}`}${failed.size === 0 ? '' : `; ${failed.size} failed with no error named${stopsText(stops, failed)}`}`;
     return `${head}  verified: ${proven.size}/${all.length} proven${stopsText(stops, proven)}${byCode}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
   });
   return [

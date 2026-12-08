@@ -163,7 +163,7 @@ describe('repeatedRun', () => {
     };
 
     expect(await judged(true)).toBeUndefined();
-    expect((await judged(false))?.get('one')?.verdict).toBe('noticed');
+    expect((await judged(false))?.get('one')?.verdict).toBe('failed');
   });
 
   it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {
@@ -187,7 +187,7 @@ describe('repeatedRun', () => {
     repeating.idle(50);
     const ends = await repeating.judged(new Set(['one']));
 
-    expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['noticed', undefined, [1], 2]);
+    expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['failed', undefined, [1], 2]);
   });
 
   it('fails as its run failed, when its scratch cannot be made and when the runner throws, and reads nothing from a file of lines it cannot read', async () => {
