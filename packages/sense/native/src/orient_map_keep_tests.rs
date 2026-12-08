@@ -269,8 +269,8 @@ fn a_deleted_config_that_named_the_attributes_file_folds_the_map_whole() {
     let before: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     std::fs::remove_file(&included).unwrap();
     let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
-    // The configuration that named the file is gone, so git reads attributes from another set of files.
-    assert!(refolded.line.contains("folded whole, because the files git reads attributes from are not the ones the last fold read"), "{}", refolded.line);
+    // The configuration that named the file is gone, so the setting that names it is not the one the last fold read.
+    assert!(refolded.line.contains("folded whole, because core.attributesfile is not the one the last fold read"), "{}", refolded.line);
     let after: serde_json::Value = serde_json::from_slice(&std::fs::read(map_path(&index)).unwrap()).unwrap();
     assert_ne!(before["placed"], after["placed"], "the generated marks are gone, so the map counts the files again");
 }

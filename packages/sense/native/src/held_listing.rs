@@ -115,9 +115,9 @@ fn places(root: &str, head: bool) -> Option<Places> {
     Some(Places { dir, common, head, configs, named, home, config, settings })
 }
 
-/// The settings by which git matches the attribute files' patterns, or reads attributes from a tree.
-/// `core.attributesFile` is not one: it names a file, which [`attribute_inputs`] lists.
-const ATTRIBUTE_SETTINGS: [&str; 2] = ["attr.tree", "core.ignorecase"];
+/// The settings git reads attributes under: the file it reads them from beside the repository's own, the tree
+/// it reads them from, and how it matches their patterns. A moved one is named; [`attribute_inputs`] lists the files too.
+const ATTRIBUTE_SETTINGS: [&str; 3] = ["attr.tree", "core.attributesfile", "core.ignorecase"];
 
 /// Git's directories, and the files whose change moves what git lists: HEAD
 /// and what it points at, the index, the exclude and attribute files, and
