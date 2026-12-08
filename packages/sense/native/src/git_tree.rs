@@ -340,8 +340,9 @@ impl GitTree {
                 Some(message) => rebuild(message)?,
                 None => once(true)?,
             };
-            // What it parsed was added to the first store, which the stores held were read before.
-            if updated.parsed > 0 {
+            // What it parsed was added to the first store, which the stores held were read before;
+            // a writer that won the race may have added to it too.
+            if updated.parsed > 0 || lost {
                 self.stores.forget();
             }
             if !lost || attempts == WRITER_ATTEMPTS {
