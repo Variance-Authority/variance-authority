@@ -264,8 +264,9 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
             return Ok((Updated { files, reread, parsed, published: false, refused: Some(format!("{}: the walk's parse runs: {error}", o.index)), rebuilt, written: version, from }, false));
         }
     };
-    let opened: Vec<Layer> = runs.runs().into_iter().map(Layer::open).collect::<Result<_, _>>().map_err(fail)?;
+    // Each run is its own slice of the mapped file, so they are opened, and checked, across the cores.
     let recording = crate::stages::start("records", &crate::stages::NONE);
+    let opened: Vec<Layer> = runs.runs().into_par_iter().map(Layer::open).collect::<Result<_, _>>().map_err(fail)?;
 
     // Records: what the walk built and the index does not already say, and what nothing reaches.
     let mut puts: Vec<(&str, &Indexed)> = Vec::new();
