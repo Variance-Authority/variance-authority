@@ -63,14 +63,17 @@ struct Places {
     /// `core.attributesFile` name, each with its lower-cased key, then the defaults beside home.
     configs: Vec<PathBuf>,
     named: Vec<(String, PathBuf)>,
-    /// Each of [`ATTRIBUTE_SETTINGS`] configuration sets, with the value git takes, the last it read.
-    settings: Vec<(String, String)>,
+    /// Each setting git reads attributes under ([`reads_attributes`]) that configuration sets, with the last value
+    /// it read, `None` for a key named with no value.
+    settings: Vec<(String, Option<String>)>,
     home: Option<PathBuf>,
     config: Option<PathBuf>,
 }
 
 /// `head` asks which reference HEAD names too, which git cannot say on a branch with no commit yet.
 fn places(root: &str, head: bool) -> Option<Places> {
+    #[cfg(test)]
+    ASKED.with(|asked| asked.set(asked.get() + 1));
     // Three questions none of which waits on another: asked at once, they cost one spawn's time.
     // `--path` reads `core.excludesfile` and `core.attributesFile` as git expands them, `~/` included.
     let (dirs, config, named) = std::thread::scope(|scope| {
@@ -90,17 +93,18 @@ fn places(root: &str, head: bool) -> Option<Places> {
     let config = config?;
     let mut fields = config.split(|byte| *byte == 0);
     let mut configs = Vec::new();
-    let mut settings: Vec<(String, String)> = Vec::new();
+    let mut settings: Vec<(String, Option<String>)> = Vec::new();
     while let (Some(origin), Some(entry)) = (fields.next(), fields.next()) {
         if let Some(file) = String::from_utf8_lossy(origin).strip_prefix("file:") {
             configs.push(Path::new(root).join(file));
         }
-        // `--list` spells the section and the key lower-cased; a key set with no value prints no newline.
+        // `--list` spells the section and the key lower-cased; a key named with no value, which git reads as
+        // true, prints no newline, where one set to nothing, which it reads as false, prints an empty value.
         let entry = String::from_utf8_lossy(entry);
-        let (key, value) = entry.split_once('\n').unwrap_or((&entry, ""));
-        if ATTRIBUTE_SETTINGS.contains(&key) {
+        let (key, value) = entry.split_once('\n').map_or((&*entry, None), |(key, value)| (key, Some(value)));
+        if reads_attributes(key) {
             settings.retain(|(set, _)| set != key);
-            settings.push((key.to_owned(), value.to_owned()));
+            settings.push((key.to_owned(), value.map(str::to_owned)));
         }
     }
     settings.sort();
@@ -115,9 +119,25 @@ fn places(root: &str, head: bool) -> Option<Places> {
     Some(Places { dir, common, head, configs, named, home, config, settings })
 }
 
-/// The settings git reads attributes under: the file it reads them from beside the repository's own, the tree
-/// it reads them from, and how it matches their patterns. A moved one is named; [`attribute_inputs`] lists the files too.
-const ATTRIBUTE_SETTINGS: [&str; 3] = ["attr.tree", "core.attributesfile", "core.ignorecase"];
+/// Whether git reads attributes under the setting `key`, as gitattributes(5) names them: the `attr` section, such as
+/// the tree it reads them from, the file it reads them from beside the repository's own, and how it matches their
+/// patterns. A moved one is named; [`attribute_inputs`] lists the files too.
+fn reads_attributes(key: &str) -> bool {
+    key.starts_with("attr.") || key == "core.attributesfile" || key == "core.ignorecase"
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread asked git where it keeps its state and what configures it.
+    static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread asked git where it keeps its state and what configures it, so a test can say a step
+/// asked nothing.
+#[cfg(test)]
+pub(crate) fn asked() -> usize {
+    ASKED.with(std::cell::Cell::get)
+}
 
 /// Git's directories, and the files whose change moves what git lists: HEAD
 /// and what it points at, the index, the exclude and attribute files, and
@@ -142,21 +162,31 @@ pub(crate) struct AttributeInputs {
     /// The files git reads them from: `info/attributes`, and the attributes file configuration names,
     /// or the one beside home where it names none.
     pub files: Vec<PathBuf>,
-    /// The settings it reads them under ([`ATTRIBUTE_SETTINGS`]), each with its value, in key order.
+    /// The settings it reads them under ([`reads_attributes`]), each with its value, in key order.
     /// The configuration files that hold them are not inputs: their other settings decide no attribute,
-    /// and a branch git starts to track rewrites the file.
-    pub settings: Vec<(String, String)>,
+    /// and a branch git starts to track rewrites the file. They only say when to ask for the settings again.
+    pub settings: Vec<(String, Option<String>)>,
+    /// Where git reads `settings` from: every configuration file it read, the defaults beside home, which
+    /// configure it once they are there, and HEAD, which a configuration may include another under.
+    /// While none of them moves, neither do the settings.
+    pub configs: Vec<PathBuf>,
 }
 
 /// What says what attributes git in the checkout at `root` gives a path; `None` when git did not answer.
 pub(crate) fn attribute_inputs(root: &str) -> Option<AttributeInputs> {
-    let Places { common, named, config, settings, .. } = places(root, false)?;
+    let Places { dir, common, configs: read, named, home, config, settings, .. } = places(root, false)?;
     let mut files = vec![common.join("info/attributes")];
     files.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
-    files.extend(config.map(|config| config.join("git/attributes")));
+    files.extend(config.as_ref().map(|config| config.join("git/attributes")));
     files.sort();
     files.dedup();
-    Some(AttributeInputs { files, settings })
+    let mut configs = vec![dir.join("HEAD")];
+    configs.extend(read);
+    configs.extend(home.map(|home| home.join(".gitconfig")));
+    configs.extend(config.map(|config| config.join("git/config")));
+    configs.sort();
+    configs.dedup();
+    Some(AttributeInputs { files, settings, configs })
 }
 
 /// `inputs`, the files of [`attribute_inputs`], as checkouts of one repository compare them: each where it resolves,

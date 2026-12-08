@@ -240,6 +240,38 @@ fn a_configuration_rewritten_without_a_setting_attributes_are_read_under_keeps_t
 }
 
 #[test]
+fn a_keep_whose_configuration_stands_asks_git_nothing_of_it() {
+    let (_fixture, root, index) = indexed("config-stands");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    let asked = crate::held_listing::asked();
+    let kept = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(kept.kept, "{}", kept.line);
+    assert_eq!(crate::held_listing::asked(), asked, "no configuration file moved, so no setting did");
+    git(&root, &["config", "branch.probe.remote", "origin"]);
+    let again = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(again.kept && crate::held_listing::asked() > asked, "a configuration that moved is asked what it sets: {}", again.line);
+}
+
+#[test]
+fn a_setting_named_with_no_value_and_one_set_to_nothing_are_two_settings() {
+    let (_fixture, root, index) = indexed("config-bare");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    // Git reads a key named with no value as true, and one set to nothing as false.
+    let included = std::path::Path::new(&root).join(".git/case.gitconfig");
+    std::fs::write(&included, "[core]\n\tignoreCase\n").unwrap();
+    git(&root, &["config", "include.path", "case.gitconfig"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    std::fs::write(&included, "[core]\n\tignoreCase =\n").unwrap();
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(refolded.line.contains("folded whole, because core.ignorecase is not the one the last fold read"), "{}", refolded.line);
+}
+
+#[test]
 fn a_setting_attributes_are_matched_under_folds_the_map_whole_and_is_named() {
     let (_fixture, root, index) = indexed("config-ignorecase");
     git(&root, &["init", "-q"]);
