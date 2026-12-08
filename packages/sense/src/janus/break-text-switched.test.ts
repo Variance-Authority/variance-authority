@@ -121,33 +121,31 @@ describe('enteredThrows', () => {
 
   it('loads as written and inserts no line, with the function around every kind of region made to throw', () => {
     const made = enteredThrows('switched.js', SOURCE, blocks, spans, 'canary');
-    if ('reason' in made) throw new Error(made.reason);
 
-    expect([new Set(spans.map(({ kind }) => kind)), made.text.split('\n').length]).toEqual([new Set(['function', 'continuation', 'branch', 'handler']), SOURCE.split('\n').length]);
-    expect(thrown(made.text)).toEqual(outcomes(SOURCE, () => false).map(() => 'canary'));
+    expect([new Set(spans.map(({ kind }) => kind)), made.split('\n').length]).toEqual([new Set(['function', 'continuation', 'branch', 'handler']), SOURCE.split('\n').length]);
+    expect(thrown(made)).toEqual(outcomes(SOURCE, () => false).map(() => 'canary'));
   });
 
   it.each(spans.filter(({ kind }) => kind !== 'function').map((span) => [`${span.kind} at ${span.start}`, span] as const))(
     'throws once the code enters the function around the region, and runs as written where it does not: %s',
     (_title, span) => {
       const made = enteredThrows('switched.js', SOURCE, blocks, [span], 'canary');
-      if ('reason' in made) throw new Error(made.reason);
       const before = outcomes(SOURCE, () => false);
-      const after = thrown(made.text);
+      const after = thrown(made);
 
       expect(after).toContain('canary');
       expect(after.filter((each) => each !== 'canary')).toEqual(before.filter((_each, at) => after[at] !== 'canary'));
     },
   );
 
-  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon, and refuses a region outside every function', () => {
+  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon, and leaves a region outside every function as written', () => {
     const source = ['export function size(n) {', "  'use strict'", '  if (n < 0) n = -n;', '  return n;', '}', 'if (globalThis.reset) globalThis.reset = 0;', ''].join('\n');
     const all = planned(source, 'size.js');
     const outside = all.filter(({ start }) => start >= source.indexOf('if (globalThis'));
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect([all.some(({ kind, start, end }) => kind === 'branch' && start === end), outside.length > 0]).toEqual([true, true]);
-    expect('text' in made && made.text.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
-    expect(enteredThrows('size.js', source, blocksOf(source, 'size.js'), outside, 'canary')).toEqual({ reason: 'no region a break is planned in sits in a function, so the file could only throw as it loads' });
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
+    expect(enteredThrows('size.js', source, blocksOf(source, 'size.js'), outside, 'canary')).toBe(source);
   });
 });

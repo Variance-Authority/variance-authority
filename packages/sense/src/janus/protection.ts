@@ -406,8 +406,7 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
   const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
   // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered.
   const thrown = enteredThrows(chosen.cut.path, chosen.cut.source, chosen.cut.blocks, planned.filter(({ cut }) => cut.path === chosen.cut.path).map(({ block }) => block), CANARY);
-  if ('reason' in thrown) return thrown.reason;
-  const { served, cache } = await ran({ [chosen.cut.path]: thrown.text }, deadline);
+  const { served, cache } = await ran({ [chosen.cut.path]: thrown }, deadline);
   try {
     if (served === undefined) return 'the command could not be started';
     if (served.late) return 'its run was still going at the deadline';

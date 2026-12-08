@@ -199,15 +199,14 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
  * first thing in its body. The file loads as written, so a test that enters a
  * span fails inside its own run; no newline is inserted, so every line stands
- * where the recording placed it. Why not, when no span sits in a function: a
- * throw outside every function is a throw as the file loads.
+ * where the recording placed it. A span outside every function gets no throw:
+ * a case enters only what it calls, and its module's top level runs as it loads.
  */
-export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): { text: string } | { reason: string } {
+export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   const enclosing = (block: Block | undefined): Block | undefined => (block === undefined || block.kind === 'function' ? block : enclosing(block.owner === undefined ? undefined : blocks.get(block.owner)));
   const nearest = new Map(spans.flatMap((span) => { const fn = enclosing(span); return fn === undefined ? [] : [[fn.ordinal, fn] as const]; }));
-  if (nearest.size === 0) return { reason: 'no region a break is planned in sits in a function, so the file could only throw as it loads' };
   const inserted = [...nearest.values()].flatMap(({ start, end }): Insertion[] => {
     // A function of the cut has a body by construction.
     const body = bodyOf(program, start, end)!;
@@ -217,7 +216,7 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
     // An expression body throws before it is read, as a block throws before its first statement.
     return around(body.start, end, `((() => { ${throws} })(), (`, '))');
   });
-  return { text: applied(source, inserted) };
+  return applied(source, inserted);
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
