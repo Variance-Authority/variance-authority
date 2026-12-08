@@ -118,10 +118,11 @@ fn places(root: &str, head: bool) -> Option<Places> {
 }
 
 /// Whether git reads attributes under the setting `key`: the `attr` section, such as the tree it reads them from,
-/// the file it reads them from beside the repository's own, and how it matches their patterns, as git-config(1)
-/// names them. A moved one is named; [`attribute_inputs`] lists the files too.
+/// the file it reads them from beside the repository's own, how it matches their patterns, and whether the
+/// repository is bare, where it reads them from HEAD's tree, as git-config(1) names them. A moved one is named;
+/// [`attribute_inputs`] lists the files too.
 fn reads_attributes(key: &str) -> bool {
-    key.starts_with("attr.") || key == "core.attributesfile" || key == "core.ignorecase"
+    key.starts_with("attr.") || key == "core.attributesfile" || key == "core.ignorecase" || key == "core.bare"
 }
 
 /// Git's directories, and the files whose change moves what git lists: HEAD

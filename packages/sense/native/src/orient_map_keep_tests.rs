@@ -269,6 +269,19 @@ fn a_setting_attributes_are_matched_under_folds_the_map_whole_and_is_named() {
 }
 
 #[test]
+fn a_repository_set_bare_folds_the_map_whole_and_is_named() {
+    let (_fixture, root, index) = indexed("config-bare-repository");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    let scanned = crate::git_tree(root.clone()).unwrap();
+    carried(&scanned, &root, &index).unwrap().unwrap();
+    // A bare repository reads attributes from HEAD's tree, and git then marks none of the files it lists.
+    git(&root, &["config", "core.bare", "true"]);
+    let refolded = carried(&scanned, &root, &index).unwrap().unwrap();
+    assert!(refolded.line.contains("folded whole, because core.bare is not the one the last fold read"), "{}", refolded.line);
+}
+
+#[test]
 fn a_deleted_config_that_named_the_attributes_file_folds_the_map_whole() {
     let (_fixture, root, index) = indexed("included-attributes");
     git(&root, &["init", "-q"]);
