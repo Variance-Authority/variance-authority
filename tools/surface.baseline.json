@@ -2998,6 +2998,8 @@
         "PreparedCodeMap": "interface",
         "PreparedJourneys": "type",
         "Progress": "type",
+        "ProposalPlace": "interface",
+        "ProposalWords": "interface",
         "PublishOpening": "interface",
         "PublishPackage": "interface",
         "PublishedName": "interface",
