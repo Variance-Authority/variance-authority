@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asked, edit, gh, git, glab, glabRootToken, home, primary, pullRequests, worktree } from './ask-concurrent.fixture.js';
+import { asked, edit, gh, GH_TOKENS, git, glab, glabRootToken, home, primary, pullRequests, sent, worktree } from './ask-concurrent.fixture.js';
 
 /** Which forge's CLI `variance ask concurrent` asks for the open proposals of the mainline's remote, and what it says when none is asked or none owns the host. */
 
@@ -182,7 +182,7 @@ describe('variance ask concurrent, choosing the forge', () => {
       `echo "$*" >> '${join(home, 'gh-asked')}'`,
       'case "$*" in',
       `  "auth token --hostname "*) [ -n "$${variable}" ] && echo "$${variable}" || exit 1 ;;`,
-      `  "pr list "*) cat '${join(home, 'prs.json')}' ;;`,
+      `  "pr list "*) ${sent('gh', GH_TOKENS)}; cat '${join(home, 'prs.json')}' ;;`,
       '  *) exit 1 ;;',
       'esac',
     ].join('\n'));
@@ -217,6 +217,19 @@ describe('variance ask concurrent, choosing the forge', () => {
     expect(out).toContain('pull request #9 (theirs)');
     expect(out).not.toContain('not read');
     expect(out).not.toContain('ghp_env');
+    expect(readFileSync(join(home, 'gh-sent'), 'utf8')).toContain(`${variable}=ghp_env`);
+  });
+
+  it.each(['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])('sends `gh` the token it stores for the host it lists from, never `%s`, meant for another host', async (variable) => {
+    const root = primary('https://ghe-b.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghe_a_token');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }], 'ghe-b.example');
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #9 (theirs)');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo ghe-b.example/acme/app ');
+    expect(readFileSync(join(home, 'gh-sent'), 'utf8')).not.toContain('ghe_a_token');
   });
 
   it('asks `gh` for the mainline\'s remote, whatever repository `GH_REPO` names', async () => {

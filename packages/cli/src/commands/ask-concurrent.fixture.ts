@@ -47,12 +47,20 @@ export const gh = (body: string): void => stub('gh', body);
 /** `glab` on the path, as a shell script whose body is `body`. */
 export const glab = (body: string): void => stub('glab', body);
 
+/** A shell line that appends to `<cli>-sent` in the home each token variable of `pattern` a listing call runs with: the token it would send. */
+export const sent = (cli: string, pattern: string): string => `{ env | grep -E '^(${pattern})=' || true; } >> '${join(home, `${cli}-sent`)}'`;
+
+/** The variables `gh` reads a token from, and `glab`'s. */
+export const GH_TOKENS = 'GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN';
+export const GLAB_TOKENS = 'GITLAB_TOKEN|GITLAB_ACCESS_TOKEN|OAUTH_TOKEN';
+
 /**
  * A `glab` storing a token for `host` alone, refusing `auth status`, whose GraphQL API lists `requests` as the
  * project's open merge requests, each with its `paths` as its diff stats and
  * `fileCount` (as many as its paths unless given) as the files it changes, from
  * this project unless `sourceProjectId` names a fork. Every call's arguments are
- * appended to `glab-asked` in the home.
+ * appended to `glab-asked` in the home, and the token variables its listing
+ * runs with to `glab-sent`.
  */
 export function mergeRequests(host: string, requests: readonly { readonly iid: number; readonly sha: string; readonly source_branch: string; readonly target_branch: string; readonly paths: readonly string[]; readonly fileCount?: number; readonly sourceProjectId?: number }[]): void {
   const nodes = requests.map((request) => ({
@@ -73,7 +81,7 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
     '  "config get token"|"config get token "*) ;;',
     '  "auth "*) exit 1 ;;',
     '  "config get host") echo "${GITLAB_HOST:-gitlab.com}" ;;',
-    `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
+    `  "api graphql "*) ${sent('glab', GLAB_TOKENS)}; cat '${join(home, 'mrs.json')}' ;;`,
     '  *) exit 1 ;;',
     'esac',
   ].join('\n'));
@@ -100,7 +108,7 @@ export function glabRootToken(): void {
 /**
  * A `gh` storing a token for `host` alone, refusing `auth status`, whose `gh pr list` names `rows` whatever
  * repository it is asked for. Every call's arguments are appended to
- * `gh-asked` in the home.
+ * `gh-asked` in the home, and the token variables its listing runs with to `gh-sent`.
  */
 export function pullRequests(rows: readonly object[], host = 'github.com'): void {
   const file = join(home, 'prs.json');
@@ -110,7 +118,7 @@ export function pullRequests(rows: readonly object[], host = 'github.com'): void
     'case "$*" in',
     `  "auth token --hostname ${host}") echo gho_stub ;;`,
     '  "auth "*) exit 1 ;;',
-    `  *) cat '${file}' ;;`,
+    `  *) ${sent('gh', GH_TOKENS)}; cat '${file}' ;;`,
     'esac',
   ].join('\n'));
 }

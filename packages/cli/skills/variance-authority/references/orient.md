@@ -270,7 +270,10 @@ repository read. Otherwise `glab` reads it when it names the host as its own
 (`GITLAB_HOST` when set, as a host or a URL, else its configured host, else
 gitlab.com) or stores a token for that host itself — its config's root token
 never counts — in one GraphQL query for up to 100 open merge requests, named
-`!<n>`, that asks only for each one's number, branches, head and paths.
+`!<n>`, that asks only for each one's number, branches, head and paths. A CLI
+that owns the host by a token it stores for it lists with its token variables
+left out, so it sends that token and never one the environment holds for
+another host; one that owns it as its own host lists with its environment.
 
 When the CLI that owns the host fails, the worktrees still answer and its
 proposals are named as not read, with its exit and the first line it wrote to

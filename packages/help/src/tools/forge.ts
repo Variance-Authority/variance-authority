@@ -62,6 +62,9 @@ export function ran(cli: string, args: readonly string[], root: string, env: Nod
   }
 }
 
+/** This process's environment without `variables`: a CLI run in it reads only the token it stores. */
+const without = (variables: readonly string[]): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !variables.includes(name)));
+
 /**
  * Whether `cli` holds a token, read offline by `args`: a command that prints
  * the token it holds and fails when it holds none, as `gh auth token` does.
@@ -71,7 +74,7 @@ export function ran(cli: string, args: readonly string[], root: string, env: Nod
  * token it stores; with none left out, a token from the environment counts.
  */
 function holdsToken(cli: string, args: readonly string[], root: string, variables: readonly string[]): boolean | 'missing' {
-  const token = ran(cli, args, root, Object.fromEntries(Object.entries(process.env).filter(([name]) => !variables.includes(name))));
+  const token = ran(cli, args, root, without(variables));
   if ('missing' in token) return 'missing';
   return 'out' in token && token.out.trim() !== '';
 }
@@ -90,12 +93,11 @@ const GITHUB_TOKEN_VARIABLES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN
  * `gh` owns a host it stores a token for outside its environment
  * (`gh auth token --hostname`, the active account's), and its own host —
  * `GH_HOST`, or github.com — when it holds a token there with its environment,
- * both read offline and never printed. So a token meant for one forge is never
- * sent to another, and a token the forge refuses or a network that fails is
- * `gh pr list` failing, not a host `gh` stores no login for. It lists the open
- * pull requests of the mainline's remote there, by `--repo`, with its whole
- * environment, so another repository's pull requests — another remote's, or
- * the one `GH_REPO` names — are never taken for the mainline's.
+ * both read offline and never printed; a refused token or a failed network is
+ * `gh pr list` failing. It lists the mainline remote's open pull requests by
+ * `--repo`, never `GH_REPO`'s, with the token that decided it owns the host:
+ * a stored one with its token variables left out, so one meant for another host
+ * is never sent there, else its environment's.
  */
 const github: Adapter = {
   read: (root, remote) => {
@@ -105,7 +107,7 @@ const github: Adapter = {
     if (!stored && !(remote.host === (process.env['GH_HOST'] || 'github.com') && holdsToken('gh', asked, root, []) === true)) {
       return { kind: 'declined', why: '`gh` stores no login for it' };
     }
-    const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
+    const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root, stored ? without(GITHUB_TOKEN_VARIABLES) : process.env);
     if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: 'missing' in listed ? '`gh` is not installed' : `\`gh pr list\` ${listed.failed}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
@@ -172,7 +174,7 @@ const GITLAB_TOKEN_VARIABLES = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TO
  * github.com. Both are read offline, without the variables it reads a token from.
  */
 function storesTokenFor(host: string, root: string): boolean {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GITLAB_TOKEN_VARIABLES.includes(name)));
+  const env = without(GITLAB_TOKEN_VARIABLES);
   const forHost = ran('glab', ['config', 'get', 'token', '--host', host], root, env);
   const fallback = ran('glab', ['config', 'get', 'token'], root, env);
   return 'out' in forHost && 'out' in fallback && forHost.out.trim() !== '' && forHost.out.trim() !== fallback.out.trim();
@@ -186,18 +188,20 @@ const hostNamed = (said: string): string => said.trim().replace(/^[a-z][a-z0-9+.
  * unless set, or `GITLAB_HOST`) and every host it stores a token of its own
  * for, both read offline, so a token the forge refuses or a network that
  * fails is `glab api` failing, not a host `glab` stores no login for. It reads
- * the open merge requests of the mainline's remote and their paths in one
- * GraphQL query, with its whole environment. A merge request whose diff stats
- * name fewer paths than it changes files, or that GitLab could not count, is cut.
+ * the mainline remote's open merge requests and their paths in one GraphQL
+ * query: on its own host with its environment, elsewhere without its token
+ * variables, so it sends the token it stores for that host. A merge request
+ * whose diff stats name fewer paths than it changes files, or none, is cut.
  */
 const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && hostNamed(own.out) === remote.host.toLowerCase()) && !storesTokenFor(remote.host, root)) {
+    const ownHost = 'out' in own && hostNamed(own.out) === remote.host.toLowerCase();
+    if (!ownHost && !storesTokenFor(remote.host, root)) {
       return { kind: 'declined', why: '`glab` stores no login for it and does not name it as its host' };
     }
-    const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
+    const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root, ownHost ? process.env : without(GITLAB_TOKEN_VARIABLES));
     if (!('out' in answered)) return { kind: 'unread', forge: GITLAB, why: 'missing' in answered ? '`glab` is not installed' : `\`glab api\` ${answered.failed}` };
     let answer: { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null }; errors?: unknown } | undefined;
     try {
