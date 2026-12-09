@@ -56,7 +56,8 @@ script. Yarn 2 and later have no `-s`: `yarn variance` already prints only the
 CLI's output, and `yarn -s variance` fails before the CLI starts. Run it from
 the folder whose `package.json` lists `@variance-authority/cli`, most often
 the repository root: from a package folder that does not list it, the package
-manager finds no `variance` to run and says so before the CLI starts. If the
+manager finds no `variance` to run, or offers to fetch a package of that name,
+before the CLI starts. If the
 package is missing, add it as a devDependency with the project's
 package manager.
 
@@ -105,13 +106,10 @@ Take its next step before you read it as an answer:
 
 | The answer says | Next |
 |---|---|
-| the package manager finds no `variance` to run | run it from the folder whose `package.json` lists `@variance-authority/cli` |
-| `cannot read the config file variance.config.json` | run it from the folder that holds the config, or name the file with `--config <path>` |
+| the package manager finds no `variance` to run, or offers to fetch one | run it from the folder whose `package.json` lists `@variance-authority/cli` |
 | `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
-| `Snapshot <time> may miss later changes` | after an edit, run `variance index` before you trust an answer about the edited files |
 | no member answer for a method of a Python, Rust, Java, Kotlin or Swift file | `rg`, or that language's server: members are read from JavaScript and TypeScript only |
-| rows not shown, with an `--offset` or a `--limit` to pass | ask again with it, never cut the answer with `head` or `tail` |
-| `proves`: `<n> more breaks not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
+| `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
 
 ## Open the reference for the question
 

@@ -260,7 +260,8 @@ lands:
    or its story has no `✗` on the branch it is for.
 2. Break the line it is for, run the cases `covering` names for that line, and
    see one fail. A test that passes on a broken line pins nothing. Restore the
-   line.
+   line, and run those cases again on it: each broken run rewrote the record,
+   which describes the broken line until a clean run records over it.
 
 When the change rewrote tests as well as code, run the old tests on the new code:
 
@@ -296,11 +297,11 @@ not one of them:
   answer the callee never gives, a fallback nothing reaches — delete it, or
   make its type rule it out. *Nothing reaches it* is the reason to delete it,
   never the reason to keep it untested.
-- 🔴 from `review --suite <name>`: no case of that suite ran it, and a case of
-  another suite may. Ask `variance covering --file <path> --function <name>`
+- 🔴 from `review --suite <name>` without `--coverage`: no case of that suite
+  ran it, and a case of another suite may. Ask `variance covering --file <path> --function <name>`
   without `--suite` before you write the test.
-- 🔴 on code a test runs only in a process it starts: a process the test
-  spawns records nothing, so no case is named for it. Add a case that calls
+- 🔴 on code a test runs only in a process it starts: a JavaScript process
+  the test spawns records nothing, so no case is named for it. Add a case that calls
   that code in the test's own process.
 - ⚪ ran only while its module loaded: as 🔴.
 - ❔ a case ran it in text an edit wrote over: run the suite on the change and
@@ -452,9 +453,9 @@ variance proves --file src/permissions.test.ts -- <command>...
    record it leaves of how each test ended, never by its exit code.
    `--name <name>` asks one test of the file, and `--source <path>` breaks
    only the regions of one source file; the two compose.
-2. Read the canary first. Before any break, one run makes the file most of the
-   tests entered throw, and a test that still passes refuses the ask: no break
-   it survives could say anything. `The canary said nothing, so no survivor is
+2. Read the canary first. Before the breaks that get a run of their own, one
+   run makes the file most of the tests entered throw, and a test that still
+   passes refuses the ask: no break it survives could say anything. `The canary said nothing, so no survivor is
    vouched for` under the rows means no survivor is evidence yet: fix what it
    names and ask again.
 3. Count only `survived` as findings: a test that passed with the region
@@ -462,7 +463,7 @@ variance proves --file src/permissions.test.ts -- <command>...
    `Noticed by code` is a test the source crashed in, or an assertion of a
    helper: the break was felt, and no assertion of the file names it, so it is
    neither proof nor a finding. A `predicted` row tried no break.
-4. Ask again while a line says `more breaks not tried`. One ask gives at most
+4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.
 5. Read a survivor's region before you write its assertion: code its break is

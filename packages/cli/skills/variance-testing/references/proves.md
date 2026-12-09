@@ -46,8 +46,10 @@ a region is to be broken, the ask is refused when none is left to judge, in a
 checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
 record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
-every break by those tests too. Before any break, one run serves the file the
-most of those tests entered, made to throw: when a test that entered it still passes, it or its runner keeps a
+every break by those tests too. Before the breaks that get a run of their
+own, one run serves the file the
+most of those tests entered with a throw added at its end, so it fails as it
+loads: when a test that entered it still passes, it or its runner keeps a
 failure from the record, and the ask is refused, since no break it survives
 could say anything. A canary run that could not start, that no process read, or
 that ran to its deadline says nothing, and the answer says so under its rows.
