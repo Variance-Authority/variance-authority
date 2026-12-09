@@ -263,7 +263,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     seen = lines.length;
     rearm();
   };
-  // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
+  // A deadline that names a case that never ended: each line the seam writes starts it again, it waits out the longest hold the seam announced, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
     clearTimeout(quiet);
     if (over || deaf || !Number.isFinite(idleFor)) return;
