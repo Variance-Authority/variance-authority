@@ -66,25 +66,11 @@ ran to its deadline, and the answer says so under its rows.
 
 ## What each row says
 
-Each row is one break of a region, named by the break and labelled `verified`:
-how many of the tests that entered it proved the break, and the names of those
-that survived it. A region entered only by tests whose last recorded attempt passed
-with no `expect` assertion counted is one row labelled `predicted`, `no expect
-ran on its tests' last pass, so nothing proves it`, and none of its breaks is run: no
-`expect` ran on that pass, and the record cannot say whether a break would make
-the test crash, or reach an `expect` the pass did not, in a branch, a loop, a
-`catch` or a callback, and fail it. So the row is predicted, not verified.
-The count is of `expect` calls alone, so a test that checks with
-`node:assert` or a helper that throws counts none and is predicted too; its
-check failing is the crash the label leaves open, so the row says no break was
-tried, not that the test checks nothing. A test the record kept no attempt
-of, or whose last attempt passed with no count, from a runner that counts none
-or a record made before it did, leaves every region it entered to be broken,
-and a line under the rows counts those tests: Vitest and Rstest count every
-attempt and Jest a passed one, but none counts a case run `concurrent`, nor
-Rstest one that took its context's `expect`. A test predicts nothing until it is
-recorded again when its file or a file it ran under has changed since, or a
-module it loaded has changed in a region it entered or that no test entered.
+Each row is one break of a region, named by the break: how many of the tests that entered it proved the break, and the names of those
+that survived it. Every region is broken, however its tests check: a test that
+judges by throwing, with no `expect` called, is judged by what each break
+makes it do, like any other, and proves it where it throws on its own side,
+as `node:assert` does in the asked test file.
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or

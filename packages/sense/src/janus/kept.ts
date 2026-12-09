@@ -119,7 +119,7 @@ async function storeOf(ask: KeptAsk): Promise<Store | undefined> {
 }
 
 /** Whether each read still holds in the checkout: every file the test ran under has the text it ran over — the digest is the text's as `readFile` reads it, as a record's is — and every module it entered has its text, or every region the test entered in it. */
-export async function readsHold(root: string, { preconditions, modules }: TestRead, files: Map<string, Promise<string | undefined>>): Promise<boolean> {
+async function readsHold(root: string, { preconditions, modules }: TestRead, files: Map<string, Promise<string | undefined>>): Promise<boolean> {
   const textOf = (name: string): Promise<string | undefined> => {
     const at = join(root, name);
     if (!files.has(at)) files.set(at, readFile(at, 'utf8').catch(() => undefined));

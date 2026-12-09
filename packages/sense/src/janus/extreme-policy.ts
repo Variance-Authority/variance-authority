@@ -34,12 +34,6 @@ export interface RunEnd {
 export type Stop = 'timedOut' | { readonly at: string };
 
 /**
- * What the record answers for a region with no break run: no `expect` ran on the recorded pass of any test that
- * entered it, so a break is noticed only by a crash, or by an `expect` that pass did not reach.
- */
-export type Prediction = 'noExpectRan';
-
-/**
  * What the test did under a break that ran and was judged, read from where the
  * error its runner names was thrown, never from the error's name: `proven` when
  * on the test's side — the asked test file, a helper the record does not probe,
@@ -71,13 +65,6 @@ export interface ExtremePolicy {
    * can be.
    */
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
-  /**
-   * What a test's last recorded attempt answers for a region it entered, with
-   * no break of it run; undefined when the attempt answers nothing.
-   */
-  readonly predicted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => Prediction | undefined;
-  /** Whether the record kept too little of a test's last attempt for `predicted` to read, so the answer counts it apart. */
-  readonly uncounted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => boolean;
 }
 
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
@@ -121,8 +108,4 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
-  // The count is of `expect` calls. Vitest and Rstest count every attempt, a failed one up to where it threw, and Jest a passed one alone, so a failed attempt's count is not read.
-  predicted: (last) => (last?.ended === 'passed' && last.assertions === 0 ? 'noExpectRan' : undefined),
-  // No attempt kept, or a passed one nobody counted: a failed attempt's count is not read, so none is missing.
-  uncounted: (last) => last === undefined || (last.ended === 'passed' && last.assertions === undefined),
 };

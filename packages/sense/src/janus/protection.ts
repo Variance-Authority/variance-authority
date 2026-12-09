@@ -30,9 +30,9 @@ import { askedTests } from './asked-tests.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
-import type { ExtremePolicy, Prediction, Stop } from './extreme-policy.js';
+import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
-import { keepVerdicts, keptVerdicts, readsHold } from './kept.js';
+import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
@@ -44,13 +44,11 @@ export interface ProtectedRegion {
   readonly operator?: BreakOperator;
   /** What a fine break changes, as a reader names it, and the column of the token it changes; the region then stands at the token's line. */
   readonly change?: { readonly text: string; readonly column: number };
-  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`, or was predicted. */
+  /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
-  /** What the record answers for the region with no break run, as the policy reads every entering asked test's last attempt, while what each read holds. */
-  readonly predicted?: Prediction;
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -79,8 +77,6 @@ export interface Protection {
   readonly runs: number;
   /** How many breaks were answered whole by verdicts an earlier ask kept, none of their tests' reads changed since. */
   readonly reused: number;
-  /** How many asked tests the policy's `uncounted` says the record kept too little of to predict from, so no region they entered is predicted. */
-  readonly uncounted: number;
   /** Milliseconds the recording took to read, and the breaks to run. */
   readonly took: { readonly record: number; readonly verify: number };
 }
@@ -108,8 +104,6 @@ const CONCURRENCY = 4;
 
 interface Entering extends Asked {
   readonly tests: Map<string, NativeJourneyCase>;
-  /** What every test that entered it answers alike from its last attempt, as the policy reads it; undefined when one answers nothing or they differ. */
-  predicted: Prediction | undefined;
 }
 
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
@@ -135,9 +129,7 @@ interface Plan {
 
 /**
  * Break each region an asked test entered under `command`, every way the
- * policy names, and judge each entering test by its record of the run; a region
- * every entering test last passed with no assertion is predicted, not broken,
- * while what each of them read holds.
+ * policy names, and judge each entering test by its record of the run.
  * Refused when the record names no such test, or more than one suite recorded
  * it or the file; when it holds no region they entered; and, with a region left
  * to break, when the configuration names a cache root the runs would record
@@ -153,7 +145,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
-  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)), (last) => policy.predicted(last) !== undefined);
+  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)));
   if ('refused' in asked) return asked;
   const { left } = asked;
   // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
@@ -161,19 +153,11 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
-  const uncounted = new Set<string>();
-  const files = new Map<string, Promise<string | undefined>>();
-  for (const { test, regions, last, read } of asked.tests) {
-    if (policy.uncounted(last)) uncounted.add(test.name);
-    // A prediction is the record's answer, so it holds only while every file the test read does.
-    const answers = policy.predicted(last);
-    const predicted = answers !== undefined && read !== undefined && (await readsHold(root, read, files)) ? answers : undefined;
+  for (const { test, regions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      const held = entering.get(each.key) ?? { ...each, tests: new Map(), predicted };
+      const held = entering.get(each.key) ?? { ...each, tests: new Map() };
       held.tests.set(test.name, test);
-      // A region is predicted only when every entering test gives the same defined answer.
-      if (held.predicted !== predicted) held.predicted = undefined;
       entering.set(each.key, held);
     }
   }
@@ -215,13 +199,6 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       continue;
     }
     const placed = { ...region, line: located.line, end: located.endLine };
-    // A break no assertion reads is answered by the record: one row for the region, and no run.
-    if (each.predicted !== undefined) {
-      const row = { each, region: placed };
-      rows.push(row);
-      answered.set(row, { ...said(row, new Map(), new Map()), predicted: each.predicted });
-      continue;
-    }
     for (const broken of located.breaks) {
       const row = { each, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
@@ -266,7 +243,6 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       repeated,
       runs,
       reused,
-      uncounted: uncounted.size,
       took: { record, verify },
     };
   };

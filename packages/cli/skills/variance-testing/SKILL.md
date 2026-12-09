@@ -467,8 +467,7 @@ variance proves --file src/permissions.test.ts -- <command>...
    helper the record does not probe, or a library such as a property runner,
    whatever the error is called. `Noticed by code` is a test that failed in a
    file the record probes, the source crashing: the break was felt, and no
-   check names it, so it is neither proof nor a finding. A `predicted` row
-   tried no break.
+   check names it, so it is neither proof nor a finding.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.

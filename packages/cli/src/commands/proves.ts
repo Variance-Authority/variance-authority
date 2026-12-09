@@ -2,7 +2,7 @@
 /**
  * `variance proves`: the regions the recorded tests of a test file entered,
  * each broken in the extreme under a command that runs the tests, and which
- * test proved each break, or answered from the record where it predicts one. `--name` asks one test of the file, and `--source`
+ * test proved each break. `--name` asks one test of the file, and `--source`
  * one source file to break.
  *
  * The command chooses the tests and the runner; this chooses the regions,

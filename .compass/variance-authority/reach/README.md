@@ -27,9 +27,7 @@ text under a command on the head's code. It fails that run only when a served fi
 unread: a proof the run saw the base, not a verdict on what the tests found.
 
 It starts `proves`'s runs the same way: each region one recorded test entered,
-broken in the extreme and served under a command that runs that test, except a
-region the record already answers, whose every entering test passed with no
-assertion counted from files unchanged since, which is answered with no run. What each
+broken in the extreme and served under a command that runs that test. What each
 run's own record says of how the test ended, and whether its run entered the
 region, says whether entering the region was also checking it, which is reach
 tested by a run. It is not a **verdict**: no subject
