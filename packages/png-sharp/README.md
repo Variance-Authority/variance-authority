@@ -34,7 +34,7 @@ and want the faster decode.
 | --- | --- |
 | Node | 22 or newer |
 | Module format | ESM only — this package has no CommonJS build |
-| `sharp` | `^0.35.5`, a direct dependency: you do not install it separately |
+| `sharp` | `^0.34.4`, a direct dependency: you do not install it separately |
 
 `sharp` is a **native addon** — a compiled, platform-specific `.node` file
 loaded into the process. It arrives as a prebuilt binary that your package
@@ -64,22 +64,9 @@ that costs you:
   with `ERR_DLOPEN_FAILED` naming a `libvips-cpp.so` file. Pin one version with
   `resolutions` (yarn) or `overrides` (npm, pnpm).
 
-When `sharp` does not load, `sharpLoadAdvice` from
-`@variance-authority/png-sharp/load-failure` says what to do about it, read
-from the installed packages without loading them: the libvips version this
-`sharp` pins and the one its binary found, when they differ, or `sharp`'s own
-install advice. `variance accept` and the CLI's `decoder: "sharp"` setting
-put it in their error.
-
-```js
-import { sharpLoadAdvice } from '@variance-authority/png-sharp/load-failure';
-
-try {
-  await import('@variance-authority/png-sharp');
-} catch (error) {
-  console.error(`${error.message}. ${sharpLoadAdvice()}.`);
-}
-```
+`variance accept` and the CLI's `decoder: "sharp"` setting name this case when
+`sharp` does not load: the libvips version this `sharp` pins, the one beside
+its binary, and where that one was found.
 
 [Native code](https://variance-authority.dev/docs/native-code) has the full
 picture, including what a CI image needs.

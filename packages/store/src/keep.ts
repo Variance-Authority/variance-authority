@@ -25,7 +25,7 @@ export async function keptRaster<R extends { readonly bytes?: string }>(raster: 
     const { sharpLoadAdvice } = await import('@variance-authority/png-sharp/load-failure');
     throw new Error(
       'an accepted image is kept as a WebP encoded by sharp, and sharp did not load on this machine: ' +
-        `${messageOf(error)}. ${sharpLoadAdvice()}, or accept on a machine that has it.`,
+        `${messageOf(error)}. ${sharpLoadAdvice(error)}, or accept on a machine that has it.`,
       { cause: error },
     );
   }
