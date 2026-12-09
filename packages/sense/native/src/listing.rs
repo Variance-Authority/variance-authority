@@ -41,8 +41,9 @@ pub struct Listing {
     /// The workspace's members by name, read the first time one is asked for.
     links: OnceLock<Arc<Links>>,
     /// The members of each workspace beneath the root, by its directory
-    /// spelled from the root, and none for a directory that declares none.
-    beneath: dashmap::DashMap<String, Option<Arc<Links>>, FxBuildHasher>,
+    /// spelled from the root, and none for a directory that declares none:
+    /// a cell each, so the first to ask reads them and the rest wait.
+    beneath: dashmap::DashMap<String, Arc<OnceLock<Option<Arc<Links>>>>, FxBuildHasher>,
 }
 
 /// What the listing says is at a path.
@@ -132,9 +133,9 @@ impl Listing {
     /// the bytes of the directory's `package.json` where the index holds them.
     pub(crate) fn links_at(&self, root: &Path, directory: &str, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<Links>> {
         if directory.is_empty() { return Some(self.links(root)) }
-        if let Some(held) = self.beneath.get(directory) { return held.clone() }
-        let links = Links::beneath(root, directory, self, manifest).map(Arc::new);
-        self.beneath.entry(directory.to_owned()).or_insert(links).clone()
+        let known = self.beneath.get(directory).map(|cell| Arc::clone(&cell));
+        let cell = known.unwrap_or_else(|| Arc::clone(&self.beneath.entry(directory.to_owned()).or_default()));
+        cell.get_or_init(|| Links::beneath(root, directory, self, manifest).map(Arc::new)).clone()
     }
 
     /// Holds the members a caller already read, each a name and its
@@ -252,3 +253,7 @@ impl Listing {
         (false, unlisted.then_some(spelled))
     }
 }
+
+#[cfg(test)]
+#[path = "listing_tests.rs"]
+mod tests;
