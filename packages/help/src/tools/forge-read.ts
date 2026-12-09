@@ -61,7 +61,7 @@ export const GITHUB_TOKEN_VARIABLES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRIS
  * stores counts, read and sent with its token variables left out, so a token
  * meant for another host is never sent there.
  */
-export const githubOwnHost = (host: string, ghHost: string | undefined): boolean => host === (ghHost || 'github.com');
+export const githubOwnHost = (host: string, ghHost: string | undefined): boolean => host === (hostNamed(ghHost ?? '') ?? 'github.com');
 
 /**
  * `gh` owns a host it holds a token for, as `gh auth token --hostname` read it
@@ -105,9 +105,6 @@ export const MERGE_REQUESTS = `query($path: ID!) { project(fullPath: $path) { me
  * `glab config get host` still reads.
  */
 export const GITLAB_TOKEN_VARIABLES = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'];
-
-/** The host `glab` names as its own, as a remote's host is spelled: `GITLAB_HOST` may be a URL, `https://gitlab.corp/`. */
-const hostNamed = (said: string): string => said.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').replace(/\/+$/u, '').toLowerCase();
 
 /**
  * Whether `host` is the one `glab config get host` named as `glab`'s own
@@ -233,6 +230,18 @@ export function remoteAt(url: string): Remote | 'local' | 'unknown' {
   if (colon === -1 || (slash !== -1 && slash < colon)) return 'local';
   const host = url.slice(url.lastIndexOf('@', colon) + 1, colon);
   return host === '' || /[[\]]/u.test(host) ? 'unknown' : { host: host.toLowerCase(), path: path(url.slice(colon + 1)) };
+}
+
+/**
+ * The host a CLI's setting names as its own — `GH_HOST`, `GITLAB_HOST` or
+ * `glab config get host` — as {@link remoteAt} reads a remote's: a bare host or
+ * a URL, which may be `https://gitlab.corp/`. None when it names none.
+ */
+function hostNamed(said: string): string | undefined {
+  const trimmed = said.trim();
+  if (trimmed === '') return undefined;
+  const at = remoteAt(/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`);
+  return typeof at === 'string' ? undefined : at.host;
 }
 
 /** The host and project path of a remote URL, as {@link remoteAt} reads it, or none when it names no host. */
