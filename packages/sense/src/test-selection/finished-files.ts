@@ -51,20 +51,23 @@ export interface RunnerTask {
   readonly collectDuration?: number;
 }
 
+/** A test case Vitest 3 and 4 report, structurally. */
+export interface ReportedTest {
+  result: () => { readonly state: string; readonly errors?: readonly Failure[] | undefined };
+  readonly id?: string;
+  readonly fullName?: string;
+  /** `retryCount` and `repeatCount` are how many times Vitest 3 and 4 ran the case again. */
+  diagnostic?: () => { readonly duration?: number; readonly retryCount?: number; readonly repeatCount?: number } | undefined;
+  /** Vitest 5: every attempt of the case, as `vitestAttempts` reads them. */
+  attempts?: () => Iterable<VitestAttempt>;
+  meta?: () => object;
+}
+
 /** Vitest 3 and 4's reported test module, structurally, so the build pins no runner version. */
 export interface ReportedModule {
   readonly moduleId: string;
   readonly children: {
-    allTests: () => Iterable<{
-      result: () => { readonly state: string; readonly errors?: readonly Failure[] | undefined };
-      readonly id?: string;
-      readonly fullName?: string;
-      /** `retryCount` and `repeatCount` are how many times Vitest 3 and 4 ran the case again. */
-      diagnostic?: () => { readonly duration?: number; readonly retryCount?: number; readonly repeatCount?: number } | undefined;
-      /** Vitest 5: every attempt of the case, as `vitestAttempts` reads them. */
-      attempts?: () => Iterable<VitestAttempt>;
-      meta?: () => object;
-    }>;
+    allTests: () => Iterable<ReportedTest>;
     /** Vitest 3 and 4 only; a suite holds the errors its own hooks threw. */
     allSuites?: () => Iterable<{ errors?: () => { readonly length: number } }>;
   };

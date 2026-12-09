@@ -83,11 +83,12 @@ describe('the limit each case ran under, joined to the case the scope recorded',
 });
 
 describe('the attempts Vitest reports', () => {
+  const pending = () => ({ state: 'pending' });
   it('are each its own state, first error and duration, a skip on the retry included', () => {
-    expect(vitestAttempts([
+    expect(vitestAttempts({ result: pending, attempts: () => [
       { state: 'failed', errors: [{ message: 'Test timed out in 100ms.', stack: 'Error\n    at /repo/a.test.ts:3:1' }, { message: 'second' }], duration: 104.6 },
       { state: 'skipped', errors: undefined, duration: 0 },
-    ], undefined)).toEqual([
+    ] })).toEqual([
       { attempt: 1, ended: 'failed', duration: 105, message: 'Test timed out in 100ms.', stack: 'Error\n    at /repo/a.test.ts:3:1' },
       { attempt: 2, ended: 'skipped', duration: 0 },
     ]);
@@ -95,16 +96,16 @@ describe('the attempts Vitest reports', () => {
 
   it('count each one\'s assertions as the case runner left them, try by try, and none where a try or the whole count is missing', () => {
     const reported = [{ state: 'failed' }, { state: 'passed' }];
-    const left = (assertions: unknown) => vitestAttempts(reported, { varianceAuthority: { assertions } })!.map((one) => one.assertions);
+    const left = (assertions: unknown) => vitestAttempts({ result: pending, attempts: () => reported, meta: () => ({ varianceAuthority: { assertions } }) })!.map((one) => one.assertions);
     expect(left([2, 0])).toEqual([2, 0]);
     expect(left([null, 3])).toEqual([undefined, 3]);
     expect(left([1])).toEqual([undefined, undefined]);
     expect(left([2 ** 32, -1])).toEqual([undefined, undefined]);
-    expect(vitestAttempts(reported, {})!.map((one) => one.assertions)).toEqual([undefined, undefined]);
+    expect(vitestAttempts({ result: pending, attempts: () => reported, meta: () => ({}) })!.map((one) => one.assertions)).toEqual([undefined, undefined]);
   });
 
   it('are absent from a Vitest whose test case counts none', () => {
-    expect(vitestAttempts(undefined, undefined)).toBeUndefined();
+    expect(vitestAttempts({ result: pending })).toBeUndefined();
   });
 
   it('are the case\'s result alone under a Vitest that counts none, where it says the case ran once and finished, and absent where it ran again or did not finish', () => {
