@@ -28,6 +28,13 @@ const QUESTIONS = [
     action: "Hold a test against its name",
   },
   {
+    question: "Run the tests this edit needs.",
+    answer: "Set one variable and the Vitest or Jest run you already call leaves out every test file that never executed the code you changed. Each run moves the record forward; missing evidence runs the test.",
+    href: "/docs/test-an-edit",
+    route: "test selection",
+    action: "Focus the next run",
+  },
+  {
     question: "Understand this interface.",
     answer: "Measure grouping, spacing, alignment, emphasis, and repetition. Highlight the relationships on the live page, make an edit, and measure again.",
     href: "/docs/presentation",
