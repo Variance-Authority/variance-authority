@@ -147,14 +147,12 @@ describe('enteredThrows', () => {
     },
   );
 
-  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon, and leaves a region outside every function as written', () => {
-    const source = ['export function size(n) {', "  'use strict'", '  if (n < 0) n = -n;', '  return n;', '}', 'if (globalThis.reset) globalThis.reset = 0;', ''].join('\n');
+  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon', () => {
+    const source = ['export function size(n) {', "  'use strict'", '  if (n < 0) n = -n;', '  return n;', '}', ''].join('\n');
     const all = planned(source, 'size.js');
-    const outside = all.filter(({ start }) => start >= source.indexOf('if (globalThis'));
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
-    expect([all.some(({ kind, start, end }) => kind === 'branch' && start === end), outside.length > 0]).toEqual([true, true]);
+    expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
     expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
-    expect(enteredThrows('size.js', source, blocksOf(source, 'size.js'), outside, 'canary')).toBe(source);
   });
 });

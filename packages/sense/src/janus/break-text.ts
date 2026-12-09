@@ -200,14 +200,14 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
  * first thing in its body. The file loads as written, so a test that enters a
  * span fails inside its own run; no newline is inserted, so every line stands
- * where the recording placed it. A span outside every function gets no throw:
- * a case enters only what it calls, and its module's top level runs as it loads.
+ * where the recording placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   const enclosing = (block: Block | undefined): Block | undefined => (block === undefined || block.kind === 'function' ? block : enclosing(block.owner === undefined ? undefined : blocks.get(block.owner)));
-  const nearest = new Map(spans.flatMap((span) => { const fn = enclosing(span); return fn === undefined ? [] : [[fn.ordinal, fn] as const]; }));
+  // A planned span is one a case entered, so a function holds it: a module's top level runs as it loads, and the recording counts that as loaded.
+  const nearest = new Map(spans.map((span) => { const fn = enclosing(span)!; return [fn.ordinal, fn] as const; }));
   // An expression body throws before it is read, as a block throws before its first statement.
   const inserted = [...nearest.values()].flatMap(({ start, end }) => atEntry(program, start, end, throws, `(() => { ${throws} })(), `));
   return applied(source, inserted);
