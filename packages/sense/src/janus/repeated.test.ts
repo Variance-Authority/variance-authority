@@ -227,30 +227,26 @@ describe('repeatedRun', () => {
     expect([after(1_000) > 2_000, after(1_000) < 5_000, after(3) <= 250]).toEqual([true, true, true]);
   });
 
-  it('keeps a run going past its quiet deadline while its seam waits out a wait it said it would, and judges the case\'s later breaks in the same pass', async () => {
-    let passes = 0;
-    let stoppedQuiet = false;
+  it('keeps a run going past its quiet deadline for as long as its seam says it waits out the runner', async () => {
+    let lasted = 0;
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
-      passes += 1;
       const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
       const ids = cases.one!;
-      const write = (lines: object[]) => appendFileSync(join(out, `${passes}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
-      signal.addEventListener('abort', () => (stoppedQuiet = true), { once: true });
+      const write = (lines: object[]) => appendFileSync(join(out, '1.jsonl'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      const began = performance.now();
+      const stopped = new Promise((stop) => signal.addEventListener('abort', stop, { once: true }));
       write([{ planned: 1 }, { name: 'one', repeat: 0, hit: ids, failed: false }, { name: 'one', repeat: 1, break: ids[0], begun: true }]);
       write([{ name: 'one', waits: 300 }, { name: 'one', repeat: 1, break: ids[0], reached: true, failed: true, hung: true }]);
-      // Silent for three quiet deadlines, well inside the wait it said.
-      await new Promise((waited) => setTimeout(waited, 150));
-      if (signal.aborted) return { served: { late: false, unread: [] } };
-      write([{ name: 'one', repeat: 2, break: ids[1], begun: true }, { name: 'one', repeat: 2, break: ids[1], reached: true, failed: true, message: 'broke' }]);
-      write([{ name: 'one', repeat: 3, control: true, hit: ids, failed: false }]);
+      // Silent from here: the quiet deadline is the only thing that ends the run, and it waits out the 300 ms the seam said first.
+      await stopped;
+      lasted = performance.now() - began;
       return { served: { late: false, unread: [] } };
     };
     const both = breaks().map((each) => ({ ...each, tests: ['one'] }));
     const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', both, EXTREME, 1);
     repeating.idle(50);
-    const ends = await repeating.judged(new Set(['one']));
-
-    expect([ends[0]?.get('one')?.verdict, ends[1]?.get('one')?.verdict, [...repeating.hung()], passes, stoppedQuiet]).toEqual(['hung', 'failed', [], 1, false]);
+    await repeating.judged(new Set(['one']));
+    expect(lasted).toBeGreaterThanOrEqual(300);
   });
 
   it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {

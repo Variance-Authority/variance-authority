@@ -9,7 +9,7 @@
  * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
  */
 
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -239,22 +239,49 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   };
   // When the seam stopped an attempt the runner still holds, how long the run is silent for, past the quiet deadline.
   let waitUntil = 0;
-  const waitsRead = new Map<string, number>();
-  let reading = Promise.resolve();
-  // Read the lines on each change, one read at a time: the seam says there how many cases it planned, and how long it waits for the runner.
-  const listen = (): void => {
+  // How far each file is read, so each change reads only what was added since: the seam says there how many cases it planned, and how long it waits for the runner.
+  const readTo = new Map<string, number>();
+  const changed = new Set<string>();
+  let everyFile = false;
+  let reading = false;
+  const listen = (_event: string, name: string | null): void => {
     rearm();
-    reading = reading.then(async () => {
-      for (const [name, lines] of await linesByFile(out)) {
-        if (lines.some((line) => 'planned' in line)) heard(true);
-        const waits = lines.flatMap((line) => ('waits' in line ? [line.waits] : []));
-        for (const wait of waits.slice(waitsRead.get(name) ?? 0)) waitUntil = Math.max(waitUntil, Date.now() + wait);
-        if (waits.length > (waitsRead.get(name) ?? 0)) {
-          waitsRead.set(name, waits.length);
-          rearm();
+    if (name) changed.add(name);
+    else everyFile = true;
+    if (!reading) void readAdded();
+  };
+  // One read at a time; a change heard meanwhile is read in the next pass, with every other change since.
+  const readAdded = async (): Promise<void> => {
+    reading = true;
+    try {
+      while (everyFile || changed.size > 0) {
+        const names = everyFile ? await readdir(out).catch(() => []) : [...changed];
+        everyFile = false;
+        changed.clear();
+        for (const name of names) {
+          const from = readTo.get(name) ?? 0;
+          const added = await bytesFrom(join(out, name), from);
+          // A line still being written is read once it ends.
+          const whole = added.lastIndexOf(0x0a) + 1;
+          if (whole === 0) continue;
+          readTo.set(name, from + whole);
+          for (const line of caseBreaks.linesOf(added.subarray(0, whole).toString('utf8'))) {
+            if ('planned' in line) heard(true);
+            // An attempt that begins ends any hold: the runner let the case go on.
+            if ('begun' in line && waitUntil > 0) {
+              waitUntil = 0;
+              rearm();
+            }
+            if ('waits' in line) {
+              waitUntil = Math.max(waitUntil, Date.now() + line.waits);
+              rearm();
+            }
+          }
         }
       }
-    });
+    } finally {
+      reading = false;
+    }
   };
   // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
@@ -317,14 +344,24 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
 
 /** The lines every file in `out` holds; a file that cannot be read, as one that is not there yet, says nothing, as a line cut short does. */
 async function linesIn(out: string): Promise<Line[]> {
-  return [...(await linesByFile(out)).values()].flat();
+  const lines: Line[] = [];
+  for (const name of await readdir(out).catch(() => [])) lines.push(...caseBreaks.linesOf(await readFile(join(out, name), 'utf8').catch(() => '')));
+  return lines;
 }
 
-/** The lines of each file in `out`, by its name, as `linesIn` reads them. */
-async function linesByFile(out: string): Promise<Map<string, Line[]>> {
-  const files = new Map<string, Line[]>();
-  for (const name of await readdir(out).catch(() => [])) files.set(name, caseBreaks.linesOf(await readFile(join(out, name), 'utf8').catch(() => '')));
-  return files;
+/** The bytes of `path` from `from` on; a file that cannot be read, as one that is not there yet, has none. */
+async function bytesFrom(path: string, from: number): Promise<Buffer> {
+  const handle = await open(path, 'r').catch(() => undefined);
+  if (handle === undefined) return Buffer.alloc(0);
+  try {
+    const { size } = await handle.stat();
+    if (size <= from) return Buffer.alloc(0);
+    const bytes = Buffer.alloc(size - from);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, from);
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
 }
 
 /**
