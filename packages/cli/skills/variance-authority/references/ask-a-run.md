@@ -129,8 +129,8 @@ Button
 
 ## The pictures a run leaves
 
-No question prints a picture. Each observation in the report lists its own
-under `images`, as paths relative to the report: take the paths from there
+No question prints a picture. Each observation in the report lists the ones
+the run kept under `images`, as paths relative to the report: take the paths from there
 rather than build a file name, because a long subject id is cut and suffixed
 with a digest. A subject in `notObserved` has none. Locally they sit in
 `images/` beside the report, or the config's `images` directory. In CI they
@@ -139,11 +139,13 @@ are wherever the workflow put them:
 - **An artifact,** if the workflow uploads the action's `report` and `images`
   outputs: find it with `gh run view <run-id>`, then
   `gh run download <run-id> --name <artifact> --dir <empty dir>`.
-- **A git ref,** when the action's `image-ref-prefix` is set: each subject's
+- **A git ref,** when the action's `image-ref-prefix` is set and it commented
+  on a pull request with a change to show: each subject's
   `change`, or its `before` and `after` where it has none, at
   `<prefix>/<project>/images/<head branch>`. It is outside `refs/heads/`, so
   fetch it by name: `git fetch origin <ref>`, then read the files at
-  `FETCH_HEAD`.
+  `FETCH_HEAD`. A run with nothing to show pushes nothing, so the ref may hold
+  an earlier run's pictures.
 - **One HTML page** with the pictures inside, the `variance-report-<project>.html`
   artifact, when the action's `report-page` is set.
 
@@ -160,9 +162,11 @@ first run, with no baseline, has no `before` and no `diff`, and neither has an
 `ephemeral` run, which keeps no baseline. `change` is absent when there was
 nothing to cut; `before` and `after` are then the picture.
 
-`ignored` is green but is not `unchanged`: pixels moved, all inside what the
-config's `ignore` rules exclude. A gate that passes only `unchanged` fails on
-it; pass both, or show its `change` to check the mask covered what it should.
+`ignored` is green but is not `unchanged`: pixels moved, all inside an ignore
+(a config rule or a `data-variance-ignore` marker), or only where a
+`sensitivity` rule says the subject is not asserted. A gate that passes only
+`unchanged` fails on it; pass both, or show its `change` to check the ignore
+covered what it should.
 
 ## `ask diff` has two subjects
 
