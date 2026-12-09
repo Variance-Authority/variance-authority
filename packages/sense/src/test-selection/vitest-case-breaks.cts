@@ -8,8 +8,15 @@
  * runner module requires it.
  */
 
+import async = require('node:async_hooks');
 import fs = require('node:fs');
+import perf = require('node:perf_hooks');
+import timers = require('node:timers');
 import seam = require('./case-breaks.cjs');
+
+// Taken as this module loads, before a test can fake the clock: an attempt's deadline is real time.
+const now = perf.performance.now.bind(perf.performance);
+const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
 
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
@@ -20,6 +27,10 @@ interface Task {
   readonly concurrent?: boolean;
   readonly fails?: boolean;
   repeats?: number;
+  /** Milliseconds the runner lets the test function run before it stops it; 0 or absent for no limit. */
+  readonly timeout?: number;
+  /** The signal the runner aborts when that limit stops the test function, one for every attempt of the test. */
+  readonly context?: { readonly signal?: { readonly aborted?: boolean } };
   /** As the project sets it: a count, or an object whose `count` is one. */
   readonly retry?: number | { readonly count?: number };
   /** A file task's own path. */
@@ -33,12 +44,23 @@ interface Planned {
   readonly breaks: readonly number[];
   hit?: ReadonlySet<number>;
   cleanFailed?: boolean;
+  /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
+  took?: number;
+  /** A break attempt stopped here, until it settles: the runner's own limit on it is still armed, and would fail whichever attempt of the test runs when it fires. */
+  stopped?: PromiseLike<unknown>;
+  /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
+  held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
   tried: number;
   /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
   broken: boolean;
   controlled: boolean;
   /** How many errors the case held as its closing attempt ended. */
   closedWith?: number;
+}
+
+/** Whether a test function's result is a promise to wait on. */
+function thenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as { then?: unknown } | null)?.then === 'function';
 }
 
 /** How many times the runner retries a failed attempt of `task`, read as Vitest reads it. */
@@ -62,6 +84,12 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
 function hooksOf(board: Board) {
   const { plan, write } = board;
   const planned = new WeakMap<object, Planned>();
+  // A break attempt's code keeps its attempt through every wait, so what it still runs once stopped stays under its own break, not the one open then. Code an attempt that ended on its own left behind is charged as before, to the attempt open when it runs, where the closing attempt's hits can see it.
+  const owner = new async.AsyncLocalStorage<NonNullable<Board['attempt']>>();
+  board.owner = () => {
+    const started = owner.getStore();
+    return started?.kind === 'break' && started.hung === true ? started : undefined;
+  };
   // The native call, as `physical` makes when `proves` names the file: only it corrects case.
   const real = (file: string | undefined): string | undefined => {
     try {
@@ -69,6 +97,11 @@ function hooksOf(board: Board) {
     } catch {
       return undefined;
     }
+  };
+  // A held attempt says it has begun once its hold is over, or at the latest as it ends.
+  const release = (own: Planned): void => {
+    if (own.held !== undefined) write(own.held);
+    delete own.held;
   };
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
@@ -122,7 +155,9 @@ function hooksOf(board: Board) {
       while (own.cleanFailed !== true && own.tried < own.breaks.length) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
-        write({ name: own.name, repeat: repeats, break: id, begun: true });
+        const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;
+        if (own.stopped === undefined) write(begun);
+        else own.held = begun;
         own.broken = true;
         board.attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
         return;
@@ -138,12 +173,71 @@ function hooksOf(board: Board) {
     vacant(): boolean {
       return board.attempt?.kind === 'vacant';
     },
+    /**
+     * Run the test function of the attempt open now: time it on the clean
+     * attempt, and stop it on a break attempt once it has run past the deadline
+     * that time gives, as hung. A case repeated in place has loaded already, so
+     * its own time is what an attempt of it costs, not a whole run's. Code that
+     * never yields cannot be stopped from here, and is left to the run's deadline.
+     * The next attempt of a stopped test waits for the runner's own limit on it
+     * to fire, which would otherwise fail that next attempt.
+     */
+    within(test: Task, run: () => unknown): unknown {
+      const own = planned.get(test);
+      const stopped = own?.stopped;
+      if (stopped !== undefined) {
+        const waiting = board.attempt;
+        // An attempt the runner gave up on while it waited runs nothing once the wait is over.
+        return Promise.resolve(stopped).then(() => (board.attempt === waiting ? this.within(test, run) : undefined));
+      }
+      const attempt = board.attempt;
+      if (own === undefined || attempt === undefined) return run();
+      if (attempt.kind === 'clean') {
+        const started = now();
+        const timed = (): void => void (own.took = now() - started);
+        const ran = run();
+        if (!thenable(ran)) timed();
+        else ran.then(timed, timed);
+        return ran;
+      }
+      if (attempt.kind !== 'break') return run();
+      const ran = owner.run(attempt, run);
+      if (own.took === undefined) return ran;
+      if (!thenable(ran)) return ran;
+      const after = seam.deadlineAfter(plan.deadline, own.took);
+      return new Promise((resolve, reject) => {
+        const timer = clock.setTimeout(() => {
+          attempt.hung = true;
+          // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
+          const limit = test.timeout ?? 0;
+          if (limit > 0 && limit < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+            const settled = (): void => {
+              delete own.stopped;
+              release(own);
+            };
+            own.stopped = Promise.resolve(ran).then(settled, settled);
+          }
+          reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
+        }, after);
+        ran.then(
+          (value) => {
+            clock.clearTimeout(timer);
+            resolve(value);
+          },
+          (error: unknown) => {
+            clock.clearTimeout(timer);
+            reject(error);
+          },
+        );
+      });
+    },
     /** Close the attempt: say how it ended, and leave a break's failure out of the case's result so the next attempt runs as the first did. */
     end(test: Task, { repeats }: { repeats: number }): void {
       const own = planned.get(test);
       const ended = board.attempt;
       board.attempt = undefined;
       if (own === undefined || ended === undefined) return;
+      release(own);
       const result = test.result;
       if (ended.kind === 'clean' || ended.kind === 'control') {
         const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;
@@ -171,6 +265,7 @@ function hooksOf(board: Board) {
         reached: ended.reached,
         failed,
         ...(skipped ? { skipped } : {}),
+        ...(ended.hung === true ? { hung: ended.hung } : {}),
         ...(error === undefined ? {} : { error }),
         ...(message === undefined ? {} : { message }),
         ...(stack === undefined ? {} : { stack }),

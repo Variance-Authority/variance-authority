@@ -103,21 +103,26 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     hung: () => hanging,
     seamed: () => seamed,
     judged: async (tests) => {
-      const ends = [...(await current.judged(tests))];
-      seamed = await current.seamed();
+      // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
+      const ends: Map<string, RepeatedEnd>[] = breaks.map(() => new Map());
+      const unsaid = (id: number): string[] => breaks[id]!.tests.filter((name) => tests.has(name) && !ends[id]!.has(name));
+      const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[], ids: readonly number[]): void =>
+        said.forEach((each, own) => each?.forEach((end, name) => ends[ids[own]!]!.set(name, end)));
       let passed = breaks.map((_, id) => id);
+      keep(await current.judged(tests), passed);
+      seamed = await current.seamed();
       for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
-        for (const own of stalled.breaks) if (ends[passed[own]!] === undefined) hanging.add(passed[own]!);
-        const again = passed.filter((id) => ends[id] === undefined && !hanging.has(id) && breaks[id]!.tests.some((name) => stalled.cases.has(name)));
+        for (const own of stalled.breaks) if (unsaid(passed[own]!).length > 0) hanging.add(passed[own]!);
+        const again = passed.filter((id) => !hanging.has(id) && unsaid(id).some((name) => stalled.cases.has(name)));
         if (again.length === 0) break;
         await current.stop();
-        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => breaks[id]!), policy, width);
+        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: unsaid(id).filter((name) => stalled.cases.has(name)) })), policy, width);
         if (idleFor !== undefined) current.idle(idleFor);
-        (await current.judged(tests)).forEach((each, own) => (ends[again[own]!] = each));
+        keep(await current.judged(tests), again);
         passed = again;
         stalled = await current.stalled();
       }
-      return ends;
+      return ends.map((each, id) => (each.size > 0 && unsaid(id).length === 0 ? each : undefined));
     },
   };
 }
@@ -251,7 +256,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   const said = (async () => {
     try {
       await mkdir(out, { recursive: true });
-      await writeFile(planFile, JSON.stringify({ ...plan, out }));
+      await writeFile(planFile, JSON.stringify({ ...plan, out, deadline: policy.deadline }));
       // Without a watcher the run has no quiet deadline and starts the rest of the split once it ends; the lines are read then all the same.
       const watcher = (() => {
         try {
@@ -302,14 +307,15 @@ async function linesIn(out: string): Promise<Line[]> {
 }
 
 /**
- * Each break's verdicts, test by test, or undefined when a run of its own must
- * judge it: some test it names has no attempt that says, as for a break reached
- * outside any attempt (as its module loads, in a hook, in a process the case
- * starts), one a clean attempt reached and its break attempt did not, a skipped
- * one, a case that failed clean or closed otherwise, or a run stopped at its
- * whole deadline. A break one test hung on hangs every test of it, as a run
- * of its own that ran to its deadline says, when the run went quiet under it
- * and nothing but the clean attempt ran before.
+ * Each break's verdicts, test by test, undefined for a break reached outside
+ * any attempt (as its module loads, in a hook, in a process the case starts),
+ * and without a test whose attempts do not say: one a clean attempt reached and
+ * its break attempt did not, a skipped one, a case that failed clean or closed
+ * otherwise, or a run stopped at its whole deadline. A break left without a test
+ * is judged by another pass when its case went quiet, else by a run of its own. A test whose break attempt the seam stopped at its case's
+ * deadline hung, and the break's other tests keep their verdicts. A break the
+ * run went quiet under, with nothing but the clean attempt run before, hangs
+ * every test of it, as a run of its own that ran to its deadline says.
  */
 function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
@@ -337,21 +343,26 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     const verdicts = new Map<string, RepeatedEnd>();
     for (const name of tests) {
       const own = clean.get(name);
-      if (!(own instanceof Set)) return undefined;
+      if (!(own instanceof Set)) continue;
       if (!own.has(id)) {
         // A fine break stands inside a region the test entered, where the clean attempt says it was not reached; a region's break is the record's, so a clean attempt that missed it disagrees with the record.
-        if (!fine.has(id)) return undefined;
+        if (!fine.has(id)) continue;
         verdicts.set(name, { verdict: 'notReached' });
         continue;
       }
       const end = ended.get(key(name, id));
       if (end === undefined) {
         // Begun and never ended: hung, when the run went quiet under it as a run of its own would, and no break ran before it.
-        if (begun.get(key(name, id)) !== 1 || !idled.has(name)) return undefined;
+        if (begun.get(key(name, id)) !== 1 || !idled.has(name)) continue;
         return new Map(tests.map((each): [string, RepeatedEnd] => [each, { verdict: 'hung' }]));
       }
       // The break attempt must take the path the clean ones took, and the case must close as it opened.
-      if (!end.reached || end.skipped === true || !same(own, control.get(name))) return undefined;
+      if (!end.reached || end.skipped === true || !same(own, control.get(name))) continue;
+      // Stopped by the seam at the deadline the case's clean attempt gives: this test hung, and the break's other tests keep what they say.
+      if (end.hung === true) {
+        verdicts.set(name, { verdict: 'hung' });
+        continue;
+      }
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       const run = { stopped: end.failed, entered: true, last, asked };
       const verdict = policy.verdict(run);

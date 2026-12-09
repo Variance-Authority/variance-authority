@@ -99,6 +99,21 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('names a break whose wait never settles hung in the shared run, at the deadline its case\'s own attempt gives, and judges the case\'s other breaks there too', async () => {
+    const answer = rowsOf(await proves('test/wait.case.ts', 'src/wait.ts'));
+
+    // A run of its own per hanging break would follow if the shared run had waited for the whole run's deadline and gone quiet.
+    expect(answer.slice(0, 7)).toEqual([
+      'test/wait.case.ts  in src/wait.ts  2 tests, 2 regions, 5 breaks in shared runs',
+      '',
+      '  src/wait.ts:2-4  function settle  returns nothing  verified: 0/1 proven; 1 hung',
+      '  src/wait.ts:3  function settle  call removed at column 3  verified: 0/1 proven; 1 hung',
+      '  src/wait.ts:3  function settle  `1` → `2` at column 20  verified: 0/1 proven; survived: waits for its timer',
+      '  src/wait.ts:5  function twice  returns nothing  verified: 1/1 proven: 1 at test/wait.case.ts:10',
+      '  src/wait.ts:5  function twice  `2` → `3` at column 55  verified: 1/1 proven: 1 at test/wait.case.ts:10',
+    ]);
+  }, 300_000);
+
   it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
     const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
 
