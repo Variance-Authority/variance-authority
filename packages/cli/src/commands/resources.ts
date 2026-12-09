@@ -63,10 +63,10 @@ export async function decoderFor(config: Config): Promise<PngDecoder | undefined
     return sharpDecoder;
   } catch (error) {
     if (choice === 'sharp') {
+      const { sharpLoadAdvice } = await import('@variance-authority/png-sharp/load-failure');
       throw new OperatorError(
         'config sets `decoder: "sharp"` and the native decoder could not be loaded: ' +
-          `${messageOf(error)}. Remove the key to fall back to pngjs automatically, or ` +
-          'install a sharp build for this platform.',
+          `${messageOf(error)}. ${sharpLoadAdvice()}, or remove the key to fall back to pngjs automatically.`,
         { cause: error },
       );
     }

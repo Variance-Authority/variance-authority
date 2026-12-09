@@ -13,7 +13,8 @@ import { messageOf } from '@variance-authority/raster';
  *
  * The encoder is libwebp through sharp, a native addon loaded on the first
  * accept and never by a run that accepts nothing. Where it cannot load, the
- * accept fails and names why: there is no slower encoder to fall back to.
+ * accept fails and names why, with the advice `sharpLoadAdvice` reads from the
+ * installed packages: there is no slower encoder to fall back to.
  */
 export async function keptRaster<R extends { readonly bytes?: string }>(raster: R): Promise<R> {
   if (raster.bytes === undefined) return raster;
@@ -21,10 +22,10 @@ export async function keptRaster<R extends { readonly bytes?: string }>(raster: 
   try {
     ({ keepImage } = await import('@variance-authority/png-sharp'));
   } catch (error) {
+    const { sharpLoadAdvice } = await import('@variance-authority/png-sharp/load-failure');
     throw new Error(
       'an accepted image is kept as a WebP encoded by sharp, and sharp did not load on this machine: ' +
-        `${messageOf(error)}. Install sharp's binary for this platform (see sharp's installation guide), ` +
-        'or accept on a machine that has it.',
+        `${messageOf(error)}. ${sharpLoadAdvice()}, or accept on a machine that has it.`,
       { cause: error },
     );
   }
