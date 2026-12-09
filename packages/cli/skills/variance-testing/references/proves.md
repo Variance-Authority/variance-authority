@@ -28,8 +28,8 @@ otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
 fine break gets no run of its own unless a shared run hung on it: it answers
-with the tests those runs judged, without the ones they could not, one they
-judged no test of says so, and
+with the tests those runs judged and counts each they could not as not
+judged, one they judged no test of says so, and
 under a runner without the seam a line under the rows counts the fine breaks
 not tried. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked

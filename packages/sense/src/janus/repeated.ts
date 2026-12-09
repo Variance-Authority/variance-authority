@@ -4,8 +4,8 @@
  * once with each break behind a switch (`switchedText`), its cases are split
  * across as many runs as breaks go at once, and the runner's seam repeats each
  * case once per break its clean attempt reached, that switch on alone, then
- * clean again. A break the attempts cannot judge is left for a run of its own,
- * as `judge` says. The first run goes alone until its seam says what it
+ * clean again. Each break answers with the tests its attempts judged, as
+ * `judge` says, and the caller says which break a run of its own judges. The first run goes alone until its seam says what it
  * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
  */
 
@@ -312,7 +312,8 @@ async function linesIn(out: string): Promise<Line[]> {
  * and without a test whose attempts do not say: one a clean attempt reached and
  * its break attempt did not, a skipped one, a case that failed clean or closed
  * otherwise, or a run stopped at its whole deadline. A break left without a test
- * is judged by another pass when its case went quiet, else by a run of its own. A test whose break attempt the seam stopped at its case's
+ * is judged by another pass when its case went quiet, and the caller says
+ * whether a run of its own judges it. A test whose break attempt the seam stopped at its case's
  * deadline hung, and the break's other tests keep their verdicts. A break the
  * run went quiet under, with nothing but the clean attempt run before, hangs
  * every test of it, as a run of its own that ran to its deadline says.

@@ -324,11 +324,13 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
     const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
-    // A break a run of its own follows waits for every judged test, which that run judges; any other answers with the tests the shared runs judged, and one they could not gives it no verdict.
+    // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
     const concluded = toRun.map(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
-      if (ends === undefined || (own(row, at) && [...reuse.needed[id]!].some((each) => judged.has(each) && !ends.has(each)))) return false;
-      conclude(id, row, ends);
+      if (ends === undefined) return false;
+      const unsaid = [...reuse.needed[id]!].filter((each) => judged.has(each) && !ends.has(each));
+      if (unsaid.length > 0 && own(row, at)) return false;
+      conclude(id, row, [...ends, ...unsaid.map((each): [string, RepeatedEnd] => [each, { verdict: 'unjudged' }])]);
       repeated += 1;
       return true;
     });
