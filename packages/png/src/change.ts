@@ -321,7 +321,7 @@ function marksFor(
 
   for (const span of removed) {
     const indices = sheet.flatMap((row, index) =>
-      row.before >= span.from && row.before < span.to ? [index] : [],
+      row.after < 0 && row.before >= span.from && row.before < span.to ? [index] : [],
     );
     // A band of one colour is content too: it is not spacing, which `spaced` took out.
     add('before', indices, inkOf(indices.map((index) => [was, sheet[index]!.before] as const)) ?? [0, width]);

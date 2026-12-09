@@ -93,4 +93,47 @@ describe('the picture of a block replaced in place', () => {
     for (const y of [10, 29]) expect([red(sheet.before(30, y)), dark(sheet.after(30, y))]).toEqual([true, true]);
     for (const y of [31, 45]) expect(filler).toContain(sheet.before(30, y));
   });
+
+  it('keeps rows inserted above content the verdict calls unchanged opposite filler', () => {
+    // A banner of 30 black rows lands above a card whose right half re-renders
+    // one level off white: under what the policy forgives.
+    const tail = 30;
+    const page = (height: number, row: (y: number) => readonly number[] | ((x: number) => readonly number[])) => {
+      const png = new PNG({ width: 40, height });
+      for (let y = 0; y < height; y += 1) {
+        const paint = row(y);
+        for (let x = 0; x < 40; x += 1) png.data.set(typeof paint === 'function' ? paint(x) : paint, (y * 40 + x) * 4);
+      }
+      return PNG.sync.write(png);
+    };
+    const card = (right: readonly number[]) => (x: number) => (x < 20 ? GREY : right);
+    const before = page(10 + 20 + tail, (y) => (y < 10 ? shade(y) : y < 30 ? card(WHITE) : shade(y - 20)));
+    const after = page(10 + 30 + 20 + tail, (y) =>
+      y < 10 ? shade(y) : y < 40 ? BLACK : y < 60 ? card([254, 254, 254, 255]) : shade(y - 50),
+    );
+    const sheet = sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
+
+    for (const y of [11, 25, 39]) expect(filler).toContain(sheet.before(30, y));
+    expect(filler).not.toContain(sheet.before(30, 45));
+  });
+
+  it('keeps rows inserted above a section that was only edited opposite filler', () => {
+    // A block of 20 black rows lands above a section of 40 rows whose right
+    // edge turned red: an insertion and an edit, not a section redrawn.
+    const before = new PNG({ width: 40, height: 80 });
+    const after = new PNG({ width: 40, height: 100 });
+    for (let y = 0; y < 100; y += 1) {
+      for (let x = 0; x < 40; x += 1) {
+        if (y < 80) before.data.set(shade(y), (y * 40 + x) * 4);
+        const row = y < 10 ? y : y < 30 ? -1 : y - 20;
+        const paint = row < 0 ? BLACK : row >= 10 && row < 50 && x >= 36 ? RED : shade(row);
+        after.data.set(paint, (y * 40 + x) * 4);
+      }
+    }
+    const [was, now] = [PNG.sync.write(before), PNG.sync.write(after)];
+    const sheet = sheetOf(changeImages(PNG.sync.read(was), PNG.sync.read(now), regionsOf(was, now)).change);
+
+    for (const y of [11, 20, 29]) expect(filler).toContain(sheet.before(20, y));
+    expect(filler).not.toContain(sheet.before(20, 35));
+  });
 });

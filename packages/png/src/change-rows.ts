@@ -61,7 +61,7 @@ export function sheetRows(
       if (y < window.bottom) out.push({ before: y < beforeHeight ? y : -1, after: y < afterHeight ? y : -1, canvas: y });
       continue;
     }
-    const band = rewrittenAt(rows, y);
+    const band = y < window.bottom ? rows.rewritten.find((found) => found.after.from === y) : undefined;
     if (band !== undefined) {
       const old = band.before.to - band.before.from;
       const now = band.after.to - band.after.from;
@@ -93,19 +93,4 @@ export function sheetRows(
     out.push(gap === undefined ? { before, after: y, canvas: y } : { before, after: y, canvas: y, gap });
   }
   return out;
-}
-
-/**
- * The band paired from its bottom whose after rows start at `y`, while the
- * rows that pairing set are still paired so: a later pass may have paired them
- * anew, and then the band is drawn as the pairing now stands.
- */
-function rewrittenAt(rows: PairedRows, y: number): PairedRows['rewritten'][number] | undefined {
-  const band = rows.rewritten.find((found) => found.after.from === y);
-  if (band === undefined) return undefined;
-  const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
-  for (let at = 1; at <= paired; at += 1) {
-    if (rows.source[band.after.to - at] !== band.before.to - at) return undefined;
-  }
-  return band;
 }

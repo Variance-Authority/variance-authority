@@ -8,6 +8,28 @@ import { regrouped } from './straddle.js';
  * at the move of the rows around it when that leaves less differing under
  * `threshold`, the policy's whose verdict it serves. `costs` is kept true for the rows paired anew.
  */
+/** The pixels of a before row and an after row that differ by more than `threshold` forgives. */
+export function forgivenOf(
+  was: Uint32Array,
+  now: Uint32Array,
+  width: number,
+  threshold: number,
+): (beforeRow: number, afterRow: number) => number {
+  const before = new Uint8Array(was.buffer, was.byteOffset, was.byteLength);
+  const after = new Uint8Array(now.buffer, now.byteOffset, now.byteLength);
+  const limit = limitOf(threshold);
+  return (beforeRow, afterRow) => {
+    const first = before.subarray(beforeRow * width * 4, (beforeRow + 1) * width * 4);
+    const second = after.subarray(afterRow * width * 4, (afterRow + 1) * width * 4);
+    let count = 0;
+    for (let x = 0; x < width; x += 1) {
+      if (was[beforeRow * width + x] === now[afterRow * width + x]) continue;
+      if (Math.abs(colorDelta(first, second, x * 4, (afterRow * width + x) * 4)) > limit) count += 1;
+    }
+    return count;
+  };
+}
+
 export function inPlace(
   rows: PairedRows,
   was: Uint32Array,
@@ -20,19 +42,7 @@ export function inPlace(
   const { source } = rows;
   const height = source.length;
   const moveOf = (y: number): number => y - source[y]!;
-  const before = new Uint8Array(was.buffer, was.byteOffset, was.byteLength);
-  const after = new Uint8Array(now.buffer, now.byteOffset, now.byteLength);
-  const limit = limitOf(threshold);
-  const forgiven = (beforeRow: number, afterRow: number): number => {
-    const first = before.subarray(beforeRow * width * 4, (beforeRow + 1) * width * 4);
-    const second = after.subarray(afterRow * width * 4, (afterRow + 1) * width * 4);
-    let count = 0;
-    for (let x = 0; x < width; x += 1) {
-      if (was[beforeRow * width + x] === now[afterRow * width + x]) continue;
-      if (Math.abs(colorDelta(first, second, x * 4, (afterRow * width + x) * 4)) > limit) count += 1;
-    }
-    return count;
-  };
+  const forgiven = forgivenOf(was, now, width, threshold);
 
   // The paired rows in runs of one move; an unpaired row breaks none.
   const runs: Run[] = [];
