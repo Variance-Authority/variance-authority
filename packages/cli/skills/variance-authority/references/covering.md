@@ -584,7 +584,16 @@ The candidates no case handed are:
 Each candidate is put to the function's guards on its parameters:
 - a condition (`if (s)`, `!s`, `&&`);
 - `??` and `?.`;
-- a comparison with a literal, of the value, its `typeof` or its `.length`.
+- a comparison with a literal, of the value, its `typeof` or its `.length`;
+- a member read of a path, which throws on `undefined` and `null`.
+
+A path is the property or element one level below a parameter that a guard
+tests, such as `o.constructor` or `key[1]`, or that a local holds when it is
+never written, as `const ctor = o.constructor` holds it. It is listed under the
+parameter, with the classes the stories noted at it, and it is read from what
+the function was handed, as an own data property up the prototype chain, so no
+getter or proxy trap runs for it. A path no story could read that way is listed
+as one no story noted.
 
 A candidate a guard sends where no handed value went is listed first, with
 that guard and its line. A falsy candidate that
