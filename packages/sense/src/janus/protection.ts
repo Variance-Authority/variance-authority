@@ -394,7 +394,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
 /**
  * What the canary says: the file the most judged tests entered is made to
  * throw first thing in each function around a region of it a planned break
- * stands in, and every judged test of it that stops on that vouches for the
+ * stands in, or as it loads where no function holds the region, and every judged test of it that stops on that vouches for the
  * record. A canary that could not start, that no process read, or that was
  * still running at its deadline, or a run where a test survived the throw or
  * left no record of its end, says nothing either way: the breaks run, and why it said nothing is returned for the

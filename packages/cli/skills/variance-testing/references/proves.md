@@ -49,8 +49,9 @@ record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before the breaks that get a run of their
 own, one run serves the file the
-most of those tests entered with a throw first thing in each function a break
-is planned in, so each test fails inside its own run. A test that still passes,
+most of those tests entered with a throw first thing in the function around each region a break
+is planned in, or in the module where no function holds the region, so each
+test fails inside its own run. A test that still passes,
 because it expects a throw or the code it calls catches one, leaves the canary
 saying nothing: no survivor is vouched for, and every break is judged all the
 same. So does a canary run that could not start, that no process read, or that

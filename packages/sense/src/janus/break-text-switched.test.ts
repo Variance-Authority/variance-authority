@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseSync } from 'oxc-parser';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import type { Block } from '../instrument/index.js';
 import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
@@ -162,5 +163,13 @@ describe('enteredThrows', () => {
     const made = enteredThrows('mode.js', source, blocksOf(source, 'mode.js'), top, 'canary');
 
     expect([top.length, made.split('\n')]).toEqual([2, [`'use strict'; throw new Error("canary");`, ...source.split('\n').slice(1)]]);
+  });
+
+  it('throws first thing in the module after its hashbang line, where no function holds a region, and the text still parses', () => {
+    const source = ['#!/usr/bin/env node', 'export let mode = 0;', 'if (globalThis.wide) mode = 1;', ''].join('\n');
+    const top = planned(source, 'mode.js').filter(({ kind }) => kind === 'branch');
+    const made = enteredThrows('mode.js', source, blocksOf(source, 'mode.js'), top, 'canary');
+
+    expect([parseSync('mode.js', made).errors, made.split('\n')]).toEqual([[], ['#!/usr/bin/env node', 'throw new Error("canary"); export let mode = 0;', ...source.split('\n').slice(2)]]);
   });
 });

@@ -180,7 +180,7 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
-  it('plans no break in a region at a module\'s top level, which runs as the module loads, so the canary has a function to throw in for every break', async () => {
+  it('plans no break in a region at the top level of a module the test file imports as it loads, which counts as loaded', async () => {
     const answer = rowsOf(await proves('test/flag.case.ts', 'src/flag.ts'));
 
     expect(answer.filter((line) => line.startsWith('  src/flag.ts:'))).toEqual([

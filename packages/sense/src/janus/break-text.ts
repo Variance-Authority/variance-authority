@@ -5,7 +5,8 @@
  * handler is skipped. Or the file with many breaks, those and the fine breaks
  * of `fine-break.ts`, each behind a switch that turns it on, for a run that
  * repeats a case once per break. Or the canary's file, made to throw first
- * thing in each function around a planned region.
+ * thing in each function around a planned region, or the module as it loads
+ * where no function holds one.
  */
 
 import { parseSync } from 'oxc-parser';
@@ -46,21 +47,26 @@ export function functionAt(program: unknown, start: number, end: number): { read
  * Where the body of that function begins, and whether it is a block, so
  * what lies before the body, its parameters and an arrow, stays as written.
  */
-function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
+function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; statements: readonly Statement[] } | undefined {
   const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly Statement[] } | undefined;
   if (body === undefined) return undefined;
   const block = body.type === 'BlockStatement';
-  const directives = prologueEnd(block ? body.body ?? [] : []);
-  return { start: body.start, block, ...(directives === undefined ? {} : { directives }) };
+  return { start: body.start, block, statements: block ? body.body ?? [] : [] };
 }
 
 type Statement = { readonly directive?: unknown; readonly end: number };
 
-/** Where the directives before `statements` end, undefined when there are none. */
-function prologueEnd(statements: readonly Statement[]): number | undefined {
+/**
+ * What runs `statement` first among `statements`, which open at `opening`:
+ * after their directives, or at the opening, written there as `open`.
+ */
+function firstStatement(statements: readonly Statement[], opening: number, statement: string, open: string): Insertion {
   // A directive, such as `'use strict'`, is one only before every other statement.
   const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
-  return (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1)?.end;
+  const directives = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1)?.end;
+  const at = directives ?? opening;
+  // A directive written without a semicolon ends at the `;` set before the statement.
+  return { at, text: directives === undefined ? open : `; ${statement}`, side: 'point', start: at, end: at };
 }
 
 /** What `found` answers for the first node of the parsed program it answers for, depth first. */
@@ -221,9 +227,10 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
   const inserted = [...nearest.values()].flatMap((fn) => {
     if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, throws, `(() => { ${throws} })(), `);
     // No function holds a region a case entered by loading its module in its own run: the module throws as it loads, after its directives.
-    const directives = prologueEnd((program as { body: readonly Statement[] }).body);
-    const at = directives ?? 0;
-    return [{ at, text: directives === undefined ? `${throws} ` : `; ${throws}`, side: 'point', start: at, end: at } as const];
+    const { body, hashbang } = program as { body: readonly Statement[]; hashbang?: { end: number } | null };
+    // A hashbang is a comment to the end of its line, so the module opens on the next one.
+    const opening = hashbang ? source.indexOf('\n', hashbang.end) + 1 : 0;
+    return [firstStatement(body, opening, throws, `${throws} `)];
   });
   return applied(source, inserted);
 }
@@ -237,9 +244,7 @@ function atEntry(program: unknown, start: number, end: number, statement: string
   // A function of the cut has a body by construction.
   const body = bodyOf(program, start, end)!;
   if (!body.block) return around(body.start, end, `(${expression}(`, '))');
-  // A directive written without a semicolon ends at the `;` set before the statement.
-  const at = body.directives ?? body.start + 1;
-  return [{ at, text: body.directives === undefined ? ` ${statement}` : `; ${statement}`, side: 'point', start: at, end: at }];
+  return [firstStatement(body.statements, body.start + 1, statement, ` ${statement}`)];
 }
 
 /** Where one break's switch goes, or why it cannot go in. */
