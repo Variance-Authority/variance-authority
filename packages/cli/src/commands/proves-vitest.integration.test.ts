@@ -189,6 +189,30 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('reads a break proven when the asked test file judges it with a plain throw of its own, not an assertion library\'s', async () => {
+    const answer = rowsOf(await proves('test/judged.case.ts', 'src/judged.ts'));
+
+    expect(answer.slice(2, 4)).toEqual([
+      '  src/judged.ts:1  function judged  returns nothing  verified: 1/1 proven: 1 at test/judged.case.ts:8',
+      '  src/judged.ts:1  function judged  `1` → `2` at column 56  verified: 1/1 proven: 1 at test/judged.case.ts:8',
+    ]);
+  }, 300_000);
+
+  it('reads a break noticed by code when a source file the asked one hands its result to crashes on it', async () => {
+    const answer = rowsOf(await proves('test/handed.case.ts', 'src/made.ts'));
+
+    expect(answer.slice(2, 4)).toEqual([
+      '  src/made.ts:1  function made  returns nothing  verified: 0/1 proven; 1 noticed by code: 1 at src/read.ts:1',
+      '  src/made.ts:1  function made  property `n` removed at column 50  verified: 1/1 proven: 1 at test/handed.case.ts:7',
+    ]);
+  }, 300_000);
+
+  it('reads a break noticed by code when it sends the source into a probed file the case loaded but never entered, and that file throws', async () => {
+    const answer = rowsOf(await proves('test/kept.case.ts', 'src/kept.ts'));
+
+    expect(answer).toContain('  src/kept.ts:3  function kept  condition negated at column 50  verified: 0/1 proven; 1 noticed by code: 1 at src/guard.ts:1');
+  }, 300_000);
+
   it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
 

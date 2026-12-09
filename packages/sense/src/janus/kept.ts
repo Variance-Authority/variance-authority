@@ -21,8 +21,8 @@ import type { TestRead } from './extreme.js';
 import type { ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
-/** Bumped when what a kept file holds changes shape, so an older one is read as none. */
-const VERSION = 1;
+/** Bumped when what a kept file holds changes shape, or a verdict it keeps would now be read otherwise, so an older one is read as none. */
+const VERSION = 2;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {
@@ -49,7 +49,7 @@ export interface KeptAsk {
   readonly file: string;
   readonly command: readonly string[];
   readonly cwd: string;
-  readonly policy: Pick<ExtremePolicy, 'breaks' | 'fine'>;
+  readonly policy: Pick<ExtremePolicy, 'breaks' | 'fine' | 'deadline' | 'attempt'>;
 }
 
 /** The verdicts an earlier ask of `ask` kept for `tests`, each answering only while what its test read holds. */
@@ -102,9 +102,9 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 
-/** One file per ask, apart for each probe recipe, since a recipe cuts its own regions and its runs record under its own identity. */
+/** One file per ask, apart for each probe recipe and each deadline a break has, since a verdict judged under one deadline is not another's, and since a recipe cuts its own regions and its runs record under its own identity. */
 function storePath({ root, file, command, cwd, policy }: KeptAsk): string {
-  const key = [VERSION, instrumentationId('presence'), instrumentationId('entries'), instrumentationId('loads'), file, command, cwd, policy.breaks, policy.fine];
+  const key = [VERSION, instrumentationId('presence'), instrumentationId('entries'), instrumentationId('loads'), file, command, cwd, policy.breaks, policy.fine, policy.deadline, policy.attempt];
   return join(cacheRootFor(root), 'proves', `${digestString(JSON.stringify(key)).replaceAll(':', '-')}.json`);
 }
 

@@ -83,10 +83,14 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Proven` is a test that failed at an assertion in the asked test file: an
-assertion read what the break changed. `Noticed by code` is a test that failed
-anywhere else, as the source crashing on what the break gave or an assertion in
-a helper: the break was felt, but no assertion of the file names it. `Failed
+the assertion. `Proven` is a test that failed on its own side, whatever its
+error is called: in the asked test file, in a helper the record does not
+probe, or in a library alone, as a property runner that throws a plain `Error`
+when its check fails. A check read what the break changed. `Noticed by code` is
+a test that failed in a file the record probes, as the source crashing on what
+the break gave, the asked file or one it hands its result to: the break was
+felt, but no check names it. A helper the record probes reads so too, since
+the record cannot tell it from source. `Failed
 with no error named` is a test that failed where its runner named no error,
 as a process exit or any failure under Jest and Playwright, which hand over
 none: nothing says what stopped it, so no row reads proven there. After each
@@ -98,11 +102,13 @@ the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
 judged` is a run that left no record of how the test ended. `Hung` is a break
-that kept the test going past its deadline, five times as long as with nothing
-broken and at least two seconds, so it was stopped after it read the broken
-file: neither a pass nor a failure. The deadline scales from the whole unbroken
-run, or, where the test repeats in a run its file's tests share, from its own
-attempt with nothing broken. `not broken` names why a region was left alone: its source
+that kept the test going past its deadline, so it was stopped after it read
+the broken file: neither a pass nor a failure. Where the test repeats in a run
+its file's tests share, the deadline is three times its own attempt with
+nothing broken and at least a quarter of a second, so a test of one second may
+take two under a break but not five; in a run of its own, and for a break that
+never yields to the runner in a shared run, it is five times the whole unbroken
+run and at least two seconds. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a

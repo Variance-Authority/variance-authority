@@ -159,6 +159,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)), (last) => policy.predicted(last) !== undefined);
   if ('refused' in asked) return asked;
   const { left } = asked;
+  // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
+  const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
+  const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
   const uncounted = new Set<string>();
@@ -307,7 +310,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), policy, CONCURRENCY);
+    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
     const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
     if ('refused' in unbroken) return unbroken;
@@ -366,7 +369,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
-          const verdict = policy.verdict(end);
+          const verdict = judging.verdict(end);
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
