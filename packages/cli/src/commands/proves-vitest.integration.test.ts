@@ -42,11 +42,11 @@ afterAll(async () => {
   await rm(cache, { recursive: true, force: true });
 });
 
-/** What `variance proves` prints for `file` and `source`, run by Vitest on that file alone, the file asked as `spelt`. */
-async function proves(file: string, source: string, spelt = `${fixture}/${file}`): Promise<string[]> {
+/** What `variance proves` prints for `file` and `source`, or every file its tests entered where `source` is undefined, run by Vitest on that file alone, the file asked as `spelt`. */
+async function proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`): Promise<string[]> {
   let out = '';
   const code = await runProves(
-    { command: 'proves', file: spelt, source: `${fixture}/${source}`, run: [...vitest, `${fixture}/${file}`] },
+    { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...vitest, `${fixture}/${file}`] },
     { out: (text) => { out += text; } },
     repository,
   );
@@ -119,6 +119,28 @@ describe('variance proves under Vitest', () => {
 
     expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  verified: 0/1 proven; survived: remembers its first call and doubles without reading it');
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 2 runs');
+    // The canary throws where the case enters the file, inside the case's own run, which stops it: its survivor is vouched for.
+    expect(answer.filter((line) => line.startsWith('The canary'))).toEqual([]);
+  }, 300_000);
+
+  it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
+    const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
+
+    expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping.');
+    // It says nothing, and the break is judged all the same.
+    expect(answer.join('\n')).toContain('  src/caught.ts:1-3  function parsed  returns nothing  verified: 1/1 proven');
+  }, 300_000);
+
+  it('vouches for no survivor when a case catches what a file it entered throws, though the file the most cases entered is another', async () => {
+    const answer = rowsOf(await proves('test/apart.case.ts', undefined));
+
+    expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/apart.ts, src/caught.ts made to throw where they entered them, apart > reads a number, falling back when the read throws still ended without stopping.');
+  }, 300_000);
+
+  it('judges the breaks of a case that asserts the code it calls throws, rather than refusing them', async () => {
+    const answer = rowsOf(await proves('test/checked.case.ts', 'src/checked.ts'));
+
+    expect(answer.join('\n')).toContain('  src/checked.ts:1-4  function checked  returns nothing  verified: 1/1 proven');
   }, 300_000);
 
   it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {
@@ -161,6 +183,15 @@ describe('variance proves under Vitest', () => {
       '  src/fine.ts:3  function admit  `&&` → `||` at column 80  verified: 0/1 proven; survived: admits a cheap call',
       '  src/fine.ts:4  function later  returns nothing  verified: 1/1 proven: 1 at test/fine.case.ts:16',
       '  src/fine.ts:4  function later  `&&` → `||` at column 101  not broken: its right side awaits or yields, which a switch cannot hold back',
+    ]);
+  }, 300_000);
+
+  it('plans no break in a region at the top level of a module the test file imports as it loads, which counts as loaded', async () => {
+    const answer = rowsOf(await proves('test/flag.case.ts', 'src/flag.ts'));
+
+    expect(answer.filter((line) => line.startsWith('  src/flag.ts:'))).toEqual([
+      '  src/flag.ts:5  function doubled  returns nothing  verified: 1/1 proven: 1 at test/flag.case.ts:7',
+      '  src/flag.ts:5  function doubled  `2` → `3` at column 49  verified: 1/1 proven: 1 at test/flag.case.ts:7',
     ]);
   }, 300_000);
 

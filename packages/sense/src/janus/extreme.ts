@@ -279,6 +279,8 @@ export interface Cut {
   readonly source: string;
   /** Each row the cut makes at the file's own lines, beside the block it was made from and its {@link regionKey}. */
   readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly key: string }[];
+  /** Every block the cut made, by its ordinal, so a block's `owner` is read rather than rebuilt from overlapping spans. */
+  readonly blocks: ReadonlyMap<number, Block>;
 }
 
 export async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | undefined> {
@@ -292,7 +294,7 @@ export async function cutOf(root: string, file: string, mode: WalkMode): Promise
     const block = blocks.get(row.ordinal);
     return block === undefined ? [] : [{ row, block, key: regionKey(row) }];
   });
-  return { path, source, rows };
+  return { path, source, rows, blocks };
 }
 
 /** One break of a region: the file's text with it made, or why it cannot be made. */

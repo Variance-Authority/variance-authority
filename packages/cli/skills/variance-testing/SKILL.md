@@ -454,10 +454,14 @@ variance proves --file src/permissions.test.ts -- <command>...
    `--name <name>` asks one test of the file, and `--source <path>` breaks
    only the regions of one source file; the two compose.
 2. Read the canary first. Before the breaks that get a run of their own, one
-   run makes the file most of the tests entered throw, and a test that still
-   passes refuses the ask: no break it survives could say anything. `The canary said nothing, so no survivor is
-   vouched for` under the rows means no survivor is evidence yet: fix what it
-   names and ask again.
+   run makes the function around each region a break is planned in throw
+   first thing, or the module as it loads where no function holds the
+   region, so each test that entered one fails. `The canary said nothing, so no survivor is
+   vouched for` under the rows names why after it: a test still passed,
+   because it expects a throw or the code it calls catches one, or the run
+   could not start, ran past its deadline, had none of its files read, or left no
+   record of how a test ended. Every break is judged all the same, and no
+   survivor is evidence yet.
 3. Count only `survived` as findings: a test that passed with the region
    broken. `Proven` is a test that failed on its own side: the asked file, a
    helper the record does not probe, or a library such as a property runner,
