@@ -124,7 +124,7 @@ describe('variance proves under Vitest', () => {
   it('names a break whose wait outlasts the runner\'s limit and then settles hung in the shared run, and fails none of its case\'s later attempts when it settles', async () => {
     const answer = rowsOf(await proves('test/pace.case.ts', 'src/pace.ts'));
 
-    // Negated, the condition waits 600 ms, past the case's 500 ms limit: settling then, it would fail the attempt running at the time, the branch's skip here, had the limit not been ended as it stopped.
+    // Negated, the condition waits 600 ms, past the case's 500 ms limit: settling then, it would fail whichever later attempt was running, had the limit not been ended as it stopped.
     expect(answer.slice(0, 10)).toEqual([
       'test/pace.case.ts  in src/pace.ts  1 test, 2 regions, 8 breaks in shared runs',
       '',

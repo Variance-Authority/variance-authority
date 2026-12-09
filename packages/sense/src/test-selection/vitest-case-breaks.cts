@@ -266,7 +266,7 @@ function hooksOf(board: Board) {
       return new Promise((resolve, reject) => {
         const timer = clock.setTimeout(() => {
           attempt.hung = true;
-          // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
+          // Ended now, the runner's limit on the stopped attempt aborts the test's signal, shared by every attempt, before the next one starts: firing later, it would fail the attempt running then. An attempt that would have settled before its limit now leaves the signal aborted too.
           if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
             const waits = limit.end === undefined && limit.ms > after;
             const settled = (): void => {
@@ -276,7 +276,7 @@ function hooksOf(board: Board) {
               release(own);
             };
             own.stopped = Promise.resolve(ran).then(settled, settled);
-            // Ended now, the limit aborts the signal on the stopped attempt, which settles it.
+            // Aborted, the signal settles the stopped attempt.
             limit.end?.();
             // The limit started with the attempt: until it fires the run writes nothing, and says so, so a run waiting it out is not read as quiet.
             if (waits) write({ name: own.name, waits: limit.ms - after });
