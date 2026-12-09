@@ -16,7 +16,7 @@ file per question to [`artifacts/`](artifacts), all of which are committed:
 | [`orientation.txt`](artifacts/orientation.txt) | `variance ask discover --to src/pricing/policy.ts --text coupon --except-path '\.test\.ts$'` | Which code reaches the pricing policy and handles coupons, outside the tests? |
 | [`change.txt`](artifacts/change.txt) | `variance covering --since HEAD` | Which tests does an edit to `applyDiscount` reach? |
 | [`execution.txt`](artifacts/execution.txt) | `variance story --name <test> --compare outcome` | The coupon test passed, then failed after a coupon's minimum moved: what ran differently? |
-| [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent --files src/pricing/apply-discount.ts:21` | Is another worktree already changing the line the shop plans to edit? |
+| [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent --files <path>:<line>` | Is another worktree already changing the line of `applyDiscount` the shop plans to edit? |
 
 The one rewrite is a path: an absolute path into `.work/` names the machine
 that ran it, so it is printed relative to the shop. Three lines carry the time of
