@@ -183,7 +183,7 @@ describe('repeatedRun', () => {
     expect((await judged(false))?.get('one')?.verdict).toBe('failed');
   });
 
-  it('answers a fine break with the verdicts of the tests the runs judged when another test of it failed after its closing attempt, where a region break is left to a run of its own', async () => {
+  it('gives a break the verdicts of the tests the runs judged when another test of it failed after its closing attempt, fine or region alike, leaving the caller to say which waits for a run of its own', async () => {
     const [region] = breaks();
     const fine = { ...region!, span: fineSites('src.js', SOURCE, region!.span, [region!.span])[0]!, operator: 'bumped' as const };
     const judged = async (each: NonNullable<typeof region> | typeof fine) => {
@@ -202,7 +202,7 @@ describe('repeatedRun', () => {
       return ends[0] === undefined ? undefined : Object.fromEntries([...ends[0]].map(([name, end]) => [name, end.verdict]));
     };
 
-    expect([await judged(fine), await judged(region!)]).toEqual([{ one: 'failed' }, undefined]);
+    expect([await judged(fine), await judged(region!)]).toEqual([{ one: 'failed' }, { one: 'failed' }]);
   });
 
   it('hands the seam the policy\'s deadline, and calls hung the test whose break attempt the seam stopped at it, while another test of the break keeps its verdict', async () => {

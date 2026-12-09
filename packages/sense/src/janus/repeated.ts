@@ -50,10 +50,8 @@ export interface RepeatedEnd {
  * The run going: `idle` sets how long it may go without a case ending before
  * it is stopped, `stop` stops it and settles once it has ended however it
  * ended, and `judged` waits for it to end and gives
- * each break's verdicts for the tests named, undefined for a break a run of its
- * own must judge, and `hung` which of those a run went quiet under. A fine
- * break that did not hang gets no run of its own: it answers with the tests
- * the runs judged, without the ones they could not.
+ * each break's verdicts for the tests named that said one under it, undefined
+ * for a break none did, and `hung` which breaks a run went quiet under.
  */
 export interface Repeating {
   idle(milliseconds: number): void;
@@ -124,9 +122,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
         passed = again;
         stalled = await current.stalled();
       }
-      // A break a run of its own follows waits for every test, which that run judges; a fine break that did not hang gets none, so the tests the runs judged answer it and one they could not gives it no verdict.
-      const own = (id: number): boolean => !('switched' in breaks[id]!.span) || hanging.has(id);
-      return ends.map((each, id) => (each.size > 0 && (unsaid(id).length === 0 || !own(id)) ? each : undefined));
+      return ends.map((each) => (each.size > 0 ? each : undefined));
     },
   };
 }
