@@ -3,7 +3,8 @@ import type { DiffRegion } from '@variance-authority/core/attribute';
 import { DEFAULT_POLICY, type DiffPolicy, type RowSpan } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows, type PairedRows } from './align.js';
 import { blankColumns, inked, inkOf, spacingRow, texted } from './change-ink.js';
-import { composeSheet, drawWindow, type ChangeLabels, type Gap, type Mark, type Moved, type SheetRow } from './change-draw.js';
+import { composeSheet, drawWindow, type ChangeLabels, type Gap, type Mark, type Moved } from './change-draw.js';
+import { MAX_ROWS, ROUNDING_ROWS, sheetRows, type PlannedRow, type Window } from './change-rows.js';
 import { differencePixels, type DecodedImage } from './mask.js';
 
 /**
@@ -45,8 +46,6 @@ const CONTEXT_ROWS = 32;
 const CONTEXT_COLUMNS = 48;
 /** The narrowest crop, wide enough for a short sentence of body text. */
 const MIN_WIDTH = 320;
-/** The tallest sheet; an inserted section keeps its top, which is where it starts. */
-const MAX_ROWS = 400;
 /** Cuts per picture. A reviewer reads the largest few and the sentence counts the rest. */
 const MAX_WINDOWS = 3;
 /** How far an outline moves out to find a blank row to run along. */
@@ -57,24 +56,8 @@ const SNAP_COLUMNS = 96;
 const SNAP_LINE = 40;
 /** Blank rows kept between a cut's first or last line and its edge. */
 const LINE_MARGIN = 8;
-/**
- * Rows a gap may grow or shrink by and still be rounding: content moved by a
- * fraction of a pixel lands each gap under it a row taller or shorter. A gap
- * that changed by more is spacing that changed, and gets a window and a mark.
- */
-const ROUNDING_ROWS = 1;
 /** Two outlines closer than this, in rows and columns, are one. */
 const MERGE_DISTANCE = 16;
-
-interface Window {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  weight: number;
-  /** Whether anything in it changed, rather than a gap only growing or shrinking. */
-  changed: boolean;
-}
 
 /**
  * The difference image and the cuts of it, from one alignment.
@@ -139,7 +122,7 @@ export function changeImages(
 
   const planned = windows.map((found) => {
     const window = between(found, rows, was, now);
-    const sheet = sheetRows(window, rows, spaced, was.height, now.height);
+    const sheet = sheetRows(window, rows, spaced, was, now);
     const ink = inkOf([
       ...sheet.filter((row) => row.before >= 0).map((row) => [was, row.before] as const),
       ...sheet.filter((row) => row.after >= 0).map((row) => [now, row.after] as const),
@@ -281,54 +264,6 @@ function windowsFor(
     .map((kept) => ({ ...kept, bottom: Math.min(kept.bottom, kept.top + MAX_ROWS) }));
 }
 
-/** A sheet row, with the canvas row it stands for: the after row when aligned, `-1` for a removed one. */
-interface PlannedRow extends SheetRow {
-  readonly canvas: number;
-  /** A row a gap grew by, or the row a gap that shrank now ends on. */
-  readonly gap?: 'grew' | 'shrank';
-}
-
-/**
- * The rows of one cut, top to bottom: each after row beside the before row it
- * shows, and each removed before row, at its seam, beside nothing. Without an
- * alignment the two are read position by position.
- */
-function sheetRows(
-  window: Window,
-  rows: PairedRows | undefined,
-  spaced: (span: RowSpan & { readonly at: number }) => boolean,
-  beforeHeight: number,
-  afterHeight: number,
-): PlannedRow[] {
-  const out: PlannedRow[] = [];
-  for (let y = window.top; y <= window.bottom && out.length < MAX_ROWS; y += 1) {
-    if (rows === undefined) {
-      if (y < window.bottom) out.push({ before: y < beforeHeight ? y : -1, after: y < afterHeight ? y : -1, canvas: y });
-      continue;
-    }
-    let shrank = false;
-    for (const span of rows.removed) {
-      if (span.at !== y) continue;
-      if (spaced(span)) {
-        shrank ||= span.to - span.from > ROUNDING_ROWS;
-        continue;
-      }
-      for (let row = span.from; row < span.to && out.length < MAX_ROWS; row += 1) {
-        out.push({ before: row, after: -1, canvas: -1 });
-      }
-    }
-    if (y >= window.bottom || out.length >= MAX_ROWS) continue;
-    // A row a run grew by is a copy of the run's row, and so is the before row
-    // that run ends on: shown beside it, a gap that only got taller is not
-    // drawn as a stripe of filler, and neither is one that got shorter.
-    const grew = rows.grown.find((span) => y >= span.from && y < span.to);
-    const before = grew === undefined || grew.from === 0 ? rows.source[y]! : rows.source[grew.from - 1]!;
-    const gap = grew !== undefined && grew.to - grew.from > ROUNDING_ROWS ? 'grew' : shrank ? 'shrank' : undefined;
-    out.push(gap === undefined ? { before, after: y, canvas: y } : { before, after: y, canvas: y, gap });
-  }
-  return out;
-}
-
 /**
  * The columns of one cut. A cut as wide as the page, which is what an inserted
  * or removed row makes, is narrowed to the columns that hold anything on its
@@ -386,7 +321,7 @@ function marksFor(
 
   for (const span of removed) {
     const indices = sheet.flatMap((row, index) =>
-      row.after < 0 && row.before >= span.from && row.before < span.to ? [index] : [],
+      row.before >= span.from && row.before < span.to ? [index] : [],
     );
     // A band of one colour is content too: it is not spacing, which `spaced` took out.
     add('before', indices, inkOf(indices.map((index) => [was, sheet[index]!.before] as const)) ?? [0, width]);
@@ -448,7 +383,7 @@ function movedFor(sheet: readonly PlannedRow[], rows: PairedRows | undefined, ma
   if (rows === undefined) return [];
   const out: Moved[] = [];
   sheet.forEach((row, index) => {
-    if (row.before < 0 || row.after < 0 || marks.some((mark) => index >= mark.top && index < mark.bottom)) return;
+    if (row.before < 0 || row.after < 0 || row.replaced || marks.some((mark) => index >= mark.top && index < mark.bottom)) return;
     const span = rows.shifted.find((shift) => row.after >= shift.from && row.after < shift.to);
     if (span === undefined) return;
     // Runs the same way with no outline between them are one arrow: a row the
