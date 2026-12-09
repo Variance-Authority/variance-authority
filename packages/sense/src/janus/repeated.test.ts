@@ -183,6 +183,26 @@ describe('repeatedRun', () => {
     expect((await judged(false))?.get('one')?.verdict).toBe('failed');
   });
 
+  it('hands the seam the policy\'s deadline, and calls hung the test whose break attempt the seam stopped at it, while another test of the break keeps its verdict', async () => {
+    let deadline: unknown;
+    const run: RepeatRun = async (_files, _deadline, { env }) => {
+      const plan = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; deadline: unknown };
+      deadline = plan.deadline;
+      const said = ['one', 'two'].flatMap((name, at) => [
+        { name, repeat: 0, hit: [0], failed: false },
+        { name, repeat: 1, break: 0, begun: true },
+        { name, repeat: 1, break: 0, reached: true, failed: true, message: at === 0 ? 'still running' : 'broke', ...(at === 0 ? { hung: true } : {}) },
+        { name, repeat: 2, control: true, hit: [0], failed: false },
+      ]);
+      appendFileSync(join(plan.out, '1.jsonl'), [{ planned: 2 }, ...said].map((line) => `${JSON.stringify(line)}\n`).join(''));
+      return { served: { late: false, unread: [] } };
+    };
+    const shared = breaks().map((each) => ({ ...each, tests: ['one', 'two'] }));
+    const ends = await repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', shared, EXTREME, 1).judged(new Set(['one', 'two']));
+
+    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict, deadline]).toEqual(['hung', 'failed', EXTREME.deadline]);
+  });
+
   it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {
     let passes = 0;
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
@@ -229,6 +249,31 @@ describe('repeatedRun', () => {
     const ends = await repeating.judged(new Set(['one', 'two']));
 
     expect([ends[0]?.get('one')?.verdict, ends[1]?.get('two')?.verdict, passes]).toEqual(['hung', 'failed', 2]);
+  });
+
+  it('keeps what a quiet pass said of a break\'s other tests, and runs again only the tests of it that said nothing', async () => {
+    const again: string[][] = [];
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const later = env[caseBreaks.PLAN_VARIABLE]!.includes('pass-1');
+      if (later) again.push(Object.keys(cases));
+      const lines: object[] = [{ planned: Object.keys(cases).length }];
+      for (const [name, ids] of Object.entries(cases)) {
+        lines.push({ name, repeat: 0, hit: [0, 1], failed: false });
+        ids.forEach((id, at) => lines.push({ name, repeat: at + 1, break: id, begun: true }, ...(id === 1 && !later ? [] : [{ name, repeat: at + 1, break: id, reached: true, failed: true, message: 'broke' }])));
+        if (later || !ids.includes(1)) lines.push({ name, repeat: ids.length + 1, control: true, hit: [0, 1], failed: false });
+      }
+      appendFileSync(join(out, `${Object.keys(cases).join('-')}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      // `two` hangs on its second break in the first pass, after its first ended, so the first says nothing of it.
+      if (!later && 'two' in cases) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+      return { served: { late: false, unread: [] } };
+    };
+    const [first, second] = breaks();
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', [{ ...first!, tests: ['one', 'two'] }, { ...second!, tests: ['two'] }], EXTREME, 2);
+    repeating.idle(50);
+    const ends = await repeating.judged(new Set(['one', 'two']));
+
+    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict, ends[1], [...repeating.hung()], again]).toEqual(['failed', 'failed', undefined, [1], [['two']]]);
   });
 
   it('starts no other pass when the only break a quiet run left unjudged is the one it hung on', async () => {

@@ -520,6 +520,11 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/sense/src/test-selection/vitest-case-breaks.cts",
+    "count": 1
+  },
+  {
     "idiom": "commonjs-load",
     "at": "packages/server/src/backend-sqlite.ts",
     "count": 1

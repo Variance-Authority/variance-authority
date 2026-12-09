@@ -54,8 +54,8 @@ export interface ExtremePolicy {
   readonly fine: readonly FineOperator[];
   /** Milliseconds the run with nothing broken may take before it is stopped. */
   readonly unbrokenDeadline: number;
-  /** Milliseconds a break may take, given how long the run with nothing broken took. */
-  readonly deadlineAfter: (unbrokenMilliseconds: number) => number;
+  /** How long a break may take, scaled from how long the same thing took with nothing broken: a whole run, or a case's clean attempt in a run many tests share. */
+  readonly deadline: { readonly factor: number; readonly floor: number };
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
@@ -75,10 +75,6 @@ export interface ExtremePolicy {
   readonly uncounted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => boolean;
 }
 
-/** A break may run this many times as long as the run with nothing broken, and never less than {@link DEADLINE_FLOOR} milliseconds. */
-const DEADLINE_FACTOR = 5;
-const DEADLINE_FLOOR = 2_000;
-
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
@@ -91,7 +87,8 @@ export const EXTREME: ExtremePolicy = {
   },
   fine: ['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved'],
   unbrokenDeadline: 600_000,
-  deadlineAfter: (unbroken) => Math.max(DEADLINE_FLOOR, Math.ceil(unbroken * DEADLINE_FACTOR)),
+  // Five times as long as with nothing broken, and never less than two seconds.
+  deadline: { factor: 5, floor: 2_000 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
   verdict: ({ stopped, entered, last, asked }) => {
     if (stopped === undefined) return 'unjudged';
