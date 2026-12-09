@@ -2,6 +2,7 @@ import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { changeImages } from './change.js';
 import { CHANGE_COLOURS } from './change-draw.js';
+import { sheetRows } from './change-rows.js';
 import { BLACK, GREY, RED, WHITE, colour, image, panelPixels, regionsOf, shade, sheetOf, washed } from './change.fixture.js';
 
 /**
@@ -147,3 +148,26 @@ describe('the picture of a block replaced in place', () => {
     expect(filler).not.toContain(sheet.before(20, 35));
   });
 });
+
+describe('the rows a window plans for a band drawn as a redesign', () => {
+  it('stops at the bottom of the window', () => {
+    // Before rows 0–50 were rewritten as after rows 0–30, paired from the
+    // bottom; the window holds after rows 0–10 only.
+    const source = new Int32Array(40).fill(-1);
+    for (let y = 0; y < 40; y += 1) source[y] = y + 20;
+    const rows = {
+      source,
+      inserted: [],
+      removed: [{ from: 0, to: 20, at: 0 }],
+      shifted: [],
+      grown: [],
+      shrunk: [],
+      rewritten: [{ before: { from: 0, to: 50 }, after: { from: 0, to: 30 } }],
+    };
+    const plan = sheetRows({ left: 0, top: 0, right: 40, bottom: 10, weight: 0, changed: true }, rows, () => false, 60, 40);
+
+    expect(plan.map((row) => row.after)).toEqual(Array.from({ length: 10 }, (_, y) => y));
+    expect(plan.map((row) => row.before)).toEqual(Array.from({ length: 10 }, (_, y) => y));
+  });
+});
+

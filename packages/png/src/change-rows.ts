@@ -65,11 +65,14 @@ export function sheetRows(
     if (band !== undefined) {
       const old = band.before.to - band.before.from;
       const now = band.after.to - band.after.from;
-      for (let at = 0; at < Math.max(old, now) && out.length < MAX_ROWS; at += 1) {
+      // A band the window's bottom cuts is cut there on both sides; one it
+      // holds whole shows the old band's foot under it too.
+      const shown = Math.min(now, window.bottom - band.after.from);
+      for (let at = 0; at < (shown < now ? shown : Math.max(old, now)) && out.length < MAX_ROWS; at += 1) {
         const after = at < now ? band.after.from + at : -1;
         out.push({ before: at < old ? band.before.from + at : -1, after, canvas: after });
       }
-      y = band.after.to - 1;
+      y = band.after.from + shown - 1;
       continue;
     }
     let shrank = false;
