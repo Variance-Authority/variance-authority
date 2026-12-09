@@ -182,6 +182,12 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('reads a break noticed by code when it sends the source into a probed file the case loaded but never entered, and that file throws', async () => {
+    const answer = rowsOf(await proves('test/kept.case.ts', 'src/kept.ts'));
+
+    expect(answer).toContain('  src/kept.ts:3  function kept  condition negated at column 50  verified: 0/1 proven; 1 noticed by code: 1 at src/guard.ts:1');
+  }, 300_000);
+
   it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
 

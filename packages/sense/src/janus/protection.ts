@@ -159,8 +159,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)), (last) => policy.predicted(last) !== undefined);
   if ('refused' in asked) return asked;
   const { left } = asked;
-  // A stop is judged by where it was thrown: in code the record probes for these tests, or on the test's side.
-  const sources = new Set(asked.tests.flatMap(({ regions }) => regions.map(({ region }) => region.file)));
+  // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
+  const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
   const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();

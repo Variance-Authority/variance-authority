@@ -19,7 +19,7 @@ export interface RunEnd {
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
   /** The asked test file, from the checkout's root, as a frame names it. */
   readonly asked?: string;
-  /** The files the record probes that the asked tests entered, from the checkout's root: the code under test, never the test's side. */
+  /** The files the asked tests' recording probes, entered or not, from the checkout's root: the code under test, never the test's side. */
   readonly sources?: ReadonlySet<string>;
 }
 
