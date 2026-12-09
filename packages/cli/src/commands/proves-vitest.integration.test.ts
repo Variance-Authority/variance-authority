@@ -112,6 +112,8 @@ describe('variance proves under Vitest', () => {
     const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
 
     expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping.');
+    // It says nothing, and the break is judged all the same.
+    expect(answer.join('\n')).toContain('  src/caught.ts:1-3  function parsed  returns nothing  verified: 1/1 proven');
   }, 300_000);
 
   it('judges the breaks of a case that asserts the code it calls throws, rather than refusing them', async () => {
