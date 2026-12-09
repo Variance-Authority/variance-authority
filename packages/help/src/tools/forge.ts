@@ -257,17 +257,20 @@ export function remoteOf(url: string): Remote | undefined {
 }
 
 /**
- * The remote whose tracking ref `mainline` is, and the host and path of its
- * fetch URL, or of its push URL when the fetch URL names no host; none when the
- * mainline is no remote's branch or neither URL names a host. Git refuses a
- * remote name nested in another's, so at most one remote's refs hold it.
+ * The host and path of the fetch URL of the remote `name`, or of its push URL
+ * when the fetch URL names no host; `local` when neither does, as when both
+ * are paths on this machine; `missing` when this clone has no remote by that
+ * name. The caller names the remote: it settled which one the mainline is on.
  */
-export function mainlineRemote(root: string, mainline: string): Remote | undefined {
-  const names = execFileSync('git', ['remote'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter((name) => name !== '');
-  const name = names.find((one) => mainline.startsWith(`refs/remotes/${one}/`));
-  if (name === undefined) return undefined;
+export function mainlineRemote(root: string, name: string): Remote | 'local' | 'missing' {
   const url = (...push: readonly string[]): string => execFileSync('git', ['remote', 'get-url', ...push, name], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  return remoteOf(url()) ?? remoteOf(url('--push'));
+  let fetched: string;
+  try {
+    fetched = url();
+  } catch {
+    return 'missing';
+  }
+  return remoteOf(fetched) ?? remoteOf(url('--push')) ?? 'local';
 }
 
 /** The proposals of the first adapter that owns the host of `remote`, or, when none does, each adapter's reason. */

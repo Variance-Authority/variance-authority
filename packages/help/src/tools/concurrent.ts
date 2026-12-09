@@ -19,12 +19,18 @@ import { mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
+/** The ref the mainline is read at, and the remote it tracks, whose open proposals are read. */
+export interface Mainline {
+  readonly ref: string;
+  readonly remote: string;
+}
+
 /**
- * The mainline when the caller selected none: the branch the remote names as
- * its head, as a fetch leaves it — what the CLI's selection answers for a
- * checkout with no share configured. The CLI hands its own selection in.
+ * The mainline when the caller selected none: the branch `origin` names as its
+ * head, as a fetch leaves it — what the CLI's selection answers for a checkout
+ * with no share configured. The CLI hands its own selection in.
  */
-export const MAINLINE = 'refs/remotes/origin/HEAD';
+export const MAINLINE: Mainline = { ref: 'refs/remotes/origin/HEAD', remote: 'origin' };
 
 /**
  * What became of the open proposals of the mainline's remote: read by the CLI
@@ -37,6 +43,7 @@ export type Proposals =
   | { readonly kind: 'read'; readonly forge: ForgeWords; /** True when the CLI listed as many as were asked for, so more may be open. */ readonly capped: boolean }
   | { readonly kind: 'unread'; readonly forge: ForgeWords; readonly why: string }
   | { readonly kind: 'none'; readonly why: string }
+  | { readonly kind: 'unasked'; readonly why: string }
   | { readonly kind: 'unowned'; readonly host: string; readonly why: readonly string[] };
 
 /** The answer, and what became of the open proposals: absent when nothing was compared, so no forge was asked. */
@@ -45,14 +52,15 @@ export interface Concurrent extends UnmergedChanges {
 }
 
 /**
- * The open proposals on the forge of the checkout at `root`, read by the
- * adapter whose CLI owns the host of the remote `mainline` tracks. No CLI is
- * asked when that remote names no host: another remote's proposals are not
- * the mainline's.
+ * The open proposals of the remote `remote` on its forge, read by the adapter
+ * whose CLI owns its host. No CLI is asked when that remote names no host, or
+ * this clone has none by that name: another remote's proposals are not the
+ * mainline's.
  */
-export function openProposals(root: string, mainline: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none'; readonly why: string } {
-  const remote = mainlineRemote(root, mainline);
-  return remote === undefined ? { kind: 'none', why: 'the mainline is on no remote whose URL names a host' } : proposalsOn(root, remote);
+export function openProposals(root: string, remote: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none' | 'unasked'; readonly why: string } {
+  const at = mainlineRemote(root, remote);
+  if (at === 'missing') return { kind: 'unasked', why: `this clone has no remote named \`${remote}\`` };
+  return at === 'local' ? { kind: 'none', why: 'the mainline is on no remote whose URL names a host' } : proposalsOn(root, at);
 }
 
 /**
@@ -71,21 +79,22 @@ export function plannedOf(said: readonly string[]): readonly PlannedPlace[] {
 /**
  * What the checkout at `root` shares with every other unmerged change,
  * measured from `mainline`: its own change, or the `planned` places when any
- * are named. The forge is asked only when there is something to compare.
+ * are named. The forge of the mainline's remote is asked only when there is
+ * something to compare.
  */
-export function concurrentOf(root: string, mainline: string = MAINLINE, planned: readonly PlannedPlace[] = []): Concurrent {
+export function concurrentOf(root: string, mainline: Mainline = MAINLINE, planned: readonly PlannedPlace[] = []): Concurrent {
   let pulls: ReturnType<typeof openProposals> | undefined; // set only when the comparison asked for them
   const listed = (): readonly ListedPullRequest[] => {
-    pulls = openProposals(root, mainline);
+    pulls = openProposals(root, mainline.remote);
     return pulls.kind === 'read' ? pulls.listed : [];
   };
   try {
-    const read = unmergedChanges(root, mainline, listed, planned);
+    const read = unmergedChanges(root, mainline.ref, listed, planned);
     if (pulls === undefined) return read;
     return { ...read, proposals: pulls.kind === 'read' ? { kind: 'read', forge: pulls.forge, capped: pulls.listed.length >= pulls.forge.limit } : pulls };
   } catch (error) {
     throw operatorError(
-      `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
+      `The mainline \`${mainline.ref}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
         'Fetch, and set it with `git remote set-head origin --auto` if the clone has none.',
       { cause: error },
     );
@@ -149,6 +158,7 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
     ...read.filesCut.map((number) => `${forge().sigil}${String(number)}: \`${forge().cli}\` ${forge().cut}, so it may share more than this says.`),
     ...(proposals?.kind === 'unread' ? [`Open ${proposals.forge.noun}s were not read: ${proposals.why}.`] : []),
     ...(proposals?.kind === 'none' ? [`No open proposals to read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'unasked' ? [`Open proposals were not read: ${proposals.why}.`] : []),
     ...(proposals?.kind === 'unowned' ? [`Open proposals on ${proposals.host} are not read: no CLI here reads that host (${proposals.why.join('; ')}).`] : []),
     ...(proposals?.kind === 'read' && proposals.capped ? [`Only the first ${String(proposals.forge.limit)} open ${proposals.forge.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),

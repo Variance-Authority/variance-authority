@@ -42,7 +42,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 
-  it('says there are no open proposals to read when the mainline the share names is no remote\'s branch', async () => {
+  it('names the open proposals as not read, and asks no forge, when the share names a remote this clone does not have', async () => {
     const root = primary();
     git(['update-ref', 'refs/remotes/upstream/main', 'HEAD'], root);
     const mine = worktree(root, 'mine', 'refs/remotes/upstream/main');
@@ -52,8 +52,22 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).toContain('its merge base with refs/remotes/upstream/main.');
-    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).toContain('Open proposals were not read: this clone has no remote named `upstream`.');
+    expect(out).not.toContain('No open proposals to read');
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('reads the open proposals of the remote the share names, not of `origin`', async () => {
+    const root = primary(join(home, 'origin.git'));
+    git(['remote', 'add', 'upstream', 'https://github.com/acme/upstream.git'], root);
+    git(['update-ref', 'refs/remotes/upstream/main', 'HEAD'], root);
+    const mine = worktree(root, 'mine', 'refs/remotes/upstream/main');
+    writeFileSync(join(mine, 'variance.config.json'), JSON.stringify({ share: { kind: 'git', remote: 'upstream', mainlines: ['main'] } }));
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #9 (theirs)');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo github.com/acme/upstream ');
   });
 
   it('names the host and says its open proposals are not read when neither `glab` nor `gh` owns it, and that nothing failed', async () => {

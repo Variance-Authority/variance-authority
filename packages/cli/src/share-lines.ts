@@ -59,7 +59,7 @@ export async function mainlinesOf(
   const configured = config?.share?.mainlines;
   if (configured !== undefined) return { names: configured };
 
-  const prefix = `refs/remotes/${remoteOf(config)}/`;
+  const prefix = `refs/remotes/${shareRemote(config)}/`;
   const head = (await git(['symbolic-ref', '--quiet', `${prefix}HEAD`], cwd))?.trim();
   if (head?.startsWith(prefix) === true) return { names: [head.slice(prefix.length)] };
 
@@ -370,11 +370,11 @@ export async function mergeBase(config: Pick<Config, 'share'>, mainline: string,
 
 /** The tracking ref this clone holds `mainline` under. */
 export function mainlineRef(config: Pick<Config, 'share'> | undefined, mainline: string): string {
-  return `refs/remotes/${remoteOf(config)}/${mainline}`;
+  return `refs/remotes/${shareRemote(config)}/${mainline}`;
 }
 
 /** The remote whose tracking refs hold the mainlines: `share.remote`, or `origin`. */
-function remoteOf(config: Pick<Config, 'share'> | undefined): string {
+export function shareRemote(config: Pick<Config, 'share'> | undefined): string {
   return config?.share?.remote ?? 'origin';
 }
 
@@ -389,7 +389,7 @@ async function remoteOfClone(
   config: Pick<Config, 'share' | 'cacheRoot'>,
   cwd: string,
 ): Promise<{ url: string; gitDir: string; extraHeader?: string } | ShareMiss> {
-  const remote = remoteOf(config);
+  const remote = shareRemote(config);
   const url = (await git(['remote', 'get-url', remote], cwd))?.trim();
   if (url === undefined || url === '') return { kind: 'unreachable', detail: `this clone has no remote named ${remote}` };
   const cloned = (await git(['config', '--get-urlmatch', 'http.extraheader', url], cwd))?.trim();
