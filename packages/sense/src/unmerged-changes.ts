@@ -24,7 +24,7 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { changedLines, gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { changeInRecord, hunksByFile, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
+import { sharingOf, together, type FilesOnly, type ProposalPlace, type ProposalWords, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
 export interface ListedPullRequest {
@@ -39,6 +39,8 @@ export interface ListedPullRequest {
   readonly filesCut?: boolean;
   /** The branch it is to merge into, which the host lists `files` against. */
   readonly base?: string;
+  /** How the forge that listed it names it, carried onto its place. */
+  readonly words: ProposalWords;
 }
 
 /** One change read from git: its merge base with the mainline, the files it changed, and their old-side lines at that base. */
@@ -70,10 +72,10 @@ export interface UnmergedChanges {
   readonly apart: number;
   /** Worktrees git lists that could not be read, by path. */
   readonly unread: readonly string[];
-  /** Pull requests compared by a file list their host cut short, by number: they may share more than is said. */
-  readonly filesCut: readonly number[];
+  /** Pull requests compared by a file list their host cut short: they may share more than is said. */
+  readonly filesCut: readonly ProposalPlace[];
   /** Pull requests compared by a file list against a branch that is not the mainline, with that branch. */
-  readonly otherBase: readonly { readonly number: number; readonly base: string }[];
+  readonly otherBase: readonly { readonly place: ProposalPlace; readonly base: string }[];
 }
 
 /**
@@ -317,7 +319,7 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     const sameRepository = pull.crossRepository !== true;
     const named = sameRepository ? byBranch.get(pull.branch) : undefined;
     if (named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
-    const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
+    const place: ProposalPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch, words: pull.words };
     if (pull.head === undefined) {
       // No commit to share with another: it is its own change, keyed by its number.
       const read = { filesOnly: 'head-not-given' } as const;
@@ -333,8 +335,8 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
   }
 
   const sharing: Sharing[] = [];
-  const filesCut: number[] = [];
-  const otherBase: { number: number; base: string }[] = [];
+  const filesCut: ProposalPlace[] = [];
+  const otherBase: { place: ProposalPlace; base: string }[] = [];
   const isMainline = mainlineBranch(here, mainline);
   let apart = 0;
   for (const candidate of byHead.values()) {
@@ -344,9 +346,9 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     const shared: Sharing[] = [];
     for (const { place, read, pull } of readings) {
       const against = readAgainst(here, mine, read, pull?.files ?? []);
-      if (against.filesOnly !== undefined && pull !== undefined) {
-        if (pull.filesCut === true) filesCut.push(pull.number);
-        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ number: pull.number, base: pull.base });
+      if (against.filesOnly !== undefined && place.kind === 'pull-request' && pull !== undefined) {
+        if (pull.filesCut === true) filesCut.push(place);
+        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ place, base: pull.base });
       }
       const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
       if (one !== undefined) shared.push(one);

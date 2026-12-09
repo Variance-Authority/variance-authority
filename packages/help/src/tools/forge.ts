@@ -11,7 +11,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { execFileSync } from 'node:child_process';
-import type { ListedPullRequest } from '@variance-authority/sense';
+import type { ListedPullRequest, ProposalWords } from '@variance-authority/sense';
 
 /** How long a forge's CLI may take before it is stopped and the proposals are named as not read: a stalled network answers nothing. */
 const CLI_TIMEOUT_MS = 30_000;
@@ -19,18 +19,14 @@ const CLI_TIMEOUT_MS = 30_000;
 /** As many files of one pull request as `gh pr list` gives: a list this long may miss some. */
 const FILES_LISTED = 100;
 
-/** How a forge's proposals are named in the answer, and how many of them one read lists. */
-export interface ForgeWords {
-  /** The CLI that read them, as typed. */
-  readonly cli: string;
-  /** One proposal: `pull request`, `merge request`. */
-  readonly noun: string;
-  /** What precedes its number: `#`, `!`. */
-  readonly sigil: string;
+/**
+ * How a forge's proposals are named in the answer — its CLI as typed, `pull
+ * request` or `merge request`, `#` or `!`, and how a cut file list is said
+ * after the CLI's name — stamped on each one it lists, and how many one read lists.
+ */
+export interface ForgeWords extends ProposalWords {
   /** As many as are read; a list this long says more may be open. */
   readonly limit: number;
-  /** How a proposal whose files are cut is said to be cut, after the CLI's name. */
-  readonly cut: string;
 }
 
 /** The host and project path of a remote's URL. */
@@ -113,7 +109,7 @@ const github: Adapter = {
     if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: 'missing' in listed ? '`gh` is not installed' : `\`gh pr list\` ${listed.failed}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
-      return { kind: 'read', forge: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
+      return { kind: 'read', forge: GITHUB, listed: rows.map((row) => ({ number: row.number, words: GITHUB, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
     } catch {
       return { kind: 'unread', forge: GITHUB, why: '`gh pr list` answered with something that is not its JSON' };
     }
@@ -222,6 +218,7 @@ const gitlab: Adapter = {
         const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
         return {
           number: Number(node.iid),
+          words: GITLAB,
           ...(node.diffHeadSha === null ? {} : { head: node.diffHeadSha }),
           branch: node.sourceBranch,
           base: node.targetBranch,
