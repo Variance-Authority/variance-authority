@@ -19,7 +19,7 @@ file per question to [`artifacts/`](artifacts), all of which are committed:
 | [`coordination.txt`](artifacts/coordination.txt) | `variance ask concurrent --files <path>:<line>` | Is another worktree already changing the line of `applyDiscount` the shop plans to edit? |
 
 The one rewrite is a path: an absolute path into `.work/` names the machine
-that ran it, so it is printed relative to the shop. Three lines carry the time of
+that ran it, so it is printed relative to the shop. The coordination question runs with a `gh` that exits 1, as an installed one does on a local origin, so every machine prints the same last line until #1996 is fixed. Three lines carry the time of
 the run and change on every run: the snapshot time in `orientation.txt` and
 the age of the run on two lines of `change.txt`. Any other difference from a fresh run means
 the product changed.
