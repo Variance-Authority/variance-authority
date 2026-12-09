@@ -127,6 +127,50 @@ Button
   reads the same deployment with the same share token as `decisions`, so nothing
   you ask here raises, moves or resolves a concern.
 
+## The pictures a run leaves
+
+No question prints a picture. Each observation in the report lists the ones
+the run kept under `images`, as paths relative to the report: take the paths from there
+rather than build a file name, because a long subject id is cut and suffixed
+with a digest. A subject in `notObserved` has none. Locally they sit in
+`images/` beside the report, or the config's `images` directory. In CI they
+are wherever the workflow put them:
+
+- **An artifact,** if the workflow uploads the action's `report` and `images`
+  outputs: find it with `gh run view <run-id>`, then
+  `gh run download <run-id> --name <artifact> --dir <empty dir>`.
+- **A git ref,** when the action's `image-ref-prefix` is set and it commented
+  on a pull request with a change to show: each subject's
+  `change`, or its `before` and `after` where it has none, at
+  `<prefix>/<project>/images/<head branch>`. It is outside `refs/heads/`, so
+  fetch it by name: `git fetch origin <ref>`, then read the files at
+  `FETCH_HEAD`. A run with nothing to show pushes nothing, so the ref may hold
+  an earlier run's pictures.
+- **One HTML page** with the pictures inside, the `variance-report-<project>.html`
+  artifact, when the action's `report-page` is set.
+
+| Key | Ends in | What it is |
+| --- | --- | --- |
+| `change` | `.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
+| `before` | `.before.webp` or `.before.png` | the baseline, in the format its store kept it: WebP once accepted, PNG if accepted before kept images became WebP |
+| `after` | `.after.png` | this run's capture |
+| `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
+| `record` | `.after.json` | the capture's sidecar: document digest, component hashes, accessibility tree; never an image |
+
+A key that is absent was not written, and the verdict decides which are: a
+first run, with no baseline, has no `before` and no `diff`, and neither has an
+`ephemeral` run, which keeps no baseline. `change` is absent when there was
+nothing to cut; where `before` and `after` are both there, they are then the
+picture. An `unchanged` subject has `after` alone: its baseline is not read.
+
+`ignored` is green but is not `unchanged`: pixels moved, all inside an ignore
+(a config rule or a `data-variance-ignore` marker), or only where a
+`sensitivity` rule says the subject is not asserted. A gate that passes only
+`unchanged` fails on it. Gate on the run's exit code instead, which also
+weighs `new`, a failed subject and an error; to check an ignore covered what
+it should, compare its `before`, `after` and `diff`. It has no `change`: an ignored
+difference isolates no region.
+
 ## `ask diff` has two subjects
 
 A watcher address decides which: `--at <address>`, or an exported
