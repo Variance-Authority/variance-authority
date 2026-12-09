@@ -237,13 +237,24 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     plannedSaid?.(seam);
     plannedSaid = undefined;
   };
-  // Read the lines on each change until the seam says how many cases it planned.
+  // When the seam stopped an attempt the runner still holds, how long the run is silent for, past the quiet deadline.
+  let waitUntil = 0;
+  const waitsRead = new Map<string, number>();
+  let reading = Promise.resolve();
+  // Read the lines on each change, one read at a time: the seam says there how many cases it planned, and how long it waits for the runner.
   const listen = (): void => {
     rearm();
-    if (plannedSaid !== undefined)
-      void linesIn(out).then((lines) => {
+    reading = reading.then(async () => {
+      for (const [name, lines] of await linesByFile(out)) {
         if (lines.some((line) => 'planned' in line)) heard(true);
-      });
+        const waits = lines.flatMap((line) => ('waits' in line ? [line.waits] : []));
+        for (const wait of waits.slice(waitsRead.get(name) ?? 0)) waitUntil = Math.max(waitUntil, Date.now() + wait);
+        if (waits.length > (waitsRead.get(name) ?? 0)) {
+          waitsRead.set(name, waits.length);
+          rearm();
+        }
+      }
+    });
   };
   // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
@@ -252,7 +263,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     quiet = setTimeout(() => {
       idled = true;
       controller.abort();
-    }, idleFor);
+    }, idleFor + Math.max(0, waitUntil - Date.now()));
   };
   const unheard = (): void => {
     deaf = true;
@@ -306,9 +317,14 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
 
 /** The lines every file in `out` holds; a file that cannot be read, as one that is not there yet, says nothing, as a line cut short does. */
 async function linesIn(out: string): Promise<Line[]> {
-  const lines: Line[] = [];
-  for (const name of await readdir(out).catch(() => [])) lines.push(...caseBreaks.linesOf(await readFile(join(out, name), 'utf8').catch(() => '')));
-  return lines;
+  return [...(await linesByFile(out)).values()].flat();
+}
+
+/** The lines of each file in `out`, by its name, as `linesIn` reads them. */
+async function linesByFile(out: string): Promise<Map<string, Line[]>> {
+  const files = new Map<string, Line[]>();
+  for (const name of await readdir(out).catch(() => [])) files.set(name, caseBreaks.linesOf(await readFile(join(out, name), 'utf8').catch(() => '')));
+  return files;
 }
 
 /**
@@ -333,7 +349,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
   const begun = new Map<string, number>();
   const key = (name: string, id: number): string => `${name}\0${id}`;
   for (const line of lines) {
-    if ('planned' in line) continue;
+    if ('planned' in line || 'waits' in line) continue;
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
     // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.

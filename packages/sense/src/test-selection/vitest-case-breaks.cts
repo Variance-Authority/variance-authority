@@ -216,6 +216,8 @@ function hooksOf(board: Board) {
               release(own);
             };
             own.stopped = Promise.resolve(ran).then(settled, settled);
+            // The limit started with the attempt: until it fires the run writes nothing, and says so, so a run waiting it out is not read as quiet.
+            if (limit > after) write({ name: own.name, waits: limit - after });
           }
           reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
         }, after);
