@@ -359,8 +359,10 @@ async function bytesFrom(path: string, from: number): Promise<Buffer> {
     const bytes = Buffer.alloc(size - from);
     const { bytesRead } = await handle.read(bytes, 0, bytes.length, from);
     return bytes.subarray(0, bytesRead);
+  } catch {
+    return Buffer.alloc(0);
   } finally {
-    await handle.close();
+    await handle.close().catch(() => undefined);
   }
 }
 
