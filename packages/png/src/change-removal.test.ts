@@ -40,9 +40,9 @@ describe('the picture of a block replaced in place', () => {
    * left and red on the right. Its bottom pairs more cheaply than its top, so
    * the comparison pairs it from the bottom and the black rows are what it removed:
    * a section redesigned shorter, with the new one paired to what was under the
-   * old one.
+   * old one. `taller` swaps the two pages: a section redesigned taller.
    */
-  function replaced(was: number, kept: number) {
+  function replaced(was: number, kept: number, taller = false) {
     const tail = 30;
     const half = (left: readonly number[], right: readonly number[]) => (x: number) => (x < 20 ? left : right);
     const page = (height: number, row: (y: number) => readonly number[] | ((x: number) => readonly number[])) => {
@@ -53,31 +53,44 @@ describe('the picture of a block replaced in place', () => {
       }
       return PNG.sync.write(png);
     };
-    const before = page(10 + was + kept + tail, (y) =>
+    const longer = page(10 + was + kept + tail, (y) =>
       y < 10 ? shade(y) : y < 10 + was ? BLACK : y < 10 + was + kept ? half(GREY, WHITE) : shade(y - was - kept + 10),
     );
-    const after = page(10 + kept + tail, (y) => (y < 10 ? shade(y) : y < 10 + kept ? half(GREY, RED) : shade(y - kept + 10)));
+    const shorter = page(10 + kept + tail, (y) => (y < 10 ? shade(y) : y < 10 + kept ? half(GREY, RED) : shade(y - kept + 10)));
+    const [before, after] = taller ? [shorter, longer] : [longer, shorter];
     return sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
   }
   const filler = CHANGE_COLOURS.filler.map(colour);
+  /** The black of the longer band and the red of the shorter, as the sheet washes them. */
+  const dark = (pixel: string) => pixel.split(',').slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0) < 150;
+  const red = (pixel: string) => {
+    const [r, g] = pixel.split(',').map(Number);
+    return r! > 150 && g! < 60;
+  };
 
   it('sets the new band level with the top of the old one, and filler under the shorter', () => {
     const sheet = replaced(30, 20);
 
     // The longer side's rows: 10, the old band's 50 and 30.
     expect(sheet.rows).toBe(90);
-    expect([10, 20, 29].map((y) => filler.includes(sheet.after(30, y)))).toEqual([false, false, false]);
-    expect([10, 20, 29].map((y) => filler.includes(sheet.before(30, y)))).toEqual([false, false, false]);
-    expect(filler).toContain(sheet.after(30, 45));
+    for (const y of [10, 29]) expect([dark(sheet.before(30, y)), red(sheet.after(30, y))]).toEqual([true, true]);
+    for (const y of [31, 45]) expect(filler).toContain(sheet.after(30, y));
     expect(sheet.before(30, 70)).toBe(colour(shade(30)));
     expect(sheet.after(30, 70)).toBe(colour(shade(30)));
   });
 
-  it('shows the top of a new band taller than a panel, beside the top of the old one', () => {
+  it('shows the top of a band taller than a panel beside the top of the old one', () => {
     const sheet = replaced(600, 400);
 
     expect(sheet.rows).toBe(400);
-    expect(filler.includes(sheet.before(30, 100))).toBe(false);
-    expect(filler.includes(sheet.after(30, 100))).toBe(false);
+    for (const y of [10, 100]) expect([dark(sheet.before(30, y)), red(sheet.after(30, y))]).toEqual([true, true]);
+  });
+
+  it('sets a band redesigned taller level with the top of the old one, and filler under the old', () => {
+    const sheet = replaced(30, 20, true);
+
+    expect(sheet.rows).toBe(90);
+    for (const y of [10, 29]) expect([red(sheet.before(30, y)), dark(sheet.after(30, y))]).toEqual([true, true]);
+    for (const y of [31, 45]) expect(filler).toContain(sheet.before(30, y));
   });
 });

@@ -1,7 +1,6 @@
 import type { RowSpan } from '@variance-authority/raster';
 import type { PairedRows } from './align.js';
 import type { SheetRow } from './change-draw.js';
-import type { DecodedImage } from './mask.js';
 
 /**
  * Which rows a cut of the change sheet shows, top to bottom: each after row
@@ -34,8 +33,6 @@ export interface PlannedRow extends SheetRow {
   readonly canvas: number;
   /** A row a gap grew by, or the row a gap that shrank now ends on. */
   readonly gap?: 'grew' | 'shrank';
-  /** A row of a band the after page rewrote, set level with the band's top rather than paired. */
-  readonly replaced?: true;
 }
 
 /**
@@ -45,54 +42,46 @@ export interface PlannedRow extends SheetRow {
  *
  * A band the after page rewrote at another height is paired from whichever end
  * leaves fewer pixels differing, which is right for the verdict and wrong for a
- * picture: paired from its bottom, the top of the old band is a removal opposite
- * filler and the new band stands beside what was under the old one, so a
- * section redesigned shorter reads as deleted. Such a band is drawn from its
- * top instead, old beside new, with filler under the shorter.
+ * picture: paired from its bottom, the top of the longer band stands opposite
+ * filler and the shorter one beside the longer one's foot, so a section
+ * redesigned shorter reads as deleted, and one redesigned taller as inserted
+ * above the old one. Such a band is drawn from its top instead, old beside new,
+ * with filler under the shorter.
  */
 export function sheetRows(
   window: Window,
   rows: PairedRows | undefined,
   spaced: (span: RowSpan & { readonly at: number }) => boolean,
-  was: DecodedImage,
-  now: DecodedImage,
+  beforeHeight: number,
+  afterHeight: number,
 ): PlannedRow[] {
-  const beforeHeight = was.height;
-  const afterHeight = now.height;
   const out: PlannedRow[] = [];
   for (let y = window.top; y <= window.bottom && out.length < MAX_ROWS; y += 1) {
     if (rows === undefined) {
       if (y < window.bottom) out.push({ before: y < beforeHeight ? y : -1, after: y < afterHeight ? y : -1, canvas: y });
       continue;
     }
+    const band = rewrittenAt(rows, y);
+    if (band !== undefined) {
+      const old = band.before.to - band.before.from;
+      const now = band.after.to - band.after.from;
+      for (let at = 0; at < Math.max(old, now) && out.length < MAX_ROWS; at += 1) {
+        const after = at < now ? band.after.from + at : -1;
+        out.push({ before: at < old ? band.before.from + at : -1, after, canvas: after });
+      }
+      y = band.after.to - 1;
+      continue;
+    }
     let shrank = false;
-    let skip = 0;
     for (const span of rows.removed) {
       if (span.at !== y) continue;
       if (spaced(span)) {
         shrank ||= span.to - span.from > ROUNDING_ROWS;
         continue;
       }
-      // The after rows under the seam paired with the rows under the removal,
-      // and differing from them: the rest of a band paired from its bottom.
-      let band = 0;
-      while (
-        y + band < window.bottom &&
-        rows.source[y + band] === span.to + band &&
-        !sameRow(was, span.to + band, now, y + band)
-      ) {
-        band += 1;
+      for (let row = span.from; row < span.to && out.length < MAX_ROWS; row += 1) {
+        out.push({ before: row, after: -1, canvas: -1 });
       }
-      const before = span.to - span.from + band;
-      for (let at = 0; at < Math.max(before, band) && out.length < MAX_ROWS; at += 1) {
-        const after = at < band ? y + at : -1;
-        out.push(band === 0 ? { before: span.from + at, after, canvas: after } : { before: span.from + at, after, canvas: after, replaced: true });
-      }
-      skip = Math.max(skip, band);
-    }
-    if (skip > 0) {
-      y += skip - 1;
-      continue;
     }
     if (y >= window.bottom || out.length >= MAX_ROWS) continue;
     // A row a run grew by is a copy of the run's row, and so is the before row
@@ -106,11 +95,17 @@ export function sheetRows(
   return out;
 }
 
-/** Whether before row `beforeRow` and after row `afterRow` hold the same pixels. */
-function sameRow(was: DecodedImage, beforeRow: number, now: DecodedImage, afterRow: number): boolean {
-  const bytes = was.width * 4;
-  return Buffer.compare(
-    Buffer.from(was.data.buffer, was.data.byteOffset + beforeRow * bytes, bytes),
-    Buffer.from(now.data.buffer, now.data.byteOffset + afterRow * bytes, bytes),
-  ) === 0;
+/**
+ * The band paired from its bottom whose after rows start at `y`, while the
+ * rows that pairing set are still paired so: a later pass may have paired them
+ * anew, and then the band is drawn as the pairing now stands.
+ */
+function rewrittenAt(rows: PairedRows, y: number): PairedRows['rewritten'][number] | undefined {
+  const band = rows.rewritten.find((found) => found.after.from === y);
+  if (band === undefined) return undefined;
+  const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
+  for (let at = 1; at <= paired; at += 1) {
+    if (rows.source[band.after.to - at] !== band.before.to - at) return undefined;
+  }
+  return band;
 }

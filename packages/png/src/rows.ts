@@ -257,6 +257,7 @@ function pairing(
   const removed: { from: number; to: number; at: number }[] = [];
   const grown: RowSpan[] = [];
   const shrunk: { from: number; to: number; at: number }[] = [];
+  const rewritten: { before: RowSpan; after: RowSpan }[] = [];
   const shifted: { from: number; to: number; by: number }[] = [];
 
   const pair = (beforeFrom: number, afterFrom: number, rows: number): void => {
@@ -294,9 +295,9 @@ function pairing(
     }
     const rows = Math.min(beforeTo - beforeFrom, afterTo - afterFrom);
     let bottom = false;
+    let fromBottom = 0;
     if (rows > 0 && beforeTo - beforeFrom !== afterTo - afterFrom) {
       let fromTop = 0;
-      let fromBottom = 0;
       for (let row = 0; row < rows; row += 1) {
         fromTop += cost(beforeFrom + row, afterFrom + row);
         fromBottom += cost(beforeTo - rows + row, afterTo - rows + row);
@@ -307,6 +308,9 @@ function pairing(
       pair(beforeTo - rows, afterTo - rows, rows);
       if (afterFrom < afterTo - rows) insert(afterFrom, afterTo - rows);
       if (beforeFrom < beforeTo - rows) removed.push({ from: beforeFrom, to: beforeTo - rows, at: afterFrom });
+      // Rows paired at the foot that still differ make the band a rewrite, not
+      // rows inserted or removed above content that stayed.
+      if (fromBottom > 0) rewritten.push({ before: { from: beforeFrom, to: beforeTo }, after: { from: afterFrom, to: afterTo } });
     } else {
       pair(beforeFrom, afterFrom, rows);
       if (afterFrom + rows < afterTo) insert(afterFrom + rows, afterTo);
@@ -350,5 +354,5 @@ function pairing(
   }
   settle();
 
-  return { source, inserted, removed, shifted, grown, shrunk };
+  return { source, inserted, removed, shifted, grown, shrunk, rewritten };
 }

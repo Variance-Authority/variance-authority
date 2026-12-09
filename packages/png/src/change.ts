@@ -122,7 +122,7 @@ export function changeImages(
 
   const planned = windows.map((found) => {
     const window = between(found, rows, was, now);
-    const sheet = sheetRows(window, rows, spaced, was, now);
+    const sheet = sheetRows(window, rows, spaced, was.height, now.height);
     const ink = inkOf([
       ...sheet.filter((row) => row.before >= 0).map((row) => [was, row.before] as const),
       ...sheet.filter((row) => row.after >= 0).map((row) => [now, row.after] as const),
@@ -383,7 +383,7 @@ function movedFor(sheet: readonly PlannedRow[], rows: PairedRows | undefined, ma
   if (rows === undefined) return [];
   const out: Moved[] = [];
   sheet.forEach((row, index) => {
-    if (row.before < 0 || row.after < 0 || row.replaced || marks.some((mark) => index >= mark.top && index < mark.bottom)) return;
+    if (row.before < 0 || row.after < 0 || marks.some((mark) => index >= mark.top && index < mark.bottom)) return;
     const span = rows.shifted.find((shift) => row.after >= shift.from && row.after < shift.to);
     if (span === undefined) return;
     // Runs the same way with no outline between them are one arrow: a row the

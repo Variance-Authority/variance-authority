@@ -86,7 +86,8 @@ export function straddled(
  * a shift runs while its rows move alike or are `joined` to the row above, and
  * moves by what most of its rows move by, so content a fraction of a row lower
  * stays one shift. The inserted and grown rows left are those still unpaired,
- * and the removed and shrunk ones those `held` does not hold.
+ * and the removed and shrunk ones those `held` does not hold. A rewritten band
+ * is kept as it was: whoever reads it checks its rows are still paired.
  */
 export function regrouped(rows: PairedRows, joined: Uint8Array, held: (row: number) => boolean): PairedRows {
   const { source } = rows;
@@ -120,6 +121,7 @@ export function regrouped(rows: PairedRows, joined: Uint8Array, held: (row: numb
     })),
     grown: rows.grown.flatMap(unpaired),
     shrunk: rows.shrunk.flatMap(free),
+    rewritten: rows.rewritten,
   };
 }
 
