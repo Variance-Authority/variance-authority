@@ -46,13 +46,12 @@ fn made() -> Made {
     ];
     let kinds: BTreeMap<String, &'static str> = packages.iter().map(|package| (package.to_string(), "dependency")).collect();
     let owners = ["app", "lib"].map(|directory| Owner { manifest: format!("{directory}/package.json"), directory: directory.to_owned(),
-        name: directory.to_owned(), declared: kinds.keys().cloned().collect(), kinds: kinds.clone() });
+        name: directory.to_owned(), internal: Some(directory.to_owned()), declared: kinds.keys().cloned().collect(), kinds: kinds.clone() });
     let readings: Vec<Option<Api>> = entries.iter().map(|bytes| read_api(bytes)).collect();
     Made {
         finds: finds::Made::of(readings.iter().map(Option::as_ref)),
         owners: owners.to_vec(),
         manifests: owners.iter().map(|owner| owner.manifest.clone()).collect(),
-        internal: Vec::new(),
         pairs: (0..2).flat_map(|owner| (0..packages.len() as u32).map(move |install| MadePair { owner, package: packages[install as usize].to_owned(), install, issues: Vec::new() })).collect(),
         installs: packages.iter().enumerate().map(|(at, package)| MadeInstall { key: format!("{package}@1.0.0"), package: package.to_string(),
             offers: vec![(package.to_string(), at as u32, true)] }).collect(),

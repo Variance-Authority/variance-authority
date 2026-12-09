@@ -2,14 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { codeUnitOrder, SegmentCutShort } from '@variance-authority/core/segment';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import * as help from '@variance-authority/package/help';
 import * as sense from '@variance-authority/sense';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { openQuestionsStore, updateSourceIndex } from '@variance-authority/sense';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
-import { storeHeadOf } from './store-layout.js';
 import { publishWorkspaceFromIndex } from './refresh-native.js';
 
 /**
@@ -93,8 +92,8 @@ afterAll(() => {
 });
 
 /** The time the published value says its read began. */
-function publishedReadStart(): unknown {
-  return publishedHead(root, index)?.readStartedAt;
+async function publishedReadStart(): Promise<unknown> {
+  return (await publishedHead(root, index))?.readStartedAt;
 }
 
 describe('publishing the questions from the index', () => {
@@ -138,28 +137,23 @@ describe('publishing the questions from the index', () => {
     expect(written()).toEqual(before);
   });
 
-  /** Cut the published store to its head: all a keep check reads, with no body behind it. */
-  function cutToHead(): void {
-    const at = workspaceSnapshotPath(index);
-    const bytes = readFileSync(at);
-    let length = 4;
-    for (;;) {
-      try {
-        storeHeadOf(bytes.subarray(0, length));
-        break;
-      } catch (error) {
-        if (!(error instanceof SegmentCutShort)) throw error;
-        length = error.needed;
-      }
-    }
-    writeFileSync(at, bytes.subarray(0, length));
+  /** The file the published store's rows are in. */
+  async function rowsFile(): Promise<string> {
+    const files = await openQuestionsStore(workspaceSnapshotPath(index));
+    files.close();
+    return files.rows.path;
   }
 
-  /** Cut the last `bytes` bytes off the published store's body. */
-  function cutBody(bytes: number): void {
-    const at = workspaceSnapshotPath(index);
-    const held = readFileSync(at);
-    writeFileSync(at, held.subarray(0, held.length - bytes));
+  /** Take the published store's rows away, and leave its head: all a keep check reads of its generation. */
+  async function cutToHead(): Promise<void> {
+    rmSync(await rowsFile());
+  }
+
+  /** Cut the last `bytes` bytes off the published store's rows. */
+  async function cutBody(bytes: number): Promise<void> {
+    const rows = await rowsFile();
+    const held = readFileSync(rows);
+    writeFileSync(rows, held.subarray(0, held.length - bytes));
   }
 
   it.each([
@@ -167,7 +161,7 @@ describe('publishing the questions from the index', () => {
     ['cut a few bytes short', () => cutBody(11)],
   ])('publishes again over a store %s, though its head says it is current', async (_cut, cut) => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
-    cut();
+    await cut();
     await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('no readable workspace snapshot');
 
     expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
@@ -188,7 +182,7 @@ describe('publishing the questions from the index', () => {
     cpSync(root, other, { recursive: true });
 
     expect(await publishWorkspaceFromIndex(other, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
-    expect(publishedHead(other, index)?.root).toBe(other);
+    expect((await publishedHead(other, index))?.root).toBe(other);
   });
 
   it('names the openings the manifests could not read first, then the files the index could not, then why, each in path order', async () => {
@@ -367,7 +361,7 @@ describe('publishing the questions from the index', () => {
   it('publishes the time its caller began reading, when nothing was published before', async () => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(publishedReadStart()).toBe(BEGAN);
+    expect(await publishedReadStart()).toBe(BEGAN);
   });
 
   it('publishes the time its caller began reading, when it publishes over a value', async () => {
@@ -378,7 +372,7 @@ describe('publishing the questions from the index', () => {
 
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(publishedReadStart()).toBe(BEGAN);
+    expect(await publishedReadStart()).toBe(BEGAN);
   });
 
   it('writes the export rows a read writes, whichever way each export binds', async () => {

@@ -40,10 +40,10 @@ export function frameText(answer: Covering): readonly string[] {
  * Whether each test file the answer names ran over the asked text, and when,
  * in lines ordered by when their runs landed, the oldest first. The test files
  * that ran over it are said in one line, and those judged on fewer than every
- * asked file in one per those files, by name; each group that ran over another
- * text, or whose text is not known, in one of its own, by name; a test file
- * whose named cases last ran in different runs, in one of its own, part by
- * part. A changed file off disk is said first, and no line says a test file
+ * asked file in one per those files, by name; each group that ran over the
+ * diff's base text, over another, or over one not known, in one of its own, by
+ * name; a test file whose named cases last ran in different runs, in one of its
+ * own, part by part. A changed file off disk is said first, and no line says a test file
  * ran over it.
  *
  * @param now The clock the answer is dated against, in ms.
@@ -91,6 +91,7 @@ export function ranText(answer: Covering, now: number): readonly string[] {
     const at = when([stand], now);
     const said = (line: string) => lines.push({ at: earliest([stand]), said: line });
     if (stand.held !== undefined) said(`${list(stand.held, 'other files')} ${stand.held.length === 1 ? 'is the text' : 'are the texts'} ${names} ran over, ${at}.`);
+    if (stand.base !== undefined) said(`${names} ran over ${list(stand.base, 'other files')} as ${stand.base.length === 1 ? 'it is' : 'they are'} at the diff's base, ${at}.`);
     if (stand.other !== undefined) said(`${names} ran over another text of ${list(stand.other, 'other files')}, ${at}${regionText(answer, stand)}.`);
     if (stand.absent !== undefined) said(`${list(stand.absent, 'other files')} did not exist where ${names} ran, ${at}.`);
     if (stand.unknown !== undefined) said(`Whether ${names} ran over ${list(unknownOf(stand, asked), 'other files')} as it is now, ${at}, is not known: ${stand.unknown}.`);
@@ -134,6 +135,7 @@ function partText(answer: Covering, part: RanStand, asked: readonly string[], no
   if (part.text === 'held') return ` over ${asked.length === 1 ? 'this text' : 'these texts'}, ${at}`;
   const over = [
     ...(part.held === undefined ? [] : [`over the text of ${list(part.held, 'other files')} as it is now`]),
+    ...(part.base === undefined ? [] : [`over the text of ${list(part.base, 'other files')} at the diff's base`]),
     ...(part.other === undefined ? [] : [`over another text of ${list(part.other, 'other files')}`]),
     ...(part.absent === undefined ? [] : [`where ${list(part.absent, 'other files')} did not exist`]),
     ...(part.unknown === undefined ? [] : [`over a text of ${list(unknownOf(part, asked), 'other files')} not known`]),
@@ -144,7 +146,7 @@ function partText(answer: Covering, part: RanStand, asked: readonly string[], no
 
 /** The asked files a stand's `unknown` is of: every one it is judged on and gives no other verdict of. */
 function unknownOf(stand: RanStand, asked: readonly string[]): readonly string[] {
-  const said = [...(stand.held ?? []), ...(stand.other ?? []), ...(stand.absent ?? [])];
+  const said = [...(stand.held ?? []), ...(stand.base ?? []), ...(stand.other ?? []), ...(stand.absent ?? [])];
   return (stand.files ?? asked).filter((file) => !said.includes(file));
 }
 

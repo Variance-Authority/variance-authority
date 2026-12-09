@@ -1,5 +1,6 @@
 import { closeSync, openSync } from 'node:fs';
-import { decodeRecordedAttempts, readableAttempts, type RecordedAttempt } from './attempts-record.js';
+import { attemptsKept, keptAttemptsOf } from './attempts-kept.js';
+import type { RecordedAttempt } from './attempts-record.js';
 import { decodeChecks, type ChecksSection } from './checks-record.js';
 import { isMissing } from './instrumented-modules.js';
 import { descriptor } from './coverage-file.js';
@@ -27,7 +28,7 @@ export interface CaseSections {
   readonly last?: Uint8Array;
   /** `eyes`: the Eyes journals of the cases that kept one, by case and attempt (`eyes-record.ts`). */
   readonly eyes?: Uint8Array;
-  /** `cases.attempts`: how each attempt of a retried case ended (`attempts-record.ts`); absent, attempts were not kept. */
+  /** `cases.attempts`: how each attempt of each case ended (`attempts-record.ts`); absent, attempts were not kept. */
   readonly attempts?: Uint8Array;
   /** `run.base`: the record the run started from (`record-base.ts`), so shards of one build that restored two records refuse to combine. */
   readonly base?: Uint8Array;
@@ -89,7 +90,16 @@ const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, 
  * one it would drop.
  */
 export function caseSectionsOf(record: Uint8Array): CaseSections {
-  return partsOf(opened({ length: record.length, read: (from, to) => record.subarray(from, to) }));
+  return caseSectionsIn({ length: record.length, read: (from, to) => record.subarray(from, to) });
+}
+
+/**
+ * The case sections of a record read through `file`, and of them only `parts`:
+ * for a reader that holds the record open for its coverage too, so both are
+ * read off the same bytes.
+ */
+export function caseSectionsIn(file: Bytes, parts: readonly (keyof CaseSections)[] = ALL): CaseSections {
+  return partsOf(opened(file), parts);
 }
 
 /**
@@ -131,7 +141,7 @@ export function caseSectionsAt(coverageFile: string, parts: readonly (keyof Case
     throw error;
   }
   try {
-    return partsOf(opened(descriptor(fd)), parts);
+    return caseSectionsIn(descriptor(fd), parts);
   } finally {
     closeSync(fd);
   }
@@ -150,14 +160,15 @@ export function recordedEyesAt(coverageFile: string): EyesSection | undefined {
 }
 
 /**
- * How each attempt of a retried case ended in the record at `coverageFile`
- * (`attempts-record.ts`): no row when no case was retried, and `undefined` when
- * the record kept no attempts — a record written before attempts were kept, or
- * no record at all.
+ * How each attempt of each of `cases` ended in the record at `coverageFile`
+ * (`attempts-record.ts`), in the order asked: no row when the runner reported
+ * none, and `undefined` when the record kept no attempts — a record written
+ * before attempts were kept, or by a layout this build does not read, one with
+ * no case index to name its rows, or no record at all.
  */
-export function recordedAttemptsAt(coverageFile: string): readonly RecordedAttempt[] | undefined {
-  const { attempts } = caseSectionsAt(coverageFile, ['attempts']);
-  return attempts === undefined ? undefined : decodeRecordedAttempts(attempts);
+export function recordedAttemptsAt(coverageFile: string, cases: readonly string[]): readonly RecordedAttempt[] | undefined {
+  const { attempts, index } = caseSectionsAt(coverageFile, ['attempts', 'index']);
+  return keptAttemptsOf(attempts, index, cases);
 }
 
 /**
@@ -292,7 +303,7 @@ export function withCaseSections(record: Uint8Array, cases: CaseSections): Buffe
 
 /**
  * `record` as another checkout takes it: the case index, its earlier readings,
- * its Eyes journals and how its retried cases' attempts ended kept, and the parts that name this checkout's last run, the checks it entered and the record it
+ * its Eyes journals and how its cases' attempts ended kept, and the parts that name this checkout's last run, the checks it entered and the record it
  * started from dropped, because that run is not the taker's. Every crossing — a seed, a fetch, a share — goes
  * through here.
  *
@@ -306,7 +317,7 @@ export function withCaseSections(record: Uint8Array, cases: CaseSections): Buffe
 export function sharedRecord(record: Uint8Array): Uint8Array {
   const { index, before, last, eyes, attempts, base, readings, checks } = caseSectionsOf(record);
   const readable = eyes !== undefined && readableEyes(eyes) !== undefined;
-  const tried = attempts !== undefined && readableAttempts(attempts) !== undefined;
+  const tried = attemptsKept(attempts, index);
   if (before === undefined && last === undefined && base === undefined && checks === undefined && (eyes === undefined || readable) && (attempts === undefined || tried)) return record;
   return withCaseSections(record, {
     ...(index === undefined ? {} : { index }),

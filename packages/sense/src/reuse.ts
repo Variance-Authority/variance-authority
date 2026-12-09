@@ -4,9 +4,9 @@
  * An edge, unlike a parse ([`cache.ts`](./cache.ts)), depends on more than the
  * file's bytes, so a record is kept on four things: its content digest, its
  * path, the caller's resolver options ({@link configOf}), and its witnesses —
- * the directories its specifiers looked in ([`witness.ts`](./witness.ts)). A
+ * the names its specifiers looked for and where ([`witness.ts`](./witness.ts)). A
  * configuration file is keyed like any other file, and a path appearing moves
- * only its own directory, so only the records that looked there are rebuilt.
+ * only its own name in its directory, so only the records that asked for it are rebuilt.
  *
  * Files git cannot see move no directory: a generated file under `.gitignore`
  * can, in principle, shadow a resolution. `git add` bounds that, and
@@ -72,7 +72,7 @@ export interface RecordCache {
 }
 
 /** Bumped when what a `FileRecord` holds or the config inputs change, so record keys move. */
-const VERSION = 14;
+const VERSION = 15;
 
 /**
  * Files whose contents configure where other files resolve to. Not part of any

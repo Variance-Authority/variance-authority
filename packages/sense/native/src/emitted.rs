@@ -29,35 +29,33 @@
 //! configs that name one `outDir` are both kept, in the order they are read,
 //! and the first whose `rootDir` holds the source answers.
 //!
-//! Git owns which configs a directory holds. A scan that carries the tree reads
-//! them from its listing — `HEAD` with the working tree's edits and untracked
-//! files over it — and the disk only for a directory git did not descend: no
-//! tree, outside the root, ignored, or a repository of its own. Which files
-//! are there is the disk's: an import may land in an ignored `dist/`, a
-//! generated file or a submodule, none of which git lists. The listing answers
-//! for what it does list, and beneath a regular file, where nothing is; for the
-//! rest, each directory is read once, and a name it does not hold is not there
-//! without a look of its own. A package directory can hold twenty thousand
-//! files, and every `package.json` the resolver looks for beside a source file
-//! was most of what resolving cost.
+//! Git owns which files are there and what they hold. A scan that carries the
+//! tree reads them from its listing — `HEAD` with the working tree's edits and
+//! untracked files over it — and a path it does not list is not there: an
+//! ignored `dist/`, a generated file or a submodule is not, as the index holds
+//! none of them. A file it hashed is read from the blob it names. A workspace
+//! member is reached by its name through the member list, not the link an
+//! install leaves, so an import resolves the same before and after an install
+//! (`emitted_index.rs`), and so is a member an `extends` names; a config an
+//! `extends` reaches that git does not list is not there.
+//! Without a listing, the disk answers, each directory read once.
 //!
 //! `src/emitted.ts` reads output back by the `outDir` rule alone, from what the
 //! resolver found on disk, and `emitted.test.ts` lands both on one fixture.
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use dashmap::DashMap;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs};
 use rustc_hash::FxBuildHasher;
-use serde_json::Value;
 
-use crate::conditions::{normalize, Configs};
+use crate::conditions::Configs;
+use crate::publication_inputs::Look;
 pub(crate) use crate::listing::{Entry, Known, Listing};
 
 /// What TypeScript emits, and the sources each is emitted from, in the order
@@ -136,21 +134,34 @@ pub struct Emitted {
     declared: Memo<Arc<OnceLock<Arc<[Arc<Layout>]>>>>,
     /// The canonical root and what git lists under it.
     listed: Option<(PathBuf, Arc<Listing>)>,
+    /// What a sparse checkout leaves out of the disk under the listed root:
+    /// a listed file is read from it where the disk does not hold it.
+    left_out: Option<Arc<crate::git_store::LeftOutLazily>>,
     /// The names each directory under the root holds, read once; `None` for
     /// one that could not be read, whose paths are each looked at.
     entries: Memo<Arc<OnceLock<Option<Arc<Names>>>>>,
     /// The configs a layout or a condition set is read from, each read once.
     pub(crate) configs: Configs,
+    /// Whether the listing is the whole disk, members linked in each `node_modules`.
+    indexes: bool,
+    /// The store each file the listing hashed is read from.
+    blobs: Option<Arc<Blobs>>,
+    /// Set once this view has noted what the member list was read from.
+    links_seen: Arc<OnceLock<()>>,
+    /// The configs' view: a config is source, so no output is mapped in it.
+    sources: bool,
 }
 
 impl Emitted {
-    /// A file system that reads which configs a directory holds from git's
-    /// listing of `root`, and from the disk where git has none. `root` is the
-    /// entry's [`crate::resolve::checkout_root`], the namespace the resolver
-    /// asks in.
+    /// A file system that answers from git's listing of `root`, and from the
+    /// disk where git did not answer. `root` is the entry's
+    /// [`crate::resolve::checkout_root`], the namespace the resolver asks in.
     pub fn listed(root: &Path, listing: Option<Arc<Listing>>) -> Self {
+        let left_out = listing.is_some().then(|| Arc::new(crate::git_store::LeftOutLazily::new(root)));
+        let indexes = listing.as_ref().is_some_and(|listing| listing.spelled("").is_some());
         let listed = listing.map(|listing| (root.to_path_buf(), listing));
-        Self { listed, ..Self::default() }
+        let view = Self { listed, left_out, indexes, ..Self::default() };
+        view.with_configs_view()
     }
 
     pub(crate) fn exact_names(&self, root: &Path) -> Self {
@@ -201,10 +212,11 @@ impl Emitted {
         if layout.sources.iter().any(wrote) { Origin::Nowhere } else { Origin::Disk }
     }
 
-    /// What git lists at a path spelled from the listed root, or `None` with
-    /// no listing, or one git did not answer.
+    /// What git lists at a path spelled from the listed root; `None` unanswered.
     pub(crate) fn spelled(&self, spelled: &str) -> Option<Entry> {
-        self.listed.as_ref()?.1.spelled(spelled)
+        let entry = self.listed.as_ref().and_then(|(_, listing)| listing.spelled(spelled));
+        self.saw_spelled(spelled, entry);
+        entry
     }
 
     /// Whether a path lies in a build's output, where what is there is read
@@ -244,7 +256,7 @@ impl Emitted {
         let within = above.as_ref().zip(directory.file_name()).and_then(|(above, name)| above.layout(name));
         // A directory inside output declares nothing, and what was declared
         // above it is carried through.
-        let own = within.is_none().then(|| self.declared(directory));
+        let own = (within.is_none() && !self.sources).then(|| self.declared(directory));
         let carried = above.iter().flat_map(|above| above.deeper.iter()).filter(|layout| layout.out.starts_with(directory));
         let mut place = Place { within, ..Place::default() };
         for layout in own.iter().flat_map(|own| own.iter()).chain(carried) {
@@ -262,8 +274,17 @@ impl Emitted {
 
     /// What the listing says is at a path, or `None` where the disk answers.
     fn known(&self, path: &Path) -> Option<Known> {
-        let (root, listing) = self.listed.as_ref()?;
-        listing.known(path.strip_prefix(root).ok()?)
+        let (known, unlisted) = self.known_now(path);
+        self.saw_known(path, known, unlisted);
+        known
+    }
+
+    /// The listing's answer at `path`, with its spelling when git lists
+    /// nothing there nor any file above it.
+    fn known_now(&self, path: &Path) -> (Option<Known>, Option<String>) {
+        if let Some(known) = self.known_indexed(path) { return known }
+        let Some((root, listing)) = self.listed.as_ref() else { return (None, None) };
+        path.strip_prefix(root).map_or((None, None), |path| listing.known_or_unlisted(path))
     }
 
     /// A path's metadata, links followed: from the listing, or the disk.
@@ -271,7 +292,10 @@ impl Emitted {
         match self.known(path) {
             Some(known) => listed(known),
             None if self.absent(path) => Err(not_found()),
-            None => FileSystemOs::metadata(path),
+            None => {
+                self.see(path, Look::Whole);
+                FileSystemOs::metadata(path)
+            }
         }
     }
 
@@ -300,14 +324,25 @@ impl Emitted {
     fn directory_names_match(&self, directory: &Path, matches: impl FnOnce(&Names) -> bool) -> bool {
         let known = self.entries.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.entries.entry(directory.to_owned()).or_default()));
-        cell.get_or_init(|| Names::of(directory)).as_deref().is_some_and(matches)
+        cell.get_or_init(|| {
+            self.see(directory, Look::Whole);
+            Names::of(directory)
+        }).as_deref().is_some_and(matches)
     }
 
     /// Whether git vouches the path is a regular file.
     pub fn vouched(&self, path: &Path) -> bool {
-        self.listed
-            .as_ref()
-            .is_some_and(|(root, listing)| path.strip_prefix(root).is_ok_and(|rest| listing.is_file(rest)))
+        let (vouched, unlisted) = self.vouched_now(path);
+        self.saw_vouched(path, vouched, unlisted);
+        vouched
+    }
+
+    /// Whether git vouches the path is a regular file, with its spelling
+    /// when git lists nothing at it.
+    fn vouched_now(&self, path: &Path) -> (bool, Option<String>) {
+        if let Some(vouched) = self.vouched_indexed(path) { return vouched }
+        let Some((root, listing)) = self.listed.as_ref() else { return (false, None) };
+        path.strip_prefix(root).map_or((false, None), |path| listing.vouched_or_unlisted(path))
     }
 
     /// The layouts the `tsconfig*.json` files of a package directory declare,
@@ -316,7 +351,8 @@ impl Emitted {
         let known = self.declared.get(directory).map(|cell| Arc::clone(&cell));
         let cell = known.unwrap_or_else(|| Arc::clone(&self.declared.entry(directory.to_owned()).or_default()));
         let listed = self.listed.as_ref().map(|(root, listing)| (root.as_path(), listing.as_ref()));
-        Arc::clone(cell.get_or_init(|| layouts_of(&self.configs, directory, listed).into_iter().map(Arc::new).collect()))
+        let layouts = || self.indexed_layouts(directory).unwrap_or_else(|| layouts_of(&self.configs, directory, listed));
+        Arc::clone(cell.get_or_init(|| layouts().into_iter().map(Arc::new).collect()))
     }
 
     /// The directory a mapped path would be in on disk: its nearest ancestor
@@ -327,32 +363,44 @@ impl Emitted {
             real = real.parent().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         }
         let rest = path.strip_prefix(real).map_err(|_| io::Error::from(io::ErrorKind::NotFound))?;
+        // A path git lists has no link in it: the root it is spelled under is canonical.
+        if matches!(self.known(real), Some(Known::File | Known::Directory)) {
+            return Ok(path.to_owned());
+        }
+        self.see(real, Look::Canonical);
         Ok(FileSystemOs::canonicalize(real)?.join(rest))
     }
 }
 
 fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listing)>) -> Vec<Layout> {
-    let under = listed.and_then(|(root, listing)| Some((listing, directory.strip_prefix(root).ok()?)));
-    if let Some((listing, rest)) = under {
-        // Git keeps nothing beneath a symlink, so a directory it lists is its
-        // own real path, and holds what git lists in it.
-        if let Some(names) = listing.directories.get(rest) {
-            return declare(configs, directory, directory, names);
-        }
+    let seen = configs.seen.as_deref();
+    let names_at = |path: &Path| {
+        let names = names_listed(listed, path);
+        if let Some(seen) = seen { seen.listed(path, 'd', || spelled_names(names)) }
+        names
+    };
+    let see = |path: &Path, look| if let Some(seen) = seen { seen.disk(path, look) };
+    // Git keeps nothing beneath a symlink, so a directory it lists is its
+    // own real path, and holds what git lists in it.
+    if let Some(names) = names_at(directory) {
+        return declare(configs, directory, directory, names);
     }
-    if !directory.join("package.json").is_file() {
+    let manifest = directory.join("package.json");
+    see(&manifest, Look::Whole);
+    if !manifest.is_file() {
         return Vec::new();
     }
+    see(directory, Look::Canonical);
     let Ok(real) = std::fs::canonicalize(directory) else {
         return Vec::new();
     };
     if published(&real) {
         return Vec::new();
     }
-    let listing = listed.and_then(|(root, listing)| listing.directories.get(real.strip_prefix(root).ok()?));
-    if let Some(names) = listing {
+    if let Some(names) = names_at(&real) {
         return declare(configs, directory, &real, names);
     }
+    see(&real, Look::Whole);
     let Ok(entries) = std::fs::read_dir(&real) else {
         return Vec::new();
     };
@@ -363,112 +411,23 @@ fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listi
     declare(configs, directory, &real, &names)
 }
 
-/// The layouts a package directory declares, from the names in it; `real` is
-/// where it is, and `directory` how it was reached.
-fn declare(kept: &Configs, directory: &Path, real: &Path, names: &[OsString]) -> Vec<Layout> {
-    if published(real) || !names.iter().any(|name| name == "package.json") {
-        return Vec::new();
-    }
-    // `is_config` admits only names that are UTF-8.
-    let mut configs: Vec<&str> = names.iter().filter(|name| is_config(name)).filter_map(|name| name.to_str()).collect();
-    configs.sort_by(|a, b| (*a != "tsconfig.json").cmp(&(*b != "tsconfig.json")).then_with(|| crate::order::code_unit(a, b)));
-    let mut layouts: Vec<Layout> = Vec::new();
-    for config in configs {
-        let path = real.join(config);
-        let set = |name: &str| matches!(kept.setting(&path, name), Some((Value::Bool(true), _)));
-        if set("noEmit") {
-            continue;
-        }
-        let option = |name: &str| path_option(kept, &path, real, name);
-        let (Some(out), Some(source)) = (option("outDir"), option("rootDir")) else {
-            continue;
-        };
-        let Ok(inside) = out.strip_prefix(real) else {
-            continue;
-        };
-        if inside.as_os_str().is_empty() || source.starts_with(&out) {
-            continue;
-        }
-        let (out, root, code) = (directory.join(inside), spelled(&source, real, directory), !set("emitDeclarationOnly"));
-        let Some(layout) = layouts.iter_mut().find(|known| known.out == out) else {
-            layouts.push(Layout { out, sources: vec![Mirror { root, code }] });
-            continue;
-        };
-        match layout.sources.iter_mut().find(|known| known.root == root) {
-            Some(known) => known.code |= code,
-            None => layout.sources.push(Mirror { root, code }),
-        }
-    }
-    layouts
-}
+#[path = "emitted_layout.rs"]
+mod layout;
+use layout::{declare, published};
+pub(crate) use layout::{declares_layout, is_config};
 
-/// Whether a real path is inside a package somebody installed.
-fn published(real: &Path) -> bool {
-    real.components().any(|part| part == Component::Normal("node_modules".as_ref()))
-}
+#[path = "emitted_index.rs"]
+mod index;
+use index::Indexed;
+pub(crate) use index::{Blobs, Links};
 
-pub(crate) fn is_config(name: &OsStr) -> bool {
-    name.to_str().is_some_and(|name| name.starts_with("tsconfig") && name.ends_with(".json"))
-}
-
-/// A path under the real directory, spelled under the directory it was asked
-/// through.
-fn spelled(path: &Path, real: &Path, directory: &Path) -> PathBuf {
-    path.strip_prefix(real).map_or_else(|_| path.to_owned(), |rest| directory.join(rest))
-}
-
-/// A path option, unset or cleared by `null` alike. A relative value is
-/// relative to the config that wrote it, and `${configDir}` is the directory of
-/// the config being built.
-fn path_option(configs: &Configs, path: &Path, leaf: &Path, name: &str) -> Option<PathBuf> {
-    let (value, directory) = configs.setting(path, name)?;
-    let value = value.as_str()?;
-    Some(normalize(&match value.strip_prefix("${configDir}") {
-        Some(rest) => {
-            let mut placed = leaf.as_os_str().to_owned();
-            placed.push(rest);
-            PathBuf::from(placed)
-        }
-        None => directory.join(value),
-    }))
-}
-
-/// The names one directory holds, and each folded to lower case, for a disk
-/// that may ignore it. A name outside ASCII may be held, unless held exactly:
-/// a disk may open it through another Unicode spelling, as APFS opens a
-/// decomposed name through the composed one, and the disk is asked.
-struct Names {
-    exact: HashSet<OsString, FxBuildHasher>,
-    folded: HashSet<String, FxBuildHasher>,
-}
-
-impl Names {
-    /// A directory that is not there, or is a file, holds nothing.
-    fn of(directory: &Path) -> Option<Arc<Self>> {
-        let entries = match std::fs::read_dir(directory) {
-            Ok(entries) => entries,
-            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-                return Some(Arc::new(Self { exact: HashSet::default(), folded: HashSet::default() }));
-            }
-            Err(_) => return None,
-        };
-        let mut exact = HashSet::default();
-        for entry in entries {
-            exact.insert(entry.ok()?.file_name());
-        }
-        let folded = exact.iter().map(|name: &OsString| name.to_string_lossy().to_lowercase()).collect();
-        Some(Arc::new(Self { exact, folded }))
-    }
-
-    fn may_hold(&self, name: &OsStr) -> bool {
-        self.exact.contains(name) || !name.is_ascii() || self.folded.contains(&name.to_string_lossy().to_lowercase())
-    }
-}
+#[path = "emitted_seen.rs"]
+mod seen;
+use seen::{names_listed, spelled_names};
 
 #[path = "emitted_file_system.rs"]
 mod file_system;
-pub(crate) use file_system::file_metadata_stamp;
-use file_system::{listed, not_found};
+use file_system::{listed, not_found, Names};
 
 #[cfg(all(test, unix))]
 #[path = "emitted_tests.rs"]

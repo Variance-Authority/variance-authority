@@ -160,10 +160,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
     if !source.is_ascii() {
         let table = Utf16::new(source);
         header_at = table.at(header_at);
-        for block in &mut blocks {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        blocks.iter_mut().for_each(|block| table.block(block));
     }
     Spliced { code, header_at: header_at + before, header_byte, header_source: prologue, blocks, edits }
 }
@@ -194,6 +191,16 @@ impl Utf16 {
     pub fn at(&self, offset: u32) -> u32 {
         let passed = self.steps.partition_point(|&(end, _)| end <= offset);
         offset - if passed == 0 { 0 } else { self.steps[passed - 1].1 }
+    }
+
+    /// Every offset a block holds, its guard's included, in code units.
+    pub fn block(&self, block: &mut Block) {
+        block.start = self.at(block.start);
+        block.end = self.at(block.end);
+        if let Some(guard) = &mut block.guard {
+            guard.start = self.at(guard.start);
+            guard.end = self.at(guard.end);
+        }
     }
 }
 

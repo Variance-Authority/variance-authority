@@ -149,8 +149,10 @@ describe('a configuration edit, warm', () => {
     await at.write('packages/app/tsconfig.json', json({ extends: '../../tsconfig.paths.json' }));
     at.commit();
 
-    // The new file moves the root's listing, and only what witnessed it is read again.
-    expect(await at.update()).toBe(2);
+    // The new file moves the root's listing, but only under the stem
+    // `tsconfig`, which no request asked for: nothing
+    // is resolved again, and the configuration's digest answers for the rest.
+    expect(await at.update()).toBe(0);
     const { warm, cold } = await at.answers();
     expect(warm).toEqual(cold);
   });
@@ -224,6 +226,88 @@ describe('a configuration edit, warm', () => {
     const unmapped = (records: unknown): unknown =>
       (records as { file: string }[]).filter((record) => record.file !== 'packages/app/src/other.ts');
     expect(unmapped(warm)).toEqual(unmapped(cold));
+  });
+
+  it('reads only the added file again when nothing names it, though its directory is imported from', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/extra.ts', 'export const extra = 5;\n');
+    await at.write('packages/lib/src/extra.ts', 'export const extra = 6;\n');
+    at.commit();
+
+    // `main.ts` asks `packages/app/src` for `other` and `other.ts` lands in `packages/lib/src` as `util`:
+    // neither asked for `extra`, so only the two new files are read.
+    expect(await at.update()).toBe(2);
+    const { warm, cold } = await at.answers();
+    expect(warm).toEqual(cold);
+  });
+
+  it('resolves an importer again when a file appears under the name it asked for, beside the directory it landed in', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/widget/index.ts', 'export const widget = 7;\n');
+    await at.write('packages/app/src/pad.ts', "import pad from 'left-pad';\nimport { widget } from './widget';\nexport const padded = pad(widget);\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/widget.ts', 'export const widget = 8;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const pad = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/pad.ts');
+    expect(pad(warm)).toMatchObject({ edges: [{ to: 'packages/app/src/widget.ts' }] });
+    expect(warm).toEqual(cold);
+  });
+
+  it('resolves a stylesheet again when the partial its request names appears', async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/theme.scss', "@use './tokens';\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/_tokens.scss', '$gap: 4px;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const theme = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/theme.scss');
+    expect(theme(warm)).toMatchObject({ edges: [{ to: 'packages/app/src/_tokens.scss' }] });
+    expect(warm).toEqual(cold);
+  });
+
+  it("resolves an importer again when a file appears beside the directory a manifest's main named", async () => {
+    const at = await checkout();
+    await at.write('packages/app/src/kit/package.json', '{ "main": "lib" }\n');
+    await at.write('packages/app/src/kit/lib/index.ts', 'export const kit = 9;\n');
+    await at.write('packages/app/src/use-kit.ts', "import { kit } from './kit';\nexport const used = kit;\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/kit/lib.ts', 'export const kit = 10;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const using = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/use-kit.ts');
+    expect(using(cold)).toMatchObject({ edges: [{ to: 'packages/app/src/kit/lib.ts' }] });
+    expect(warm).toEqual(cold);
+  });
+
+  it.each([
+    ['a new folder', []],
+    ['a folder that already holds another file', ['packages/app/src/kit/src/helper.ts']],
+  ])("resolves an importer again when the file a directory manifest's source names appears in %s", async (_, beside) => {
+    const at = await checkout();
+    await at.write('packages/app/src/kit/package.json', '{ "source": "src/index.ts", "main": "dist/index.js" }\n');
+    await at.write('packages/app/src/kit/dist/index.js', 'export const kit = 11;\n');
+    for (const file of beside) await at.write(file, 'export const helper = 1;\n');
+    await at.write('packages/app/src/use-kit.ts', "import { kit } from './kit';\nexport const used = kit;\n");
+    at.commit();
+    await at.update();
+    await at.write('packages/app/src/kit/src/index.ts', 'export const kit = 12;\n');
+    at.commit();
+
+    await at.update();
+    const { warm, cold } = await at.answers();
+    const using = (records: unknown): unknown => (records as { file: string }[]).find((record) => record.file === 'packages/app/src/use-kit.ts');
+    expect(using(cold)).toMatchObject({ edges: [{ to: 'packages/app/src/kit/src/index.ts' }] });
+    expect(warm).toEqual(cold);
   });
 
   it.todo('names a tsconfig it cannot read, so an import through its mapping is not left stale unseen — needs the alias read to return what it left out (#1528)');

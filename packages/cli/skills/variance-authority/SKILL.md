@@ -28,6 +28,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
+| A member: a method or a property | [where it is declared and the lines that use it](references/workspace-uses.md), read from JavaScript and TypeScript only: for a member of a Python, Rust, Java, Kotlin or Swift file, go to `rg` or that language's server at once | `variance ask uses --name Tree.has` |
 | A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
@@ -52,7 +53,11 @@ devDependency and never globally. Run it through the package manager —
 `npm exec variance`, `yarn variance`, `pnpm exec variance`. A bare `variance`,
 as the commands in this skill are written, is on `PATH` only inside a package
 script. Yarn 2 and later have no `-s`: `yarn variance` already prints only the
-CLI's output, and `yarn -s variance` fails before the CLI starts. If the
+CLI's output, and `yarn -s variance` fails before the CLI starts. Run it from
+the folder whose `package.json` lists `@variance-authority/cli`, most often
+the repository root: from a package folder that does not list it, the package
+manager finds no `variance` to run, or offers to fetch a package of that name,
+before the CLI starts. If the
 package is missing, add it as a devDependency with the project's
 package manager.
 
@@ -94,6 +99,18 @@ case ran, and `review --fail-on-lost` when regions the mainline ran no longer
 run. `2` is an operator error: a crash, a missing config, a refused question. Do
 not read a `1` as a crash.
 
+## When an answer refuses or stops short
+
+A refusal or a short answer names what is missing, not that nothing is there.
+Take its next step before you read it as an answer:
+
+| The answer says | Next |
+|---|---|
+| the package manager finds no `variance` to run, or offers to fetch one | run it from the folder whose `package.json` lists `@variance-authority/cli` |
+| `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
+| no member answer for a method of a Python, Rust, Java, Kotlin or Swift file | `rg`, or that language's server: members are read from JavaScript and TypeScript only |
+| `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
+
 ## Open the reference for the question
 
 Read only the row your question is in. Several rows name a second file; read it
@@ -107,6 +124,8 @@ when its condition holds, not before.
 | A reading, a field or a domain is unavailable | [producers](references/producers.md) | |
 | Which sections occupy a record's bytes? | [record storage](references/record-storage.md) | |
 | Which tests ran this line? What did my change do to the cases? | [covering](references/covering.md) | |
+| Before a change: which own tests to read, and what in the area no test of its package runs? | [covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) | |
+| Does the test I wrote close the region `grow` named? | [covering](references/covering.md#does-the-test-close-the-region) | |
 | An answer ended with a `Gap`. What runs next, and what does it cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
 | Which of them ran it with discounted prices mocked or a flag on? What state did a test run under? | [case preconditions](references/case-preconditions.md) | |
 | Where does this one test, or the few I am looking into, go, and in what order? What was each function handed, and where did this object come from? | [story](references/story.md) | |

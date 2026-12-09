@@ -16,7 +16,7 @@
  * of the two it is, so neither is timed: fall back, never fake.
  */
 
-import { observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
+import { countsLeft, observedAttempt, type Failure, type ObservedAttempt } from './attempts-record.js';
 import { limitAcross } from './execution-set-columns.js';
 import type { ReportedModule, RunnerTask } from './finished-files.js';
 import { projectPath } from './instrumented-modules.js';
@@ -162,19 +162,25 @@ export interface VitestAttempt {
  * Vitest reports every attempt whole: its state, its errors and its own
  * duration, a repeat counted as an attempt like a retry. An attempt its limit
  * stopped is `failed`, told apart only by its message. Absent from a Vitest
- * whose test case has no `attempts()`.
+ * whose test case has no `attempts()`. Each attempt's assertion count is the
+ * one the case runner left on the test's meta; a project's own runner leaves
+ * none, and the count stays absent.
  */
-export function vitestAttempts(reported: Iterable<VitestAttempt> | undefined): readonly ObservedAttempt[] | undefined {
-  return reported === undefined
-    ? undefined
-    : [...reported].map((one, at) => observedAttempt(at + 1, one.state, one.errors?.[0], one.duration));
+export function vitestAttempts(
+  reported: Iterable<VitestAttempt> | undefined,
+  meta: object | undefined,
+): readonly ObservedAttempt[] | undefined {
+  if (reported === undefined) return undefined;
+  const attempts = [...reported];
+  const counts = countsLeft(meta, attempts.length);
+  return attempts.map((one, at) => observedAttempt(at + 1, one.state, one.errors?.[0], one.duration, counts?.[at]));
 }
 
 /** The cases of a module Vitest 3 or 4 reported, by the id its task carried. */
 export function reportedCases(module: ReportedModule): Pick<{ cases?: readonly FinishedCase[] }, 'cases'> {
   return {
     cases: [...module.children.allTests()].map((test) =>
-      finishedCase(test.fullName ?? '', test.id, test.diagnostic?.()?.duration, undefined, vitestAttempts(test.attempts?.()))),
+      finishedCase(test.fullName ?? '', test.id, test.diagnostic?.()?.duration, undefined, vitestAttempts(test.attempts?.(), test.meta?.()))),
   };
 }
 

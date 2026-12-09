@@ -14,7 +14,7 @@ use crate::help_symbol_rows::Rows;
 use crate::help_usage::{importers, requested, Asked};
 use crate::order::code_unit;
 
-pub(crate) fn count_published<'a>(root: &str, layers: &[Layer], rows: &'a Rows, published: &mut [PublishedHit<'a>]) -> Option<()> {
+pub(crate) fn count_published<'a>(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &'a Rows, published: &mut [PublishedHit<'a>]) -> Option<()> {
     let mut counted = BTreeMap::new();
 
     for hit in published {
@@ -26,7 +26,7 @@ pub(crate) fn count_published<'a>(root: &str, layers: &[Layer], rows: &'a Rows, 
             continue;
         }
         let group = rows.published(name)?.into_iter().map(|row| rows.entry(row)).collect::<Option<_>>()?;
-        let (declarations, read) = published_imports(root, layers, name, group, &rows.exports(name)?)?;
+        let (declarations, read) = published_imports(owners, layers, name, group, &rows.exports(name)?)?;
         let paths = rows.path_uses(name)?.into_iter().map(|row| rows.path_site(row)).collect::<Option<Vec<_>>>()?;
         for ((entries, _), group) in declarations.iter().zip(&read.groups) {
             let paths = paths.iter().filter(|site| site.to == Some(entries[0].at)).map(|site| site.site);
@@ -54,7 +54,7 @@ pub(crate) fn published_line(hit: &PublishedHit<'_>, name: &str, words: &BTreeMa
     format!("{} · {name} [{}] {scoped}{imports} — {said}", hit.specifier, hit.kind)
 }
 
-pub(crate) fn exported_page(root: &str, layers: &[Layer], rows: &Rows, exported: Vec<(usize, usize, ExportHit<'_>)>, admits: impl Fn(&str) -> bool, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
+pub(crate) fn exported_page(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &Rows, exported: Vec<(usize, usize, ExportHit<'_>)>, admits: impl Fn(&str) -> bool, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
     let mut picked = Vec::new();
     let mut written = Vec::new();
     let mut asks = Vec::new();
@@ -68,7 +68,7 @@ pub(crate) fn exported_page(root: &str, layers: &[Layer], rows: &Rows, exported:
         }
         picked.push((name_text, count, hit, all, bound));
     }
-    let passers = (!asks.is_empty()).then(|| importers(root, layers, &asks));
+    let passers = (!asks.is_empty()).then(|| importers(owners, layers, &asks));
     let mut groups = passers.iter().flat_map(|read| &read.groups);
     for (name, count, hit, all, bound) in picked {
         let Some((held, home)) = bound else {
@@ -146,7 +146,7 @@ pub(crate) fn published_sites_in(rows: &Rows, row: usize, area: &HashMap<&str, u
     let mut files = HashSet::new();
     let mut imports = 0;
     let mut distance = BTreeMap::new();
-    for site in rows.range("pub.sitesOff", row)? {
+    for site in rows.uses_of("pub.sitesOff", row)? {
         let file = rows.string("use.at", site)?;
         if let Some(&hops) = area.get(file) {
             imports += 1;
@@ -184,12 +184,13 @@ fn doc_order(a: Option<&str>, b: Option<&str>) -> Ordering {
 
 
 pub(crate) fn published_hit<'a>(rows: &'a Rows, row: usize, field: u8, area: Option<&HashMap<&str, u32>>) -> Option<PublishedHit<'a>> {
+    let (used_by, uses) = rows.used_by(row)?;
     Some(PublishedHit {
         row,
         name: rows.number("pub.name", row)? as usize,
         field,
-        packages: rows.range("pub.usedByOff", row)?.len(),
-        uses: rows.number("pub.uses", row)? as usize,
+        packages: used_by.len(),
+        uses,
         specifier: rows.string("pub.spec", row)?,
         at: rows.string("pub.at", row)?,
         kind: rows.string("pub.kind", row)?,
@@ -202,7 +203,7 @@ pub(crate) fn export_hit(rows: &Rows, row: usize, field: u8) -> Option<ExportHit
     Some(ExportHit {
         field,
         row,
-        kind: *rows.bytes("exp.kind").get(row)?,
+        kind: rows.byte("exp.kind", row)?,
         at: rows.string("exp.at", row)?,
         line: rows.number("exp.line", row)?,
         doc: rows.optional("exp.doc", row)?,

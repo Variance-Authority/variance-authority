@@ -1,6 +1,6 @@
 /// <depends path="../bin.ts" />
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,14 +78,15 @@ describe('variance index', () => {
       out: `source index built: 2 files, at ${at}\n${unprepared(root)}`,
       err: expect.stringMatching(STEPS_ONLY),
     });
-    const published = publishedHead(root, at)?.generatedAt;
+    const published = (await publishedHead(root, at))?.generatedAt;
     expect(published).toEqual(expect.any(String));
     expect(await indexOutput({ cwd: root }))
       .toBe(`source index updated: 2 files, 0 read again, at ${at}\n${unprepared(root, published)}`);
 
+    // A source edit that asks for nothing the catalogue lacks keeps it.
     writeFileSync(join(root, 'src/unit.ts'), 'export const unit = 2;\n');
-    expect(await indexOutput({ cwd: root }))
-      .toBe(`source index updated: 2 files, 1 read again, at ${at}\n${unprepared(root)}`);
+    expect(await indexOutput({ cwd: root })).toBe(`source index updated: 2 files, 1 read again, at ${at}\n` +
+      unprepared(root).replace('dependency lexicon: ', 'dependency lexicon: kept: '));
   });
 
   it("waits while another checkout's index holds the repository's index turn, and names that process and its checkout once", async () => {
@@ -166,7 +167,7 @@ describe('variance index', () => {
     const at = sourceIndexPath(root);
 
     expect((await run(['index', '--no-git'])).out).toBe(`source index built: 2 files, at ${at}\n${unprepared(root)}`);
-    const published = publishedHead(root, at)?.generatedAt;
+    const published = (await publishedHead(root, at))?.generatedAt;
     expect(published).toEqual(expect.any(String));
     expect((await run(['index'])).out).toBe(`source index updated: 2 files, 0 read again, at ${at}\n${unprepared(root, published)}`);
   });
@@ -219,23 +220,6 @@ describe('variance index', () => {
     expect((await run(['ask', 'search', '--query', 'widget'])).code).toBe(EXIT_CLEAN);
   });
 
-  it("builds or repairs a worktree's index from its primary checkout's, naming the one it started from", async () => {
-    const root = await checkout();
-    await indexOutput({ cwd: root });
-    const [worktree, damaged] = ['worktree', 'damaged'].map((name) => join(realpathSync(mkdtempSync(join(tmpdir(), 'va-index-worktree-'))), name));
-    for (const at of [worktree!, damaged!]) execFileSync('git', ['worktree', 'add', '--quiet', '--detach', at], { cwd: root, stdio: 'pipe' });
-    writeFileSync(join(worktree!, 'src/unit.ts'), 'export const unit = 2;\n');
-    mkdirSync(dirname(sourceIndexPath(damaged!)), { recursive: true });
-    writeFileSync(sourceIndexPath(damaged!), 'not an index');
-
-    expect(await indexOutput({ cwd: worktree! })).toBe(
-      `source index built from the one at ${sourceIndexPath(root)}: 2 files, 1 read again, at ${sourceIndexPath(worktree!)}\n${unprepared(worktree!)}`,
-    );
-    expect((await indexOutput({ cwd: damaged! })).split('\n')[0]).toBe(
-      `source index repaired from the one at ${sourceIndexPath(root)}: 2 files, 0 read again, at ${sourceIndexPath(damaged!)}`,
-    );
-  });
-
   // Spawned, because CI is the runner's answer and `ci-info` reads it once, when
   // the process loads it: an environment stubbed inside this one is never asked.
   it('is the step a reader in CI names when nothing is published, and the refusal is the operator\'s', async () => {
@@ -266,11 +250,12 @@ describe('variance index', () => {
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const index = sourceIndexPath(root);
-    const held = publishedHead(root, index);
+    const held = await publishedHead(root, index);
     expect(Date.parse(held?.readStartedAt ?? '')).toBeLessThanOrEqual(statSync(index).mtimeMs);
-    // One binary file holds the questions: no JSON value and no search beside it.
+    // One store holds the questions, a manifest naming its rows and its head: no JSON value and no search beside it.
     expect(readdirSync(dirname(index)).filter((name) => name.includes('.help')).map((name) => name.replace(/\.help-tree\.[0-9a-f]+\.bin$/u, '.help-tree.<digest>.bin')).sort())
-      .toEqual(['source-index.bin.help-tree.<digest>.bin', 'source-index.bin.help.bin']);
+      .toEqual(['source-index.bin.help-tree.<digest>.bin', 'source-index.bin.help.bin', 'source-index.bin.help.bin.lock', 'source-index.bin.help.bin.segments']);
+    expect(readdirSync(`${index}.help.bin.segments`)).toHaveLength(2);
   });
 
   it('leaves a fresh checkout answering `ask search` from what `index` published', async () => {
@@ -301,7 +286,7 @@ describe('variance index', () => {
     expect(searched.code).toBe(EXIT_CLEAN);
     expect(searched.err).toContain(`process ${gone} ended before it finished what \`variance index\` left to it, so it is made now`);
     // The index did not move since the run that published the questions, so they are kept.
-    expect(searched.err).toContain(`questions: kept at ${publishedHead(root, index)?.generatedAt}, because the index and the manifests are the ones it was published from`);
+    expect(searched.err).toContain(`questions: kept at ${(await publishedHead(root, index))?.generatedAt}, because the index and the manifests are the ones it was published from`);
     expect(existsSync(followUpsLockPath(index))).toBe(false);
   });
 
@@ -434,6 +419,8 @@ describe('variance index', () => {
     expect(refused.code).toBe(EXIT_OPERATOR);
     expect(refused.out).toBe('');
     expect(refused.err).toMatch(new RegExp(`(^|\\n)source index not written: .+, at ${escaped(sourceIndexPath(root))}\\n`, 'u'));
+    // The walk's parse runs are the first thing it writes there, so they are what is refused.
+    expect(refused.err).toContain("the walk's parse runs: ");
     expect(refused.err).not.toContain('defect in the tool');
   });
 

@@ -253,13 +253,17 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing to compare it with* means a side holds no reading: the route
   printed is the newest reading of the other, and the line names the side that
   is missing. Record that side before you compare.
+- *left out of the comparison* names files the readings ran at a text whose
+  regions the record cannot name, beside another text. Nothing in those files
+  is listed, either way: the rest of the comparison still holds.
 - *one reading on a side* means the comparison cannot separate the side from the
   run. `last` always prints it. Record the test again under each side before you
   conclude.
 - *nothing separates the sides* means the difference is in a value no line
   prints, or in code that is not instrumented. Add a `console.log` of the value
   you suspect in the code under test, not in the test, record both sides again,
-  and compare again.
+  and compare again. *in the files compared* after it means a file was left
+  out, and that file may still hold the difference.
 
 The step before another is where the test came from, not always its caller.
 The recording keeps which code ran, not calls and returns, so no step names a

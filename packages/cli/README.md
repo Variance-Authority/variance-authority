@@ -166,6 +166,7 @@ variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
 variance view    [--suite <name>] [--since <days>d|<weeks>w]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
+variance grow    --file <path>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
 variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
@@ -174,6 +175,7 @@ variance report  [--config <path>] [--format text|json|html [--embed-images]] [-
 variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
 variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]
 variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
+variance proves  --file <path> [--name <name>] [--source <path>] -- <command>...
 variance watch
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
@@ -660,7 +662,9 @@ paints it with:
 
 - `walked`: two or more cases called into it.
 - `alone`: exactly one case did, and every case that could have reached it
-  finished. That case is the only one that fails if this code breaks.
+  finished. That case is the only one that ran this code; it fails when the
+  code breaks only if the break shows in it: an assertion that reads what the
+  code produces, or a throw it does not catch.
 - `loaded`: it ran only while its module evaluated.
 - `hole`: nobody entered it, and a case that could have reached it stopped
   first. A failed case, or a flake your CI suppressed, never finished its trip,
@@ -859,8 +863,11 @@ its cases entered or hold as a precondition, and under `--since` each changed
 file its cases are named for, entered or hold as a precondition. A file its
 runs never loaded says nothing of the text they ran over, so it is neither
 another text nor one that did not exist. The test files that ran over your text
-share one line. A group that ran over another text, or whose text is not known,
-is named. A file a group read that did not exist at the commit it ran at is
+share one line. Under `--since`, a group that ran over a changed file's text at
+the diff's base is said to, with its time, as in `src/pay.test.ts ran over
+src/pay.ts as it is at the diff's base`, since that is the text your change
+starts from and not another one. A group that ran over another text, or whose
+text is not known, is named. A file a group read that did not exist at the commit it ran at is
 said so, as in `src/extra.ts did not exist where src/fee.test.ts ran`, while a
 commit or a text this clone lacks leaves the text not known. Every file a group
 read is said: a group that ran over your text of one file and another text of
@@ -910,8 +917,10 @@ test file when that file is said part by part, `landed` with ISO `first` and
 `commit` and `landed` of each later run in part that may have run them: every
 one when no case is named, else each that does not say which cases it laid. `files` names the asked files they are compared on when fewer than
 all. Then `text` is `held` when they ran over your text of every file they are
-compared on, else `other`, with `other` naming the files they ran another text
-of, `absent` the ones that did not exist where they ran, `held` the ones whose
+compared on, under `--since` `base` when they ran over no other text and the
+diff's base text of some, else `other`, with `other` naming the files they ran
+another text of, `base` the changed files whose text at the diff's base they
+ran over, `absent` the ones that did not exist where they ran, `held` the ones whose
 text is yours when not every one is, and `region` as `same`, `changed`, `gone`
 or `{ "unknown": <why> }`. `unknown` says why the text of the files none of
 those name is not known, and `assumed: true` marks a group the record did not
@@ -963,7 +972,7 @@ src/checkout/total.test.ts
   a test file — 4 named cases declared here, which is what changed rather than what was reached:
     applies a percentage discount [total.test.ts::applies a percentage discount]
     ...
-src/checkout/total.test.ts ran over another text of src/checkout/total.ts, in a run that landed 2 hours ago.
+src/checkout/total.test.ts ran over src/checkout/total.ts as it is at the diff's base, in a run that landed 2 hours ago.
 ```
 
 Two of those lines are findings and neither is a percentage. A changed region
@@ -995,9 +1004,10 @@ and with `--suite`, or with no suites declared, it is refused. A ref that does
 not read as a diff is one `undiffed` refusal at exit 2, before any record is read.
 
 Under the regions, the answer says which changed files the test files it names
-ran over and when, as an answer about one file does, with no region. Record
-before you read: a case that ran another text of a changed file is evidence
-about that text, not about your change. A changed region a case ran over, where
+ran over and when, as an answer about one file does, with no region, and says
+which ran over a changed file's text at the diff's base. Record before you
+read: a case that ran another text of a changed file is evidence about that
+text, not about your change. A changed region a case ran over, where
 a run over another text has landed since, says which case ran it is not known.
 When no listed case covers it, the first line counts it as covered only in
 another text, apart from the regions nothing covered. When the record names no
@@ -2346,19 +2356,24 @@ A suite with no recording prints `not prepared: nothing is recorded at …`. A
 recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
-last two lines are what `variance ask` answers from, and each prints why when it
-could not be written. An unchanged index and unchanged manifests keep the
-questions published last, and their line prints `questions: kept at <time>`
-with the reason. An index the file system refuses
+dependency lexicon and questions lines are what `variance ask` answers from, and each prints why when it
+could not be written. The code map, the dependencies and the questions are each
+kept while the index's content and every file they were read
+from outside it stand, after a compaction or a file touched without a change
+too, and the questions line then prints `questions: kept at <time>` with the
+reason. On Unix, under a Watchman watch that has caught up, a
+`grep index:` line follows a published or kept questions line and says how many
+files the [grep index](https://variance-authority.dev/docs/source-index#publishing-it)
+has signed. An index the file system refuses
 to write prints `source index not written: <reason>, at <path>` and exits `2`.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and a `follow-ups:` line names that process and the file its lines go to. The
 next `variance` command that reads any of them waits for it, and prints that on
 stderr, so no answer comes from a map older than the index. `variance select`
 reads none of them, and waits only while the process brings the index up to
-date and folds its working layer into its base, which it does before the four. A process that ended before it
+date and folds its working layer into its base, which it does before the follow-ups. A process that ended before it
 finished is not waited on: the next command that reads them makes them itself
 and prints their lines. `--wait` waits for that process before `index` returns, and
 prints its lines and exits as it did, which is what it always does in CI.
@@ -2387,6 +2402,11 @@ and Kotlin resolve through, before it resolved anything:
 ```
 variance stage walk: 1.644 s, peak 2.13 GB (thread time: read 2.310 s, parse 15.255 s, resolve 12.482 s; wall: index 0.083 s)
 ```
+
+The index and the parse stores start opening as git starts listing, and the
+update takes them opened. That open writes its own line, `open beside listing`,
+which overlaps the listing's, so it is not added to the others. The update's
+`open` still holds what it does before the walk.
 
 The listing's line names its parts, each with its wall time, always in the
 order below, and leaves out a part that did not run:
@@ -2723,17 +2743,8 @@ commands is recorded by wrapping each. Only a suite of kind `job` can be recorde
 anything else is refused before the command runs, because the row replaces the
 suite's record.
 
-A job is atomic: it runs whole, from nothing, or not at all. Skipping belongs
-before it or to `variance select`, never inside it, so a job keeps no cache of its
-own and no output from an earlier run. Recording the same commit twice then names
-the same files. A step that finds its output current reads nothing, and the record
-comes out short.
-
-The record is of file access, not file use. A file the job opened counts whether
-or not it changed the output, which runs a job too often and never too rarely. What
-it reads through something else is not seen: a tool asking `git`, `watchman` or
-`variance` for an answer opens their stores, not your files. Declare those files
-under `before`.
+[The file tracer](https://variance-authority.dev/docs/file-tracer) explains what
+the record holds, why a job runs whole, and what it cannot see.
 
 It needs `strace`, so it records on Linux. On a Mac, start from Docker rather than
 waiting for CI: run the same commands in a Linux container with `strace`, in a
@@ -2752,11 +2763,6 @@ incomplete. A job with an
 incomplete record, or none, is selected. So is one whose command failed. A command
 that reports what it found by its exit names that exit with `--complete-on <exit>`:
 the record stays whole, and the exit is still the job's.
-
-Files outside the repository are not selected on, and a file the job has never
-read is not seen: a new page the build would pick up does not select it. Declare
-what the recorder cannot see under the suite's `before`: a server the job leaves
-running, or the workflow that starts it.
 
 ### `cargo`: record a Cargo suite
 
@@ -2793,9 +2799,9 @@ what a function is and what is not recorded.
 
 ### `janus`: the old tests on the new code
 
-A change that rewrites code and its tests together can pass because the tests
-were rewritten to agree. `variance janus` answers whether the tests as they stood
-before the change still pass on the code after it:
+`variance janus` runs the tests as they stood before a change on the code after
+it. [Janus](https://variance-authority.dev/docs/janus) explains why, and why a
+run of it can be trusted; this section is its reference:
 
 ```bash
 variance janus --since origin/main --file src/value.test.js -- <test command>
@@ -2810,8 +2816,7 @@ commit rolls back this way, its added and deleted files with its edits. A file
 neither side holds is refused, and so is a deleted file whose folder was
 deleted with it.
 
-Nothing is written: no checkout, no copy and no worktree, so the run starts as
-fast as the command does. Two preloads in `NODE_OPTIONS` serve the files through
+Two preloads in `NODE_OPTIONS` serve the files through
 `fs` and Node's module loader, in every Node process the command starts: their
 text, their existence, their stats, their place in a folder's listing and how a
 `require` or an `import` of a path resolves to them, past a hidden file to what

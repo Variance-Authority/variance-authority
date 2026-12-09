@@ -56,15 +56,12 @@ pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Bl
         return None;
     }
     let mut blocks =
-        vec![Block { kind: Kind::Module, owner: None, name: String::new(), path: "module".into(), start: 0, end: source.len() as u32 }];
+        vec![Block { kind: Kind::Module, owner: None, name: String::new(), path: "module".into(), start: 0, end: source.len() as u32, guard: None }];
     walk(root, source, &mut blocks);
     let digests = own_digests(source, &blocks);
     if !source.is_ascii() {
         let table = Utf16::new(source);
-        for block in &mut blocks {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        blocks.iter_mut().for_each(|block| table.block(block));
     }
     Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, module: false })
 }
@@ -278,7 +275,7 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
     };
     let lines = crate::read::Lines::new(source);
     let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, ..read };
-    Some(read.texted(&crate::span_text::Source::new(source, lines.starts())))
+    Some(read.texted(&mut crate::span_text::Source::new(source, lines.starts())))
 }
 
 /// The targets a `Package.swift` declares, or nothing when it does not parse.

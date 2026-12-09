@@ -43,10 +43,11 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { digestString } from '../digest.js';
+import { physical as resolvedPath } from '../physical.js';
 import { WORKTREE_LIST, worktreeList } from '../worktree-list.js';
 import { repositoryRoot } from './repository-root.js';
 
@@ -134,13 +135,18 @@ export function primaryCacheRoot(here: string): string {
 
 /** {@link cacheRootFor} for a directory known to be a checkout's root. */
 function cacheRootOf(repository: string): string {
-  const config = configOf(repository);
-  const named = config === undefined ? undefined : cacheRootIn(config);
+  const named = configuredCacheRoot(repository);
   if (named !== undefined) return named;
   const isolated = process.env[CACHE_VARIABLE];
   if (isolated !== undefined && isAbsolute(isolated)) return resolve(isolated);
 
   return resolve(repository, 'node_modules', '.cache', 'variance-authority');
+}
+
+/** The cache root a checkout's configuration names, which wins over {@link CACHE_VARIABLE}; undefined when it names none. */
+export function configuredCacheRoot(repository: string): string | undefined {
+  const config = configOf(repository);
+  return config === undefined ? undefined : cacheRootIn(config);
 }
 
 function cacheRootIn({ file, value: config }: RootConfig): string | undefined {
@@ -305,21 +311,12 @@ function seenFrom(cacheRoot: string, path: string): string {
 
 const physicals = new Map<string, string>();
 
-/** `path` with its links resolved, through its nearest ancestor that exists when it does not yet. Held: a transform asks per module. */
+/** {@link resolvedPath}, held: a transform asks per module. */
 function physical(path: string): string {
   const held = physicals.get(path);
   if (held !== undefined) return held;
-  let found: string;
-  try {
-    // The native call, as `realPath` in `resolve.ts` makes: only it corrects
-    // case. Not imported from there, which would load the resolver in every seam.
-    found = realpathSync.native(path);
-  } catch {
-    const parent = dirname(path);
-    found = parent === path ? path : resolve(physical(parent), basename(path));
-  }
+  const found = resolvedPath(path);
   physicals.set(path, found);
-
   return found;
 }
 

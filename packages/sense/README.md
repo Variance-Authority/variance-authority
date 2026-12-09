@@ -886,6 +886,11 @@ until the worker's heap is close to its limit, with or without the recorder, and
 the flag releases it. Then lower `maxWorkers` or set `workerIdleMemoryLimit` so
 Jest restarts a worker once it passes that size.
 
+The record keeps each case's attempts as Jest reports them: how the last one
+ended, and each earlier one `failed`, the only end a retry follows. Jest cannot
+end a case it is running as skipped, so no Jest attempt reads `skipped`, and a
+case declared with `it.skip` never ran, so the record holds no row for it.
+
 Asking for the skip list yourself is the same call as for Vitest. `narrowByExecution` returns paths
 relative to the checkout, whatever `rootDir` is set to, and each remaining path
 is a pattern Jest accepts on its command line — `jest test/alpha.case.ts
@@ -1652,7 +1657,7 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-Install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
+In a Git checkout, a bare import of a workspace member resolves through the member list with no install, and a bare import of anything else reaches only a file Git lists, so an install adds no edge. Outside a Git checkout, install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
 text and a file id. An alias declared only in a bundler's configuration, such as
 webpack's or Vite's `resolve.alias`, is not read.
 
@@ -1738,14 +1743,34 @@ they import, rather than all of it. An index that is missing, damaged or another
 release's starts from the same index of another checkout of the repository, its
 primary checkout's first, and reads only the files that differ from it; `from`
 names that index. A record of it that holds a parse stands only where the
-cache's parse store holds the same parse of the blob, so a file the other
-checkout edited without telling git is read again. With no such index, it reads
+parse store that checkout fills, where this run would find it, holds the same
+parse of the blob, so a file the other checkout edited without telling git is
+read again. That store is read, never written, and a file resolved again
+here takes its parse from it as from this checkout's own. The checkout records
+that store beside its own, so `parseStoresFor` lists it after its own and its
+primary checkout's, for later updates and for `variance ask grep`, which skips a
+file its signatures rule out; checkouts sharing a cache that start from
+different checkouts each keep theirs. When that checkout, or the primary
+checkout, was itself started this way, the stores it started from are listed
+after it. The publications beside that index, the code map, the dependency
+lexicon and the questions, are copied beside the new one where it has none of
+its own, so each one's next update keeps it, or updates it from what differs,
+rather than making it again. The questions, which have no partial update, are
+published again where the files differ. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
-published: it is asked only when the index is another release's, as the update
-starts, and places that index at the path it is given while the checkout is
-listed. When another checkout's index of this release opens, the update starts
-from that one, aborts the `signal` it gave `fetch`, and does not wait for it.
+published: it is asked as the update starts when the index is missing or
+another release's, and places that index at the path it is given while the
+checkout is listed. With `layer` true, as `variance index` passes and readers
+do not, it is also asked over an index of this release that an update started
+from a fetched one, with that index's path as its fourth argument, `held`:
+`fetch` places an index only when the merge base moved, and the addon writes
+the checkout's own part over it. What `fetch` returns names the base it was
+layered over, which the update keeps beside the index, as
+`sourceIndexLayered(path)` reads it, only once it started from the placed index;
+an update that rebuilds or drops the index removes it. When another checkout's index of this release
+opens for an update with none of its own, the update starts from that one,
+aborts the `signal` it gave `fetch`, and does not wait for it.
 The addon tries a fetched index after every other checkout's, and trusts a record
 of it without the parse store wherever the tree names the record's digest: the
 index keys a file git calls changed by the bytes it read, so an edit CI made
@@ -1756,9 +1781,11 @@ that name its manifest and each segment's pieces of `SOURCE_INDEX_PIECE` bytes
 by their SHA-256, the names of those pieces once in `pieces`, and `piece(name)`
 to read one. A segment never changes under its digest, so the names of its
 pieces are kept beside the chain, and a carry hashes only the segments no carry
-before it hashed. `placeSourceIndex(into, bytes, piece)` places such an index from
+before it hashed. `placeSourceIndex(into, bytes, piece, held)` places such an index from
 those bytes and a reader of each piece by name; no segment is held whole, and
-one whose length or digest is not its own leaves nothing placed; `fetchedSourceIndexPath(path)` names a place beside
+one whose length or digest is not its own leaves nothing placed; a segment the
+chain at `held` keeps under the same name, at the length the manifest names, is
+linked from there, its digest trusted to its name, and none of its pieces is read; `fetchedSourceIndexPath(path)` names a place beside
 `path` for one update to have it placed, another on every call, so a download an
 update dropped without waiting removes only its own when it ends, and the next
 update that fetches removes those of a process `processAlive(pid)` says has ended; and
@@ -2456,6 +2483,12 @@ reason share a sentence by kind, and each hole keeps its own with the cases that
 stopped short of it. `whyUnentered(stopped)` closes each: unwalked, a hole, or
 neither when the record cannot tell.
 
+`coveringChange(index, changed)` reads the regions a set of changed lines falls
+in, each with its cases, its passengers and the cases that stopped short of it.
+With `addresses` set each region also carries the address the case index
+keeps it by, the same in every record of its module, so a reader joins one
+region across several suites' records.
+
 Every seam here writes an `ExecutionIndex` into its snapshot. In the snapshot
 a crossing joins the whole test file, which is the granularity selection
 spends; in the index it joins the case.
@@ -2590,8 +2623,9 @@ Which registrar declared the case does not come into it: a file that imported
 `it` from `@jest/globals` — what `injectGlobals: false` forces, and what any
 file may do regardless — is bracketed like any other. The realm's `test` and
 `it` are wrapped as well, for a project that replaced the runner. A
-`test.concurrent` case is named by its declared name rather than the resolved
-one, because its body starts outside the runner's own bracket.
+`test.concurrent` case, whose body starts outside the runner's own bracket, is
+named by the full name Jest reports for it, read off the case `test_fn_start`
+hands over.
 
 Every crossing has `distance: 0`: the recording holds which case covered a
 region, not how it got there, so every answer is ordered by identity rather

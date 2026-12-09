@@ -149,7 +149,12 @@ export function textAsks(index: ExecutionIndex): ReadonlyMap<string, ReadonlySet
  * region in another suite's record of the module: its address and its kind.
  */
 export function* joinedRegions(blocks: readonly ExecutionBlock[]): Generator<readonly [string, ExecutionBlock]> {
-  for (const [address, block] of regionAddresses(blocks)) if (block.source) yield [`${address}\0${block.kind}`, block];
+  for (const [address, block] of regionAddresses(blocks)) if (block.source) yield [regionKey(address, block.kind), block];
+}
+
+/** The key {@link joinedRegions} joins a region by across records: its address (`regionAddresses`) and its kind. */
+export function regionKey(address: string, kind: string): string {
+  return `${address}\0${kind}`;
 }
 
 /**

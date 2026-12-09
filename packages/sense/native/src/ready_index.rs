@@ -15,7 +15,7 @@ use rayon::prelude::*;
 
 use crate::compact::{compacted, Layer};
 use crate::index_chain::read_chain;
-use crate::log::{written, LogSegment, Over};
+use crate::log::{written_same_content, LogSegment};
 use crate::off_thread::{off_thread, OffThread};
 
 /// The working layer is folded once its rows are this share of the base's. On
@@ -42,16 +42,22 @@ pub(crate) fn readied(index: &str) -> Result<bool, String> {
         .map(|(at, bytes)| Layer::open(bytes).map(|layer| rows(&layer)).map_err(|error| format!("segment {at}: {error}")))
         .collect::<Result<Vec<_>, _>>()?;
     let (under, over): (usize, usize) = (rows[..base].iter().sum(), rows[base..].iter().sum());
-    if (over as f64) < SHARE * under as f64 {
+    if !worth_folding(over, under) {
         return Ok(false);
     }
-    let layers: Vec<&[u8]> = chain.segments.iter().map(Vec::as_slice).collect();
+    let layers: Vec<&[u8]> = chain.segments.iter().map(|segment| &segment[..]).collect();
     let one = compacted(&layers)?;
     let references: Vec<LogSegment> = chain.references.iter()
         .map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 })
         .collect();
     // A chain another writer moved while this one folded is left as it is.
-    written(index, Over::Published(chain.published()), &[], &[&one], &references, 0).map_err(|error| error.to_string())
+    written_same_content(index, chain.published(), &[], &[&one], &references, 0).map_err(|error| error.to_string())
+}
+
+/// Whether a layer of `over` beside a base of `under` is folded into it: the questions' store weighs its layer by
+/// the same share (`help_store::encode_over`).
+pub(crate) fn worth_folding(over: usize, under: usize) -> bool {
+    over as f64 >= SHARE * under as f64
 }
 
 /// What a layer carries: the rows it puts and the rows it deletes, since a

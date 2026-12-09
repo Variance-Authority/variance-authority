@@ -78,7 +78,7 @@ pub struct Export {
     pub line: u32,
     /// The line it is written on, as [`crate::span_text`] keeps it.
     #[serde(rename = "lineText", skip_serializing_if = "Option::is_none")]
-    pub line_text: Option<String>,
+    pub line_text: Option<std::sync::Arc<str>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

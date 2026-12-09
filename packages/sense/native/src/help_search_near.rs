@@ -68,7 +68,7 @@ pub(crate) struct Described {
 }
 
 pub(crate) fn described(
-    root: &str,
+    owners: &crate::package_owners::Ownership,
     rows: &Rows,
     layers: &[Layer],
     query: &str,
@@ -83,12 +83,12 @@ pub(crate) fn described(
     let stems: Vec<_> = words.keys().cloned().collect();
     let written: Vec<_> = words.values().map(String::as_str).collect();
     let terms = stems_in(rows, &stems)?;
-    let candidates = candidates(root, rows, layers, query, &stems, &terms, files, already)?;
+    let candidates = candidates(owners, rows, layers, query, &stems, &terms, files, already)?;
     let all = if files.is_some() {
-        Some(candidates_for_all(root, rows, layers, query, &stems, &terms, already)?)
+        Some(candidates_for_all(owners, rows, layers, query, &stems, &terms, already)?)
     } else { None };
     let everywhere = all.as_deref().unwrap_or(&candidates);
-    let widest = rows.column("names.name").len().max(everywhere.len());
+    let widest = rows.count("names.name")?.max(everywhere.len());
     let carried = weights(everywhere, &written, widest);
     let whole: f64 = carried.rare.iter().sum();
     let weight = weights(&candidates, &written, candidates.len());
@@ -179,15 +179,15 @@ pub(crate) fn described(
     Some(claimed)
 }
 
-fn candidates_for_all(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
-    candidates(root, rows, layers, query, stems, terms, None, already)
+fn candidates_for_all(owners: &crate::package_owners::Ownership, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
+    candidates(owners, rows, layers, query, stems, terms, None, already)
 }
 
-fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], files: Option<&[String]>, already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
+fn candidates(owners: &crate::package_owners::Ownership, rows: &Rows, layers: &[Layer], query: &str, stems: &[String], terms: &[Vec<usize>], files: Option<&[String]>, already: &BTreeSet<usize>) -> Option<Vec<Candidate>> {
     let files_set = files.map(|files| files.iter().map(String::as_str).collect::<HashSet<_>>());
     let admits = |kind, row| match (&files_set, kind) {
         (None, _) => true,
-        (Some(files), Kind::Published) => rows.range("pub.sitesOff", row).is_some_and(|mut sites| sites.any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
+        (Some(files), Kind::Published) => rows.uses_of("pub.sitesOff", row).is_some_and(|sites| sites.into_iter().any(|site| rows.string("use.at", site).is_some_and(|file| files.contains(file)))),
         (Some(files), Kind::Exported) => rows.string("exp.at", row).is_some_and(|file| files.contains(file)),
     };
     let mut names = BTreeMap::<usize, Words>::new();
@@ -230,7 +230,7 @@ fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[S
                 let signed: Words = signatures.remove(&held).unwrap_or_default().difference(&words).copied().collect();
                 words.extend(&signed);
                 let doc_length = if rows.optional(kind.doc(), row)?.is_some() {
-                    Some(rows.range(kind.columns().5, row)?.len().saturating_sub(1))
+                    Some(rows.span(kind.columns().5, row)?.saturating_sub(1))
                 } else { None };
                 picks.push(Pick { row: Row::Indexed(held), words, named: named.clone(), signed, doc_length, phrase: 0 });
             }
@@ -241,7 +241,7 @@ fn candidates(root: &str, rows: &Rows, layers: &[Layer], query: &str, stems: &[S
         }
     }
 
-    let read = declared(root, layers, query, Matching::Described { stems: stems.to_vec(), query: query.to_owned() }, files);
+    let read = declared(owners, layers, query, Matching::Described { stems: stems.to_vec(), query: query.to_owned() }, files);
     for one in read.names {
         let words = positions(one.held.as_deref().unwrap_or_default());
         let pick = Pick { words: words.clone(), named: positions(one.named.as_deref().unwrap_or_default()), signed: Words::new(), doc_length: one.doc_length.map(|length| length as usize), phrase: one.near.unwrap_or(0), row: Row::Private(one) };

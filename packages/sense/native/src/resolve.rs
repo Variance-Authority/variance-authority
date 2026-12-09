@@ -331,12 +331,13 @@ impl Resolvers {
         let directory = from.parent()?;
         // resolve_file caches the governing project (including its absence) per
         // importer across clones. An ordinary request must never populate that slot.
-        let answer = Target::from_result(if resolver.options().tsconfig.is_some() {
-            resolver.resolve_file(from, request)
-        } else if let Some((root, paths)) = witnesses.as_mut() {
-            self.runtime_with_witnesses(resolver, directory, request, root, paths)
-        } else {
-            resolver.resolve(directory, request)
+        // A relative request has its witnesses collected under a project too:
+        // a manifest below it can send the lookup anywhere there.
+        let relative = crate::specifier::is_relative(request);
+        let answer = Target::from_result(match witnesses.as_mut() {
+            Some((root, paths)) if relative || resolver.options().tsconfig.is_none() => self.runtime_with_witnesses(resolver, from, request, root, paths),
+            _ if resolver.options().tsconfig.is_some() => resolver.resolve_file(from, request),
+            _ => resolver.resolve(directory, request),
         })?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
@@ -350,7 +351,7 @@ impl Resolvers {
             }))
         });
         let answer = Target::from_result(match witnesses {
-            Some((root, paths)) => self.runtime_with_witnesses(&implementation, directory, request, root, paths),
+            Some((root, paths)) => self.runtime_with_witnesses(&implementation, from, request, root, paths),
             None => implementation.resolve(directory, request),
         });
         match answer {
@@ -376,7 +377,7 @@ impl Resolvers {
         if let Some(known) = self.canonical.get(path) {
             return known.clone();
         }
-        self.canonical.entry(path.to_owned()).or_insert_with(|| std::fs::canonicalize(path).ok()).clone()
+        self.canonical.entry(path.to_owned()).or_insert_with(|| self.emitted.canonical_if_present(path)).clone()
     }
 }
 
@@ -446,6 +447,12 @@ fn stem(name: &str) -> &str {
 /// reads, so an import lands on every file a scan would read and on nothing
 /// the disk alone put there.
 fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32>>) -> Option<String> {
+    let (file, only_listed) = repo_path(root, absolute)?;
+    (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
+}
+
+/// The path from the root, and whether only a listing can admit it.
+fn repo_path(root: &Path, absolute: &Path) -> Option<(String, bool)> {
     let relative = absolute.strip_prefix(root).ok()?;
     if relative.as_os_str().is_empty() {
         return None;
@@ -463,8 +470,7 @@ fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32
         only_listed |= crate::path::excluded(part);
         parts.push(part);
     }
-    let file = parts.join("/");
-    (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
+    Some((parts.join("/"), only_listed))
 }
 
 #[cfg(test)]

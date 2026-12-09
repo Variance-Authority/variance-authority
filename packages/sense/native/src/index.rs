@@ -29,18 +29,32 @@ pub fn parse_segment(
     reads: &[Answer],
     kept: &[bool],
 ) -> Vec<u8> {
-    let mut rows: Vec<(String, usize)> = files
-        .iter()
-        .zip(digests)
-        .zip(reads)
-        .enumerate()
-        .filter(|(index, (_, (_, _, outcome)))| outcome.parsed() && !kept.get(*index).copied().unwrap_or(false))
-        .map(|(index, ((file, digest), _))| (crate::parse_store::key(digest, &way(file)), index))
-        .collect();
-    rows.sort_unstable_by(|left, right| order::code_unit(&left.0, &right.0));
-    rows.dedup_by(|left, right| left.0 == right.0);
-    let rows: Vec<(&str, &Read)> = rows.iter().map(|(key, index)| (key.as_str(), &reads[*index].0)).collect();
-    parses_only(&rows)
+    let fresh = |row: usize| reads[row].2.parsed() && !kept.get(row).copied().unwrap_or(false);
+    placed_segment(files, digests, |row| &reads[row].0, fresh).0
+}
+
+/// The parse-only segment of the rows `fresh` names, each keyed by its digest
+/// and the way its file is read, and where each row's parse lies in it: rows
+/// sharing a key share one row, as they share one in a generation, and a row
+/// left out has none.
+pub(crate) fn placed_segment<'r>(
+    files: &[String],
+    digests: &[String],
+    read: impl Fn(usize) -> &'r Read,
+    fresh: impl Fn(usize) -> bool,
+) -> (Vec<u8>, Vec<Option<u32>>) {
+    let mut keyed: Vec<(String, usize)> =
+        (0..files.len()).filter(|&row| fresh(row)).map(|row| (crate::parse_store::key(&digests[row], &way(&files[row])), row)).collect();
+    keyed.sort_unstable_by(|left, right| order::code_unit(&left.0, &right.0));
+    let mut places = vec![None; files.len()];
+    let mut rows: Vec<(&str, &Read)> = Vec::with_capacity(keyed.len());
+    for (key, row) in &keyed {
+        if rows.last().is_none_or(|(last, _)| *last != key.as_str()) {
+            rows.push((key.as_str(), read(*row)));
+        }
+        places[*row] = Some(rows.len() as u32 - 1);
+    }
+    (parses_only(&rows), places)
 }
 
 /// The generation for parse rows alone, keyed and sorted by the caller.

@@ -120,3 +120,17 @@ fn importers_count_each_direct_importer_once_and_nothing_for_an_unheld_path() {
     // c.ts is imported by b.ts twice, a type and a re-export, and by d.ts once.
     assert_eq!(tree.importers(strings(&["c.ts", "a.ts", "nowhere.ts"])), vec![2, 0, 0]);
 }
+
+#[test]
+fn numeric_scope_keeps_union_distances_missing_paths_and_noncanonical_entries() {
+    let bytes = tree_of(&["app/a.ts", "app/deep/b.ts", "lib/c.ts", "other/d.ts"],
+        &[("app/a.ts", "lib/c.ts", "imports"), ("other/d.ts", "lib/c.ts", "imports")], &["lib/c.ts"]);
+    let tree = open(&bytes, "app");
+    let scope = tree.scope_for("/repo/app", strings(&["/repo/app/a.ts", "a.ts"]), strings(&["deep/"])).unwrap();
+    assert_eq!(scope.entries, 2);
+    assert_eq!(scope.unresolved, 1);
+    assert_eq!(scope.files, vec![("app/a.ts".into(), 0), ("app/deep/b.ts".into(), 0), ("lib/c.ts".into(), 1)]);
+    assert!(tree.scope_for("/repo/app", strings(&["missing.ts"]), vec![]).err().unwrap().contains("not found"));
+    let odd = open(&tree_of(&["/src/a.ts", "src//b.ts", "src/deep/c.ts", "src-sibling/d.ts"], &[], &[]), "");
+    assert_eq!(odd.entries("src/*".into(), "own".into()), strings(&["/src/a.ts", "src//b.ts"]));
+}
