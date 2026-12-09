@@ -167,6 +167,52 @@ describe('variance grow --function, on what its cases handed', () => {
     }]);
   });
 
+  it('reads a member of a path as a test that it holds neither undefined nor null, since reading one of either throws', async () => {
+    const text = [
+      'export function charge(o: object): boolean {',
+      '  return !!o.constructor[MARK];',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ['handed o=ref1 Object, o.constructor=ref2 function Object']]]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'o', handed: [{ class: 'Object', cases: 1 }], unhanded: [] },
+        { name: 'o.constructor', unhanded: ['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'a member of o.constructor' })) },
+      ],
+    }]);
+  });
+
+  it('reads a path through the local that holds it', async () => {
+    const text = [
+      'export function charge(o: object): boolean {',
+      '  const ctor = o.constructor;',
+      '  if (ctor === undefined) return true;',
+      '  return ctor.prototype === Object.prototype;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ['handed o=ref1 Object, o.constructor=ref2 function Object']]]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'o' },
+        {
+          name: 'o.constructor',
+          unhanded: [
+            { class: 'undefined', tier: 1, line: 3, guard: 'o.constructor === undefined' },
+            { class: 'null', tier: 1, line: 4, guard: 'a member of o.constructor' },
+          ],
+        },
+      ],
+    }]);
+  });
+
   it('says a path a guard tests was not noted, when only a getter held it in every case', async () => {
     const text = [
       'export function charge(o: object): boolean {',

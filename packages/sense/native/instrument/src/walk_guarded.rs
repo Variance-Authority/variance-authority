@@ -9,9 +9,12 @@
 //!
 //! A test is a condition's truthiness — of `if`, `while`, `do`, `for`, `?:`,
 //! `!`, `&&` and `||` — a comparison with what the resolver takes for a
-//! literal, or `??` and `?.`. What it tests is a value, its `typeof`, its
-//! `.length`, or a path one level below it: a property named in the text, or
-//! an element at a whole-number index.
+//! literal, or `??` and `?.` — or a member read of a path, which throws on
+//! `undefined` and `null` as `?.` steps past them. What it tests is a value,
+//! its `typeof`, its `.length`, or a path one level below it: a property named
+//! in the text, or an element at a whole-number index. A local declared to hold
+//! a path is told to each reader, which reads a test of the local's value as one
+//! of the path.
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
@@ -98,9 +101,11 @@ pub fn comparison(operator: BinaryOperator) -> Option<(&'static str, &'static st
 
 /// What a reader of guards is told as [`Sites`] walks a program.
 pub trait Tests<'a> {
-    /// One test: of `object`'s `subject`, as `test` (`truthy`, `nullish`, `compare`), with a comparison's
+    /// One test: of `object`'s `subject`, as `test` (`truthy`, `nullish`, `compare`, `member`), with a comparison's
     /// operator read with the subject on its left and what it compares with.
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32);
+    /// A local declared to hold `object`'s `path`, as `const ctor = o.constructor`.
+    fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
     /// A function's parameter list, unless it is a generator's.
     fn bind(&mut self, _params: &FormalParameters<'a>) {}
     /// Where a generator's body starts.
@@ -132,6 +137,14 @@ impl<'a, T: Tests<'a>> Sites<'_, T> {
         }
     }
 
+    /// `object.…`: a member test of a path, or of a name that may hold one; the reader drops the rest.
+    fn member(&mut self, object: &Expression<'a>, at: u32) {
+        let (object, subject) = subject_of(object);
+        if matches!(subject, Subject::Path(_)) || (subject == Subject::Value && matches!(bare(object), Expression::Identifier(_))) {
+            self.0.tested(object, subject, "member", None, None, at);
+        }
+    }
+
     /// `object?.…`: a nullish test of what stands before the `?.`.
     fn optional(&mut self, object: &Expression<'a>, at: u32) {
         let (object, subject) = subject_of(object);
@@ -156,6 +169,15 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         self.0.bind(&it.params);
         walk::walk_arrow_function_expression(self, it);
+    }
+
+    fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
+        if let (BindingPattern::BindingIdentifier(local), Some(init)) = (&it.id, &it.init) {
+            if let Some((object, path)) = path_of(init) {
+                self.0.holds(local, object, path);
+            }
+        }
+        walk::walk_variable_declarator(self, it);
     }
 
     fn visit_if_statement(&mut self, it: &IfStatement<'a>) {
@@ -239,6 +261,8 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
         if it.optional {
             self.optional(&it.object, it.span.start);
+        } else {
+            self.member(&it.object, it.span.start);
         }
         walk::walk_static_member_expression(self, it);
     }
@@ -246,6 +270,8 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
         if it.optional {
             self.optional(&it.object, it.span.start);
+        } else {
+            self.member(&it.object, it.span.start);
         }
         walk::walk_computed_member_expression(self, it);
     }
@@ -260,7 +286,7 @@ pub fn paths<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>,
     if names.is_empty() {
         return Vec::new();
     }
-    let mut found = Paths { names, out: Vec::new() };
+    let mut found = Paths { names, held: Vec::new(), out: Vec::new() };
     let mut sites = Sites(&mut found);
     sites.visit_formal_parameters(params);
     if let Some(body) = body {
@@ -282,17 +308,33 @@ pub fn paths<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>,
 
 struct Paths {
     names: Vec<String>,
+    /// Each local declared to hold a parameter's path, with the path; by name, so a shadow names a path more, never one less.
+    held: Vec<(String, String)>,
     out: Vec<(u32, String)>,
 }
 
 impl<'a> Tests<'a> for Paths {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
-        let (Subject::Path(path), Expression::Identifier(name)) = (subject, bare(object)) else { return };
+        let Expression::Identifier(name) = bare(object) else { return };
         if test == "compare" && !with.is_some_and(literal) {
             return;
         }
-        if self.names.iter().any(|it| it == name.name.as_str()) {
-            self.out.push((object.span().start, format!("{}{path}", name.name)));
+        let named = match subject {
+            Subject::Path(path) if self.names.iter().any(|it| it == name.name.as_str()) => format!("{}{path}", name.name),
+            Subject::Value => match self.held.iter().rev().find(|(local, _)| local == name.name.as_str()) {
+                Some((_, path)) => path.clone(),
+                None => return,
+            },
+            _ => return,
+        };
+        self.out.push((object.span().start, named));
+    }
+
+    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
+        if let Expression::Identifier(name) = bare(object) {
+            if self.names.iter().any(|it| it == name.name.as_str()) {
+                self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
+            }
         }
     }
 }

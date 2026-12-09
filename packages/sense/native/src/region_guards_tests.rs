@@ -106,6 +106,18 @@ fn a_property_or_an_element_a_guard_tests_is_named_by_its_path() {
 }
 
 #[test]
+fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
+    let source = "export function f(o: object, s: { copy_?: object }, k: string) {\n  const ctor = o.constructor;\n  if (ctor === undefined) return ctor;\n  delete s.copy_[k];\n  return o[k] || ctor.prototype;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 3", "f s.copy_ value member 4", "f o.constructor value member 5"]);
+}
+
+#[test]
+fn a_local_written_or_of_a_path_written_holds_no_path() {
+    let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
 fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_changes() {
     let source = "export function f(o: { a?: number; b?: number }, xs: number[]) {\n  o.a = 1;\n  xs.push(1);\n  return o.a || o.b || xs[0];\n}\n";
     assert_eq!(guards(source), ["f o.b value truthy 4"]);

@@ -7,7 +7,11 @@
 //! A guard is one test of a parameter, of its `typeof` or `.length`, or of a
 //! path one level below it — a property such as `o.constructor` or an element
 //! such as `key[1]`, named by that path — as a condition reads it: its
-//! truthiness, a comparison with a literal, or `??` and `?.`. A parameter is a binding the parameter list makes, however
+//! truthiness, a comparison with a literal, or `??` and `?.`; and of a path,
+//! a member read of it, which throws on `undefined` and `null`. A local
+//! declared to hold a path and never written is that path: `const ctor =
+//! o.constructor` makes `ctor === undefined` a guard of `o.constructor`. A
+//! member read of a parameter itself is no guard. A parameter is a binding the parameter list makes, however
 //! destructured, as the story tap hands it, by oxc's scope, so a local of the
 //! same name is not one, and a test inside a function nested in its own
 //! counts, since it still reads what was handed. A parameter written anywhere
@@ -55,7 +59,7 @@ pub struct ParameterGuard {
     pub name: String,
     /// What is tested: `value`, its `typeof`, or its `length`.
     pub subject: String,
-    /// `truthy`, `compare` or `nullish` (`??`, `?.`).
+    /// `truthy`, `compare`, `nullish` (`??`, `?.`), or `member`: a member read of a path, which throws on a nullish one.
     pub test: String,
     /// A comparison's operator, with the subject on its left: `===`, `<`, ….
     pub operator: Option<String>,
@@ -78,7 +82,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 }
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
-    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), written: HashSet::new(), found: Vec::new() };
+    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), written: HashSet::new(), held: HashMap::new(), found: Vec::new() };
     Sites(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -155,14 +159,20 @@ struct Guards<'s> {
     mutated: HashSet<SymbolId>,
     /// Each path below a parameter that is written, deleted or updated.
     written: HashSet<(SymbolId, String)>,
+    /// Each local never written that is declared to hold a parameter's path.
+    held: HashMap<SymbolId, (SymbolId, String)>,
     found: Vec<Found>,
 }
 
 impl Guards<'_> {
     fn param(&self, expression: &Expression) -> Option<SymbolId> {
-        let Expression::Identifier(it) = bare(expression) else { return None };
-        let symbol = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())?;
+        let symbol = self.symbol(expression)?;
         self.params.contains_key(&symbol).then_some(symbol)
+    }
+
+    fn symbol(&self, expression: &Expression) -> Option<SymbolId> {
+        let Expression::Identifier(it) = bare(expression) else { return None };
+        it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
     }
 
     /// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
@@ -196,7 +206,17 @@ fn number(value: f64) -> Option<String> {
 
 impl<'a> Tests<'a> for Guards<'_> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32) {
-        let Some(symbol) = self.param(object) else { return };
+        let (symbol, subject) = match (self.param(object), subject) {
+            (Some(symbol), subject) => (symbol, subject),
+            (None, Subject::Value) => match self.symbol(object).and_then(|local| self.held.get(&local)) {
+                Some((symbol, path)) => (*symbol, Subject::Path(path.clone())),
+                None => return,
+            },
+            _ => return,
+        };
+        if test == "member" && !matches!(subject, Subject::Path(_)) {
+            return;
+        }
         let literal = match with {
             Some(with) => match self.literal(with) {
                 Some(literal) => Some(literal),
@@ -205,6 +225,13 @@ impl<'a> Tests<'a> for Guards<'_> {
             None => None,
         };
         self.found.push(Found { symbol, subject, test, operator, literal, at });
+    }
+
+    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
+        let (Some(local), Some(symbol)) = (local.symbol_id.get(), self.param(object)) else { return };
+        if !self.scoping.get_resolved_references(local).any(|reference| reference.is_write()) {
+            self.held.insert(local, (symbol, path));
+        }
     }
 
     fn bind(&mut self, params: &FormalParameters<'a>) {

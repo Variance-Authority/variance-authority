@@ -176,6 +176,12 @@ mod tests {
     }
 
     #[test]
+    fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
+        let out = code("function f(o, s, k) {\n  const ctor = o.constructor;\n  delete s.copy_[k];\n  return ctor === undefined || o.a.b;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,s,k,s.copy_,o.constructor,o.a\",o,s,k);"), "{out}");
+    }
+
+    #[test]
     fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
         let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
         assert!(out.contains("__vaL&&__vaL(1,\"o,p\",o,p);"), "{out}");

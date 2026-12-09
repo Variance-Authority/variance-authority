@@ -29,8 +29,8 @@ export interface ParameterGuard {
   readonly name: string;
   /** What is tested: the value, its `typeof`, or its `.length`. */
   readonly subject: 'value' | 'typeof' | 'length' | (string & {});
-  /** As a condition, against `undefined` and `null` (`??`, `?.`), or against a literal. */
-  readonly test: 'truthy' | 'nullish' | 'compare' | (string & {});
+  /** As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, or by a member read of a path, which throws on either nullish one. */
+  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | (string & {});
   /** A comparison's; a truthiness or nullish test has none. */
   readonly operator?: Operator | null;
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
@@ -272,7 +272,7 @@ function candidates(handed: ReadonlySet<string>, guards: readonly ParameterGuard
 
 /**
  * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went; tier 2,
- * for a falsy one, where a truthiness or nullish guard sends it where a handed falsy value of another family, or the
+ * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
  * other nullish one, went. None where no guard does: nothing in the code says it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
@@ -284,13 +284,16 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
   }
   if (candidate.value) return undefined;
   for (const guard of guards) {
-    if (guard.subject !== 'value' || (guard.test !== 'truthy' && guard.test !== 'nullish')) continue;
+    if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
     const went = outcome(guard, candidate);
     const with_ = observed.find((one) => !one.value && !kin(one.class, candidate.class) && outcome(guard, one) === went);
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
 }
+
+/** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */
+const CONFLATING = new Set(['truthy', 'nullish', 'member']);
 
 /** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
 function kin(a: string, b: string): boolean {
@@ -310,6 +313,7 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
   const operator = guard.operator;
   if (operator == null) {
     if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
+    if (guard.test === 'member') return subject === null || subject === undefined ? 'throws' : 'held';
     return subject ? 'truthy' : 'falsy';
   }
   try {
@@ -346,6 +350,7 @@ export function guardText(guard: ParameterGuard): string {
   const subject = guard.subject === 'typeof' ? `typeof ${guard.name}` : guard.subject === 'length' ? `${guard.name}.length` : guard.name;
   if (guard.test === 'compare') return `${subject} ${guard.operator ?? ''} ${guard.literal ?? ''}`.trim();
   if (guard.test === 'nullish') return `${subject} ?? …`;
+  if (guard.test === 'member') return `a member of ${subject}`;
   return `${subject} as a condition`;
 }
 
