@@ -33,7 +33,7 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('reads a break proven when the test fails at an assertion in the asked test file, and noticed by code at its line when the assertion stands in another file', async () => {
+  it('reads a break proven when the test fails at an assertion in the asked test file, and in a helper file the record does not probe', async () => {
     const asserts = "import assert from 'node:assert';\nimport { log } from '../src/log.mjs';\nimport { total } from '../src/total.mjs';\nlog('adding');\nassert.strictEqual(total(2, 3), 5);\n";
     await recorded({ 'test/total.check.mjs': asserts });
     const own = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
@@ -47,7 +47,7 @@ describe('variance proves', () => {
     ]);
     expect(helper.out.split('\n').slice(2, 4)).toEqual([
       '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 proven; survived: adds',
-      '  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 proven; 1 noticed by code: 1 at test/asserts.check.mjs:5',
+      '  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 proven: 1 at test/asserts.check.mjs:5',
     ]);
   });
 

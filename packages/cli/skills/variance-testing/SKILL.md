@@ -459,10 +459,12 @@ variance proves --file src/permissions.test.ts -- <command>...
    vouched for` under the rows means no survivor is evidence yet: fix what it
    names and ask again.
 3. Count only `survived` as findings: a test that passed with the region
-   broken. `Proven` is a test that failed at an assertion of the asked file.
-   `Noticed by code` is a test the source crashed in, or an assertion of a
-   helper: the break was felt, and no assertion of the file names it, so it is
-   neither proof nor a finding. A `predicted` row tried no break.
+   broken. `Proven` is a test that failed on its own side: the asked file, a
+   helper the record does not probe, or a library such as a property runner,
+   whatever the error is called. `Noticed by code` is a test that failed in a
+   file the record probes, the source crashing: the break was felt, and no
+   check names it, so it is neither proof nor a finding. A `predicted` row
+   tried no break.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.
