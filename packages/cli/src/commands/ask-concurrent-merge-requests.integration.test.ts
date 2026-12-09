@@ -116,6 +116,22 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(out).toContain('  same file: src/a.ts');
   });
 
+  it('keeps apart two merge requests GitLab gives no head for, and says so rather than that their head is not in this clone', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    const node = (iid: string, sourceBranch: string): object => ({ iid, diffHeadSha: null, sourceBranch, targetBranch: 'main', sourceProjectId: 1, targetProjectId: 1, diffStats: [{ path: 'src/a.ts' }], diffStatsSummary: { fileCount: 1 } });
+    const nodes = [node('4', 'theirs'), node('5', 'other')];
+    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
+    expect(out).toContain('merge request !5 (other)\n  same file: src/a.ts');
+    expect(out).toContain('!4: `glab` gave no head for it, so only its files were compared.');
+    expect(out).toContain('!5: `glab` gave no head for it, so only its files were compared.');
+    expect(out).not.toContain('its head is not in this clone');
+  });
+
   it('says a merge request may share more when GitLab gives neither its head, its paths nor its file count', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');

@@ -13,8 +13,8 @@ export type UnmergedPlace =
   | { readonly kind: 'worktree'; readonly path: string; readonly branch?: string }
   | { readonly kind: 'pull-request'; readonly number: number; readonly branch: string };
 
-/** Why a pull request was compared by the files its host lists. */
-export type FilesOnly = 'head-not-held' | 'lines-unread';
+/** Why a pull request was compared by the files its host lists: its head is not in this clone, git could not read its lines, or the host gave no head. */
+export type FilesOnly = 'head-not-held' | 'lines-unread' | 'head-not-given';
 
 /** What one other change shares with the asked one, each kind apart. */
 export interface Sharing {

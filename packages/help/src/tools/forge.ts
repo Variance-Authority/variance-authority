@@ -222,7 +222,7 @@ const gitlab: Adapter = {
         const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
         return {
           number: Number(node.iid),
-          head: node.diffHeadSha ?? '',
+          ...(node.diffHeadSha === null ? {} : { head: node.diffHeadSha }),
           branch: node.sourceBranch,
           base: node.targetBranch,
           ...(node.sourceProjectId !== node.targetProjectId ? { crossRepository: true } : {}),

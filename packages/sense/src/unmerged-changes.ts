@@ -30,7 +30,8 @@ import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace }
 export interface ListedPullRequest {
   readonly number: number;
   readonly branch: string;
-  readonly head: string;
+  /** The commit at its head; absent when the host gave none, as GitLab may: only its files are then compared. */
+  readonly head?: string;
   readonly files: readonly string[];
   /** True when the head is on another repository, a fork: its branch name says nothing about a branch here. */
   readonly crossRepository?: boolean;
@@ -317,6 +318,13 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     const named = sameRepository ? byBranch.get(pull.branch) : undefined;
     if (named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
     const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
+    if (pull.head === undefined) {
+      // No commit to share with another: it is its own change, keyed by its number.
+      const read = { filesOnly: 'head-not-given' } as const;
+      if (named === undefined) byHead.set(`#${String(pull.number)}`, { place, read, pull, pulled: [] });
+      else named.pulled.push({ place, read, pull });
+      continue;
+    }
     const read = commits.get(pull.head) ?? pullChange(here, pull.head, mainline);
     commits.set(pull.head, read);
     const seen = named ?? byHead.get(pull.head);

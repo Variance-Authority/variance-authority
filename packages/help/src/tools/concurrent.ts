@@ -143,9 +143,9 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
   }
   const forge = forgeOf(read);
   const proposals = read.proposals;
-  const why = { 'head-not-held': 'its head is not in this clone', 'lines-unread': 'git could not read its lines' } as const;
+  const why = { 'head-not-held': () => 'its head is not in this clone', 'lines-unread': () => 'git could not read its lines', 'head-not-given': () => `\`${forge().cli}\` gave no head for it` };
   const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
-    place.kind === 'pull-request' ? [`${forge().sigil}${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
+    place.kind === 'pull-request' ? [`${forge().sigil}${String(place.number)}: ${why[reason]()}, so only its files were compared.`] : []));
   return [
     read.asked === 'named'
       ? `Planned: ${plural(read.files, 'file')} named, compared at ${read.base.slice(0, 12)}, this checkout's merge base with ${read.mainline}.`
