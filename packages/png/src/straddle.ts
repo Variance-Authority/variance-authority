@@ -86,7 +86,8 @@ export function straddled(
  * a shift runs while its rows move alike or are `joined` to the row above, and
  * moves by what most of its rows move by, so content a fraction of a row lower
  * stays one shift. The inserted and grown rows left are those still unpaired,
- * and the removed and shrunk ones those `held` does not hold.
+ * and the removed and shrunk ones those `held` does not hold. A rewritten band
+ * stays only while none of its rows was paired anew.
  */
 export function regrouped(rows: PairedRows, joined: Uint8Array, held: (row: number) => boolean): PairedRows {
   const { source } = rows;
@@ -120,7 +121,24 @@ export function regrouped(rows: PairedRows, joined: Uint8Array, held: (row: numb
     })),
     grown: rows.grown.flatMap(unpaired),
     shrunk: rows.shrunk.flatMap(free),
+    rewritten: rows.rewritten.filter((band) => standing(band, source, held)),
   };
+}
+
+/** Whether every row of `band` still pairs as pairing it from its bottom set it. */
+function standing(band: PairedRows['rewritten'][number], source: Int32Array, held: (row: number) => boolean): boolean {
+  for (let y = band.after.from; y < band.after.to; y += 1) if (source[y] !== footRow(band, y)) return false;
+  for (let row = band.before.from; row < footRow(band, band.after.from); row += 1) if (held(row)) return false;
+  return true;
+}
+
+/**
+ * The before row that after row `y` pairs with when `band` is paired from its
+ * bottom, or -1 above the shorter side's top.
+ */
+export function footRow(band: { readonly before: RowSpan; readonly after: RowSpan }, y: number): number {
+  const from = y - (band.after.to - band.before.to);
+  return from >= band.before.from ? from : -1;
 }
 
 interface Stretch {
