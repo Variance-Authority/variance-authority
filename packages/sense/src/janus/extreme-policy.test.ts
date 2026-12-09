@@ -23,20 +23,28 @@ describe('EXTREME.stop', () => {
 });
 
 describe('EXTREME.verdict', () => {
-  it('reads proven only from a failure in the asked test file that its runner names an assertion, noticed by code from any other named stop, failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
-    const ended = (error: string | undefined, frame: string | undefined) =>
-      EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
+  it('reads a named stop by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
+    const sources = new Set(['src/total.ts', 'src/log.ts']);
+    const ended = (error: string | undefined, frame: string | undefined, known: ReadonlySet<string> | null = sources) =>
+      EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
     expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
-    expect(ended('AssertionError', 'test/total.test.tsx:5')).toBe('noticed');
-    // An assertion in a helper, or in the code itself, is not the asked test's.
-    expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('noticed');
-    expect(ended('TypeError', 'test/total.test.ts:5')).toBe('noticed');
+    // A check that throws a plain error, or the test's own code failing on what the break gave, is the test's judgement.
+    expect(ended('Error', 'test/total.test.ts:5')).toBe('proven');
+    expect(ended('TypeError', 'test/total.test.ts:5')).toBe('proven');
+    expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('proven');
+    // A throw with no frame in the checkout came from a library alone, such as a property runner the test hands its body to.
+    expect(ended('Error', undefined)).toBe('proven');
+    // The asked source, or one it calls, crashing on what the break gave, whatever its error is named.
     expect(ended('TypeError', 'src/total.ts:2')).toBe('noticed');
+    expect(ended('AssertionError', 'src/total.ts:2')).toBe('noticed');
+    expect(ended('TypeError', 'src/log.ts:4')).toBe('noticed');
+    // Where the record names no source, a throw outside the asked test file cannot be told from a crash.
+    expect(ended('AssertionError', 'test/helpers.ts:9', null)).toBe('noticed');
+    expect(ended('AssertionError', 'test/total.test.ts:5', null)).toBe('proven');
     // A failure its runner names no error for, as every failure under Playwright, is neither an assertion nor shown to be none.
     expect(ended(undefined, 'test/total.test.ts:5')).toBe('failed');
     expect(ended(undefined, 'src/total.ts:2')).toBe('failed');
-    expect(ended('AssertionError', undefined)).toBe('noticed');
     expect(EXTREME.verdict({ stopped: false, entered: true })).toBe('survived');
     expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');
     expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');

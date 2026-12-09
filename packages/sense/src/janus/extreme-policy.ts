@@ -9,9 +9,6 @@ import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import type { RegionOperator } from './break-text.js';
 import type { FineOperator } from './fine-break.js';
 
-/** The name of the error an assertion throws, as Vitest's `expect`, Chai and Node's `assert` name it. */
-const ASSERTION = /AssertionError$/u;
-
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
   /** Whether the test stopped, undefined when the record does not say. */
@@ -22,6 +19,8 @@ export interface RunEnd {
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
   /** The asked test file, from the checkout's root, as a frame names it. */
   readonly asked?: string;
+  /** The files the asked tests' recording probes, entered or not, from the checkout's root: the code under test, never the test's side. */
+  readonly sources?: ReadonlySet<string>;
 }
 
 /**
@@ -39,11 +38,13 @@ export type Stop = 'timedOut' | { readonly at: string };
 export type Prediction = 'noExpectRan';
 
 /**
- * What the test did under a break that ran and was judged: `proven` when it
- * failed in the asked test file at an error its runner names an assertion,
- * `noticed` when it failed at any other error its runner names, such as code
- * that crashed on what the break gave, and `failed` when its runner names no
- * error, so the failure is neither an assertion nor shown to be none.
+ * What the test did under a break that ran and was judged, read from where the
+ * error its runner names was thrown, never from the error's name: `proven` when
+ * on the test's side — the asked test file, a helper the record does not probe,
+ * or a library alone, with no frame in the checkout — `noticed` when in a file
+ * the record probes, which is the code crashing on what the break gave, and
+ * `failed` when its runner names no error, so the failure is neither a check
+ * nor shown to be none.
  */
 export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached' | 'unjudged';
 
@@ -90,12 +91,15 @@ export const EXTREME: ExtremePolicy = {
   // Five times as long as with nothing broken, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered, last, asked }) => {
+  verdict: ({ stopped, entered, last, asked, sources }) => {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return entered ? 'survived' : 'notReached';
     if (last?.error === undefined) return 'failed';
-    // An assertion of a helper, or of the code itself, is not the asked test's.
-    return ASSERTION.test(last.error) && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';
+    // A suite that judges by a plain throw, as a property runner does, gives no assertion's name: where the throw stands tells a check from a crash.
+    const at = last.frame?.slice(0, last.frame.lastIndexOf(':'));
+    if (at === undefined || at === asked) return 'proven';
+    // With no probed files named, a frame outside the asked test file cannot be told from the code's own.
+    return sources === undefined || sources.has(at) ? 'noticed' : 'proven';
   },
   stop: ({ last }) => {
     if (last === undefined) return undefined;

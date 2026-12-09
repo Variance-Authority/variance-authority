@@ -6,7 +6,7 @@ import { recordedCaseNames } from '../recorded-case-names.js';
 import type { RecordedAttempt } from '../test-selection/attempts-record.js';
 import { enteredRegions, type ExtremeRefusal } from './extreme.js';
 
-/** An asked test, the regions it entered, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
+/** An asked test, the regions it entered, the files its recording probes, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
 export type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
 
 /**

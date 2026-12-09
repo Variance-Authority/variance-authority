@@ -81,10 +81,14 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Proven` is a test that failed at an assertion in the asked test file: an
-assertion read what the break changed. `Noticed by code` is a test that failed
-anywhere else, as the source crashing on what the break gave or an assertion in
-a helper: the break was felt, but no assertion of the file names it. `Failed
+the assertion. `Proven` is a test that failed on its own side, whatever its
+error is called: in the asked test file, in a helper the record does not
+probe, or in a library alone, as a property runner that throws a plain `Error`
+when its check fails. A check read what the break changed. `Noticed by code` is
+a test that failed in a file the record probes, as the source crashing on what
+the break gave, the asked file or one it hands its result to: the break was
+felt, but no check names it. A helper the record probes reads so too, since
+the record cannot tell it from source. `Failed
 with no error named` is a test that failed where its runner named no error,
 as a process exit or any failure under Jest and Playwright, which hand over
 none: nothing says what stopped it, so no row reads proven there. After each
