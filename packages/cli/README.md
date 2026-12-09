@@ -3926,7 +3926,8 @@ first screen, and each further cause's in the fold. The change is the
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite
 rows only one side has; a section redrawn at another height is shown old
-beside new from its top, with filler under the shorter side. Every window is the same width, framed, under the
+beside new from its top, with filler under the shorter side. Every window is the
+same width, framed, under the
 subject's name and a label per column: `Before` the baseline, `After` this run.
 What changed is washed in red on the before and green on the after, and a blue
 arrow between them runs beside rows that only moved; a blank gap or

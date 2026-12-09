@@ -321,7 +321,8 @@ from its top instead: old beside new, with filler under the shorter side. It
 counts as redrawn when at least half the pixels of the rows the alignment
 paired from its bottom differ by more than the policy's threshold. What
 changed is washed in red on the before and green on the after, with an edge
-of the same colour just outside it, widened to the space either side of the words it starts and ends in. Rows that only
+of the same colour just outside it, widened to the space either side of the
+words it starts and ends in. Rows that only
 moved are not marked on the panels; a blue arrow in the gutter runs beside
 them, its head the way they went. A run of identical rows — a blank gap, or
 the plain inside of a box — that grew or shrank by more than a row is spacing
