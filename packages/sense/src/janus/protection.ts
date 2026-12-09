@@ -329,6 +329,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       repeated += 1;
     });
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
+    const hungIds = new Set(toRun.filter((_, at) => hanging.has(at)).map(({ id }) => id));
+    const late = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site !== undefined && !hungIds.has(id);
     const apart = toRun.filter(({ plan: { row }, id }, at) => {
       if (inRun[at] !== undefined) return false;
       if (row.site === undefined || hanging.has(at)) return true;
@@ -344,6 +346,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
       return true;
     });
+    // A region's break and a hung fine break take the runs of their own first: a fine break the shared runs left unjudged takes those left.
+    apart.sort((one, other) => Number(late(one)) - Number(late(other)));
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
@@ -352,7 +356,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       if (typeof vouched === 'object') return vouched;
       canary = vouched;
     }
-    const settle = async ({ plan: { row, cut, identity, text, at }, id }: (typeof toRun)[number]): Promise<void> => {
+    const settle = async (item: (typeof toRun)[number]): Promise<void> => {
+      const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
@@ -366,7 +371,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
-          const verdict = policy.verdict(end);
+          // A run of its own sees the function entered, not the fine site reached: a hung break's begun line says it was, and a stop under its switch says so too, so only a pass is left unjudged.
+          const read = policy.verdict(end);
+          const verdict = read === 'survived' && late(item) ? 'unjudged' : read;
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
