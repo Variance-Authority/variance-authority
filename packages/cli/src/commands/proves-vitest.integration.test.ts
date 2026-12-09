@@ -58,7 +58,7 @@ async function proves(file: string, source: string | undefined, spelt = `${fixtu
 const rowsOf = (answer: readonly string[]): string[] => answer.map((line) => line.replaceAll(`${fixture}/`, '').replace(/(,| in) [\d.]+ s$/, ''));
 
 describe('variance proves under Vitest', () => {
-  it('judges every break a case reached in shared runs, and the one its module reaches as it loads in a run of its own', async () => {
+  it('judges every break a case reached in shared runs, and each its module reaches as it loads in a run of its own', async () => {
     const answer = rowsOf(await proves('test/many.case.ts', 'src/many.ts'));
     const first = Array.from({ length: 20 }, (_, at) => {
       const head = `  src/many.ts:${at + 2}  function f${String(at).padStart(2, '0')}`;
@@ -72,11 +72,11 @@ describe('variance proves under Vitest', () => {
     // Each row is what a run of its own per break gives.
     // f20 is entered only by the case that runs no assertion, so the record answers it and none of its breaks is run.
     expect(answer.slice(0, 5)).toEqual([
-      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 40 breaks in shared runs and 1 in a run of its own',
+      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 40 breaks in shared runs and 2 in runs of their own',
       '',
       "  src/many.ts:22  function f20  predicted: no expect ran on its tests' last pass, so nothing proves it",
       '  src/many.ts:23  function boot  returns nothing  verified: 1/1 proven: 1 at test/many.case.ts:15',
-      '  src/many.ts:23  function boot  `7` → `8` at column 41  not broken: the runs that repeat each case could not judge it, and a fine break gets no run of its own',
+      '  src/many.ts:23  function boot  `7` → `8` at column 41  verified: 1/1 proven: 1 at test/many.case.ts:15',
     ]);
     expect(answer.slice(5, 45)).toEqual(first);
   }, 300_000);
@@ -118,9 +118,25 @@ describe('variance proves under Vitest', () => {
     const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
 
     expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  verified: 0/1 proven; survived: remembers its first call and doubles without reading it');
-    expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 2 runs');
+    expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
+    expect(answer.join('\n')).not.toContain('not broken');
+    expect(answer).toContain('  src/leak.ts:4  function twice  `2` → `3` at column 55  verified: 0/1 proven; 1 not judged');
     // The canary throws where the case enters the file, inside the case's own run, which stops it: its survivor is vouched for.
     expect(answer.filter((line) => line.startsWith('The canary'))).toEqual([]);
+  }, 300_000);
+
+  it('answers a fine break that cases running at once pass under, in a run of its own, as not judged, since that run cannot tell a break the cases passed from one they never reached', async () => {
+    const answer = rowsOf(await proves('test/guarded.case.ts', 'src/guarded.ts')).join('\n');
+
+    expect(answer).toContain('  src/guarded.ts:1  function guard  `2` → `3` at column 66  verified: 0/2 proven; 2 not judged');
+    expect(answer).toContain('  src/guarded.ts:1  function guard  condition negated at column 48  verified: 2/2 proven: 1 at test/guarded.case.ts:13, 1 at test/guarded.case.ts:8');
+    expect(answer).not.toContain('survived');
+  }, 300_000);
+
+  it('answers a fine break whose switch cannot go in as not broken, and gives it no run of its own', async () => {
+    const answer = rowsOf(await proves('test/joined.case.ts', 'src/joined.ts')).join('\n');
+
+    expect(answer).toContain('  src/joined.ts:4  function go  `<` → `<=` at column 5  not broken: it starts a statement after a line it could join, so its switch cannot go in front of it');
   }, 300_000);
 
   it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
@@ -314,8 +330,9 @@ describe('variance proves under Vitest', () => {
   }, 300_000);
 
   it('gives each break of a file whose cases run at once a run of its own', async () => {
-    const [header] = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
+    const answer = rowsOf(await proves('test/concurrent.case.ts', 'src/pair.ts'));
 
-    expect(header).toBe('test/concurrent.case.ts  in src/pair.ts  2 tests, 2 regions, 2 runs');
+    expect(answer[0]).toBe('test/concurrent.case.ts  in src/pair.ts  2 tests, 2 regions, 4 runs');
+    expect(answer.join('\n')).not.toContain('not broken');
   }, 300_000);
 });

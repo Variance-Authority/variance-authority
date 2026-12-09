@@ -30,12 +30,16 @@ retried by the project, and every break under a runner without that seam. A
 shared run that goes quiet under a break, or exits under it on its own as a worker
 out of memory does, leaves that break to a run of its own, and the breaks it
 had not reached go to another shared run; one stopped at its whole deadline
-does neither. A fine break gets no run of its own unless a
-shared run hung or exited under it: it answers
-with the tests those runs judged and counts each they could not as not
-judged, one they judged no test of says so, and
-under a runner without the seam a line under the rows counts the fine breaks
-not tried. A run of its own serves every
+does neither. A fine break those runs judged some of its tests in answers with
+those, and counts each other judged test as not judged; one they judged no
+test of says so. One they could not judge at all gets a run of its own after
+the regions' breaks, unless its switch cannot go in, which leaves it not broken.
+That run sees its function entered, not the break reached, so a test that
+passes there with its function entered reads `not judged`, one that never
+entered it reads `not reached`, and only a stop gives a verdict. A fine break a
+shared run went quiet or exited under was reached there, so a pass in its run
+of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
+fine breaks not tried. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing
 broken goes as wide, and a test that stops in only some of its copies is left
@@ -104,7 +108,9 @@ apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
-judged` is a run that left no record of how the test ended. `Hung` is a break
+judged` is a run that left no record of how the test ended, or a pass that
+entered the function in the run of its own of a fine break the shared runs
+left unjudged, which never shows the break reached. `Hung` is a break
 that kept the test going past its deadline, so it was stopped after it read
 the broken file: neither a pass nor a failure. Where the test repeats in a run
 its file's tests share, the deadline is three times its own attempt with
