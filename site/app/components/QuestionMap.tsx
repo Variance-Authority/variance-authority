@@ -42,13 +42,6 @@ const QUESTIONS = [
     action: "Inspect the rendered layout",
   },
   {
-    question: "Explain what changed.",
-    answer: "Inspect visual and semantic differences, component attribution, and shared causes. Compare related UI states and find where recorded executions diverge.",
-    href: "#visual-review",
-    route: "change investigation",
-    action: "Follow a UI change",
-  },
-  {
     question: "Check whether the work did what we intended.",
     answer: "Compare intentions declared before an edit is assessed with its observed effects. Identify what landed, what was not delivered, and what changed outside the declared scope.",
     href: "/docs/reasoning",
