@@ -59,8 +59,8 @@ that ran to its deadline says nothing, and the answer says so under its rows.
 Each row is one break of a region, named by the break: how many of the tests that entered it proved the break, and the names of those
 that survived it. Every region is broken, however its tests check: a test that
 judges by throwing, with no `expect` called, is judged by what each break
-makes it do, like any other, and proves it where it throws an `AssertionError`,
-as `node:assert` does.
+makes it do, like any other, and proves it where it throws an `AssertionError`
+in the asked test file, as `node:assert` does.
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
