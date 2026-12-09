@@ -86,8 +86,10 @@ an explicit [path mapping](#resolution). A file larger than one mebibyte is not 
 `dirs` hold and reach, the same walk an index seeded from `dirs` makes, so one
 index answers every scope.
 
-The scan needs a readable checkout and the native addon. Install dependencies
-to follow bare imports through `node_modules`.
+The scan needs a readable checkout and the native addon. In a Git checkout it
+needs no install: a bare import of a package in the same repository reaches
+that package through the workspace's member list, as
+[Workspace packages](#workspace-packages) says.
 
 ### Extensions
 
@@ -230,9 +232,13 @@ become file edges.
 
 ### Workspace packages
 
-A bare request for a package in the same repository resolves through the
-`node_modules` symlink onto that package's real directory, and the package's own
-manifest decides which file it lands on. When that file is built output, the
+A bare request for a package in the same repository resolves to the directory
+the workspace's member list names for it — `workspaces` in the root
+`package.json`, or `pnpm-workspace.yaml` — whether or not an install linked it
+into `node_modules`, and the package's own manifest decides which file it lands
+on. A workspace nested in a directory the root does not list as a member
+has its member list read the same way; a root member's own `workspaces` is
+not read, since no package manager nests one workspace in another. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
 package's `tsconfig` decides which source file it is. A target under `outDir` is
 read as the file under `rootDir` that TypeScript emits it from:
 
@@ -253,7 +259,7 @@ such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
 import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
-values `tsc` would use: `extends` is followed, a relative path is relative to the
+values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists or a path outside ASCII, which the disk answers, a relative path is relative to the
 config that writes it, and `${configDir}` is expanded. `tsconfig.json` is read
 first and the rest in name order. When several configs write into one
 `outDir`, each `rootDir` is tried in that order and the first that holds the
@@ -306,8 +312,8 @@ continues through that package's files like any other.
 **A top-level `source` field**, for a package with no `exports`. The main fields
 are read as `source`, `module`, `main`.
 
-**A project with a `paths` mapping** can give source priority over an installed
-package's `dist` target. If your harness uses this mapping, name the project in
+**A project with a `paths` mapping** can give source priority over a package's
+`dist` target. If your harness uses this mapping, name the project in
 [`typescript.tsconfig`](#resolution), including when it is the root `tsconfig.json`.
 For example, a workspace can map its package names to source directories.
 
@@ -456,6 +462,50 @@ disk. Git handles monitors, untracked caches and sparse checkouts, and expands
 sparse indexes with `ls-files`. A file edited back to its indexed contents
 returns to the indexed digest.
 
+A sparse checkout leaves tracked files out of the working tree, and the commit
+still holds them. Such a file is read from the blob Git's index names for it,
+or, under a sparse index, from the tree of the directory a sparse index lists
+as one entry. The source scan reads it the same way, and its record is the
+same whatever number of files a run reads. The package manifests that say which
+package owns a file, the resolver, the use lines of `ask uses --consumer`,
+`ask grep` and `ask orient`, with the case body it packs, and the journeys
+`variance index` walks from a recording read it the same way too. So does the
+workspace's member list: a member the cone leaves out is listed from Git's
+index, its manifest, the `tsconfig.json` that maps a built entry back to
+source, and the source its entrypoints open are read from their blobs, a
+wildcard subpath such as `"./*": "./src/*.ts"` opens the files Git's index
+lists for it, and `ask packages`, `ask symbol`, `ask uses` and `ask search`
+name it as a full checkout of the same commit does.
+
+Checkout writes some blobs other than as committed: through a smudge filter,
+a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
+`core.autocrlf` or `core.eol` asks for (`core.eol` unset or `native` means
+CRLF on Windows), as `git check-attr` reports it from any attributes file Git
+applies, committed or untracked. Such a file the cone leaves out is not read, and its record and `ask grep` and `ask orient` say why, since its blob is
+not the file a full checkout holds. The same answer decides which files `ask grep`
+may read out of Git's objects in place of the disk: a file whose checkout a
+filter, an encoding or `ident` rewrites is read from the disk, and every other
+file still from its blob. Git is asked once for all the files a question
+reads, and not at all in a full checkout where no filter or CRLF line ending
+is configured and no attributes file over those files names
+`working-tree-encoding`, `ident` or `eol=crlf`.
+
+A symbolic link the cone leaves out is not read either: its blob holds the
+path it points to, not a file's text. A git-LFS pointer it leaves out is not
+read, and its record, `ask grep` and `ask orient` say it is a pointer. One whose blob is
+over the size the scan opens is not read out of Git's objects either, by the
+scan, `ask grep` or `ask orient`, and each says so in the scan's words.
+
+A partial clone made with `--filter=blob:none` may hold no blob for a file
+outside its cone, and nothing is fetched. The file's record says it is not
+held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
+`ask uses` finds nothing, it names the files that are not held. The journeys
+walk goes on without such a file, as without a file the commit never held, and
+`variance index` counts the files it did not read and says why the first is not.
+A walk that skipped such a file is not kept: the next `variance index` walks
+again, so a blob fetched since, or a checkout that now writes the file, places
+its callers.
+
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
 Outside a Git checkout, or when Git cannot answer, the scan reads and hashes
@@ -513,19 +563,23 @@ unresolved package request. Supply the relationship through supported
 configuration, a project-graph seed, or a taint rather than treating a quiet
 record as build equivalence.
 
-**A Git-ignored generated file can shadow resolution.** The scan learns the
-tree's layout from Git, and Git does not report ignored files. A generated file
-your `.gitignore` covers can appear or disappear without the scan
-noticing, even though it changes which path a request resolves to, and a reused
-record then names the wrong target. Track the file.
+**A file Git does not list is not a target.** In a Git checkout the scan
+resolves against the files Git lists, tracked and untracked, and a path it does
+not list is not there, whatever the disk holds. The disk answers only what Git
+could not: a file it could not hash, a path through a symbolic link it lists,
+and a path outside ASCII. An import of a generated file your `.gitignore`
+covers, of a build Git does not list and no `tsconfig` maps, or of a file inside
+a submodule yields no edge, whether or not the file was generated. Track the
+file outside the directories the scan declines, or map the build to its source.
 
 **Package edges are conditional.** Built output that the package's `tsconfig`
 maps to a source file, a `source` export condition, a `source` main field or a
 matching root path mapping can keep a workspace edge inside the repository.
 Built output that none of them maps does not, and the workspace tool's affected-project answer
-supplies that boundary at project granularity. Under an excluded directory such
-unmapped output produces no edge, and under one that is not, such as `lib/`, the
-edge lands on the build. See [Workspace packages](#workspace-packages).
+supplies that boundary at project granularity. Unmapped output under an
+excluded directory, or that Git does not list, produces no edge; a build Git
+tracks under a directory the scan does not exclude, such as `lib/`, is where the
+edge lands. See [Workspace packages](#workspace-packages).
 
 **Large files become unknown.** The one-mebibyte cap prevents generated
 barrels and bundles from consuming a scan's memory budget.

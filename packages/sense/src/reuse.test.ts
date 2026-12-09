@@ -279,6 +279,7 @@ describe('a scan that remembers the last one', () => {
       },
     }));
     if (provider !== '.') {
+      await write(root, 'package.json', JSON.stringify({ name: 'fixture', type: 'module', workspaces: ['packages/*'] }));
       await mkdir(join(root, 'node_modules'));
       await symlink(join(root, provider), join(root, 'node_modules/sheet'), 'dir');
     }
@@ -375,7 +376,7 @@ describe('a scan that remembers the last one', () => {
 
   it('restores a preferred package main field after a successful ordinary or root-conditional lookup', async () => {
     const root = await realpath(await repository());
-    await write(root, 'package.json', JSON.stringify({ imports: { '#provider': { workspace: 'provider', import: './ordinary/missing.js' } } }));
+    await write(root, 'package.json', JSON.stringify({ workspaces: ['packages/*'], imports: { '#provider': { workspace: 'provider', import: './ordinary/missing.js' } } }));
     await write(root, 'ordinary/marker.js', '');
     await write(root, 'tsconfig.json', '{"compilerOptions":{"customConditions":["workspace"]}}');
     await write(root, 'packages/provider/package.json', '{"name":"provider","source":"./preferred/value.js","main":"./legacy/value.js"}');

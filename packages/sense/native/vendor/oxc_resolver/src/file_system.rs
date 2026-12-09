@@ -16,6 +16,13 @@ pub trait FileSystem: Send + Sync {
         None
     }
 
+    /// The real directories that `<dir>/node_modules/<package_name>` is, for
+    /// each `<dir>` from `directory` up, nearest first, where the file system
+    /// knows that a `node_modules` holds nothing else; `None` to walk them.
+    fn package_directories(&self, _directory: &Path, _package_name: &str) -> Option<Vec<PathBuf>> {
+        None
+    }
+
     #[cfg(feature = "yarn_pnp")]
     fn new(yarn_pnp: bool) -> Self
     where

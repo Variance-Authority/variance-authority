@@ -2,8 +2,8 @@
 
 Phases 6 and 7 of [`AGENTS.md`](../../AGENTS.md). Once the PR is open, other
 parties answer: CI, CodeRabbit and Codex. A PR is handed over only
-when every check except a running `site` is green and every finding is
-classified.
+when every check except a running `site` is green, every comment on the head
+handed over has been read, and every finding is classified.
 
 **`site` reports; it is not waited for.** It photographs variance-authority.dev,
 takes the longest of any check, and a change it finds is a warning on a green
@@ -33,7 +33,7 @@ gh pr edit <n> --remove-label agent:debugging --add-label agent:done
 ```
 
 `agent:done` means what handing over means: every check except a running
-`site` green, and every finding classified. A cycle that stops short of that,
+`site` green, every comment on the head read, and every finding classified. A cycle that stops short of that,
 because you are blocked on something outside the repository, takes
 `agent:debugging` off and does not put `agent:done` on. A PR with neither label is one nobody is working on and nobody
 has finished, and the report says why.
@@ -183,6 +183,16 @@ it.
 ## Handing over
 
 Swap `agent:debugging` for `agent:done` when you hand over, and not before.
+
+**Before the swap, read the comments again on the head you hand over**, once
+its checks have finished. A green `CodeRabbit` check does not mean its
+pre-merge checks passed. `yarn review:coderabbit <n>` prints only CodeRabbit's
+comments, so read everybody else's too, inline ones included:
+
+```bash
+gh pr view <n> --comments
+gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate --jq '.[] | "\(.user.login) \(.path):\(.line // .original_line) \(.body)"'
+```
 
 Never report a PR as done, ready or passing while any check is red, or any
 check but `site` is still running. Say which check, what it said, and what you did about it.

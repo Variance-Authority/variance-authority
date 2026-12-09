@@ -5623,6 +5623,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@variance-authority/package@workspace:packages/package"
   dependencies:
+    "@variance-authority/sense": "workspace:^"
     oxc-parser: "npm:^0.157.0"
     oxc-resolver: "npm:^11.24.2"
     tinyglobby: "npm:^0.2.17"
@@ -5828,7 +5829,6 @@ __metadata:
     "@swc/jest": "npm:^0.2.39"
     "@types/picomatch": "npm:^4.0.3"
     "@variance-authority/core": "workspace:^"
-    "@variance-authority/package": "workspace:^"
     "@variance-authority/sense-darwin-arm64": "workspace:*"
     "@variance-authority/sense-linux-arm64-gnu": "workspace:*"
     "@variance-authority/sense-linux-x64-gnu": "workspace:*"

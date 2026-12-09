@@ -11,24 +11,32 @@ use crate::GitTree;
 /// The tree an update of the index at `index` is made against.
 #[napi(catch_unwind)]
 pub fn change_tree(root: String, index: String, dirs: Vec<String>) -> Option<GitTree> {
+    change_tree_with(root, index, dirs, None)
+}
+
+/// The tree an update of the index at `index` is made against, with the parse
+/// stores at `stores` opened as git lists, for the update to read.
+pub(crate) fn change_tree_with(root: String, index: String, dirs: Vec<String>, stores: Option<Vec<String>>) -> Option<GitTree> {
     let stage = crate::stages::start("listing", &crate::stages::LISTING);
-    let tree = listed(root, index, dirs);
+    let tree = listed(root, index, dirs, stores);
     stage.end();
     tree
 }
 
-fn listed(root: String, index: String, dirs: Vec<String>) -> Option<GitTree> {
+fn listed(root: String, index: String, dirs: Vec<String>, stores: Option<Vec<String>>) -> Option<GitTree> {
     #[cfg(unix)]
     {
-        let (snapshot, change) = crate::held_listing::change_tree(&root, &index, &dirs)?;
+        let mut opening = None;
+        let (snapshot, change) = crate::held_listing::change_tree(&root, &index, &dirs, || opening = Some(crate::source_update::open::Opening::start(index.clone(), stores)))?;
         let seeds = crate::stages::summed(crate::stages::Sum::Seeds, || crate::seed::seeds_of(&root, &dirs, &snapshot));
         let mut tree = crate::stages::summed(crate::stages::Sum::Assemble, || crate::git_tree::tree_from_snapshot(snapshot, seeds));
         tree.change = change;
+        tree.opening = opening.unwrap_or_default();
         Some(tree)
     }
     #[cfg(not(unix))]
     {
-        let _ = index;
+        let _ = (index, stores);
         crate::git_tree_for(root, dirs)
     }
 }
@@ -100,3 +108,7 @@ pub(crate) fn carry(change: &Option<crate::held_listing::Change>, config: &str, 
 #[cfg(test)]
 #[path = "change_tree_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "change_tree_open_tests.rs"]
+mod open_tests;

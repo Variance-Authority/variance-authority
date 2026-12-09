@@ -70,7 +70,8 @@ fn keys(chain: &super::Chain) -> Vec<String> {
 
 #[test]
 fn a_parse_crosses_back_as_it_was_held() {
-    let segments = vec![segment(Some("c"), &[("a", full()), ("b", empty()), ("c\0way", bare())], &[("src/a.ts", record("src/a.ts"))], Deleted::default())];
+    let not_held = json!({ "record": { "file": "src/b.ts", "unknown": "src/b.ts is not held", "notHeld": true }, "witnesses": [] });
+    let segments = vec![segment(Some("c"), &[("a", full()), ("b", empty()), ("c\0way", bare())], &[("src/a.ts", record("src/a.ts")), ("src/b.ts", not_held.clone())], Deleted::default())];
     let chain = chain(&segments);
     assert_eq!(chain.layers.len(), 1);
     assert_eq!(read_back(&chain, "a"), full());
@@ -78,6 +79,7 @@ fn a_parse_crosses_back_as_it_was_held() {
     assert_eq!(read_back(&chain, "c\0way"), bare());
     let record_at = chain.records()[0];
     assert_eq!(serde_json::from_str::<Value>(&chain.record_json(record_at)).unwrap(), record("src/a.ts"));
+    assert_eq!(serde_json::from_str::<Value>(&chain.record_json(chain.records()[1])).unwrap(), not_held, "a record that was not held says so as a state");
     assert_eq!(chain.directories, vec![("src", "dd")]);
 }
 

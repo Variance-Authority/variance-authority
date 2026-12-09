@@ -40,7 +40,7 @@ pub(super) fn refresh(
     index: &str,
     tsconfig: &Tsconfig,
     no_git: bool,
-    layers: Option<&Layers>,
+    layers: Option<(&Layers, Option<Vec<String>>)>,
 ) -> Option<napi::Result<Updated>> {
     let (named, option) = match tsconfig {
         Tsconfig::Auto => ("auto".to_owned(), None),
@@ -52,7 +52,7 @@ pub(super) fn refresh(
     };
     // The cache shape's spelling is shared with reuse.ts.
     let shape =
-        format!("version 14\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 15\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));
@@ -74,9 +74,11 @@ pub(super) fn refresh(
         published: None,
     };
     Some(tree.update_index_with_reuse(options, |options| {
-        if let Some(layers) = layers {
-            options.stores = tree.disk.is_none().then(|| layers.parse_stores(root)).flatten();
-            let others = layers.indexes_beside(Path::new(root));
+        // The stores are the ones its listing opened, at the paths it settled; a checkout git does not list reads none.
+        if let Some((layers, stores)) = layers {
+            options.stores = stores.filter(|_| tree.disk.is_none());
+            let name = Path::new(index).file_name().and_then(|name| name.to_str()).unwrap_or("source-index.bin");
+            let others = layers.indexes_beside(Path::new(root), name);
             options.others = (!others.is_empty()).then_some(others);
         }
     }))

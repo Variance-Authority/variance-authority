@@ -2,7 +2,7 @@
 
 An agent dropped into an unfamiliar codebase guesses names, re-implements
 packages that are already installed, imports across the layering the code has,
-and reviews a diff without knowing which lines any test watches. This path gives
+and reviews a diff without knowing which lines any test runs. This path gives
 it the readings that replace each guess, in the order it needs them: how to ask,
 where to start, what it may build on, how the code is layered, and what the
 change did.
@@ -48,10 +48,10 @@ packages changed number.
 
 ## 5. Review the change against what the code did
 
-A diff cannot show whether the changed lines are watched. The
+A diff cannot show which tests ran the changed lines. The
 [execution record](execution-record.md) can: it names the cases that covered
-each changed region, so the agent knows what a passing suite actually checked
-before it forms an opinion.
+each changed region, so the agent knows which tests to read for an assertion
+on that code before it forms an opinion.
 
 [Review a change against what the code did](agent-code-review.md), and
 [Review a pull request](path-code-review.md) for the whole review in order.

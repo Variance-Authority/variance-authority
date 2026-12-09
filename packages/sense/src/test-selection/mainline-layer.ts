@@ -31,7 +31,7 @@ import { openSetExecutionIndex } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { IndexLock } from './index-lock.js';
-import { pinOf, writeOwnLayer } from './own-layer.js';
+import { pinOf, writeOwnLayer, type Pinned } from './own-layer.js';
 import { repositoryRoot } from './repository-root.js';
 import { whyAbsent } from './native-modules.js';
 import { declaredSuites, onlySuite } from './suites.js';
@@ -162,6 +162,23 @@ export function keptBehind(checkout: string, from: string, kept: ReadonlySet<str
   const walk = native()?.keptBehind;
   if (walk === undefined) throw new Error(`the walk behind a commit requires the Sense native addon: ${whyAbsent('keptBehind')}`);
   return walk(checkout, from, [...kept], along.firstParent === true, along.landedAfter === undefined ? null : Math.floor(along.landedAfter / 1000), along.first ?? null);
+}
+
+/**
+ * The kept mainline record `pinned` names, of `suite`, from the first of the
+ * caches {@link fetchStores} gives `root` that holds it and reads in this
+ * build: the record a checkout's own was laid on, as its ledger pins it.
+ * Absent when no cache keeps it.
+ */
+export function pinnedRecord(root: string, suite: string, pinned: Pinned): LastFetched | undefined {
+  for (const cache of fetchStores(root, suite)) {
+    const readRoot = mainlineReadRoot(cache, suite);
+    const pointer = readFetchedMainline(join(readRoot, pinned.commit));
+    if (pointer?.mainline !== pinned.mainline || pointer.commit !== pinned.commit) continue;
+    const found = fetchedRecord(readRoot, pointer, suite);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /** The record `pointer` names under `readRoot`, when it is there and reads in this build. */

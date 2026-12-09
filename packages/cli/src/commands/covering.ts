@@ -44,7 +44,6 @@ import {
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
-import { recordedExecutionFile } from './execution-input.js';
 import { recordedOrMainline, type FoundRecord, type RecordSource } from './suite-base.js';
 import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
@@ -54,7 +53,8 @@ import { motionFor, type CoveringMotion } from './covering-motion.js';
 import { scopeCases, type CoveringScope } from './covering-scope.js';
 import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
-import { heldText, placementFor, recordOf, type CoveringRange } from './covering-frame.js';
+import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
+import { missedSaid, recordAt } from './covering-read.js';
 import { ranOf, type CoveringRan } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
@@ -298,12 +298,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let found: FoundRecord | undefined;
   let from = request.execution;
   try {
-    if (from === undefined) {
-      found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
-      from = await recordedExecutionFile(request.root, request.suite, found.at);
-      request = { ...request, record: found.at };
-    }
-    record = await recordOf(request, from);
+    if (request.execution === undefined) found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
+    ({ from, record } = await recordAt(request, found));
+    if (found !== undefined) request = { ...request, record: found.at };
     text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
     const held = {
       text,
@@ -335,7 +332,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     // The refusal is the answer; a record that cannot be found again only leaves it without a note.
     const probes = from === undefined || !RECORD_SHAPED.has(error.kind ?? '') ? undefined : await gapOf(request, from, undefined);
     // No record was held: what the mainline answered is why, and the only thing a reader can act on.
-    const missed = found?.held === false ? found.source?.says : undefined;
+    const missed = missedSaid(found);
     if (probes === undefined && gap === undefined && missed === undefined) throw error;
     const said = [error.message, ...(probes === undefined ? [] : [probes.note]), ...(missed === undefined ? [] : [`${missed}.`])].join(' ');
     const kind = error.kind === undefined ? {} : { kind: error.kind };
@@ -364,6 +361,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       snapshot: record?.snapshot,
       at,
       runs,
+      ...('listed' in request ? { base: request.listed.base } : {}),
       ...(text === undefined ? {} : { held: text }),
       // A text handed in is not the one on disk the source index names.
       ...(text !== undefined && handed ? { handed: true as const } : {}),

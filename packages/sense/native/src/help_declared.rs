@@ -31,8 +31,7 @@ use crate::help_declared_candidates::{candidates, sure, Said};
 use crate::harvest::is_bound;
 use crate::help_usage::kind_of;
 use crate::name_table::Item;
-use crate::orient_map_read::beside;
-use crate::package_owners::owners;
+use crate::package_owners::Ownership;
 use crate::text_cut;
 
 #[path = "help_declared_scope.rs"]
@@ -391,14 +390,10 @@ fn matched<'a>(layers: &'a [Layer<'a>], query: &str, matching: Matching, files: 
 /// ones its file exports, under that name or another, which the export list
 /// already answers. A name twice in one file, as an interface and a const, is
 /// one entry: the first declaration, or a binding where the file declares none.
-pub(crate) fn declared(root: &str, layers: &[Layer], query: &str, matching: Matching, files: Option<&[String]>) -> Declared {
+pub(crate) fn declared(owners: &Ownership, layers: &[Layer], query: &str, matching: Matching, files: Option<&[String]>) -> Declared {
     let (hits, files, unread) = matched(layers, query, matching, files, |exported| !exported);
     if hits.is_empty() && files.is_empty() { return Declared { names: Vec::new(), unread, files: Vec::new() } }
 
-    // Who owns a file is a question about every manifest above it, so the
-    // manifests are read only above the files that matched.
-    let paths = crate::stages::timed("declared/manifests", || beside(root, hits.iter().map(|&(_, at, _, _)| at).chain(files.iter().map(|&(_, at, _, _)| at))));
-    let owners = crate::stages::timed("declared/owners", || owners(root, &paths));
     let format_stage = crate::stages::start("declared/format", &crate::stages::NONE);
     let files = files
         .into_iter()

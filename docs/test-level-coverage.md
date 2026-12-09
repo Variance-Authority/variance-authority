@@ -115,14 +115,14 @@ list, and the two differ on every question worth asking:
 
 | the question in front of you | a merged report | the relation |
 |---|---|---|
-| is this branch tested? | yes | yes, by one case, and here is its name |
-| is this other branch tested? | yes | yes, by fourteen cases across nine files |
+| which tests ran this branch? | somebody | one case, and here is its name |
+| which tests ran this other branch? | somebody | fourteen cases across nine files |
 | what should I run after this edit? | nothing | the cases that have been through these lines |
 | why do all these tests exist? | nothing | the six that cover this function, by name |
 | what did my change land on? | a number that moved | the changed regions nothing covered |
 
-The first two rows are the point. **A region one case alone covered is evidence
-standing on a single point, and a region fourteen cases cross is a hub** — and
+The first two rows are the point. **A region one case alone covered has one
+test to read for an assertion, and a region fourteen cases cross is a hub** — and
 a coverage percentage reports the two identically, at 100%, forever. The number
 is not wrong. It is a projection that answers a question nobody is asking by
 the time they are looking at a specific line.
@@ -261,8 +261,8 @@ variance covering --since main
 suite ran over, so the index's coordinates belong to the commit it was recorded
 at, and the `--since` reading measures from that commit for this reason. For the
 test files it names, `covering` prints whether they ran over your source file as
-it is now, and when that run landed. A test file that ran over another text is
-evidence about that text, not about yours. At 1.065× on a three-minute suite,
+it is now, as it is at the diff's base, or as another text, and when that run
+landed. Only a run over the file as it is now is evidence about your change. At 1.065× on a three-minute suite,
 and 1.16× on a 12.5 s one where classic coverage takes 1.34×, there is no budget
 argument against recording on every run, which is the cadence this needs.
 

@@ -1486,9 +1486,6 @@
   "packages/ioc/src/reset/state.ts docblock": [
     13
   ],
-  "packages/isolator/README.md lead": [
-    24
-  ],
   "packages/isolator/src/jest.ts overview": [
     21
   ],
@@ -1683,9 +1680,6 @@
   ],
   "packages/package/src/manifest.ts docblock": [
     12
-  ],
-  "packages/package/src/members.ts docblock": [
-    30
   ],
   "packages/package/src/use.ts overview": [
     23
@@ -2570,9 +2564,6 @@
   "packages/sense/src/test-selection/coverage-distance.ts overview": [
     16
   ],
-  "packages/sense/src/test-selection/coverage-file.ts docblock": [
-    13
-  ],
   "packages/sense/src/test-selection/coverage-rows.ts block": [
     10
   ],
@@ -2709,10 +2700,6 @@
   ],
   "packages/sense/src/test-selection/jest-reporter.ts block": [
     9
-  ],
-  "packages/sense/src/test-selection/jest-setup.cts docblock": [
-    18,
-    11
   ],
   "packages/sense/src/test-selection/jest-setup.cts overview": [
     28
@@ -2898,9 +2885,6 @@
   ],
   "packages/sense/src/test-selection/reverse.test.ts block": [
     8
-  ],
-  "packages/sense/src/test-selection/reverse.ts docblock": [
-    12
   ],
   "packages/sense/src/test-selection/route.ts overview": [
     19

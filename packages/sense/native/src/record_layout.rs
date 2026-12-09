@@ -122,6 +122,8 @@ pub struct Cases {
     pub loaded_sets: u8,
     /// Distinct readings kept per case, newest first.
     pub readings: usize,
+    /// The most bytes of attempts-section text one case may take: a section that decodes past this times its cases is damage.
+    pub attempt_text: usize,
     /// Each case's duration, a word a case, `coverage.no_duration` where none was reported.
     pub duration: String,
     /// Each case's limit in milliseconds, a word a case, `coverage.no_duration` where none is named.

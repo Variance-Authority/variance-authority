@@ -173,6 +173,8 @@ pub(super) fn answer(
             .any(|&(_, kind, word)| matches!(kind, Set::To | Set::Imports) && file_name(tree, word).is_some());
     let chain = if needs_index { Some(OpenedChain::read(index.to_str()?).ok()??) } else { None };
     let layers = chain.as_ref().map_or(&[][..], OpenedChain::layers);
+    let owners = std::cell::OnceCell::new();
+    let owners = || owners.get_or_init(|| crate::package_owners::Ownership::indexed(root, index.to_str().unwrap_or_default(), layers));
     let names = (!imports.is_empty() || !declares.is_empty()).then(|| {
         let readable = crate::help_members::indexed_extensions(layers)
             .into_iter()
@@ -197,7 +199,7 @@ pub(super) fn answer(
                 kind == Set::To,
                 out,
                 named.map(|(file, name)| {
-                    let (evidence, through) = import_sites(root, layers, file, name);
+                    let (evidence, through) = import_sites(owners(), layers, file, name);
                     (file, name, evidence, through)
                 }),
             ) {
@@ -212,7 +214,7 @@ pub(super) fn answer(
                 let what = name
                     .map_or_else(|| format!("importing `{spec}`"), |name| format!("importing `{name}` from `{spec}`"));
                 if let Some((file, name)) = named {
-                    let (evidence, through) = import_sites(root, layers, file, name);
+                    let (evidence, through) = import_sites(owners(), layers, file, name);
                     named_set(format!("{what}{through}"), evidence, 0)
                 } else {
                     named_set(what, named_lines(tree, imports.next()?, import_text), unread)
@@ -318,8 +320,8 @@ fn file_name<'a>(tree: &SourceTree, written: &'a str) -> Option<(&'a str, &'a st
     name.filter(|name| !name.is_empty() && tree.has(spec.to_owned())).map(|name| (spec, name))
 }
 
-fn import_sites(root: &str, layers: &[crate::compact::Layer], file: &str, name: &str) -> (Evidence, String) {
-    let read = importers(root, layers, &[vec![Asked { file: file.to_owned(), name: name.to_owned() }]]);
+fn import_sites(owners: &crate::package_owners::Ownership, layers: &[crate::compact::Layer], file: &str, name: &str) -> (Evidence, String) {
+    let read = importers(owners, layers, &[vec![Asked { file: file.to_owned(), name: name.to_owned() }]]);
     let mut evidence = Evidence::new();
     let mut through = String::new();
     if let Some(group) = read.groups.into_iter().next() {

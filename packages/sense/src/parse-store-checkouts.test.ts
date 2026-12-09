@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { keyFor, parseWay } from './files.js';
+import { parseStoresFor } from './parse-store.js';
 import { updateSourceIndex } from './published.js';
 import { realPath } from './resolve.js';
 import { openSourceIndexFile } from './source-index-file.js';
 import { sourceIndexPath } from './source-index.js';
 import { CACHE_VARIABLE } from './test-selection/cache-layers.js';
+import { signedBlobs } from './test-support/parse-store-fixture.js';
 
 /**
  * Which checkouts one parse store answers: a worktree reads its primary
@@ -103,6 +105,20 @@ describe('the checkouts a parse store answers', () => {
     expect(sourceIndexPath(join(second, 'packages/a')).startsWith(`${second}/`)).toBe(true);
   });
 
+  // The addon names the stores, so the update in JavaScript fills the ones `ask grep` reads the signatures beside.
+  it("names its primary checkout's store for a directory of a worktree, as the addon's reader does", async () => {
+    delete process.env[CACHE_VARIABLE];
+    const root = await checkout('left');
+    await updateSourceIndex(root);
+    const second = join(await temporary('variance-parse-store-worktree-'), 'second');
+    git(root, 'worktree', 'add', '--quiet', second);
+    const below = join(second, 'packages/a');
+
+    expect((await updateSourceIndex(below)).parsed).toBe(0);
+    const store = (at: string) => join(at, 'node_modules/.cache/variance-authority/test-selection/.parses/parses.bin');
+    expect(await parseStoresFor(below)).toEqual([store(second), store(root)]);
+  });
+
   it("takes no parse of another checkout's bytes that a clean filter makes the same blob", async () => {
     // The filter cleans every `entry.ts` to one blob, so the two checkouts' blobs
     // are the same object while the files on disk import different modules.
@@ -121,6 +137,37 @@ describe('the checkouts a parse store answers', () => {
     process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-shared-');
     await updateSourceIndex(left);
     await updateSourceIndex(right);
+    expect(await records(right)).toBe(alone);
+  });
+
+  it.each([{}, { packs: false }])('checks actual bytes when a clean filter preserves their length and Git identity, with %o', async (options) => {
+    const left = await checkout('left');
+    const right = await checkout('rght', async (root) => {
+      await write(root, 'packages/a/src/rght.ts', 'export const side = 3;\n');
+      await write(root, '.gitattributes', 'entry.ts filter=same\n');
+      git(root, 'config', 'filter.same.clean', "sed 's/rght/left/g'");
+      git(root, 'config', 'filter.same.smudge', 'cat');
+    });
+    const entry = 'packages/a/src/entry.ts';
+    const blob = (root: string) => execFileSync('git', ['rev-parse', `HEAD:${entry}`], { cwd: root, encoding: 'utf8' });
+    expect(blob(right)).toBe(blob(left));
+
+    const aloneCache = await temporary('variance-parse-store-alone-');
+    process.env[CACHE_VARIABLE] = aloneCache;
+    await updateSourceIndex(right, options);
+    const alone = await records(right);
+    expect((await openSourceIndexFile(sourceIndexPath(right))).stored.records.get(entry)?.record.edges)
+      .toContainEqual({ to: 'packages/a/src/rght.ts', kind: 'imports' });
+    // A signature is named by its blob, and this file's bytes are not the blob's: signed from them, it would
+    // rule `entry.ts` out of a search for `left` in any checkout that holds the blob as committed.
+    const signed = await signedBlobs(aloneCache);
+    expect(signed).not.toContain(blob(right).trim());
+    expect(signed).toContain(execFileSync('git', ['rev-parse', 'HEAD:packages/a/src/rght.ts'], { cwd: right, encoding: 'utf8' }).trim());
+
+    process.env[CACHE_VARIABLE] = await temporary('variance-parse-store-shared-');
+    await updateSourceIndex(left, options);
+    const shared = await updateSourceIndex(right, options);
+    expect(shared.parsed).toBeLessThan(shared.files);
     expect(await records(right)).toBe(alone);
   });
 

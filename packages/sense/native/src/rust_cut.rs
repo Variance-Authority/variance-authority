@@ -54,6 +54,7 @@ fn items(node: Node, source: &str, owner: u32, scope: &str, blocks: &mut Vec<Blo
             path: "entry".into(),
             start: child.start_byte() as u32,
             end: child.end_byte() as u32,
+            guard: None,
         });
         items(child, source, ordinal, &name, blocks);
     }

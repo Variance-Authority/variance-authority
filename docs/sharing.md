@@ -783,12 +783,21 @@ every checkout those minutes:
 
 - **A mainline's publish adds the index CI built** as one more entry beside the
   record, at the same commit.
-- **An update over an index a release in another format wrote fetches it** as
-  it starts, while it lists the checkout; the mainline's record never waits for
-  it. The update reads only the files that differ from CI's index. An index in
-  this release's format is never replaced. When another checkout on the
-  machine has an index in this release's format that opens, the update starts
-  from that one and drops the download without waiting for it.
+- **An update with no index, or over one a release in another format wrote,
+  fetches it** as it starts, while it lists the checkout; the mainline's record
+  never waits for it. The update reads only the files that differ from CI's
+  index. When another checkout on the machine has an index in this release's
+  format that opens, the update starts from that one and drops the download
+  without waiting for it. A download that stops part way places nothing, and
+  the next update asks again.
+- **`variance index` layers an index it fetched again once the merge base
+  moves.** It asks the share once for each merge base the checkout has with the
+  mainline, and not again while that base stays, so a CI that has not yet
+  published at it is not asked on every run. When the share holds an index at
+  or behind the new base, at a commit other than the one the index stands on,
+  the update downloads only the segments its own index does not hold, and
+  reads again only the files the checkout changed. Commands that only read the
+  index never ask, and an index no fetch was layered under is never replaced.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
   is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
   the share stores each piece once by its content, however many commits name

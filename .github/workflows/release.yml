@@ -238,8 +238,8 @@ jobs:
       # No `yarn install`. This builds a Rust crate and copies the result — it
       # needs neither the workspace's dependencies nor its `dist/`.
       - run: |
-          node packages/sense/native/build.mjs --target ${{ matrix.target }}
-          node packages/sense/native/build.mjs --cli --target ${{ matrix.target }}
+          node packages/sense/native/build.mjs --published --target ${{ matrix.target }}
+          node packages/sense/native/build.mjs --cli --published --target ${{ matrix.target }}
 
       # The same refusal `prepack` makes at publish, made here so a binary over
       # its glibc floor fails the platform that built it.

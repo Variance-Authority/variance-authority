@@ -349,8 +349,9 @@ same failure on `main`. A CodeRabbit comment or a Codex finding is a signal, not
 an instruction: fix what is real, set aside what is not, and never reply to or
 resolve a thread.
 
-A PR is handed over only when every check but a running `site` is green and
-every finding is classified. The report starts from the task as it was set —
+A PR is handed over only when every check but a running `site` is green, every
+comment on the head handed over has been read, and every finding is
+classified. The report starts from the task as it was set —
 where it stands, what is not done — and ends with the merge, the one step
 that is the owner's.
 

@@ -53,9 +53,18 @@ fallback, a shortcut, an early return, a threshold, a cap, a cache, a filter.
   still reaches it, unless the task sets that result aside. A cap, a dedupe or
   a "claimed" set that hides a row the base showed is a finding.
 - **Parts agree with the whole.** A stage asked alone and a cached answer give
-  what the composed, fresh path gives for the same input. A fast path beside
-  the general one is not a pair to compare: it is a second implementation,
-  which the code rules already make a finding.
+  what the composed, fresh path gives for the same input. The input is
+  everything the fresh path reads, a file it looked for and did not find
+  included, not what the cache's key holds; a key that holds more, such as a
+  listing or a clock a writer rewrites, misses where nothing changed. A change
+  that adds a cache, adds a read to what one keeps, or changes what a file one
+  keys on holds tries both through the real writer, in each mode it runs in, a
+  watch included: each kind of input the fresh path reads, a flag or an
+  environment variable as well as a file, changed alone in a way the fresh
+  answer sees, a file it read deleted, and a file it looked for and did not
+  find added, is published again; bytes no input holds, changed alone, are
+  kept. A fast path beside the general one is not a pair to compare: it is a
+  second implementation, which the code rules already make a finding.
 - **Weak evidence stays weak, in both directions.** A partial, stale, ignored
   or contested input is never reported as a definitive one
   ([ADR-0026](docs/context/adr/0026-ignored-is-not-unchanged.md)), and it does

@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
-use super::search;
+use super::Reader;
 use crate::git_fixture::{commit, git, repository, settle, write};
 
 /// Each hit as `file:line:text`, then each error, for a comparison that names what differs.
 fn answer(root: &Path, pattern: &str, files: &[String], crossover: usize) -> (Vec<String>, usize) {
-    let (found, stored) = search(root, pattern, files, crossover).unwrap();
+    let found = Reader::new(root, crossover).exact(pattern, files).unwrap();
+    let (found, stored) = (found.lines, found.read.stored);
     let mut lines: Vec<String> =
         (0..found.file.len()).map(|at| format!("{}:{}:{}", files[found.file[at] as usize], found.line[at], found.text[at])).collect();
     lines.extend(found.errors.iter().map(|error| format!("error {error}")));
@@ -124,7 +125,7 @@ fn a_repository_whose_checkout_may_differ_at_the_same_length_is_searched_from_th
 
     let (worktree, _) = answer(&smudged, "bbbb", &files, usize::MAX);
     let (stored, read) = answer(&smudged, "bbbb", &files, 0);
-    assert_eq!(read, 0, "refused whole, the clean file with it");
+    assert_eq!(read, 1, "the plain file from the store, the filtered one from the disk");
     assert_eq!(stored, worktree);
     assert!(worktree.iter().any(|line| line.starts_with("a.txt:1:")), "{worktree:?}");
 }
@@ -139,7 +140,7 @@ fn a_working_tree_encoding_that_keeps_the_length_is_searched_from_the_worktree()
     for pattern in ["中", "-N"] {
         let (worktree, _) = answer(&root, pattern, &files, usize::MAX);
         let (stored, read) = answer(&root, pattern, &files, 0);
-        assert_eq!(read, 0, "refused whole, the plain file with it");
+        assert_eq!(read, 1, "the plain file from the store, the encoded one from the disk");
         assert_eq!(stored, worktree, "{pattern}");
     }
 }
@@ -158,7 +159,7 @@ fn a_working_tree_encoding_in_an_untracked_attributes_file_is_searched_from_the_
 
     let (worktree, _) = answer(&root, "中", &files, usize::MAX);
     let (stored, read) = answer(&root, "中", &files, 0);
-    assert_eq!(read, 0, "refused whole, the plain file with it");
+    assert_eq!(read, 1, "the plain file from the store, the encoded one from the disk");
     assert_eq!(stored, worktree);
 }
 
@@ -194,4 +195,81 @@ fn a_checkout_core_autocrlf_rewrote_is_searched_from_the_worktree() {
     assert_eq!(read, 1, "only the file checkout left as its blob");
     assert_eq!(stored, worktree);
     assert!(worktree.iter().any(|line| line.starts_with("a.txt:1:")), "the checkout's CRLF: {worktree:?}");
+}
+
+#[test]
+fn exact_literal_prunes_negative_signatures_but_still_reads_an_edited_file() {
+    use crate::grep_signatures::{add, signature, Signatures};
+    let source = b"const PAGE_REUSE_KILLSWITCH = true;\n";
+    let root = repository("grep-literal-signed", &[("a.ts", source), ("b.ts", b"const unrelated = true;\n")]);
+    let path = root.join("signatures.bin").to_string_lossy().into_owned();
+    let oid = |file: &str| crate::git::parse_oid(git(&root, &["rev-parse", &format!("HEAD:{file}")]).as_bytes()).unwrap();
+    let yes = signature(source);
+    let no = vec![0u32; 4];
+    add(&path, vec![(oid("a.ts"), &yes), (oid("b.ts"), &no)]);
+    let files = vec!["a.ts".to_owned(), "b.ts".to_owned()];
+    let reader = || {
+        let reader = Reader::new(&root, 0);
+        assert!(reader.signed_at.set(vec![path.clone()]).is_ok());
+        assert!(reader.signatures.set(Signatures::open(&[path.clone()])).is_ok());
+        reader
+    };
+    let first = reader().exact("PAGE_REUSE_KILLSWITCH", &files).unwrap();
+    assert_eq!(first.read.ruled_out, 1);
+    assert_eq!(first.lines.file, vec![0]);
+    write(&root, "b.ts", source);
+    let edited = reader().exact("PAGE_REUSE_KILLSWITCH", &files).unwrap();
+    assert_eq!(edited.lines.file, vec![0, 1]);
+    assert!(edited.read.disk >= 1);
+    assert_eq!(edited.read.ruled_out, 0);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Files the sparse checkout leaves out are searched in their blobs, every one
+/// of them however many there are, but one over the size the scan opens is
+/// not inflated: it is unread, and the search says why, as the scan's record
+/// does.
+#[test]
+fn files_left_out_are_searched_in_their_blobs_but_one_over_the_largest_is_unread_with_its_reason() {
+    let largest = u64::from(crate::acquire::LARGEST_FILE);
+    let mut big = b"needle big\n".to_vec();
+    big.resize(largest as usize + 1, b'x');
+    let small: Vec<(String, Vec<u8>)> = (0..300).map(|at| (format!("out/{at:03}.ts"), format!("needle {at}\n").into_bytes())).collect();
+    let mut files: Vec<(&str, &[u8])> = small.iter().map(|(file, bytes)| (file.as_str(), bytes.as_slice())).collect();
+    files.push(("big.ts", &big));
+    let root = repository("help-grep-left-out-large", &files);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    let asked: Vec<String> = files.iter().map(|(file, _)| (*file).to_owned()).collect();
+    for file in &asked {
+        git(&root, &["update-index", "--skip-worktree", file]);
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+
+    let (found, _) = answer(&root, "needle", &asked, usize::MAX);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let hits = found.iter().filter(|line| line.starts_with("out/")).count();
+    assert_eq!(hits, 300, "every small file left out is searched: {found:?}");
+    let size = largest + 1;
+    assert!(found.contains(&format!("error {}", crate::acquire::too_large("big.ts", size, largest))), "{found:?}");
+}
+
+/// A file the sparse checkout leaves out whose blob is a git-LFS pointer is
+/// not searched as source: the search says it is a pointer, as the scan's
+/// record and the journeys walk do, not that the disk lacks it.
+#[test]
+fn a_left_out_lfs_pointer_is_unread_as_the_scan_says_it() {
+    let root = repository("help-grep-left-out-pointer", &[("big.ts", POINTER), ("plain.ts", b"needle plain\n")]);
+    git(&root, &["config", "core.sparseCheckout", "true"]);
+    let asked: Vec<String> = ["big.ts", "plain.ts"].map(String::from).to_vec();
+    for file in &asked {
+        git(&root, &["update-index", "--skip-worktree", file]);
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+
+    let (found, _) = answer(&root, "needle|version", &asked, usize::MAX);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert!(found.contains(&"plain.ts:1:needle plain".to_owned()), "{found:?}");
+    assert!(found.contains(&format!("error {}", crate::lfs::checked_out("big.ts"))), "{found:?}");
 }

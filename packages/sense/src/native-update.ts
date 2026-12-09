@@ -42,10 +42,18 @@ export interface NativeUpdateOptions {
   /** `false` reads every file off the working tree. */
   readonly packs?: boolean;
   /** This index as the repository's other checkouts keep it, read when this one has none to stand on. */
-  readonly others?: string[];
+  readonly others?: OtherIndex[];
   /** This index as CI published it, read after `others`, its rows trusted where the tree names their digest. */
   readonly published?: string[];
 }
+
+/** This index as another checkout of the repository keeps it. */
+export interface OtherIndex {
+  readonly index: string;
+  /** The parse store that checkout fills, where one is found: read and never written, it proves the records started from. */
+  readonly store?: string;
+}
+
 /**
  * CI's index as an update fetches it: whether the update is over another
  * release's index, where it was placed, waited on only when asked, and how to
@@ -87,7 +95,7 @@ export interface NativelyUpdated {
 /**
  * Update the index at `index` over `dirs` of the checkout at `root` in the addon.
  * `reading` names the read as progress says it: an index started from the stores has no last index to read the changes since.
- * `packs: false` reads every file off the working tree rather than out of Git's object store.
+ * `packs: false` reads every file the working tree holds off it rather than out of Git's object store; a tracked file it does not hold, as a sparse checkout leaves one out, is still its blob.
  * `others` is this index as the repository's other checkouts keep it, asked while the tree is listed: one with none to stand on starts from the first that fits.
  * `published` is one CI published, fetched while the tree is listed: tried after `others`, and waited on only when none of
  * them fits, since one on this machine needs no download; when one does, the download is dropped.
@@ -100,7 +108,7 @@ export async function updateNatively(
   stores?: Promise<readonly string[] | undefined>,
   reading = 'reading the files that changed since the last index',
   packs?: boolean,
-  others?: Promise<readonly string[]>,
+  others?: Promise<readonly OtherIndex[]>,
   published?: CiSourceIndex,
 ): Promise<NativelyUpdated> {
   const tree = await stepped(progress, `listing ${root}`, () => changeTreeOf(root, index, dirs));
@@ -122,8 +130,8 @@ export async function updateNatively(
   const beside = await others ?? [];
   // Asked once, before the download is waited on: the addon is then handed the answer, the one that fits or none.
   const asked = published !== undefined && beside.length > 0 && await published.over;
-  const seeded = asked ? addon.sourceIndexSeed([...beside], config) ?? undefined : undefined;
-  const starts = asked ? (seeded === undefined ? [] : [seeded]) : beside;
+  const seeded = asked ? addon.sourceIndexSeed(beside.map((other) => other.index), config) ?? undefined : undefined;
+  const starts = asked ? beside.filter((other) => other.index === seeded) : beside;
   if (seeded !== undefined) published?.drop();
   const fetched = seeded === undefined ? await published?.placed() : undefined;
   const done = await stepped(progress, reading, () => held.updateIndex({

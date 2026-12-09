@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::compact::Layer;
 use crate::help_aliases::aliases;
 use crate::help_declared::DeclaredName;
+use crate::package_owners::Ownership;
 use crate::help_origin::{declaration_exported, ExportedDeclaration};
 use crate::help_symbol_rows::{Export, Rows};
 use crate::help_usage::{importers, Asked};
@@ -58,7 +59,7 @@ struct FileKeys {
 
 /// The keys of one question's declarations, each file's read once.
 pub(crate) struct Keys<'k> {
-    root: &'k str,
+    owners: &'k Ownership,
     layers: &'k [Layer<'k>],
     rows: &'k Rows,
     files: RefCell<HashMap<String, std::rc::Rc<FileKeys>>>,
@@ -68,8 +69,8 @@ pub(crate) struct Keys<'k> {
 }
 
 impl<'k> Keys<'k> {
-    pub(crate) fn new(root: &'k str, layers: &'k [Layer<'k>], rows: &'k Rows) -> Self {
-        Self { root, layers, rows, files: RefCell::default(), origins: RefCell::default(), anonymous: RefCell::default(), aliased: RefCell::default() }
+    pub(crate) fn new(owners: &'k Ownership, layers: &'k [Layer<'k>], rows: &'k Rows) -> Self {
+        Self { owners, layers, rows, files: RefCell::default(), origins: RefCell::default(), anonymous: RefCell::default(), aliased: RefCell::default() }
     }
 
     pub(crate) fn rows(&self) -> &'k Rows {
@@ -160,7 +161,7 @@ impl<'k> Keys<'k> {
     fn aliased_to(&self, name: &str) -> Option<std::rc::Rc<BTreeSet<String>>> {
         if let Some(held) = self.aliased.borrow().get(name) { return Some(held.clone()) }
         let mut files = BTreeSet::new();
-        for alias in aliases(self.root, self.layers, name) {
+        for alias in aliases(self.owners, self.layers, name) {
             let Some(to) = alias.to.filter(|_| alias.imported == SLOT) else { continue };
             if let Some(origin) = self.origin_of(&to, SLOT)? { files.insert(origin.at); }
             files.insert(to);
@@ -173,7 +174,7 @@ impl<'k> Keys<'k> {
     /// The name the anonymous default of `at` is known by: the local name of the import nearest it, else the name the nearest export passing it on gives it.
     fn anonymous_name(&self, at: &str) -> Option<Option<String>> {
         if let Some(held) = self.anonymous.borrow().get(at) { return Some(held.clone()) }
-        let read = importers(self.root, self.layers, &[vec![Asked { file: at.to_owned(), name: SLOT.to_owned() }]]);
+        let read = importers(self.owners, self.layers, &[vec![Asked { file: at.to_owned(), name: SLOT.to_owned() }]]);
         let group = read.groups.into_iter().next();
         let mut locals: Vec<_> = group.iter().flat_map(|group| &group.uses)
             .filter_map(|use_| use_.local.as_deref().filter(|local| !local.is_empty()).map(|local| (use_.at.as_str(), use_.line, local))).collect();

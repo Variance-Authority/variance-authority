@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { encodeRecordedAttempts } from './attempts-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
 import { caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage } from './case-record.js';
 import { decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
 import { decodeRecordedEyes, encodeRecordedEyes } from './eyes-record.js';
@@ -88,15 +88,21 @@ describe('a record that carries its cases', () => {
       { case: 'test/total.test.ts > discounts', attempt: 1, ended: 'failed', duration: 4, message: 'expected 1 to be 2', frame: 'test/total.test.ts:7' },
       { case: 'test/total.test.ts > discounts', attempt: 2, ended: 'passed', duration: 3 },
     ];
-    const attempts = Buffer.from(encodeRecordedAttempts(rows));
+    const ids = decodeExecutionIndex(caseSectionsOf(record).index!).tests.map((test) => test.id);
+    const attempts = Buffer.from(attemptsSection(rows, ids));
     const retried = withCaseSections(record, { ...caseSectionsOf(record), attempts });
 
     it('reads them back in order', () => {
-      expect(recordedAttemptsAt(at(retried))).toEqual(rows);
+      expect(recordedAttemptsAt(at(retried), ids)).toEqual(rows);
     });
 
     it('reads a record no such run wrote as attempts not kept, never as no case retried', () => {
-      expect(recordedAttemptsAt(at(record))).toBeUndefined();
+      expect(recordedAttemptsAt(at(record), ids)).toBeUndefined();
+    });
+
+    it('reads a section beside no case index as attempts not kept, since nothing names its rows', () => {
+      const { index: _, ...unindexed } = caseSectionsOf(retried);
+      expect(recordedAttemptsAt(at(withCaseSections(record, unindexed)), ids)).toBeUndefined();
     });
 
     it('keeps them when it crosses, with the index they name their cases in', () => {

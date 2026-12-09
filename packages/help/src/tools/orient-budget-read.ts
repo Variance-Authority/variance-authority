@@ -11,9 +11,8 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
-import { caseBody, conditionDefinitions, linesThen, pathsThrough, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import { extname } from 'node:path';
+import { caseBody, type CheckoutText, conditionDefinitions, linesThen, pathsThrough, readTexts, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
 import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { PackAsk, PackItem } from './orient-budget.js';
 
@@ -26,20 +25,21 @@ interface AskedLine {
 
 /** Each asked line's items, in the order to pack them. */
 export function budgetAsks(root: string, asks: readonly AskedLine[], held: readonly LineHeld[], journeys: readonly JourneysAround[] | string): readonly PackAsk[] {
-  const texts = new Map<string, readonly string[] | undefined>();
-  const textOf = (file: string): readonly string[] | undefined => {
-    if (!texts.has(file)) {
-      try {
-        texts.set(file, readFileSync(join(root, file), 'utf8').split('\n'));
-      } catch {
-        texts.set(file, undefined);
-      }
-    }
+  const texts = new Map<string, CheckoutText | undefined>();
+  const readOf = (file: string): CheckoutText | undefined => {
+    if (!texts.has(file)) texts.set(file, readTexts([file], root)[0]);
     return texts.get(file);
+  };
+  const textOf = (file: string): readonly string[] | undefined => {
+    const held = readOf(file);
+    return held !== undefined && 'text' in held ? held.text.split('\n') : undefined;
   };
   const read = (file: string, line: number, end: number, role: string): PackItem => {
     const text = textOf(file);
-    if (text === undefined) return { file, line, end, role, unread: 'it is not in the checkout' };
+    if (text === undefined) {
+      const held = readOf(file);
+      return { file, line, end, role, unread: held !== undefined && 'unread' in held ? held.unread : 'it is not in the checkout' };
+    }
     const lines = text.at(-1) === '' ? text.length - 1 : text.length;
     if (line > lines) return { file, line, end, role, unread: `the file has ${lines} ${lines === 1 ? 'line' : 'lines'}` };
     return { file, line, end, role, text: text.slice(line - 1, end) };
@@ -170,5 +170,6 @@ function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read:
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;
   if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no \`it\` of that title, so its body sits in a shared suite or is built from data, and is not packed` };
+  if ('unread' in body) return { note: `case \`${best.name}\` ran the line, and its body is not packed: ${body.unread}` };
   return { item: read(best.file, body.line, body.end, role) };
 }

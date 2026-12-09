@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { breakText, switchedText, type RegionOperator } from './break-text.js';
+import { EXTREME } from './extreme-policy.js';
+
+/** One file whose regions hold a function of each body, a branch with an else, and a handler. */
+const SOURCE = [
+  'export function total(items) {',
+  '  let sum = 0;',
+  '  for (const item of items) sum += item;',
+  '  return sum;',
+  '}',
+  'export const double = (n) =>',
+  '  n * 2;',
+  'export const add = (a) => (b) => a + b;',
+  'export function pick(flag) {',
+  '  if (flag) {',
+  '    return 1;',
+  '  } else {',
+  '    return 2;',
+  '  }',
+  '}',
+  'export function guard(run) {',
+  '  try {',
+  '    return run();',
+  '  } catch (error) {',
+  '    return error.message;',
+  '  }',
+  '}',
+  '',
+].join('\n');
+
+/** Why a span that declares a name the code around it reads is left unswitched. */
+const REASON = 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
+
+/** How each function of the file ends on inputs that enter every region, each a value or the message it threw. */
+function outcomes(text: string, on: (id: number) => boolean): unknown[] {
+  const made = new Function('on', `${text.replaceAll('export ', '')}\nreturn { total, double, add, pick, guard };`) as (on: (id: number) => boolean) => Record<string, (...args: unknown[]) => unknown>;
+  const { total, double, add, pick, guard } = made(on);
+  const calls = [() => total!([1, 2, 3]), () => double!(4), () => (add!(1) as (b: number) => unknown)(2), () => pick!(true), () => pick!(false), () => guard!(() => 5), () => guard!(() => { throw new Error('read'); })];
+  return calls.map((call) => {
+    try {
+      return { value: call() };
+    } catch (error) {
+      return { thrown: (error as Error).message };
+    }
+  });
+}
+
+/** Every break the file's cut allows, numbered in order. */
+const breaks = (sourceCut(SOURCE, 'switched.js', 'presence')?.blocks ?? [])
+  .flatMap((block) => ((EXTREME.breaks as Record<string, readonly RegionOperator[]>)[block.kind] ?? []).map((operator) => ({ span: block, operator })))
+  .filter(({ span, operator }) => !('reason' in breakText('switched.js', SOURCE, span, operator)));
+const switched = switchedText('switched.js', SOURCE, breaks.map((each, id) => ({ ...each, on: `on(${id})` })));
+
+describe('switchedText', () => {
+  it('makes every break of the file behind its switch, each kind of region among them', () => {
+    expect(new Set(breaks.map(({ span }) => span.kind))).toEqual(new Set(['function', 'continuation', 'branch', 'handler']));
+    expect(switched.made).toEqual(breaks.map(() => true));
+  });
+
+  it('inserts no line, so every line stands where the recording placed it, and the code runs as written with every switch off', () => {
+    expect(switched.text.split('\n')).toHaveLength(SOURCE.split('\n').length);
+    expect(outcomes(switched.text, () => false)).toEqual(outcomes(SOURCE, () => false));
+  });
+
+  it.each(breaks.map(({ span, operator }, id) => [`${span.kind} at ${span.start}, ${operator}`, id] as const))(
+    'does with one switch on what the file broken that way alone does: %s',
+    (_title, id) => {
+      const broken = breakText('switched.js', SOURCE, breaks[id]!.span, breaks[id]!.operator);
+      if ('reason' in broken) throw new Error(broken.reason);
+
+      expect(outcomes(switched.text, (each) => each === id)).toEqual(outcomes(broken.text, () => false));
+    },
+  );
+
+  it('leaves a span that declares a function a closure before it calls unswitched, and says why, the rest switched', () => {
+    const source = ['export function total(items) {', '  const run = () => twice();', '  let sum = 0;', '  for (const item of items) sum += item;', '  return run();', '  function twice() { return sum * 2; }', '}', ''].join('\n');
+    const blocks = sourceCut(source, 'twice.js', 'presence')?.blocks ?? [];
+    const continuation = blocks.find(({ kind }) => kind === 'continuation')!;
+    const fn = blocks.find(({ kind }) => kind === 'function')!;
+    const answer = switchedText('twice.js', source, [{ span: continuation, operator: 'skipped', on: 'on(0)' }, { span: fn, operator: 'returnsNothing', on: 'on(1)' }]);
+
+    expect(answer.made).toEqual([REASON, true]);
+  });
+
+  it('breaks the inner function of a curried arrow, not the outer one that returns it', () => {
+    const inner = breaks.find(({ span, operator }) => span.kind === 'function' && SOURCE.slice(span.start).startsWith('(b)') && operator === 'returnsNothing')!;
+    const broken = breakText('switched.js', SOURCE, inner.span, inner.operator);
+
+    expect('text' in broken && broken.text.split('\n')[7]).toBe('export const add = (a) => (b) => (undefined);');
+  });
+
+  it('leaves a continuation unswitched when a closure before it reads a name it declares, and a branch when it declares a `var` the code after it reads', () => {
+    const late = ['export function late(skip) {', '  const read = () => state;', '  if (skip) return null;', '  const state = 2;', '  return read();', '}', ''].join('\n');
+    const seed = ['export function seed(flag) {', '  if (flag) {', '    var state = 1;', '  }', '  return state;', '}', ''].join('\n');
+    const made = (source: string, kind: string, operator: RegionOperator): readonly (string | true)[] => {
+      const span = (sourceCut(source, 'declares.js', 'presence')?.blocks ?? []).find((block) => block.kind === kind && !('reason' in breakText('declares.js', source, block, operator)))!;
+      return switchedText('declares.js', source, [{ span, operator, on: 'on(0)' }]).made;
+    };
+
+    expect([made(late, 'continuation', 'skipped'), made(seed, 'branch', 'skipped')]).toEqual([[REASON], [REASON]]);
+  });
+
+  it('reads a name a span declares in the function nearest around it, so an outer function reading a name of its own spelt alike leaves the span switched', () => {
+    const source = ['export function outer(flag) {', '  const state = 0;', '  function inner() {', '    if (flag) {', '      const state = 1;', '      void state;', '    }', '    return 2;', '  }', '  return inner() + state;', '}', ''].join('\n');
+    const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped')))!;
+
+    expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }]).made).toEqual([true]);
+  });
+});

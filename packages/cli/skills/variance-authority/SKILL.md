@@ -107,6 +107,8 @@ when its condition holds, not before.
 | A reading, a field or a domain is unavailable | [producers](references/producers.md) | |
 | Which sections occupy a record's bytes? | [record storage](references/record-storage.md) | |
 | Which tests ran this line? What did my change do to the cases? | [covering](references/covering.md) | |
+| Before a change: which own tests to read, and what in the area no test of its package runs? | [covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) | |
+| Does the test I wrote close the region `grow` named? | [covering](references/covering.md#does-the-test-close-the-region) | |
 | An answer ended with a `Gap`. What runs next, and what does it cost? Which reading answers this question at all? | [Fast, Smart, Deep](references/fsd.md) | the gap names Deep: [story](references/story.md) |
 | Which of them ran it with discounted prices mocked or a flag on? What state did a test run under? | [case preconditions](references/case-preconditions.md) | |
 | Where does this one test, or the few I am looking into, go, and in what order? What was each function handed, and where did this object come from? | [story](references/story.md) | |

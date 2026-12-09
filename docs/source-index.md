@@ -33,8 +33,10 @@ variance index
 
 It scans the whole checkout, reuses the record of every file whose bytes are
 unchanged, and appends what changed as a new layer. It prints a line for the index and one for
-the code map, one per test suite for its journeys, and two for what
-`variance ask` answers from:
+the code map, one per test suite for its journeys, two for what
+`variance ask` answers from, and on Unix, under a
+[Watchman watch](performance.md#a-watchman-that-already-watches-the-checkout), one for what
+`variance ask grep` skips:
 
 ```text
 source index updated: 2215 files, 0 read again, at <cache>/test-selection/<digest>/source-index.bin
@@ -42,13 +44,41 @@ code map: 71 packages in 16 areas, 2 deep, over 8 dependency layers
 journeys, suite unit: 5718 cases walked; a caller is placed for 216327 of the 253543 functions the cases entered, counted once per case that entered each (85%); 8895 distinct calls, 204 distinct package flows; 2 import specifiers the index did not resolve were resolved by the walk
 dependency lexicon: 213 workspace-dependency pairs, 309 public entrypoints, 213 reused, 167 unavailable, at <cache>/test-selection/<digest>/dependency-lexicon.bin
 questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bin
+grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 ```
 
 - **The index.** How many files it holds, how many it read again, and where it
   is.
 - **The code map.** The map `variance ask orient` prints, built from the index
-  and written beside it as `source-index.bin.map`. With the index and the
-  manifests unchanged, the kept map stands. With nothing to fold, the line
+  and written beside it as `source-index.bin.map`. The kept map stands while
+  the index's content and the manifests stand, git answers each listing
+  question its fold asked as it did, and every file its fold read outside the
+  index, such as a tsconfig or a git attributes file, still holds what it held. An update that rewrote only the index's
+  metadata, such as a compaction or a file touched without a change, keeps the
+  map and binds it to the new index. So does an update whose changed files
+  hold the same lines and the same imports as before. Any other edit to files
+  the map already counts, a file added to a package or deleted from one, a
+  package added, deleted or renamed, and any other `package.json` change,
+  updates the map from what moved: only those files, the files that import
+  one that came or went, and the files under a package that came or went or
+  that request its name, are read again, only the packages they sit in are
+  derived again, the steps over the
+  whole package graph run only when a package's sums or its declared
+  dependencies moved, and a `package.json` field the map does not read, or
+  a workspace glob, rewrites only the small files that name what the map was
+  folded from. The map is one file, so a page that changed, or a package's
+  closure, rewrites it whole. The line then says how much, as `updated from
+  what moved: packages derived again: 1, pages changed: 0, files rewritten:
+  map, state, basis, head`. A git attributes file
+  that changed, git starting or stopping listing a file the index holds, and
+  an index whose working layer was folded into its base, and an added file
+  git did not say whether it marks generated, fold the map again, and the
+  line says which, as `folded whole, because a .gitattributes moved`. So does
+  a setting git reads attributes under, such as `core.ignoreCase`, named as
+  `folded whole, because core.ignorecase is not the one the last fold read`,
+  and so does a file the last fold read that git does not list, such as a
+  config git ignores, which the line names. A git configuration rewritten
+  with no such setting changed keeps the map. With nothing to fold, the line
   prints why, as `code map: none, because no manifest names a package`, and the
   index is still published.
 - **The journeys, one line per test suite, or one `journeys:` line with none
@@ -68,15 +98,50 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
   again. The line ends with what the walk resolved that the index did not,
   and anything it could not read as the recording ran it, such as a runner
   config that did not load.
-- **The last two lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
+- **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written. With the index and the manifests unchanged, the
-  questions published last are kept, and their line prints
-  `questions: kept at <time>` with the reason.
+  could not be written. With the index's content, the manifests, the READMEs
+  and the other files they were read from unchanged, the questions published
+  last are kept, and their line prints `questions: kept at <time>` with the
+  reason. Kept over an index that was written again with the same content,
+  they write only the small record of which index they answer for: the
+  questions themselves, every export of the repository, stay the file they
+  were. An edit that moves a few packages writes only what they and the files
+  in them hold now, as a layer over the questions, which stay the file they
+  were too, and `variance ask` reads the two as one. Once the layer has grown
+  to a tenth of the questions under it, as the index's working layer folds,
+  they are published whole again. The dependencies are kept the same way, and a manifest edit that
+  changes no workspace's name or declared dependencies keeps them too, unless
+  an installed entry or a resolution read it, a failed one included: a
+  dependency's, one of its subpaths' or an imported specifier's. A
+  `node_modules` keeps them while the same packages are installed under the
+  same names: a name there that begins with `.`, such as a tool's `.cache`,
+  is no package, and a
+  `node_modules` holding no package counts as none at all. A kept
+  line says so, as `dependency lexicon: kept: …`, and names the manifests whose
+  edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
+- **The grep index, on Unix.** Where a Watchman server already watches the
+  checkout and has caught up, a last line follows a questions line that
+  published or kept them: `grep index: prepared, <n> of <m> files signed; live
+  changes are read directly`. Of the `<m>` files the questions are drawn from,
+  the index's files and the files they import, `<n>` carry a signature, the
+  three-letter runs of their
+  [folded](agent-workspace-api.md#a-name-you-half-remember) lines, dated by the
+  watch's clock. The first run under a watch signs every file Watchman lists,
+  taking the signature kept beside a file's parse where git's index records the
+  file unchanged at its blob's length, and reading the rest; later runs sign only
+  what moved. The line says `kept` where the index holds the same files under the
+  same watch and server and none of them changed since. A file added to or
+  removed from those the questions are drawn from, or renamed, a new watch, or a
+  server that restarted signs every file again. The line is not printed without a
+  watch, when the questions were not published, when `variance index` runs below
+  the checkout's root, when the index is [shared](sharing.md#configuring-one) as
+  `sourceIndex`, or, for now, when Watchman does not answer in time or preparing
+  the index fails otherwise.
 
 On your machine the command returns once the index is written. The code map,
-the journeys and the last two lines are made by a process it starts for them,
+the journeys and the lines after them are made by a process it starts for them,
 and the index line is followed by one naming that process and the file its lines
 go to:
 
@@ -88,12 +153,12 @@ The next `variance` command you run that reads any of them waits for that
 process, and prints on stderr that it is waiting, so no answer is made from a
 map older than the index. `variance select` reads none of them: it waits only
 while the process brings the index up to date and folds its working layer into
-its base, the two things the process does before it starts on the four. A process that ended before it finished is not
+its base, the two things the process does before it starts on the follow-ups. A process that ended before it finished is not
 waited on: the next command that reads what it left makes it and prints the
 lines. `variance index
 --wait` waits for that process before it returns, and prints its lines, which
 is what it always does in CI: a step's log is where its lines are read, and
-nothing may outlive the step that saves the cache. The four are made in a
+nothing may outlive the step that saves the cache. The follow-ups are made in a
 process of their own either way, so their memory never adds to the index's.
 
 The checkouts of one repository, its primary checkout and its worktrees, index
@@ -228,14 +293,31 @@ A git worktree keeps its own index under
 `<primary digest>` names the checkout it was cut from. Its first `variance
 index` starts from the index of another checkout of the repository, its primary
 checkout's first, and reads only the files that differ from it, as an update
-would, and says which index it started from. A record that holds a parse stands
-only where the cache's parse store holds the same parse of the blob, so a file
-the other checkout edited without telling git is read again here. An index that
+would, and says which index it started from. The code map, the dependency
+lexicon and the questions start from the ones beside that index too, each whole
+or not at all, and never over one the worktree holds already: each is then
+kept, or updated from what differs, as after an edit, and the line of each says
+which. The questions are published again where the files differ, as a
+layer over the ones started from when few packages differ. A worktree whose git reads attributes from other files,
+such as its own `core.attributesFile` set with `git config --worktree`, makes
+its code map as it would with nothing to start from.
+A record that holds a parse stands
+only where the parse store that checkout fills holds the same parse of the
+blob, so a file the other checkout edited without telling git is read again
+here. That store is read where this run would find it, and never written, and a file
+resolved again here takes its parse from it. The worktree records that store
+beside its own, so its later updates and `variance ask grep` read it after their
+own, and `ask grep` skips a file its signatures rule out. Checkouts that share
+a cache and start from different checkouts each keep theirs. A checkout started
+from one that was itself started this way, the primary checkout included, reads
+the stores that one started from too. An index that
 is damaged, or that another release wrote, starts the same way, unless reading
 it crashed the update: then no index is trusted, and every file is read. With
-no index in any checkout, the first `variance index` reads
-every file, and parses only the ones whose parse is not already in the cache's
-parse store.
+no index in any checkout, the first `variance index` starts from the one CI
+published, in a repository that opted in with
+[`share.sourceIndex`](sharing.md), and reads only the files that differ from
+it. Otherwise it reads every file, and parses only the ones whose parse is not
+already in the cache's parse store.
 `sourceIndexPath(root)` returns the path for a checkout. Cache the whole
 `<cache>` directory and you do not need to compute either.
 
@@ -264,10 +346,10 @@ variance index
 Cache the directory the file and its segments sit in, restore it, then run
 `variance index` before any command that reads it. Four rules decide whether a restored index is worth anything.
 
-**Restore it to the same absolute path it was written from.** The checkout root
-is one of the inputs to the digest every record is keyed under, so an index
-restored under a different checkout path keeps every parse and rebuilds every
-record. Runners that check out at a fixed workspace path keep both halves;
+**Restore it to the same absolute path it was written from.** A record holds no
+absolute path, but the index's directory is named for a digest of the checkout
+path, so an index restored under a different checkout path is not found there:
+the run keeps every parse and rebuilds every record. Runners that check out at a fixed workspace path keep both halves;
 runners that use a per-job directory keep the parses only.
 
 **Nothing about the branch or the commit belongs in the key for correctness.**

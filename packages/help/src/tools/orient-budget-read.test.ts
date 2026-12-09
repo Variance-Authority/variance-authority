@@ -232,6 +232,15 @@ describe('the items packed around a line', () => {
     expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no `it` of that title, so its body sits in a shared suite or is built from data, and is not packed']);
   });
 
+  it('name why a case body is not packed when the file that declares it does not read', () => {
+    sense.caseBody.mockReturnValue({ unread: 'test/b.test.ts is not held: the checkout leaves it out of the working tree, and git\'s objects hold no blob for it' });
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.notes).toEqual(['case `runs a` ran the line, and its body is not packed: test/b.test.ts is not held: the checkout leaves it out of the working tree, and git\'s objects hold no blob for it']);
+  });
+
   it('give no neighbour or case text from a recording that names no commit', () => {
     const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, files: [asked([call('a', 'src/a.ts', 1, 3, 5)], [])] } }];
 

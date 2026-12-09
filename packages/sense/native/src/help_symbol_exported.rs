@@ -45,10 +45,10 @@ pub(crate) fn exported_only(keys: &Keys<'_>, layers: &[Layer], name: &str, expor
 
 /// Each export of a name the source index read who imports, in the order
 /// asked; `None` when the walk read another count of groups than asked.
-pub(crate) fn imports_of(root: &str, layers: &[Layer], exported: &[Unpublished<'_>]) -> Option<Vec<Group>> {
+pub(crate) fn imports_of(owners: &crate::package_owners::Ownership, layers: &[Layer], exported: &[Unpublished<'_>]) -> Option<Vec<Group>> {
     if exported.is_empty() { return Some(Vec::new()) }
     let asked: Vec<_> = exported.iter().map(|held| vec![Asked { file: held.export.at.to_owned(), name: held.export.name.to_owned() }]).collect();
-    let read = importers(root, layers, &asked);
+    let read = importers(owners, layers, &asked);
     (read.groups.len() == exported.len()).then_some(read.groups)
 }
 

@@ -26,7 +26,7 @@ pub(crate) const ALIGNMENT: usize = 8;
 pub(crate) const FORMAT: &str = "variance-authority-source-index";
 /// `SOURCE_INDEX_VERSION` in `source-index-format.ts`: a layer the reader
 /// refuses is a layer thrown away, which `native-read.test.ts` catches.
-pub(crate) const VERSION: u8 = 57;
+pub(crate) const VERSION: u8 = 60;
 
 /// One section's bytes, held in the parts they were written in: a column
 /// written in runs side by side is not copied into one buffer only to be
@@ -40,6 +40,15 @@ pub struct Column {
 impl Column {
     fn len(&self) -> usize {
         self.parts.iter().map(Vec::len).sum()
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Its bytes, its parts joined.
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        self.parts.concat()
     }
 }
 
