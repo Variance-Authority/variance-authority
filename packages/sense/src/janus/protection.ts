@@ -395,33 +395,36 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
 }
 
 /**
- * What the canary says: the file the most judged tests entered is made to
- * throw first thing in each function around a region of it a planned break
- * stands in, or as it loads where no function holds the region, and every judged test of it that stops on that vouches for the
- * record. A canary that could not start, that no process read, or that was
- * still running at its deadline, or a run where a test survived the throw or
- * left no record of its end, says nothing either way: the breaks run, and why it said nothing is returned for the
- * answer to name. Undefined when it vouched for the record: every test it
- * judged stopped.
+ * What the canary says: every file a planned break stands in is made to throw
+ * first thing in each function around a region of it a planned break stands
+ * in, or as it loads where no function holds the region, all in one run, and
+ * every judged test that stops on that vouches for the record. A canary that
+ * could not start, whose files no process read, or that was still
+ * running at its deadline, or a run where a test survived the throw or left no
+ * record of its end, says nothing either way: the breaks run, and why it said
+ * nothing is returned for the answer to name. Undefined when it vouched for the
+ * record: every judged test stopped.
  */
 async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: string, planned: readonly Plan[], judged: ReadonlySet<string>, deadline: number, policy: ExtremePolicy): Promise<string | undefined> {
-  const entering = new Map<string, { cut: Cut; module: string; tests: Map<string, NativeJourneyCase> }>();
-  for (const { row: { each }, cut } of planned) {
-    const held = entering.get(cut.path) ?? { cut, module: each.region.file, tests: new Map() };
-    for (const [testName, test] of each.tests) if (judged.has(testName)) held.tests.set(testName, test);
+  const entering = new Map<string, { cut: Cut; module: string; spans: Block[] }>();
+  const tests = new Map<string, NativeJourneyCase>();
+  for (const { row: { each }, cut, block } of planned) {
+    const held = entering.get(cut.path) ?? { cut, module: each.region.file, spans: [] };
+    held.spans.push(block);
     entering.set(cut.path, held);
+    for (const [testName, test] of each.tests) if (judged.has(testName)) tests.set(testName, test);
   }
-  // Every judged test entered a planned break's file: the judged are drawn from the planned rows.
-  const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
   // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered.
-  const thrown = enteredThrows(chosen.cut.path, chosen.cut.source, chosen.cut.blocks, planned.filter(({ cut }) => cut.path === chosen.cut.path).map(({ block }) => block), CANARY);
-  const { served, cache } = await ran({ [chosen.cut.path]: thrown }, deadline);
+  const files = Object.fromEntries([...entering].map(([path, { cut, spans }]) => [path, enteredThrows(path, cut.source, cut.blocks, spans, CANARY)]));
+  const modules = (paths: Iterable<string>): string => [...paths].map((path) => entering.get(path)!.module).sort(codeUnitOrder).join(', ');
+  const { served, cache } = await ran(files, deadline);
   try {
     if (served === undefined) return 'the command could not be started';
     if (served.late) return 'its run was still going at the deadline';
-    if (served.unread.length > 0) return `no process the command started read ${chosen.module}`;
-    // The canary is a break every judged test of the file entered: one that stops on it shows a failure reaches its record.
-    const said = [...chosen.tests].map(([testName, test]) => [testName, policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true })] as const);
+    // A file a throw in another kept every test from reaching is unread, and the tests' ends still say whether the throw stopped them.
+    if (served.unread.length === entering.size) return `no process the command started read ${modules(served.unread)}`;
+    // The canary is a break every judged test entered: one that stops on it shows a failure reaches its record.
+    const said = [...tests].map(([testName, test]) => [testName, policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true })] as const);
     const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
     if (passed.length === 0) {
       // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
@@ -429,7 +432,7 @@ async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: strin
       return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
     }
     // A test may expect the throw, or the code it calls may catch it: its pass says nothing of a break it survives, and a break it stops is stopped all the same.
-    return `with ${chosen.module} made to throw where they entered it, ${passed.join('; ')} still ended without stopping`;
+    return `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${passed.join('; ')} still ended without stopping`;
   } finally {
     await rm(cache, { recursive: true, force: true });
   }

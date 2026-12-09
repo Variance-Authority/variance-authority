@@ -42,11 +42,11 @@ afterAll(async () => {
   await rm(cache, { recursive: true, force: true });
 });
 
-/** What `variance proves` prints for `file` and `source`, run by Vitest on that file alone, the file asked as `spelt`. */
-async function proves(file: string, source: string, spelt = `${fixture}/${file}`): Promise<string[]> {
+/** What `variance proves` prints for `file` and `source`, or every file its tests entered where `source` is undefined, run by Vitest on that file alone, the file asked as `spelt`. */
+async function proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`): Promise<string[]> {
   let out = '';
   const code = await runProves(
-    { command: 'proves', file: spelt, source: `${fixture}/${source}`, run: [...vitest, `${fixture}/${file}`] },
+    { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...vitest, `${fixture}/${file}`] },
     { out: (text) => { out += text; } },
     repository,
   );
@@ -129,6 +129,12 @@ describe('variance proves under Vitest', () => {
     expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping.');
     // It says nothing, and the break is judged all the same.
     expect(answer.join('\n')).toContain('  src/caught.ts:1-3  function parsed  returns nothing  verified: 1/1 proven');
+  }, 300_000);
+
+  it('vouches for no survivor when a case catches what a file it entered throws, though the file the most cases entered is another', async () => {
+    const answer = rowsOf(await proves('test/apart.case.ts', undefined));
+
+    expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/apart.ts, src/caught.ts made to throw where they entered them, apart > reads a number, falling back when the read throws still ended without stopping.');
   }, 300_000);
 
   it('judges the breaks of a case that asserts the code it calls throws, rather than refusing them', async () => {

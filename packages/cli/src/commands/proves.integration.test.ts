@@ -139,7 +139,7 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/swallow.check.mjs', { file: 'test/total.check.mjs' })]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: with src/log.mjs made to throw where they entered it, adds still ended without stopping.\n');
+    expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: with src/log.mjs, src/total.mjs made to throw where they entered them, adds still ended without stopping.\n');
   });
 
   it('tells apart two regions the walk names alike by what each holds', async () => {

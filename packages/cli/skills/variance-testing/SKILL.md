@@ -459,7 +459,7 @@ variance proves --file src/permissions.test.ts -- <command>...
    region, so each test that entered one fails. `The canary said nothing, so no survivor is
    vouched for` under the rows names why after it: a test still passed,
    because it expects a throw or the code it calls catches one, or the run
-   could not start, ran past its deadline, was read by no process, or left no
+   could not start, ran past its deadline, had none of its files read, or left no
    record of how a test ended. Every break is judged all the same, and no
    survivor is evidence yet.
 3. Count only `survived` as findings: a test that passed with the region
