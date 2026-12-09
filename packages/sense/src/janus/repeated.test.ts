@@ -183,7 +183,7 @@ describe('repeatedRun', () => {
     expect((await judged(false))?.get('one')?.verdict).toBe('failed');
   });
 
-  it('hands the seam the policy\'s deadline, and calls hung the test whose break attempt the seam stopped at it, while another test of the break keeps its verdict', async () => {
+  it('hands the seam a deadline scaled from each test\'s own clean attempt, so a 1 s test may take 2 s but not 5 s, and a few-ms test is stopped well before 2 s, and calls hung the test whose break attempt the seam stopped at it, while another test of the break keeps its verdict', async () => {
     let deadline: unknown;
     const run: RepeatRun = async (_files, _deadline, { env }) => {
       const plan = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; deadline: unknown };
@@ -200,7 +200,9 @@ describe('repeatedRun', () => {
     const shared = breaks().map((each) => ({ ...each, tests: ['one', 'two'] }));
     const ends = await repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', shared, EXTREME, 1).judged(new Set(['one', 'two']));
 
-    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict, deadline]).toEqual(['hung', 'failed', EXTREME.deadline]);
+    const after = (took: number) => caseBreaks.deadlineAfter(deadline as Parameters<typeof caseBreaks.deadlineAfter>[0], took);
+    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict]).toEqual(['hung', 'failed']);
+    expect([after(1_000) > 2_000, after(1_000) < 5_000, after(3) <= 250]).toEqual([true, true, true]);
   });
 
   it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {

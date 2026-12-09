@@ -95,11 +95,12 @@ the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
 judged` is a run that left no record of how the test ended. `Hung` is a break
-that kept the test going past its deadline, five times as long as with nothing
-broken and at least two seconds, so it was stopped after it read the broken
-file: neither a pass nor a failure. The deadline scales from the whole unbroken
-run, or, where the test repeats in a run its file's tests share, from its own
-attempt with nothing broken. `not broken` names why a region was left alone: its source
+that kept the test going past its deadline, so it was stopped after it read
+the broken file: neither a pass nor a failure. Where the test repeats in a run
+its file's tests share, the deadline is three times its own attempt with
+nothing broken and at least a quarter of a second, so a test of one second may
+take two under a break but not five; in a run of its own, it is five times the
+whole unbroken run and at least two seconds. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a

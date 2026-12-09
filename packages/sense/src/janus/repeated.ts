@@ -256,7 +256,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   const said = (async () => {
     try {
       await mkdir(out, { recursive: true });
-      await writeFile(planFile, JSON.stringify({ ...plan, out, deadline: policy.deadline }));
+      await writeFile(planFile, JSON.stringify({ ...plan, out, deadline: policy.attempt }));
       // Without a watcher the run has no quiet deadline and starts the rest of the split once it ends; the lines are read then all the same.
       const watcher = (() => {
         try {
