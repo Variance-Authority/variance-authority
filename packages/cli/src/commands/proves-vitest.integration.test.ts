@@ -123,12 +123,12 @@ describe('variance proves under Vitest', () => {
     expect(answer).toContain('  src/leak.ts:4  function twice  `2` → `3` at column 55  verified: 0/1 proven; 1 not judged');
   }, 300_000);
 
-  it('reads a fine break in a branch no concurrent case takes as not judged in its run of its own, never as survived', async () => {
-    const answer = rowsOf(await proves('test/guarded.case.ts', 'src/guarded.ts'));
+  it('answers a fine break that cases running at once pass under, in a run of its own, as not judged, since that run cannot tell a break the cases passed from one they never reached', async () => {
+    const answer = rowsOf(await proves('test/guarded.case.ts', 'src/guarded.ts')).join('\n');
 
-    expect(answer[0]).toBe('test/guarded.case.ts  in src/guarded.ts  2 tests, 2 regions, 7 runs');
     expect(answer).toContain('  src/guarded.ts:1  function guard  `2` → `3` at column 66  verified: 0/2 proven; 2 not judged');
-    expect(answer.join('\n')).not.toContain('survived');
+    expect(answer).toContain('  src/guarded.ts:1  function guard  condition negated at column 48  verified: 2/2 proven: 1 at test/guarded.case.ts:13, 1 at test/guarded.case.ts:8');
+    expect(answer).not.toContain('survived');
   }, 300_000);
 
   it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {
