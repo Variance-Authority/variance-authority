@@ -55,8 +55,10 @@ export interface ExtremePolicy {
   readonly fine: readonly FineOperator[];
   /** Milliseconds the run with nothing broken may take before it is stopped. */
   readonly unbrokenDeadline: number;
-  /** How long a break may take, scaled from how long the same thing took with nothing broken: a whole run, or a case's clean attempt in a run many tests share. */
+  /** How long a break run of its own may take, scaled from how long the whole run took with nothing broken. */
   readonly deadline: { readonly factor: number; readonly floor: number };
+  /** How long one test's attempt under a break may take in a run many tests share, scaled from that test's own clean attempt. */
+  readonly attempt: { readonly factor: number; readonly floor: number };
   /** What a break's run end says of the break. */
   readonly verdict: (end: RunEnd) => Verdict;
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
@@ -76,7 +78,7 @@ export interface ExtremePolicy {
   readonly uncounted: (last: Pick<RecordedAttempt, 'ended' | 'assertions'> | undefined) => boolean;
 }
 
-/** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, and the run's own record for a verdict. */
+/** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
   breaks: {
@@ -90,6 +92,8 @@ export const EXTREME: ExtremePolicy = {
   unbrokenDeadline: 600_000,
   // Five times as long as with nothing broken, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },
+  // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
+  attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
   verdict: ({ stopped, entered, last, asked, sources }) => {
     if (stopped === undefined) return 'unjudged';
