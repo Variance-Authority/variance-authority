@@ -25,4 +25,15 @@ describe('decoderFor, when sharp does not load', () => {
   it('falls back to pngjs when the config leaves the decoder to the machine', async () => {
     await expect(decoderFor({} as Config)).resolves.toBeUndefined();
   });
+
+  it("keeps sharp's error when png-sharp itself is missing, so its advice cannot load either", async () => {
+    vi.resetModules();
+    vi.doMock('@variance-authority/png-sharp/load-failure', () => {
+      throw new Error('Cannot find module @variance-authority/png-sharp/load-failure');
+    });
+    const { decoderFor: fresh } = await import('./resources.js');
+    await expect(fresh({ decoder: 'sharp' } as Config)).rejects.toThrow(
+      /could not be loaded: .*\. Install @variance-authority\/png-sharp, which this package depends on, or remove the key/s,
+    );
+  });
 });
