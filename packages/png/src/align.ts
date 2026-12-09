@@ -40,13 +40,15 @@ export interface PairedRows extends RowAlignment {
   readonly shrunk: readonly (RowSpan & { readonly at: number })[];
   /**
    * The bands rewritten at another height and paired from their bottom, where
-   * that left fewer pixels differing, and differing there by more than the
-   * policy forgives: before rows `before` and after rows `after`, the shorter
-   * paired with the foot of the longer, whose top is removed or inserted. A band
-   * whose foot the verdict calls unchanged is rows inserted or removed above
-   * content that stayed, and is not one. Every band here is still paired so.
+   * that left fewer pixels differing: before rows `before` and after rows
+   * `after`, the shorter paired with the foot of the longer, whose top is
+   * removed or inserted. `differing` is the share, 0 to 1, of the foot's paired
+   * pixels that differ by more than the policy forgives; whether that makes the
+   * band a section redrawn, rather than rows inserted or removed above content
+   * that stayed or was edited, is the reader's to decide. Every band here is
+   * still paired so.
    */
-  readonly rewritten: readonly { readonly before: RowSpan; readonly after: RowSpan }[];
+  readonly rewritten: readonly { readonly before: RowSpan; readonly after: RowSpan; readonly differing: number }[];
 }
 
 /** The rounds, in runs, one Myers search takes before the columns are split at runs each side holds once. */

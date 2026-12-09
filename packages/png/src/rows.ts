@@ -84,17 +84,16 @@ export function pairWords(
     costs[y] = from < 0 ? width : copied ? 0 : cost(from, y);
   }
   const placed = inPlace(straddled(initial, was, now, beforeHeight, width, cost, costs), was, now, width, threshold, cost, costs);
-  // A band is a section redrawn when most of what its foot pairs differs by
-  // more than the policy forgives. Less is rows inserted or removed above
-  // content that stayed or was edited, and is drawn as that.
+  // How much of what each band's foot pairs differs by more than the policy
+  // forgives: the reader's measure of whether the band was redrawn.
   const forgiven = forgivenOf(was, now, width, threshold);
-  const rewrites = (band: PairedRows['rewritten'][number]): boolean => {
+  const differingIn = (band: PairedRows['rewritten'][number]): number => {
     const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
     let differing = 0;
     for (let at = 1; at <= paired; at += 1) differing += forgiven(band.before.to - at, band.after.to - at);
-    return differing * 2 >= paired * width;
+    return differing / (paired * width);
   };
-  const rows = { ...placed, rewritten: placed.rewritten.filter(rewrites) };
+  const rows = { ...placed, rewritten: placed.rewritten.map((band) => ({ ...band, differing: differingIn(band) })) };
 
   let paired = 0;
   for (let y = head; y < afterHeight; y += 1) paired += costs[y]!;
@@ -268,7 +267,7 @@ function pairing(
   const removed: { from: number; to: number; at: number }[] = [];
   const grown: RowSpan[] = [];
   const shrunk: { from: number; to: number; at: number }[] = [];
-  const rewritten: { before: RowSpan; after: RowSpan }[] = [];
+  const rewritten: { before: RowSpan; after: RowSpan; differing: number }[] = [];
   const shifted: { from: number; to: number; by: number }[] = [];
 
   const pair = (beforeFrom: number, afterFrom: number, rows: number): void => {
@@ -319,7 +318,7 @@ function pairing(
       pair(beforeTo - rows, afterTo - rows, rows);
       if (afterFrom < afterTo - rows) insert(afterFrom, afterTo - rows);
       if (beforeFrom < beforeTo - rows) removed.push({ from: beforeFrom, to: beforeTo - rows, at: afterFrom });
-      rewritten.push({ before: { from: beforeFrom, to: beforeTo }, after: { from: afterFrom, to: afterTo } });
+      rewritten.push({ before: { from: beforeFrom, to: beforeTo }, after: { from: afterFrom, to: afterTo }, differing: 0 });
     } else {
       pair(beforeFrom, afterFrom, rows);
       if (afterFrom + rows < afterTo) insert(afterFrom + rows, afterTo);

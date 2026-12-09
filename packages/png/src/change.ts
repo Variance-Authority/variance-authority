@@ -4,7 +4,7 @@ import { DEFAULT_POLICY, type DiffPolicy, type RowSpan } from '@variance-authori
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows, type PairedRows } from './align.js';
 import { blankColumns, inked, inkOf, spacingRow, texted } from './change-ink.js';
 import { composeSheet, drawWindow, type ChangeLabels, type Gap, type Mark, type Moved } from './change-draw.js';
-import { MAX_ROWS, ROUNDING_ROWS, sheetRows, type PlannedRow, type Window } from './change-rows.js';
+import { MAX_ROWS, ROUNDING_ROWS, redrawnAt, sheetRows, type PlannedRow, type Window } from './change-rows.js';
 import { differencePixels, type DecodedImage } from './mask.js';
 
 /**
@@ -108,7 +108,7 @@ export function changeImages(
   const removed = (rows?.removed ?? []).filter((span) => !spaced(span));
   // The top of a band drawn as a redesign is no removal, whatever stands beside it.
   const deleted = removed.filter(
-    (span) => !rows!.rewritten.some((band) => band.before.from === span.from && band.after.from === span.at),
+    (span) => redrawnAt(rows!, span.at)?.before.from !== span.from,
   );
   const { width, height } = difference;
   // A gap that only grew or shrank is cut out too, after every change: it is

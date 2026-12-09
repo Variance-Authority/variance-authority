@@ -162,7 +162,7 @@ describe('the rows a window plans for a band drawn as a redesign', () => {
       shifted: [],
       grown: [],
       shrunk: [],
-      rewritten: [{ before: { from: 0, to: 50 }, after: { from: 0, to: 30 } }],
+      rewritten: [{ before: { from: 0, to: 50 }, after: { from: 0, to: 30 }, differing: 1 }],
     };
     const plan = sheetRows({ left: 0, top: 0, right: 40, bottom: 10, weight: 0, changed: true }, rows, () => false, 60, 40);
 

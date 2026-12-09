@@ -2,12 +2,6 @@ import type { PairedRows } from './align.js';
 import { colorDelta, limitOf } from './judge.js';
 import { regrouped } from './straddle.js';
 
-/**
- * Rows the shortest edit moved that belong where they are: a band repainted by
- * a level, which the edit pairs one row off beside a real insertion, is paired
- * at the move of the rows around it when that leaves less differing under
- * `threshold`, the policy's whose verdict it serves. `costs` is kept true for the rows paired anew.
- */
 /** The pixels of a before row and an after row that differ by more than `threshold` forgives. */
 export function forgivenOf(
   was: Uint32Array,
@@ -30,6 +24,12 @@ export function forgivenOf(
   };
 }
 
+/**
+ * Rows the shortest edit moved that belong where they are: a band repainted by
+ * a level, which the edit pairs one row off beside a real insertion, is paired
+ * at the move of the rows around it when that leaves less differing under
+ * `threshold`, the policy's whose verdict it serves. `costs` is kept true for the rows paired anew.
+ */
 export function inPlace(
   rows: PairedRows,
   was: Uint32Array,

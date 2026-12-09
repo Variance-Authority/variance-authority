@@ -16,6 +16,17 @@ export const MAX_ROWS = 400;
  * that changed by more is spacing that changed, and gets a window and a mark.
  */
 export const ROUNDING_ROWS = 1;
+/**
+ * The share of a rewritten band's paired foot that must differ for the band to
+ * be a section redrawn, drawn old beside new. Under it the band is rows
+ * inserted or removed above content that stayed or was edited.
+ */
+export const REDRAWN = 0.5;
+
+/** The band redrawn whose after rows start at `y`, if one does. */
+export function redrawnAt(rows: PairedRows, y: number): PairedRows['rewritten'][number] | undefined {
+  return rows.rewritten.find((band) => band.after.from === y && band.differing >= REDRAWN);
+}
 
 /** Where to cut, on the comparison's canvas. */
 export interface Window {
@@ -61,7 +72,7 @@ export function sheetRows(
       if (y < window.bottom) out.push({ before: y < beforeHeight ? y : -1, after: y < afterHeight ? y : -1, canvas: y });
       continue;
     }
-    const band = y < window.bottom ? rows.rewritten.find((found) => found.after.from === y) : undefined;
+    const band = y < window.bottom ? redrawnAt(rows, y) : undefined;
     if (band !== undefined) {
       const old = band.before.to - band.before.from;
       const now = band.after.to - band.after.from;
