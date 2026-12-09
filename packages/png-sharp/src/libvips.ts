@@ -17,7 +17,7 @@ export function adviceFor(error: unknown, from: string): string {
     `sharp ${mismatch.sharp} expects ${mismatch.libvips} ${mismatch.pinned}, and ${mismatch.found} ` +
     `was found at ${mismatch.at}, beside sharp's binary, where the binary opens it: another sharp in the ` +
     `dependency tree most likely put it there. Keep one sharp version in the tree, with \`resolutions\` ` +
-    `(yarn) or \`overrides\` (npm, pnpm) set to "^${mismatch.sharp}"`
+    `(yarn), \`overrides\` (npm) or \`pnpm.overrides\` (pnpm) set to "^${mismatch.sharp}"`
   );
 }
 

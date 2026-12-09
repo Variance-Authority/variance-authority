@@ -62,7 +62,7 @@ that costs you:
   dependency brings a second `sharp`, a package manager that hoists can leave
   that one's libvips beside ours, and on Linux the binary then fails to load
   with `ERR_DLOPEN_FAILED` naming a `libvips-cpp.so` file. Pin one version with
-  `resolutions` (yarn) or `overrides` (npm, pnpm).
+  `resolutions` (yarn), `overrides` (npm) or `pnpm.overrides` (pnpm).
 
 `variance accept` and the CLI's `decoder: "sharp"` setting name this case when
 `sharp` does not load: the libvips version this `sharp` pins, the one beside

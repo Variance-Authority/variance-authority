@@ -65,7 +65,7 @@ describe('the advice when sharp does not load', () => {
     const advice = adviceFor(DLOPEN, from);
     expect(advice).toContain('sharp 0.35.5 expects @img/sharp-libvips-linux-x64 1.3.4');
     expect(advice).toContain(`1.2.4 was found at ${join(root, 'node_modules', '@img', 'sharp-libvips-linux-x64')}`);
-    expect(advice).toMatch(/one sharp version.*`resolutions`.*`overrides`/s);
+    expect(advice).toMatch(/one sharp version.*`resolutions` \(yarn\).*`overrides` \(npm\).*`pnpm.overrides` \(pnpm\)/s);
   });
 
   it('reads the libvips beside the hoisted binary, not one nested beside our sharp (yarn v1)', () => {
