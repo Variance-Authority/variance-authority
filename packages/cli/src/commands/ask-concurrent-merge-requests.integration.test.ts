@@ -59,6 +59,18 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(readFileSync(join(home, 'glab-sent'), 'utf8')).toContain('GITLAB_TOKEN=glpat_env');
   });
 
+  it('sends `glab` the `GITLAB_TOKEN` it holds for the host `GITLAB_HOST` names, though it stores a login there too', async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GITLAB_HOST', 'gitlab.example');
+    vi.stubEnv('GITLAB_TOKEN', 'glpat_mine');
+    mergeRequests('gitlab.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('merge request !4 (theirs)');
+    expect(readFileSync(join(home, 'glab-sent'), 'utf8')).toContain('GITLAB_TOKEN=glpat_mine');
+  });
+
   it.each(['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'])('sends `glab` the token it stores for the host it lists from, never `%s`, meant for its own host', async (variable) => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');

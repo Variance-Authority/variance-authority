@@ -220,6 +220,22 @@ describe('variance ask concurrent, choosing the forge', () => {
     expect(readFileSync(join(home, 'gh-sent'), 'utf8')).toContain(`${variable}=ghp_env`);
   });
 
+  it.each([
+    ['GH_TOKEN', 'github.com', undefined],
+    ['GITHUB_TOKEN', 'github.com', undefined],
+    ['GH_ENTERPRISE_TOKEN', 'ghe.example', 'ghe.example'],
+  ])('sends `gh` the token `%s` holds for its own host, though it stores a login there too', async (variable, host, named) => {
+    const root = primary(`https://${host}/acme/app.git`);
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghp_mine');
+    if (named !== undefined) vi.stubEnv('GH_HOST', named);
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }], host);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #9 (theirs)');
+    expect(readFileSync(join(home, 'gh-sent'), 'utf8')).toContain(`${variable}=ghp_mine`);
+  });
+
   it.each(['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])('sends `gh` the token it stores for the host it lists from, never `%s`, meant for another host', async (variable) => {
     const root = primary('https://ghe-b.example/acme/app.git');
     const mine = worktree(root, 'mine');

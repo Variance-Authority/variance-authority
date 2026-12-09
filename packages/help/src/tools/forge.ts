@@ -96,18 +96,18 @@ const GITHUB_TOKEN_VARIABLES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN
  * both read offline and never printed; a refused token or a failed network is
  * `gh pr list` failing. It lists the mainline remote's open pull requests by
  * `--repo`, never `GH_REPO`'s, with the token that decided it owns the host:
- * a stored one with its token variables left out, so one meant for another host
- * is never sent there, else its environment's.
+ * on its own host its environment's, which `gh` prefers to a stored one; on any
+ * other, the stored one with its token variables left out, so a token meant
+ * for another host is never sent there.
  */
 const github: Adapter = {
   read: (root, remote) => {
-    const asked = ['auth', 'token', '--hostname', remote.host];
-    const stored = holdsToken('gh', asked, root, GITHUB_TOKEN_VARIABLES);
-    if (stored === 'missing') return { kind: 'declined', why: '`gh` is not installed' };
-    if (!stored && !(remote.host === (process.env['GH_HOST'] || 'github.com') && holdsToken('gh', asked, root, []) === true)) {
-      return { kind: 'declined', why: '`gh` stores no login for it' };
-    }
-    const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root, stored ? without(GITHUB_TOKEN_VARIABLES) : process.env);
+    // On its own host an environment token is meant for it and wins; anywhere else only a stored token counts.
+    const ownHost = remote.host === (process.env['GH_HOST'] || 'github.com');
+    const owns = holdsToken('gh', ['auth', 'token', '--hostname', remote.host], root, ownHost ? [] : GITHUB_TOKEN_VARIABLES);
+    if (owns === 'missing') return { kind: 'declined', why: '`gh` is not installed' };
+    if (!owns) return { kind: 'declined', why: '`gh` stores no login for it' };
+    const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root, ownHost ? process.env : without(GITHUB_TOKEN_VARIABLES));
     if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: 'missing' in listed ? '`gh` is not installed' : `\`gh pr list\` ${listed.failed}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];

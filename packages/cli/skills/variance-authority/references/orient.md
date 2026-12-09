@@ -273,11 +273,13 @@ named `!<n>`, in one GraphQL query that asks only for each one's number,
 branches, head and paths. `glab` reads the host it names as its own without a
 login, so a public project there is read anonymously.
 
-The credential sent follows how the CLI came to own the host. Owned by a token
-it stores for the host, it lists with its token variables left out, so it
-sends that token and never one the environment holds for another host —
-`GH_ENTERPRISE_TOKEN` or `GITLAB_TOKEN` included. Owned as its own host, by a
-token from the environment or none, it lists with its environment.
+The credential sent follows which host it is. On the CLI's own host it lists
+with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
+host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
+itself prefers. On any other host, owned by a token it stores for that host, it
+lists with its token variables left out, so it sends that token and never one
+the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
+`GITLAB_TOKEN` included.
 
 When the CLI that owns the host fails, the worktrees still answer and its
 proposals are named as not read, with its exit and the first line it wrote to
