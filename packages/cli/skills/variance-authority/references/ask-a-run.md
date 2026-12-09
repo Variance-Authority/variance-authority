@@ -166,8 +166,9 @@ picture. An `unchanged` subject has `after` alone: its baseline is not read.
 `ignored` is green but is not `unchanged`: pixels moved, all inside an ignore
 (a config rule or a `data-variance-ignore` marker), or only where a
 `sensitivity` rule says the subject is not asserted. A gate that passes only
-`unchanged` fails on it; pass both, or compare its `before`, `after` and `diff`
-to check the ignore covered what it should. It has no `change`: an ignored
+`unchanged` fails on it. Gate on the run's exit code instead, which also
+weighs `new`, a failed subject and an error; to check an ignore covered what
+it should, compare its `before`, `after` and `diff`. It has no `change`: an ignored
 difference isolates no region.
 
 ## `ask diff` has two subjects
