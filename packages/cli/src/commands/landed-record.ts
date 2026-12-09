@@ -16,7 +16,7 @@
  */
 
 import { gitRead as git, unheldBy } from '@variance-authority/sense';
-import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/test-selection';
+import { unheldLines, type ChangeRead, type Hunk, type LineRange } from '@variance-authority/sense/test-selection';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
 import { outermostReachOf, unrunOf } from './covering-frame.js';
@@ -85,10 +85,7 @@ export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly 
       continue;
     }
     const inner = file.regions.filter((region) => region.kind !== 'module');
-    const outside = (lines.get(file.file) ?? []).some(({ start, end }) => {
-      for (let line = start; line <= end; line++) if (!inner.some((region) => region.startLine <= line && line <= region.endLine)) return true;
-      return false;
-    });
+    const outside = unheldLines(inner, lines.get(file.file) ?? []).length > 0;
     const top = inner.length === 0 || !outside ? [] : file.regions.filter((region) => region.kind === 'module');
     const kept = [...outermostReachOf(inner.length === 0 ? file.regions : inner), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
     for (const { region, reach } of kept) {
