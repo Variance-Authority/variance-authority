@@ -132,26 +132,33 @@ Button
 No question prints a picture. Each observation in the report lists its own
 under `images`, as paths relative to the report: take the paths from there
 rather than build a file name, because a long subject id is cut and suffixed
-with a digest. Locally they sit in `.variance/images/` beside the report, or the
-config's `images` directory. In CI the variance action names both in its
-`report` and `images` outputs, and the workflow uploads them together as an
-artifact whose name it chooses: find it with `gh run view <run-id>`, then
-`gh run download <run-id> --name <artifact> --dir <empty dir>`. Its
-`report-page` input uploads one HTML page with the pictures inside instead.
+with a digest. A subject in `notObserved` has none. Locally they sit in
+`images/` beside the report, or the config's `images` directory. In CI they
+are wherever the workflow put them:
 
-| Key | File | What it is |
+- **An artifact,** if the workflow uploads the action's `report` and `images`
+  outputs: find it with `gh run view <run-id>`, then
+  `gh run download <run-id> --name <artifact> --dir <empty dir>`.
+- **A git ref,** when the action's `image-ref-prefix` is set: each subject's
+  `change`, or its `before` and `after` where it has none, at
+  `<prefix>/<project>/images/<head branch>`. It is outside `refs/heads/`, so
+  fetch it by name: `git fetch origin <ref>`, then read the files at
+  `FETCH_HEAD`.
+- **One HTML page** with the pictures inside, the `variance-report-<project>.html`
+  artifact, when the action's `report-page` is set.
+
+| Key | Ends in | What it is |
 | --- | --- | --- |
-| `change` | `<id>.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
-| `before` | `<id>.before.webp` or `.png` | the baseline, in the format its store kept it: WebP from a durable store |
-| `after` | `<id>.after.png` | this run's capture |
-| `diff` | `<id>.diff.png` | the after page dimmed, the differing pixels in red |
-| `record` | `<id>.after.json` | the capture's sidecar: size, scale, document digest, no pixels |
+| `change` | `.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
+| `before` | `.before.webp` or `.before.png` | the baseline, in the format its store kept it: WebP once accepted, PNG if accepted before kept images became WebP |
+| `after` | `.after.png` | this run's capture |
+| `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
+| `record` | `.after.json` | the capture's sidecar: document digest, component hashes, accessibility tree; never an image |
 
-`<id>` is the subject id percent-encoded, so `home@375` is `home%40375`. Only a
-`changed` or `ignored` subject compared with a baseline has `before`, `diff`
-and `change`; `change` is also absent when the run isolated no region. A `new`
-or `unchanged` subject has `after` and `record` alone, a subject that occupies
-no pixels has `record` alone, and an `ephemeral` run keeps none.
+A key that is absent was not written, and the verdict decides which are: a
+first run, with no baseline, has no `before` and no `diff`, and neither has an
+`ephemeral` run, which keeps no baseline. `change` is absent when there was
+nothing to cut; `before` and `after` are then the picture.
 
 `ignored` is green but is not `unchanged`: pixels moved, all inside what the
 config's `ignore` rules exclude. A gate that passes only `unchanged` fails on
