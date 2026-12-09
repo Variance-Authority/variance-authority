@@ -99,8 +99,9 @@ that kept the test going past its deadline, so it was stopped after it read
 the broken file: neither a pass nor a failure. Where the test repeats in a run
 its file's tests share, the deadline is three times its own attempt with
 nothing broken and at least a quarter of a second, so a test of one second may
-take two under a break but not five; in a run of its own, it is five times the
-whole unbroken run and at least two seconds. `not broken` names why a region was left alone: its source
+take two under a break but not five; in a run of its own, and for a break that
+never yields to the runner in a shared run, it is five times the whole unbroken
+run and at least two seconds. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a

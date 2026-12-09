@@ -91,7 +91,7 @@ export const EXTREME: ExtremePolicy = {
   unbrokenDeadline: 600_000,
   // Five times as long as with nothing broken, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },
-  // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor is only for the timer, so a test of a few milliseconds that hangs costs a quarter of a second, not two.
+  // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
   verdict: ({ stopped, entered, last, asked }) => {
