@@ -127,6 +127,36 @@ Button
   reads the same deployment with the same share token as `decisions`, so nothing
   you ask here raises, moves or resolves a concern.
 
+## The pictures a run leaves
+
+No question prints a picture. Each observation in the report lists its own
+under `images`, as paths relative to the report: take the paths from there
+rather than build a file name, because a long subject id is cut and suffixed
+with a digest. Locally they sit in `.variance/images/` beside the report, or the
+config's `images` directory. In CI the variance action names both in its
+`report` and `images` outputs, and the workflow uploads them together as an
+artifact whose name it chooses: find it with `gh run view <run-id>`, then
+`gh run download <run-id> --name <artifact> --dir <empty dir>`. Its
+`report-page` input uploads one HTML page with the pictures inside instead.
+
+| Key | File | What it is |
+| --- | --- | --- |
+| `change` | `<id>.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
+| `before` | `<id>.before.webp` or `.png` | the baseline, in the format its store kept it: WebP from a durable store |
+| `after` | `<id>.after.png` | this run's capture |
+| `diff` | `<id>.diff.png` | the after page dimmed, the differing pixels in red |
+| `record` | `<id>.after.json` | the capture's sidecar: size, scale, document digest, no pixels |
+
+`<id>` is the subject id percent-encoded, so `home@375` is `home%40375`. Only a
+`changed` or `ignored` subject compared with a baseline has `before`, `diff`
+and `change`; `change` is also absent when the run isolated no region. A `new`
+or `unchanged` subject has `after` and `record` alone, a subject that occupies
+no pixels has `record` alone, and an `ephemeral` run keeps none.
+
+`ignored` is green but is not `unchanged`: pixels moved, all inside what the
+config's `ignore` rules exclude. A gate that passes only `unchanged` fails on
+it; pass both, or show its `change` to check the mask covered what it should.
+
 ## `ask diff` has two subjects
 
 A watcher address decides which: `--at <address>`, or an exported
