@@ -4,16 +4,18 @@
 //! handed, so a class of value no case handed can be told apart from one that
 //! changes nothing the function decides.
 //!
-//! A guard is one test of a parameter, or of its `typeof` or `.length`, as a
-//! condition reads it: its truthiness, a comparison with a literal, or `??`
-//! and `?.`. A parameter is a binding the parameter list makes, however
+//! A guard is one test of a parameter, of its `typeof` or `.length`, or of a
+//! path one level below it — a property such as `o.constructor` or an element
+//! such as `key[1]`, named by that path — as a condition reads it: its
+//! truthiness, a comparison with a literal, or `??` and `?.`. A parameter is a binding the parameter list makes, however
 //! destructured, as the story tap hands it, by oxc's scope, so a local of the
 //! same name is not one, and a test inside a function nested in its own
 //! counts, since it still reads what was handed. A parameter written anywhere
 //! has no guard, since a guard may test what was written rather than what was
 //! handed; one whose member is written, or that a mutating method is called
 //! on, keeps every guard but its `.length` ones, since only its length can
-//! change that way. A generator has no parameter, since the tap hands nothing
+//! change that way; it loses its element guards too, and a path written has
+//! none. A generator has no parameter, since the tap hands nothing
 //! of its calls. The function is the instrument's region, named by the address
 //! the case index carries it by.
 
@@ -23,13 +25,11 @@ use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 use oxc_ast::ast::*;
-use oxc_ast_visit::{walk, Visit};
+use oxc_ast_visit::Visit;
 use oxc_semantic::Scoping;
-use oxc_span::GetSpan;
-use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
-use oxc_syntax::scope::ScopeFlags;
+use oxc_syntax::operator::UnaryOperator;
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{parameters, Block, Kind};
+use variance_sense_instrument::native::{bare, member_path, parameters, Block, Kind, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -78,8 +78,8 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 }
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
-    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), found: Vec::new() };
-    visit.visit_program(program);
+    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), written: HashSet::new(), found: Vec::new() };
+    Sites(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
     let mut at_ordinal: HashMap<usize, usize> = HashMap::new();
@@ -106,13 +106,22 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
         if scoping.get_resolved_references(found.symbol).any(|reference| reference.is_write()) {
             continue;
         }
-        if found.subject == "length" && visit.mutated.contains(&found.symbol) {
+        let changed = match &found.subject {
+            Subject::Length => visit.mutated.contains(&found.symbol),
+            // An element moves when the array's length changes; a property, only when it is written.
+            Subject::Path(path) => visit.written.contains(&(found.symbol, path.clone())) || (path.starts_with('[') && visit.mutated.contains(&found.symbol)),
+            Subject::Value | Subject::Typeof => false,
+        };
+        if changed {
             continue;
         }
         let Some(at) = own(*bound_at) else { continue };
         let guard = ParameterGuard {
-            name: name.clone(),
-            subject: found.subject.to_owned(),
+            name: match &found.subject {
+                Subject::Path(path) => format!("{name}{path}"),
+                _ => name.clone(),
+            },
+            subject: found.subject.kind().to_owned(),
             test: found.test.to_owned(),
             operator: found.operator.map(str::to_owned),
             literal: found.literal,
@@ -127,7 +136,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
 
 struct Found {
     symbol: SymbolId,
-    subject: &'static str,
+    subject: Subject,
     test: &'static str,
     operator: Option<&'static str>,
     literal: Option<String>,
@@ -144,49 +153,16 @@ struct Guards<'s> {
     generators: Vec<u32>,
     /// Each parameter whose member is written, or that a mutating method is called on.
     mutated: HashSet<SymbolId>,
+    /// Each path below a parameter that is written, deleted or updated.
+    written: HashSet<(SymbolId, String)>,
     found: Vec<Found>,
 }
 
-/// The methods that change the length of the array they are called on.
-const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
-
-/// An expression with its parentheses and TypeScript's assertions taken off.
-fn bare<'e, 'a>(expression: &'e Expression<'a>) -> &'e Expression<'a> {
-    match expression.get_inner_expression() {
-        Expression::TSNonNullExpression(it) => bare(&it.expression),
-        other => other,
-    }
-}
-
-/// A comparison's operator, and the same comparison read from its other side.
-fn comparison(operator: BinaryOperator) -> Option<(&'static str, &'static str)> {
-    Some(match operator {
-        BinaryOperator::StrictEquality => ("===", "==="),
-        BinaryOperator::StrictInequality => ("!==", "!=="),
-        BinaryOperator::Equality => ("==", "=="),
-        BinaryOperator::Inequality => ("!=", "!="),
-        BinaryOperator::LessThan => ("<", ">"),
-        BinaryOperator::LessEqualThan => ("<=", ">="),
-        BinaryOperator::GreaterThan => (">", "<"),
-        BinaryOperator::GreaterEqualThan => (">=", "<="),
-        _ => return None,
-    })
-}
-
-impl<'s> Guards<'s> {
+impl Guards<'_> {
     fn param(&self, expression: &Expression) -> Option<SymbolId> {
         let Expression::Identifier(it) = bare(expression) else { return None };
         let symbol = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())?;
         self.params.contains_key(&symbol).then_some(symbol)
-    }
-
-    /// The parameter an expression tests, and what of it: itself, its `typeof`, or its `.length`.
-    fn subject(&self, expression: &Expression) -> Option<(SymbolId, &'static str)> {
-        match bare(expression) {
-            Expression::UnaryExpression(it) if it.operator == UnaryOperator::Typeof => self.param(&it.argument).map(|symbol| (symbol, "typeof")),
-            Expression::StaticMemberExpression(it) if it.property.name == "length" => self.param(&it.object).map(|symbol| (symbol, "length")),
-            other => self.param(other).map(|symbol| (symbol, "value")),
-        }
     }
 
     /// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
@@ -210,35 +186,28 @@ impl<'s> Guards<'s> {
             _ => None,
         }
     }
+}
 
-    /// A member expression's object, where it is a parameter, as written to or mutated.
-    fn mutates(&mut self, member: Option<&MemberExpression>) {
-        if let Some(symbol) = member.and_then(|member| self.param(member.object())) {
-            self.mutated.insert(symbol);
-        }
-    }
+/// A number as JSON; none for one JSON cannot hold, such as `1e999`, which overflows to infinity.
+fn number(value: f64) -> Option<String> {
+    if !value.is_finite() { return None; }
+    Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
+}
 
-    fn found(&mut self, symbol: SymbolId, subject: &'static str, test: &'static str, operator: Option<&'static str>, literal: Option<String>, at: u32) {
+impl<'a> Tests<'a> for Guards<'_> {
+    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32) {
+        let Some(symbol) = self.param(object) else { return };
+        let literal = match with {
+            Some(with) => match self.literal(with) {
+                Some(literal) => Some(literal),
+                None => return,
+            },
+            None => None,
+        };
         self.found.push(Found { symbol, subject, test, operator, literal, at });
     }
 
-    /// A condition: each parameter it reads the truthiness of.
-    fn tested(&mut self, expression: &Expression) {
-        match bare(expression) {
-            Expression::UnaryExpression(it) if it.operator == UnaryOperator::LogicalNot => self.tested(&it.argument),
-            Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
-                self.tested(&it.left);
-                self.tested(&it.right);
-            }
-            other => {
-                if let Some((symbol, subject)) = self.subject(other) {
-                    self.found(symbol, subject, "truthy", None, None, other.span().start);
-                }
-            }
-        }
-    }
-
-    fn bind(&mut self, params: &FormalParameters) {
+    fn bind(&mut self, params: &FormalParameters<'a>) {
         let first = params.items.iter().map(|item| &item.pattern).chain(params.rest.iter().map(|rest| &rest.rest.argument))
             .flat_map(|pattern| pattern.get_binding_identifiers()).next().map(|name| name.span.start);
         if let Some(first) = first {
@@ -253,120 +222,27 @@ impl<'s> Guards<'s> {
             }
         }
     }
-}
 
-/// A number as JSON; none for one JSON cannot hold, such as `1e999`, which overflows to infinity.
-fn number(value: f64) -> Option<String> {
-    if !value.is_finite() { return None; }
-    Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
-}
+    fn generator(&mut self, body_at: u32) {
+        self.generators.push(body_at);
+    }
 
-impl<'a> Visit<'a> for Guards<'_> {
-    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
-        if it.generator {
-            self.generators.extend(it.body.as_ref().map(|body| body.span.start));
-        } else {
-            self.bind(&it.params);
+    fn writes(&mut self, member: &MemberExpression<'a>) {
+        if let Some(symbol) = self.param(member.object()) {
+            self.mutated.insert(symbol);
         }
-        walk::walk_function(self, it, flags);
-    }
-
-    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        self.bind(&it.params);
-        walk::walk_arrow_function_expression(self, it);
-    }
-
-    fn visit_if_statement(&mut self, it: &IfStatement<'a>) {
-        self.tested(&it.test);
-        walk::walk_if_statement(self, it);
-    }
-
-    fn visit_while_statement(&mut self, it: &WhileStatement<'a>) {
-        self.tested(&it.test);
-        walk::walk_while_statement(self, it);
-    }
-
-    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'a>) {
-        self.tested(&it.test);
-        walk::walk_do_while_statement(self, it);
-    }
-
-    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
-        if let Some(test) = &it.test {
-            self.tested(test);
-        }
-        walk::walk_for_statement(self, it);
-    }
-
-    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
-        self.tested(&it.test);
-        walk::walk_conditional_expression(self, it);
-    }
-
-    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
-        if it.operator == UnaryOperator::LogicalNot {
-            self.tested(&it.argument);
-        }
-        if it.operator == UnaryOperator::Delete {
-            self.mutates(bare(&it.argument).as_member_expression());
-        }
-        walk::walk_unary_expression(self, it);
-    }
-
-    fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
-        if it.operator == LogicalOperator::Coalesce {
-            if let Some((symbol, subject)) = self.subject(&it.left) {
-                self.found(symbol, subject, "nullish", None, None, it.left.span().start);
-            }
-        } else {
-            self.tested(&it.left);
-        }
-        walk::walk_logical_expression(self, it);
-    }
-
-    fn visit_binary_expression(&mut self, it: &BinaryExpression<'a>) {
-        if let Some((left, right)) = comparison(it.operator) {
-            if let (Some((symbol, subject)), Some(literal)) = (self.subject(&it.left), self.literal(&it.right)) {
-                self.found(symbol, subject, "compare", Some(left), Some(literal), it.span.start);
-            }
-            if let (Some((symbol, subject)), Some(literal)) = (self.subject(&it.right), self.literal(&it.left)) {
-                self.found(symbol, subject, "compare", Some(right), Some(literal), it.span.start);
+        // A path written is the member of a parameter; one written below it changes what it holds, not which value.
+        if let Some((object, path)) = member_path(member) {
+            if let Some(symbol) = self.param(object) {
+                self.written.insert((symbol, path));
             }
         }
-        walk::walk_binary_expression(self, it);
     }
 
-    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        self.mutates(it.as_member_expression());
-        walk::walk_simple_assignment_target(self, it);
-    }
-
-    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if let Some(symbol) = self.param(&it.callee).filter(|_| it.optional) {
-            self.found(symbol, "value", "nullish", None, None, it.span.start);
+    fn mutating_call(&mut self, object: &Expression<'a>) {
+        if let Some(symbol) = self.param(object) {
+            self.mutated.insert(symbol);
         }
-        if let Expression::StaticMemberExpression(member) = bare(&it.callee) {
-            if MUTATING.contains(&member.property.name.as_str()) {
-                if let Some(symbol) = self.param(&member.object) {
-                    self.mutated.insert(symbol);
-                }
-            }
-        }
-        walk::walk_call_expression(self, it);
-    }
-
-    fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
-        if let Some(symbol) = self.param(&it.object).filter(|_| it.optional) {
-            self.found(symbol, "value", "nullish", None, None, it.span.start);
-        }
-        walk::walk_static_member_expression(self, it);
-    }
-
-    fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
-        if let Some(symbol) = self.param(&it.object).filter(|_| it.optional) {
-            self.found(symbol, "value", "nullish", None, None, it.span.start);
-        }
-        walk::walk_computed_member_expression(self, it);
     }
 }
 

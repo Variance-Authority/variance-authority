@@ -98,10 +98,12 @@ const CLIPPED = 40;
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
 };
-/** A note's next `name=`. */
-const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*)=/u;
+/** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
+const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
 /** Where a value that is no string ends: at a `, ` the next `name=` follows. */
-const NEXT = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*=)/u;
+const NEXT = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?=)/u;
+/** The binding a path starts with. */
+const BINDING = /^[^.[]+/u;
 
 /**
  * Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. Given the
@@ -118,14 +120,15 @@ export function handedOf(note: string, names: readonly string[] = []): ReadonlyM
     const value = rest.slice(name.length + 1);
     const next = names[index + 1];
     const marker = `, ${next}=`;
-    const found = next === undefined ? -1 : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
+    // The last binding's value runs to the paths the tap names after it, as a value no name was given for does.
+    const found = next === undefined ? unnamed(value) : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
     const end = found < 0 ? value.length : found;
     pairs.push([name, value.slice(0, end)]);
     rest = value.slice(end + ', '.length);
   }
-  for (let name = names.length > 0 ? null : NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
+  for (let name = names.length > 0 && pairs.length < names.length ? null : NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
     const value = rest.slice(name[0].length);
-    const end = value.startsWith("'") ? quoted(value) : NEXT.exec(value)?.index ?? value.length;
+    const end = unnamed(value);
     pairs.push([name[1]!, value.slice(0, end)]);
     rest = value.slice(end + ', '.length);
   }
@@ -136,6 +139,11 @@ export function handedOf(note: string, names: readonly string[] = []): ReadonlyM
 }
 
 /** Where a shown string ends: at a quote the note's end or its next `name=` follows, since the tap escapes no quote inside it. */
+/** Where a value no name list bounds ends: after its closing quote, or at the next `name=`. */
+function unnamed(value: string): number {
+  return value.startsWith("'") ? quoted(value) : (NEXT.exec(value)?.index ?? value.length);
+}
+
 function quoted(value: string): number {
   for (let at = value.indexOf("'", 1); at > 0; at = value.indexOf("'", at + 1)) {
     if (at === value.length - 1 || (value.startsWith(', ', at + 1) && NAME.test(value.slice(at + 3)))) return at + 1;
@@ -167,7 +175,8 @@ export function classOf(shown: string): string {
 
 /**
  * Each parameter of a function, then each other name its cases' notes give a value, with what was handed and what
- * was not that a guard tells apart.
+ * was not that a guard tells apart. A path one level below a parameter (`o.constructor`, `key[1]`) follows its
+ * parameter, whether a note gave it a value or only a guard tests it.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
   const shown = new Map<string, Map<string, Set<string>>>();
@@ -179,7 +188,13 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
       }
     }
   }
-  return [...new Set([...parameters, ...shown.keys()])].map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name)));
+  // A path stands under the binding it starts with, its paths in code-unit order; one a guard tests is listed though
+  // no note gave it a value, so the gap reads as unnoted rather than as untested.
+  const isPath = (name: string): boolean => name !== BINDING.exec(name)?.[0];
+  const paths = [...new Set([...shown.keys(), ...guards.map((guard) => guard.name)])].filter(isPath).sort(codeUnitOrder);
+  const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
+  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])];
+  return named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name)));
 }
 
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[]): ParameterValues {

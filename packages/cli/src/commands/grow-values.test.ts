@@ -124,6 +124,65 @@ describe('variance grow --function, on what its cases handed', () => {
     ].join('\n'));
   });
 
+  it('lists a property a guard tests under its parameter, with the classes it held and those no case handed', async () => {
+    const text = [
+      'export function charge(o: object): boolean {',
+      '  if (o.constructor === undefined) return true;',
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([
+      [CHARGES, ['handed o=ref1 Object, o.constructor=ref2 function Object']],
+      [USES, ['handed o=ref3 Array(0), o.constructor=ref4 function Array']],
+    ]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'o', handed: [{ class: 'Array(0)', cases: 1 }, { class: 'Object', cases: 1 }], unhanded: [] },
+        { name: 'o.constructor', handed: [{ class: 'function', cases: 2 }], unhanded: [{ class: 'undefined', tier: 1, line: 2, guard: 'o.constructor === undefined' }] },
+      ],
+    }]);
+  });
+
+  it('lists an element a guard tests under its parameter, as the note spells its path', async () => {
+    const text = [
+      'export function charge(key: unknown[]): boolean {',
+      '  if (key[1]) return true;',
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ["handed key=ref1 Array(2), key[1]='a'"]]]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'key', handed: [{ class: 'Array(n)', cases: 1 }] },
+        { name: 'key[1]', handed: [{ class: 'str', cases: 1 }], unhanded: ["''", 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'key[1] as a condition' })) },
+      ],
+    }]);
+  });
+
+  it('says a path a guard tests was not noted, when only a getter held it in every case', async () => {
+    const text = [
+      'export function charge(o: object): boolean {',
+      '  if (o.constructor === undefined) return true;',
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ['handed o=ref1 Object']]]);
+
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['    o: handed Object ×1', '    o.constructor: no story noted it'].join('\n'));
+  });
+
   it('names no more states none reached than its limit, nearest first, and counts the rest', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]]]);

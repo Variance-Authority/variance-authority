@@ -483,6 +483,36 @@ function keep(d) { return d }`;
     expect(runInContext('trapped', context)).toBe(0);
   });
 
+  it('says the property a guard tests below a parameter, and leaves out one only a getter or a proxy holds', () => {
+    const source = `let got = 0, trapped = 0;
+const plain = { size: 2, tags: ['a'] };
+const lazy = { get size() { got += 1; return 2 }, tags: [] };
+const draft = new Proxy({ size: 1 }, { getOwnPropertyDescriptor(target, key) { trapped += 1; return Reflect.getOwnPropertyDescriptor(target, key) } });
+function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) return 0; return 1 }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (const call of ['weigh(plain)', 'weigh(lazy)', 'weigh(draft)', 'weigh(null)']) {
+      try {
+        runInContext(call, context);
+      } catch {
+        // `weigh(null)` throws in the code itself, after the tap has said what it was handed.
+      }
+    }
+
+    // What a getter or a trap holds is the object's code: read, it would run in the story and nowhere else.
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
+      'handed o=ref1 Object, o.size=2, o.tags=ref5 Array(1), o.constructor=ref6 function Object',
+      'handed o=ref2 Object, o.tags=ref7 Array(0), o.constructor=ref6 function Object',
+      'handed o=ref3 proxy',
+      'handed o=null',
+    ]);
+    expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
+  });
+
   it('asks nothing of a module when no story listens', () => {
     const { run } = handed(false);
 

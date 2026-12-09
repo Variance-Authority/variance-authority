@@ -60,7 +60,11 @@
  *
  * The walk ends every function's first region, once its parameters are bound,
  * and every module, once its top level has run, with a call nobody answers:
- * `__vaL&&__vaL(region, "a,b", a, b)`. `__vaL` is the `V` a root hands a
+ * `__vaL&&__vaL(region, "a,b", a, b)`. A path a guard of the function tests
+ * one level below a parameter — `"o,o.constructor", o` — is named after the
+ * parameters and handed no value: the tap reads it from its parameter, an own
+ * data property up the prototype chain, never a getter or a proxy, and leaves
+ * out one it cannot read that way. `__vaL` is the `V` a root hands a
  * module when it registers, and only the tap hands one over, so the values
  * reach a story and nothing else. Each call is a note — `handed c=ref1 Object,
  * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
@@ -309,6 +313,29 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     return line;
   };
 
+  // What a path one level below a binding holds, read the way `kindOf` reads: own data properties up the prototype
+  // chain, never a getter and never through a proxy, so nothing of the object's own code runs. A property no link
+  // holds is `undefined`, as the code reads it; one behind a getter or a proxy, or below a value that is no object,
+  // is left out.
+  const absent = Symbol('absent');
+  const below = (named: readonly string[], values: readonly unknown[], path: string): { value: unknown } | typeof absent => {
+    const dot = path.search(/[.[]/u);
+    const key = path[dot] === '.' ? path.slice(dot + 1) : path.slice(dot + 1, -1);
+    const object = (value: unknown): value is object => value !== null && (typeof value === 'object' || typeof value === 'function');
+    let link = values[named.indexOf(path.slice(0, dot))];
+    if (!object(link)) return absent;
+    try {
+      for (; object(link); link = Object.getPrototypeOf(link) as unknown) {
+        if (isProxy === undefined || isProxy(link) === true) return absent;
+        const own = Object.getOwnPropertyDescriptor(link, key);
+        if (own !== undefined) return 'value' in own ? { value: own.value as unknown } : absent;
+      }
+      return { value: undefined };
+    } catch {
+      return absent;
+    }
+  };
+
   // What a row's regions hand over: the names the walk wrote, and their values.
   const handing =
     (module: ModuleId) =>
@@ -319,7 +346,13 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
         if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
       } else if (!room('handed')) return;
       try {
-        const said = names.split(',').map((name, index) => `${name}=${shown(values[index])}`);
+        const named = names.split(',');
+        const said = named.slice(0, values.length).map((name, index) => `${name}=${shown(values[index])}`);
+        // The rest are paths a guard tests below a binding, read here so the code never pays for them.
+        for (const path of named.slice(values.length)) {
+          const held = below(named, values, path);
+          if (held !== absent) said.push(`${path}=${shown(held.value)}`);
+        }
         if (region !== 0) put(`handed ${said.join(', ')}`);
         else held.set(module, put(`holds ${said.join(', ')}`));
       } catch {

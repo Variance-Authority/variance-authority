@@ -131,6 +131,7 @@ pub mod native {
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
+    pub use crate::walk::guarded::{bare, comparison, literal, member_path, path_of, subject_of, Sites, Subject, Tests};
 
     /// How many regions with source of their own a parsed program is cut into
     /// under `presence`.

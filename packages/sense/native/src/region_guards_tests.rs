@@ -98,3 +98,15 @@ fn a_generator_is_said_to_be_one() {
     let generators: Vec<bool> = guards_of(source, "f.ts").expect("it parses").into_iter().map(|function| function.generator).collect();
     assert_eq!(generators, [true, false]);
 }
+
+#[test]
+fn a_property_or_an_element_a_guard_tests_is_named_by_its_path() {
+    let source = "export function f(o: object, key: unknown[]) {\n  if (o.constructor === undefined) return true;\n  return key[1] ? o.x : null;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 2", "f key[1] value truthy 3"]);
+}
+
+#[test]
+fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_changes() {
+    let source = "export function f(o: { a?: number; b?: number }, xs: number[]) {\n  o.a = 1;\n  xs.push(1);\n  return o.a || o.b || xs[0];\n}\n";
+    assert_eq!(guards(source), ["f o.b value truthy 4"]);
+}

@@ -63,12 +63,21 @@ pub fn module(program: &Program) -> Vec<String> {
 }
 
 /// The dormant call for `region`, or nothing when there is nothing to hand.
-pub fn call(region: u32, names: &[String]) -> Option<String> {
+///
+/// `paths` are named after the bindings and handed no value: the tap reads
+/// each from the binding it starts with, inside its own guard, so the call
+/// runs no getter the function would not.
+pub fn call(region: u32, names: &[String], paths: &[String]) -> Option<String> {
     if names.is_empty() {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
-    json_string(&mut out, &names.join(","));
+    let mut said = names.join(",");
+    for path in paths {
+        said.push(',');
+        said.push_str(path);
+    }
+    json_string(&mut out, &said);
     for name in names {
         out.push(',');
         out.push_str(name);
@@ -158,6 +167,18 @@ mod tests {
         let out = code("function f(a) { \"use strict\"; return a }\nfunction g(b) { 'use strict'\n return b }\n", "f.js");
         assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"a\",a); return a }"), "{out}");
         assert!(out.contains("'use strict';__vaL&&__vaL(2,\"b\",b);\n return b }"), "{out}");
+    }
+
+    #[test]
+    fn a_function_names_the_paths_its_guards_test_and_hands_no_value_for_them() {
+        let out = code("function f(o, key, n) {\n  if (o.constructor === undefined) return key[1] ? n : o.x;\n  return o.y?.z ?? n.length;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,key,n,o.constructor,key[1],o.y\",o,key,n);"), "{out}");
+    }
+
+    #[test]
+    fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
+        let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,p\",o,p);"), "{out}");
     }
 
     #[test]
