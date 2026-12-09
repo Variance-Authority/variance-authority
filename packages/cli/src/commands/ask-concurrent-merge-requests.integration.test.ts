@@ -37,7 +37,7 @@ describe('variance ask concurrent, with merge requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain('merge request !4 (theirs)\n  same file: src/a.ts');
-    expect(out).not.toContain('holds no login');
+    expect(out).not.toContain('stores no login');
     expect(out).not.toContain('no CLI here reads that host');
     expect(out).not.toContain('glpat_stub');
     const asks = readFileSync(join(home, 'glab-asked'), 'utf8');

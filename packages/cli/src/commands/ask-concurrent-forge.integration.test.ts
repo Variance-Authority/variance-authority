@@ -100,10 +100,10 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` holds no login for it; `glab` holds no login for it and does not name it as its host).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` stores no login for it; `glab` stores no login for it and does not name it as its host).');
   });
 
-  it('names the host and says its open proposals are not read when `gh` holds no login and `glab` does not own it, and that nothing failed', async () => {
+  it('names the host and says its open proposals are not read when `gh` stores no login and `glab` does not own it, and that nothing failed', async () => {
     const root = primary('git@forge.example:acme/app.git');
     const mine = worktree(root, 'mine');
     gh("echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4");
@@ -111,7 +111,7 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` holds no login for it; `glab` holds no login for it and does not name it as its host).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` stores no login for it; `glab` stores no login for it and does not name it as its host).');
   });
 
   it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
@@ -139,7 +139,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
   });
 
-  it('does not let `glab` own github.com by its root token, and names the host as read by no CLI here when `gh` holds no login for it', async () => {
+  it('does not let `glab` own github.com by its root token, and names the host as read by no CLI here when `gh` stores no login for it', async () => {
     const root = primary();
     const mine = worktree(root, 'mine');
     gh('exit 1');
@@ -251,7 +251,7 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).toContain('pull request #9 (theirs)');
-    expect(out).not.toContain('holds no login');
+    expect(out).not.toContain('stores no login');
     expect(out).not.toContain('gho_stub');
     const asks = readFileSync(join(home, 'gh-asked'), 'utf8');
     expect(asks).toContain('auth token --hostname github.com');

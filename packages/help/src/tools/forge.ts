@@ -96,7 +96,7 @@ const GITHUB_TOKEN_VARIABLES = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN
  * `GH_HOST`, or github.com — when it holds a token there with its environment,
  * both read offline and never printed. So a token meant for one forge is never
  * sent to another, and a token the forge refuses or a network that fails is
- * `gh pr list` failing, not a host `gh` holds no login for. It lists the open
+ * `gh pr list` failing, not a host `gh` stores no login for. It lists the open
  * pull requests of the mainline's remote there, by `--repo`, with its whole
  * environment, so another repository's pull requests — another remote's, or
  * the one `GH_REPO` names — are never taken for the mainline's.
@@ -107,7 +107,7 @@ const github: Adapter = {
     const stored = holdsToken('gh', asked, root, GITHUB_TOKEN_VARIABLES);
     if (stored === 'missing') return { kind: 'declined', why: '`gh` is not installed' };
     if (!stored && !(remote.host === (process.env['GH_HOST'] || 'github.com') && holdsToken('gh', asked, root, []) === true)) {
-      return { kind: 'declined', why: '`gh` holds no login for it' };
+      return { kind: 'declined', why: '`gh` stores no login for it' };
     }
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
     if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: 'missing' in listed ? '`gh` is not installed' : `\`gh pr list\` ${listed.failed}` };
@@ -189,7 +189,7 @@ const hostNamed = (said: string): string => said.trim().replace(/^[a-z][a-z0-9+.
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
  * unless set, or `GITLAB_HOST`) and every host it stores a token of its own
  * for, both read offline, so a token the forge refuses or a network that
- * fails is `glab api` failing, not a host `glab` holds no login for. It reads
+ * fails is `glab api` failing, not a host `glab` stores no login for. It reads
  * the open merge requests of the mainline's remote and their paths in one
  * GraphQL query, with its whole environment. A merge request whose diff stats
  * name fewer paths than it changes files, or that GitLab could not count, is cut.
@@ -199,7 +199,7 @@ const gitlab: Adapter = {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
     if (!('out' in own && hostNamed(own.out) === remote.host.toLowerCase()) && !storesTokenFor(remote.host, root)) {
-      return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
+      return { kind: 'declined', why: '`glab` stores no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
     if (!('out' in answered)) return { kind: 'unread', forge: GITLAB, why: 'missing' in answered ? '`glab` is not installed' : `\`glab api\` ${answered.failed}` };

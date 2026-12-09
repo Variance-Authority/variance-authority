@@ -250,30 +250,38 @@ variance ask concurrent --files <path>:<first>-<last>,<path>
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
-hold is compared by its files only, and says so; such a comparison also says
-when the forge listed as many files as one read gives, 100, or listed them
-against another branch than the mainline. Without a merge base, or with an index
-git cannot read, a worktree is named as not read.
+hold, or a merge request GitLab gives no head for, is compared by its files
+only, and says so; such a comparison also says when the files may be cut —
+`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
+than a merge request changes — or were listed against another branch than the
+mainline. Without a merge base, or with an index git cannot read, a worktree is
+named as not read.
 
 The forge is read through its own CLI, which holds the login; variance stores
-no token and adds no setting. The host is that of the remote the mainline
-tracks — its fetch URL, or its push URL when it fetches from this machine — with
-an HTTPS port kept, and only that remote's proposals are read. `glab` reads it
-when it names the host as its own (gitlab.com unless set, or `GITLAB_HOST`) or stores
-a token for it outside its environment,
-in one GraphQL query for up to 100 open merge requests, named `!<n>`, that asks
-only for each one's number, branches, head and paths. A merge request whose
-paths GitLab lists fewer of than it changes is named as possibly sharing more.
-Otherwise `gh` reads it when it stores a token for the host outside its
-environment, or the host is its own (`GH_HOST`, or github.com) and it holds a
-token there, as `GH_TOKEN` gives one, up to 200 open pull requests — so
-`GH_ENTERPRISE_TOKEN` is never sent to a GitLab; `GH_REPO` does not change the repository read. When the CLI
-that owns the host fails, the worktrees still answer and its proposals are named
-as not read. When no CLI here reads the host — each is not installed or holds no
-login for it — the answer names the host and says its open proposals are not
-read, with each CLI's reason; nothing failed. When the mainline's remote fetches
-from and pushes to paths on this machine, or names no host git can parse, no CLI
-is asked: there are no open proposals to read.
+no token and adds no setting. Only the proposals of the remote the mainline
+tracks are read: the remote the share names, else `origin`, which
+`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
+URL when it fetches from this machine, without case and with an HTTPS port kept.
+`gh` is asked first: it reads the host when it stores a token for it outside its
+environment, or the host is its own (`GH_HOST` when set, else github.com) and it
+holds a token there, as `GH_TOKEN` gives one, up to 200 open pull requests — so
+`GH_ENTERPRISE_TOKEN` is never sent to a GitLab; `GH_REPO` does not change the
+repository read. Otherwise `glab` reads it when it names the host as its own
+(`GITLAB_HOST` when set, as a host or a URL, else its configured host, else
+gitlab.com) or stores a token for that host itself — its config's root token
+never counts — in one GraphQL query for up to 100 open merge requests, named
+`!<n>`, that asks only for each one's number, branches, head and paths.
+
+When the CLI that owns the host fails, the worktrees still answer and its
+proposals are named as not read, with its exit and the first line it wrote to
+stderr, or that it timed out after 30 s. When no CLI here reads the host — each
+is not installed or stores no login for it — the answer names the host and says
+its open proposals are not read, with each CLI's reason; nothing failed. When
+the mainline's remote fetches from and pushes to a repository on this machine —
+a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
+open proposals to read. When this clone has no remote by that name, or no host
+can be read from its URL, as with a remote helper's `<transport>::<address>`,
+no CLI is asked either, and the open proposals are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 
