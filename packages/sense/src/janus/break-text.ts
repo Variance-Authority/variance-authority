@@ -9,7 +9,8 @@
  */
 
 import { parseSync } from 'oxc-parser';
-import { nearestOwning, type Block } from '../instrument/index.js';
+import type { Block } from '../instrument/index.js';
+import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
 /** One way a whole region is broken. */

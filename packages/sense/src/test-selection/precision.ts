@@ -33,7 +33,7 @@ import { extname } from 'node:path';
 import { RUNTIME_EDGES, affectedBy, idOf, trailOf, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
-import { nearestOwning } from '../instrument/index.js';
+import { nearestOwning } from '../instrument/spliced.js';
 import { MODULE_EXTENSIONS } from '../read.js';
 import { kindId, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
