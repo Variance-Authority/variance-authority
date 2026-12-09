@@ -421,13 +421,13 @@ fn a_launcher_lists_again_where_another_writer_published_the_index_while_it_wait
     let at = tempfile::tempdir().unwrap();
     let (root_text, index) = (root.to_str().unwrap().to_owned(), at.path().join("source-index.bin").to_str().unwrap().to_owned());
     let names = |listing: &Listing| listing.manifests.members.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
-    let listing = Listing::of(&root, &index).unwrap();
+    let listing = Listing::of(&root, &index, None).unwrap();
 
     // Another writer adds a member and publishes the index while this launcher waits.
     crate::git_fixture::write(&root, "packages/b/package.json", br#"{ "name": "@fx/b", "exports": "./src/b.ts" }"#);
     crate::git_fixture::write(&root, "packages/b/src/b.ts", b"export {};\n");
     crate::git_fixture::commit(&root);
-    let tree = change_tree(root_text.clone(), index.clone(), vec![".".to_owned()]).unwrap();
+    let tree = crate::change_tree::change_tree(root_text.clone(), index.clone(), vec![".".to_owned()]).unwrap();
     source::refresh(&tree, &root_text, &index, &Tsconfig::Off, true, None).unwrap().unwrap();
     let waited = names(&listing);
     let current = listing.current(&root, &index).unwrap();

@@ -8,7 +8,8 @@
 //! the walk's line carries them. It also carries the wall time it waited on the
 //! language indexes a wave builds before it resolves, which no thread time
 //! names. The listing's line names the wall time of each
-//! of its parts.
+//! of its parts. The open that runs beside the listing is timed on its own
+//! line, which overlaps the listing's and is not part of the sum.
 //! The sums are the process's: a start drops what they held before it, but two
 //! stages running at once in one process would share them, and the index runs
 //! one update at a time.
