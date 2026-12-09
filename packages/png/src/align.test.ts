@@ -395,6 +395,7 @@ describe("two equal captures", () => {
       shifted: [],
       grown: [],
       shrunk: [],
+      rewritten: [],
     });
   });
 

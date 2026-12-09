@@ -33,7 +33,7 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('reads a break proven when the test fails at an assertion in the asked test file, and noticed by code at its line when the assertion stands in another file', async () => {
+  it('reads a break proven when the test fails at an assertion in the asked test file, and in a helper file the record does not probe', async () => {
     const asserts = "import assert from 'node:assert';\nimport { log } from '../src/log.mjs';\nimport { total } from '../src/total.mjs';\nlog('adding');\nassert.strictEqual(total(2, 3), 5);\n";
     await recorded({ 'test/total.check.mjs': asserts });
     const own = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
@@ -47,7 +47,7 @@ describe('variance proves', () => {
     ]);
     expect(helper.out.split('\n').slice(2, 4)).toEqual([
       '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 proven; survived: adds',
-      '  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 proven; 1 noticed by code: 1 at test/asserts.check.mjs:5',
+      '  src/total.mjs:1-3  function total  returns nothing  verified: 1/1 proven: 1 at test/asserts.check.mjs:5',
     ]);
   });
 
@@ -133,13 +133,13 @@ describe('variance proves', () => {
     ]);
   });
 
-  it('refuses every break when a test still passes with a file it entered made to throw as it loads', async () => {
-    await recorded({ 'test/swallow.check.mjs': "try {\n  await import('../src/log.mjs');\n  await import('../src/total.mjs');\n} catch {}\n" });
+  it('vouches for no survivor when a test still passes with a file it entered made to throw where it entered it, and judges the breaks all the same', async () => {
+    await recorded({ 'test/swallow.check.mjs': "try {\n  (await import('../src/log.mjs')).log('adding');\n  (await import('../src/total.mjs')).total(2, 3);\n} catch {}\n" });
 
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/swallow.check.mjs', { file: 'test/total.check.mjs' })]);
 
-    expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
-    expect(answered.err).toContain('with src/log.mjs made to throw as it loads, adds still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws');
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: with src/log.mjs, src/total.mjs made to throw where they entered them, adds still ended without stopping.\n');
   });
 
   it('tells apart two regions the walk names alike by what each holds', async () => {
