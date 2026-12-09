@@ -47,14 +47,20 @@ export function functionAt(program: unknown, start: number, end: number): { read
  * what lies before the body, its parameters and an arrow, stays as written.
  */
 function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
-  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly { directive?: unknown; end: number }[] } | undefined;
+  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly Statement[] } | undefined;
   if (body === undefined) return undefined;
   const block = body.type === 'BlockStatement';
+  const directives = prologueEnd(block ? body.body ?? [] : []);
+  return { start: body.start, block, ...(directives === undefined ? {} : { directives }) };
+}
+
+type Statement = { readonly directive?: unknown; readonly end: number };
+
+/** Where the directives before `statements` end, undefined when there are none. */
+function prologueEnd(statements: readonly Statement[]): number | undefined {
   // A directive, such as `'use strict'`, is one only before every other statement.
-  const statements = block ? body.body ?? [] : [];
   const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
-  const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
-  return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
+  return (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1)?.end;
 }
 
 /** What `found` answers for the first node of the parsed program it answers for, depth first. */
@@ -199,20 +205,26 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
 /**
  * The file's text with the function nearest around each of `spans`, read up
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
- * first thing in its body. The file loads as written, so a test that enters a
- * span fails inside its own run; no newline is inserted, so every line stands
- * where the recording placed it.
+ * first thing in its body, or the module first thing as it loads where no
+ * function holds a span. A file whose spans all sit in functions loads as
+ * written, so a test that enters a span fails inside its own run; no newline is
+ * inserted, so every line stands where the recording placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  // A planned span is one a case entered, so a function holds it: a module's top level runs as it loads, and the recording counts that as loaded.
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
     return [fn.ordinal, fn] as const;
   }));
   // An expression body throws before it is read, as a block throws before its first statement.
-  const inserted = [...nearest.values()].flatMap(({ start, end }) => atEntry(program, start, end, throws, `(() => { ${throws} })(), `));
+  const inserted = [...nearest.values()].flatMap((fn) => {
+    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, throws, `(() => { ${throws} })(), `);
+    // No function holds a region a case entered by loading its module in its own run: the module throws as it loads, after its directives.
+    const directives = prologueEnd((program as { body: readonly Statement[] }).body);
+    const at = directives ?? 0;
+    return [{ at, text: directives === undefined ? `${throws} ` : `; ${throws}`, side: 'point', start: at, end: at } as const];
+  });
   return applied(source, inserted);
 }
 

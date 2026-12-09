@@ -155,4 +155,12 @@ describe('enteredThrows', () => {
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
     expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
   });
+
+  it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {
+    const source = ["'use strict'", 'export let mode = 0;', 'if (globalThis.wide) mode = 1;', ''].join('\n');
+    const top = planned(source, 'mode.js').filter(({ kind }) => kind === 'branch');
+    const made = enteredThrows('mode.js', source, blocksOf(source, 'mode.js'), top, 'canary');
+
+    expect([top.length, made.split('\n')]).toEqual([2, [`'use strict'; throw new Error("canary");`, ...source.split('\n').slice(1)]]);
+  });
 });

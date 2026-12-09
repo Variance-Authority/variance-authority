@@ -456,9 +456,11 @@ variance proves --file src/permissions.test.ts -- <command>...
 2. Read the canary first. Before the breaks that get a run of their own, one
    run makes each function a break is planned in throw first thing, so each
    test that entered one fails. `The canary said nothing, so no survivor is
-   vouched for` under the rows means a test still passed, because it expects a
-   throw or the code it calls catches one: every break is judged all the same,
-   and no survivor is evidence yet.
+   vouched for` under the rows names why after it: a test still passed,
+   because it expects a throw or the code it calls catches one, or the run
+   could not start, ran past its deadline, was read by no process, or left no
+   record of how a test ended. Every break is judged all the same, and no
+   survivor is evidence yet.
 3. Count only `survived` as findings: a test that passed with the region
    broken. `Proven` is a test that failed at an assertion of the asked file.
    `Noticed by code` is a test the source crashed in, or an assertion of a
