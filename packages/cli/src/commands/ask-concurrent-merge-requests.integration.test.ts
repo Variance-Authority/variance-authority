@@ -152,7 +152,7 @@ describe('variance ask concurrent, with merge requests', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).toContain('!4: `glab` lists fewer of its files than it changes, so it may share more than this says.');
+    expect(out).toContain('!4: `glab` may list fewer of its files than it changes, so it may share more than this says.');
     expect(out).not.toContain('not read');
   });
 

@@ -120,6 +120,9 @@ const github: Adapter = {
 
 const GITLAB: ForgeWords = { cli: 'glab', noun: 'merge request', sigil: '!', limit: 100, cut: 'lists fewer of its files than it changes' };
 
+/** A merge request GitLab gave no file count for: its list may be whole, or cut. */
+const GITLAB_UNCOUNTED: ProposalWords = { ...GITLAB, cut: 'may list fewer of its files than it changes' };
+
 /**
  * One GraphQL query for the open merge requests of a project and the paths each
  * changes: only the fields the answer carries, never a title, a description or
@@ -222,7 +225,7 @@ const gitlab: Adapter = {
         const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
         return {
           number: Number(node.iid),
-          words: GITLAB,
+          words: node.diffStatsSummary === null ? GITLAB_UNCOUNTED : GITLAB,
           ...(node.diffHeadSha === null ? {} : { head: node.diffHeadSha }),
           branch: node.sourceBranch,
           base: node.targetBranch,
