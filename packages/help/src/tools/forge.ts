@@ -41,8 +41,8 @@ export interface Remote {
 
 /** What one adapter answered. */
 export type ForgeRead =
-  | { readonly kind: 'read'; readonly words: ForgeWords; readonly listed: readonly ListedPullRequest[] }
-  | { readonly kind: 'unread'; readonly words: ForgeWords; readonly why: string }
+  | { readonly kind: 'read'; readonly forge: ForgeWords; readonly listed: readonly ListedPullRequest[] }
+  | { readonly kind: 'unread'; readonly forge: ForgeWords; readonly why: string }
   | { readonly kind: 'declined'; readonly why: string };
 
 interface Adapter {
@@ -77,7 +77,7 @@ function holdsToken(cli: string, args: readonly string[], root: string, variable
 }
 
 /** How `gh` names its proposals. */
-export const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
+const GITHUB: ForgeWords = { cli: 'gh', noun: 'pull request', sigil: '#', limit: 200, cut: `lists only its first ${String(FILES_LISTED)} files` };
 
 /**
  * The variables `gh` reads a token from (`gh help environment`):
@@ -106,12 +106,12 @@ const github: Adapter = {
       return { kind: 'declined', why: '`gh` holds no login for it' };
     }
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
-    if (!('out' in listed)) return { kind: 'unread', words: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
+    if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
-      return { kind: 'read', words: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
+      return { kind: 'read', forge: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
     } catch {
-      return { kind: 'unread', words: GITHUB, why: '`gh pr list` answered with something that is not its JSON' };
+      return { kind: 'unread', forge: GITHUB, why: '`gh pr list` answered with something that is not its JSON' };
     }
   },
 };
@@ -195,7 +195,7 @@ const gitlab: Adapter = {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
-    if (!('out' in answered)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` failed${exit(answered)}` };
+    if (!('out' in answered)) return { kind: 'unread', forge: GITLAB, why: `\`glab api\` failed${exit(answered)}` };
     let answer: { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null }; errors?: unknown } | undefined;
     try {
       answer = JSON.parse(answered.out) as typeof answer;
@@ -203,14 +203,14 @@ const gitlab: Adapter = {
     const errors: unknown = answer?.errors;
     if (Array.isArray(errors) && errors.length > 0) {
       const first: unknown = (errors[0] as { message?: unknown } | null)?.message;
-      return { kind: 'unread', words: GITLAB, why: `\`glab api\` answered with errors${typeof first === 'string' ? `: ${first.trim().replace(/\.+$/u, '')}` : ''}` };
+      return { kind: 'unread', forge: GITLAB, why: `\`glab api\` answered with errors${typeof first === 'string' ? `: ${first.trim().replace(/\.+$/u, '')}` : ''}` };
     }
     const nodes: unknown = answer?.data?.project?.mergeRequests?.nodes;
-    if (!Array.isArray(nodes)) return { kind: 'unread', words: GITLAB, why: `\`glab api\` answered without the open merge requests of ${remote.path}` };
-    if (!nodes.every(isMergeRequestNode)) return { kind: 'unread', words: GITLAB, why: '`glab api` answered with a merge request it did not give whole' };
+    if (!Array.isArray(nodes)) return { kind: 'unread', forge: GITLAB, why: `\`glab api\` answered without the open merge requests of ${remote.path}` };
+    if (!nodes.every(isMergeRequestNode)) return { kind: 'unread', forge: GITLAB, why: '`glab api` answered with a merge request it did not give whole' };
     return {
       kind: 'read',
-      words: GITLAB,
+      forge: GITLAB,
       listed: nodes.map((node) => {
         const files = [...new Set((node.diffStats ?? []).map((stat) => stat.path))];
         return {

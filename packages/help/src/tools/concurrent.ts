@@ -15,7 +15,7 @@
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type ListedPullRequest, type PlannedPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { GITHUB, mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
+import { mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
@@ -26,18 +26,22 @@ import { filesOf, placesOf } from './orient.js';
  */
 export const MAINLINE = 'refs/remotes/origin/HEAD';
 
-/** The answer, and what of it could not be read. */
+/**
+ * What became of the open proposals of the mainline's remote: read by the CLI
+ * of the forge that owns its host, or not read by it and why; none to read,
+ * because that remote names no host; or its host, which no CLI here reads,
+ * with each one's reason. Only a forge's CLI reads a proposal, so every
+ * proposal named in an answer comes with the forge that read it.
+ */
+export type Proposals =
+  | { readonly kind: 'read'; readonly forge: ForgeWords; /** True when the CLI listed as many as were asked for, so more may be open. */ readonly capped: boolean }
+  | { readonly kind: 'unread'; readonly forge: ForgeWords; readonly why: string }
+  | { readonly kind: 'none'; readonly why: string }
+  | { readonly kind: 'unowned'; readonly host: string; readonly why: readonly string[] };
+
+/** The answer, and what became of the open proposals: absent when nothing was compared, so no forge was asked. */
 export interface Concurrent extends UnmergedChanges {
-  /** The forge whose CLI read the open proposals, when one did or failed to. */
-  readonly forge?: ForgeWords;
-  /** Why the open proposals were not read, when the CLI that owns the host could not read them. */
-  readonly proposalsUnread?: string;
-  /** Why none can be open, when the mainline's remote names no host: there was nothing to read, and nothing failed. */
-  readonly proposalsNone?: string;
-  /** The mainline remote's host, when no CLI here reads it, and each one's reason. Nothing failed. */
-  readonly proposalsUnowned?: { readonly host: string; readonly why: readonly string[] };
-  /** True when the CLI listed as many as were asked for, so more may be open. */
-  readonly proposalsCapped?: boolean;
+  readonly proposals?: Proposals;
 }
 
 /**
@@ -78,10 +82,7 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
   try {
     const read = unmergedChanges(root, mainline, listed, planned);
     if (pulls === undefined) return read;
-    if (pulls.kind === 'none') return { ...read, proposalsNone: pulls.why };
-    if (pulls.kind === 'unowned') return { ...read, proposalsUnowned: { host: pulls.host, why: pulls.why } };
-    if (pulls.kind === 'unread') return { ...read, forge: pulls.words, proposalsUnread: pulls.why };
-    return { ...read, forge: pulls.words, ...(pulls.listed.length >= pulls.words.limit ? { proposalsCapped: true } : {}) };
+    return { ...read, proposals: pulls.kind === 'read' ? { kind: 'read', forge: pulls.forge, capped: pulls.listed.length >= pulls.forge.limit } : pulls };
   } catch (error) {
     throw operatorError(
       `The mainline \`${mainline}\` could not be read against this checkout: ${error instanceof Error ? error.message : String(error)}. ` +
@@ -91,20 +92,28 @@ export function concurrentOf(root: string, mainline: string = MAINLINE, planned:
   }
 }
 
-function placeOf(place: UnmergedPlace, words: ForgeWords): string {
-  return place.kind === 'worktree'
-    ? `worktree ${place.path}${place.branch === undefined ? '' : ` (${place.branch})`}`
-    : `${words.noun} ${words.sigil}${String(place.number)} (${place.branch})`;
+/** The forge that read the proposals: only its CLI lists one, so a proposal in an answer without it is a defect here. */
+function forgeOf(read: Concurrent): () => ForgeWords {
+  return () => {
+    if (read.proposals?.kind !== 'read') throw new Error('`docs_concurrent` names a proposal that no forge\'s CLI read');
+    return read.proposals.forge;
+  };
+}
+
+function placeOf(place: UnmergedPlace, forge: () => ForgeWords): string {
+  if (place.kind === 'worktree') return `worktree ${place.path}${place.branch === undefined ? '' : ` (${place.branch})`}`;
+  const words = forge();
+  return `${words.noun} ${words.sigil}${String(place.number)} (${place.branch})`;
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
   ranges.map(({ start, end }) => (start === end ? String(start) : `${String(start)}-${String(end)}`)).join(', ');
 
-function shared(one: Sharing, words: ForgeWords): readonly string[] {
+function shared(one: Sharing, forge: () => ForgeWords): readonly string[] {
   // Two places of one change: the pull request is the second, so a worktree leads.
   const places = [...one.places].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'worktree' ? -1 : 1));
   return [
-    places.map((place) => placeOf(place, words)).join(', '),
+    places.map((place) => placeOf(place, forge)).join(', '),
     ...[...one.lines].map(([file, ranges]) => `  same lines: ${file} ${spans(ranges)}`),
     ...(one.files.length === 0 ? [] : [`  same file: ${one.files.join(', ')}`]),
   ];
@@ -122,25 +131,26 @@ export function formatConcurrent(read: Concurrent, spell: Spelling = spellingOf(
       naming(spell),
     ].join('\n');
   }
-  const words = read.forge ?? GITHUB;
+  const forge = forgeOf(read);
+  const proposals = read.proposals;
   const why = { 'head-not-held': 'its head is not in this clone', 'lines-unread': 'git could not read its lines' } as const;
   const filesOnly = read.sharing.flatMap(({ filesOnly: reason, places }) => reason === undefined ? [] : places.flatMap((place) =>
-    place.kind === 'pull-request' ? [`${words.sigil}${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
+    place.kind === 'pull-request' ? [`${forge().sigil}${String(place.number)}: ${why[reason]}, so only its files were compared.`] : []));
   return [
     read.asked === 'named'
       ? `Planned: ${plural(read.files, 'file')} named, compared at ${read.base.slice(0, 12)}, this checkout's merge base with ${read.mainline}.`
       : `This change: ${plural(read.files, 'file')} changed since ${read.base.slice(0, 12)}, its merge base with ${read.mainline}.`,
     'Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.',
     '',
-    ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one, words), ''])),
+    ...(read.sharing.length === 0 ? [`No other unmerged change touches ${read.asked === 'named' ? 'the files named' : 'what this one does'}.`] : read.sharing.flatMap((one) => [...shared(one, forge), ''])),
     ...(read.apart === 0 ? [] : [`${plural(read.apart, 'other change shares', 'other changes share')} nothing with ${read.asked === 'named' ? 'the files named' : 'this one'}.`]),
     ...filesOnly,
-    ...read.otherBase.map(({ number, base }) => `${words.sigil}${String(number)}: \`${words.cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
-    ...read.filesCut.map((number) => `${words.sigil}${String(number)}: \`${words.cli}\` ${words.cut}, so it may share more than this says.`),
-    ...(read.proposalsUnread === undefined ? [] : [`Open ${words.noun}s were not read: ${read.proposalsUnread}.`]),
-    ...(read.proposalsNone === undefined ? [] : [`No open proposals to read: ${read.proposalsNone}.`]),
-    ...(read.proposalsUnowned === undefined ? [] : [`Open proposals on ${read.proposalsUnowned.host} are not read: no CLI here reads that host (${read.proposalsUnowned.why.join('; ')}).`]),
-    ...(read.proposalsCapped === true ? [`Only the first ${String(words.limit)} open ${words.noun}s were read; more may be open.`] : []),
+    ...read.otherBase.map(({ number, base }) => `${forge().sigil}${String(number)}: \`${forge().cli}\` lists its files against \`${base}\`, not the mainline, so what it shares may differ from this.`),
+    ...read.filesCut.map((number) => `${forge().sigil}${String(number)}: \`${forge().cli}\` ${forge().cut}, so it may share more than this says.`),
+    ...(proposals?.kind === 'unread' ? [`Open ${proposals.forge.noun}s were not read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'none' ? [`No open proposals to read: ${proposals.why}.`] : []),
+    ...(proposals?.kind === 'unowned' ? [`Open proposals on ${proposals.host} are not read: no CLI here reads that host (${proposals.why.join('; ')}).`] : []),
+    ...(proposals?.kind === 'read' && proposals.capped ? [`Only the first ${String(proposals.forge.limit)} open ${proposals.forge.noun}s were read; more may be open.`] : []),
     ...read.unread.map((path) => `Worktree ${path} could not be read.`),
   ].join('\n').replace(/\n+$/u, '');
 }
