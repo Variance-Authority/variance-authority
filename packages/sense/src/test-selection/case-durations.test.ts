@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseDurations, caseLimits, finishedCase, taskCases, UNTIMED, vitestAttempts } from './case-durations.js';
+import { caseDurations, caseLimits, finishedCase, reportedCases, taskCases, UNTIMED, vitestAttempts } from './case-durations.js';
 
 const root = '/repo';
 const file = '/repo/test/a.test.ts';
@@ -105,5 +105,18 @@ describe('the attempts Vitest reports', () => {
 
   it('are absent from a Vitest whose test case counts none', () => {
     expect(vitestAttempts(undefined, undefined)).toBeUndefined();
+  });
+
+  it('are the case\'s result alone under a Vitest that counts none, where it says the case ran once, and absent where it ran again', () => {
+    const failure = { name: 'Error', message: 'Property failed after 1 tests', stack: 'Error: Property failed\n    at /repo/test/a.test.ts:3:1' };
+    const module = (retryCount: number, repeatCount: number) => ({
+      moduleId: file,
+      children: { allTests: () => [{ id: 'x1', fullName: 'reads', result: () => ({ state: 'failed', errors: [failure] }), diagnostic: () => ({ duration: 11.6, retryCount, repeatCount }) }] },
+    });
+    expect(reportedCases(module(0, 0)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6, attempts: [
+      { attempt: 1, ended: 'failed', duration: 12, message: 'Property failed after 1 tests', error: 'Error', stack: failure.stack },
+    ] }]);
+    expect(reportedCases(module(1, 0)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6 }]);
+    expect(reportedCases(module(0, 2)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6 }]);
   });
 });

@@ -29,6 +29,7 @@ import type { ExecutedModule } from './probes.js';
 import { META_KEY } from './meta-key.js';
 import type { RunnerContext, RunnerProject } from './governing-config.js';
 import { taskCases, type FinishedCase, type VitestAttempt } from './case-durations.js';
+import type { Failure } from './attempts-record.js';
 
 export interface RunnerTask {
   readonly filepath?: string;
@@ -55,10 +56,11 @@ export interface ReportedModule {
   readonly moduleId: string;
   readonly children: {
     allTests: () => Iterable<{
-      result: () => { readonly state: string };
+      result: () => { readonly state: string; readonly errors?: readonly Failure[] | undefined };
       readonly id?: string;
       readonly fullName?: string;
-      diagnostic?: () => { readonly duration?: number } | undefined;
+      /** `retryCount` and `repeatCount` are how many times Vitest 3 and 4 ran the case again. */
+      diagnostic?: () => { readonly duration?: number; readonly retryCount?: number; readonly repeatCount?: number } | undefined;
       /** Vitest 4.1 and later: every attempt of the case, as `vitestAttempts` reads them. */
       attempts?: () => Iterable<VitestAttempt>;
       meta?: () => object;

@@ -179,8 +179,17 @@ export function vitestAttempts(
 /** The cases of a module Vitest 3 or 4 reported, by the id its task carried. */
 export function reportedCases(module: ReportedModule): Pick<{ cases?: readonly FinishedCase[] }, 'cases'> {
   return {
-    cases: [...module.children.allTests()].map((test) =>
-      finishedCase(test.fullName ?? '', test.id, test.diagnostic?.()?.duration, undefined, vitestAttempts(test.attempts?.(), test.meta?.()))),
+    cases: [...module.children.allTests()].map((test) => {
+      const diagnostic = test.diagnostic?.();
+      // Before 4.1 a case reports only its result: its one attempt where the case ran once, and nothing of its attempts where it ran again.
+      const once = diagnostic?.retryCount === 0 && diagnostic.repeatCount === 0;
+      const only = (): VitestAttempt => {
+        const { state, errors } = test.result();
+        return { state, errors, ...(diagnostic?.duration === undefined ? {} : { duration: diagnostic.duration }) };
+      };
+      const reported = test.attempts?.() ?? (once ? [only()] : undefined);
+      return finishedCase(test.fullName ?? '', test.id, diagnostic?.duration, undefined, vitestAttempts(reported, test.meta?.()));
+    }),
   };
 }
 
