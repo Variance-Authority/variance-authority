@@ -27,7 +27,11 @@ whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
-fine break gets no run of its own unless a shared run hung on it: it answers
+shared run that goes quiet under a break, or exits under it on its own as a worker
+out of memory does, leaves that break to a run of its own, and the breaks it
+had not reached go to another shared run; one stopped at its whole deadline
+does neither. A fine break gets no run of its own unless a
+shared run hung or exited under it: it answers
 with the tests those runs judged and counts each they could not as not
 judged, one they judged no test of says so, and
 under a runner without the seam a line under the rows counts the fine breaks

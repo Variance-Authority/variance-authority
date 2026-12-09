@@ -248,7 +248,7 @@ describe('repeatedRun', () => {
     repeating.idle(50);
     const ends = await repeating.judged(new Set(['one']));
 
-    expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.hung()], passes]).toEqual(['failed', undefined, [1], 2]);
+    expect([ends[0]?.get('one')?.verdict, ends[1], [...repeating.alone()], passes]).toEqual(['failed', undefined, [1], 2]);
   });
 
   it('judges in another pass the breaks of a case a quiet run never began, beside the case it hung on', async () => {
@@ -275,6 +275,58 @@ describe('repeatedRun', () => {
     expect([ends[0]?.get('one')?.verdict, ends[1]?.get('two')?.verdict, passes]).toEqual(['hung', 'failed', 2]);
   });
 
+  it('leaves the break a run died under to a run of its own, and judges in another pass the breaks of a case it never began', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env }) => {
+      passes += 1;
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const write = (lines: object[]) => appendFileSync(join(out, `${passes}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      // The first pass exits under `one`'s break before `two` begins, as a worker out of memory does; the second is given `two` alone.
+      if (passes === 1) write([{ planned: 2 }, { name: 'one', repeat: 0, hit: cases.one, failed: false }, { name: 'one', repeat: 1, break: cases.one![0], begun: true }]);
+      else {
+        const ids = cases.two!;
+        write([{ planned: 1 }, { name: 'two', repeat: 0, hit: ids, failed: false }, { name: 'two', repeat: 1, break: ids[0], begun: true }]);
+        write([{ name: 'two', repeat: 1, break: ids[0], reached: true, failed: true, message: 'broke' }, { name: 'two', repeat: 2, control: true, hit: ids, failed: false }]);
+      }
+      return { served: { late: false, unread: [] } };
+    };
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 1);
+    const ends = await repeating.judged(new Set(['one', 'two']));
+
+    expect([ends[0], ends[1]?.get('two')?.verdict, [...repeating.alone()], passes]).toEqual([undefined, 'failed', [0], 2]);
+  });
+
+  it('starts no other pass when the run is stopped at its whole deadline under a break it began', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env }) => {
+      passes += 1;
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      if (cases.one !== undefined) appendFileSync(join(out, '1.jsonl'), [{ planned: 2 }, { name: 'one', repeat: 0, hit: cases.one, failed: false }, { name: 'one', repeat: 1, break: cases.one[0], begun: true }].map((line) => `${JSON.stringify(line)}\n`).join(''));
+      return { served: { late: true, unread: [] } };
+    };
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 1);
+    const ends = await repeating.judged(new Set(['one', 'two']));
+
+    expect([ends[0], ends[1], [...repeating.alone()], passes]).toEqual([undefined, undefined, [], 1]);
+  });
+
+  it('starts no other pass when the run ends with every break it began ended', async () => {
+    let passes = 0;
+    const run: RepeatRun = async (_files, _deadline, { env }) => {
+      passes += 1;
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const lines: object[] = [{ planned: 2 }];
+      for (const [name, ids] of Object.entries(cases))
+        lines.push({ name, repeat: 0, hit: ids, failed: false }, { name, repeat: 1, break: ids[0], begun: true }, { name, repeat: 1, break: ids[0], reached: true, failed: true, message: 'broke' }, { name, repeat: 2, control: true, hit: ids, failed: false });
+      appendFileSync(join(out, '1.jsonl'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      return { served: { late: false, unread: [] } };
+    };
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', breaks(), EXTREME, 1);
+    const ends = await repeating.judged(new Set(['one', 'two']));
+
+    expect([ends[0]?.get('one')?.verdict, ends[1]?.get('two')?.verdict, [...repeating.alone()], passes]).toEqual(['failed', 'failed', [], 1]);
+  });
+
   it('keeps what a quiet pass said of a break\'s other tests, and runs again only the tests of it that said nothing', async () => {
     const again: string[][] = [];
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
@@ -297,7 +349,7 @@ describe('repeatedRun', () => {
     repeating.idle(50);
     const ends = await repeating.judged(new Set(['one', 'two']));
 
-    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict, ends[1], [...repeating.hung()], again]).toEqual(['failed', 'failed', undefined, [1], [['two']]]);
+    expect([ends[0]?.get('one')?.verdict, ends[0]?.get('two')?.verdict, ends[1], [...repeating.alone()], again]).toEqual(['failed', 'failed', undefined, [1], [['two']]]);
   });
 
   it('starts no other pass when the only break a quiet run left unjudged is the one it hung on', async () => {
