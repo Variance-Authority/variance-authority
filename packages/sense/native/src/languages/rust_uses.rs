@@ -23,7 +23,8 @@
 //! `Shape::new` uses `Shape`, `self::f` and `super::f` from an inline module
 //! use `f`, and `other::f` uses nothing here.
 //!
-//! A macro's arguments are tokens, not a tree: an identifier in them is a use
+//! A top-level macro call whose arguments parse as items is read as them. Any
+//! other macro's arguments are tokens, not a tree: an identifier in them is a use
 //! when it names an item or an import and is not a field after `.` or a path's
 //! tail after `::`. A `let` inside a macro binds nothing here, and a name
 //! formatted in a string, `"{name}"`, is no use. An attribute is not read:
@@ -38,7 +39,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Tree, TreeCursor};
 
-use super::rust::ITEMS;
+use super::rust::{call_of, spliced, written_among, ITEMS};
 use super::rust_paths::{binding, used};
 use super::{line_of, text_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
@@ -78,6 +79,8 @@ struct Walker<'a> {
     imports: HashSet<String>,
     /// The items a pattern names rather than binds: a `const` and a unit or tuple struct.
     patterned: HashSet<String>,
+    /// The top-level macro calls that write items, each with what it writes.
+    written: &'a [(Node<'a>, Tree)],
     frames: Vec<Frame>,
     seen: HashSet<(String, u32)>,
     /// The cursors [`Children`] walks with, one per level of the walk in progress.
@@ -91,9 +94,9 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     let mut items = Names::default();
     let mut imports = HashSet::new();
     let mut patterned = HashSet::new();
-    let mut spare = Vec::new();
-    let mut children = Children::of(root, &mut spare);
-    for (child, _) in children.by_ref().filter(|(child, _)| child.is_named()) {
+    let top = super::named_children(root);
+    let written = written_among(&top, source);
+    for child in spliced(&top, &written) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
             imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
@@ -106,12 +109,11 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
             items[space as usize].insert(name);
         }
     }
-    children.done(&mut spare);
     if items.iter().all(HashSet::is_empty) && imports.is_empty() {
         return Vec::new();
     }
 
-    let mut walker = Walker { source, items, imports, patterned, frames: vec![Frame::default()], seen: HashSet::new(), spare };
+    let mut walker = Walker { source, items, imports, patterned, written: &written, frames: vec![Frame::default()], seen: HashSet::new(), spare: Vec::new() };
     walker.each(root, |walker, child, _| walker.node(child));
     let mut found: Vec<OwnUse> = walker.seen.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     found.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
@@ -295,6 +297,10 @@ impl<'a> Walker<'a> {
                     Some(name) if name.rust_kind() == "identifier" => self.uses(name, &[Space::Macro]),
                     Some(name) => self.path(name),
                     None => {}
+                }
+                if let Some((_, tree)) = self.written.iter().find(|(call, _)| call_of(*call) == Some(node)) {
+                    self.each(tree.root_node(), |walker, item, _| walker.node(item));
+                    return;
                 }
                 self.each(node, |walker, child, _| {
                     if child.rust_kind() == "token_tree" {

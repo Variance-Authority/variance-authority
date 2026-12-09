@@ -294,3 +294,34 @@ fn an_item_of_another_namespace_leaves_an_imported_upper_case_pattern_a_use() {
     // leaves the imported `const` in the pattern.
     assert_eq!(found, vec![one("LIMIT", 6), one("SIZE", 7), one("LIMIT", 8), one("SIZE", 8)]);
 }
+
+#[test]
+fn an_item_written_in_a_macro_call_is_used_past_its_declaration() {
+    let found = uses(concat!(
+        "self_cell::self_cell!(\n",
+        "    pub(crate) struct Opened {\n",
+        "        owner: Vec<u8>,\n",
+        "        #[covariant]\n",
+        "        dependent: Borrowed,\n",
+        "    }\n",
+        ");\n",
+        "impl Opened {\n",
+        "    fn open() -> Opened { todo!() }\n",
+        "}\n",
+        "thread_local! { static SCRATCH: u32 = 0; }\n",
+        "fn read() -> u32 { SCRATCH.with(|held| *held) }\n",
+    ));
+    // The name in the call is the declaration, as it is outside one.
+    assert_eq!(found, vec![one("Opened", 8), one("Opened", 9), one("SCRATCH", 12)]);
+}
+
+#[test]
+fn a_use_written_in_a_macro_call_binds_its_name_past_the_call() {
+    let found = uses(concat!(
+        "cfg_rt! {\n",
+        "    use crate::task::Handle;\n",
+        "}\n",
+        "fn spawn() -> Handle { Handle::new() }\n",
+    ));
+    assert_eq!(found, vec![one("Handle", 4)]);
+}
