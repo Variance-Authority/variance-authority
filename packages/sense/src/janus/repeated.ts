@@ -59,6 +59,8 @@ export interface Repeating {
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
   /** Once `judged` has settled, the breaks a run went quiet under that no pass judged, each of which a run of its own must judge. */
   hung(): ReadonlySet<number>;
+  /** Once `judged` has settled, each break's tests named to `judged` that said nothing under it. */
+  unsaid(): readonly (readonly string[])[];
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
@@ -91,6 +93,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let stopped = false;
   const hanging = new Set<number>();
   let seamed: boolean | undefined;
+  let unsaidOf: (id: number) => string[] = () => [];
   return {
     idle: (milliseconds) => {
       idleFor = milliseconds;
@@ -102,10 +105,12 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     },
     hung: () => hanging,
     seamed: () => seamed,
+    unsaid: () => breaks.map((_, id) => unsaidOf(id)),
     judged: async (tests) => {
       // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
       const ends: Map<string, RepeatedEnd>[] = breaks.map(() => new Map());
       const unsaid = (id: number): string[] => breaks[id]!.tests.filter((name) => tests.has(name) && !ends[id]!.has(name));
+      unsaidOf = unsaid;
       const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[], ids: readonly number[]): void =>
         said.forEach((each, own) => each?.forEach((end, name) => ends[ids[own]!]!.set(name, end)));
       let passed = breaks.map((_, id) => id);
@@ -128,7 +133,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
 }
 
 /** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet was repeating. */
-function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
