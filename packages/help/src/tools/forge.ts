@@ -178,6 +178,9 @@ function storesTokenFor(host: string, root: string): boolean {
   return 'out' in forHost && 'out' in fallback && forHost.out.trim() !== '' && forHost.out.trim() !== fallback.out.trim();
 }
 
+/** The host `glab` names as its own, as a remote's host is spelled: `GITLAB_HOST` may be a URL, `https://gitlab.corp/`. */
+const hostNamed = (said: string): string => said.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').replace(/\/+$/u, '').toLowerCase();
+
 /**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
  * unless set, or `GITLAB_HOST`) and every host it stores a token of its own
@@ -191,7 +194,7 @@ const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && !storesTokenFor(remote.host, root)) {
+    if (!('out' in own && hostNamed(own.out) === remote.host.toLowerCase()) && !storesTokenFor(remote.host, root)) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);

@@ -45,10 +45,10 @@ describe('variance ask concurrent, with merge requests', () => {
     expect(asks).not.toContain('auth status');
   });
 
-  it('reads the merge requests of the host `GITLAB_HOST` names, with a token from the environment alone', async () => {
+  it.each(['gitlab.example', 'https://gitlab.example/', 'HTTP://GitLab.example'])('reads the merge requests of the host `GITLAB_HOST` names as %s, with a token from the environment alone', async (named) => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    vi.stubEnv('GITLAB_HOST', 'gitlab.example');
+    vi.stubEnv('GITLAB_HOST', named);
     vi.stubEnv('GITLAB_TOKEN', 'glpat_env');
     mergeRequests('nowhere.example', [{ iid: 4, sha: 'f'.repeat(40), source_branch: 'theirs', target_branch: 'main', paths: ['src/a.ts'] }]);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
