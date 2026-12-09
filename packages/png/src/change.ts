@@ -106,6 +106,10 @@ export function changeImages(
       spacingRow(was, y, span.from - 1, span.to),
     );
   const removed = (rows?.removed ?? []).filter((span) => !spaced(span));
+  // The top of a band drawn as a redesign is no removal, whatever stands beside it.
+  const deleted = removed.filter(
+    (span) => !rows!.rewritten.some((band) => band.before.from === span.from && band.after.from === span.at),
+  );
   const { width, height } = difference;
   // A gap that only grew or shrank is cut out too, after every change: it is
   // what moved the rows below it, and without it they move for no reason.
@@ -134,7 +138,7 @@ export function changeImages(
   const panel = Math.max(...planned.map(({ columns: [left, right] }) => right - left));
   const cuts = planned.map(({ sheet, ink, columns }) => {
     const [left, right] = widened(columns, panel, width, ink);
-    const marks = marksFor(sheet, changed, removed, was, now, width, left, right);
+    const marks = marksFor(sheet, changed, deleted, was, now, width, left, right);
     return drawWindow(
       was,
       now,

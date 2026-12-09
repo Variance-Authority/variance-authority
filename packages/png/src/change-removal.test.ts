@@ -86,6 +86,16 @@ describe('the picture of a block replaced in place', () => {
     for (const y of [10, 100]) expect([dark(sheet.before(30, y)), red(sheet.after(30, y))]).toEqual([true, true]);
   });
 
+  it('marks none of a band more than twice the height of the new one as removed', () => {
+    // The old band's 80 black rows and 20 grey and white ones, beside the new
+    // band's 20 and then filler: a redesign, so none of it is outlined or washed
+    // in the colour of a removal.
+    const sheet = replaced(80, 20);
+    const removal = washed(BLACK, 'before');
+
+    for (const y of [40, 80]) expect(sheet.before(5, y)).not.toBe(removal);
+  });
+
   it('sets a band redesigned taller level with the top of the old one, and filler under the old', () => {
     const sheet = replaced(30, 20, true);
 
