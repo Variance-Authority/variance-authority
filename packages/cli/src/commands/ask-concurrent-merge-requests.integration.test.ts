@@ -85,7 +85,7 @@ describe('variance ask concurrent, with merge requests', () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
-    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
 
@@ -120,7 +120,7 @@ describe('variance ask concurrent, with merge requests', () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     const nodes = [{ iid: '4', diffHeadSha: null, sourceBranch: 'theirs', targetBranch: 'main', sourceProjectId: 1, targetProjectId: 1, diffStats: null, diffStatsSummary: null }];
-    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
+    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api graphql "*) echo '${JSON.stringify({ data: { project: { mergeRequests: { nodes } } } })}' ;; *) exit 1 ;; esac`);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
@@ -135,7 +135,7 @@ describe('variance ask concurrent, with merge requests', () => {
   ])('names the merge requests as not read, and not the mainline, when `glab api` answers with %s', async (_, answer, said) => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api graphql "*) echo '${JSON.stringify(answer)}' ;; *) exit 1 ;; esac`);
+    glab(`case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api graphql "*) echo '${JSON.stringify(answer)}' ;; *) exit 1 ;; esac`);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
@@ -146,7 +146,7 @@ describe('variance ask concurrent, with merge requests', () => {
   it('names the merge requests as not read when `glab api` finds no such project', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api "*) echo \'{"data":{"project":null}}\' ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api "*) echo \'{"data":{"project":null}}\' ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');
@@ -155,7 +155,7 @@ describe('variance ask concurrent, with merge requests', () => {
   it('names the merge requests as not read when `glab api` answers with something that is not its JSON', async () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
-    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "api "*) echo "<html>502 Bad Gateway</html>" ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api "*) echo "<html>502 Bad Gateway</html>" ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('Open merge requests were not read: `glab api` answered without the open merge requests of acme/app.');

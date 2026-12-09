@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asked, edit, gh, git, glab, home, primary, pullRequests, worktree } from './ask-concurrent.fixture.js';
+import { asked, edit, gh, git, glab, glabRootToken, home, primary, pullRequests, worktree } from './ask-concurrent.fixture.js';
 
 /** Which forge's CLI `variance ask concurrent` asks for the open proposals of the mainline's remote, and what it says when none is asked or none owns the host. */
 
@@ -64,7 +64,7 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` holds no login for it; `glab` holds no login for it and does not name it as its host).');
   });
 
   it('names the host and says its open proposals are not read when `gh` holds no login and `glab` does not own it, and that nothing failed', async () => {
@@ -75,7 +75,7 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('failed');
-    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`gh` holds no login for it; `glab` holds no login for it and does not name it as its host).');
   });
 
   it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
@@ -101,6 +101,29 @@ describe('variance ask concurrent, choosing the forge', () => {
     const out = await asked(mine);
     expect(out).not.toContain('pull request #9');
     expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
+  });
+
+  it('does not let `glab` own github.com by its root token, and names the host as read by no CLI here when `gh` holds no login for it', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    gh('exit 1');
+    glabRootToken();
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('Open proposals on github.com are not read: no CLI here reads that host');
+    expect(readFileSync(join(home, 'glab-asked'), 'utf8')).not.toContain('api graphql');
+  });
+
+  it('asks `gh` first on a GitHub host it owns, and never `glab`', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    glabRootToken();
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('pull request #9 (theirs)');
+    expect(existsSync(join(home, 'glab-asked'))).toBe(false);
   });
 
   it.each(['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'])('reads the pull requests of a GitHub mainline through `gh`, though `%s` gives `glab` a token for any host', async (variable) => {
@@ -213,6 +236,6 @@ describe('variance ask concurrent, choosing the forge', () => {
 
     const out = await asked(mine);
     expect(out).not.toContain('pull requests');
-    expect(out).toContain(`Open proposals on ${host} are not read: no CLI here reads that host (\`glab\` is not installed; \`gh\` is not installed).`);
+    expect(out).toContain(`Open proposals on ${host} are not read: no CLI here reads that host (\`gh\` is not installed; \`glab\` is not installed).`);
   });
 });

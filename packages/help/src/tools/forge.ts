@@ -64,9 +64,8 @@ const exit = (failed: { readonly status?: number } | { readonly missing: true })
 
 /**
  * Whether `cli` holds a token, read offline by `args`: a command that prints
- * the token it holds and prints nothing, or fails, when it holds none —
- * `gh auth token` exits 1, `glab config get token` exits 0 with nothing. The
- * token is only tested for being there: it is neither kept, returned nor
+ * the token it holds and fails when it holds none, as `gh auth token` does.
+ * The token is only tested for being there: it is neither kept, returned nor
  * printed. `missing` when the CLI is not installed. It runs without
  * `variables`, the ones `cli` reads a token from, so what it answers is the
  * token it stores; with none left out, a token from the environment counts.
@@ -164,20 +163,35 @@ function isMergeRequestNode(value: unknown): value is MergeRequestNode {
 const GITLAB_TOKEN_VARIABLES = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'];
 
 /**
+ * Whether `glab` stores a token for `host` itself. Asked for a host's token,
+ * `glab config get token --host` falls back to the repository's
+ * `.git/glab-cli/config.yml` and then to the config's root `token`, which
+ * `glab config get token` with no host answers alone; glab lists no command
+ * for its `hosts` keys. So a host owns a token only when its answer reads and
+ * differs from that fallback, and a root token never sends a GitLab's token to
+ * github.com. Both are read offline, without the variables it reads a token from.
+ */
+function storesTokenFor(host: string, root: string): boolean {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GITLAB_TOKEN_VARIABLES.includes(name)));
+  const forHost = ran('glab', ['config', 'get', 'token', '--host', host], root, env);
+  const fallback = ran('glab', ['config', 'get', 'token'], root, env);
+  return 'out' in forHost && 'out' in fallback && forHost.out.trim() !== '' && forHost.out.trim() !== fallback.out.trim();
+}
+
+/**
  * `glab` owns the host it names as its own (`glab config get host`, gitlab.com
- * unless set, or `GITLAB_HOST`) and every host it stores a token for outside
- * its environment, both read offline, so a token the forge refuses or a
- * network that fails is `glab api` failing, not a host `glab` holds no login
- * for. It reads the open merge requests of the mainline's remote and their
- * paths in one GraphQL query, with its whole environment. A merge request
- * whose diff stats name fewer paths than it changes files, or that GitLab
- * could not count, is cut.
+ * unless set, or `GITLAB_HOST`) and every host it stores a token of its own
+ * for, both read offline, so a token the forge refuses or a network that
+ * fails is `glab api` failing, not a host `glab` holds no login for. It reads
+ * the open merge requests of the mainline's remote and their paths in one
+ * GraphQL query, with its whole environment. A merge request whose diff stats
+ * name fewer paths than it changes files, or that GitLab could not count, is cut.
  */
 const gitlab: Adapter = {
   read: (root, remote) => {
     const own = ran('glab', ['config', 'get', 'host'], root);
     if ('missing' in own) return { kind: 'declined', why: '`glab` is not installed' };
-    if (!('out' in own && own.out.trim() === remote.host) && holdsToken('glab', ['config', 'get', 'token', '--host', remote.host], root, GITLAB_TOKEN_VARIABLES) !== true) {
+    if (!('out' in own && own.out.trim() === remote.host) && !storesTokenFor(remote.host, root)) {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
@@ -213,8 +227,8 @@ const gitlab: Adapter = {
   },
 };
 
-/** Each CLI is asked whether it owns the host before it reads, so the order decides only which reason comes first. */
-const ADAPTERS: readonly Adapter[] = [gitlab, github];
+/** Each CLI is asked whether it owns the host before it reads: `gh` first, so a GitHub checkout never runs `glab`. */
+const ADAPTERS: readonly Adapter[] = [github, gitlab];
 
 /**
  * The host of a remote URL as git reads it, and the project path after it: a

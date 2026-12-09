@@ -70,10 +70,28 @@ export function mergeRequests(host: string, requests: readonly { readonly iid: n
     `echo "$*" >> '${join(home, 'glab-asked')}'`,
     'case "$*" in',
     `  "config get token --host ${host}") echo glpat_stub ;;`,
-    '  "config get token "*) ;;',
+    '  "config get token"|"config get token "*) ;;',
     '  "auth "*) exit 1 ;;',
     '  "config get host") echo "${GITLAB_HOST:-gitlab.com}" ;;',
     `  "api graphql "*) cat '${join(home, 'mrs.json')}' ;;`,
+    '  *) exit 1 ;;',
+    'esac',
+  ].join('\n'));
+}
+
+/**
+ * A `glab` whose config holds a root `token` and no host's own, naming
+ * gitlab.com as its host: asked for the token of any host it falls back to the
+ * root one, as glab's `GetWithSource` does, and its GraphQL API answers with no
+ * merge request. Every call's arguments are appended to `glab-asked` in the home.
+ */
+export function glabRootToken(): void {
+  glab([
+    `echo "$*" >> '${join(home, 'glab-asked')}'`,
+    'case "$*" in',
+    '  "config get token"|"config get token --host "*) echo glpat_root ;;',
+    '  "config get host") echo gitlab.com ;;',
+    `  "api graphql "*) echo '{"data":{"project":{"mergeRequests":{"nodes":[]}}}}' ;;`,
     '  *) exit 1 ;;',
     'esac',
   ].join('\n'));
