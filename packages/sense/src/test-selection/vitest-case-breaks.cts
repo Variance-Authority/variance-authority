@@ -20,6 +20,26 @@ const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
 
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
+/** The timers Vitest keeps from before a test can fake the clock, and sets its limit on each test function with. */
+interface RunnerTimers {
+  setTimeout: (...args: never[]) => unknown;
+  clearTimeout: (timer: never) => void;
+}
+
+/** Vitest's timers, kept under a symbol of its own that it exports nowhere, or undefined before it keeps them. */
+function runnerTimers(): RunnerTimers | undefined {
+  const key = Object.getOwnPropertySymbols(globalThis).find((symbol) => symbol.description === 'vitest:SAFE_TIMERS');
+  return key === undefined ? undefined : (globalThis as unknown as Record<symbol, RunnerTimers | undefined>)[key];
+}
+
+/** The runner's limit on one attempt: how long it is, and, once its timer is seen, how to end it now as if it had fired. */
+interface Limit {
+  readonly ms: number;
+  end?: () => void;
+}
+
+const watched = new WeakSet<RunnerTimers>();
+
 /** A test as the runner hands it here: only what is read. */
 interface Task {
   readonly type?: string;
@@ -46,7 +66,7 @@ interface Planned {
   cleanFailed?: boolean;
   /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
   took?: number;
-  /** A break attempt stopped here, until it settles: the runner's own limit on it is still armed, and would fail whichever attempt of the test runs when it fires. */
+  /** A break attempt stopped here, until it settles: the runner's own limit on it fails whichever attempt of the test runs when it fires, or when the stopped attempt settles past it. */
   stopped?: PromiseLike<unknown>;
   /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
   held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
@@ -103,9 +123,37 @@ function hooksOf(board: Board) {
     if (own.held !== undefined) write(own.held);
     delete own.held;
   };
+  // The limit of the attempt whose test function is being called now, which the runner sets as the call starts.
+  let calling: Limit | undefined;
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
+    /**
+     * Before a file collects, which is when Vitest 4.1 reads its timers as it
+     * wraps each test function in its limit, and 5.1 as each call starts: see
+     * the timer each limit is set with, so a stopped attempt's limit can be
+     * ended at once rather than waited out. The timers are kept where Vitest
+     * 4.1 and 5.1 keep them; where they are not found, a stopped attempt's
+     * limit is waited out.
+     */
+    collecting(): void {
+      const timers = runnerTimers();
+      if (timers === undefined || watched.has(timers)) return;
+      watched.add(timers);
+      const set = timers.setTimeout;
+      timers.setTimeout = function (this: unknown, ...args: never[]) {
+        const timer = set.apply(this, args);
+        // The first timer of the limit's length set as the call starts is the limit's own: the runner sets it before the test function runs.
+        const [fire, ms] = args as unknown as [unknown, unknown];
+        if (calling !== undefined && calling.end === undefined && ms === calling.ms && typeof fire === 'function') {
+          calling.end = () => {
+            timers.clearTimeout(timer as never);
+            fire();
+          };
+        }
+        return timer;
+      };
+    },
     /**
      * Give each planned case a repeat per break and one to close on, and say
      * how many there are. A concurrent case is declined, and so is one in a
@@ -179,8 +227,10 @@ function hooksOf(board: Board) {
      * that time gives, as hung. A case repeated in place has loaded already, so
      * its own time is what an attempt of it costs, not a whole run's. Code that
      * never yields cannot be stopped from here, and is left to the run's deadline.
-     * The next attempt of a stopped test waits for the runner's own limit on it
-     * to fire, which would otherwise fail that next attempt.
+     * The runner's own limit on a stopped attempt would fail whichever attempt
+     * runs when it fires, so the next attempt waits until the stopped one
+     * settles: the limit is ended as the attempt stops, so the wait is over at
+     * once, and where the seam did not see it, the wait lasts until it fires.
      */
     within(test: Task, run: () => unknown): unknown {
       const own = planned.get(test);
@@ -201,25 +251,35 @@ function hooksOf(board: Board) {
         return ran;
       }
       if (attempt.kind !== 'break') return run();
-      const ran = owner.run(attempt, run);
+      const limit: Limit = { ms: test.timeout ?? 0 };
+      // The runner sets no limit on a test function whose timeout is zero or unbounded.
+      if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY) calling = limit;
+      let ran: unknown;
+      try {
+        ran = owner.run(attempt, run);
+      } finally {
+        calling = undefined;
+      }
       if (own.took === undefined) return ran;
       if (!thenable(ran)) return ran;
       const after = seam.deadlineAfter(plan.deadline, own.took);
       return new Promise((resolve, reject) => {
         const timer = clock.setTimeout(() => {
           attempt.hung = true;
-          // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
-          const limit = test.timeout ?? 0;
-          if (limit > 0 && limit < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+          // Ended now, the runner's limit on the stopped attempt aborts the test's signal, shared by every attempt, before the next one starts: firing later, it would fail the attempt running then. An attempt that would have settled before its limit now leaves the signal aborted too.
+          if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+            const waits = limit.end === undefined && limit.ms > after;
             const settled = (): void => {
               delete own.stopped;
               // The wait is over whichever attempt waited on it, the closing clean one too, which says no begin.
-              if (limit > after) write({ name: own.name, waits: 0 });
+              if (waits) write({ name: own.name, waits: 0 });
               release(own);
             };
             own.stopped = Promise.resolve(ran).then(settled, settled);
+            // Aborted, the signal settles the stopped attempt.
+            limit.end?.();
             // The limit started with the attempt: until it fires the run writes nothing, and says so, so a run waiting it out is not read as quiet.
-            if (limit > after) write({ name: own.name, waits: limit - after });
+            if (waits) write({ name: own.name, waits: limit.ms - after });
           }
           reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
         }, after);

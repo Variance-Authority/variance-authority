@@ -327,6 +327,12 @@ const hookAt = (kind, depth, args) => {
 
 ${vitestCutSource(runner.cut)}
 export default class extends VitestTestRunner {
+  // Before the file's tests are wrapped in the runner's limit, so a stopped attempt's limit is cleared rather than waited out.
+  async onCollectStart(file) {
+    breaks?.collecting();
+    await super.onCollectStart?.(file);
+  }
+
   async onCollected(files) {
     await super.onCollected?.(files);
     const skipped = [];
