@@ -325,9 +325,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
     const unsaidIn = repeating.unsaid();
-    const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
-    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
-    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
+    const [alone, seamed] = [repeating.alone(), repeating.seamed()];
+    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a shared run hung or exited under gets its own.
+    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || alone.has(at);
     // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
     const concluded = toRun.map(({ plan: { row }, id }, at) => {
       const ends = inRun[at];
@@ -340,7 +340,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     });
     const apart = toRun.filter(({ plan: { row }, id }, at) => {
       if (concluded[at]) return false;
-      if (row.site !== undefined && !hanging.has(at)) {
+      if (row.site !== undefined && !alone.has(at)) {
         // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
         if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
         // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
