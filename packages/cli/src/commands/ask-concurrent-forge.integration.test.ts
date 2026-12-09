@@ -26,12 +26,9 @@ describe('variance ask concurrent, choosing the forge', () => {
     expect(existsSync(asks)).toBe(false);
   });
 
-  it.each([
-    ['is a local repository, though another remote is on GitHub', (): string => join(home, 'origin.git'), true],
-    ['has a URL that does not parse', (): string => 'https://[acme/app.git', false],
-  ])('says there are no open proposals to read, and asks no forge, when the mainline\'s remote %s', async (_, url, second) => {
-    const root = primary(url());
-    if (second) git(['remote', 'add', 'github', 'https://github.com/acme/app.git'], root);
+  it('says there are no open proposals to read, and asks no forge, when the mainline\'s remote is a local repository, though another remote is on GitHub', async () => {
+    const root = primary(join(home, 'origin.git'));
+    git(['remote', 'add', 'github', 'https://github.com/acme/app.git'], root);
     const mine = worktree(root, 'mine');
     pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
@@ -39,6 +36,31 @@ describe('variance ask concurrent, choosing the forge', () => {
     const out = await asked(mine);
     expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
     expect(out).not.toContain('pull request #9');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('says there are no open proposals to read, and asks no forge, when the mainline\'s remote is a Windows drive path', async () => {
+    const root = primary('C:/repos/app');
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('No open proposals to read: ');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it.each([
+    ['is reached through a remote helper', 'ext::ssh -p 2222 forge.example %S app'],
+    ['has a URL that does not parse', 'https://[acme/app.git'],
+  ])('names the open proposals as not read, and asks no forge, when the mainline\'s remote %s', async (_, url) => {
+    const root = primary(url);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('Open proposals were not read: no host could be read from the URL of the remote `origin`.');
+    expect(out).not.toContain('No open proposals to read');
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 

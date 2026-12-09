@@ -53,13 +53,14 @@ export interface Concurrent extends UnmergedChanges {
 
 /**
  * The open proposals of the remote `remote` on its forge, read by the adapter
- * whose CLI owns its host. No CLI is asked when that remote names no host, or
- * this clone has none by that name: another remote's proposals are not the
- * mainline's.
+ * whose CLI owns its host. No CLI is asked when that remote is on this
+ * machine, names no host that can be read, or is none of this clone's: another
+ * remote's proposals are not the mainline's.
  */
 export function openProposals(root: string, remote: string): ReturnType<typeof proposalsOn> | { readonly kind: 'none' | 'unasked'; readonly why: string } {
   const at = mainlineRemote(root, remote);
   if (at === 'missing') return { kind: 'unasked', why: `this clone has no remote named \`${remote}\`` };
+  if (at === 'unknown') return { kind: 'unasked', why: `no host could be read from the URL of the remote \`${remote}\`` };
   return at === 'local' ? { kind: 'none', why: 'the mainline is on no remote whose URL names a host' } : proposalsOn(root, at);
 }
 

@@ -234,38 +234,56 @@ const gitlab: Adapter = {
 const ADAPTERS: readonly Adapter[] = [github, gitlab];
 
 /**
- * The host of a remote URL as git reads it, and the project path after it: a
- * `scheme://` URL other than `file://`, or the scp-like `[user@]host:path`,
- * whose colon comes before any slash. A path and a `file://` URL name no host.
- * An HTTP(S) URL's port is part of the host a forge's CLI knows it by; an SSH
- * port is not.
+ * Where a remote URL points, as git reads it: a host and the project path
+ * after it, from a `scheme://` URL other than `file://` or the scp-like
+ * `[user@]host:path`, whose colon comes before any slash, the host without
+ * case; `local` for a path, a Windows drive path or a `file://` URL; and
+ * `unknown` for a remote helper's `<transport>::<address>` or a URL that does
+ * not parse. An HTTP(S) URL's port is part of the host a forge's CLI knows it
+ * by; an SSH port, scp-like `[host:port]:path` included, is not.
  */
-export function remoteOf(url: string): Remote | undefined {
-  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
+export function remoteAt(url: string): Remote | 'local' | 'unknown' {
   const path = (rest: string): string => rest.replace(/^\/+/u, '').replace(/\/+$/u, '').replace(/\.git$/u, '');
+  if (/^[a-z][a-z0-9+.-]*::/iu.test(url)) return 'unknown';
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//iu.exec(url);
   if (scheme !== null) {
-    if (scheme[1]?.toLowerCase() === 'file') return undefined;
+    if (scheme[1]?.toLowerCase() === 'file') return 'local';
     try {
       const parsed = new URL(url);
       const host = /^https?:$/u.test(parsed.protocol) ? parsed.host : parsed.hostname;
-      return parsed.hostname === '' ? undefined : { host, path: path(decodeURIComponent(parsed.pathname)) };
+      return parsed.hostname === '' ? 'unknown' : { host, path: path(decodeURIComponent(parsed.pathname)) };
     } catch {
-      return undefined;
+      return 'unknown';
     }
+  }
+  if (/^[a-z]:[\\/]/iu.test(url)) return 'local';
+  // `[user@]host`, or a bracketed `[user@]host:port` or IPv6 address, before the colon that starts the path.
+  const bracketed = /^(?:[^@/[\]]*@)?\[(?:[^@/[\]]*@)?([^/[\]]+)\]:(.*)$/u.exec(url);
+  if (bracketed !== null) {
+    const inner = bracketed[1] ?? '';
+    const host = inner.split(':').length === 2 ? inner.slice(0, inner.indexOf(':')) : `[${inner}]`;
+    return host === '' ? 'unknown' : { host: host.toLowerCase(), path: path(bracketed[2] ?? '') };
   }
   const colon = url.indexOf(':');
   const slash = url.indexOf('/');
-  if (colon <= 0 || (slash !== -1 && slash < colon)) return undefined;
-  return { host: url.slice(url.lastIndexOf('@', colon) + 1, colon), path: path(url.slice(colon + 1)) };
+  if (colon === -1 || (slash !== -1 && slash < colon)) return 'local';
+  const host = url.slice(url.lastIndexOf('@', colon) + 1, colon);
+  return host === '' || /[[\]]/u.test(host) ? 'unknown' : { host: host.toLowerCase(), path: path(url.slice(colon + 1)) };
+}
+
+/** The host and project path of a remote URL, as {@link remoteAt} reads it, or none when it names no host. */
+export function remoteOf(url: string): Remote | undefined {
+  const at = remoteAt(url);
+  return typeof at === 'string' ? undefined : at;
 }
 
 /**
- * The host and path of the fetch URL of the remote `name`, or of its push URL
- * when the fetch URL names no host; `local` when neither does, as when both
- * are paths on this machine; `missing` when this clone has no remote by that
- * name. The caller names the remote: it settled which one the mainline is on.
+ * Where the remote `name` points, as {@link remoteAt} reads its fetch URL, or
+ * its push URL when the fetch URL names no host: `local` only when both are on
+ * this machine; `missing` when this clone has no remote by that name. The
+ * caller names the remote: it settled which one the mainline is on.
  */
-export function mainlineRemote(root: string, name: string): Remote | 'local' | 'missing' {
+export function mainlineRemote(root: string, name: string): ReturnType<typeof remoteAt> | 'missing' {
   const url = (...push: readonly string[]): string => execFileSync('git', ['remote', 'get-url', ...push, name], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   let fetched: string;
   try {
@@ -273,7 +291,10 @@ export function mainlineRemote(root: string, name: string): Remote | 'local' | '
   } catch {
     return 'missing';
   }
-  return remoteOf(fetched) ?? remoteOf(url('--push')) ?? 'local';
+  const fetch = remoteAt(fetched);
+  if (typeof fetch !== 'string') return fetch;
+  const push = remoteAt(url('--push'));
+  return typeof push !== 'string' || push === 'unknown' ? push : fetch;
 }
 
 /** The proposals of the first adapter that owns the host of `remote`, or, when none does, each adapter's reason. */
