@@ -5,7 +5,7 @@ import { checkoutPath } from '../checkout-path.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
 import { enteredRegions, type ExtremeRefusal } from './extreme.js';
 
-/** An asked test and the regions it entered. */
+/** An asked test, the regions it entered, and the files its recording probes. */
 export type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
 
 /**

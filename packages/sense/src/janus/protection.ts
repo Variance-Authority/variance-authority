@@ -20,7 +20,6 @@ import type { StdioOptions } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
@@ -28,7 +27,9 @@ import caseBreaks from '../test-selection/case-breaks.cjs';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests } from './asked-tests.js';
-import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
+import { canaryOf } from './canary.js';
+import type { Block } from '../instrument/index.js';
+import { switchedText, type BreakOperator } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
 import { keepVerdicts, keptVerdicts } from './kept.js';
@@ -68,7 +69,7 @@ export interface Protection {
   readonly canary?: string;
   /** How many more breaks of the regions the asked tests entered there were once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
-  /** How many fine breaks were not tried because the runner has no seam to repeat a case in place, the only run a fine break gets: counted, not listed. */
+  /** How many fine breaks were not tried because the runner has no seam to repeat a case in place, where a run of its own cannot tell one a test passed from one it never reached: counted, not listed. */
   readonly unrepeated: number;
   /** How many breaks were judged in the shared runs that repeat each case per break. */
   readonly repeated: number;
@@ -98,9 +99,6 @@ export interface ProtectionAsk {
   readonly policy: ExtremePolicy;
 }
 
-/** What the canary appends to a file: a throw as it loads, which any test that imports the file fails on. */
-const CANARY = "throw new Error('variance proves: canary');";
-
 /** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. The runs that repeat cases are split as wide. */
 const CONCURRENCY = 4;
 
@@ -125,7 +123,7 @@ interface Plan {
   readonly identity: NonNullable<Entering['identity']>;
   readonly text: string;
   /** The span the break is made in, for its switch. */
-  readonly block: BrokenSpan;
+  readonly block: Block;
   readonly at: { readonly line: number; readonly endLine: number; readonly apart: ReadonlySet<string> };
 }
 
@@ -136,8 +134,7 @@ interface Plan {
  * it or the file; when it holds no region they entered; and, with a region left
  * to break, when the configuration names a cache root the runs would record
  * into, on Windows, when the command cannot start, when no asked test ends with
- * nothing broken, and when a test still passes with a file it entered made to
- * throw as it loads.
+ * nothing broken.
  */
 export async function protectionOf({ root, file: asking, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
@@ -151,6 +148,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)));
   if ('refused' in asked) return asked;
   const { left } = asked;
+  // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
+  const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
+  const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
   const tests = asked.tests.length + left.length;
   const entering = new Map<string, Entering>();
   for (const { test, regions } of asked.tests) {
@@ -283,7 +283,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), policy, CONCURRENCY);
+    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
     const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
     if ('refused' in unbroken) return unbroken;
@@ -298,43 +298,51 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
     const unsaidIn = repeating.unsaid();
-    const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
-    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
-    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
+    const [alone, seamed] = [repeating.alone(), repeating.seamed()];
+    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
+    const stalled = new Set(toRun.filter((_, at) => alone.has(at)).map(({ id }) => id));
+    const own = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site === undefined || stalled.has(id);
     // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
-    const concluded = toRun.map(({ plan: { row }, id }, at) => {
+    const concluded = toRun.map((item, at) => {
+      const { plan: { row }, id } = item;
       const ends = inRun[at];
       if (ends === undefined) return false;
       const unsaid = unsaidIn[at]!;
-      if (unsaid.length > 0 && own(row, at)) return false;
+      if (unsaid.length > 0 && own(item)) return false;
       conclude(id, row, [...ends, ...unsaid.map((each): [string, RepeatedEnd] => [each, { verdict: 'unjudged' }])]);
       repeated += 1;
       return true;
     });
-    const apart = toRun.filter(({ plan: { row }, id }, at) => {
+    const apart = toRun.filter((item, at) => {
+      const { plan: { row }, id } = item;
       if (concluded[at]) return false;
-      if (row.site !== undefined && !hanging.has(at)) {
-        // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
-        if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
-        // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
-        else if (seamed !== false) answered.set(row, said(row, ...keptOf(id), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
-        else unrepeated += 1;
+      if (own(item)) return true;
+      // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
+      if (![...reuse.needed[id]!].some((each) => judged.has(each))) {
+        conclude(id, row, []);
+        return false;
       }
-      return own(row, at);
+      // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
+      if (seamed === false) {
+        unrepeated += 1;
+        return false;
+      }
+      return true;
     });
+    // A region's break and a fine break a shared run hung or exited under take the runs of their own first: a fine break the shared runs left unjudged takes those left, and `limit` bounds the runs all of them cost.
+    apart.sort((one, other) => Number(own(other)) - Number(own(one)));
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
     if (planned.length > 0) {
-      const vouched = await canaryOf(ran, root, file, planned, judged, deadline, policy);
-      if (typeof vouched === 'object') return vouched;
-      canary = vouched;
+      canary = await canaryOf(ran, root, file, planned, judged, deadline, policy);
     }
-    const settle = async ({ plan: { row, cut, identity, text, at }, id }: (typeof toRun)[number]): Promise<void> => {
+    const settle = async (item: (typeof toRun)[number]): Promise<void> => {
+      const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
-      // A fine break's text is made only for the run of its own a hang gives it: its switch, on.
+      // A fine break's text is made only for its run of its own: its switch, on.
       const broken = row.site === undefined ? text : switchedText(cut.path, cut.source, [{ span: row.site, operator: row.operator!, on: 'true' }]).text;
       const { served, cache } = await ran({ [cut.path]: broken }, deadline);
       if (served === undefined) return unread('the command could not be started');
@@ -344,7 +352,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
-          const verdict = policy.verdict(end);
+          // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
+          const verdict = judging.verdict({ ...end, unseen: !own(item) });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
@@ -367,44 +376,6 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);
-}
-
-/**
- * What the canary says: the file the most judged tests entered is made to
- * throw as it loads, and a run where one of them survives that, by the
- * policy's verdict, refuses every break, since that test or its runner keeps a failure
- * from its record. A canary that could not start, no process read, or one
- * still running at its deadline, or whose run left no record of a test's end,
- * says nothing either way: the breaks run, and why it said nothing is returned
- * for the answer to name. Undefined when it vouched for the record: every
- * test it judged stopped.
- */
-async function canaryOf(ran: ReturnType<typeof runIn>, root: string, file: string, planned: readonly Plan[], judged: ReadonlySet<string>, deadline: number, policy: ExtremePolicy): Promise<ExtremeRefusal | string | undefined> {
-  const entering = new Map<string, { cut: Cut; module: string; tests: Map<string, NativeJourneyCase> }>();
-  for (const { row: { each }, cut } of planned) {
-    const held = entering.get(cut.path) ?? { cut, module: each.region.file, tests: new Map() };
-    for (const [testName, test] of each.tests) if (judged.has(testName)) held.tests.set(testName, test);
-    entering.set(cut.path, held);
-  }
-  // Every judged test entered a planned break's file: the judged are drawn from the planned rows.
-  const chosen = [...entering.values()].sort((a, b) => b.tests.size - a.tests.size || codeUnitOrder(a.module, b.module))[0]!;
-  const { served, cache } = await ran({ [chosen.cut.path]: `${chosen.cut.source}\n${CANARY}\n` }, deadline);
-  try {
-    if (served === undefined) return 'the command could not be started';
-    if (served.late) return 'its run was still going at the deadline';
-    if (served.unread.length > 0) return `no process the command started read ${chosen.module}`;
-    // The canary is a break every judged test of the file entered: one that survives it keeps a failure from its record.
-    const said = [...chosen.tests].map(([testName, test]) => [testName, policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true })] as const);
-    const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
-    if (passed.length === 0) {
-      // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
-      const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
-      return silent.length === 0 ? undefined : `its run left no record of how ${silent.join('; ')} ended`;
-    }
-    return { refused: `with ${chosen.module} made to throw as it loads, ${passed.join('; ')} still ended without stopping, so a failure does not reach the record and no break can be judged: the test, its runner or the code it runs catches what the file throws; ask with a command whose tests fail when what they import throws` };
-  } finally {
-    await rm(cache, { recursive: true, force: true });
-  }
 }
 
 /** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */

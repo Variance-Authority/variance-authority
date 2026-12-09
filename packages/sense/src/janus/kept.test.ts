@@ -50,6 +50,12 @@ describe('kept verdicts', () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
   });
 
+  it('answer nothing to an ask whose policy gives a break another deadline, since a verdict judged under one allowance is not the other\'s', async () => {
+    const kept = await keptAfter(() => {});
+    const policy = { ...EXTREME, attempt: { ...EXTREME.attempt, floor: EXTREME.attempt.floor * 2 } };
+    expect([kept, (await keptVerdicts({ ...ask, policy }, ['t'])).verdict('k', 't')]).toEqual([{ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }, undefined]);
+  });
+
   it('still answer once a region the test did not enter changed', async () => {
     expect(await keptAfter((root) => writeFileSync(join(root, 'src/m.mjs'), SOURCE.replace('return 0;', 'return 1;')))).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
   });

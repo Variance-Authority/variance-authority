@@ -140,7 +140,7 @@ function readIn(coverage: TestCoverageView, ran: NativeTestRan, file: string): T
   const ranIn = new Map(identified(coverage, ran.modules).map(({ module, regions }) => [module, regions]));
   const instrumented = (at: number): boolean => coverage.moduleInstrumented.at(at) === 1;
   // Every module the run loaded with probes: its own region and what ran as it loaded are credited to no test, and any test of the file may read them.
-  for (const module of new Set(Array.from({ length: coverage.modulePath.length }, (_, at) => at).filter(instrumented).map((at) => coverage.string(coverage.modulePath.at(at))))) {
+  for (const module of probedIn(coverage)) {
     // Each text the record holds the module by: one that is not the checkout's alone leaves its regions to say whether it still holds.
     const digests = [...new Set(findModules(coverage, module).filter(instrumented).map((at) => coverage.string(coverage.moduleSource.at(at))))];
     const blocks = recordedBlocks(coverage, module);
@@ -160,15 +160,16 @@ function readIn(coverage: TestCoverageView, ran: NativeTestRan, file: string): T
 
 /**
  * The source regions each asked test entered in every suite that recorded it,
- * once each, fewest other tests first: one answer to a name, in the order
- * asked, every suite's recording read once for their regions.
+ * once each, fewest other tests first, and the modules that suite's recording
+ * probes: one answer to a name, in the order asked, every suite's recording
+ * read once for their regions.
  */
 export function enteredRegions(
   root: string,
   file: string,
   names: readonly (string | undefined)[],
   broken: ReadonlySet<string>,
-): ({ test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal)[] {
+): ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[] {
   const suites = eachTestRan(root, file, names);
   const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
   // Each suite's recording read for the tests it alone recorded.
@@ -177,9 +178,10 @@ export function enteredRegions(
       const { ran, recording } = suite;
       const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
       if (asked.length === 0) return [];
-      return askCoverageFile(recording, (coverage) =>
-        asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules, broken) }] as const),
-      );
+      return askCoverageFile(recording, (coverage) => {
+        const probed = [...probedIn(coverage)];
+        return asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules, broken), probed }] as const);
+      });
     }),
   );
   return names.map(
@@ -189,6 +191,11 @@ export function enteredRegions(
         ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' }
         : { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' }),
   );
+}
+
+/** Each module the recording loaded with probes, once: the files the record probes, whether a test entered them or not. */
+function probedIn(coverage: TestCoverageView): Set<string> {
+  return new Set(Array.from({ length: coverage.modulePath.length }, (_, at) => at).filter((at) => coverage.moduleInstrumented.at(at) === 1).map((at) => coverage.string(coverage.modulePath.at(at))));
 }
 
 /** The breakable regions one test entered in a recording, once each, fewest other tests first. */
@@ -259,6 +266,8 @@ export interface Cut {
   readonly source: string;
   /** Each row the cut makes at the file's own lines, beside the block it was made from and its {@link regionKey}. */
   readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly key: string }[];
+  /** Every block the cut made, by its ordinal, so a block's `owner` is read rather than rebuilt from overlapping spans. */
+  readonly blocks: ReadonlyMap<number, Block>;
 }
 
 export async function cutOf(root: string, file: string, mode: WalkMode): Promise<Cut | undefined> {
@@ -272,7 +281,7 @@ export async function cutOf(root: string, file: string, mode: WalkMode): Promise
     const block = blocks.get(row.ordinal);
     return block === undefined ? [] : [{ row, block, key: regionKey(row) }];
   });
-  return { path, source, rows };
+  return { path, source, rows, blocks };
 }
 
 /** One break of a region: the file's text with it made, or why it cannot be made. */

@@ -27,11 +27,16 @@ whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
-fine break gets no run of its own unless a shared run hung on it: it answers
-with the tests those runs judged and counts each they could not as not
-judged, one they judged no test of says so, and
-under a runner without the seam a line under the rows counts the fine breaks
-not tried. A run of its own serves every
+shared run that goes quiet under a break, or exits under it on its own as a worker
+out of memory does, leaves that break to a run of its own, and the breaks it
+had not reached go to another shared run; one stopped at its whole deadline
+does neither. A fine break those runs judged some of its tests in answers with
+those, and counts each other judged test as not judged; one they judged no
+test of says so. One they could not judge at all gets a run of its own after
+the regions' breaks. That run sees its function entered, not the break
+reached, so a test that passes there reads `not judged`, and only a stop gives
+a verdict. Under a runner without the seam a line under the rows counts the
+fine breaks not tried. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked
 tests must be safe to run in parallel from one directory: the run with nothing
 broken goes as wide, and a test that stops in only some of its copies is left
@@ -48,29 +53,34 @@ checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
 record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before the breaks that get a run of their
-own, one run serves the file the
-most of those tests entered with a throw added at its end, so it fails as it
-loads: when a test that entered it still passes, it or its runner keeps a
-failure from the record, and the ask is refused, since no break it survives
-could say anything. A canary run that could not start, that no process read, or
-that ran to its deadline says nothing, and the answer says so under its rows.
+own, one run serves every file a break is planned in with a throw first thing
+in the function around each region a break is planned in, or in the module
+where no function holds the region, so each test fails inside its own run. A test that still passes,
+because it expects a throw or the code it calls catches one, leaves the canary
+saying nothing: no survivor is vouched for, and every break is judged all the
+same. So does a canary run that could not start, whose files no process read, or that
+ran to its deadline, and the answer says so under its rows.
 
 ## What each row says
 
 Each row is one break of a region, named by the break: how many of the tests that entered it proved the break, and the names of those
 that survived it. Every region is broken, however its tests check: a test that
 judges by throwing, with no `expect` called, is judged by what each break
-makes it do, like any other, and proves it where it throws an `AssertionError`
-in the asked test file, as `node:assert` does.
+makes it do, like any other, and proves it where it throws on its own side,
+as `node:assert` does in the asked test file.
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Proven` is a test that failed at an assertion in the asked test file: an
-assertion read what the break changed. `Noticed by code` is a test that failed
-anywhere else, as the source crashing on what the break gave or an assertion in
-a helper: the break was felt, but no assertion of the file names it. `Failed
+the assertion. `Proven` is a test that failed on its own side, whatever its
+error is called: in the asked test file, in a helper the record does not
+probe, or in a library alone, as a property runner that throws a plain `Error`
+when its check fails. A check read what the break changed. `Noticed by code` is
+a test that failed in a file the record probes, as the source crashing on what
+the break gave, the asked file or one it hands its result to: the break was
+felt, but no check names it. A helper the record probes reads so too, since
+the record cannot tell it from source. `Failed
 with no error named` is a test that failed where its runner named no error,
 as a process exit or any failure under Jest and Playwright, which hand over
 none: nothing says what stopped it, so no row reads proven there. After each
@@ -81,12 +91,15 @@ apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
-judged` is a run that left no record of how the test ended. `Hung` is a break
-that kept the test going past its deadline, five times as long as with nothing
-broken and at least two seconds, so it was stopped after it read the broken
-file: neither a pass nor a failure. The deadline scales from the whole unbroken
-run, or, where the test repeats in a run its file's tests share, from its own
-attempt with nothing broken. `not broken` names why a region was left alone: its source
+judged` is a run that left no record of how the test ended, or a pass in a
+fine break's run of its own, which never shows the break reached. `Hung` is a break
+that kept the test going past its deadline, so it was stopped after it read
+the broken file: neither a pass nor a failure. Where the test repeats in a run
+its file's tests share, the deadline is three times its own attempt with
+nothing broken and at least a quarter of a second, so a test of one second may
+take two under a break but not five; in a run of its own, and for a break that
+never yields to the runner in a shared run, it is five times the whole unbroken
+run and at least two seconds. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a
