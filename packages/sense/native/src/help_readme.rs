@@ -12,6 +12,7 @@ use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::help_mention::{mention, Mention, Readme};
+use crate::publication_inputs::{self, Input, State};
 
 /// The READMEs above `files`, every directory from each file's own up to the
 /// root inclusive, each probed once: by the README path it is named by, `None`
@@ -19,6 +20,12 @@ use crate::help_mention::{mention, Mention, Readme};
 /// as the walk reads only the nearest; one of those that is there and does not
 /// read refuses the publish, naming it, as it refuses the walk.
 pub(crate) fn readmes<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> Result<HashMap<String, Option<Readme>>, String> {
+    readmes_with_inputs(root, files).map(|(held, _)| held)
+}
+
+/// `readmes`, with what was seen of each README: its kind where it was only
+/// looked for, its bytes where it was read, for a kept publication to check.
+pub(crate) fn readmes_with_inputs<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> Result<(HashMap<String, Option<Readme>>, Vec<Input>), String> {
     let files: Vec<&str> = files.collect();
     let mut asked: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -32,30 +39,37 @@ pub(crate) fn readmes<'a>(root: &Path, files: impl Iterator<Item = &'a str>) -> 
         }
     }
     // `existsSync`: anything there, a directory included, is the README the walk then reads.
-    let there: HashSet<String> = asked.into_par_iter().filter(|from| readme_path(root, from).exists()).collect();
+    let mut inputs: Vec<Input> = asked.into_par_iter().map(|from| Input { state: publication_inputs::probed(&readme_path(root, &from), true), path: from }).collect();
+    let there: HashSet<String> = inputs.iter().filter(|input| matches!(input.state, State::Kind(_))).map(|input| input.path.clone()).collect();
     let mut nearest_ones: HashSet<String> = HashSet::new();
     for file in &files {
         if let Some(from) = candidates(file).find(|from| there.contains(from)) {
             nearest_ones.insert(from);
         }
     }
-    let read: HashMap<String, Option<Readme>> = nearest_ones
+    let read: HashMap<String, (Readme, State)> = nearest_ones
         .into_par_iter()
-        .map(|from| match std::fs::read(readme_path(root, &from)) {
-            Ok(bytes) => {
+        .map(|from| match publication_inputs::read(&readme_path(root, &from)) {
+            Ok((bytes, state)) => {
                 let readme = Readme { from: from.clone(), text: String::from_utf8_lossy(&bytes).encode_utf16().collect() };
-                Ok((from, Some(readme)))
+                Ok((from, (readme, state)))
             }
             Err(refused) => Err(format!("{from} is there and could not be read: {refused}")),
         })
         .collect::<Result<_, String>>()?;
-    let mut held = read;
+    // A README read is observed by its bytes; one only looked for, by what is there.
+    for input in &mut inputs {
+        if let Some((_, state)) = read.get(&input.path) {
+            input.state = state.clone();
+        }
+    }
+    let mut held: HashMap<String, Option<Readme>> = read.into_iter().map(|(from, (readme, _))| (from, Some(readme))).collect();
     for from in seen {
         if !there.contains(&from) {
             held.insert(from, None);
         }
     }
-    Ok(held)
+    Ok((held, inputs))
 }
 
 /// Where the nearest README above `at`, under `root`, names `name`; `None`

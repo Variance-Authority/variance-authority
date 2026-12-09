@@ -21,10 +21,10 @@ use crate::text_cut::blank;
 /// its own entry points and import sites: `declarations` from
 /// [`published_declarations`], `paths` the imports by path of `name`; and
 /// every file that passes one of them on between an entry and its file.
-pub(crate) fn published_symbols<'a>(keys: &Keys<'a>, root: &str, layers: &[Layer], name: &str, declarations: &[Declaration<'a>], paths: &[PathSite<'a>], package: &PackageScope<'a>, surface: Surface<'_>) -> Option<(Vec<String>, Vec<String>)> {
+pub(crate) fn published_symbols<'a>(keys: &Keys<'a>, owners: &crate::package_owners::Ownership, layers: &[Layer], name: &str, declarations: &[Declaration<'a>], paths: &[PathSite<'a>], package: &PackageScope<'a>, surface: Surface<'_>) -> Option<(Vec<String>, Vec<String>)> {
     let rows = keys.rows();
     let asked: Vec<_> = declarations.iter().map(|one| one.spellings.iter().map(|spelled| Asked { file: one.at.to_owned(), name: spelled.clone() }).collect()).collect();
-    let mut read = importers(root, layers, &asked);
+    let mut read = importers(owners, layers, &asked);
     for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
     let mut blocks = Vec::with_capacity(declarations.len());
     for (one, group) in declarations.iter().zip(&read.groups) {
@@ -96,7 +96,7 @@ pub(crate) type Published<'a> = (Vec<Entry<'a>>, &'a str);
 
 /// The declarations the entries `entries` publish `name` from, by file, with who imports each: `None` where one is published or bound under another name, whose imports are read under every name of its key.
 #[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
-pub(crate) fn published_imports<'a>(root: &str, layers: &[Layer], name: &str, entries: Vec<Entry<'a>>, exports: &[Export<'a>]) -> Option<(Vec<Published<'a>>, Importers)> {
+pub(crate) fn published_imports<'a>(owners: &crate::package_owners::Ownership, layers: &[Layer], name: &str, entries: Vec<Entry<'a>>, exports: &[Export<'a>]) -> Option<(Vec<Published<'a>>, Importers)> {
     if entries.iter().any(|entry| entry.declared != name || entry.name != name) {
         return None;
     }
@@ -111,7 +111,7 @@ pub(crate) fn published_imports<'a>(root: &str, layers: &[Layer], name: &str, en
     for entries in &mut declarations { entries.sort_by(by_door); }
     declarations.sort_by(|a, b| by_door(&a[0], &b[0]).then_with(|| code_unit(a[0].at, b[0].at)));
     let asked: Vec<_> = declarations.iter().map(|entries| vec![Asked { file: entries[0].at.to_owned(), name: name.to_owned() }]).collect();
-    let read = importers(root, layers, &asked);
+    let read = importers(owners, layers, &asked);
     let homes: HashMap<_, _> = exports.iter().filter(|export| export.bound == Some(name)).map(|export| (export.at, export.by)).collect();
     let declarations = declarations.into_iter().map(|entries| {
         let lead = &entries[0];

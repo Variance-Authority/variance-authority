@@ -28,7 +28,7 @@ use super::{headline, imported, importers_of_every, narrow, primary_sites, Askin
 /// declaration it declares, or the one a file it names passes on. `None` where
 /// the answer needs what this reading does not carry.
 pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[PathSite<'_>], published: Vec<Declaration<'_>>, exported: &[Unpublished<'_>], package: &PackageScope<'_>, beside: Beside<'_>) -> Option<String> {
-    let &Asking { root, layers, name, file, .. } = asking;
+    let &Asking { owners, layers, name, file, .. } = asking;
     let rows = keys.rows();
     let every: BTreeSet<&str> = published.iter().map(|one| one.at)
         .chain(exported.iter().filter(|held| held.export.bound.is_some()).map(|held| held.export.at)).chain(beside.files.iter().copied()).collect();
@@ -38,7 +38,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     groups.retain(|(at, held)| file.map_or(held[0].export.bound.is_some(), |file| *at == file));
     let asked: Vec<Vec<Asked>> = published.iter().map(|one| one.spellings.iter().map(|spelled| Asked { file: one.at.to_owned(), name: spelled.clone() }).collect())
         .chain(groups.iter().map(|(_, held)| asked_of(held))).collect();
-    let mut read = importers_of_every(root, layers, &asked);
+    let mut read = importers_of_every(owners, layers, &asked);
     for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
     let (answered, apart) = read.groups.split_at(published.len());
     asking.listed.borrow_mut().through.extend(answered.iter().flat_map(|group| group.through.iter().cloned()));

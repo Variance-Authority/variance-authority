@@ -139,6 +139,7 @@
     "format": 3,
     "loadedSets": 2,
     "readings": 16,
+    "attemptText": 65536,
     "duration": "tests.duration",
     "limit": "tests.limit",
     "lines": "lines.blob",

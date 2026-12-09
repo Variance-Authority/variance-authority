@@ -26,6 +26,7 @@ import {
   marksLoadTime,
   overwrittenOn,
   ranWhileLoading,
+  regionsUnder,
   stateOf,
   stoppedBefore,
   type CoveringTest,
@@ -190,8 +191,7 @@ function unrunParts(
   placement: Placement | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
-  const regions = (coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [])
-    .filter((region) => region.kind !== 'module' && (region.name === scope || region.name.startsWith(`${scope}/`)));
+  const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
     // A part a case ran in another text is not one no case ran: its lines are said as `overwritten`.

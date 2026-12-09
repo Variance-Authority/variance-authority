@@ -28,7 +28,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen' | 'caseBody'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -45,10 +45,10 @@ export function journeysPath(index: string, suite?: string): string {
 }
 
 /** One suite's recording, found the way every reader of one finds it: the nearest snapshot, when it carries its cases. */
-function recordings(root: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
+function recordings(root: string, cacheRoot?: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
-    const looked = nearestTestCoverage(root, { suite });
+    const looked = nearestTestCoverage(root, { suite, cacheRoot });
     return { ...(suite === undefined ? {} : { suite }), ...(keepsCases(looked) ? { recording: looked } : {}), looked };
   });
 }
@@ -350,16 +350,32 @@ export interface SuiteTestRan {
  * in every module it entered, asked of every declared suite that has a
  * recording. `name` chooses among several tests of the file as it does for
  * {@link testCompositions}. A module the test entered nothing of is left out.
+ * `cacheRoot` reads the recordings a run kept in that cache instead of the
+ * checkout's own.
  */
-export function testsRan(root: string, file: string, name?: string): readonly SuiteTestRan[] {
-  return ofTest<Omit<SuiteTestRan, 'suite'>>(
+export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
+  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+}
+
+/** One suite's answers for several tests of one file: one to a name, in the order asked. */
+export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
+  readonly ran: readonly NativeTestRan[];
+}
+
+/**
+ * {@link testsRan} for each of `names`, every suite's recording found and read
+ * once for them all: one answer to a name, in the order asked, in each suite.
+ */
+export function eachTestRan(root: string, file: string, names: readonly (string | undefined)[], cacheRoot?: string): readonly SuiteTestsRan[] {
+  return ofTest<Omit<SuiteTestsRan, 'suite'>>(
     root,
     file,
-    (notRecorded, recording) => ({ ran: { notRecorded, suite: 0, modules: [] }, recording }),
+    (notRecorded, recording) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording }),
     (recording, path) => {
       const { commit } = commitOf(recording);
-      return { ran: entry('testRan')(recording, path, name ?? null), recording, ...(commit == null ? {} : { commit }) };
+      return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };
     },
+    cacheRoot,
   ).map(({ answer, ...named }) => ({ ...named, ...answer }));
 }
 
@@ -372,13 +388,23 @@ export function linesThen(root: string, commit: string, file: string, lines: rea
   return entry('linesThen')(root, commit, file, [...lines]);
 }
 
+/** The lines of a case's `it`, or why the file that declares it is not read. */
+export type CaseBody = { readonly line: number; readonly end: number } | { readonly unread: string };
+
 /**
  * The lines of the `it` that declares the case `name` in the test file `file`
- * under `root`, as the checkout has it; `null` when the file does not read or
- * declares no body for it, as a shared or data-driven suite does not.
+ * under `root`, as the checkout has it: off the disk, or for a file a sparse
+ * checkout leaves out of the working tree, its committed blob. Why the file is
+ * not read where git holds no blob for it, as a `blob:none` clone leaves one,
+ * its blob is not the file checkout writes, or the disk refuses it; `null`
+ * when neither holds the file, or it declares no body for the case, as a
+ * shared or data-driven suite does not.
  */
-export function caseBody(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null {
-  return entry('caseBody')(root, file, name) ?? null;
+export function caseBody(root: string, file: string, name: string): CaseBody | null {
+  const body = entry('caseBody')(root, file, name);
+  if (body?.unread != null) return { unread: body.unread };
+  if (body?.line == null || body.end == null) return null;
+  return { line: body.line, end: body.end };
 }
 
 /**
@@ -391,9 +417,10 @@ function ofTest<T>(
   file: string,
   refuse: (notRecorded: string, recording: string) => T,
   read: (recording: string, path: string) => T,
+  cacheRoot?: string,
 ): readonly { readonly suite?: string; readonly answer: T }[] {
   const asked = checkoutPath(root, file);
-  return recordings(root).flatMap(({ suite, recording }) => {
+  return recordings(root, cacheRoot).flatMap(({ suite, recording }) => {
     if (recording === undefined) return [];
     const named = suite === undefined ? {} : { suite };
     return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) }];

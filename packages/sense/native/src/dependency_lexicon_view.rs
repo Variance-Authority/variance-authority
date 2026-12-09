@@ -12,6 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
+use rustc_hash::{FxHashMap, FxHashSet};
+
 use super::catalogue::Catalogue;
 use super::codec::read_api;
 use super::sites::{sites, State};
@@ -101,9 +103,9 @@ impl<'a> Lexicon<'a> {
     pub fn rows(&'a self, allowed: Option<&HashSet<&str>>, keep: &mut dyn FnMut(&'a str, &'a str, &'a str, u32) -> bool)
         -> (Vec<Row<'a>>, Vec<Issue<'a>>) {
         let shown = |owner: u32| allowed.is_none_or(|allowed| allowed.contains(self.owners[owner as usize].manifest.as_str()));
-        let names: HashSet<&str> = self.owners.iter().map(|owner| owner.name.as_str()).collect();
+        let names: FxHashSet<&str> = self.owners.iter().map(|owner| owner.name.as_str()).collect();
         // Per owner, package and specifier: how many requests, and the first of them.
-        let mut asked = HashMap::<(u32, &str, &str), (u32, &str, u32)>::new();
+        let mut asked = FxHashMap::<(u32, &str, &str), (u32, &str, u32)>::default();
         if let Some(state) = &self.sites {
             let mut owning = Owning::new(&self.owners);
             for (file, rows) in state.files() {
@@ -116,7 +118,7 @@ impl<'a> Lexicon<'a> {
                 }
             }
         }
-        let mut imported = HashMap::<(u32, &str), HashSet<&str>>::new();
+        let mut imported = FxHashMap::<(u32, &str), FxHashSet<&str>>::default();
         for &(owner, package, specifier) in asked.keys() { imported.entry((owner, package)).or_default().insert(specifier); }
         let indexed = self.sites.is_some();
         let (mut rows, mut issues) = (Vec::new(), Vec::new());

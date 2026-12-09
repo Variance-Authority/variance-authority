@@ -2,13 +2,14 @@
 //! a native index run writes one line to stderr, its wall time and the
 //! process's peak resident memory at its end; unset, nothing is timed.
 //!
-//! A sequential stage (listing, walk, records, encode, write) is wall time, so
+//! A sequential stage (listing, walk, records, store, the rest of records, encode, write) is wall time, so
 //! those lines sum to the run's. Read, parse and resolve overlap inside the
 //! walk, on every core, so each is the thread time summed over the files, and
 //! the walk's line carries them. It also carries the wall time it waited on the
 //! language indexes a wave builds before it resolves, which no thread time
 //! names. The listing's line names the wall time of each
-//! of its parts.
+//! of its parts. The open that runs beside the listing is timed on its own
+//! line, which overlaps the listing's and is not part of the sum.
 //! The sums are the process's: a start drops what they held before it, but two
 //! stages running at once in one process would share them, and the index runs
 //! one update at a time.

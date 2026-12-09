@@ -8,7 +8,7 @@ import { keepsCases } from './case-record.js';
 import { decodeTestCoverage } from './format.js';
 import { carriedJournal, type ReportedModule } from './finished-files.js';
 import { withTestSelection } from './vitest.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 import { STORY_VARIABLE } from '../story/asked.js';
 import { storyDirectory } from '../story/directory.js';
 
@@ -115,7 +115,7 @@ describe('a test file that runs in a page', () => {
       run.before();
       run.after({ task: { type: 'test' } }, file);
 
-      expect(file.meta).toHaveProperty(BROWSER_JOURNAL);
+      expect(file.meta).toHaveProperty(META_KEY);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -251,12 +251,14 @@ describe('a case that runs in a page, when stories are asked', () => {
       runInContext(cutCase, realm);
       const file = { type: 'suite', filepath, name: 'src/premium.test.ts' } as { meta?: object };
       const suite = { type: 'suite', name: 'checkout', file, suite: file };
-      const test = { type: 'test', id: 'a1_0', name: 'charges a premium', file, suite } as { meta?: Record<string, unknown> };
+      // The case runner has already left the try's slot for its assertion count on the case's meta.
+      const test = { type: 'test', id: 'a1_0', name: 'charges a premium', file, suite, meta: { varianceAuthority: { assertions: [null] } } } as { meta?: Record<string, unknown> };
 
       hooks.beforeAll!();
       hooks.beforeEach!({ task: test });
       body!();
       hooks.afterEach!({ task: test });
+      expect(test.meta!['varianceAuthority']).toMatchObject({ assertions: [null] });
       hooks.afterAll!(file);
       await reporter.onTestRunEnd([{
         moduleId: filepath,

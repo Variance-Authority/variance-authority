@@ -61,6 +61,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
     }
     let question = match args.as_slice() {
         ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),
+        ["ask", "gaps"] => Question::Gaps,
         ["ask", "entrypoint", rest @ ..] => {
             let (package, subpath) = entrypoint_args(rest)?;
             Question::Entrypoint(package, subpath)
@@ -89,6 +90,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
     };
     let text = match question {
         Question::Packages(page) => Ok(help_package_answer::packages(&mut file, &page)?),
+        Question::Gaps => Ok(crate::help_gaps_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
         Question::Discover(request) => {
             if root != published.graph_root { return None }
@@ -96,7 +98,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             discover::answer(root.to_str()?, &index, &tree, request)?
         }
         Question::Grep(request) => {
-            let tree = published_tree(&root, &index, &published)?;
+            let tree = crate::stages::timed("grep/graph", || published_tree(&root, &index, &published))?;
             let said = Said { offset: request.offset, limit: request.limit };
             let roots = Roots { workspace: &root, graph: &published.graph_root };
             let asked = help_grep_answer::Asked { query: request.query, from: request.from, to: request.to, said };
@@ -104,8 +106,9 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Symbol(request) => 'symbol: {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_symbol_answer::Asking {
-                root: root_text, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
+                root: root_text, owners: &owners, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
             };
             let asked = SymbolAsked { names: &request.names, package: request.package, from: &request.from, line: request.line, limit: request.limit };
             let refused = |why: String| symbol_not_answered(Surface(Some(CLI)), &asked, &why);
@@ -120,8 +123,9 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
         Question::Uses(request) => {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
-                root: root_text, layers: chain.layers(), name: request.name, wanted: request.package,
+                root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
                 from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))
@@ -147,6 +151,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
 
 enum Question<'a> {
     Packages(Page),
+    Gaps,
     Entrypoint(&'a str, Option<&'a str>),
     Discover(discover::Request<'a>),
     Grep(QueryRequest<'a>),
@@ -310,14 +315,17 @@ struct Publication {
     generated_at: String,
 }
 
-/// The published head of the help store beside `index`, or why it is not this
+/// The published head of the help store beside `index`, with its rows opened, or why it is not this
 /// checkout's readable publication, said as a name question prints it.
-fn publication(root: &str, index: &Path) -> Result<(std::fs::File, Publication), String> {
+fn publication(root: &str, index: &Path) -> Result<(crate::help_store_files::Rows, Publication), String> {
     let index = index.to_str().ok_or_else(|| format!("variance: the source index path {} is not UTF-8\n", index.display()))?;
     let at = format!("{index}.help.bin");
-    let mut file = std::fs::File::open(&at).map_err(|error| unopened(&at, &error))?;
     let unread = |why: &str| format!("The workspace snapshot at {at} does not read: {why}. Run `variance index` to publish it again.\n");
-    let head = read_head(&mut file).map_err(|why| unread(&why))?;
+    let (_, mut head, file) = match crate::help_store_files::StoreFiles::opened(&at) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => return Err(unread(&error.to_string())),
+        held => held.map_err(|error| unopened(&at, &error))?,
+    };
+    let head = read_head(&mut head).map_err(|why| unread(&why))?;
     let [Some(owner), Some(graph_root), Some(digest), Some(generated_at), Some(_), Some(_), ..] = head else { return Err(unread("its head is cut short")) };
     if owner != root {
         return Err(format!("The workspace snapshot at {at} was published for another checkout, {owner}. Run `variance index` here to publish this one's.\n"));

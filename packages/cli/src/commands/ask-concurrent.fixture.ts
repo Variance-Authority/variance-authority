@@ -91,9 +91,10 @@ export function worktree(root: string, name: string, from = 'refs/remotes/origin
   return path;
 }
 
-export async function asked(at: string): Promise<string> {
+/** `variance ask concurrent` with `args`, run in `at`. */
+export async function asked(at: string, ...args: readonly string[]): Promise<string> {
   process.chdir(at);
-  const answered = await run(['ask', 'concurrent']);
+  const answered = await run(['ask', 'concurrent', ...args]);
   expect(answered.err).toBe('');
   expect(answered.code).toBe(EXIT_CLEAN);
   return answered.out;

@@ -158,12 +158,13 @@ export const HELP: Served<Help> = {
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
 export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, landed, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
-export { concurrentOf, formatConcurrent } from './tools/concurrent.js';
+export { concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 export { containmentOf, formatContainment, type Containment } from './tools/containment.js';
 export { landedOf, type Landed } from './tools/landed.js';
 export { formatLanded, type LandedRecord, type RecordRegion } from './tools/landed-format.js';
 export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
+export { regionPlace } from './tools/test-composition-format.js';
 export { answerSearch, searchQuestionOf } from './tools/search.js';
 export { searchIndexOf } from './snapshot.js';
 export type {
@@ -180,7 +181,7 @@ export { declarationLookupsOf } from './tools/declaration-key.js';
 export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
-export { audience, block, importing, line, reach, said } from './tools/format.js';
+export { audience, block, importing, line, plural, reach, said } from './tools/format.js';
 export { firstSentence } from './tools/held-sentence.js';
 export { sharedSegments } from './tools/shared-segments.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

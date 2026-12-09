@@ -17,7 +17,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -46,7 +46,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app (type only)
+packages/app/src/main.ts:1 — app (type only); used on line 5
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -70,7 +70,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -94,7 +94,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -118,7 +118,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -142,7 +142,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -161,7 +161,9 @@ Member declarations:
 
 packages/kit/src/clock.ts:4 — Clock
 
-No line uses `now` through a value whose type is written as `Clock` at packages/kit/src/clock.ts:4.
+`Clock.now`, declared at packages/kit/src/clock.ts:4, is used in 1 place:
+
+packages/app/src/main.ts:6 — app, read
 
 An implementation of `Clock.now` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/clock.ts:4 names it.
 A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
@@ -220,7 +222,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>

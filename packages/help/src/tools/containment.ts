@@ -10,11 +10,9 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { readFileSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
 import type { Tool } from '@variance-authority/mcp/tools';
-import { members } from '@variance-authority/package';
-import { firstParentChanges, pathKinds } from '@variance-authority/sense';
+import { firstParentChanges, openWorkspace, pathKinds } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
 import { WINDOW_SCHEMA, windowStart } from './window.js';
 import { SOURCE_EXTENSIONS, countContainment, type ContainmentCount, type Share } from './containment-count.js';
@@ -30,7 +28,8 @@ export interface Containment extends ContainmentCount {
 }
 
 function packageDirectories(root: string): readonly string[] {
-  const manifests = members(root, (path) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>);
+  // bound: one row per workspace member the root lists, never per file.
+  const manifests = openWorkspace(root).members().map((member) => member.path);
   return manifests.map((manifest) => relative(root, dirname(manifest)).split(sep).join('/')).filter((dir) => dir !== '');
 }
 

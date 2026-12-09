@@ -240,6 +240,7 @@ dependencies = [
  "lock_api",
  "once_cell",
  "parking_lot_core",
+ "rayon",
 ]
 
 [[package]]
@@ -2209,6 +2210,7 @@ dependencies = [
  "gix-status",
  "gix-utils",
  "gix-worktree",
+ "grep-matcher",
  "grep-regex",
  "grep-searcher",
  "jiff",
@@ -2216,6 +2218,7 @@ dependencies = [
  "libc",
  "llvm_profparser",
  "memchr",
+ "memmap2",
  "napi",
  "napi-build",
  "napi-derive",

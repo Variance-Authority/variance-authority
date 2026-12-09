@@ -121,8 +121,8 @@ it.each([2, 7] as const)('answers described search from a version %i catalogue a
   expect(said).not.toContain('whose stems this release does not compare');
   expect(queryDependencyLexicon(root, 'state management')).not.toHaveProperty('describedUnread');
 
-  expect(await refreshDependencyLexicon(root)).toMatchObject({ unchanged: false, reused: 0 });
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect(await refreshDependencyLexicon(root)).toMatchObject({ outcome: 'made', reused: 0 });
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
 });
 
 describe('which names the described section holds, and in what order', () => {

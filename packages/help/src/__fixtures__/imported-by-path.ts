@@ -38,7 +38,7 @@ export const BY_PATH: Help = {
         {
           subpath: '.',
           source: 'packages/lib/src/index.ts',
-          entries: [{ name: 'greet', kind: 'function', at: 'packages/lib/src/greet.ts', declared: 'greet', line: 1, usedBy: ['@acme/app'], uses: 1, sites: [], throughDefault: [] }],
+          entries: [{ name: 'greet', kind: 'function', at: 'packages/lib/src/greet.ts', declared: 'greet', line: 1, usedBy: ['@acme/app'], uses: 1, sites: [{ by: '@acme/app', at: 'apps/app/src/greeted.ts', line: 1, kind: 'source', type: false }], throughDefault: [] }],
           whole: [],
         },
       ],
@@ -103,7 +103,7 @@ export const SUBPATHS_ONLY: Help = {
         {
           subpath: './server',
           source: 'packages/srv/src/server.ts',
-          entries: [{ name: 'listen', kind: 'function', at: 'packages/srv/src/server.ts', declared: 'listen', line: 1, usedBy: ['@acme/app'], uses: 1, sites: [], throughDefault: [] }],
+          entries: [{ name: 'listen', kind: 'function', at: 'packages/srv/src/server.ts', declared: 'listen', line: 1, usedBy: ['@acme/app'], uses: 1, sites: [{ by: '@acme/app', at: 'apps/app/src/listening.ts', line: 1, kind: 'source', type: false }], throughDefault: [] }],
           whole: [],
         },
       ],

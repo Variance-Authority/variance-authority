@@ -3,7 +3,6 @@
 // compass: variance-authority.report.agent-surface
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek};
 use std::path::Path;
 
 use crate::compact::Layer;
@@ -25,6 +24,7 @@ use crate::help_uses_answer::{stray_heading, DEAD, UNRESOLVED};
 use crate::help_symbol_rows::{Export, PathKind, PathSite, Rows};
 use crate::help_unpublished::exports_named;
 use crate::help_usage::requested;
+use crate::package_owners::Ownership;
 use crate::read_any::{language_of, Language};
 
 /// Declarations of a name shown when the question says no limit.
@@ -38,6 +38,8 @@ pub(crate) mod dependencies;
 /// cut, and the surface whose spelling it is said in.
 pub(crate) struct Asking<'q> {
     pub root: &'q str,
+    /// Which package owns each file, built once for every reader the question calls.
+    pub owners: &'q Ownership,
     pub lexicon: &'q Path,
     pub layers: &'q [Layer<'q>],
     pub wanted: Option<&'q str>,
@@ -71,7 +73,7 @@ pub(crate) struct Declared {
 
 /// Answer exact names in request order from the help store `store` and the
 /// index layers `asking` carries; `Err` says why the answer did not read.
-pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut (impl Read + Seek), names: &[&str]) -> Result<Vec<SymbolAnswer>, String> {
+pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source, names: &[&str]) -> Result<Vec<SymbolAnswer>, String> {
     let wanted = asking.wanted;
     let mut rows = Rows::read(store).said(STORE)?;
     let mut entries = false;
@@ -79,7 +81,7 @@ pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut (impl Read + Seek),
     let mut renamed = Vec::with_capacity(names.len());
     for &name in names {
         let published = rows.published(name).said(STORE)?;
-        let binds = aliases(asking.root, asking.layers, name);
+        let binds = aliases(asking.owners, asking.layers, name);
         // An import that renames an export is answered by that export: its entry, or its file's export.
         entries |= !published.is_empty() || !binds.is_empty() || rows.publishes_declared(&rows.exported_beside(name).said(STORE)?).said(STORE)?;
         paths |= !rows.path_uses(name).said(STORE)?.is_empty();
@@ -104,8 +106,8 @@ pub(crate) fn exact_symbols(asking: &Asking<'_>, store: &mut (impl Read + Seek),
 
 /// One name's answer, said with the files that only bind it, and the files it rests on.
 fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>, package: &PackageScope<'_>) -> Result<SymbolAnswer, String> {
-    let &Asking { root, lexicon, layers, from, limit: said_limit, surface, .. } = asking;
-    let keys = Keys::new(root, layers, rows);
+    let &Asking { root, owners, lexicon, layers, from, limit: said_limit, surface, .. } = asking;
+    let keys = Keys::new(owners, layers, rows);
     let published = published_declarations(&keys, name, package)?;
     let mut paths = rows.path_uses(name).said(STORE)?.into_iter().map(|row| rows.path_site(row)).collect::<Option<Vec<_>>>().said(STORE)?;
     paths.retain(|site| package.path(site.specifier));
@@ -130,16 +132,16 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
         _ => one.text,
     }).collect();
     let (container, member) = member_name(name);
-    let members: Vec<_> = member_sites(root, layers, member).into_iter()
+    let members: Vec<_> = member_sites(owners, layers, member).into_iter()
         .filter(|site| package.member(&site.by) && container.is_none_or(|on| site.on == on)).collect();
-    let mut reading = declared(root, layers, name, Matching::Exact, None);
+    let mut reading = declared(owners, layers, name, Matching::Exact, None);
     reading.names.retain(|held| package.declared(&held.by) && can_keep(held));
     reading.names.sort_by_key(declaration_kind_order);
     // Nearest a start point first, source first among equals.
     if !from.is_empty() {
         reading.names.sort_by_key(|held| std::cmp::Reverse(from.iter().map(|at| shared_segments(at, &held.at)).max().unwrap_or(0)));
     }
-    let groups = imports_of(root, layers, &exported).said(STORE)?;
+    let groups = imports_of(owners, layers, &exported).said(STORE)?;
     let paired: Vec<_> = exported.iter().zip(&groups).collect();
     let read = Readings { name, member, published: &published, paths: &paths, exports: &in_package, declared: &reading.names, members: &members };
     let own: Vec<_> = declaring(&paired).into_iter().map(|(held, _)| *held).collect();
@@ -155,7 +157,7 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
     let mut found = true;
     let mut through = Vec::new();
     if !published.is_empty() {
-        let (said, passing) = published_symbols(&keys, root, layers, name, &published, &paths, package, surface).said(STORE)?;
+        let (said, passing) = published_symbols(&keys, owners, layers, name, &published, &paths, package, surface).said(STORE)?;
         blocks.extend(said);
         through = passing;
         if !paired.is_empty() { blocks.push(exported_only(&keys, layers, name, &paired, false, surface).said(STORE)?); }
@@ -208,7 +210,7 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
             } else {
                 "Whether an installed dependency publishes it is not known: the dependency lexicon is not published, and the `variance index` command publishes it.".to_owned()
             };
-            let absence = container_absence(&keys, root, layers, name, package, limit, surface).said(STORE)?;
+            let absence = container_absence(&keys, owners, layers, name, package, limit, surface).said(STORE)?;
             blocks.push(nowhere(name, &rows.published_names().said(STORE)?, layers, &reading.unread, Some(&dependencies), wanted, package.export_hint(rows, name, &exports).said(STORE)?.as_deref(), absence, surface));
             found = false;
         }
@@ -225,7 +227,7 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
         unread.extend(member_stop(layers, member, if members.is_empty() { "there" } else { "there too" }));
         Ok(Declared { files, spelled, heads, unread })
     } else {
-        let absence = container_absence(&keys, root, layers, name, package, limit, surface).said(STORE)?;
+        let absence = container_absence(&keys, owners, layers, name, package, limit, surface).said(STORE)?;
         Err(nowhere(name, &rows.published_names().said(STORE)?, layers, &reading.unread, None, package.wanted(), package.export_hint(rows, name, &exports).said(STORE)?.as_deref(), absence, surface))
     };
     Ok(SymbolAnswer { text, found, declared, rests_on })
@@ -300,21 +302,45 @@ pub(crate) fn nowhere(name: &str, published: &[&str], layers: &[crate::compact::
     blocks.extend(stop);
     blocks.push("A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.".to_owned());
     blocks.extend(unread_line(unread));
+    blocks.extend(not_held_line(layers, unread));
     blocks.join(" ")
+}
+
+/// Which of `unread` the checkout does not hold at all: left out of the
+/// working tree, with no blob in git's objects, as a `blob:none` sparse clone
+/// leaves one. Its record says so (`FileRecord::not_held`).
+pub(crate) fn not_held_line(layers: &[crate::compact::Layer], unread: &[String]) -> Option<String> {
+    let held_not: Vec<&str> = unread
+        .iter()
+        .map(String::as_str)
+        .filter(|file| crate::chain_lookup::record(layers, file).is_some_and(|(_, (layer, row))| layers[layer].records.not_held_of(row)))
+        .collect();
+    match held_not.as_slice() {
+        [] => None,
+        [one] => Some(format!("{}.", crate::git_store::not_held(one))),
+        many => {
+            let rest = if many.len() > 3 { format!(" and {} more", many.len() - 3) } else { String::new() };
+            Some(format!(
+                "{} files are not held: the checkout leaves them out of the working tree, and git's objects hold no blob for them: {}{rest}.",
+                many.len(),
+                many[..many.len().min(3)].join(", ")
+            ))
+        }
+    }
 }
 
 /// For a dotted name, why no file is said to declare it: a member is declared
 /// in its container's body, which is not always read, so a dotted name is
 /// never said to be declared nowhere; `None` within for a name with no container.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn container_absence(keys: &Keys<'_>, root: &str, layers: &[Layer], name: &str, package: &PackageScope<'_>, limit: usize, surface: Surface<'_>) -> Option<Option<String>> {
+pub(crate) fn container_absence(keys: &Keys<'_>, owners: &Ownership, layers: &[Layer], name: &str, package: &PackageScope<'_>, limit: usize, surface: Surface<'_>) -> Option<Option<String>> {
     let (Some(on), member) = member_name(name) else { return Some(None) };
     // `Outer.Inner` is declared where `Outer` is: a file declares the name a path starts with.
     let head = on.split('.').next().unwrap_or(on);
     // Exported or kept to its file, a container is declared where a file binds it; an `export … from` binds nothing of its own.
     let mut containers: Vec<(String, u32)> = exports_named(keys, head, package)?.into_iter()
         .filter(|held| held.export.bound.is_some()).map(|held| (held.export.at.to_owned(), held.line)).collect();
-    containers.extend(declared(root, layers, head, Matching::Exact, None).names.into_iter()
+    containers.extend(declared(owners, layers, head, Matching::Exact, None).names.into_iter()
         .filter(|held| package.declared(&held.by) && held.holder_line.is_none() && !is_bound(&held.kind))
         .map(|held| (held.at, held.line)));
     let mut said = vec![if containers.is_empty() {
@@ -396,6 +422,8 @@ fn by_path<'a>(layers: &[crate::compact::Layer], rows: &Rows, name: &str, export
         }
         if let Some(held) = export { covered.insert(held.at); }
         let bound = export.and_then(|held| declaration_exported(layers, held.at, held.name));
+        // An export that passes the declaration on is answered by this block too: the declaration's own export would repeat it.
+        if let Some(held) = &bound { covered.extend(named.iter().filter(|other| declaration_exported(layers, other.at, other.name).is_some_and(|one| one.at == held.at && one.line == held.line)).map(|other| other.at)) }
         // The question under a cut list names `--file` only for a declaration this answer reached; without one it asks by name alone.
         let declaring = bound.as_ref().map(|held| held.at.clone());
         let mut lines = vec![bound.as_ref().map_or_else(|| name.to_owned(), |held| format!("{name} [{}]", held.kind))];

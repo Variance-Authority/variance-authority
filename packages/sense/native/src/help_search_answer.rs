@@ -4,7 +4,6 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs::File;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -33,7 +32,7 @@ use crate::text_cut::blank;
 const PUBLISHED_CAP: usize = 20;
 const OTHER_CAP: usize = 10;
 
-pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, limit: Option<usize>, scope: Option<&Scope>) -> Option<String> {
+pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_files::Rows, query: &str, limit: Option<usize>, scope: Option<&Scope>) -> Option<String> {
     let lowered = query.to_lowercase();
     let words = code_words(&lowered);
     let multiword = words.values().collect::<HashSet<_>>().len() >= 2;
@@ -48,13 +47,14 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
 
     let chain = OpenedChain::read(index.to_str()?).ok()??;
     let layers = chain.layers();
+    let owners = crate::package_owners::Ownership::indexed(root, index.to_str()?, layers);
     let distance = scope.map(|scope| scope.files.iter().map(|(at, hops)| (at.as_str(), *hops)).collect::<HashMap<_, _>>());
     let files = scope.map(|scope| scope.files.iter().map(|(at, _)| at.clone()).collect::<Vec<_>>());
     let cap = limit.unwrap_or(OTHER_CAP);
     let cases = help_search_cases::cases(root, directory, &lowered, &words, files.as_deref(), cap)?;
     let admits = |at: &str| distance.as_ref().is_none_or(|distance| distance.contains_key(at));
-    let read = declared(root, layers, query, Matching::Containing, files.as_deref());
-    let nearby = aliases(root, layers, query);
+    let read = declared(&owners, layers, query, Matching::Containing, files.as_deref());
+    let nearby = aliases(&owners, layers, query);
     let mut imports = Vec::new();
     for alias in &nearby {
         if !admits(&alias.at) || alias.to.as_ref().and_then(|at| declaration_exported(layers, at, &alias.imported)).is_some_and(|held| held.name == query) { continue }
@@ -79,7 +79,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
     if published_total != 0 {
         let cap = limit.unwrap_or(PUBLISHED_CAP);
         keep(&mut published, cap, compare_published);
-        count_published(root, layers, &rows, &mut published)?;
+        count_published(&owners, layers, &rows, &mut published)?;
         published.sort_by(compare_published);
         answer.push(format!("{} for `{lowered}`", plural(published_total, "published match", "published matches")));
         answer.push(String::new());
@@ -102,7 +102,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
     }
     let mut exported = Vec::new();
     for (name, hits) in groups {
-        let count = if scope.is_none() { rows.range("names.expOff", name)?.len() } else {
+        let count = if scope.is_none() { rows.postings("names.expOff", "names.exp", name)?.len() } else {
             postings(&rows, "names.expOff", "names.exp", name)?.into_iter().filter(|&row| rows.string("exp.at", row).is_some_and(admits)).count()
         };
         let picked = hits.into_iter().min_by(compare_exported)?;
@@ -117,7 +117,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
         }
         answer.push(String::new());
         keep(&mut exported, cap, |a, b| a.2.field.cmp(&b.2.field).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0)));
-        for (line, at) in exported_page(root, layers, &rows, exported, admits, &words)? {
+        for (line, at) in exported_page(&owners, layers, &rows, exported, admits, &words)? {
             answer.push(line);
             next.get_or_insert_with(|| orient(&at));
         }
@@ -133,10 +133,10 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
             top.iter().take(cap).chain(&held).map(|(_, held)| (held.at.as_str(), held.line, held.name.as_str())).collect()
         } else { HashSet::new() };
         let near_cap = limit.unwrap_or(if direct { 5 } else { OTHER_CAP });
-        help_search_near::described(root, &rows, layers, &lowered, &words, files.as_deref(), &already, &shown, near_cap, |a, b| indexed_order(&rows, distance.as_ref(), a, b))?
+        help_search_near::described(&owners, &rows, layers, &lowered, &words, files.as_deref(), &already, &shown, near_cap, |a, b| indexed_order(&rows, distance.as_ref(), a, b))?
     } else { help_search_near::Described::default() };
     let loose = if direct { Loose::default() } else {
-        help_search_loose::matches(root, &rows, layers, &lowered, files.as_deref(), &already, &described)?
+        help_search_loose::matches(&owners, &rows, layers, &lowered, files.as_deref(), &already, &described)?
     };
     let loose_total = loose.published.len() + loose.exported.len() + loose.private.len();
     if !own && !installed {
@@ -193,7 +193,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
         let mut displayed = Vec::new();
         let mut after = None;
         for hit in described.shown {
-            let (line, suggestion) = described_line(root, layers, &rows, distance.as_ref(), hit.row, &words)?;
+            let (line, suggestion) = described_line(&owners, layers, &rows, distance.as_ref(), hit.row, &words)?;
             after.get_or_insert(suggestion);
             displayed.push(format!("{line} [holds: {}]", hit.words.join(", ")));
         }
@@ -201,7 +201,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut File, query: &str, lim
         next = next.or(after);
     }
     if loose_total > 0 {
-        let displayed = loose_page(root, layers, &rows, distance.as_ref(), loose, cap, &words)?;
+        let displayed = loose_page(&owners, layers, &rows, distance.as_ref(), loose, cap, &words)?;
         next = next.or_else(|| displayed.first().map(|(_, next)| next.clone()));
         section(&mut answer, format!("{loose_total} more {} loosely, the words apart or a character off:", if loose_total == 1 { "name matches" } else { "names match" }), loose_total, displayed.into_iter().map(|(line, _)| line));
     }
@@ -322,11 +322,11 @@ fn indexed_order(rows: &Rows, area: Option<&HashMap<&str, u32>>, a: IndexedRow, 
     }
 }
 
-fn described_line(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&str, u32>>, hit: Row, words: &BTreeMap<String, String>) -> Option<(String, String)> {
+fn described_line(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&str, u32>>, hit: Row, words: &BTreeMap<String, String>) -> Option<(String, String)> {
     match hit {
         Row::Indexed(IndexedRow { kind: Kind::Published, row }) => {
             let mut hit = published_hit(rows, row, 0, area)?;
-            count_published(root, layers, rows, std::slice::from_mut(&mut hit))?;
+            count_published(owners, layers, rows, std::slice::from_mut(&mut hit))?;
             let name = rows.string("names.name", hit.name)?;
             let next = symbol(name, hit.specifier);
             Some((published_line(&hit, name, words), next))
@@ -337,7 +337,7 @@ fn described_line(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashM
             let count = postings(rows, "names.expOff", "names.exp", name)?.into_iter()
                 .filter(|&row| rows.string("exp.at", row).is_some_and(admits)).count();
             let pick = vec![(name, count, export_hit(rows, row, 3)?)];
-            let (line, at) = exported_page(root, layers, rows, pick, admits, words)?.pop()?;
+            let (line, at) = exported_page(owners, layers, rows, pick, admits, words)?.pop()?;
             Some((line, orient(&at)))
         }
         Row::Private(held) => {
@@ -352,10 +352,10 @@ fn described_line(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashM
     }
 }
 
-fn loose_page(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&str, u32>>, loose: Loose, cap: usize, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
+fn loose_page(owners: &crate::package_owners::Ownership, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&str, u32>>, loose: Loose, cap: usize, words: &BTreeMap<String, String>) -> Option<Vec<(String, String)>> {
     let mut published = loose.published.into_iter().map(|row| published_hit(rows, row, 0, area)).collect::<Option<Vec<_>>>()?;
     keep(&mut published, cap, compare_published);
-    count_published(root, layers, rows, &mut published)?;
+    count_published(owners, layers, rows, &mut published)?;
     published.sort_by(compare_published);
     let mut answer = Vec::new();
     for hit in published {
@@ -366,18 +366,18 @@ fn loose_page(root: &str, layers: &[Layer], rows: &Rows, area: Option<&HashMap<&
     let admits = |at: &str| area.is_none_or(|area| area.contains_key(at));
     let mut exported = Vec::new();
     for (name, choices) in loose.exported {
-        let count = if area.is_none() { rows.range("names.expOff", name)?.len() } else {
+        let count = if area.is_none() { rows.postings("names.expOff", "names.exp", name)?.len() } else {
             postings(rows, "names.expOff", "names.exp", name)?.into_iter().filter(|&row| rows.string("exp.at", row).is_some_and(admits)).count()
         };
         let hit = choices.into_iter().map(|row| export_hit(rows, row, 2)).collect::<Option<Vec<_>>>()?.into_iter().min_by(compare_exported)?;
         exported.push((name, count, hit));
     }
     keep(&mut exported, cap.saturating_sub(answer.len()), |a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    for (line, at) in exported_page(root, layers, rows, exported, admits, words)? {
+    for (line, at) in exported_page(owners, layers, rows, exported, admits, words)? {
         answer.push((line, orient(&at)));
     }
     for held in loose.private.into_iter().take(cap.saturating_sub(answer.len())) {
-        answer.push(described_line(root, layers, rows, area, Row::Private(held), words)?);
+        answer.push(described_line(owners, layers, rows, area, Row::Private(held), words)?);
     }
     Some(answer)
 }

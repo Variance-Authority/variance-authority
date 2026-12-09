@@ -6,6 +6,7 @@ import type { ReportFormat } from './commands/report.js';
 import { COMMANDS, DEFAULT_CONFIG, flagsFor, isCommand, synopsisFor } from './usage.js';
 import { didYouMean, nearest } from '@variance-authority/core/nearest';
 import { parseCoveringArgs, type ParsedCovering } from './covering-args.js';
+import { parseGrowArgs, type ParsedGrow } from './grow-args.js';
 import { parseDistill, type ParsedDistill } from './distill-args.js';
 import { parseStory, type ParsedStory } from './story-args.js';
 import { parseSelectArgs, type ParsedSelect } from './select-args.js';
@@ -21,6 +22,7 @@ import { parseRestrictionsArgs, type ParsedRestrictions } from './restrictions-a
 import { parseShareArgs, type ParsedShare } from './share-args.js';
 import { parseCarryArgs, type ParsedCarry } from './carry-args.js';
 import { parseJanusArgs, type ParsedJanus } from './janus-args.js';
+import { parseProvesArgs, type ParsedProves } from './proves-args.js';
 import { parseJobArgs, type ParsedJob } from './job-args.js';
 import { parseCargoArgs, type ParsedCargo } from './cargo-args.js';
 import { parsePythonArgs, type ParsedPython } from './python-args.js';
@@ -122,7 +124,7 @@ export type Parsed =
       readonly reports: readonly string[];
     }
   | ParsedAsk
-  | ParsedDistill | ParsedStory | ParsedCovering | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus
+  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves
   | {
       readonly command: 'accept';
       readonly config: string;
@@ -290,6 +292,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'story': return parseStory(flags);
     case 'review': return parseReviewArgs(flags);
     case 'covering': return parseCoveringArgs(flags);
+    case 'grow': return parseGrowArgs(flags);
     case 'coverage': return parseCoverageArgs(flags);
     case 'layers': return parseLayersArgs(flags);
     case 'restrictions': return parseRestrictionsArgs(flags);
@@ -306,6 +309,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'cargo': return parseCargoArgs(flags);
     case 'python': return parsePythonArgs(flags);
     case 'janus': return parseJanusArgs(flags);
+    case 'proves': return parseProvesArgs(flags);
 
     case 'adjudicate': {
       const claims = flags.values.get('--claims');

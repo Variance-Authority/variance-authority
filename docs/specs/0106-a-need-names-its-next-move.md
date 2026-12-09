@@ -500,8 +500,10 @@ input, not an order.
   it is in the base record but printed nowhere, so Fix reads the test's source
   to find it. A recorded fact with no reader is a defect, not a position
   ([#824](https://github.com/Variance-Authority/variance-authority/issues/824)). The
-  statement a case threw at is not recorded: an assertion that fails reaches no
-  new region. Read across runs and split by outcome, the same lines name a
+  statement a case threw at reaches no new region, so no walk names it; the
+  record's attempts keep it as the nearest frame of the failure inside the
+  checkout, and `variance proves` reads it to say where a test stopped under a
+  break. Read across runs and split by outcome, the same lines name a
   region a case reaches under another line when it fails, the shape of a
   timing flake ([#823](https://github.com/Variance-Authority/variance-authority/issues/823)).
 - **Why a test fails.** Answered as why its passing twins pass: the passing

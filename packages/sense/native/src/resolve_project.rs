@@ -55,7 +55,7 @@ impl Resolvers {
         if let Some(found) = self.governed.read().ok().and_then(|held| held.get(path).cloned()) {
             return (Some(tsconfig), found);
         }
-        let resolver = match self.emitted.configs.custom_conditions(path) {
+        let resolver = match self.emitted.configs.custom_conditions(path).value {
             Some(custom) if !custom.is_empty() => self.with_conditions(custom),
             _ => Arc::clone(&self.modules),
         };
@@ -85,8 +85,12 @@ impl Resolvers {
         mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
+        // A relative request reaches OXC only past the listing — most often a
+        // directory whose manifest names its entry — so what OXC tried for it,
+        // a missing `source` target too, is recorded as a package's is.
+        let witnessed = package || crate::specifier::is_relative(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
-            let witnesses = candidates.as_deref_mut().filter(|_| package).map(|paths| (root, paths));
+            let witnesses = candidates.as_deref_mut().filter(|_| witnessed).map(|paths| (root, paths));
             let target = match self.lookup(resolver, conditions, from, request, ResolutionKind::Runtime, witnesses, None)? {
                 Target::File(file) => project(Spelling::Request(request), file),
                 Target::ConditionsOnly => Target::ConditionsOnly,
@@ -151,7 +155,7 @@ impl Resolvers {
     fn root_conditions(&self, root: &Path) -> Option<Arc<Resolver>> {
         if !self.governs { return None; }
         self.root_conditions.entry(root.to_owned()).or_insert_with(|| {
-            let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json"))?;
+            let custom = self.emitted.configs.custom_conditions(&root.join("tsconfig.json")).value?;
             let mut options = self.runtime.options().clone();
             extend_conditions(&mut options.condition_names, custom);
             (options.condition_names != self.runtime.options().condition_names)

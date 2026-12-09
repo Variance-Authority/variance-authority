@@ -152,9 +152,15 @@ section to a heading:
   acts above the root says why it stops there.
 - **Done when**: a checklist of tests or checks that, together, fail on today's
   code where the Evidence saw the problem and pass only once it is gone. Each
-  `Then` is one of them. Where the problem can only be measured once the change
-  runs, an item names that measurement, taken after the merge, and the pull
-request says `Part of #<n>`, so the issue stays open until it is taken.
+  `Then` is one of them. A cost or a miss the Evidence already measured is
+  measured again before the change, under that run's conditions — a watch, a
+  flag, the command as typed, a checkout of its size, public where theirs is
+  private — and an item says where; a run that does not show it has found a
+  condition the Situation is missing, not a measurement to leave for after the
+  merge. Only where nothing can show the problem until the change runs does an
+  item name that measurement, on a checkout an agent can run, taken after the
+  merge, and the pull request says `Part of #<n>`, so the issue stays open
+  until it is taken.
 
 **Absence of evidence rejects nothing.** Almost nothing can be measured before
 it is built, and merging is often the only way to learn whether an idea holds.

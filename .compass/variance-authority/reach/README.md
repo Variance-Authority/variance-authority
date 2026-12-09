@@ -26,6 +26,17 @@ Beside `job`'s recorded run, it starts `janus`'s, which rolls named files back t
 text under a command on the head's code. It fails that run only when a served file went
 unread: a proof the run saw the base, not a verdict on what the tests found.
 
+It starts `proves`'s runs the same way: each region one recorded test entered,
+broken in the extreme and served under a command that runs that test, except a
+region the record already answers, whose every entering test passed with no
+assertion counted from files unchanged since, which is answered with no run. What each
+run's own record says of how the test ended, and whether its run entered the
+region, says whether entering the region was also checking it, which is reach
+tested by a run. It is not a **verdict**: no subject
+is judged, and a survivor is named with what it cannot tell apart. Each answer
+is kept under the record's cache root by what its run's record says the test
+read, and a later ask runs only the breaks whose reads changed.
+
 ## Technology
 
 TypeScript on Node. `oxc-parser` and `oxc-resolver` for reading and resolving
@@ -43,11 +54,14 @@ an execution inside a service process.
 - `packages/core/src/relate/` — the graph, its traversals, and the closure fold
 - `packages/cli/src/commands/` — `run-select.ts`, `affected.ts`, `reach.ts`,
   `journey.ts`, `story.ts`, `since.ts`, `changes.ts`,
-  `installed.ts`, `index-command.ts`, `source-graph.ts`
+  `installed.ts`, `index-command.ts`, `source-graph.ts`, `grow.ts`
 - `packages/sense/src/story/` — the order one case visited, and the route read
   from it
 - `packages/sense/src/janus/` and `packages/cli/src/commands/janus.ts` — a
   file served at another version, in place, under a command's processes
+- `packages/sense/src/janus/extreme.ts` and `packages/cli/src/commands/proves.ts`
+  — a recorded test's regions, each broken in the extreme and served under the
+  command that runs it
 
 ## Communicates with
 

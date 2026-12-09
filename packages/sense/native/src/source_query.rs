@@ -11,13 +11,13 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi_derive::napi;
 
 use crate::breadth_first::breadth_first;
-use crate::help_grep_answer::{self, Asked, Roots, Said};
+use crate::help_grep_answer::{self, AreaLines, Asked, Roots, Said};
 use crate::help_surface::Surface;
 use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
@@ -31,6 +31,9 @@ use crate::stored::{partition, Stored};
 mod runtime;
 #[cfg(feature = "standalone-cli")]
 pub(crate) use runtime::RuntimeTree;
+
+#[path = "source_scope.rs"]
+mod scope;
 
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
@@ -82,6 +85,8 @@ pub(crate) struct Graph {
     /// The workspace's files, a run of ids because the paths are sorted.
     lo: u32,
     hi: u32,
+    plain: bool,
+    paths_key: OnceLock<String>,
 }
 
 impl Graph {
@@ -103,11 +108,13 @@ impl Graph {
         }
         let (mut text, mut starts) = (String::new(), Vec::with_capacity(nodes + 1));
         starts.push(0);
+        let mut plain = true;
         for row in 0..nodes {
             let path = stored.text(paths.at(row));
             if row > 0 && !code_unit(&text[starts[row - 1] as usize..], path).is_lt() {
                 return Err(format!("the source tree's paths are out of order at {path}"));
             }
+            plain &= !path.starts_with('/') && !path.contains("//");
             text.push_str(path);
             starts.push(text.len() as u32);
         }
@@ -119,7 +126,7 @@ impl Graph {
         let backward = forward.transposed(nodes);
         let unknown = (0..nodes).map(|row| reasons.at(row) != NONE).collect();
         let prefix = if workspace.is_empty() { String::new() } else { format!("{}/", workspace.trim_end_matches('/')) };
-        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32 };
+        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new() };
         if !graph.prefix.is_empty() {
             let prefix = graph.prefix.clone();
             graph.lo = partition(nodes, |row| code_unit(graph.path(row as u32), &prefix).is_lt()) as u32;
@@ -316,6 +323,16 @@ impl SourceTree {
         help_grep_answer::answered(self, &roots, asked, Surface(request.shell.as_deref())).map_err(napi::Error::from_reason)
     }
 
+    /// The lines a scoped grep prints from the area asked about, uncapped,
+    /// each by its file: the set a question crossing grep's files reads.
+    ///
+    /// bound: the lines this question's query matches in the area its start points name, the count its printed answer gives
+    #[napi(catch_unwind)]
+    pub fn scoped_grep_lines(&self, request: ScopedGrep) -> napi::Result<AreaLines> {
+        let roots = Roots { workspace: std::path::Path::new(&request.root), graph: std::path::Path::new(&request.graph_root) };
+        help_grep_answer::area_lines(self, &roots, &request.query, request.from, request.to).map_err(napi::Error::from_reason)
+    }
+
     /// The workspace's files from the `from`th, at most `limit` of them, said from it.
     #[napi]
     pub fn paths(&self, from: u32, limit: u32) -> Vec<String> {
@@ -329,21 +346,7 @@ impl SourceTree {
     /// path that is no file names the folder of that name.
     #[napi]
     pub fn entries(&self, said: String, width: String) -> Vec<String> {
-        let mut named: Vec<&str> = segments(&said).collect();
-        if width == "own" {
-            named.pop();
-        }
-        if named.is_empty() {
-            return Vec::new();
-        }
-        let (least, most) = match width.as_str() {
-            "file" => (named.len(), usize::MAX),
-            "own" => (named.len() + 1, named.len() + 1),
-            _ => (named.len() + 1, usize::MAX),
-        };
-        let joined = named.join("/");
-        let graph = &self.graph;
-        (graph.lo..graph.hi).map(|id| graph.said(id)).filter(|path| starts_at(path, &named, &joined, least, most)).map(str::to_owned).collect()
+        self.entry_ids(&said, &width).into_iter().map(|id| self.graph.said(id).to_owned()).collect()
     }
 
     /// Those of `paths`, below the graph root, whose imports could not all be read, sorted.

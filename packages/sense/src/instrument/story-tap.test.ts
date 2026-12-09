@@ -457,6 +457,32 @@ describe('what a function was handed, and what a module holds', () => {
     expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0)");
   });
 
+  it('names a proxy without running its traps, so no trap is taped, says what it was handed, or is present', () => {
+    const source = `let trapped = 0;
+const draft = new Proxy({}, { getPrototypeOf(target) { trapped += 1; return Object.getPrototypeOf(target) } });
+function keep(d) { return d }`;
+    const [plain, engine] = [probeLog.createEngine(false, probeSet.probeSet), probeLog.createEngine(false, probeSet.probeSet)];
+    const [plainCase, bucket] = [plain.open('case'), engine.open('case')];
+    plain.use(plainCase);
+    engine.use(bucket);
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const contexts = [createContext({ __VA__: plain.root }), createContext({ __VA__: tap.root })];
+    for (const context of contexts) runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    const [, context] = contexts;
+    const before = tap.read().taped;
+
+    for (const each of contexts) runInContext('keep(draft)', each);
+
+    // The trap is the handler's code: had it run, the story would record a presence the run without it does not.
+    expect(presence(engine, bucket)).toEqual(presence(plain, plainCase));
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual([
+      expect.stringMatching(/^holds trapped=0, draft=ref1 proxy, keep=ref\d+ function keep$/),
+      'handed d=ref1 proxy',
+    ]);
+    expect(tap.read().taped - before).toBe(1);
+    expect(runInContext('trapped', context)).toBe(0);
+  });
+
   it('asks nothing of a module when no story listens', () => {
     const { run } = handed(false);
 

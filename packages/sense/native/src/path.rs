@@ -3,6 +3,7 @@
 //! whether it is a test.
 
 use std::collections::HashSet;
+use std::path::{Component, Path};
 use std::sync::LazyLock;
 
 use napi_derive::napi;
@@ -105,3 +106,16 @@ pub struct TestPathPatterns {
 pub fn test_path_patterns() -> TestPathPatterns {
     TestPathPatterns { named: TEST_NAMED.to_owned(), with_the_tests: WITH_THE_TESTS.to_owned() }
 }
+
+/// `path` as checkouts of one repository compare it: relative to the first of `roots` it lies under, absolute where it
+/// lies under none of them or in `.git`. Git's own files are the repository's, not the checkout's: a worktree's are its
+/// primary checkout's, so they keep the path they are at. Whether either side is resolved first is the caller's.
+pub(crate) fn checkout_spelling(path: &Path, roots: &[&Path]) -> String {
+    roots.iter().find_map(|root| path.strip_prefix(root).ok())
+        .filter(|under| under.components().next() != Some(Component::Normal(".git".as_ref())))
+        .unwrap_or(path).to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+#[path = "path_tests.rs"]
+mod tests;

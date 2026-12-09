@@ -63,3 +63,50 @@ fn alias_candidates_belong_to_the_importers_effective_configuration() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_tsconfig_that_fails_to_load_still_lets_a_directory_manifest_answer() {
+    let root = std::env::temp_dir().join(format!("sense-failed-tsconfig-manifest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        ("tsconfig.json", r#"{ "extends": "@missing/tsconfig-base/tsconfig.json" }"#),
+        ("src/a.ts", "import './kit';\n"),
+        ("src/kit/package.json", r#"{ "main": "entry" }"#),
+        ("src/kit/entry.ts", "export {};\n"),
+    ] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    let root = std::fs::canonicalize(root).unwrap();
+    let from = root.join("src/a.ts");
+    let listed = HashMap::from([("src/a.ts".to_owned(), 0), ("src/kit/package.json".to_owned(), 1), ("src/kit/entry.ts".to_owned(), 2)]);
+    let resolvers = Resolvers::new(Tsconfig::Named(root.join("tsconfig.json")), None);
+    let requests = ResolutionKind::Runtime.for_file();
+    let answer = resolvers.resolve_from(&root, &from, "./kit", Some(&listed), &requests, &mut Vec::new());
+    assert_eq!(answer, Some("src/kit/entry.ts".to_owned()));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_relative_request_witnesses_a_root_dir_under_build_that_git_could_list() {
+    let root = std::env::temp_dir().join(format!("sense-root-dirs-build-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        ("tsconfig.json", r#"{ "compilerOptions": { "rootDirs": [".", "build", "fallback"] } }"#),
+        ("a.ts", "import './thing';\n"),
+        ("fallback/thing.ts", "export {};\n"),
+    ] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    let root = std::fs::canonicalize(root).unwrap();
+    let from = root.join("a.ts");
+    let listed = HashMap::from([("a.ts".to_owned(), 0), ("fallback/thing.ts".to_owned(), 1), ("tsconfig.json".to_owned(), 2)]);
+    let resolvers = Resolvers::new(Tsconfig::Named(root.join("tsconfig.json")), None);
+    let requests = ResolutionKind::Runtime.for_file();
+    let mut candidates = Vec::new();
+    let answer = resolvers.resolve_from(&root, &from, "./thing", Some(&listed), &requests, &mut candidates);
+    assert_eq!(answer, Some("fallback/thing.ts".to_owned()));
+    assert!(candidates.iter().any(|path| path == "build/thing.ts"), "{candidates:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}

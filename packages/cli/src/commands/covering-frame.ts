@@ -21,6 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
   declaredSuites,
+  outermostOf,
   placeInText,
   reachOf,
   readableTestCoverage,
@@ -173,31 +174,7 @@ export function unrunOf(region: CoveringRegion): Exclude<Reach, 'entered'> | und
   return reach === 'entered' ? undefined : reach;
 }
 
-/**
- * The regions a reader counts: each one whose reach differs from the region
- * around it. A function no case covered is one finding, not one per branch
- * inside it. A region is around another only where it holds every line of it:
- * an `else` that opens on the line its `then` closes on is beside it, and so
- * is a branch with the same lines as another branch, a one-line ternary's arm.
- */
-export function outermostOf<Region extends { readonly kind: string; readonly startLine: number; readonly endLine: number; readonly reach: string }>(
-  regions: readonly Region[],
-): readonly Region[] {
-  const sorted = [...regions].sort((left, right) => left.startLine - right.startLine || right.endLine - left.endLine);
-  const kept: Region[] = [];
-  const open: Region[] = [];
-  const around = (outer: Region, inner: Region): boolean =>
-    outer.startLine <= inner.startLine && inner.endLine <= outer.endLine
-    && !(outer.kind === 'branch' && inner.kind === 'branch' && outer.startLine === inner.startLine && outer.endLine === inner.endLine);
-  for (const region of sorted) {
-    while (open.length > 0 && !around(open.at(-1)!, region)) open.pop();
-    if (open.at(-1)?.reach !== region.reach) kept.push(region);
-    open.push(region);
-  }
-  return kept;
-}
-
-/** The regions a reader counts among `regions`, each with its reach: `unrunOf`'s, or `entered` where a case called it. */
+/** The regions a reader counts among `regions` (`outermostOf`), each with its reach: `unrunOf`'s, or `entered` where a case called it. */
 export function outermostReachOf<Region extends CoveringRegion>(regions: readonly Region[]): readonly { readonly region: Region; readonly reach: Reach }[] {
   return outermostOf(regions.map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) })));
 }

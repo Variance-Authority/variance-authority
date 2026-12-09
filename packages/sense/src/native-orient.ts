@@ -265,8 +265,18 @@ export interface NativeOrientMapPrepared {
   readonly unmarked: boolean;
   /** No scan's listing was carried to the map, so git listed the checkout again for it. */
   readonly relisted: boolean;
-  /** The map kept beside the index was folded from this index and these manifests, so it was kept as it is and nothing was read or folded. */
+  /** Every file and manifest the map reads holds what its fold read, so it was kept and nothing was folded: the index moved, if at all, only in files that read as they did. */
   readonly kept: boolean;
+  /** When the map was updated from the files and manifests that moved, the packages whose table was derived again; absent when it was kept or folded whole. */
+  readonly derived?: number | null;
+  /** When the map was updated, the pages that came out other than they were. */
+  readonly changed?: number | null;
+  /** When the map was updated, the files beside the index written again, joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
+  readonly rewritten?: string | null;
+  /** When an update from what moved was refused and the map folded whole, why, as a clause: `a .gitattributes moved`. */
+  readonly refused?: string | null;
+  /** The line `variance index` prints for this map. */
+  readonly line: string;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */
@@ -362,11 +372,17 @@ export interface NativeDependencyLexicon {
   /** Refresh all installed third-party public declarations on the Rust side, resolving under `tsconfig` as the scan did. */
   refreshDependencyLexicon(root: string, index: string, path: string, sites: string, tsconfig?: string | false): Promise<{
     readonly path: string; readonly sites: string; readonly packages: number; readonly entrypoints: number;
-    readonly reused: number; readonly unavailable: number; readonly unresolved?: number; readonly unchanged: boolean;
+    readonly reused: number; readonly unavailable: number; readonly unresolved?: number;
     /** The source files whose requests this refresh recorded. */
     readonly appended: number;
     /** The requests file was written whole, because its base or the names a request is internal to moved. */
     readonly rebuilt: boolean;
+    /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
+    readonly restamped: number;
+    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
+    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
+    /** The line `variance index` prints for this refresh, saying what became of the catalogue. */
+    readonly line: string;
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;

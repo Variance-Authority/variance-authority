@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use napi_derive::napi;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 
 use super::describing::{described, wanted, Described};
@@ -129,17 +130,20 @@ pub fn query_dependency_lexicon(path: String, sites: String, query: String, file
         .transpose()
 }
 
+/// The lexicon's files in the layer `directory`: the catalogue, then the sites beside it.
+pub(crate) fn files(directory: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    (directory.join("dependency-lexicon.bin"), directory.join("dependency-lexicon.sites.bin"))
+}
+
 /// The installed declarations named exactly `name`, usable at `files` when they are named, else anywhere in the checkout.
 pub(crate) fn exact_dependencies(directory: &std::path::Path, name: &str, files: Option<Vec<String>>, package: Option<&str>, limit: u32) -> Option<Option<Matches>> {
-    let catalogue = directory.join("dependency-lexicon.bin");
-    let sites = directory.join("dependency-lexicon.sites.bin");
+    let (catalogue, sites) = self::files(directory);
     query_matches(catalogue.to_str()?.to_owned(), sites.to_str()?.to_owned(), name.to_owned(), files, true, package.map(str::to_owned), limit).ok()
 }
 
 #[cfg(feature = "standalone-cli")]
 pub(crate) fn search_dependencies(directory: &std::path::Path, query: &str, files: Option<Vec<String>>, limit: u32) -> Option<Option<Matches>> {
-    let catalogue = directory.join("dependency-lexicon.bin");
-    let sites = directory.join("dependency-lexicon.sites.bin");
+    let (catalogue, sites) = self::files(directory);
     query_matches(catalogue.to_str()?.to_owned(), sites.to_str()?.to_owned(), query.to_owned(), files, false, None, limit).ok()
 }
 
@@ -164,13 +168,18 @@ fn query_matches(path: String, sites: String, query: String, files: Option<Vec<S
     });
     let mut looked = (BTreeSet::<&str>::new(), BTreeSet::<&str>::new());
     // Rows repeat a package and a specifier across owners, so each is lowered and matched once.
-    let mut holds = HashMap::<&str, bool>::new();
+    let mut holds = FxHashMap::<&str, bool>::default();
+    // A pair's offers come one after another, so its owner and package are counted once, not once per offer.
+    let mut counted: Option<(&str, &str)> = None;
     let (rows, _) = lexicon.rows(allowed.as_ref(), &mut |owner, row_package, specifier, entry| {
         if package.as_ref().is_some_and(|wanted| wanted != row_package && wanted != specifier) { return false; }
         let readable = match catalogue.finds() { Some(finds) => finds.readable(entry), None => lexicon.api(entry).is_some() };
         if !readable { return false; }
-        looked.0.insert(owner);
-        looked.1.insert(row_package);
+        if counted != Some((owner, row_package)) {
+            looked.0.insert(owner);
+            looked.1.insert(row_package);
+            counted = Some((owner, row_package));
+        }
         let Some(candidates) = &candidates else { return true };
         candidates[entry as usize] || !exact && [row_package, specifier].into_iter()
             .any(|field| *holds.entry(field).or_insert_with(|| field.to_lowercase().contains(query.as_str())))
